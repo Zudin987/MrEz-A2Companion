@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const root=path.resolve(process.argv[2]);
 const css=fs.readFileSync(new URL('../dashboard/assistant.css',import.meta.url),'utf8');
+const layout=fs.readFileSync(new URL('../dashboard/assistant-layout.js',import.meta.url),'utf8');
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
 const check=(key,label,help='',id=false)=>'<label class="setting"><span><b>'+label+'</b>'+(help?'<small>'+help+'</small>':'')+'</span><input '+(id?'id':'class')+'="'+key+'" type="checkbox" role="switch"></label>';
 const field=(label,control,help='')=>'<label class="field"><span><b>'+label+'</b>'+(help?'<small>'+help+'</small>':'')+'</span>'+control+'</label>';
@@ -16,7 +17,7 @@ const section=(title,sub,body)=>'<section class="surface"><div class="section-he
 const tools=body=>'<div class="toolbar">'+body+'</div>';
 const tabs=(items,raid=false)=>'<nav class="tabs" role="tablist">'+items.map(([id,label],i)=>'<button type="button" role="tab" data-tab="'+id+'" aria-selected="'+(!i)+'" '+(raid?'class="tab'+(!i?' isActive':'')+'" id="tab-'+id+'" aria-controls="pane-'+id+'"':'aria-controls="host-'+id+'"')+'>'+label+'</button>').join('')+'</nav>';
 const pane=(id,body,hide=false)=>'<section class="pane" data-pane="'+id+'" id="pane-'+id+'" aria-labelledby="tab-'+id+'" role="tabpanel"'+(hide?' hidden':'')+'>'+body+'</section>';
-const shell=(body,scripts,headScripts='')=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Companion assistant</title><link rel="stylesheet" href="assistant.css">'+headScripts+'</head><body class="desktop-assistant">'+body+scripts+'</body></html>';
+const shell=(body,scripts,headScripts='')=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Companion assistant</title><link rel="stylesheet" href="assistant.css">'+headScripts+'</head><body class="desktop-assistant">'+body+scripts+'<script src="assistant-layout.js"></script></body></html>';
 const module=(id,body)=>'<template id="'+id+'-panel"><link rel="stylesheet" href="assistant.css"><div class="module-html"><div class="module-body">'+body+'</div></div></template>';
 const id=(key,text='',cls='')=>'<p id="'+key+'" class="'+cls+'" role="status">'+text+'</p>';
 const scripts=files=>files.map(f=>'<script src="'+f+'"></script>').join('');
@@ -64,7 +65,7 @@ const smart=module('smart',
  '<section id="items" class="pending" hidden aria-label="Pending notifications"></section>'+
  '<p class="preview-notice status-line">Arena and Battlefield tests are simulated, not live matchmaking.</p>'+
  '<button class="primary" id="preview-toggle" type="button" aria-controls="preview-settings" aria-expanded="false">Enable previews</button>')+
- '<div id="preview-settings" hidden><div class="layout-grid">'+
+ '<div class="layout-grid">'+
  section('Sound & reminders','One sound and volume for incoming notifications.',
  radio('sound',[['tone','Tone'],['voice','Voice'],['custom','Custom'],['off','Silent']])+
  field('Volume','<span class="range-value">'+range('volume',0,100,1,true)+'<output id="volume-value">65%</output></span>')+
@@ -74,7 +75,7 @@ const smart=module('smart',
  check('overlay','Show overlay','',true)+check('countdown','Show countdown','',true)+check('locked','Click-through','',true)+
  field('Size','<span class="range-value">'+range('scale',.8,1.4,.05,true)+'<output id="scale-value"></output></span>')+
  field('Background opacity','<span class="range-value">'+range('opacity',0,1,.05,true)+'<output id="opacity-value"></output></span>')+tools(btn('reset-overlay','Reset position',true)))+'</div>'+
- section('Preview notifications','These buttons do not represent a real invitation or match.',
+ '<div id="preview-settings" hidden>'+section('Preview notifications','These buttons do not represent a real invitation or match.',
  tools(btn('preview-party','Party invitation',true)+btn('preview-arena','Arena',true)+btn('preview-battlefield','Battlefield',true))+
  tools('<button id="clear" type="button" disabled>Clear notifications</button>'+btn('reset','Reset settings',true)))+'</div><p id="save-status" role="status"></p>');
 const combat=shell(tabs([['heal','Party health'],['smart','Notifications']])+'<section id="host-heal"></section><section id="host-smart" hidden></section>'+healFixed+smart,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
@@ -121,6 +122,7 @@ for(const [name,html] of Object.entries({'boss-telegraph':raid,'heal-alert':comb
  const dir=path.join(root,name);
  fs.writeFileSync(path.join(dir,'index.html'),html);
  fs.writeFileSync(path.join(dir,'assistant.css'),css);
+ fs.writeFileSync(path.join(dir,'assistant-layout.js'),layout);
  const p=path.join(dir,'manifest.json'),m=JSON.parse(fs.readFileSync(p,'utf8'));
  m.version={'boss-telegraph':'0.1.10','heal-alert':'1.6.9','objective-tracker':'0.1.17','black-cloud-cards':'0.3.13'}[name];fs.writeFileSync(p,JSON.stringify(m,null,2)+'\n');
 }
