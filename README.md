@@ -26,17 +26,18 @@ Independent profile: `%APPDATA%\com.mrez.a2companion`.
 
 See [acceptance checklist](docs/ACCEPTANCE.md) before normal use. License: GPL-3.0. See [third-party notices](THIRD-PARTY-NOTICES.md) and [LICENSE](LICENSE) for source attribution and terms.
 
-## Private automatic updates (v0.3.1 onward)
+## Public automatic updates (v0.4.0 onward)
 
-Install the first updater-enabled complete Windows build manually. In Preferences → Software updates → Private release access, create a fine-grained GitHub personal access token restricted to `Zudin987/MrEz-A2Companion`, repository Contents: Read-only, with a suitable expiry. Paste it **only into the installed application's password field**, not into chat or the repository. Windows DPAPI protects it locally; revoke or renew it through GitHub. Each user must have access to this private repository.
+Install the first public-updater build manually. No account, access token or GitHub login is needed for future public releases. Preferences → Software updates enables automatic installation when AION 2 is closed. The previous updater-only credential is retired locally. Checks run on startup and every six hours, including while the application is minimized. The native updater verifies the release asset SHA-256 digest from GitHub's HTTPS API and never installs a downgrade or prerelease.
 
-The native updater checks on startup and every six hours, including while the workspace is minimized. Automatic installation defaults on after connecting; the user can turn it off. The update only runs while the game is closed, with another check before launch. It compares numeric versions, accepts only a newer published non-prerelease release, limits installer size, verifies the SHA-256 digest supplied by the authenticated GitHub Releases API, and rechecks the executable before launching NSIS. It does not forward the GitHub token to the asset CDN. No PAT or release credential is shipped with the installer. A failed installation attempt is not automatically retried every minute; use Check for updates / Install update or download manually.
+To publish: increment the root VERSION file, commit to main, then run the Windows build workflow with publish_release selected or push the matching version tag. Only a complete, tested installer is published. A normal main push builds a development artifact but does not publish it. Never replace an existing version: increment VERSION for fixes.
 
-### Publishing new versions
+## v0.4.0 assistants
 
-1. Change the root `VERSION` file to the next numeric release version (e.g. `0.3.2`).
-2. Commit to main. Run **Companion Windows build and release** with `publish_release` selected, or push the matching tag (e.g. `v0.3.2`).
-3. The workflow publishes only after the complete installer, UI regression tests, native tests and source export succeed. It creates a draft, checks the uploaded asset digest, then publishes the private release. Never replace an existing release version; bump VERSION for fixes.
-4. Normal main pushes build artifacts but do not publish updates.
+Five independently enabled runtimes: Raid Assistant, Invitation Notifications, Objective Overlay, Black Cloud Shop and Hidden Cube. The legacy heal-alert internal ID is kept only for invitation settings; party health monitoring and its decoder are removed. The separate cube runtime retains cube-specific saved settings under the original storage namespace.
 
-The updater uses GitHub-authenticated release integrity rather than an independent developer code-signing key. Windows SmartScreen may still warn about unsigned installers. The private repository remains private. End-to-end update and restart on Windows must be tested; the first updater-enabled release cannot update older installations that have no updater.
+Objective Overlay receives current HP and verified spawn max HP from the local parser on a bounded one-second channel. Supported zones: Abyss maps 20–23, Ludra Easy/Normal/Hard and catalogued Sanctuary maps 620021/620022. Known Core NPCs and game-table-classified bosses in these zones are supported without cloud discovery. The optional community fallback is off by default, and unavailable HP is never fabricated. New bosses without valid classification and observed HP cannot be displayed until the game data identifies them. No history of raw packets is retained by this feed.
+
+Raid Assistant quick-test text stays visible until audio completion, then a short grace period. Live mechanic timing and priority remain unchanged. Arena and Battlefield event mapping remains unverified.
+
+Windows installation and actual gameplay remain acceptance tests; GitHub release digest verification is not independent Authenticode signing.
