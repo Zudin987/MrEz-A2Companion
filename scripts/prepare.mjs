@@ -55,7 +55,7 @@ const patches={
   "src-tauri/src/app.rs": [
     [
       "            let settings = Settings::new(app_data_dir.clone());",
-      "            let settings = Settings::new(app_data_dir.clone());\n            // Independent profile. Never read the original meter's settings or account.\n            settings.set(\"dpsMeter.showMeter\", \"false\");\n            settings.set(\"dpsMeter.shareData\", \"false\");\n            settings.set(\"dpsMeter.newInstall\", \"false\");\n            settings.set(crate::plugins::DEV_MODE_KEY, \"true\");\n            let folders: Vec<String> = [\"boss-telegraph\", \"heal-alert\", \"objective-tracker\", \"black-cloud-cards\"].iter()\n                .map(|id| app_data_dir.join(\"custom_plugins\").join(id))\n                .filter(|p| p.join(\"manifest.json\").is_file())\n                .map(|p| p.to_string_lossy().into_owned()).collect();\n            settings.set(crate::plugins::DEV_FOLDERS_KEY, &serde_json::to_string(&folders).unwrap_or_else(|_| \"[]\".into()));"
+      "            let settings = Settings::new(app_data_dir.clone());\n            // Independent profile. Never read the original meter's settings or account.\n            settings.set(\"dpsMeter.showMeter\", \"false\");\n            settings.set(\"dpsMeter.shareData\", \"false\");\n            settings.set(\"dpsMeter.newInstall\", \"false\");\n            settings.set(crate::plugins::DEV_MODE_KEY, \"true\");\n            if let Err(e) = seed_companion_plugins(&resource_dir, &app_data_dir) {\n                tracing::warn!(\"Companion bundled plugin setup: {e}\");\n            }\n            let folders: Vec<String> = [\"boss-telegraph\", \"heal-alert\", \"objective-tracker\", \"black-cloud-cards\"].iter()\n                .map(|id| app_data_dir.join(\"custom_plugins\").join(id))\n                .filter(|p| p.join(\"manifest.json\").is_file())\n                .map(|p| p.to_string_lossy().into_owned()).collect();\n            settings.set(crate::plugins::DEV_FOLDERS_KEY, &serde_json::to_string(&folders).unwrap_or_else(|_| \"[]\".into()));"
     ],
     [
       "            if new_install {\n                settings.set(\"dpsMeter.newInstall\", \"true\");\n            }",
@@ -136,6 +136,18 @@ const patches={
     [
       ".title(\"A2Tools DPS Meter — Settings\")",
       ".title(\"MrEz A2Companion — Settings\")"
+    ],
+    [
+      "pub fn run() {",
+      "// Install only the four known bundled plugins, on first run. Preserve any\n// existing plugin directories and all saved preferences. No network access.\nfn seed_companion_plugins(resources: &std::path::Path, app_data: &std::path::Path) -> std::io::Result<()> {\n    use std::{fs, io, path::Path};\n    fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {\n        fs::create_dir(dst)?;\n        for entry in fs::read_dir(src)? {\n            let entry = entry?;\n            let kind = entry.file_type()?;\n            let out = dst.join(entry.file_name());\n            if kind.is_dir() { copy_tree(&entry.path(), &out)?; }\n            else if kind.is_file() { fs::copy(entry.path(), out)?; }\n            else { return Err(io::Error::new(io::ErrorKind::InvalidData, \"unexpected bundled resource type\")); }\n        }\n        Ok(())\n    }\n    let bundle = resources.join(\"companion-bundle\");\n    if !bundle.is_dir() { return Ok(()); }\n    let dest = app_data.join(\"custom_plugins\");\n    fs::create_dir_all(&dest)?;\n    for id in [\"boss-telegraph\", \"heal-alert\", \"objective-tracker\", \"black-cloud-cards\"] {\n        let src = bundle.join(id);\n        let target = dest.join(id);\n        if target.exists() || !src.join(\"manifest.json\").is_file() { continue; }\n        let stage = dest.join(format!(\".seed-{id}-{}\", std::process::id()));\n        if stage.exists() { return Err(io::Error::new(io::ErrorKind::AlreadyExists, \"staging directory exists\")); }\n        let result = copy_tree(&src, &stage).and_then(|_| fs::rename(&stage, &target));\n        if result.is_err() { let _ = fs::remove_dir_all(&stage); }\n        result?;\n    }\n    Ok(())\n}\n\npub fn run() {"
+    ],
+    [
+      "    .title(\"A2Tools DPS Meter — Fight\")",
+      "    .title(\"MrEz A2Companion — Fight\")"
+    ],
+    [
+      "    .title(\"A2Tools DPS Meter — Battle History\")",
+      "    .title(\"MrEz A2Companion — Battle History\")"
     ]
   ],
   "src-tauri/src/boss_report.rs": [
@@ -147,11 +159,17 @@ const patches={
   "src-tauri/src/tray.rs": [
     [
       ".tooltip(\"A2Tools DPS Meter\")",
-      ".tooltip(\"MrEz A2Companion\")"
+      ".tooltip(\"MrEz Companion\")"
     ],
     [
       "text(&[\"settings\", \"keybind\", \"toggle\"], \"Show/Hide window\"),",
       "\"Open Companion settings\".into(),"
+    ]
+  ],
+  "index.html": [
+    [
+      "<title>A2Tools DPS Meter</title>",
+      "<title>MrEz A2Companion</title>"
     ]
   ]
 };
@@ -175,7 +193,23 @@ config.app.windows[0].title='MrEz A2Companion';
 config.app.windows[0].visible=false;
 config.bundle.targets=['nsis'];
 delete config.bundle.windows.wix;
+// Include private assets only when the local builder stages the verified bundle.
+if(fs.existsSync(path.join(upstream,'src-tauri/companion-bundle'))) config.bundle.resources.push('companion-bundle/');
+config.bundle.resources.push('companion-notices/');
 prepared.set(name,JSON.stringify(config,null,2)+'\n');
 prepared.set('src-tauri/src/plugins/companion_policy.rs',fs.readFileSync(path.join(root,'native/companion_policy.rs'),'utf8'));
+// Change application-name strings only. Service and credit descriptions stay factual.
+const uiDir=path.join(upstream,'src/data/i18n/ui');
+for(const file of fs.readdirSync(uiDir).filter(f=>f.endsWith('.json'))){
+  const key='src/data/i18n/ui/'+file;
+  const content=fs.readFileSync(path.join(upstream,key),'utf8');
+  const updated=content.replaceAll('A2Tools DPS Meter','MrEz A2Companion').replaceAll('A2Tools - Run as administrator','MrEz Companion - Run as administrator');
+  if(updated!==content){JSON.parse(updated);prepared.set(key,updated);}
+}
+const appKey='src-tauri/src/app.rs';
+prepared.set(appKey,prepared.get(appKey).replaceAll('.title("A2Tools DPS Meter — Details")','.title("MrEz A2Companion — Details")'));
+const credits=path.join(upstream,'src-tauri/companion-notices');
+fs.mkdirSync(credits,{recursive:true});
+for(const f of ['LICENSE','THIRD-PARTY-NOTICES.md'])fs.copyFileSync(path.join(root,f),path.join(credits,f));
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

@@ -1,17 +1,36 @@
-param([switch]$PrepareOnly)
+param([switch]$PrepareOnly,[string]$Bundle)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $src=Join-Path $root '.upstream'
 $pin='652a6da5bdf4acfb66135d5aee1db8e7a03c52c7'
 function Run([string]$exe,[string[]]$argv){ & $exe @argv; if($LASTEXITCODE -ne 0){throw "$exe failed: $LASTEXITCODE"} }
+if(!$Bundle){$candidate=Join-Path $root 'Companion-Plugin-Assets.zip'; if(Test-Path -LiteralPath $candidate){$Bundle=$candidate}}
+if($Bundle){
+  $Bundle=(Resolve-Path -LiteralPath $Bundle).Path
+  if((Get-FileHash -LiteralPath $Bundle -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bdcc75e6dc2555cab1a0545576dfe5693699fb555c668097790eb4934fb08946'){throw 'Unexpected plugin archive checksum.'}
+}
 if(!(Test-Path $src)){
   Run 'git' @('clone','--no-checkout','https://github.com/taengu/A2Tools-DPS-Meter.git',$src)
   Run 'git' @('-C',$src,'checkout','--detach',$pin)
 }
 if((git -C $src rev-parse HEAD).Trim() -ne $pin){throw 'Wrong upstream checkout. Use a fresh .upstream directory.'}
-if(!(Test-Path (Join-Path $src 'src-tauri/src/plugins/companion_policy.rs'))){
-  Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)
-}else{ Write-Host 'Using previously prepared checkout. Delete .upstream to rebuild from clean sources.' }
+if((git -C $src status --porcelain) -or (Test-Path (Join-Path $src 'src-tauri/src/plugins/companion_policy.rs')) -or (Test-Path (Join-Path $src 'src-tauri/companion-bundle')) -or (Test-Path (Join-Path $src 'src-tauri/companion-notices'))){throw 'Existing prepared or modified checkout. Move .upstream to a backup before rebuilding.'}
+if($Bundle){
+ $temp=Join-Path ([IO.Path]::GetTempPath()) ('mrez-build-'+[guid]::NewGuid())
+ try {
+  Expand-Archive -LiteralPath $Bundle -DestinationPath $temp
+  $ids=@{'boss-telegraph'='0.1.9-action.52';'heal-alert'='1.6.7';'objective-tracker'='0.1.15';'black-cloud-cards'='0.3.11'}
+  foreach($id in $ids.Keys){
+   $m=Get-Content -LiteralPath (Join-Path $temp "$id/manifest.json") -Raw | ConvertFrom-Json
+   if($m.id -ne $id -or $m.version -ne $ids[$id]){throw "Unexpected manifest: $id"}
+  }
+  $dest=Join-Path $src 'src-tauri/companion-bundle'
+  New-Item -ItemType Directory -Path $dest | Out-Null
+  foreach($id in $ids.Keys){Copy-Item -LiteralPath (Join-Path $temp $id) -Destination (Join-Path $dest $id) -Recurse}
+  Write-Host 'All four plugins staged for installer resources.'
+ }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
+}else{Write-Host 'Host-only build (no local private plugin assets).'}
+Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)
 if($PrepareOnly){return}
 Push-Location $src
 try{
