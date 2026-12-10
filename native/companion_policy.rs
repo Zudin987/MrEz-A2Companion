@@ -63,3 +63,38 @@ mod tests {
         assert!(!fits(0,usize::MAX,1));
     }
 }
+
+// Explicit, short local matchmaking diagnostic. No payloads or player data.
+// The hot path is one atomic read when not armed, bounded counts when armed.
+use std::sync::{Mutex,OnceLock,atomic::{AtomicBool,Ordering}};
+use std::time::{Duration,Instant};
+use std::collections::BTreeMap;
+static PROBING: AtomicBool=AtomicBool::new(false);
+struct Probe { start:Instant, end:Instant, counts:BTreeMap<(u16,u16),u32>, overflow:u32 }
+static PROBE:OnceLock<Mutex<Option<Probe>>>=OnceLock::new();
+fn probe()->&'static Mutex<Option<Probe>>{PROBE.get_or_init(||Mutex::new(None))}
+pub fn start_probe() {
+    let now=Instant::now();
+    *probe().lock().unwrap_or_else(|p|p.into_inner())=Some(Probe{start:now,end:now+Duration::from_secs(15),counts:BTreeMap::new(),overflow:0});
+    PROBING.store(true,Ordering::Release);
+}
+pub fn observe_probe(opcode:&[u8],len:usize) {
+    if !PROBING.load(Ordering::Acquire) || opcode.len()!=2 { return; }
+    let mut slot=probe().lock().unwrap_or_else(|p|p.into_inner());
+    let Some(p)=slot.as_mut() else {return};
+    if Instant::now()>=p.end {PROBING.store(false,Ordering::Release);return;}
+    // Exact lengths up to 512; larger frames grouped in 128-byte buckets.
+    let bucket=if len<=512{len}else{(len/128*128).min(u16::MAX as usize)};
+    let key=(u16::from_be_bytes([opcode[0],opcode[1]]),bucket as u16);
+    if let Some(n)=p.counts.get_mut(&key){*n=n.saturating_add(1);}
+    else if p.counts.len()<256{p.counts.insert(key,1);}
+    else{p.overflow=p.overflow.saturating_add(1);}
+}
+pub fn probe_result()->serde_json::Value{
+    let slot=probe().lock().unwrap_or_else(|p|p.into_inner());
+    let Some(p)=slot.as_ref() else{return serde_json::json!({"state":"idle"})};
+    let now=Instant::now();
+    if now>=p.end{PROBING.store(false,Ordering::Release);}
+    let rows:Vec<_>=p.counts.iter().map(|(&(op,len),&count)|serde_json::json!({"opcode":format!("{:04X}",op),"lengthBucket":len,"count":count})).collect();
+    serde_json::json!({"state":if now<p.end{"recording"}else{"finished"},"elapsedMs":now.duration_since(p.start).as_millis().min(15000),"remainingMs":p.end.saturating_duration_since(now).as_millis(),"rows":rows,"overflow":p.overflow})
+}
