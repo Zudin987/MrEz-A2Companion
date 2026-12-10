@@ -1,76 +1,84 @@
 (() => {
 "use strict";
 const invoke=window.__TAURI__?.core?.invoke;
+const listen=window.__TAURI__?.event?.listen;
 const $=id=>document.getElementById(id);
 const specs=[
- {id:"boss-telegraph",name:"Raid Assistant",icon:"⚔",description:"Mechanic calls, four offline voice packs and Ludra Bingo."},
- {id:"heal-alert",name:"Combat Notifications",icon:"♥",description:"Party health and invitation alerts. Matchmaking previews only."},
- {id:"objective-tracker",name:"Objective Tracker",icon:"◎",description:"Hybrid world-boss HP and corridor objective tracking."},
- {id:"black-cloud-cards",name:"Utility Assistant",icon:"◇",description:"Black Cloud tiers, pet and skin collections, Hidden Cube Radar."}
+ {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔",desc:"Mechanic callouts for supported raids, with offline voices and Ludra Bingo.",features:["Mechanic text","Offline voice packs","Ludra Bingo","Raid-only decoding"],note:"Choose Yandere, Tsundere, Demon Lord or Anime Butler in the assistant panel. Each pack contains 137 recordings."},
+ {id:"heal-alert",tab:"combat",name:"Combat Alerts",icon:"♡",desc:"Party health, cleanse and invitation notifications.",features:["Heal alerts","Cleanse alerts","Party invitations"],note:"Arena and Battlefield matchmaking detection remains experimental."},
+ {id:"objective-tracker",tab:"objective",name:"Objectives",icon:"◎",desc:"Follow active boss and corridor HP using local and community observations.",features:["Boss HP","Abyss Corridor","Local / community fallback"],note:"Local HP is preferred when fresh; unavailable HP is not invented."},
+ {id:"black-cloud-cards",tab:"utility",name:"Utilities",icon:"◇",desc:"Collection helpers, Theostone highlights and Hidden Cube Radar.",features:["Black Cloud Cards","Pet and skin collections","Epic Theostones","Hidden Cube Radar"],note:"Radar decoding is suspended in Abyss to reduce memory pressure."}
 ];
-let view=null,pending=false,refreshing=false,closed=false,hasLoaded=false;
+let view=null, busy=false,refreshing=false,closed=false,loaded=false,epoch=0,lastList=0;
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 function say(message,error=false){$("notice").textContent=message;$("notice").classList.toggle("error",error)}
 function setText(id,text){const e=$(id);if(e.textContent!==text)e.textContent=text}
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
-function off(id){return view?.disabled?.includes(id)??false}
-async function action(fn){
- if(pending||!invoke)return;
- pending=true;document.body.setAttribute("aria-busy","true");
- try {await fn();say("Settings saved.");}
- catch(e){say(String(e?.message||e),true);}
- finally{pending=false;document.body.removeAttribute("aria-busy");render();}
+function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
+function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
+function nav(tab){if(!$(tab)||!document.querySelector('[data-tab="'+tab+'"]'))return;for(const b of document.querySelectorAll("nav button")){if(b.dataset.tab===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}for(const p of document.querySelectorAll(".pane"))p.hidden=p.id!==tab;setText("breadcrumb",document.querySelector('[data-tab="'+tab+'"]').textContent.trim().replace(/^\S+\s+/,""));document.querySelector("main").scrollTop=0}
+async function action(fn,success="Settings saved."){
+ if(busy||!invoke)return;
+ busy=true;epoch++;render();
+ try{await fn();say(success)}
+ catch(e){say(String(e?.message||e),true)}
+ finally{busy=false;epoch++;render();lastList=0;refresh()}
 }
+function switchFor(s){const b=make("input","switch");b.type="checkbox";b.checked=enabled(s.id);b.disabled=busy||!plugin(s.id)||!!plugin(s.id)?.error;b.setAttribute("aria-label","Enable "+s.name);b.addEventListener("change",()=>{const next=b.checked;action(async()=>{view=await invoke("plugin_set_enabled",{id:s.id,enabled:next})})});return b}
+function settingsButton(s){const b=make("button","primary","Open assistant controls");b.disabled=busy||!enabled(s.id);b.addEventListener("click",()=>action(()=>invoke("plugin_open",{id:s.id}),"Assistant opened."));return b}
 function render(){
- const cards=$("cards");cards.replaceChildren();
- const visibility=$("visibility");visibility.replaceChildren();
+ const cards=$("cards"),vis=$("visibility");cards.replaceChildren();vis.replaceChildren();
+ setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of 4 enabled":"Checking…");
  for(const s of specs){
-  const p=plugin(s.id),enabled=!!p&&!p.error&&!off(s.id);
-  const c=make("article","card"),top=make("div","cardtop"),glyph=make("div","glyph",s.icon);
-  glyph.setAttribute("aria-hidden","true");const identity=make("div");identity.append(make("h2","",s.name),make("small","",p?.error?"Load error":p?enabled?"Enabled":"Disabled":hasLoaded?"Not installed":"Loading"));
-  const toggle=make("input","switch");toggle.type="checkbox";toggle.checked=enabled;toggle.disabled=pending||!p||!!p.error;toggle.setAttribute("aria-label","Enable "+s.name);
-  toggle.addEventListener("change",()=>action(async()=>{view=await invoke("plugin_set_enabled",{id:s.id,enabled:toggle.checked})}));
-  top.append(glyph,identity,toggle);const bottom=make("div","actions");const open=make("button","","Settings");open.disabled=pending||!enabled;open.addEventListener("click",()=>action(()=>invoke("plugin_open",{id:s.id})));
-  bottom.append(make("small","",p?.version?"v"+p.version:"Missing bundle"),open);c.append(top,make("p","",p?.error||s.description),bottom);cards.append(c);
+  const p=plugin(s.id),c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");
+  name.append(make("h2","",s.name),make("small",enabled(s.id)?"statusgood":"",status(s.id)));
+  top.append(make("div","glyph",s.icon),name,switchFor(s));
+  const bottom=make("div","actions"),open=make("button","","Manage");
+  open.addEventListener("click",()=>nav(s.tab));bottom.append(make("small","",p?.version?"v"+p.version:""),open);
+  c.append(top,make("p","",s.desc),bottom);cards.append(c);
+  const page=$(s.tab);page.replaceChildren();page.append(make("div","eyebrow","ASSISTANTS"),make("h1","",s.name),make("p","",s.desc));
+  const panel=make("div","panel"),heading=make("div","modulehead"),info=make("div");
+  info.append(make("h2","","Enable assistant"),make("small",enabled(s.id)?"statusgood":"",status(s.id)));
+  heading.append(info,switchFor(s));panel.append(heading);
+  const features=make("div","featurelist");for(const f of s.features)features.append(make("span","",f));
+  panel.append(features,make("p","",p?.error||s.note),settingsButton(s));page.append(panel);
   const field=make("fieldset");field.append(make("legend","",s.name));
-  for(const [when,label,key,invert] of [["closed","Hide when the game closes","hideClosed",false],["unfocused","Hide when game is not focused","hideUnfocused",false],["menus","Hide while game menus are open","showInMenus",true]]){
-   const wrap=make("label"),cb=make("input");cb.type="checkbox";const included=view?.[key]?.includes(s.id)??false;cb.checked=invert?!included:included;cb.disabled=!p||pending;cb.addEventListener("change",()=>action(async()=>{view=await invoke("plugin_set_hide",{id:s.id,when,hide:cb.checked})}));wrap.append(cb,document.createTextNode(label));field.append(wrap);
+  for(const [when,label,key,invert] of [["closed","Hide when game closes","hideClosed",false],["unfocused","Hide when game loses focus","hideUnfocused",false],["menus","Hide while game menus are open","showInMenus",true]]){
+   const wrap=make("label"),cb=make("input");cb.type="checkbox";const included=view?.[key]?.includes(s.id)??false;cb.checked=invert?!included:included;cb.disabled=!p||busy;cb.addEventListener("change",()=>{const hide=cb.checked;action(async()=>{view=await invoke("plugin_set_hide",{id:s.id,when,hide})})});wrap.append(cb,document.createTextNode(label));field.append(wrap)
   }
-  visibility.append(field);
+  vis.append(field);
  }
- $("voiceSettings").disabled=pending||!plugin("boss-telegraph")||off("boss-telegraph");
 }
 async function refresh(){
  if(refreshing||closed||!invoke||document.hidden)return;
- refreshing=true;
+ refreshing=true;const stamp=epoch;
  try{
-  const [capture,ping,debug]=await Promise.all([invoke("get_capture_status"),invoke("get_ping"),invoke("debug_status")]);
-  const conn=$("connection"),label=capture.locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game not detected";
-  if(conn.dataset.label!==label){conn.replaceChildren(make("span","dot"),document.createTextNode(label));conn.dataset.label=label}
-  conn.classList.toggle("connected",!!capture.locked);
-  setText("character",capture.characterName||"Waiting for character");
-  const m=capture.companionMap;setText("map",m==null?"Map —":"Map "+m);
+  const [capture,debug]=await Promise.all([invoke("get_capture_status"),invoke("debug_status")]);
+  const conn=$("connection"),locked=!!capture.locked&&!!debug.aion2Window;
+  conn.classList.toggle("connected",locked);conn.querySelector("span").textContent=locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game not detected";
+  setText("character",locked?(capture.characterName||"Identifying…"):"—");
+  const m=locked?capture.companionMap:null;setText("map",m==null?"—":"Map "+m);
   setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":m>=600000?"Instance":"Field / town");
-  setText("ping",Number.isFinite(ping)?ping+" ms":"—");
+  setText("ping",locked&&Number.isFinite(debug.ping)?debug.ping+" ms":"—");
   setText("details",JSON.stringify({captureLocked:!!capture.locked,gameDetected:!!debug.aion2Window,map:m??null,server:capture.serverId??null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
-  if(!pending){const next=await invoke("plugin_list");if(!pending&&(JSON.stringify(view)!==JSON.stringify(next)||!hasLoaded)){view=next;hasLoaded=true;render()}}
- }catch(e){say("Native status unavailable: "+String(e?.message||e),true)}
+  if(!busy&&stamp===epoch&&(!loaded||Date.now()-lastList>15000)){const next=await invoke("plugin_list");if(!busy&&stamp===epoch){lastList=Date.now();if(!loaded||JSON.stringify(view)!==JSON.stringify(next)){view=next;loaded=true;render()}}}
+ }catch(e){say("Engine status unavailable: "+String(e?.message||e),true)}
  finally{refreshing=false}
 }
-for(const tab of document.querySelectorAll("nav button"))tab.addEventListener("click",()=>{
- for(const t of document.querySelectorAll("nav button"))t.setAttribute("aria-selected",String(t===tab));
- for(const p of document.querySelectorAll(".pane"))p.hidden=p.id!==tab.dataset.tab;
-});
+for(const b of document.querySelectorAll("nav button"))b.addEventListener("click",()=>nav(b.dataset.tab));
 $("close").addEventListener("click",()=>invoke?.("close_settings_window"));
-$("quit").addEventListener("click",()=>{if(confirm("Quit Companion and stop all assistants?"))invoke?.("quit_app")});
-$("voiceSettings").addEventListener("click",()=>action(()=>invoke("plugin_open",{id:"boss-telegraph"})));
+$("quit").addEventListener("click",()=>{if(confirm("Exit Companion and stop all assistants?"))invoke?.("quit_app")});
+$("reconnect").addEventListener("click",()=>action(()=>invoke("reset_auto_detection"),"Connection detection reset."));
 $("watchdog").addEventListener("change",()=>action(()=>invoke("update_settings",{key:"dpsMeter.watchdogEnabled",value:String($("watchdog").checked)})));
 $("debug").addEventListener("change",()=>action(()=>invoke("set_debug_logging",{enabled:$("debug").checked})));
 render();
-if(!invoke){say("Companion desktop host unavailable. Browser preview only.",true);return}
+if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}
 invoke("get_settings").then(s=>{$("watchdog").checked=s["dpsMeter.watchdogEnabled"]==="true";$("debug").checked=s["dpsMeter.debugLoggingEnabled"]==="true"}).catch(e=>say(String(e),true));
+listen?.("settings-shown",()=>{lastList=0;refresh()});
+listen?.("settings-section",e=>nav(e.payload==="plugins"?"overview":"preferences"));
+invoke("take_settings_section").then(s=>{if(s)nav(s==="plugins"?"overview":"preferences")}).catch(()=>{});
 invoke("tool_window_ready",{label:"settings"}).catch(e=>say(String(e),true));
 refresh();const timer=setInterval(refresh,3000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){lastList=0;refresh()}});
 window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer)},{once:true});
 })();
