@@ -21,4 +21,9 @@ assert.equal(conf.productName,'MrEz A2Companion');assert.equal(conf.version,'0.2
 assert.equal(conf.app.windows[0].url,'companion-idle.html');
 assert.equal(conf.app.windows[0].visible,false);
 assert(read('src-tauri/src/app.rs').includes('tauri::WebviewUrl::App("companion.html".into())'));
-console.log('Verified independent workspace, all four assets, native entry point, idle root, and assistant toolbars.');
+assert(html.includes('src/js/pluginFrame.js'),'Missing assistant frame bridge');
+assert(read('dist/companion.js').includes('const frames=new Map()'));
+assert(!read('dist/companion.js').includes('invoke("plugin_open"'),'Legacy separate settings opening');
+assert(read('src-tauri/src/plugins/mod.rs').includes('fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }'));
+assert(read('src-tauri/src/app.rs').includes('companion-hidden'));
+console.log('Verified single-workspace shell, embedded assistant bridge, native event routing and idle root.');
