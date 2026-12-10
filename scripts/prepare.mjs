@@ -398,6 +398,10 @@ plugins=replaceOnce(plugins,'        "gameMenu": crate::game_menus::for_plugins(
 // Never reopen legacy config panels via overlay double-click/hotkeys.
 plugins=replaceOnce(plugins,'        let opened = if dock::docks(app, &id) { dock::open_manually(app, &id) } else { open_window(app, &id, true) };','        let handle=app.clone(); let selected=id.clone();\n        tauri::async_runtime::spawn(async move { let _=plugin_open(handle,selected).await; });\n        let opened: Result<(),String>=Ok(());','reopen assistant workspace');
 
+// Trace only the known invitation decoder's disposition, not packet
+// contents or player identity. Rate-limit logs to powers of two.
+plugins=replaceOnce(plugins,'                let Some(data) = d.decode(body) else { continue };','                let decoded=d.decode(body);\n                if plugin.manifest.id=="heal-alert" && d.name=="party-invite" {\n                    static SEEN:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n                    static REJECTED:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n                    let n=SEEN.fetch_add(1,Ordering::Relaxed)+1;\n                    if n.is_power_of_two() { tracing::info!("Companion invitation records observed: {n}"); }\n                    if decoded.is_none() { let n=REJECTED.fetch_add(1,Ordering::Relaxed)+1; if n.is_power_of_two(){tracing::warn!("Companion invitation decoder rejected: {n}");} }\n                }\n                let Some(data) = decoded else { continue };','invitation diagnostics');
+
 prepared.set(pluginPath,plugins);
 // The dock is obsolete. Keep the compatibility functions, but never construct
 // a dock for Companion's built-in assistants.
