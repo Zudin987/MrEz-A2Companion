@@ -143,9 +143,11 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Draft release creation failed'}
           $verified=$false
           for($i=0;$i -lt 6;$i++){
-            $rel=(& gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag") | ConvertFrom-Json
+            $releases=(& gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100") | ConvertFrom-Json
             if($LASTEXITCODE -eq 0){
-              $a=@($rel.assets | Where-Object {$_.name -eq 'MrEz-A2Companion-x64-setup.exe'})
+              $rel=@($releases | Where-Object {$_.tag_name -ceq $tag -and $_.draft})
+              if($rel.Count -ne 1){Start-Sleep -Seconds 3;continue}
+              $a=@($rel[0].assets | Where-Object {$_.name -eq 'MrEz-A2Companion-x64-setup.exe'})
               if($a.Count -eq 1 -and $a[0].digest -ceq "sha256:$actual"){$verified=$true;break}
             }
             Start-Sleep -Seconds 3
