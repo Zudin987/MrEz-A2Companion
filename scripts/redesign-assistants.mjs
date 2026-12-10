@@ -47,18 +47,6 @@ const raid=shell(
  '<div class="voice-list">'+[['Yandere','Female voice'],['Tsundere','Female voice'],['Demon Lord','Male voice'],['Anime Butler','Male voice']].map(([n,d])=>'<div><span class="voice-icon">♪</span><span><b>'+n+'</b><small>'+d+' · 137 recordings</small></span></div>').join('')+'</div>')+'</div>',true),
  scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','bosses.js','actions.js','i18n.js','bingo-board.js','mechanic-catalog.js','logic.js','voice-packs.js','voice-loader.js','plugin.js'])
 );
-const heal=module('heal','<div class="layout-grid">'+
- section('Party health','Monitor party members and preview your alert.',
- '<div class="banner" hidden></div><div class="banner cleanseBanner" hidden></div><ul class="members"></ul><div class="foot"><span class="status"></span>'+btn('gear','Settings')+'</div><p class="saveState" role="status"></p>')+
- '<div class="settings">'+section('Healing alerts','Choose the health threshold and notification sound.',
- check('healEnabled','Enable party HP alerts')+'<p class="profileNotice">Live cleanse detection is not available in this edition.</p>'+
- field('HP threshold',select('line',[40,50,60,70,80].map(v=>[v,v+'%'])))+
- field('Alert sound','<span class="soundControls">'+select('sound',soundOptions)+btn('test','Test')+'</span>')+fileRow('ownRow')+
- '<div class="cleanseOnly">'+check('cleanseAlerts','Cleanse alerts')+'</div><div class="cleanseOnly">'+field('Cleanse sound','<span class="soundControls">'+select('cleanseSound',[['voice','Voice'],['own','Custom audio']])+btn('testCleanse','Test')+'</span>')+'</div>'+fileRow('ownCleanseRow')+
- field('Volume','<span class="range-value">'+range('volume',0,100,5)+'<output class="volumeValue">100%</output></span>')+
- check('showWindow','Highlight party panel on low HP')+tools(btn('resetHeal','Reset alerts')))+ '</div></div>');
-// gear handler uses aria-expanded; keep that attribute rather than change logic.
-const healFixed=heal.replace('class="gear"','class="gear" aria-expanded="true"');
 const smart=module('smart',
  section('Incoming notifications','Party invitations use live detection. Arena and Battlefield are preview-only until their live events are verified.',
  check('partyLive','Live party invitation alerts','Notify when an incoming invitation is recognized.',true)+
@@ -78,13 +66,13 @@ const smart=module('smart',
  '<div id="preview-settings" hidden>'+section('Preview notifications','These buttons do not represent a real invitation or match.',
  tools(btn('preview-party','Party invitation',true)+btn('preview-arena','Arena',true)+btn('preview-battlefield','Battlefield',true))+
  tools('<button id="clear" type="button" disabled>Clear notifications</button>'+btn('reset','Reset settings',true)))+'</div><p id="save-status" role="status"></p>');
-const combat=shell(tabs([['heal','Party health'],['smart','Notifications']])+'<section id="host-heal"></section><section id="host-smart" hidden></section>'+healFixed+smart,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
+const combat=shell('<section id="host-smart"></section>'+smart,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
 const objective=shell(
- '<div class="layout-grid">'+section('Live tracking','Automatically discover Abyss bosses or pin a known objective.',
- '<p id="session-status" class="status-line"></p>'+check('autoBoss','Discover Abyss bosses','',true)+
+ '<div class="layout-grid">'+section('Live tracking','Detect bosses and Corridor Cores from live local game HP. Pin a known Abyss objective if needed.',
+ '<p id="session-status" class="status-line"></p>'+check('autoBoss','Auto-discover bosses','',true)+
  '<div class="objective-picker">'+field('Boss or Corridor Core','<select id="pins"></select>')+btn('pin','Pin objective',true,true)+'</div>'+
  tools(btn('refresh-feed','Refresh reports',true)+btn('clear-all','Clear tracked',true)))+
- section('Overlay controls','Local readings are preferred while fresh. Community reports are the fallback.',
+ section('Overlay controls','Local readings are primary. Optional community fallback is only for known Abyss objectives.',
  check('overlay','Show overlay','',true)+check('age','Show report age','',true)+check('locked','Click-through','',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
  section('Tracked objectives','Health, source and estimated progress for the current session.','<section id="rows" aria-label="Tracked objectives"></section>')+
  '<div class="layout-grid">'+section('Appearance','Customize the objective HUD.',
@@ -93,7 +81,7 @@ const objective=shell(
  field('Size','<span class="range-value">'+range('scale',.8,1.4,.05,true)+'<output id="scale-value"></output></span>')+
  field('Opacity','<span class="range-value">'+range('opacity',0,1,.05,true)+'<output id="opacity-value"></output></span>')+field('Accent',color('accent',true))+tools(btn('reset-settings','Reset appearance',true)))+
  section('Tracking preferences','Limits protect performance in crowded combat.',
- check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+
+ check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+check('type-dungeon','Ludra and Sanctuary bosses','',true)+check('feed','Community fallback','Only use reports for tracked Abyss objectives when local data is stale.',true)+
  '<details><summary>Advanced prediction</summary>'+field('Tracking limit',num('limit',1,8))+field('Short trend (s)',num('short',5,30))+field('Long trend (s)',num('medium',5,60))+'</details>')+'</div><p id="save-status" role="status"></p>',
  '',headScripts(['/_sdk/a2.js','diagnostics.js','ui.js','catalog.js','logic.js','render.js','plugin.js'])
 );
@@ -117,13 +105,14 @@ const cube=module('cube','<div class="layout-grid">'+section('Radar alerts','Onl
  field('Radar size','<span class="range-value">'+range('size',75,175,5,true)+'<span id="size-value"></span></span>')+tools(btn('reset-cube','Reset appearance',true)))+'</div>'+
  section('Dismissed spots','Manage previously dismissed cubes.',
  '<p id="dismissed-count" class="muted"></p>'+tools('<button id="undo-dismissed" type="button" disabled>Undo dismissal</button><button id="clear-dismissed" type="button" disabled>Clear dismissed spots</button>')+id('note','','status-line')));
-const utility=shell(tabs([['shop','Black Cloud'],['cube','Hidden Cube Radar']])+'<section id="host-shop"></section><section id="host-cube" hidden></section>'+shop+cube,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
-for(const [name,html] of Object.entries({'boss-telegraph':raid,'heal-alert':combat,'objective-tracker':objective,'black-cloud-cards':utility})){
+const utility=shell('<section id="host-shop"></section>'+shop,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
+const radar=shell('<section id="host-cube"></section>'+cube,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
+for(const [name,html] of Object.entries({'boss-telegraph':raid,'heal-alert':combat,'objective-tracker':objective,'black-cloud-cards':utility,'hidden-cube-radar':radar})){
  const dir=path.join(root,name);
  fs.writeFileSync(path.join(dir,'index.html'),html);
  fs.writeFileSync(path.join(dir,'assistant.css'),css);
  fs.writeFileSync(path.join(dir,'assistant-layout.js'),layout);
  const p=path.join(dir,'manifest.json'),m=JSON.parse(fs.readFileSync(p,'utf8'));
- m.version={'boss-telegraph':'0.1.10','heal-alert':'1.6.9','objective-tracker':'0.1.17','black-cloud-cards':'0.3.13'}[name];fs.writeFileSync(p,JSON.stringify(m,null,2)+'\n');
+ m.version={'boss-telegraph':'0.1.11','heal-alert':'1.7.0','objective-tracker':'0.2.0','black-cloud-cards':'0.4.0','hidden-cube-radar':'0.4.0'}[name];fs.writeFileSync(p,JSON.stringify(m,null,2)+'\n');
 }
-console.log('Replaced four assistant settings pages with desktop layouts; preserved runtime scripts and widgets.');
+console.log('Replaced five assistant settings pages with desktop layouts; preserved runtime scripts and widgets.');
