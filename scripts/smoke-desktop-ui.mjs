@@ -5,7 +5,7 @@ import http from 'node:http';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const upstream=path.resolve(process.argv[2]),bundle=path.join(upstream,'src-tauri/companion-bundle');
-const require=createRequire(path.join(upstream,'package.json'));
+const require=createRequire(path.join(process.env.COMPANION_UI_TOOLS||upstream,'package.json'));
 const {chromium}=require('playwright');
 const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards'];
 const sdk=path.join(upstream,'src-tauri/src/plugins/a2.js');
