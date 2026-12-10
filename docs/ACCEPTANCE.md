@@ -35,3 +35,11 @@ All four settings index pages are newly authored desktop layouts, with a shared 
 - Browser screenshots from CI are illustrative offline captures, not evidence of live AION 2 operation.
 - Verify the desktop window on Windows at normal/maximized size and at 125% DPI. Tab switching should preserve settings and live runtime, with one application scrollbar for ordinary-sized content.
 - Keep the original plugin IDs and settings storage; the higher bundle versions replace only assistant code. Gameplay behavior, offline sound playback and overlay alignment still require live testing.
+
+## v0.4.1 interface and installation audit
+- Startup and resource seeding must use the same five-entry canonical list. Verify the Hidden Cube page loads on clean installation and on upgrade from v0.4.0, and its independent enable switch works. Preserve cube-specific preferences. A mocked browser toggle is not a substitute for installed-runtime acceptance.
+- Verify sidebar labels at 1107, 920, 760 and 620 CSS pixels; no horizontal scrollbar or cropped invitation label. Compact icon navigation is available below 700 pixels. Keyboard focus must remain visible.
+- Verify overview counts, missing-assistant recovery instructions, independent controls, readable diagnostics, copy actions, update status and the compact overlay visibility table.
+- Black Cloud is exempt from generic menu hiding. Shop close detection still depends on the available game menu signal; badge timeout is a safety limit, not verified shop-specific closure.
+- Verify assistant page controls persist, preview buttons are accurately labelled, and no original host branding is shown in shop/radar status messages. Test both normal and 125% Windows scaling.
+- Live gameplay, notifications, overlay positioning, update-and-restart, and installer migration require Windows acceptance; CI browser tests use a mocked native host.
