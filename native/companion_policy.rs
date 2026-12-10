@@ -8,7 +8,7 @@ pub fn fits(count: usize, bytes: usize, next: usize) -> bool {
 }
 pub fn map_event(event: &str) -> bool {
     matches!(event, "decoded:raid-map-loaded" | "decoded:shop-map-loaded" |
-        "decoded:map-loaded" | "decoded:map" | "decoded:map-position")
+        "decoded:map-loaded" | "decoded:map" | "decoded:map-position" | "decoded:party-invite" | "blackMarket")
 }
 fn raid(map: i32) -> bool {
     matches!(map, 600081..=600083 | 620011 | 620021..=620022 |
@@ -47,6 +47,11 @@ mod tests {
         assert!(allows("black-cloud-cards","pet-list",Some(20)));
         assert!(allows("black-cloud-cards","shop-map-loaded",None));
         assert!(allows("heal-alert","party-invite",None));
+    }
+    #[test] fn notification_and_shop_events_have_priority() {
+        assert!(map_event("decoded:party-invite"));
+        assert!(map_event("blackMarket"));
+        assert!(!map_event("decoded:cube-spawn"));
     }
     #[test] fn bounded_queue_under_flood() {
         let mut count=0; let mut bytes=0;
