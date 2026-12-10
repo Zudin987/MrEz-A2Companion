@@ -456,6 +456,12 @@ mainApp=replaceOnce(mainApp,'            #[cfg(feature = "online")]\n           
 mainApp=replaceOnce(mainApp,'            crate::tray::spawn(app.handle());','            crate::tray::spawn(app.handle());\n            crate::plugins::start_companion_objectives(app.handle().clone());','local objectives task');
 prepared.set(appKey,mainApp);
 plugins=prepared.get(pluginPath);
+// The shop must remain visible inside the game menu. Its own lifecycle
+// handles shop open/close and fresh stock. This overrides the old generic
+// menu-hiding preference without changing the other assistants.
+plugins=replaceOnce(plugins,'fn listed(app: &tauri::AppHandle, key: &str) -> Vec<String> {\n    app.try_state::<AppState>()','fn listed(app: &tauri::AppHandle, key: &str) -> Vec<String> {\n    let mut ids: Vec<String> = app.try_state::<AppState>()','shop menu visibility list');
+plugins=replaceOnce(plugins,'                Vec::new()\n            }\n        })\n}\n\n/// Whether any plugin hides','                Vec::new()\n            }\n        });\n    if key == SHOW_IN_MENUS_KEY && !ids.iter().any(|id| id == "black-cloud-cards") {\n        ids.push("black-cloud-cards".into());\n    }\n    ids\n}\n\n/// Whether any plugin hides','shop menu policy');
+plugins=replaceOnce(plugins,'    let key = match when.as_str() {\n        "closed" => HIDE_CLOSED_KEY,','    if id == "black-cloud-cards" && when == "menus" && hide { return Err("Shop visibility is managed automatically".into()); }\n    let key = match when.as_str() {\n        "closed" => HIDE_CLOSED_KEY,','shop policy guard');
 plugins=plugins.replaceAll('"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"','"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"|"hidden-cube-radar"');
 plugins=replaceOnce(plugins,'    Ok(state.app_data_dir.join("plugin-data").join(id).join(format!("{key}.json")))','    // Preserve the old cube-specific preferences without allowing the new radar\n    // module to read or write unrelated shop keys.\n    let storage_id=if id=="hidden-cube-radar" {\n        if !key.starts_with("cube-") { return Err("invalid radar storage key".into()); }\n        "black-cloud-cards"\n    } else { id };\n    Ok(state.app_data_dir.join("plugin-data").join(storage_id).join(format!("{key}.json")))','cube storage migration');
 plugins=replaceOnce(plugins,'fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }',[
