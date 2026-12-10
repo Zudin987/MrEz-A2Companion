@@ -39,4 +39,13 @@ const widgets=read(shop,'widget.js');
 const adapter=extract(widgets,"const root = document.getElementById('widget-root')","if(tag===");
 write(shop,'widget.js',extract(widgets,'function shop_widget(document, a2) {','function cube_widget(document, a2) {')+'\nconst tag="shop";\n'+adapter+'\nshop_widget(scoped,bridged);\n');
 write(cube,'widget.js',extract(widgets,'function cube_widget(document, a2) {','const tag = window.a2.widget.name')+'\nconst tag="cube";\n'+adapter+'\ncube_widget(scoped,bridged);\n');
+// User-facing status messages only. Keep underlying SDK identifiers intact.
+for(const id of [shop,cube]){
+ let panel=read(id,'panel.js');
+ panel=panel.replaceAll('with A2Tools running','while Companion is running')
+ .replaceAll('A2Tools has not detected AION 2','Companion has not detected AION 2')
+ .replaceAll('with A2Tools 2.1.7 or later running','while Companion is running')
+ .replaceAll('The Aion2Tools plugin host could not start.','The cube radar could not start. Check Diagnostics.');
+ write(id,'panel.js',panel);
+}
 console.log('Split invitations, shop and radar runtime and decoder permissions.');
