@@ -41,6 +41,11 @@ try{
    assert.deepEqual(errors,[],name+' runtime errors');
   };
   await check();await page.screenshot({path:path.join(output,name+'.png'),fullPage:true});
+  const toggle=frame.locator({'boss-telegraph':'.widget','heal-alert':'.healEnabled','objective-tracker':'#age','black-cloud-cards':'#auto'}[name]);
+  const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
+  await toggle.click();assert.equal(await toggle.isChecked(),!before,name+' toggle click');
+  await page.waitForFunction(n=>window.writes.length>n,writesBefore,{timeout:8000});
+  await toggle.click();await page.waitForTimeout(400);await check();
   const tabs=frame.locator('nav.tabs button');for(let i=1;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await check();await page.screenshot({path:path.join(output,name+'-tab'+i+'.png'),fullPage:true})}
   await page.setViewportSize({width:620,height:850});await page.waitForTimeout(300);await check();
   await page.close();
