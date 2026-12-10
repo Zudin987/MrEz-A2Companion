@@ -8,7 +8,7 @@ for(const f of ['companion.html','companion.css','companion.js','companion-idle.
  assert.equal(read('dist/'+f),read('public/'+f),'Missing or altered release asset: '+f);
 }
 const html=read('dist/companion.html');
-for(const id of ['overview','raid','combat','objective','utility','preferences','diagnostics','connection','cards','visibility','reconnect','quit','assistant-stage'])assert(html.includes('id="'+id+'"'),'Missing workspace element '+id);
+for(const id of ['overview','raid','combat','objective','utility','cube','preferences','diagnostics','connection','cards','visibility','reconnect','quit','assistant-stage'])assert(html.includes('id="'+id+'"'),'Missing workspace element '+id);
 assert(!/A2 Tools Account|Meter Settings|A2Tools\.app|Floating Numbers/i.test(html));
 assert(!/<script\b/i.test(read('dist/index.html')),'Legacy root script still reachable');
 for(const [page,script] of [['plugin-host.html','pluginHost.js'],['plugin-dock.html','pluginDock.js']]){
@@ -27,3 +27,6 @@ assert(!read('dist/companion.js').includes('invoke("plugin_open"'),'Legacy separ
 assert(read('src-tauri/src/plugins/mod.rs').includes('fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }'));
 assert(read('src-tauri/src/app.rs').includes('companion-hidden'));
 console.log('Verified single-workspace shell, embedded assistant bridge, native event routing and idle root.');
+
+assert(!html.includes('update-token'),'Public updates must not require credentials');
+assert(html.includes('data-tab="cube"'),'Radar sidebar missing');
