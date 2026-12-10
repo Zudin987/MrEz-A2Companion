@@ -286,7 +286,7 @@ const name='src-tauri/tauri.conf.json';
 const config=JSON.parse(fs.readFileSync(path.join(upstream,name),'utf8'));
 config.productName='MrEz A2Companion';
 config.identifier='com.mrez.a2companion';
-config.version='0.1.1';
+config.version='0.2.0';
 config.mainBinaryName='MrEz-A2Companion';
 config.app.windows[0].title='MrEz A2Companion';
 config.app.windows[0].visible=false;
@@ -314,5 +314,47 @@ for(const f of ['LICENSE','THIRD-PARTY-NOTICES.md'])fs.copyFileSync(path.join(ro
 for (const file of ['companion.html','companion.css','companion.js','companion-idle.html']) {
   prepared.set('public/'+file,fs.readFileSync(path.join(root,'dashboard',file),'utf8'));
 }
+// The application shell is independent. Upstream Vite filters public/ to
+// Git-tracked files, which excluded our newly added dashboard in v0.1.1.
+// Include the four explicit Companion assets, and make the original root
+// document an inert recovery page, never the old meter application.
+function replaceOnce(data,before,after,label){
+  if(data.split(before).length!==2)throw new Error(label+' anchor mismatch');
+  return data.replace(before,after);
+}
+const vitePath='vite.config.ts';
+let vite=fs.readFileSync(path.join(upstream,vitePath),'utf8').replace(/\r\n/g,'\n');
+vite=replaceOnce(vite,'  if (!files.length) return null;','  if (!files.length) return null;\n  for (const name of ["companion.html","companion.css","companion.js","companion-idle.html"]) {\n    const file = "public/" + name;\n    if (!files.includes(file)) files.push(file);\n  }',vitePath);
+prepared.set(vitePath,vite);
+prepared.set('index.html',fs.readFileSync(path.join(root,'dashboard/companion-idle.html'),'utf8'));
+let app=prepared.get(appKey);
+app=replaceOnce(app,'.title("MrEz A2Companion — Settings")\n    .decorations(false)', '.title("MrEz A2Companion")\n    .decorations(true)', 'desktop title');
+const start=app.indexOf('fn build_settings_window('),end=app.indexOf('\n#[tauri::command]\nfn close_settings_window',start);
+if(start<0||end<0)throw new Error('desktop window anchors');
+let windowCode=app.slice(start,end);
+windowCode=windowCode.replaceAll('760.0, 820.0','1000.0, 740.0').replaceAll('width: 760.0, height: 820.0','width: 1000.0, height: 740.0').replace('.min_inner_size(520.0, 420.0)','.min_inner_size(680.0, 480.0)').replace('.always_on_top(true)','.always_on_top(false)');
+app=app.slice(0,start)+windowCode+app.slice(end);
+app=replaceOnce(app,'            settings.set("dpsMeter.showMeter", "false");','            settings.set("dpsMeter.showMeter", "false");\n            settings.set("dpsMeter.hotkey", "");\n            settings.set("dpsMeter.toggleWindowHotkey", "");\n            settings.set("dpsMeter.lockHotkey", "");','legacy hotkeys');
+prepared.set(appKey,app);
+// Clean native tray: only the application and quit. Retain the runtime's
+// tray presence/relabel contract but no meter or lock menu entries.
+prepared.set('src-tauri/src/tray.rs',fs.readFileSync(path.join(root,'native/companion_tray.rs'),'utf8'));
+const dockPath='src-tauri/src/plugins/dock.rs';
+prepared.set(dockPath,replaceOnce(fs.readFileSync(path.join(upstream,dockPath),'utf8'),'A2Tools Plugins (plugin)','MrEz Assistants (plugin)',dockPath));
+// Retain the isolated assistant frames and overlay layout/opacity behavior,
+// but remove the inherited DPS toggle and its IPC/listeners entirely.
+for(const [page,js] of [['plugin-host.html','pluginHost.js'],['plugin-dock.html','pluginDock.js']]){
+  const htmlPath='public/'+page,jsPath='public/src/js/'+js;
+  let html=fs.readFileSync(path.join(upstream,htmlPath),'utf8').replace(/\r\n/g,'\n');
+  const re=/<button type="button" class="pluginMeter"[\s\S]*?<\/button>/g;
+  if([...html.matchAll(re)].length!==1)throw new Error(htmlPath+' meter button mismatch');
+  html=html.replace(re,'').replace('A2Tools Plugins','MrEz Assistants').replace('Meter settings','Open Companion').replace('Plugin settings','Open Companion');
+  let script=fs.readFileSync(path.join(upstream,jsPath),'utf8').replace(/\r\n/g,'\n');
+  const meterBlock=/  const meterBtn = document\.querySelector\("\.pluginMeter"\);[\s\S]*?  meterBtn\.addEventListener\("click", \(\) => \{[\s\S]*?\n  \}\);\n/g;
+  if([...script.matchAll(meterBlock)].length!==1)throw new Error(jsPath+' meter handler mismatch');
+  script=script.replace(meterBlock,'').replace('t("pluginSettings", "Plugin settings")','"Open Companion"').replace('invoke("open_settings_at", { section: "plugins" })','invoke("open_settings_window")');
+  prepared.set(htmlPath,html);prepared.set(jsPath,script);
+}
+
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
