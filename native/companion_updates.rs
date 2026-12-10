@@ -1,5 +1,5 @@
-//! Private release updater. No credentials in the executable or web storage.
-//! The authenticated GitHub API is the trust root for release asset digests.
+//! Public release updater. No GitHub credentials required.
+//! GitHub HTTPS release metadata is the trust root for asset digests.
 use std::{path::PathBuf,sync::{Mutex,OnceLock},time::{Duration,Instant}};
 use serde::{Deserialize,Serialize};
 use sha2::{Digest,Sha256};
@@ -8,7 +8,6 @@ use crate::app::AppState;
 
 const API:&str="https://api.github.com/repos/Zudin987/MrEz-A2Companion";
 const ASSET:&str="MrEz-A2Companion-x64-setup.exe";
-const ENTROPY:&[u8]=b"MrEz Companion private updater v1";
 const MAX:u64=128*1024*1024;
 const AUTO:&str="companion.update.auto";
 const ATTEMPT:&str="companion.update.attempt";
@@ -16,7 +15,7 @@ const ATTEMPT:&str="companion.update.attempt";
 #[serde(rename_all="camelCase")]
 struct Status { phase:String, message:String, available:Option<String>, connected:bool, auto:bool }
 impl Default for Status {
-    fn default()->Self {Self{phase:"idle".into(),message:"Connect your private release repository.".into(),available:None,connected:false,auto:true}}
+    fn default()->Self {Self{phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:true}}
 }
 #[derive(Deserialize)]
 struct Release {tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
@@ -43,19 +42,12 @@ fn version(s:&str)->Option<[u32;3]>{
 fn credential(app:&tauri::AppHandle)->Result<PathBuf,String>{
  Ok(app.try_state::<AppState>().ok_or("Application is not ready.")?.app_data_dir.join("companion-update.credential"))
 }
-fn token(app:&tauri::AppHandle)->Result<String,String>{
- let path=credential(app)?;
- if std::fs::metadata(&path).map_err(|_|"Connect GitHub release access first.")?.len()>16384{return Err("Invalid saved release credential.".into())}
- let bytes=std::fs::read(path).map_err(|_|"Connect GitHub release access first.")?;
- let raw=crate::platform::secret::unprotect(&bytes,ENTROPY).map_err(|_|"Saved release credential cannot be unlocked. Reconnect.")?;
- String::from_utf8(raw).map_err(|_|"Invalid saved credential.".into())
-}
 fn auto(app:&tauri::AppHandle)->bool{app.try_state::<AppState>().and_then(|s|s.settings.get(AUTO)).as_deref()!=Some("false")}
 fn message(phase:&str,text:impl Into<String>){
  let mut s=lock();s.status.phase=phase.into();s.status.message=text.into();
 }
 fn snapshot(app:&tauri::AppHandle)->Status{
- let mut s=lock().status.clone();s.connected=credential(app).is_ok_and(|p|p.is_file());s.auto=auto(app);s
+ let mut s=lock().status.clone();s.connected=true;s.auto=auto(app);s
 }
 fn settings_only(window:&tauri::WebviewWindow)->Result<(),String>{
  if window.label()=="settings"{Ok(())}else{Err("Only Companion Preferences may request updates.".into())}
@@ -65,8 +57,8 @@ fn client()->Result<reqwest::Client,String>{
  .redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(12))
  .timeout(Duration::from_secs(180)).build().map_err(|_|"Could not initialize update connection.".into())
 }
-fn request(client:&reqwest::Client,url:String,token:&str,accept:&str)->reqwest::RequestBuilder{
- client.get(url).bearer_auth(token).header("Accept",accept).header("X-GitHub-Api-Version","2022-11-28")
+fn request(client:&reqwest::Client,url:String,accept:&str)->reqwest::RequestBuilder{
+ client.get(url).header("Accept",accept).header("X-GitHub-Api-Version","2022-11-28")
 }
 async fn limited(mut r:reqwest::Response,cap:usize)->Result<Vec<u8>,String>{
  let mut out=Vec::new();
@@ -77,12 +69,12 @@ async fn limited(mut r:reqwest::Response,cap:usize)->Result<Vec<u8>,String>{
  Ok(out)
 }
 async fn latest(app:&tauri::AppHandle)->Result<Option<Candidate>,String>{
- let key=token(app)?;let http=client()?;
- let res=request(&http,format!("{API}/releases/latest"),&key,"application/vnd.github+json").send().await.map_err(|_|"Could not contact GitHub releases.")?;
+ let http=client()?;
+ let res=request(&http,format!("{API}/releases/latest"),"application/vnd.github+json").send().await.map_err(|_|"Could not contact GitHub releases.")?;
  match res.status().as_u16(){
   200=>{},
-  401|403=>return Err("GitHub denied access. Check the release token and its expiry.".into()),
-  404=>return Err("No published release found, or token lacks repository access.".into()),
+  403|429=>return Err("GitHub update check rate-limited. Try again later.".into()),
+  404=>return Ok(None),
   _=>return Err("GitHub releases temporarily unavailable.".into())
  }
  let rel:Release=serde_json::from_slice(&limited(res,1024*1024).await?).map_err(|_|"Invalid release metadata.")?;
@@ -100,7 +92,7 @@ async fn latest(app:&tauri::AppHandle)->Result<Option<Candidate>,String>{
 async fn check(app:&tauri::AppHandle)->Result<(),String>{
  let _busy=Busy::claim()?;
  {let mut s=lock();s.last_check=Some(Instant::now());s.candidate=None;s.status.available=None;}
- message("checking","Checking private GitHub releases…");
+ message("checking","Checking public GitHub releases…");
  match latest(app).await{
   Ok(Some(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
   Ok(None)=>{message("current","You are running the latest published version.");Ok(())},
@@ -112,8 +104,8 @@ fn asset_host(url:&reqwest::Url)->bool{
  url.scheme()=="https"&&url.username().is_empty()&&url.password().is_none()&&url.port_or_known_default()==Some(443)&&matches!(url.host_str(),Some("release-assets.githubusercontent.com"|"objects.githubusercontent.com"))
 }
 async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
- let key=token(app)?;let http=client()?;
- let mut r=request(&http,format!("{API}/releases/assets/{}",c.id),&key,"application/octet-stream").send().await.map_err(|_|"Installer request failed.")?;
+ let http=client()?;
+ let mut r=request(&http,format!("{API}/releases/assets/{}",c.id),"application/octet-stream").send().await.map_err(|_|"Installer request failed.")?;
  if r.status().is_redirection(){
   let raw=r.headers().get(reqwest::header::LOCATION).and_then(|v|v.to_str().ok()).ok_or("Invalid installer redirect.")?;
   let url=reqwest::Url::parse(raw).map_err(|_|"Invalid installer download URL.")?;
@@ -192,23 +184,6 @@ pub fn companion_update_status(app:tauri::AppHandle,window:tauri::WebviewWindow)
  settings_only(&window)?;serde_json::to_value(snapshot(&app)).map_err(|_|"Update status unavailable.".into())
 }
 #[tauri::command]
-pub fn companion_update_connect(app:tauri::AppHandle,window:tauri::WebviewWindow,token:String)->Result<(),String>{
- settings_only(&window)?;let _busy=Busy::claim()?;
- let key=token.trim();
- if !key.starts_with("github_pat_")||key.len()>512||!key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Use a fine-grained GitHub access token.".into())}
- let sealed=crate::platform::secret::protect(key.as_bytes(),ENTROPY)?;
- crate::atomic_file::write(&credential(&app)?,&sealed).map_err(|_|"Could not save the encrypted release credential.")?;
- {let mut s=lock();s.last_check=None;s.candidate=None;s.status.available=None;}
- message("idle","Release access saved. Checking for updates.");Ok(())
-}
-#[tauri::command]
-pub fn companion_update_disconnect(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{
- settings_only(&window)?;let _busy=Busy::claim()?;
- let path=credential(&app)?;
- if path.exists(){std::fs::remove_file(path).map_err(|_|"Could not remove release credential.")?;}
- {let mut s=lock();s.candidate=None;s.status=Status::default();s.last_check=None;}Ok(())
-}
-#[tauri::command]
 pub fn companion_update_auto(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:bool)->Result<(),String>{
  settings_only(&window)?;let s=app.try_state::<AppState>().ok_or("Application is not ready.")?;
  s.settings.set(AUTO,if enabled{"true"}else{"false"});s.settings.flush().map_err(|_|"Could not save update preference.".into())
@@ -219,6 +194,9 @@ pub async fn companion_update_check(app:tauri::AppHandle,window:tauri::WebviewWi
 pub async fn companion_update_install(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{settings_only(&window)?;install(&app,false).await}
 
 pub fn start(app:tauri::AppHandle){
+ // Retire the former updater-only credential; public releases need no secret.
+ if let Ok(path)=credential(&app){let _=std::fs::remove_file(path);}
+
  // Only clean the specific updater-generated installer names from earlier
  // launches. Never touch settings, voice packs or any other directory.
  if let Ok(path)=credential(&app){if let Some(parent)=path.parent(){if let Ok(files)=std::fs::read_dir(parent.join("updates")){
@@ -227,7 +205,7 @@ pub fn start(app:tauri::AppHandle){
  tauri::async_runtime::spawn(async move{
   tokio::time::sleep(Duration::from_secs(12)).await;
   loop{
-   if credential(&app).is_ok_and(|p|p.is_file()){
+   {
     let due={let s=lock();!s.busy&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(6*3600))};
     if due{let _=check(&app).await;}
     let ready={let s=lock();!s.busy&&s.status.phase=="available"&&s.candidate.is_some()};
