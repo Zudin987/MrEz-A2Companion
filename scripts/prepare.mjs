@@ -356,5 +356,12 @@ for(const [page,js] of [['plugin-host.html','pluginHost.js'],['plugin-dock.html'
   prepared.set(htmlPath,html);prepared.set(jsPath,script);
 }
 
+// Match auxiliary overlay chrome to the independent workspace without
+// altering fitted alert geometry or the assistant sandbox protocol.
+const hostCss='public/src/js/pluginHost.css',dockCss='public/src/js/pluginDock.css';
+prepared.set(hostCss,fs.readFileSync(path.join(upstream,hostCss),'utf8')+'\n'+
+'body{background:rgba(16,18,23,var(--panel-alpha,1));border-color:rgba(217,189,130,calc(.32 * var(--panel-alpha,1)))}.pluginBar{background:rgba(26,30,39,var(--panel-alpha,1));padding:7px 9px;gap:7px}.pluginName{color:#e8d5aa}.pluginOpacity{accent-color:#d9bd82}.pluginBar button{color:#b8bfc9}.pluginBar button:hover{color:#f4d99f}body.pluginFitted{background:transparent;border-color:transparent}\n');
+prepared.set(dockCss,fs.readFileSync(path.join(upstream,dockCss),'utf8')+'\n'+
+'.dockBar{padding:4px 8px 0}.dockTabActive{border-bottom-color:#d9bd82;background:#d9bd8218}.dockPanelName{color:#e8d5aa}body:not(.dockStacked) .dockPanelName{visibility:visible}.dockPanelBar{border-bottom:1px solid #d9bd821a}\n');
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
