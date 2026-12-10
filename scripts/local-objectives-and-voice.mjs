@@ -1,0 +1,82 @@
+import fs from 'node:fs';
+import path from 'node:path';
+const root=path.resolve(process.argv[2]);
+const read=(id,f)=>fs.readFileSync(path.join(root,id,f),'utf8');
+const write=(id,f,s)=>fs.writeFileSync(path.join(root,id,f),s);
+function rep(s,a,b){if(s.split(a).length!==2)throw Error('Missing or ambiguous anchor: '+a.slice(0,120));return s.replace(a,b)}
+const objective='objective-tracker',raid='boss-telegraph';
+let catalog=read(objective,'catalog.js');
+const from=catalog.indexOf('{'),to=catalog.lastIndexOf('}');
+const defs=JSON.parse(catalog.slice(from,to+1));
+for(const [npc,name] of [[2600079,'Dimensional Core'],[2600151,'Dimensional Core · Upper Abyss'],[2600152,'Dimensional Core · Upper Abyss'],[2600153,'Dimensional Core · Upper Abyss']])if(!defs[npc])defs[npc]={name,type:'corridor'};
+write(objective,'catalog.js',catalog.slice(0,from)+JSON.stringify(defs,null,2)+catalog.slice(to+1));
+let s=read(objective,'plugin.js');
+s=rep(s,'const types = ["corridor", "abyss"];','const types = ["corridor", "abyss", "dungeon"];');
+s=rep(s,'types: Array.isArray(src.types) ? types.filter((type) => src.types.includes(type)) : types,','types: Array.isArray(src.types) ? types.filter(type => src.types.includes(type) || type === "dungeon" && src.localScopeVersion !== 1) : types,\n      localScopeVersion:1,');
+s=rep(s,'feed: true, primary:', 'feed: bool(src.feed, false) && src.localScopeVersion === 1, primary:');
+s=rep(s,'"overlay", "age", "locked", "autoBoss"];','"overlay", "age", "locked", "autoBoss", "feed"];');
+s=rep(s,'const scope = inAbyss ? "Abyss" : "Paused outside Abyss";','const scope = inAbyss ? "Abyss" : [600081,600082,600083,620021,620022].includes(tracker.map) ? "Sanctuary" : "Outside supported zones";');
+s=rep(s,'Waiting for active boss reports. You can also pin any objective.','Waiting for live boss HP. Enter the objective area and engage the boss.');
+s=rep(s,'const discover = settings.autoBoss && settings.types.includes("abyss");','const discover = false; // cloud reports never auto-create objectives');
+s=rep(s,'(!tracker.items.size && !settings.autoBoss) || feedActive','!settings.feed || !tracker.items.size || feedActive');
+s=rep(s,'if (allLocal && !(key === "boss" && discover)) {','if (allLocal) {');
+const a=s.indexOf('  a2.on("bossHp", (data) => {'),b=s.indexOf('  a2.on("second",',a);
+if(a<0||b<a)throw Error('old local feed handler not found');
+s=s.slice(0,a)+[
+'  const seenLocal = new Map();',
+'  a2.on("companionObjectiveHp", (data) => {',
+'    if (running === false || !Number.isSafeInteger(data?.map) || data.map !== tracker.map || !Array.isArray(data.rows) || data.rows.length > 32) return;',
+'    const now=Date.now();',
+'    if (seenLocal.size && [...seenLocal.values()].some(x=>x.generation!==tracker.generation)) seenLocal.clear();',
+'    for(const row of data.rows){',
+'      const {entity,npc,hp,max,at}=row;',
+'      if(!Number.isSafeInteger(entity)||entity<=0||!Number.isSafeInteger(npc)||!Number.isSafeInteger(at)||at<tracker.since||at>now+3000||now-at>15000||',
+'         !Number.isSafeInteger(hp)||hp<0||!Number.isSafeInteger(max)||max<=0||hp>max)continue;',
+'      const def=tracker.definition(npc);if(!def)continue;',
+'      const key=entity;',
+'      if(dismissed.has(key))continue;',
+'      const prev=seenLocal.get(key);',
+'      if(prev&&prev.at>=at&&prev.npc===npc)continue;',
+'      if(prev&&prev.npc!==npc){tracker.items.delete(key);tracker.candidates.delete(key);}',
+'      if(!seenLocal.has(key)&&seenLocal.size>=64)seenLocal.delete(seenLocal.keys().next().value);',
+'      seenLocal.set(key,{at,npc,generation:tracker.generation});',
+'      let item=tracker.items.get(key);',
+'      if(!item&&settings.autoBoss&&hp>0){',
+'        if(tracker.items.size>=settings.limit){',
+'          const victim=[...tracker.items.values()].filter(x=>!x.pinned&&x.key!==settings.primary&&!Objective.isLocalFresh(x,now)).sort((a,b)=>a.hpAt-b.hpAt)[0];',
+'          if(victim)tracker.items.delete(victim.key);else continue;',
+'        }',
+'        item=tracker.track(key,{...def,approxMax:false},at);',
+'      }',
+'      if(!item)continue;',
+'      if(hp===0){tracker.defeat(item,at);continue;}',
+'      if(item.diedAt){tracker.items.delete(key);item=tracker.track(key,{...def,approxMax:false},at,item.pinned);}',
+'      if(item){item.def={...item.def,approxMax:false};tracker.sample(item,hp,max,at,"Local");lastOwnHp=at;}',
+'    }',
+'    changed();',
+'  });',
+'' ].join('\n')+s.slice(b);
+s=rep(s,'if (typeof row.key === "string") dismissed.add(row.key);','if(dismissed.size>=64)dismissed.delete(dismissed.values().next().value);dismissed.add(row.key);');
+s=rep(s,'if (tracker.items.size || previewUntil || viewSignature || settings.autoBoss && Objective.isAbyss(tracker.map))','if (tracker.items.size || previewUntil || viewSignature || settings.autoBoss && (Objective.isAbyss(tracker.map)||[600081,600082,600083,620021,620022].includes(tracker.map)))');
+write(objective,'plugin.js',s);
+s=read(objective,'logic.js');
+s=rep(s,'if (local?.hpAt && !item.diedAt && (isLocalFresh(item, now) || !item.hpAt || local.hpAt >= item.hpAt)) return local;','if (isLocalFresh(item,now)) return local || item;\n    if (local?.hpAt && !item.diedAt && (!item.hpAt || local.hpAt >= item.hpAt)) return local;');
+write(objective,'logic.js',s);
+// Lease the test text to actual audio playback. Live mechanic timings and
+// priority rules are intentionally unchanged.
+s=read(raid,'logic.js');
+s=rep(s,'w.say.forEach(s => s && hooks.say(s, "low"));\n      show({ key: "test", kind: "call", text: w.big, sub: w.sub, end: at + 1800, until: at + 1800, preview: true });\n      if (c.phase) previewPhase(c, 1800);',
+'show({ key: "test", kind: "call", text: w.big, sub: w.sub, end: 0, until: at + 2500, preview: true });\n      w.say.forEach(s => s && hooks.say(s, "low", undefined, true));');
+s=rep(s,'    return {\n      preview,','    function testLease(until) {\n      const item=items.find(x=>x.key==="test"&&x.preview);\n      if(!item)return;\n      item.until=Math.max(now()+100,until);hooks.show(items);\n    }\n    return {\n      testLease,\n      preview,');
+write(raid,'logic.js',s);
+s=read(raid,'plugin.js');
+s=rep(s,'function say(text, prio = "high", valid) {','function say(text, prio = "high", valid, test = false) {');
+s=rep(s,'waiting = { text, clip, prio, valid };','waiting = { text, clip, prio, valid, test };');
+s=rep(s,'const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, until: Date.now() + 5000 };','const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, test: next.test, until: Date.now() + 5000 };');
+s=rep(s,'  playing = slot;\n  scheduleTick();','  playing = slot;\n  if(slot.test)engine.testLease(slot.until+650);\n  scheduleTick();');
+s=rep(s,'  slot.until = Date.now() + 15_000;','  slot.until = Date.now() + 15_000;\n  if(slot.test)engine.testLease(slot.until+650);');
+s=rep(s,'    slot.until = Date.now() + buffer.duration * 1000 + 1000;','    slot.until = Date.now() + buffer.duration * 1000 + 1000;\n    if(slot.test)engine.testLease(slot.until+650);');
+s=rep(s,'  detachPlayback(slot);\n  playNext();','  detachPlayback(slot);\n  if(slot.test&&!waiting?.test)engine.testLease(Date.now()+650);\n  playNext();');
+s=rep(s,'resetOverlayRetries();engine.test();scheduleTick();','resetOverlayRetries();stopVoice();engine.test();scheduleTick();');
+write(raid,'plugin.js',s);
+console.log('Objective live local samples and raid quick-test audio lifetime upgraded.');
