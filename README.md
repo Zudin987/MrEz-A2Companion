@@ -2,7 +2,7 @@
 
 Personal AION 2 companion application. Four independent assistants in one Windows host, designed to run beside your preferred DPS meter or on its own.
 
-**0.1.1 — Windows x64 alpha; installer compiled and packaged, live gameplay not yet verified.**
+**0.2.0 — independent desktop workspace alpha; current Windows build and gameplay validation pending.**
 
 | Assistant | Purpose |
 |---|---|
@@ -11,7 +11,7 @@ Personal AION 2 companion application. Four independent assistants in one Window
 | Combat Notifications | Party and combat alerts |
 | Objective Tracker | Hybrid local and community boss HP |
 
-The dedicated dashboard provides assistant controls, game connection and ping, per-assistant visibility, offline voice settings access and local diagnostics. The hidden main window loads a minimal idle document. The host uses independent settings and native map-based decoder gates. Event queues are bounded, periodic DPS calculations and fight saving are disabled. The Companion runtime disables the evidence-packet ring and full heal/hit timelines, and limits retained aggregate combat data to 64 targets, 32 actors per target and 24 skills per actor. Core HP/entity/character parsing is retained. Companion also folds incoming self-stat updates into the current sheet instead of keeping combat buff and stat histories (latest source; pending CI). Remaining native identity and capture buffers still require real-world memory validation. Matchmaking alerts remain experimental/preview-only.
+The independently designed desktop workspace has Overview, Raid Assistant, Combat Alerts, Objectives, Utilities, Preferences and Diagnostics. The system tray offers only Open Companion and Exit Companion. No legacy meter settings, account UI, ranking UI or DPS toolbar is reachable from the new workspace. The individual assistant content and compatibility engine are retained; this is not a complete parser rewrite. Build checks verify the actual distribution files and reject legacy UI fallback. The hidden main window loads a minimal idle document. The host uses independent settings and native map-based decoder gates. Event queues are bounded, periodic DPS calculations and fight saving are disabled. The Companion runtime disables the evidence-packet ring and full heal/hit timelines, and limits retained aggregate combat data to 64 targets, 32 actors per target and 24 skills per actor. Core HP/entity/character parsing is retained. Companion folds incoming self-stat updates into the current sheet instead of keeping combat buff and stat histories. Remaining native identity and capture buffers still require real-world memory validation. Matchmaking alerts remain experimental/preview-only.
 
 ## Personal build
 On Windows with Git, Node 22, Rust stable MSVC, C++ build tools, Npcap and WebView2:
