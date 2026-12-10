@@ -83,6 +83,7 @@ async function refresh(){
   setText("ping",locked&&Number.isFinite(debug.ping)?debug.ping+" ms":"—");
   setText("details",JSON.stringify({captureLocked:!!capture.locked,gameDetected:!!debug.aion2Window,map:m??null,server:capture.serverId??null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
   if(activeTab==="diagnostics")await readProbe();
+  if(activeTab==="preferences")await readUpdate();
   if(!busy&&stamp===epoch&&(!loaded||Date.now()-lastList>15000)){const next=await invoke("plugin_list");if(!busy&&stamp===epoch){lastList=Date.now();if(!loaded||JSON.stringify(view)!==JSON.stringify(next)){view=next;loaded=true;render()}}}
  }catch(e){say("Engine status unavailable: "+String(e?.message||e),true)}
  finally{refreshing=false}
@@ -92,6 +93,37 @@ $("close").addEventListener("click",()=>invoke?.("close_settings_window"));
 $("quit").addEventListener("click",()=>{if(confirm("Exit Companion and stop all assistants?"))invoke?.("quit_app")});
 $("probe-start").addEventListener("click",async()=>{try{await invoke("companion_probe_start");$("probe-result").value="";$("probe-state").textContent="Recording…";$("probe-start").disabled=true;await readProbe()}catch(e){say(String(e),true)}});
 async function readProbe(){if(!invoke)return;try{const p=await invoke("companion_probe_result");$("probe-start").disabled=p.state==="recording";$("probe-state").textContent=p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":"Not recording";if(p.state==="finished")$("probe-result").value=JSON.stringify(p,null,2)}catch(e){$("probe-state").textContent="Diagnostic unavailable";$("probe-start").disabled=false}}
+let updateBusy=false;
+async function readUpdate(){
+ if(!invoke||updateBusy)return;
+ try{
+  const u=await invoke("companion_update_status");
+  setText("update-status",u.message);
+  setText("update-version",u.available?"v"+u.available:"");
+  $("update-auto").checked=!!u.auto;
+  const running=["checking","downloading","installing"].includes(u.phase);
+  $("update-check").disabled=running||!u.connected;
+  $("update-install").hidden=u.phase!=="available"||!u.available;
+  $("update-disconnect").disabled=running||!u.connected;
+  if(!u.connected)$("update-access").open=true;
+ }catch(e){setText("update-status","Update status unavailable: "+String(e))}
+}
+async function updateAction(command,args={}){
+ if(!invoke||updateBusy)return;
+ updateBusy=true;
+ try{await invoke(command,args)}
+ catch(e){say(String(e),true)}
+ finally{updateBusy=false;await readUpdate()}
+}
+$("update-connect-form").addEventListener("submit",async e=>{
+ e.preventDefault();const token=$("update-token").value.trim();$("update-token").value="";
+ await updateAction("companion_update_connect",{token});await updateAction("companion_update_check");
+});
+$("update-disconnect").addEventListener("click",()=>updateAction("companion_update_disconnect"));
+$("update-check").addEventListener("click",()=>updateAction("companion_update_check"));
+$("update-install").addEventListener("click",()=>{if(confirm("Install the verified release? Companion will close and restart when installation completes."))updateAction("companion_update_install")});
+$("update-auto").addEventListener("change",()=>updateAction("companion_update_auto",{enabled:$("update-auto").checked}));
+$("update-token-help").addEventListener("click",()=>invoke?.("open_url",{url:"https://github.com/settings/personal-access-tokens/new"}));
 $("reconnect").addEventListener("click",()=>action(()=>invoke("reset_auto_detection"),"Connection detection reset."));
 $("watchdog").addEventListener("change",()=>action(()=>invoke("update_settings",{key:"dpsMeter.watchdogEnabled",value:String($("watchdog").checked)})));
 $("debug").addEventListener("change",()=>action(()=>invoke("set_debug_logging",{enabled:$("debug").checked})));
