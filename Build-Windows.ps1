@@ -40,7 +40,6 @@ if($Bundle){
     if($updated -cne $original){[IO.File]::WriteAllText($file.FullName,$updated,$utf8)}
   }
   Run 'node' @((Join-Path $root 'scripts/upgrade-assistants.mjs'),$dest)
-  Run 'node' @((Join-Path $root 'scripts/redesign-assistants.mjs'),$dest)
   $testDir=Join-Path $temp 'tests'
   if(Test-Path -LiteralPath $testDir){
     Copy-Item -LiteralPath $testDir -Destination (Join-Path $dest 'tests') -Recurse
@@ -49,7 +48,11 @@ if($Bundle){
       Run 'node' @((Join-Path $root 'scripts/test-assistants.mjs'),$dest)
     } finally {Remove-Item -LiteralPath (Join-Path $dest 'tests') -Recurse -Force}
   }else{throw 'Assistant regression fixtures missing'}
-  Write-Host 'All four plugins and 548 offline recordings staged for installer resources.'
+  Run 'node' @((Join-Path $root 'scripts/split-assistants.mjs'),$dest)
+  Run 'node' @((Join-Path $root 'scripts/local-objectives-and-voice.mjs'),$dest)
+  Run 'node' @((Join-Path $root 'scripts/redesign-assistants.mjs'),$dest)
+  Run 'node' @((Join-Path $root 'scripts/test-v040.mjs'),$dest)
+  Write-Host 'All five assistants and 548 offline recordings staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
 Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)
