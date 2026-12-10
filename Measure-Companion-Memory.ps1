@@ -1,0 +1,47 @@
+# Local-only memory sampler for the Companion process and its descendants.
+# Start Companion first, then run this script during normal play.
+param(
+    [ValidateRange(1,240)][int]$Minutes=60,
+    [ValidateRange(5,120)][int]$IntervalSeconds=15,
+    [string]$OutputPath=(Join-Path ([Environment]::GetFolderPath('Desktop')) ("Companion-memory-"+(Get-Date -Format 'yyyyMMdd-HHmmss')+".csv"))
+)
+$ErrorActionPreference='Stop'
+if(Test-Path -LiteralPath $OutputPath){throw "Refusing to overwrite $OutputPath"}
+$parent=Split-Path -Parent ([IO.Path]::GetFullPath($OutputPath))
+if(!(Test-Path -LiteralPath $parent -PathType Container)){throw "Output folder does not exist: $parent"}
+$end=(Get-Date).AddMinutes($Minutes)
+Write-Host "Sampling Companion every $IntervalSeconds seconds for $Minutes minutes. Ctrl+C stops sampling. Output: $OutputPath"
+do {
+    $snapshot=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name)
+    $roots=@($snapshot | Where-Object {$_.Name -ieq 'MrEz-A2Companion.exe'})
+    $ids=[Collections.Generic.HashSet[int]]::new()
+    foreach($root in $roots){[void]$ids.Add([int]$root.ProcessId)}
+    do {
+        $changed=$false
+        foreach($entry in $snapshot){
+            if($ids.Contains([int]$entry.ParentProcessId) -and $ids.Add([int]$entry.ProcessId)){$changed=$true}
+        }
+    } while($changed)
+    $processes=@(foreach($pidValue in $ids){Get-Process -Id $pidValue -ErrorAction SilentlyContinue})
+    $hostProcesses=@($processes | Where-Object {$_.ProcessName -ieq 'MrEz-A2Companion'})
+    $childProcesses=@($processes | Where-Object {$_.ProcessName -ine 'MrEz-A2Companion'})
+    function SumMB($group,[string]$field){
+        $sum=($group | Measure-Object -Property $field -Sum).Sum
+        return [math]::Round(([double]$sum/1MB),2)
+    }
+    $row=[pscustomobject]@{
+        Timestamp=(Get-Date).ToString('o')
+        HostCount=$hostProcesses.Count
+        ChildCount=$childProcesses.Count
+        HostPrivateMB=(SumMB $hostProcesses 'PrivateMemorySize64')
+        ChildPrivateMB=(SumMB $childProcesses 'PrivateMemorySize64')
+        TotalPrivateMB=(SumMB $processes 'PrivateMemorySize64')
+        HostWorkingSetMB=(SumMB $hostProcesses 'WorkingSet64')
+        ChildWorkingSetMB=(SumMB $childProcesses 'WorkingSet64')
+        TotalWorkingSetMB=(SumMB $processes 'WorkingSet64')
+    }
+    $row | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Append
+    Write-Host ("{0} | Host {1} MB | Children {2} MB | Total private {3} MB | Processes {4}" -f $row.Timestamp,$row.HostPrivateMB,$row.ChildPrivateMB,$row.TotalPrivateMB,$processes.Count)
+    if((Get-Date) -lt $end){Start-Sleep -Seconds $IntervalSeconds}
+} while((Get-Date) -lt $end)
+Write-Host "Finished. CSV: $OutputPath"
