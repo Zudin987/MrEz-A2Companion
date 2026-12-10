@@ -75,6 +75,7 @@ try{
  Run 'node' @((Join-Path $root 'scripts/verify-ui.mjs'),$src)
  Run 'node' @('--check','public/companion.js')
  Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_policy')
+ Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_updater')
  Run 'npm.cmd' @('run','tauri','build','--','--bundles','nsis')
 }finally{Pop-Location}
 Write-Host "Installer output: $src/src-tauri/target/release/bundle/nsis"
