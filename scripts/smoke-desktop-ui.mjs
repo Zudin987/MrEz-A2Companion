@@ -15,6 +15,12 @@ const parent=(name)=>'<!doctype html><html><head><style>html,body{margin:0;backg
 const server=http.createServer((req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/workspace'){res.setHeader('Content-Type','text/html');res.end(fs.readFileSync(path.join(upstream,'public/companion.html'),'utf8'));return}
+  if(url.pathname==='/companion.css'||url.pathname==='/companion.js'||url.pathname==='/src/js/pluginFrame.js'){
+   res.setHeader('Content-Type',mime[path.extname(url.pathname)]);
+   res.end(fs.readFileSync(path.join(upstream,'public',url.pathname.slice(1))));return;
+  }
+
   if(url.pathname==='/'){const name=url.searchParams.get('assistant');if(!names.includes(name))throw Error('invalid assistant');res.setHeader('Content-Type','text/html');res.end(parent(name));return;}
   const file=url.pathname==='/_sdk/a2.js'?sdk:path.resolve(bundle,'.'+decodeURIComponent(url.pathname));
   if(file!==sdk&&!file.startsWith(bundle+path.sep))throw Error('invalid path');
@@ -25,6 +31,40 @@ const server=http.createServer((req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({channel:'msedge',headless:true});
 try{
+ // Full application shell with mocked native commands: test registration
+ // state handling, navigation, controls and responsive layout.
+ const shell=await browser.newPage({viewport:{width:1107,height:999}});
+ const shellErrors=[];shell.on('pageerror',e=>shellErrors.push(String(e)));
+ await shell.route('**/src/js/pluginFrame.js',route=>route.fulfill({contentType:'application/javascript',body:'window.createPluginFrame=()=>({start:async()=>{},destroy(){},deliver(){},receive(){}});'}));
+ await shell.addInitScript(ids=>{
+  const view={plugins:ids.map(id=>({id,version:'test'})),disabled:[],hideClosed:[],hideUnfocused:[],showInMenus:['black-cloud-cards']};
+  window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(command,args)=>{
+   if(command==='plugin_list')return structuredClone(view);
+   if(command==='plugin_set_enabled'){view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
+   if(command==='get_capture_status')return {locked:true,characterName:'Test character',companionMap:1010,serverId:1506};
+   if(command==='debug_status')return {aion2Window:true,isAdmin:true,ping:87,device:'Test network adapter'};
+   if(command==='companion_update_status')return {phase:'current',message:'No newer release',auto:true};
+   if(command==='companion_probe_result')return {state:'idle'};
+   if(command==='get_settings')return {};
+   return null;
+  }}};
+ },names);
+ await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
+ await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
+ const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube"]');
+ assert(await cubeToggle.isEnabled());await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'4 of 5 enabled'}).waitFor();
+ await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
+ for(const width of [1107,920,760,620]){
+  await shell.setViewportSize({width,height:999});
+  for(const tab of ['overview','raid','combat','objective','utility','cube','preferences','diagnostics']){
+   await shell.locator('nav button[data-tab="'+tab+'"]').click();
+   const dimensions=await shell.evaluate(()=>({nav:document.querySelector('nav').scrollWidth-document.querySelector('nav').clientWidth,body:document.body.scrollWidth-document.body.clientWidth,main:document.querySelector('main').scrollWidth-document.querySelector('main').clientWidth}));
+   assert(dimensions.nav<=1&&dimensions.body<=1&&dimensions.main<=2,tab+' overflow at '+width+': '+JSON.stringify(dimensions));
+   if(width===1107)await shell.screenshot({path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
+  }
+ }
+ assert.deepEqual(shellErrors,[],'workspace runtime errors');
+ await shell.close();console.log('PASS shell: five loaded assistants, enable/disable, all navigation and four viewport widths');
  for(const name of names){
   const page=await browser.newPage({viewport:{width:1200,height:950}});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
