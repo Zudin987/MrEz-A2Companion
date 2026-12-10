@@ -2,7 +2,7 @@
 
 Personal AION 2 companion application. Four independent assistants in one Windows host, designed to run beside your preferred DPS meter or on its own.
 
-**0.1.0 — source alpha; Windows installer and live gameplay not yet verified.**
+**0.1.1 — source alpha; Windows installer and live gameplay not yet verified.**
 
 | Assistant | Purpose |
 |---|---|
@@ -11,7 +11,7 @@ Personal AION 2 companion application. Four independent assistants in one Window
 | Combat Notifications | Party and combat alerts |
 | Objective Tracker | Hybrid local and community boss HP |
 
-The host uses independent settings and native map-based decoder gates. Event queues are bounded, periodic DPS calculations and fight saving are disabled. Some inherited parser state still needs a retention audit. Matchmaking alerts remain experimental/preview-only.
+The dedicated dashboard provides assistant controls, game connection and ping, per-assistant visibility, offline voice settings access and local diagnostics. The hidden main window loads a minimal idle document. The host uses independent settings and native map-based decoder gates. Event queues are bounded, periodic DPS calculations and fight saving are disabled. Some inherited parser state still needs a retention audit. Matchmaking alerts remain experimental/preview-only.
 
 ## Personal build
 On Windows with Git, Node 22, Rust stable MSVC, C++ build tools, Npcap and WebView2:
@@ -20,7 +20,7 @@ On Windows with Git, Node 22, Rust stable MSVC, C++ build tools, Npcap and WebVi
 3. The script stages all four plugins inside the installer. On first launch the app seeds missing plugin directories automatically. Existing plugin files and settings are not overwritten.
 4. Open Companion via the tray.
 
-Without the private archive, the same script builds a host-only installer; optional `Import-Plugins.ps1` remains available. The public repository does not contain the personal audio assets. GitHub Actions is manually triggered and produces experimental host-only artifacts, not a public release.
+Without the private archive, the same script builds a host-only installer; optional `Import-Plugins.ps1` remains available. The public repository does not contain the personal audio assets. GitHub Actions can build on source or asset changes in this private repository. A build without the archive is host-only; with the verified archive it packages all four assistants and 548 offline recordings. All artifacts are experimental until live Windows validation.
 
 Independent profile: `%APPDATA%\com.mrez.a2companion`.
 

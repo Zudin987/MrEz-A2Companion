@@ -148,6 +148,34 @@ const patches={
     [
       "    .title(\"A2Tools DPS Meter — Battle History\")",
       "    .title(\"MrEz A2Companion — Battle History\")"
+    ],
+    [
+      "        \"settings\",\n        tauri::WebviewUrl::App(\"index.html\".into()),",
+      "        \"settings\",\n        tauri::WebviewUrl::App(\"companion.html\".into()),"
+    ],
+    [
+      "            tracing::info!(\"A second start: showing this meter instead\");\n            set_meter_wanted(app, true);",
+      "            tracing::info!(\"A second start: opening Companion settings\");\n            toggle_meter(app);"
+    ],
+    [
+      "            crate::tray::spawn(app.handle());",
+      "            crate::tray::spawn(app.handle());\n            toggle_meter(app.handle());"
+    ],
+    [
+      "        \"localPlayerId\": local_id,\n        \"characterName\": char_name,",
+      "        \"localPlayerId\": local_id,\n        \"companionMap\": state.data_storage.companion_map_id(),\n        \"characterName\": char_name,"
+    ],
+    [
+      "            crate::pairings::spawn(app.state::<AppState>().http.clone());",
+      "            { /* Companion: pairings background fetch disabled. */ }"
+    ],
+    [
+      "            crate::ranks::load_cached(&app.state::<AppState>().app_data_dir);",
+      "            { /* Companion: rankings cache unused. */ }"
+    ],
+    [
+      "            let handle_roster = app.handle().clone();",
+      "            #[cfg(any())]\n            let handle_roster = app.handle().clone();\n            #[cfg(any())]"
     ]
   ],
   "src-tauri/src/boss_report.rs": [
@@ -187,10 +215,11 @@ const name='src-tauri/tauri.conf.json';
 const config=JSON.parse(fs.readFileSync(path.join(upstream,name),'utf8'));
 config.productName='MrEz A2Companion';
 config.identifier='com.mrez.a2companion';
-config.version='0.1.0';
+config.version='0.1.1';
 config.mainBinaryName='MrEz-A2Companion';
 config.app.windows[0].title='MrEz A2Companion';
 config.app.windows[0].visible=false;
+config.app.windows[0].url='companion-idle.html';
 config.bundle.targets=['nsis'];
 delete config.bundle.windows.wix;
 // Include private assets only when the local builder stages the verified bundle.
@@ -211,5 +240,8 @@ prepared.set(appKey,prepared.get(appKey).replaceAll('.title("A2Tools DPS Meter �
 const credits=path.join(upstream,'src-tauri/companion-notices');
 fs.mkdirSync(credits,{recursive:true});
 for(const f of ['LICENSE','THIRD-PARTY-NOTICES.md'])fs.copyFileSync(path.join(root,f),path.join(credits,f));
+for (const file of ['companion.html','companion.css','companion.js','companion-idle.html']) {
+  prepared.set('public/'+file,fs.readFileSync(path.join(root,'dashboard',file),'utf8'));
+}
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

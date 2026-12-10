@@ -1,6 +1,15 @@
 name: Windows source alpha
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Companion-Plugin-Assets.zip'
+      - 'dashboard/**'
+      - 'scripts/**'
+      - 'native/**'
+      - 'Build-Windows.ps1'
+      - '.github/workflows/windows.yml'
 permissions:
   contents: read
 jobs:
@@ -12,6 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Confirm complete bundle
+        shell: powershell
+        run: |
+          if (Test-Path Companion-Plugin-Assets.zip) { Write-Host 'Complete personal installer build' } else { Write-Warning 'Host-only build; private assets not present' }
       - name: Build and test
         shell: powershell
         run: .\Build-Windows.ps1
@@ -40,6 +53,7 @@ jobs:
           }
           Copy-Item -LiteralPath .upstream/src-tauri/src/plugins/companion_policy.rs -Destination source-export/src-tauri/src/plugins/
           Copy-Item -LiteralPath THIRD-PARTY-NOTICES.md -Destination source-export/
+          foreach ($f in @('companion.html','companion.css','companion.js','companion-idle.html')) { Copy-Item -LiteralPath (Join-Path .upstream/public $f) -Destination source-export/public/ }
           Copy-Item -LiteralPath .upstream/src-tauri/companion-notices -Destination source-export/src-tauri/ -Recurse
           Compress-Archive -Path source-export/* -DestinationPath modified-upstream-source.zip
       - uses: actions/upload-artifact@v4
