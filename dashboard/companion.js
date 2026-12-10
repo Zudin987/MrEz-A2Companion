@@ -4,10 +4,11 @@ const invoke=window.__TAURI__?.core?.invoke;
 const listen=window.__TAURI__?.event?.listen;
 const $=id=>document.getElementById(id);
 const specs=[
- {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔",desc:"Mechanic callouts for supported raids, with offline voices and Ludra Bingo.",features:["Mechanic text","Offline voice packs","Ludra Bingo","Raid-only decoding"],note:"Choose Yandere, Tsundere, Demon Lord or Anime Butler in the assistant panel. Each pack contains 137 recordings."},
- {id:"heal-alert",tab:"combat",name:"Combat Alerts",icon:"♡",desc:"Party health, cleanse and invitation notifications.",features:["Heal alerts","Cleanse alerts","Party invitations"],note:"Arena and Battlefield matchmaking detection remains experimental."},
- {id:"objective-tracker",tab:"objective",name:"Objectives",icon:"◎",desc:"Follow active boss and corridor HP using local and community observations.",features:["Boss HP","Abyss Corridor","Local / community fallback"],note:"Local HP is preferred when fresh; unavailable HP is not invented."},
- {id:"black-cloud-cards",tab:"utility",name:"Utilities",icon:"◇",desc:"Collection helpers, Theostone highlights and Hidden Cube Radar.",features:["Black Cloud Cards","Pet and skin collections","Epic Theostones","Hidden Cube Radar"],note:"Radar decoding is suspended in Abyss to reduce memory pressure."}
+ {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔",desc:"Mechanic callouts, offline voices and Ludra Bingo."},
+ {id:"heal-alert",tab:"combat",name:"Invitation Notifications",icon:"◉",desc:"Incoming party invitations and matchmaking notification previews."},
+ {id:"objective-tracker",tab:"objective",name:"Objective Overlay",icon:"◎",desc:"Live local HP for Abyss bosses, Corridor Cores and supported Sanctuary raids."},
+ {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"Shop badges, Theostone tiers, pets and skin collection."},
+ {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Cube radar, key requirements and distance alerts."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map();
@@ -49,7 +50,7 @@ function receive(payload){if(payload?.plugin){frames.get(payload.plugin)?.frame.
 
 function render(){
  const cards=$("cards"),vis=$("visibility");cards.replaceChildren();vis.replaceChildren();
- setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of 4 enabled":"Checking…");
+ setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of 5 enabled":"Checking…");
  for(const s of specs){
   const p=plugin(s.id),c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");
   name.append(make("h2","",s.name),make("small",enabled(s.id)?"statusgood":"",status(s.id)));
@@ -102,10 +103,8 @@ async function readUpdate(){
   setText("update-version",u.available?"v"+u.available:"");
   $("update-auto").checked=!!u.auto;
   const running=["checking","downloading","installing"].includes(u.phase);
-  $("update-check").disabled=running||!u.connected;
+  $("update-check").disabled=running;
   $("update-install").hidden=u.phase!=="available"||!u.available;
-  $("update-disconnect").disabled=running||!u.connected;
-  if(!u.connected)$("update-access").open=true;
  }catch(e){setText("update-status","Update status unavailable: "+String(e))}
 }
 async function updateAction(command,args={}){
@@ -115,15 +114,9 @@ async function updateAction(command,args={}){
  catch(e){say(String(e),true)}
  finally{updateBusy=false;await readUpdate()}
 }
-$("update-connect-form").addEventListener("submit",async e=>{
- e.preventDefault();const token=$("update-token").value.trim();$("update-token").value="";
- await updateAction("companion_update_connect",{token});await updateAction("companion_update_check");
-});
-$("update-disconnect").addEventListener("click",()=>updateAction("companion_update_disconnect"));
 $("update-check").addEventListener("click",()=>updateAction("companion_update_check"));
 $("update-install").addEventListener("click",()=>{if(confirm("Install the verified release? Companion will close and restart when installation completes."))updateAction("companion_update_install")});
 $("update-auto").addEventListener("change",()=>updateAction("companion_update_auto",{enabled:$("update-auto").checked}));
-$("update-token-help").addEventListener("click",()=>invoke?.("open_url",{url:"https://github.com/settings/personal-access-tokens/new"}));
 $("reconnect").addEventListener("click",()=>action(()=>invoke("reset_auto_detection"),"Connection detection reset."));
 $("watchdog").addEventListener("change",()=>action(()=>invoke("update_settings",{key:"dpsMeter.watchdogEnabled",value:String($("watchdog").checked)})));
 $("debug").addEventListener("change",()=>action(()=>invoke("set_debug_logging",{enabled:$("debug").checked})));
