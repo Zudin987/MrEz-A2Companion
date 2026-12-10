@@ -21,17 +21,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Confirm complete bundle
+      - name: Identify bundle
+        id: bundle
         shell: powershell
         run: |
-          if (Test-Path Companion-Plugin-Assets.zip) { Write-Host 'Complete personal installer build' } else { Write-Warning 'Host-only build; private assets not present' }
+          if (Test-Path Companion-Plugin-Assets.zip) {
+            "kind=complete" >> $env:GITHUB_OUTPUT
+          } else {
+            "kind=host-only" >> $env:GITHUB_OUTPUT
+            Write-Warning 'Host-only build; private assets not present'
+          }
       - name: Build and test
         shell: powershell
         run: .\Build-Windows.ps1
       - name: Upload experimental installer
         uses: actions/upload-artifact@v4
         with:
-          name: MrEz-A2Companion-source-alpha-windows
+          name: MrEz-A2Companion-${{ steps.bundle.outputs.kind }}-windows
           path: |
             .upstream/src-tauri/target/release/bundle/nsis/*.exe
             Import-Plugins.ps1
@@ -43,19 +49,10 @@ jobs:
       - name: Archive corresponding source
         shell: powershell
         run: |
-          $files = git -C .upstream ls-files
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot list sources' }
-          New-Item -ItemType Directory -Force source-export | Out-Null
-          foreach ($f in $files) {
-            $dst = Join-Path 'source-export' $f
-            New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
-            Copy-Item -LiteralPath (Join-Path '.upstream' $f) -Destination $dst
-          }
-          Copy-Item -LiteralPath .upstream/src-tauri/src/plugins/companion_policy.rs -Destination source-export/src-tauri/src/plugins/
-          Copy-Item -LiteralPath THIRD-PARTY-NOTICES.md -Destination source-export/
-          foreach ($f in @('companion.html','companion.css','companion.js','companion-idle.html')) { Copy-Item -LiteralPath (Join-Path .upstream/public $f) -Destination source-export/public/ }
-          Copy-Item -LiteralPath .upstream/src-tauri/companion-notices -Destination source-export/src-tauri/ -Recurse
-          Compress-Archive -Path source-export/* -DestinationPath modified-upstream-source.zip
+          node scripts/export-source.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Source export failed' }
+          tar.exe -a -c -f modified-upstream-source.zip -C source-export .
+          if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: modified-corresponding-source

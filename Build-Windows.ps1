@@ -27,7 +27,12 @@ if($Bundle){
   $dest=Join-Path $src 'src-tauri/companion-bundle'
   New-Item -ItemType Directory -Path $dest | Out-Null
   foreach($id in $ids.Keys){Copy-Item -LiteralPath (Join-Path $temp $id) -Destination (Join-Path $dest $id) -Recurse}
-  Write-Host 'All four plugins staged for installer resources.'
+  $packs=@('yandere','tsundere','demon-lord','anime-butler')
+  foreach($pack in $packs){
+    $clips=Get-ChildItem -LiteralPath (Join-Path $dest "boss-telegraph/clips/$pack") -File -Filter '*.js'
+    if($clips.Count -ne 137){throw "Incomplete offline voice pack $pack ($($clips.Count)/137)"}
+  }
+  Write-Host 'All four plugins and 548 offline recordings staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
 Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)
@@ -35,6 +40,7 @@ if($PrepareOnly){return}
 Push-Location $src
 try{
  Run 'npm.cmd' @('ci')
+ Run 'node' @('--check','public/companion.js')
  Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_policy')
  Run 'npm.cmd' @('run','tauri','build','--','--bundles','nsis')
 }finally{Pop-Location}

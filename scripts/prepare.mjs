@@ -12,6 +12,58 @@ const patches={
     [
       "    pub fn current_dungeon_id(&self) -> i32 {",
       "    /// Companion's native decoder gate uses the observed map, not a guessed dungeon.\n    pub fn companion_map_id(&self) -> Option<i32> {\n        self.inner.read().current_map_id\n    }\n\n    pub fn current_dungeon_id(&self) -> i32 {"
+    ],
+    [
+      "struct Inner {\n    /// Aggregated combat data per target",
+      "struct Inner {\n    /// True only in the standalone Companion runtime; parser tests retain original semantics.\n    companion_mode: bool,\n    /// Aggregated combat data per target"
+    ],
+    [
+      "            inner: RwLock::new(Inner {\n                target_combat:",
+      "            inner: RwLock::new(Inner {\n                companion_mode: false,\n                target_combat:"
+    ],
+    [
+      "    pub fn append_damage(&self, pdp: ParsedDamagePacket) {",
+      "    pub fn enable_companion_mode(&self) {\n        self.inner.write().companion_mode = true;\n    }\n\n    pub fn append_damage(&self, pdp: ParsedDamagePacket) {"
+    ],
+    [
+      "                // Also record per-skill so ally heals show in the HEAL view (the",
+      "                if inner.companion_mode { return; }\n                // Also record per-skill so ally heals show in the HEAL view (the"
+    ],
+    [
+      "        if inner.training_dummy_ids.contains(&target_id) {\n            let key = (target_id, actor_id);",
+      "        if !inner.companion_mode && inner.training_dummy_ids.contains(&target_id) {\n            let key = (target_id, actor_id);"
+    ],
+    [
+      "        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {",
+      "        if inner.companion_mode { return false; } // no DPS-only miss/resist rows\n        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {"
+    ],
+    [
+      "        let from = inner.current_map_id.replace(map_id);",
+      "        let from = inner.current_map_id.replace(map_id);\n        if inner.companion_mode {\n            // Only transient meter aggregates; keep the independent HP, entity, identity and inventory state.\n            inner.target_combat.clear();\n            inner.heal_storage.clear();\n            inner.held_dot_ticks.clear();\n        }"
+    ],
+    [
+      "        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);\n        let e = inner",
+      "        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);\n        if inner.companion_mode { return; } // no heal timelines in this application\n        let e = inner"
+    ],
+    [
+      "    // Get or create target combat data\n    let target_data =",
+      "    // Companion retains only small aggregate identity hints, not timelines.\n    let companion = inner.companion_mode;\n    if companion && !inner.target_combat.contains_key(&target_id) && inner.target_combat.len() >= 64 {\n        if let Some(oldest) = inner.target_combat.iter().min_by_key(|(id, t)| (t.last_damage_time, **id)).map(|(&id, _)| id) {\n            inner.target_combat.remove(&oldest);\n        }\n    }\n    // Get or create target combat data\n    let target_data ="
+    ],
+    [
+      "    // Update actor data within target\n    let actor_data =",
+      "    // Update actor data within target\n    if companion && !target_data.actors.contains_key(&actor_id) && target_data.actors.len() >= 32 { return; }\n    let actor_data ="
+    ],
+    [
+      "    let skill_key = (skill_code, pdp.is_dot());\n    let skill_data =",
+      "    let skill_key = (skill_code, pdp.is_dot());\n    if companion && !actor_data.skills.contains_key(&skill_key) && actor_data.skills.len() >= 24 { return; }\n    let skill_data ="
+    ],
+    [
+      "    skill_data.hit_timestamps.push(timestamp);",
+      "    if !companion { skill_data.hit_timestamps.push(timestamp); }"
+    ],
+    [
+      "    fn hit(actor: i32, target: i32, at: i64, damage: i32, dot: bool) -> ParsedDamagePacket {",
+      "    #[test]\n    fn companion_policy_bounds_combat_retention() {\n        let s = DataStorage::new();\n        s.enable_companion_mode();\n        // 100,000 realistic hits across a crowded set of targets, actors and skills.\n        // Directly exercise the aggregator to isolate its memory contract from identity classification.\n        {\n            let mut inner = s.inner.write();\n            for i in 0..100_000i32 {\n                let mut p = hit(1000 + (i % 1000), 9000 + ((i / 1000) % 100), i as i64, 100, false);\n                p.set_skill_code(11010000 + i % 64);\n                apply_damage(&mut inner, &p);\n            }\n            assert!(inner.target_combat.len() <= 64);\n            for target in inner.target_combat.values() {\n                assert!(target.actors.len() <= 32);\n                for actor in target.actors.values() {\n                    assert!(actor.skills.len() <= 24);\n                    assert!(actor.skills.values().all(|skill| skill.hit_timestamps.is_empty()));\n                }\n            }\n        }\n        s.note_map_load(20);\n        assert!(s.inner.read().target_combat.is_empty());\n        assert_eq!(s.companion_map_id(), Some(20));\n    }\n\n    fn hit(actor: i32, target: i32, at: i64, damage: i32, dot: bool) -> ParsedDamagePacket {"
     ]
   ],
   "src-tauri/src/plugins/mod.rs": [
@@ -55,7 +107,7 @@ const patches={
   "src-tauri/src/app.rs": [
     [
       "            let settings = Settings::new(app_data_dir.clone());",
-      "            let settings = Settings::new(app_data_dir.clone());\n            // Independent profile. Never read the original meter's settings or account.\n            settings.set(\"dpsMeter.showMeter\", \"false\");\n            settings.set(\"dpsMeter.shareData\", \"false\");\n            settings.set(\"dpsMeter.newInstall\", \"false\");\n            settings.set(crate::plugins::DEV_MODE_KEY, \"true\");\n            if let Err(e) = seed_companion_plugins(&resource_dir, &app_data_dir) {\n                tracing::warn!(\"Companion bundled plugin setup: {e}\");\n            }\n            let folders: Vec<String> = [\"boss-telegraph\", \"heal-alert\", \"objective-tracker\", \"black-cloud-cards\"].iter()\n                .map(|id| app_data_dir.join(\"custom_plugins\").join(id))\n                .filter(|p| p.join(\"manifest.json\").is_file())\n                .map(|p| p.to_string_lossy().into_owned()).collect();\n            settings.set(crate::plugins::DEV_FOLDERS_KEY, &serde_json::to_string(&folders).unwrap_or_else(|_| \"[]\".into()));"
+      "            let settings = Settings::new(app_data_dir.clone());\n            // Independent profile. Never read the original meter's settings or account.\n            settings.set(\"dpsMeter.showMeter\", \"false\");\n            settings.set(\"dpsMeter.shareData\", \"false\");\n            settings.set(\"dpsMeter.saveRawPackets\", \"false\");\n            settings.set(\"dpsMeter.newInstall\", \"false\");\n            settings.set(crate::plugins::DEV_MODE_KEY, \"true\");\n            if let Err(e) = seed_companion_plugins(&resource_dir, &app_data_dir) {\n                tracing::warn!(\"Companion bundled plugin setup: {e}\");\n            }\n            let folders: Vec<String> = [\"boss-telegraph\", \"heal-alert\", \"objective-tracker\", \"black-cloud-cards\"].iter()\n                .map(|id| app_data_dir.join(\"custom_plugins\").join(id))\n                .filter(|p| p.join(\"manifest.json\").is_file())\n                .map(|p| p.to_string_lossy().into_owned()).collect();\n            settings.set(crate::plugins::DEV_FOLDERS_KEY, &serde_json::to_string(&folders).unwrap_or_else(|_| \"[]\".into()));"
     ],
     [
       "            if new_install {\n                settings.set(\"dpsMeter.newInstall\", \"true\");\n            }",
@@ -176,6 +228,10 @@ const patches={
     [
       "            let handle_roster = app.handle().clone();",
       "            #[cfg(any())]\n            let handle_roster = app.handle().clone();\n            #[cfg(any())]"
+    ],
+    [
+      "            let data_storage = Arc::new(DataStorage::new());",
+      "            let data_storage = Arc::new(DataStorage::new());\n            data_storage.enable_companion_mode();"
     ]
   ],
   "src-tauri/src/boss_report.rs": [
@@ -198,6 +254,12 @@ const patches={
     [
       "<title>A2Tools DPS Meter</title>",
       "<title>MrEz A2Companion</title>"
+    ]
+  ],
+  "src-tauri/src/combat/capture_dispatcher.rs": [
+    [
+      "                        crate::share::ring::record(&ordered, captured_at);",
+      "                        // Companion never creates evidence slices or uploads fights.\n                        // Do not retain a second copy of the game stream."
     ]
   ]
 };

@@ -11,7 +11,7 @@ Personal AION 2 companion application. Four independent assistants in one Window
 | Combat Notifications | Party and combat alerts |
 | Objective Tracker | Hybrid local and community boss HP |
 
-The dedicated dashboard provides assistant controls, game connection and ping, per-assistant visibility, offline voice settings access and local diagnostics. The hidden main window loads a minimal idle document. The host uses independent settings and native map-based decoder gates. Event queues are bounded, periodic DPS calculations and fight saving are disabled. Some inherited parser state still needs a retention audit. Matchmaking alerts remain experimental/preview-only.
+The dedicated dashboard provides assistant controls, game connection and ping, per-assistant visibility, offline voice settings access and local diagnostics. The hidden main window loads a minimal idle document. The host uses independent settings and native map-based decoder gates. Event queues are bounded, periodic DPS calculations and fight saving are disabled. The Companion runtime disables the evidence-packet ring and full heal/hit timelines, and limits retained aggregate combat data to 64 targets, 32 actors per target and 24 skills per actor. Core HP/entity/character parsing is retained. Remaining native identity and capture buffers still require real-world memory validation. Matchmaking alerts remain experimental/preview-only.
 
 ## Personal build
 On Windows with Git, Node 22, Rust stable MSVC, C++ build tools, Npcap and WebView2:
