@@ -464,7 +464,7 @@ plugins=replaceOnce(plugins,'fn plugin_target(_app: &tauri::AppHandle, _id: &str
 '            let Some(state)=app.try_state::<AppState>() else {continue};',
 '            let (map,rows)=state.data_storage.companion_objective_snapshot();',
 '            if rows.is_empty() {continue;}',
-'            let rows:Vec<_>=rows.into_iter().map(|(entity,npc,hp,max,at)|serde_json::json!({"entity":entity,"npc":npc,"hp":hp,"max":max,"at":at})).collect();',
+'            let rows:Vec<_>=rows.into_iter().map(|(entity,npc,hp,max,at)|serde_json::json!({"entity":entity,"npc":npc,"hp":hp,"max":max,"at":at,"name":state.npc_lookup.get_npc_name(npc),"boss":state.npc_lookup.is_boss(npc)&&!state.npc_lookup.is_training_dummy(npc)})).collect();',
 '            emit_plugin(&app,"objective-tracker",serde_json::json!({"plugin":"objective-tracker","event":"companionObjectiveHp","data":{"map":map,"rows":rows}}));',
 '        }',
 '    });',
@@ -479,7 +479,7 @@ const dataPath='src-tauri/src/combat/data_storage.rs';
 let data=prepared.get(dataPath);
 data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    // At most 32 known objectives; only current confirmed HP and timestamp.\n    companion_objectives: HashMap<i32,(i32,i64,i64,i64)>,','objective state');
 data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_objectives: HashMap::new(),','objective initialization');
-data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {','    pub fn companion_objective_snapshot(&self) -> (Option<i32>,Vec<(i32,i32,i64,i64,i64)>) {\n        let inner=self.inner.read();\n        let now=now_ms();\n        let rows=inner.companion_objectives.iter().filter(|(_,(_,_,_,at))| now.saturating_sub(*at)<=15_000).map(|(&entity,&(npc,hp,max,at))|(entity,npc,hp,max,at)).collect();\n        (inner.current_map_id,rows)\n    }\n\n    pub fn companion_map_id(&self) -> Option<i32> {','objective snapshot');
+data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {','    pub fn note_companion_spawn_hp(&self,id:i32,hp:i64) {\n        let eligible={ let inner=self.inner.read(); inner.companion_mode && inner.current_map_id.is_some_and(|map|inner.mob_storage.get(&id).is_some_and(|&npc|companion_objective_allowed(map,npc)||companion_objective_map(map)&&inner.boss_entity_ids.contains(&id)&&!inner.training_dummy_ids.contains(&id))) };\n        if eligible { self.set_mob_current_hp(id,hp); }\n    }\n    pub fn companion_objective_snapshot(&self) -> (Option<i32>,Vec<(i32,i32,i64,i64,i64)>) {\n        let inner=self.inner.read();\n        let now=now_ms();\n        let rows=inner.companion_objectives.iter().filter(|(_,(_,_,_,at))| now.saturating_sub(*at)<=15_000).map(|(&entity,&(npc,hp,max,at))|(entity,npc,hp,max,at)).collect();\n        (inner.current_map_id,rows)\n    }\n\n    pub fn companion_map_id(&self) -> Option<i32> {','objective snapshot');
 data=replaceOnce(data,'            inner.held_dot_ticks.clear();\n        }\n        self.kda.lock().map_loaded','            inner.held_dot_ticks.clear();\n            inner.companion_objectives.clear();\n        }\n        self.kda.lock().map_loaded','clear on map transition');
 data=replaceOnce(data,'        let before = inner.mob_storage.insert(mid, code);','        let before = inner.mob_storage.insert(mid, code);\n        if before!=Some(code) { inner.companion_objectives.remove(&mid); }','entity reuse');
 data=replaceOnce(data,'            inner.spawn_hp_ids.insert(mid);','            inner.spawn_hp_ids.insert(mid);\n            inner.companion_objectives.remove(&mid);','new spawn max');
@@ -487,7 +487,8 @@ data=replaceOnce(data,'        inner.mob_current_hp.insert(id, hp);',[
 '        inner.mob_current_hp.insert(id, hp);',
 '        if inner.companion_mode && inner.spawn_hp_ids.contains(&id) {',
 '            if let (Some(map),Some(&npc),Some(&max))=(inner.current_map_id,inner.mob_storage.get(&id),inner.mob_hp_data.get(&id)) {',
-'                if companion_objective_allowed(map,npc) && max>0 && hp<=max {',
+'                let classified_boss=inner.boss_entity_ids.contains(&id)&&!inner.training_dummy_ids.contains(&id);',
+'                if (companion_objective_allowed(map,npc) || companion_objective_map(map)&&classified_boss) && max>0 && hp<=max {',
 '                    let at=now_ms();',
 '                    if !inner.companion_objectives.contains_key(&id) && inner.companion_objectives.len()>=32 {',
 '                        if let Some(oldest)=inner.companion_objectives.iter().min_by_key(|(id,v)|(v.3,**id)).map(|(&id,_)|id) { inner.companion_objectives.remove(&oldest); }',
@@ -502,6 +503,7 @@ data=replaceOnce(data,'        inner.boss_hp_now.remove(&entity_id);\n        in
 // mapping are included as local-only rows. No guesses from NPC HP or damage.
 data+=[
 '',
+'fn companion_objective_map(map:i32)->bool { matches!(map,20..=23|600081..=600083|620021..=620022) }',
 'fn companion_objective_allowed(map:i32,npc:i32)->bool {',
 '    match map {',
 '        20..=23 => matches!(npc,2600068|2600084|2600089|2600093|2600094|2600096|2600097|2600098|2600150|2600156|2600478|2600479|2600480|2600078|2600079|2600080|2600081|2600082|2600083|2600151|2600152|2600153|2600516|2600517|2600518),',
@@ -527,6 +529,10 @@ data+=[
 '}',''
 ].join('\n');
 prepared.set(dataPath,data);
+const streamPath='src-tauri/src/capture/stream_processor.rs';
+let stream=prepared.get(streamPath)||fs.readFileSync(path.join(upstream,streamPath),'utf8').replace(/\r\n/g,'\n');
+stream=replaceOnce(stream,'                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);','                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);\n                        self.data_storage.note_companion_spawn_hp(real_actor_id,current_hp.value);','actual spawn HP');
+prepared.set(streamPath,stream);
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
