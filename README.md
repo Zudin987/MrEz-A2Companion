@@ -25,3 +25,18 @@ Without the private archive, the same script builds a host-only installer; optio
 Independent profile: `%APPDATA%\com.mrez.a2companion`.
 
 See [acceptance checklist](docs/ACCEPTANCE.md) before normal use. License: GPL-3.0. See [third-party notices](THIRD-PARTY-NOTICES.md) and [LICENSE](LICENSE) for source attribution and terms.
+
+## Private automatic updates (v0.3.1 onward)
+
+Install the first updater-enabled complete Windows build manually. In Preferences → Software updates → Private release access, create a fine-grained GitHub personal access token restricted to `Zudin987/MrEz-A2Companion`, repository Contents: Read-only, with a suitable expiry. Paste it **only into the installed application's password field**, not into chat or the repository. Windows DPAPI protects it locally; revoke or renew it through GitHub. Each user must have access to this private repository.
+
+The native updater checks on startup and every six hours, including while the workspace is minimized. Automatic installation defaults on after connecting; the user can turn it off. The update only runs while the game is closed, with another check before launch. It compares numeric versions, accepts only a newer published non-prerelease release, limits installer size, verifies the SHA-256 digest supplied by the authenticated GitHub Releases API, and rechecks the executable before launching NSIS. It does not forward the GitHub token to the asset CDN. No PAT or release credential is shipped with the installer. A failed installation attempt is not automatically retried every minute; use Check for updates / Install update or download manually.
+
+### Publishing new versions
+
+1. Change the root `VERSION` file to the next numeric release version (e.g. `0.3.2`).
+2. Commit to main. Run **Companion Windows build and release** with `publish_release` selected, or push the matching tag (e.g. `v0.3.2`).
+3. The workflow publishes only after the complete installer, UI regression tests, native tests and source export succeed. It creates a draft, checks the uploaded asset digest, then publishes the private release. Never replace an existing release version; bump VERSION for fixes.
+4. Normal main pushes build artifacts but do not publish updates.
+
+The updater uses GitHub-authenticated release integrity rather than an independent developer code-signing key. Windows SmartScreen may still warn about unsigned installers. The private repository remains private. End-to-end update and restart on Windows must be tested; the first updater-enabled release cannot update older installations that have no updater.
