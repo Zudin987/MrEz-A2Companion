@@ -83,6 +83,7 @@ async function refresh(){
   setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":m>=600000?"Instance":"Field / town");
   setText("ping",locked&&Number.isFinite(debug.ping)?debug.ping+" ms":"—");
   setText("details",JSON.stringify({captureLocked:!!capture.locked,gameDetected:!!debug.aion2Window,map:m??null,server:capture.serverId??null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
+  if(activeTab==="diagnostics")await readProbe();
   if(!busy&&stamp===epoch&&(!loaded||Date.now()-lastList>15000)){const next=await invoke("plugin_list");if(!busy&&stamp===epoch){lastList=Date.now();if(!loaded||JSON.stringify(view)!==JSON.stringify(next)){view=next;loaded=true;render()}}}
  }catch(e){say("Engine status unavailable: "+String(e?.message||e),true)}
  finally{refreshing=false}
@@ -90,6 +91,8 @@ async function refresh(){
 for(const b of document.querySelectorAll("nav button"))b.addEventListener("click",()=>nav(b.dataset.tab));
 $("close").addEventListener("click",()=>invoke?.("close_settings_window"));
 $("quit").addEventListener("click",()=>{if(confirm("Exit Companion and stop all assistants?"))invoke?.("quit_app")});
+$("probe-start").addEventListener("click",async()=>{try{await invoke("companion_probe_start");$("probe-result").value="";$("probe-state").textContent="Recording…";$("probe-start").disabled=true;await readProbe()}catch(e){say(String(e),true)}});
+async function readProbe(){if(!invoke)return;try{const p=await invoke("companion_probe_result");$("probe-start").disabled=p.state==="recording";$("probe-state").textContent=p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":"Not recording";if(p.state==="finished")$("probe-result").value=JSON.stringify(p,null,2)}catch(e){$("probe-state").textContent="Diagnostic unavailable";$("probe-start").disabled=false}}
 $("reconnect").addEventListener("click",()=>action(()=>invoke("reset_auto_detection"),"Connection detection reset."));
 $("watchdog").addEventListener("change",()=>action(()=>invoke("update_settings",{key:"dpsMeter.watchdogEnabled",value:String($("watchdog").checked)})));
 $("debug").addEventListener("change",()=>action(()=>invoke("set_debug_logging",{enabled:$("debug").checked})));
