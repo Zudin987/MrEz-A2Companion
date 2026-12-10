@@ -19,7 +19,8 @@ fn abyss(map: i32) -> bool { matches!(map, 20..=23) }
 pub fn allows(plugin: &str, decoder: &str, map: Option<i32>) -> bool {
     match plugin {
         "boss-telegraph" => decoder == "raid-map-loaded" || map.is_some_and(raid),
-        "black-cloud-cards" => match decoder {
+        "heal-alert" => decoder != "party-hp",
+        "hidden-cube-radar" | "black-cloud-cards" => match decoder {
             "cube-spawn" | "cube-remove" | "teleport-position" |
             "own-cast-position" | "own-buff-position" | "own-buff-position-b" =>
                 map.is_some_and(|m| m > 0 && !abyss(m)),
@@ -47,6 +48,9 @@ mod tests {
         assert!(allows("black-cloud-cards","pet-list",Some(20)));
         assert!(allows("black-cloud-cards","shop-map-loaded",None));
         assert!(allows("heal-alert","party-invite",None));
+        assert!(!allows("heal-alert","party-hp",Some(20)));
+        assert!(!allows("hidden-cube-radar","cube-spawn",Some(20)));
+        assert!(allows("hidden-cube-radar","cube-spawn",Some(100)));
     }
     #[test] fn notification_and_shop_events_have_priority() {
         assert!(map_event("decoded:party-invite"));
