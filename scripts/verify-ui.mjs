@@ -17,7 +17,7 @@ for(const [page,script] of [['plugin-host.html','pluginHost.js'],['plugin-dock.h
 }
 for(const f of ['companion.js','src/js/pluginHost.js','src/js/pluginDock.js'])execFileSync(process.execPath,['--check',path.join(root,'dist',f)],{stdio:'inherit'});
 const conf=JSON.parse(read('src-tauri/tauri.conf.json'));
-assert.equal(conf.productName,'MrEz A2Companion');assert.equal(conf.version,'0.2.1');
+assert.equal(conf.productName,'MrEz A2Companion');assert.equal(conf.version,'0.3.0');
 assert.equal(conf.app.windows[0].url,'companion-idle.html');
 assert.equal(conf.app.windows[0].visible,false);
 assert(read('src-tauri/src/app.rs').includes('tauri::WebviewUrl::App("companion.html".into())'));
