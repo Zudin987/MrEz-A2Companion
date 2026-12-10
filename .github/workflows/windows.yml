@@ -1,4 +1,4 @@
-name: Windows source alpha
+name: Companion Windows alpha
 on:
   workflow_dispatch:
   push:
@@ -11,6 +11,9 @@ on:
       - 'Build-Windows.ps1'
       - 'Measure-Companion-Memory.ps1'
       - '.github/workflows/windows.yml'
+concurrency:
+  group: companion-windows-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
