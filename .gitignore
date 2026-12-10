@@ -4,3 +4,6 @@ source-export/
 *.exe
 *.msi
 node_modules/
+
+# Verified personal assets are allowed only in this private repository.
+!/Companion-Plugin-Assets.zip
