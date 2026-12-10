@@ -1,0 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+const root=path.resolve(process.argv[2]||'.');
+const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+for(const f of ['companion.html','companion.css','companion.js','companion-idle.html']){
+ assert.equal(read('dist/'+f),read('public/'+f),'Missing or altered release asset: '+f);
+}
+const html=read('dist/companion.html');
+for(const id of ['overview','raid','combat','objective','utility','preferences','diagnostics','connection','cards','visibility','reconnect','quit'])assert(html.includes('id="'+id+'"'),'Missing workspace element '+id);
+assert(!/A2 Tools Account|Meter Settings|A2Tools\.app|Floating Numbers/i.test(html));
+assert(!/<script\b/i.test(read('dist/index.html')),'Legacy root script still reachable');
+for(const [page,script] of [['plugin-host.html','pluginHost.js'],['plugin-dock.html','pluginDock.js']]){
+ assert(!/class="pluginMeter"/.test(read('dist/'+page)),'Legacy meter toolbar: '+page);
+ assert(!/invoke\("set_meter_shown"/.test(read('dist/src/js/'+script)),'Legacy meter action: '+script);
+}
+for(const f of ['companion.js','src/js/pluginHost.js','src/js/pluginDock.js'])execFileSync(process.execPath,['--check',path.join(root,'dist',f)],{stdio:'inherit'});
+const conf=JSON.parse(read('src-tauri/tauri.conf.json'));
+assert.equal(conf.productName,'MrEz A2Companion');assert.equal(conf.version,'0.2.0');
+assert.equal(conf.app.windows[0].url,'companion-idle.html');
+assert.equal(conf.app.windows[0].visible,false);
+assert(read('src-tauri/src/app.rs').includes('tauri::WebviewUrl::App("companion.html".into())'));
+console.log('Verified independent workspace, all four assets, native entry point, idle root, and assistant toolbars.');
