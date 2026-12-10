@@ -39,6 +39,15 @@ if($Bundle){
     $updated=$original.Replace('Only disabling the plugin in A2Tools stops native packet delivery.','Disable Raid Assistant in Companion to stop native event delivery.').Replace('in A2Tools stops native packet delivery','in Companion stops native event delivery')
     if($updated -cne $original){[IO.File]::WriteAllText($file.FullName,$updated,$utf8)}
   }
+  Run 'node' @((Join-Path $root 'scripts/upgrade-assistants.mjs'),$dest)
+  $testDir=Join-Path $temp 'tests'
+  if(Test-Path -LiteralPath $testDir){
+    Copy-Item -LiteralPath $testDir -Destination (Join-Path $dest 'tests') -Recurse
+    try {
+      Run 'node' @((Join-Path $dest 'tests/hybrid.test.cjs'))
+      Run 'node' @((Join-Path $root 'scripts/test-assistants.mjs'),$dest)
+    } finally {Remove-Item -LiteralPath (Join-Path $dest 'tests') -Recurse -Force}
+  }else{throw 'Assistant regression fixtures missing'}
   Write-Host 'All four plugins and 548 offline recordings staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
