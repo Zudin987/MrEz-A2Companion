@@ -1,4 +1,4 @@
-name: Companion Windows alpha v0.3.0
+name: Companion Windows alpha v0.3.0 — desktop UI
 on:
   workflow_dispatch:
   push:
