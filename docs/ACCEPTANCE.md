@@ -28,3 +28,10 @@ The full build must validate the pinned archive checksum, four expected manifest
 - Objectives: verify local world-boss and mapped Corridor Core HP while in range, community fallback when out of range, server changes, same-map refresh and no synthetic HP. Do not raise memory caps just because Companion controls the runtime.
 - Invitations: check real incoming party invite while the main window is hidden, deduplication, timing and native decoder diagnostics. Arena and Battlefield live event mappings are not verified; previews are not live support.
 - To diagnose an actual matchmaking event, record a 15-second local sample before and during the popup in Diagnostics. Only opcode/length buckets/counts are retained (256 groups maximum); no raw payload is stored or sent. A sample alone does not prove which event is a match-ready signal.
+
+## v0.3.0 desktop UI
+All four settings index pages are newly authored desktop layouts, with a shared theme and explicit dark background. The existing sandboxed runtime is retained for permissions, events, storage and widgets; the previous narrow configuration pages and styles are no longer rendered. The in-game widget pages are unchanged.
+- The build must pass a browser smoke test with the real assistant scripts and mocked native host: ready, dark background, navigation, toggle persistence, no runtime errors, desktop and narrow widths.
+- Browser screenshots from CI are illustrative offline captures, not evidence of live AION 2 operation.
+- Verify the desktop window on Windows at normal/maximized size and at 125% DPI. Tab switching should preserve settings and live runtime, with one application scrollbar for ordinary-sized content.
+- Keep the original plugin IDs and settings storage; the higher bundle versions replace only assistant code. Gameplay behavior, offline sound playback and overlay alignment still require live testing.
