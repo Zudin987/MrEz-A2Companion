@@ -374,6 +374,11 @@ let mainApp=prepared.get(appKey);
 mainApp=replaceFunction(mainApp,'fn close_settings_window(app: tauri::AppHandle) {','/// Shown when the frontend of a tool window', 'fn close_settings_window(app: tauri::AppHandle) {\n    if let Some(window)=app.get_webview_window("settings") {\n        let _=app.emit_to("settings", "companion-hidden", ());\n        let _=window.hide();\n    }\n}');
 mainApp=replaceOnce(mainApp,'            if window.label() == "main"\n                && let tauri::WindowEvent::CloseRequested { api, .. } = event','            if window.label() == "settings"\n                && let tauri::WindowEvent::CloseRequested { api, .. } = event\n            {\n                api.prevent_close();\n                close_settings_window(window.app_handle().clone());\n                return;\n            }\n            if window.label() == "main"\n                && let tauri::WindowEvent::CloseRequested { api, .. } = event','close to tray');
 mainApp=replaceOnce(mainApp,'        platform::window::bring_forward(&existing);','        let _ = existing.show();\n        let _ = existing.unminimize();\n        platform::window::bring_forward(&existing);','reopen persistent workspace');
+// Bundle code changes must reach existing installs, without touching
+// plugin-data/<id> or its saved preferences. Keep one rollback directory.
+mainApp=replaceOnce(mainApp,'        if target.exists() || !src.join("manifest.json").is_file() { continue; }','        if !src.join("manifest.json").is_file() { continue; }\n        let version = |dir: &Path| -> Option<String> {\n            let raw=fs::read_to_string(dir.join("manifest.json")).ok()?;\n            let m: serde_json::Value=serde_json::from_str(&raw).ok()?;\n            m.get("version")?.as_str().map(str::to_string)\n        };\n        if target.exists() && version(&src)==version(&target) { continue; }','bundle upgrade version');
+mainApp=replaceOnce(mainApp,'        let result = copy_tree(&src, &stage).and_then(|_| fs::rename(&stage, &target));\n        if result.is_err() { let _ = fs::remove_dir_all(&stage); }\n        result?;','        let backup=dest.join(format!(".previous-{id}"));\n        if !target.exists() && backup.exists() { fs::rename(&backup,&target)?; }\n        if let Err(e)=copy_tree(&src,&stage) { let _=fs::remove_dir_all(&stage); return Err(e); }\n        if backup.exists() { fs::remove_dir_all(&backup)?; }\n        if target.exists() { fs::rename(&target,&backup)?; }\n        if let Err(e)=fs::rename(&stage,&target) {\n            let _=fs::remove_dir_all(&stage);\n            if backup.exists() { let _=fs::rename(&backup,&target); }\n            return Err(e);\n        }','atomic bundled code migration');
+
 prepared.set(appKey,mainApp);
 const pluginPath='src-tauri/src/plugins/mod.rs';
 let plugins=prepared.get(pluginPath);
@@ -390,6 +395,9 @@ for(const sig of ['pub fn plugin_window(app:','pub fn plugin_window_fit(app:','p
   plugins=plugins.slice(0,pos)+'\n    if window.label() == "settings" { return Ok(()); }'+plugins.slice(pos);
 }
 plugins=replaceOnce(plugins,'        "gameMenu": crate::game_menus::for_plugins(),','        "gameMenu": crate::game_menus::for_plugins(),\n        "companionMap": app.try_state::<AppState>().and_then(|s| s.data_storage.companion_map_id()),','initial map snapshot');
+// Never reopen legacy config panels via overlay double-click/hotkeys.
+plugins=replaceOnce(plugins,'        let opened = if dock::docks(app, &id) { dock::open_manually(app, &id) } else { open_window(app, &id, true) };','        let handle=app.clone(); let selected=id.clone();\n        tauri::async_runtime::spawn(async move { let _=plugin_open(handle,selected).await; });\n        let opened: Result<(),String>=Ok(());','reopen assistant workspace');
+
 prepared.set(pluginPath,plugins);
 // The dock is obsolete. Keep the compatibility functions, but never construct
 // a dock for Companion's built-in assistants.
