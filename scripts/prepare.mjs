@@ -379,6 +379,8 @@ mainApp=replaceOnce(mainApp,'        platform::window::bring_forward(&existing);
 mainApp=replaceOnce(mainApp,'        if target.exists() || !src.join("manifest.json").is_file() { continue; }','        if !src.join("manifest.json").is_file() { continue; }\n        let version = |dir: &Path| -> Option<String> {\n            let raw=fs::read_to_string(dir.join("manifest.json")).ok()?;\n            let m: serde_json::Value=serde_json::from_str(&raw).ok()?;\n            m.get("version")?.as_str().map(str::to_string)\n        };\n        if target.exists() && version(&src)==version(&target) { continue; }','bundle upgrade version');
 mainApp=replaceOnce(mainApp,'        let result = copy_tree(&src, &stage).and_then(|_| fs::rename(&stage, &target));\n        if result.is_err() { let _ = fs::remove_dir_all(&stage); }\n        result?;','        let backup=dest.join(format!(".previous-{id}"));\n        if !target.exists() && backup.exists() { fs::rename(&backup,&target)?; }\n        if let Err(e)=copy_tree(&src,&stage) { let _=fs::remove_dir_all(&stage); return Err(e); }\n        if backup.exists() { fs::remove_dir_all(&backup)?; }\n        if target.exists() { fs::rename(&target,&backup)?; }\n        if let Err(e)=fs::rename(&stage,&target) {\n            let _=fs::remove_dir_all(&stage);\n            if backup.exists() { let _=fs::rename(&backup,&target); }\n            return Err(e);\n        }','atomic bundled code migration');
 
+mainApp=replaceOnce(mainApp,'            crate::plugins::plugin_list,','            crate::plugins::plugin_list,\n            crate::plugins::companion_probe_start,\n            crate::plugins::companion_probe_result,','register probe commands');
+
 prepared.set(appKey,mainApp);
 const pluginPath='src-tauri/src/plugins/mod.rs';
 let plugins=prepared.get(pluginPath);
@@ -401,6 +403,9 @@ plugins=replaceOnce(plugins,'        let opened = if dock::docks(app, &id) { doc
 // Trace only the known invitation decoder's disposition, not packet
 // contents or player identity. Rate-limit logs to powers of two.
 plugins=replaceOnce(plugins,'                let Some(data) = d.decode(body) else { continue };','                let decoded=d.decode(body);\n                if plugin.manifest.id=="heal-alert" && d.name=="party-invite" {\n                    static SEEN:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n                    static REJECTED:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n                    let n=SEEN.fetch_add(1,Ordering::Relaxed)+1;\n                    if n.is_power_of_two() { tracing::info!("Companion invitation records observed: {n}"); }\n                    if decoded.is_none() { let n=REJECTED.fetch_add(1,Ordering::Relaxed)+1; if n.is_power_of_two(){tracing::warn!("Companion invitation decoder rejected: {n}");} }\n                }\n                let Some(data) = decoded else { continue };','invitation diagnostics');
+
+plugins=replaceOnce(plugins,'        let body = &packet[at + 2..];','        let body = &packet[at + 2..];\n        companion_policy::observe_probe(opcode,body.len());','bounded local event probe');
+plugins=replaceOnce(plugins,'#[tauri::command]\npub fn plugin_list(app: tauri::AppHandle)', '#[tauri::command]\npub fn companion_probe_start() { companion_policy::start_probe(); }\n#[tauri::command]\npub fn companion_probe_result() -> Value { companion_policy::probe_result() }\n#[tauri::command]\npub fn plugin_list(app: tauri::AppHandle)','event probe commands');
 
 prepared.set(pluginPath,plugins);
 // The dock is obsolete. Keep the compatibility functions, but never construct
