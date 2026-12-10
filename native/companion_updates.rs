@@ -105,12 +105,12 @@ fn asset_host(url:&reqwest::Url)->bool{
 }
 async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
  let http=client()?;
- let mut r=request(&http,format!("{API}/releases/assets/{}",c.id),"application/octet-stream").send().await.map_err(|_|"Installer request failed.")?;
+ let mut r=http.get(format!("https://github.com/Zudin987/MrEz-A2Companion/releases/download/v{}/{ASSET}",c.version)).send().await.map_err(|_|"Installer request failed.")?;
  if r.status().is_redirection(){
   let raw=r.headers().get(reqwest::header::LOCATION).and_then(|v|v.to_str().ok()).ok_or("Invalid installer redirect.")?;
   let url=reqwest::Url::parse(raw).map_err(|_|"Invalid installer download URL.")?;
   if !asset_host(&url){return Err("Unexpected installer download host.".into())}
-  // The repository token is deliberately not forwarded to the asset host.
+  // Only GitHub's HTTPS release CDN is an allowed redirect target.
   r=http.get(url).send().await.map_err(|_|"Installer download failed.")?;
  }
  if !r.status().is_success(){return Err("GitHub did not provide the installer.".into())}
