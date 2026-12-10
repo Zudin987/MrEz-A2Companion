@@ -447,6 +447,11 @@ prepared.set(framePath,frame);
 // existing cube-* keys, isolated from shop permissions and runtime.
 mainApp=prepared.get(appKey);
 mainApp=replaceOnce(mainApp,'for id in ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards"]','for id in ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar"]','five bundle ids');
+// A single canonical list drives both resource seeding and runtime registration.
+mainApp=replaceOnce(mainApp,'for id in ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar"]','for id in COMPANION_ASSISTANT_IDS','seed canonical IDs');
+mainApp=replaceOnce(mainApp,'let folders: Vec<String> = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards"].iter()','let folders: Vec<String> = COMPANION_ASSISTANT_IDS.iter()','register all five assistants');
+mainApp=replaceOnce(mainApp,'fn seed_companion_plugins(resources:', 'const COMPANION_ASSISTANT_IDS: [&str; 5] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar"];\n\nfn seed_companion_plugins(resources:', 'canonical assistant IDs');
+
 mainApp=replaceOnce(mainApp,'            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_connect,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_disconnect,\n','', 'remove old credential commands');
 mainApp=replaceOnce(mainApp,'            crate::tray::spawn(app.handle());','            crate::tray::spawn(app.handle());\n            crate::plugins::start_companion_objectives(app.handle().clone());','local objectives task');
 prepared.set(appKey,mainApp);
