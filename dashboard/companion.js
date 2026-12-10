@@ -39,7 +39,7 @@ function syncFrames(){
   if(old)continue;
   const container=make("div","embedded-panel"),loading=make("p","loading","Loading assistant controls…");
   container.hidden=s.tab!==activeTab;container.append(loading);$("assistant-stage").append(container);
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,toast:msg=>say(msg)});
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,toast:msg=>say(msg),onSize:h=>{const el=container.querySelector("iframe");if(el&&Math.abs((parseInt(el.style.height)||0)-h)>2)el.style.height=h+"px"}});
   const entry={spec:s,container,frame,visible:false};frames.set(s.id,entry);
   frame.start().then(()=>{if(frames.get(s.id)!==entry)return;loading.remove();entry.visible=null;syncVisibility()}).catch(e=>{if(frames.get(s.id)!==entry)return;loading.textContent="Assistant could not load: "+String(e);say(loading.textContent,true)});
  }
@@ -61,8 +61,7 @@ function render(){
   const panel=make("div","panel compact-panel"),heading=make("div","modulehead"),info=make("div");
   info.append(make("h2","","Enable assistant"),make("small",enabled(s.id)?"statusgood":"",status(s.id)));
   heading.append(info,switchFor(s));panel.append(heading);
-  const features=make("div","featurelist");for(const f of s.features)features.append(make("span","",f));
-  panel.append(features);if(p?.error)panel.append(make("p","",p.error));page.append(panel);
+  if(p?.error)panel.append(make("p","",p.error));page.append(panel);
   const field=make("fieldset");field.append(make("legend","",s.name));
   for(const [when,label,key,invert] of [["closed","Hide when game closes","hideClosed",false],["unfocused","Hide when game loses focus","hideUnfocused",false],["menus","Hide while game menus are open","showInMenus",true]]){
    const wrap=make("label"),cb=make("input");cb.type="checkbox";const included=view?.[key]?.includes(s.id)??false;cb.checked=invert?!included:included;cb.disabled=!p||busy;cb.addEventListener("change",()=>{const hide=cb.checked;action(async()=>{view=await invoke("plugin_set_hide",{id:s.id,when,hide})})});wrap.append(cb,document.createTextNode(label));field.append(wrap)
