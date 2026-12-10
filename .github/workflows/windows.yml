@@ -1,9 +1,9 @@
-name: Companion Windows build and private release
+name: Companion Windows build and public release
 on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Publish the verified complete installer as a private release'
+        description: 'Publish the verified complete installer as a public release'
         type: boolean
         default: false
   push:
@@ -155,4 +155,4 @@ jobs:
           if(!$verified){throw 'Release asset digest not confirmed. Draft remains unpublished.'}
           & gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
           if($LASTEXITCODE -ne 0){throw 'Release publication failed'}
-          Write-Host "Published verified private release $tag"
+          Write-Host "Published verified public release $tag"
