@@ -286,7 +286,7 @@ const name='src-tauri/tauri.conf.json';
 const config=JSON.parse(fs.readFileSync(path.join(upstream,name),'utf8'));
 config.productName='MrEz A2Companion';
 config.identifier='com.mrez.a2companion';
-config.version='0.2.1';
+config.version='0.3.0';
 config.mainBinaryName='MrEz-A2Companion';
 config.app.windows[0].title='MrEz A2Companion';
 config.app.windows[0].visible=false;
@@ -428,6 +428,9 @@ frame=replaceOnce(frame,'      else if (early) early.push(payload);','      else
 frame=replaceOnce(frame,'        manifest = hello.manifest;','        if(destroyed) return hello;\n        manifest = hello.manifest;','frame start lifetime');
 frame=replaceOnce(frame,'        frame = document.createElement("iframe");','        const mapName={"boss-telegraph":"raid-map-loaded","heal-alert":"map-loaded","objective-tracker":"map","black-cloud-cards":"shop-map-loaded"}[id];\n        if(mapName && Number.isSafeInteger(hello.companionMap) && hello.companionMap>0) deliver("decoded:"+mapName,{map:hello.companionMap},{at:Date.now()});\n        frame = document.createElement("iframe");','initial map');
 frame=replaceOnce(frame,'        window.removeEventListener("message", onMessage);','        destroyed=true; queue.length=0; early=null;\n        window.removeEventListener("message", onMessage);','frame cleanup');
+frame=replaceOnce(frame,'toast = () => {}, onFit = () => {}','toast = () => {}, onFit = () => {}, onSize = () => {}','desktop sizing option');
+frame=replaceOnce(frame,'      const msg = event.data;\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','      const msg = event.data;\n      if(msg?.a2===1 && Number.isFinite(msg.companionHeight)){ onSize(Math.max(120,Math.min(16000,Math.ceil(msg.companionHeight)))); return; }\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','sandbox content sizing');
+
 prepared.set(framePath,frame);
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
