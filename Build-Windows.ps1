@@ -32,6 +32,13 @@ if($Bundle){
     $clips=Get-ChildItem -LiteralPath (Join-Path $dest "boss-telegraph/clips/$pack") -File -Filter '*.js'
     if($clips.Count -ne 137){throw "Incomplete offline voice pack $pack ($($clips.Count)/137)"}
   }
+  # Update only known user-facing text, never the internal compatibility IDs or protocol.
+  $utf8=New-Object System.Text.UTF8Encoding($false)
+  foreach($file in (Get-ChildItem -LiteralPath $dest -Recurse -File | Where-Object {$_.Extension -in '.html','.js' -and $_.FullName -notmatch '[\\/]clips[\\/]'})){
+    $original=[IO.File]::ReadAllText($file.FullName)
+    $updated=$original.Replace('Only disabling the plugin in A2Tools stops native packet delivery.','Disable Raid Assistant in Companion to stop native event delivery.').Replace('in A2Tools stops native packet delivery','in Companion stops native event delivery')
+    if($updated -cne $original){[IO.File]::WriteAllText($file.FullName,$updated,$utf8)}
+  }
   Write-Host 'All four plugins and 548 offline recordings staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
@@ -40,6 +47,10 @@ if($PrepareOnly){return}
 Push-Location $src
 try{
  Run 'npm.cmd' @('ci')
+ Run 'node' @((Join-Path $root 'scripts/brand-icon.mjs'),(Join-Path $src 'companion-icon.png'))
+ Run 'npm.cmd' @('run','tauri','--','icon',(Join-Path $src 'companion-icon.png'))
+ Run 'npm.cmd' @('run','build')
+ Run 'node' @((Join-Path $root 'scripts/verify-ui.mjs'),$src)
  Run 'node' @('--check','public/companion.js')
  Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_policy')
  Run 'npm.cmd' @('run','tauri','build','--','--bundles','nsis')
