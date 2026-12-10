@@ -57,6 +57,10 @@ if($PrepareOnly){return}
 Push-Location $src
 try{
  Run 'npm.cmd' @('ci')
+ if($Bundle){
+   Run 'npm.cmd' @('install','--no-save','--package-lock=false','playwright@1.56.1')
+   Run 'node' @((Join-Path $root 'scripts/smoke-desktop-ui.mjs'),$src,(Join-Path $root 'ui-preview'))
+ }
  Run 'node' @((Join-Path $root 'scripts/brand-icon.mjs'),(Join-Path $src 'companion-icon.png'))
  Run 'npm.cmd' @('run','tauri','--','icon',(Join-Path $src 'companion-icon.png'))
  Run 'npm.cmd' @('run','build')
