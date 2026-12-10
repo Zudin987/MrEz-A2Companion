@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 const upstream=path.resolve(process.argv[2]),bundle=path.join(upstream,'src-tauri/companion-bundle');
 const require=createRequire(path.join(process.env.COMPANION_UI_TOOLS||upstream,'package.json'));
 const {chromium}=require('playwright');
-const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards'];
+const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar'];
 const sdk=path.join(upstream,'src-tauri/src/plugins/a2.js');
 const output=path.resolve(process.argv[3]||'ui-preview');fs.mkdirSync(output,{recursive:true});
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.json':'application/json'};
@@ -41,7 +41,7 @@ try{
    assert.deepEqual(errors,[],name+' runtime errors');
   };
   await check();await page.screenshot({path:path.join(output,name+'.png'),fullPage:true});
-  const toggle=frame.locator({'boss-telegraph':'.widget','heal-alert':'.healEnabled','objective-tracker':'#age','black-cloud-cards':'#auto'}[name]);
+  const toggle=frame.locator({'boss-telegraph':'.widget','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled'}[name]);
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
   await toggle.click();assert.equal(await toggle.isChecked(),!before,name+' toggle click');
   await page.waitForFunction(n=>window.writes.length>n,writesBefore,{timeout:8000});
