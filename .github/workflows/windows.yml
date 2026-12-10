@@ -1,4 +1,4 @@
-name: Companion Windows alpha
+name: Companion Windows alpha v0.2.1
 on:
   workflow_dispatch:
   push:
