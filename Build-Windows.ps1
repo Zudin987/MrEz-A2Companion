@@ -40,6 +40,7 @@ if($Bundle){
     if($updated -cne $original){[IO.File]::WriteAllText($file.FullName,$updated,$utf8)}
   }
   Run 'node' @((Join-Path $root 'scripts/upgrade-assistants.mjs'),$dest)
+  Run 'node' @((Join-Path $root 'scripts/redesign-assistants.mjs'),$dest)
   $testDir=Join-Path $temp 'tests'
   if(Test-Path -LiteralPath $testDir){
     Copy-Item -LiteralPath $testDir -Destination (Join-Path $dest 'tests') -Recurse
