@@ -1,0 +1,48 @@
+name: Windows source alpha
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and test
+        shell: powershell
+        run: .\Build-Windows.ps1
+      - name: Upload experimental installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: MrEz-A2Companion-source-alpha-windows
+          path: |
+            .upstream/src-tauri/target/release/bundle/nsis/*.exe
+            Import-Plugins.ps1
+            README.md
+            LICENSE
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Archive corresponding source
+        shell: powershell
+        run: |
+          $files = git -C .upstream ls-files
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot list sources' }
+          New-Item -ItemType Directory -Force source-export | Out-Null
+          foreach ($f in $files) {
+            $dst = Join-Path 'source-export' $f
+            New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+            Copy-Item -LiteralPath (Join-Path '.upstream' $f) -Destination $dst
+          }
+          Copy-Item -LiteralPath .upstream/src-tauri/src/plugins/companion_policy.rs -Destination source-export/src-tauri/src/plugins/
+          Compress-Archive -Path source-export/* -DestinationPath modified-upstream-source.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modified-corresponding-source
+          path: modified-upstream-source.zip
+          if-no-files-found: error

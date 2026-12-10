@@ -1,0 +1,6 @@
+.upstream/
+source-export/
+*.zip
+*.exe
+*.msi
+node_modules/
