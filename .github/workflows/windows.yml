@@ -20,7 +20,7 @@ on:
       - '.github/workflows/windows.yml'
 concurrency:
   group: companion-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
