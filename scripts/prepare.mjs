@@ -286,7 +286,7 @@ const name='src-tauri/tauri.conf.json';
 const config=JSON.parse(fs.readFileSync(path.join(upstream,name),'utf8'));
 config.productName='MrEz A2Companion';
 config.identifier='com.mrez.a2companion';
-config.version='0.2.0';
+config.version='0.2.1';
 config.mainBinaryName='MrEz-A2Companion';
 config.app.windows[0].title='MrEz A2Companion';
 config.app.windows[0].visible=false;
@@ -363,5 +363,55 @@ prepared.set(hostCss,fs.readFileSync(path.join(upstream,hostCss),'utf8')+'\n'+
 'body{background:rgba(16,18,23,var(--panel-alpha,1));border-color:rgba(217,189,130,calc(.32 * var(--panel-alpha,1)))}.pluginBar{background:rgba(26,30,39,var(--panel-alpha,1));padding:7px 9px;gap:7px}.pluginName{color:#e8d5aa}.pluginOpacity{accent-color:#d9bd82}.pluginBar button{color:#b8bfc9}.pluginBar button:hover{color:#f4d99f}body.pluginFitted{background:transparent;border-color:transparent}\n');
 prepared.set(dockCss,fs.readFileSync(path.join(upstream,dockCss),'utf8')+'\n'+
 '.dockBar{padding:4px 8px 0}.dockTabActive{border-bottom-color:#d9bd82;background:#d9bd8218}.dockPanelName{color:#e8d5aa}body:not(.dockStacked) .dockPanelName{visibility:visible}.dockPanelBar{border-bottom:1px solid #d9bd821a}\n');
+// Single workspace: enabled assistants each have one persistent sandboxed
+// frame in settings. Actual in-game widgets retain their separate surfaces.
+function replaceFunction(data,signature,nextSignature,replacement){
+  const i=data.indexOf(signature),j=data.indexOf(nextSignature,i);
+  if(i<0||j<0)throw Error('Missing function boundary '+signature);
+  return data.slice(0,i)+replacement+'\n\n'+data.slice(j);
+}
+let mainApp=prepared.get(appKey);
+mainApp=replaceFunction(mainApp,'fn close_settings_window(app: tauri::AppHandle) {','/// Shown when the frontend of a tool window', 'fn close_settings_window(app: tauri::AppHandle) {\n    if let Some(window)=app.get_webview_window("settings") {\n        let _=app.emit_to("settings", "companion-hidden", ());\n        let _=window.hide();\n    }\n}');
+mainApp=replaceOnce(mainApp,'            if window.label() == "main"\n                && let tauri::WindowEvent::CloseRequested { api, .. } = event','            if window.label() == "settings"\n                && let tauri::WindowEvent::CloseRequested { api, .. } = event\n            {\n                api.prevent_close();\n                close_settings_window(window.app_handle().clone());\n                return;\n            }\n            if window.label() == "main"\n                && let tauri::WindowEvent::CloseRequested { api, .. } = event','close to tray');
+mainApp=replaceOnce(mainApp,'        platform::window::bring_forward(&existing);','        let _ = existing.show();\n        let _ = existing.unminimize();\n        platform::window::bring_forward(&existing);','reopen persistent workspace');
+prepared.set(appKey,mainApp);
+const pluginPath='src-tauri/src/plugins/mod.rs';
+let plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,'    let docked = if window.label() == dock::LABEL { dock::members(window.app_handle()) } else { Vec::new() };','    if window.label() == "settings" {\n        let id=plugin.filter(|id| matches!(*id,"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards")).ok_or("unknown assistant")?;\n        if !plugin_on(window.app_handle(),id) { return Err("assistant disabled or unavailable".into()); }\n        return Ok(id.to_string());\n    }\n    let docked = if window.label() == dock::LABEL { dock::members(window.app_handle()) } else { Vec::new() };','workspace sandbox IPC');
+plugins=replaceOnce(plugins,'fn plugin_target(app: &tauri::AppHandle, id: &str) -> String {\n    if dock::docks(app, id) { dock::LABEL.to_string() } else { format!("plugin-{id}") }\n}','fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }','workspace event routing');
+plugins=replaceOnce(plugins,'        if is_plugin_window(&label) {\n            let _ = app.emit_to(label.as_str(), "plugin-event", payload.clone());','        if label == "settings" || is_plugin_window(&label) {\n            let _ = app.emit_to(label.as_str(), "plugin-event", payload.clone());','workspace broadcast');
+plugins=replaceFunction(plugins,'pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {','/// Hide a plugin','pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {\n    if !matches!(id.as_str(),"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards") { return Err("unknown assistant".into()); }\n    set_disabled(&app,&id,!enabled);\n    if !enabled { widgets::close_all(&app,&id); }\n    let host=host(&app)?;\n    Ok(view(&app,&host))\n}');
+plugins=replaceFunction(plugins,'pub async fn plugin_open(app: tauri::AppHandle, id: String) -> Result<(), String> {','/// The plugins the player closed','pub async fn plugin_open(app: tauri::AppHandle, id: String) -> Result<(), String> {\n    if !plugin_on(&app,&id) { return Err("assistant disabled".into()); }\n    crate::app::open_settings_window(app.clone()).await?;\n    let _=app.emit_to("settings","companion-assistant",id);\n    Ok(())\n}');
+plugins=replaceFunction(plugins,'pub fn restore_windows(app: &tauri::AppHandle) {','/// The plugin windows and dock','pub fn restore_windows(app: &tauri::AppHandle) { let _=app.emit_to("settings","plugins-changed",()); }');
+for(const sig of ['pub fn plugin_window(app:','pub fn plugin_window_fit(app:','pub fn plugin_close(app:']){
+  const i=plugins.indexOf(sig),j=plugins.indexOf('    let id = window_plugin(&window, plugin.as_deref())?;',i);
+  if(i<0||j<0)throw Error(sig);
+  const pos=j+'    let id = window_plugin(&window, plugin.as_deref())?;'.length;
+  plugins=plugins.slice(0,pos)+'\n    if window.label() == "settings" { return Ok(()); }'+plugins.slice(pos);
+}
+plugins=replaceOnce(plugins,'        "gameMenu": crate::game_menus::for_plugins(),','        "gameMenu": crate::game_menus::for_plugins(),\n        "companionMap": app.try_state::<AppState>().and_then(|s| s.data_storage.companion_map_id()),','initial map snapshot');
+prepared.set(pluginPath,plugins);
+// The dock is obsolete. Keep the compatibility functions, but never construct
+// a dock for Companion's built-in assistants.
+let dock=prepared.get(dockPath);
+dock=replaceFunction(dock,'pub fn sync(app: &tauri::AppHandle, focus: Option<&str>) {','/// A plugin that showed itself','pub fn sync(app: &tauri::AppHandle, _focus: Option<&str>) { let _=app.emit_to("settings","plugins-changed",()); }');
+prepared.set(dockPath,dock);
+// Core health is already decoded natively. Deliver it locally using the same
+// bounded percent updates, no upload or raw combat subscription.
+let boss=prepared.get('src-tauri/src/boss_report.rs');
+boss=replaceOnce(boss,'                    if let Some(own) = hp_request(server, &fresh) {\n                        crate::plugins::boss_live::tell_own_hp(&app, own);\n                    }','                    let mut own = hp_request(server, &fresh).unwrap_or_else(|| json!({"server":server,"bosses":[]}));\n                    let cores: Vec<_> = fresh.iter().filter(|b| crate::capture::abyss_cores::is_core(b.npc)).map(|b| json!({"npc":b.npc,"artifact":crate::capture::abyss_cores::artifact_of(b.npc),"hp":b.percent,"reset":b.reset})).collect();\n                    if !cores.is_empty() { own["cores"]=json!(cores); }\n                    if !fresh.is_empty() { crate::plugins::boss_live::tell_own_hp(&app,own); }','local core HP');
+prepared.set('src-tauri/src/boss_report.rs',boss);
+// The sandboxed bridge still validates permissions and message source.
+// Limit pre-ready buffering, and use an authoritative current map at startup.
+const framePath='public/src/js/pluginFrame.js';
+let frame=fs.readFileSync(path.join(upstream,framePath),'utf8').replace(/\r\n/g,'\n');
+frame=replaceOnce(frame,'    let ready = false;','    let ready = false, destroyed = false;','frame lifetime');
+frame=replaceOnce(frame,'      else queue.push(msg);','      else { if(queue.length>=256) queue.shift(); queue.push(msg); }','bounded startup events');
+frame=replaceOnce(frame,'      else if (early) early.push(payload);','      else if (early) { if(early.length>=256) early.shift(); early.push(payload); }','bounded early events');
+frame=replaceOnce(frame,'        manifest = hello.manifest;','        if(destroyed) return hello;\n        manifest = hello.manifest;','frame start lifetime');
+frame=replaceOnce(frame,'        frame = document.createElement("iframe");','        const mapName={"boss-telegraph":"raid-map-loaded","heal-alert":"map-loaded","objective-tracker":"map","black-cloud-cards":"shop-map-loaded"}[id];\n        if(mapName && Number.isSafeInteger(hello.companionMap) && hello.companionMap>0) deliver("decoded:"+mapName,{map:hello.companionMap},{at:Date.now()});\n        frame = document.createElement("iframe");','initial map');
+frame=replaceOnce(frame,'        window.removeEventListener("message", onMessage);','        destroyed=true; queue.length=0; early=null;\n        window.removeEventListener("message", onMessage);','frame cleanup');
+prepared.set(framePath,frame);
+
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
