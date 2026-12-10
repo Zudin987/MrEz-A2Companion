@@ -19,3 +19,12 @@ The sampler discovers the host process by its executable name and includes its d
 
 ## Installer checks
 The full build must validate the pinned archive checksum, four expected manifests and 137 clips per pack. CI also requires exactly one nontrivial Windows executable and includes its SHA-256 in the artifact. These checks do not substitute for installation and gameplay testing.
+
+## v0.2.1 single-workspace acceptance
+- Upgrade an existing v0.2.0 profile; confirm the previous plugin-data preferences and offline voices survive and the new code versions load. The first-run migration retains the prior code directory for rollback.
+- All four controls appear inside their respective main-window tabs. Switching tabs must not destroy or duplicate assistant frames. Closing the main window must hide it to tray, not unload the assistant runtime. Reopen repeatedly and verify voice, widget delivery and no separate configuration dock.
+- In-game widgets remain separate transparent alert surfaces; no settings panel should open automatically.
+- Black Cloud: open the shop with automatic badges enabled and alignment configured, close to gameplay, alt-tab, change maps and reopen the same stock. Check that badges close and never reappear from stale stock. A direct transition to another game menu is not a proven shop-specific signal; test the bounded safety timeout.
+- Objectives: verify local world-boss and mapped Corridor Core HP while in range, community fallback when out of range, server changes, same-map refresh and no synthetic HP. Do not raise memory caps just because Companion controls the runtime.
+- Invitations: check real incoming party invite while the main window is hidden, deduplication, timing and native decoder diagnostics. Arena and Battlefield live event mappings are not verified; previews are not live support.
+- To diagnose an actual matchmaking event, record a 15-second local sample before and during the popup in Diagnostics. Only opcode/length buckets/counts are retained (256 groups maximum); no raw payload is stored or sent. A sample alone does not prove which event is a match-ready signal.
