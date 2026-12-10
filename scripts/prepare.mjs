@@ -442,5 +442,91 @@ frame=replaceOnce(frame,'      const msg = event.data;\n      if (!msg || msg.a2
 
 prepared.set(framePath,frame);
 
+// Five independently managed assistants. The old invitation id is retained
+// solely for its saved notification preferences. Cube preferences retain their
+// existing cube-* keys, isolated from shop permissions and runtime.
+mainApp=prepared.get(appKey);
+mainApp=replaceOnce(mainApp,'for id in ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards"]','for id in ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar"]','five bundle ids');
+mainApp=replaceOnce(mainApp,'            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_connect,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_disconnect,\n','', 'remove old credential commands');
+mainApp=replaceOnce(mainApp,'            crate::tray::spawn(app.handle());','            crate::tray::spawn(app.handle());\n            crate::plugins::start_companion_objectives(app.handle().clone());','local objectives task');
+prepared.set(appKey,mainApp);
+plugins=prepared.get(pluginPath);
+plugins=plugins.replaceAll('"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"','"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"|"hidden-cube-radar"');
+plugins=replaceOnce(plugins,'    Ok(state.app_data_dir.join("plugin-data").join(id).join(format!("{key}.json")))','    // Preserve the old cube-specific preferences without allowing the new radar\n    // module to read or write unrelated shop keys.\n    let storage_id=if id=="hidden-cube-radar" {\n        if !key.starts_with("cube-") { return Err("invalid radar storage key".into()); }\n        "black-cloud-cards"\n    } else { id };\n    Ok(state.app_data_dir.join("plugin-data").join(storage_id).join(format!("{key}.json")))','cube storage migration');
+plugins=replaceOnce(plugins,'fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }',[
+'fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }',
+'/// Local game HP is delivered independently of HTTP sharing/reporting.',
+'pub(crate) fn start_companion_objectives(app:tauri::AppHandle) {',
+'    tauri::async_runtime::spawn(async move {',
+'        loop {',
+'            tokio::time::sleep(std::time::Duration::from_secs(1)).await;',
+'            if !plugin_on(&app,"objective-tracker") { continue; }',
+'            let Some(state)=app.try_state::<AppState>() else {continue};',
+'            let (map,rows)=state.data_storage.companion_objective_snapshot();',
+'            if rows.is_empty() {continue;}',
+'            let rows:Vec<_>=rows.into_iter().map(|(entity,npc,hp,max,at)|serde_json::json!({"entity":entity,"npc":npc,"hp":hp,"max":max,"at":at})).collect();',
+'            emit_plugin(&app,"objective-tracker",serde_json::json!({"plugin":"objective-tracker","event":"companionObjectiveHp","data":{"map":map,"rows":rows}}));',
+'        }',
+'    });',
+'}'
+].join('\n'),'local HP emit');
+prepared.set(pluginPath,plugins);
+frame=prepared.get(framePath);
+frame=replaceOnce(frame,'"black-cloud-cards":"shop-map-loaded"}[id]','"black-cloud-cards":"shop-map-loaded","hidden-cube-radar":"shop-map-loaded"}[id]','radar startup map');
+prepared.set(framePath,frame);
+
+const dataPath='src-tauri/src/combat/data_storage.rs';
+let data=prepared.get(dataPath);
+data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    // At most 32 known objectives; only current confirmed HP and timestamp.\n    companion_objectives: HashMap<i32,(i32,i64,i64,i64)>,','objective state');
+data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_objectives: HashMap::new(),','objective initialization');
+data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {','    pub fn companion_objective_snapshot(&self) -> (Option<i32>,Vec<(i32,i32,i64,i64,i64)>) {\n        let inner=self.inner.read();\n        let now=now_ms();\n        let rows=inner.companion_objectives.iter().filter(|(_,(_,_,_,at))| now.saturating_sub(*at)<=15_000).map(|(&entity,&(npc,hp,max,at))|(entity,npc,hp,max,at)).collect();\n        (inner.current_map_id,rows)\n    }\n\n    pub fn companion_map_id(&self) -> Option<i32> {','objective snapshot');
+data=replaceOnce(data,'            inner.held_dot_ticks.clear();\n        }\n        self.kda.lock().map_loaded','            inner.held_dot_ticks.clear();\n            inner.companion_objectives.clear();\n        }\n        self.kda.lock().map_loaded','clear on map transition');
+data=replaceOnce(data,'        let before = inner.mob_storage.insert(mid, code);','        let before = inner.mob_storage.insert(mid, code);\n        if before!=Some(code) { inner.companion_objectives.remove(&mid); }','entity reuse');
+data=replaceOnce(data,'            inner.spawn_hp_ids.insert(mid);','            inner.spawn_hp_ids.insert(mid);\n            inner.companion_objectives.remove(&mid);','new spawn max');
+data=replaceOnce(data,'        inner.mob_current_hp.insert(id, hp);',[
+'        inner.mob_current_hp.insert(id, hp);',
+'        if inner.companion_mode && inner.spawn_hp_ids.contains(&id) {',
+'            if let (Some(map),Some(&npc),Some(&max))=(inner.current_map_id,inner.mob_storage.get(&id),inner.mob_hp_data.get(&id)) {',
+'                if companion_objective_allowed(map,npc) && max>0 && hp<=max {',
+'                    let at=now_ms();',
+'                    if !inner.companion_objectives.contains_key(&id) && inner.companion_objectives.len()>=32 {',
+'                        if let Some(oldest)=inner.companion_objectives.iter().min_by_key(|(id,v)|(v.3,**id)).map(|(&id,_)|id) { inner.companion_objectives.remove(&oldest); }',
+'                    }',
+'                    inner.companion_objectives.insert(id,(npc,hp,max,at));',
+'                }',
+'            }',
+'        }'
+].join('\n'),'current HP ingestion');
+data=replaceOnce(data,'        inner.boss_hp_now.remove(&entity_id);\n        inner.boss_hp_sent.remove(&entity_id);','        if let Some(row)=inner.companion_objectives.get_mut(&entity_id) {row.1=0;row.3=now_ms();}\n        inner.boss_hp_now.remove(&entity_id);\n        inner.boss_hp_sent.remove(&entity_id);','local objective defeat');
+// Keep exact known IDs from the bundled catalogue. Core IDs without artifact
+// mapping are included as local-only rows. No guesses from NPC HP or damage.
+data+=[
+'',
+'fn companion_objective_allowed(map:i32,npc:i32)->bool {',
+'    match map {',
+'        20..=23 => matches!(npc,2600068|2600084|2600089|2600093|2600094|2600096|2600097|2600098|2600150|2600156|2600478|2600479|2600480|2600078|2600079|2600080|2600081|2600082|2600083|2600151|2600152|2600153|2600516|2600517|2600518),',
+'        600081 => matches!(npc,2301030|2301031|2301032|2301038),',
+'        600082 => matches!(npc,2301006|2301007|2301008|2301014),',
+'        600083 => matches!(npc,2300282|2300283|2300284|2300290),',
+'        620021 => matches!(npc,2301055|2301059|2301060|2301061|2301067),',
+'        620022 => matches!(npc,2301085|2301089|2301090|2301091|2301097),',
+'        _=>false,',
+'    }',
+'}',
+'#[cfg(test)]',
+'mod companion_objective_tests {',
+'    use super::*;',
+'    #[test] fn companion_policy_objective_scope_and_bound() {',
+'        for (map,npc) in [(20,2600068),(23,2600480),(20,2600152),(600081,2301038),(600082,2301014),(600083,2300290),(620021,2301059),(620022,2301090)] { assert!(companion_objective_allowed(map,npc)); }',
+'        assert!(!companion_objective_allowed(20,2100003));assert!(!companion_objective_allowed(600082,2301038));',
+'        let s=DataStorage::new();s.enable_companion_mode();s.note_map_load(20);',
+'        for id in 1..1000 { s.append_mob(id,2600068);s.append_mob_hp(id,100_000);s.set_mob_current_hp(id,80_000); }',
+'        let (map,rows)=s.companion_objective_snapshot();assert_eq!(map,Some(20));assert_eq!(rows.len(),32);assert!(rows.iter().all(|r|r.2==80_000&&r.3==100_000));',
+'        s.note_map_load(600081);assert!(s.companion_objective_snapshot().1.is_empty());',
+'    }',
+'}',''
+].join('\n');
+prepared.set(dataPath,data);
+
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
