@@ -89,7 +89,7 @@ const shop=module('shop','<div class="layout-grid">'+section('Shop status & badg
  id('status','Waiting for live shop stock','status-line')+id('closet-status','Skin collection: not synced','status-line')+
  '<p id="scale-status" hidden></p><p id="stock-clock" hidden></p>'+check('auto','Automatically show shop badges','',true)+
  field('Badge filter',select('badge-filter',[['needed','Dim owned items'],['all','All cards']],true))+
- field('Safety close timeout',select('hide-after',[5,10,15,30,60,90].map(v=>[v,v+' seconds']),true)))+
+ field('Badge timeout',select('hide-after',[5,10,15,30,60,90].map(v=>[v,v+' seconds']),true).replace('value="30"','value="30" selected'),'Safety limit if no shop-close signal arrives; may close badges while the shop remains open.'))+
  section('Overlay setup','Align cards with your game shop layout, then preview the result.',
  tools(btn('align','Align cards',true,true)+'<button id="match" type="button" disabled>Match cards</button>')+
  tools('<button id="show" type="button" disabled>Show overlay</button>'+btn('preview','Test overlay',true))+
