@@ -44,7 +44,9 @@ fn credential(app:&tauri::AppHandle)->Result<PathBuf,String>{
  Ok(app.try_state::<AppState>().ok_or("Application is not ready.")?.app_data_dir.join("companion-update.credential"))
 }
 fn token(app:&tauri::AppHandle)->Result<String,String>{
- let bytes=std::fs::read(credential(app)?).map_err(|_|"Connect GitHub release access first.")?;
+ let path=credential(app)?;
+ if std::fs::metadata(&path).map_err(|_|"Connect GitHub release access first.")?.len()>16384{return Err("Invalid saved release credential.".into())}
+ let bytes=std::fs::read(path).map_err(|_|"Connect GitHub release access first.")?;
  let raw=crate::platform::secret::unprotect(&bytes,ENTROPY).map_err(|_|"Saved release credential cannot be unlocked. Reconnect.")?;
  String::from_utf8(raw).map_err(|_|"Invalid saved credential.".into())
 }
@@ -86,7 +88,7 @@ async fn latest(app:&tauri::AppHandle)->Result<Option<Candidate>,String>{
  let rel:Release=serde_json::from_slice(&limited(res,1024*1024).await?).map_err(|_|"Invalid release metadata.")?;
  if rel.draft||rel.prerelease{return Ok(None)}
  let current=app.package_info().version.to_string();
- let next=version(&rel.tag_name).ok_or("Release tag must use vMAJOR.MINOR.PATCH.")?;
+ let next=rel.tag_name.strip_prefix('v').and_then(version).ok_or("Release tag must use vMAJOR.MINOR.PATCH.")?;
  if next<=version(&current).ok_or("Invalid installed version.")?{return Ok(None)}
  let mut assets=rel.assets.into_iter().filter(|a|a.name==ASSET&&a.state=="uploaded");
  let a=assets.next().ok_or("Release does not contain the full Windows installer.")?;
@@ -173,7 +175,7 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
   let c=latest(app).await?.ok_or("The available release has changed.")?;
   if c.id!=candidate.id||c.digest!=candidate.digest{return Err("Release changed. Check again before installing.".into())}
   let path=download(app,&c).await?;
-  if game_running(){let _=tokio::fs::remove_file(&path).await;message("available","Game opened during download. Update deferred.");return Ok(())}
+  if game_running()||(automatic&&!auto(app)){let _=tokio::fs::remove_file(&path).await;message("available","Installation deferred. The game is open or automatic installation was disabled.");return Ok(())}
   let state=app.try_state::<AppState>().ok_or("Application is not ready.")?;
   state.settings.set(ATTEMPT,&c.version);
   if state.settings.flush().is_err(){let _=tokio::fs::remove_file(&path).await;return Err("Could not save settings before updating.".into())}
