@@ -286,7 +286,9 @@ const name='src-tauri/tauri.conf.json';
 const config=JSON.parse(fs.readFileSync(path.join(upstream,name),'utf8'));
 config.productName='MrEz A2Companion';
 config.identifier='com.mrez.a2companion';
-config.version='0.3.0';
+const companionVersion=fs.readFileSync(path.join(root,'VERSION'),'utf8').trim();
+if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(companionVersion))throw Error('Invalid Companion version');
+config.version=companionVersion;
 config.mainBinaryName='MrEz-A2Companion';
 config.app.windows[0].title='MrEz A2Companion';
 config.app.windows[0].visible=false;
@@ -380,6 +382,13 @@ mainApp=replaceOnce(mainApp,'        if target.exists() || !src.join("manifest.j
 mainApp=replaceOnce(mainApp,'        let result = copy_tree(&src, &stage).and_then(|_| fs::rename(&stage, &target));\n        if result.is_err() { let _ = fs::remove_dir_all(&stage); }\n        result?;','        let backup=dest.join(format!(".previous-{id}"));\n        if !target.exists() && backup.exists() { fs::rename(&backup,&target)?; }\n        if let Err(e)=copy_tree(&src,&stage) { let _=fs::remove_dir_all(&stage); return Err(e); }\n        if backup.exists() { fs::remove_dir_all(&backup)?; }\n        if target.exists() { fs::rename(&target,&backup)?; }\n        if let Err(e)=fs::rename(&stage,&target) {\n            let _=fs::remove_dir_all(&stage);\n            if backup.exists() { let _=fs::rename(&backup,&target); }\n            return Err(e);\n        }','atomic bundled code migration');
 
 mainApp=replaceOnce(mainApp,'            crate::plugins::plugin_list,','            crate::plugins::plugin_list,\n            crate::plugins::companion_probe_start,\n            crate::plugins::companion_probe_result,','register probe commands');
+
+mainApp=replaceOnce(mainApp,'            crate::tray::spawn(app.handle());','            crate::tray::spawn(app.handle());\n            #[cfg(feature = "online")]\n            crate::companion_updates::start(app.handle().clone());','private updater startup');
+mainApp=replaceOnce(mainApp,'            crate::plugins::companion_probe_result,','            crate::plugins::companion_probe_result,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_status,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_connect,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_disconnect,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_auto,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_check,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_install,','private updater commands');
+const libPath='src-tauri/src/lib.rs';
+prepared.set(libPath,fs.readFileSync(path.join(upstream,libPath),'utf8')+'\n#[cfg(feature = "online")]\nmod companion_updates;\n');
+prepared.set('src-tauri/src/companion_updates.rs',fs.readFileSync(path.join(root,'native/companion_updates.rs'),'utf8'));
+prepared.set('public/companion.html',prepared.get('public/companion.html').replace('v0.3.0 · Alpha','v'+companionVersion+' · Alpha'));
 
 prepared.set(appKey,mainApp);
 const pluginPath='src-tauri/src/plugins/mod.rs';
