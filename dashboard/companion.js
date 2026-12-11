@@ -10,7 +10,7 @@ const specs=[
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"Spot useful shop items, recommended Theostones and owned skins."},
  {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."}
 ];
-let view=null, busy=false,refreshing=false,closed=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
+let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map(),scrollPositions=new Map();
 let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
@@ -132,7 +132,7 @@ function render(){
  if(focused&&focusScope===activeTab){const scope=$(focusScope);const next=Array.from(scope.querySelectorAll("[aria-label]")).find(e=>e.getAttribute("aria-label")===focused);if(next&&!next.disabled)next.focus({preventScroll:true})}
 }
 async function refresh(){
- if(refreshing||closed||!invoke||document.hidden||workspaceHidden)return;
+ if(refreshing||closed||!bootReady||!invoke||document.hidden||workspaceHidden)return;
  refreshing=true;const stamp=epoch;
  try{
   // Registry and game detection are independent. A failed capture check must
@@ -234,7 +234,7 @@ async function start(){
  try{const section=await invoke("take_settings_section");if(section&&!closed)nav(section==="plugins"?"overview":"preferences")}catch{}
  if(closed)return;
  try{await invoke("tool_window_ready",{label:"settings"})}catch(e){if(!closed)say(String(e),true)}
- if(!closed)refresh();
+ if(!closed){bootReady=true;refresh()}
 }
 void start();const timer=setInterval(refresh,3000);
 document.addEventListener("visibilitychange",()=>{syncVisibility();if(!document.hidden){lastList=0;refresh()}});
