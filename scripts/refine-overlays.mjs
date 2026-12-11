@@ -54,4 +54,18 @@ append('hidden-cube-radar','cube-style.css',[
 change('hidden-cube-radar','widget.js',s=>once(s,'card.classList.toggle("waiting", !positioned);','card.classList.toggle("waiting", !positioned);\n      card.classList.toggle("compact", Boolean(state.compact));'));
 change('hidden-cube-radar','panel.js',s=>once(s,'setText("status", status);\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));','setText("status", status);\n    const test=$("test-alert");test.disabled=!preferences.enabled||!state.running||paused;test.title=paused?"Radar tests are paused in Abyss. Leave Abyss to test.":!state.running?"Start AION 2 to test the radar.":!preferences.enabled?"Enable live cube detection first.":"";\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));'));
 change('heal-alert','panel.js',s=>s.replaceAll('"Enable previews"','"Show test controls"').replaceAll("'Enable previews'","'Show test controls'").replaceAll('"Disable previews"','"Hide test controls"'));
+// Splitting the utility assistant left both widget templates and both CSS
+// files in each package. Retain only the template used by each runtime.
+for(const [id,unused] of [['black-cloud-cards','cube'],['hidden-cube-radar','shop']]){
+ change(id,'widget.html',html=>{
+  const re=new RegExp('<template id="'+unused+'-widget">[\\s\\S]*?<\\/template>');
+  if(!re.test(html))throw Error('Missing unused widget template '+unused);
+  return html.replace(re,'');
+ });
+ const unusedFile=unused+'-style.css';
+ for(const f of ['index.html','widget.html','panel.js','widget.js']){
+  if(fs.readFileSync(path.join(root,id,f),'utf8').includes(unusedFile))throw Error('Still referenced: '+unusedFile);
+ }
+ fs.rmSync(path.join(root,id,unusedFile));
+}
 console.log('Refined all five overlay styles; fixed compact radar geometry and unavailable test state.');
