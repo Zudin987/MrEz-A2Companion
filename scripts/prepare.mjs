@@ -440,6 +440,18 @@ frame=replaceOnce(frame,'        window.removeEventListener("message", onMessage
 frame=replaceOnce(frame,'toast = () => {}, onFit = () => {}','toast = () => {}, onFit = () => {}, onSize = () => {}','desktop sizing option');
 frame=replaceOnce(frame,'      const msg = event.data;\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','      const msg = event.data;\n      if(msg?.a2===1 && Number.isFinite(msg.companionHeight)){ onSize(Math.max(120,Math.min(16000,Math.ceil(msg.companionHeight)))); return; }\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','sandbox content sizing');
 
+// Bound startup queues and stop a late asynchronous hello from reviving a
+// frame that was already destroyed by the user's disable action.
+frame=replaceOnce(frame,'onSize = () => {}','onSize = () => {}, onFailure = () => {}','frame failure callback');
+frame=replaceOnce(frame,'    let ready = false;\n    // Never ready:','    let ready = false, disposed = false, failed = false;\n    const fail = message => { if(disposed || failed) return; failed=true; onFailure(message); };\n    // Never ready:','frame lifecycle flags');
+frame=replaceOnce(frame,'    setTimeout(() => {\n      if (!ready) call("plugin_log", { message: "its page has not called a2.ready() 15 s after opening (a script error at start?)" }).catch(() => {});\n    }, 15000);','    const readyTimer=setTimeout(() => {\n      if (!ready && !disposed) { call("plugin_log", { message: "Assistant did not become ready within 15 seconds" }).catch(() => {}); fail("Assistant startup timed out. Retry loading its controls."); }\n    }, 15000);','bounded startup timeout');
+frame=replaceOnce(frame,'      if (ready) send(msg);\n      else queue.push(msg);','      if (disposed || failed) return;\n      if (ready) send(msg);\n      else if (queue.length < 256) queue.push(msg);\n      else { queue.length=0; fail("Assistant startup event queue exceeded its limit. Retry loading."); }','bounded startup delivery');
+frame=replaceOnce(frame,'      ready: () => {','      ready: () => {\n        if(disposed || failed) return false;\n        clearTimeout(readyTimer);','cancel ready timeout');
+frame=replaceOnce(frame,'      if (typeof payload?.event !== "string") return;','      if (disposed || failed || typeof payload?.event !== "string") return;','ignore disposed frame');
+frame=replaceOnce(frame,'      else if (early) early.push(payload);','      else if (early) { if(early.length<256) early.push(payload); else { early.length=0; fail("Assistant startup replay queue exceeded its limit. Retry loading."); } }','bounded early replay');
+frame=replaceOnce(frame,'        manifest = hello.manifest;','        if(disposed || failed) return hello;\n        manifest = hello.manifest;','ignore late hello');
+frame=replaceOnce(frame,'        for (const e of logged) deliverLogged(e);\n        frame = document.createElement("iframe");','        for (const e of logged) deliverLogged(e);\n        if(disposed || failed) return hello;\n        frame = document.createElement("iframe");','avoid late frame recreation');
+frame=replaceOnce(frame,'      destroy() {\n        window.removeEventListener("message", onMessage);','      destroy() {\n        if(disposed) return;\n        disposed=true;clearTimeout(readyTimer);queue.length=0;early=null;\n        window.removeEventListener("message", onMessage);','release startup state');
 prepared.set(framePath,frame);
 
 // Five independently managed assistants. The old invitation id is retained
