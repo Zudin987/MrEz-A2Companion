@@ -19,3 +19,11 @@ html.event-overlay-document,html.event-overlay-document body{margin:0;overflow:h
 .event-hud .event-strip:empty{display:none}
 
 .event-hud .event-tile{gap:2px}.event-hud .event-name{min-height:0;line-height:1.18;margin-bottom:0}.event-hud .event-tile output{margin-top:0;line-height:1.2}.teleport-badge{position:absolute;right:-5px;bottom:1px;font:700 calc(var(--label) * .95)/1.1 "Segoe UI",sans-serif;min-width:17px;text-align:center;color:#fff0c5;background:#18232dd9;border:1px solid #af9870;border-radius:3px;padding:1px 3px;text-shadow:0 1px 2px #000;pointer-events:none}
+
+/* A stable repeating glow on the diamond rim, separate from the entry wiggle. */
+.event-hud .event-icon::before{content:"";position:absolute;inset:16%;border:1px solid #e8c178;border-radius:3px;transform:rotate(45deg);box-shadow:0 0 6px 1px #edc278a0;opacity:.25;pointer-events:none;animation:event-rim-pulse 2.1s ease-in-out infinite}
+.event-hud .event-tile.active .event-icon::before{border-color:#a6efad;box-shadow:0 0 7px 1px #8cefa79c}
+.event-hud .event-icon img{position:relative;z-index:1}.event-hud .teleport-badge{z-index:2}
+@keyframes event-rim-pulse{0%,100%{opacity:.25}50%{opacity:.95}}
+.event-hud.no-motion .event-icon::before{animation:none;opacity:.5}
+@media(prefers-reduced-motion:reduce){.event-hud .event-icon::before{animation:none;opacity:.5}}

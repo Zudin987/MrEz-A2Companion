@@ -108,9 +108,7 @@ function timer(item, now) {
   if (mapBosses.has(item.id)&&!scheduledSpawns[item.id]) return TimerLogic.worldBoss(local.get(item.id), prefs.community ? shared.get(item.id) : null, now, game);
   const side = String(server)[0] === "2" ? "asmodian" : String(server)[0] === "1" ? "elyos" : null;
   if (item.side && item.side !== side) return null;
-  if (item.id.startsWith("invasion") && invasion?.id === item.id && invasion.at <= now && invasion.end > now) {
-    return {at:invasion.at, end:invasion.end,label:TimerLogic.countdown(invasion.end,now), source:"Game confirmed", active:true};
-  }
+  if(item.id.startsWith("invasion"))return TimerLogic.invasionState(item,TimerLogic.timezone(server),now,game?invasion:null);
   const next = TimerLogic.nextOf(item, TimerLogic.timezone(server), now);
   if (!next) return null;
   if(scheduledSpawns[item.id]){
@@ -224,7 +222,7 @@ function checkAlerts(pinned, now) {
   for (const {item, state} of pinned) {
     if (!state.at) continue;
     const phase=TimerLogic.reminderPhase(state.at,now);
-    if(!phase)continue;
+    if(!phase||item.id.startsWith("invasion")&&phase==="start"&&!state.active)continue;
     const key=item.id+"@"+state.at+":"+phase;
     if(fired.has(key))continue;
     fired.set(key,now);
@@ -243,7 +241,7 @@ function tick() {
   const pinned = prefs.pins.flatMap(id => list.find(entry => entry.item.id === id) ?? []);
   if (visible) render(list, now);
   checkAlerts(pinned, now);
-  for(const [id,notice] of notices)if(notice.end<=now||!prefs.pins.includes(id))notices.delete(id);
+  for(const [id,notice] of notices)if(notice.end<=now||!prefs.pins.includes(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
   const due=pinned.filter(({item,state})=>mapBosses.has(item.id)||scheduledSpawns[item.id]?TimerLogic.bossVisible(state,now):TimerLogic.showReminder(state,now)||notices.has(item.id)).sort((a,b)=>Number(!!b.state.active)-Number(!!a.state.active)||(a.state.at??Infinity)-(b.state.at??Infinity));
   const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {
@@ -267,7 +265,8 @@ a2.on("second", () => {
   if (now - lastTick >= 800) { lastTick = now; tick(); }
 });
 a2.on("decoded:timed-event", raw => {
-  if (raw?.kind !== 3 || raw?.state !== 1) return;
+  if (raw?.kind !== 3 || !game) return;
+  if(raw.state!==1){const side={12:"elyos",22:"asmodian"}[Math.floor(Number(raw.event)/10000)];if(side&&invasion?.id==="invasion-"+side&&raw.state===0){invasion=null;tick();}return;}
   const side = {12:"elyos",22:"asmodian"}[Math.floor(Number(raw.event) / 10000)];
   const at = Number(raw.windowStart) || Number(raw.start);
   const now = clock();

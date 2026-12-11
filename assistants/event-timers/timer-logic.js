@@ -60,6 +60,13 @@ const TimerLogic = (() => {
     if (info.at <= now) return info.seen>=info.at?{label:"Dead",source,seen:info.seen,dead:true}:{at:info.at,label:"Due", source:source + " · awaiting update", seen:info.seen,active:true};
     return {at:info.at, source, seen:info.seen,dead:true};
   }
+  // Scheduled invasion windows are opportunities, never confirmed openings.
+  function invasionState(event,zone,now,confirmed){
+    if(confirmed?.id===event.id&&confirmed.at<=now&&confirmed.end>now)return {at:confirmed.at,end:confirmed.end,label:countdown(confirmed.end,now),source:"Game confirmed",active:true};
+    let next=nextOf(event,zone,now);if(!next)return null;
+    if(next.at<=now){next=nextOf(event,zone,next.end);if(!next)return null;}
+    return {at:next.at,source:"Possible window",active:false};
+  }
   function countdown(at, now) {
     const seconds = Math.max(0, Math.ceil((at - now) / 1000));
     if (seconds >= 86400) return `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h`;
@@ -69,5 +76,5 @@ const TimerLogic = (() => {
   function reminderPhase(at,now){const left=at-now;return left>0&&left<=300000?"before":left<=0&&left>=-8000?"start":null;}
   function showReminder(state,now){return !!(state.at&&((state.at>now&&state.at-now<=300000)||(state.at<=now&&((state.end&&state.end>now)||now-state.at<=8000))));}
   function bossVisible(state,now){return !state.dead&&state.active===true||!!(state.at&&state.at>now&&state.at-now<=300000);}
-  return {timezone, nextOf, observation, worldBoss, countdown,reminderPhase,showReminder,bossVisible};
+  return {timezone, nextOf, observation, worldBoss, countdown,reminderPhase,showReminder,bossVisible,invasionState};
 })();
