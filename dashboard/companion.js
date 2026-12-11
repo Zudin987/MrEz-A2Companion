@@ -4,11 +4,11 @@ const invoke=window.__TAURI__?.core?.invoke;
 const listen=window.__TAURI__?.event?.listen;
 const $=id=>document.getElementById(id);
 const specs=[
- {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔",desc:"Mechanic callouts, offline voices and Ludra Bingo."},
- {id:"heal-alert",tab:"combat",name:"Invitation Notifications",icon:"◉",desc:"Incoming party invitations and matchmaking notification previews."},
- {id:"objective-tracker",tab:"objective",name:"Objective Overlay",icon:"◎",desc:"Live local HP for Abyss bosses, Corridor Cores and supported Sanctuary raids."},
- {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"Shop badges, Theostone tiers, pets and skin collection."},
- {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Cube radar, key requirements and distance alerts."}
+ {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔",desc:"Hear boss warnings and see Ludra Bingo guidance."},
+ {id:"heal-alert",tab:"combat",name:"Invitation Notifications",icon:"◉",desc:"Hear and see incoming party invitation alerts."},
+ {id:"objective-tracker",tab:"objective",name:"Objective Overlay",icon:"◎",desc:"Watch boss and Corridor Core health without opening the game map."},
+ {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"Spot useful shop items, recommended Theostones and owned skins."},
+ {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map();
@@ -29,13 +29,19 @@ function updateConnectionGuide(){
  error:["Connection unavailable","Companion could not read the engine status. Open Diagnostics to troubleshoot.","Connection help"]
  }[gameState];
  setText("guide-title",copy[0]);setText("guide-copy",copy[1]);setText("guide-action",copy[2]);
- for(const node of document.querySelectorAll(".assistant-state")){const id=node.dataset.assistant;const on=enabled(id);node.textContent=!on?status(id):gameState==="connected"?"Enabled · awaiting relevant game events":gameState==="offline"?"Enabled · game closed":gameState==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection";}
+ for(const node of document.querySelectorAll(".assistant-state")){
+  const id=node.dataset.assistant,on=enabled(id),failed=frames.get(id)?.failed;
+  const next=failed?"Controls failed to load":!on?status(id):gameState==="connected"?"Enabled · ready for relevant events":gameState==="offline"?"Enabled · game closed":gameState==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection";
+  if(node.textContent!==next)node.textContent=next;
+  node.classList.toggle("statusgood",on&&!failed&&gameState==="connected");
+  node.classList.toggle("statusbad",!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
+ }
  const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";
 }
 
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 let noticeTimer;function say(message,error=false){clearTimeout(noticeTimer);$("notice").textContent=message;$("notice").classList.toggle("error",error);if(!error)noticeTimer=setTimeout(()=>{$("notice").textContent=""},4000)}
-function setText(id,text){const e=$(id);if(e.textContent!==text)e.textContent=text}
+function setText(id,text){const e=$(id);text=String(text??"");if(e.textContent!==text)e.textContent=text}
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
@@ -67,8 +73,8 @@ function syncFrames(){
    entry.failed=true;entry.frame.destroy();
    const recovery=make("div","panel missing-panel"),retry=make("button","","Retry loading");
    recovery.append(make("h2","","Assistant controls could not start"),make("p","",String(message)),retry);
-   retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames()});
-   container.replaceChildren(recovery);say(s.name+": "+String(message),true);
+   retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()});
+   container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
   const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,toast:msg=>say(msg),onFailure:fail,onSize:h=>{const el=container.querySelector("iframe");if(el&&Math.abs((parseInt(el.style.height)||0)-h)>2)el.style.height=h+"px"}});
   entry={spec:s,container,frame,visible:false,failed:false};frames.set(s.id,entry);
@@ -85,7 +91,8 @@ function render(){
  setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of 5 enabled":"Checking…");
  for(const s of specs){
   const p=plugin(s.id),c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");
-  name.append(make("h2","",s.name),make("small",enabled(s.id)?"statusgood":p?.error||loaded&&!p?"statusbad":"",status(s.id)),make("p","",s.desc));
+  const summary=make("small","assistant-state",status(s.id));summary.dataset.assistant=s.id;
+  name.append(make("h2","",s.name),summary,make("p","",s.desc));
   top.append(make("div","glyph",s.icon),name);
   const bottom=make("div","actions"),open=make("button","","Manage");
   open.setAttribute("aria-label","Manage "+s.name);open.addEventListener("click",()=>nav(s.tab));bottom.append(switchFor(s),open);
@@ -120,7 +127,7 @@ async function refresh(){
   setText("character",locked?(capture.characterName||"Identifying…"):"—");
   gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
   const m=locked&&capture.companionMap>0?capture.companionMap:null;setText("map",m==null?"—":"Map "+m);
-  setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":m>=600000?"Instance":"Field / town");
+  setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":({600081:"Ludra · Easy",600082:"Ludra · Normal",600083:"Ludra · Hard",620021:"Sanctuary",620022:"Sanctuary"})[m]||(m>=600000?"Instance":"Field / town"));
   setText("ping",locked&&Number.isFinite(debug.ping)?debug.ping+" ms":"—");
   setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game closed");setText("diag-location",(m??"—")+" / "+(locked&&capture.serverId>0?capture.serverId:"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
   setText("details",JSON.stringify({captureLocked:!!capture.locked,gameDetected:!!debug.aion2Window,map:m??null,server:capture.serverId??null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
