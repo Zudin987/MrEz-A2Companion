@@ -10,13 +10,13 @@ const {chromium}=require('playwright');
 const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar'];
 const sdk=path.join(upstream,'src-tauri/src/plugins/a2.js');
 const output=path.resolve(process.argv[3]||'ui-preview');fs.mkdirSync(output,{recursive:true});
-const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.json':'application/json'};
+const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
 const parent=(name)=>'<!doctype html><html><head><style>html,body{margin:0;background:#11151c;color-scheme:dark}iframe{width:100%;height:1500px;border:0}</style></head><body><iframe sandbox="allow-scripts" src="/'+name+'/index.html"></iframe><script>window.ready=false;window.writes=[];window.reported=[];const iframe=document.querySelector("iframe");const store=new Map();addEventListener("message",e=>{if(e.source!==iframe.contentWindow||e.data?.a2!==1)return;const m=e.data;if(m.companionHeight){iframe.style.height=Math.max(120,Math.min(16000,m.companionHeight))+"px";return;}if(!m.id)return;let r=true;if(m.call==="storage.get")r=store.get(m.args[0])??null;else if(m.call==="storage.set"){store.set(m.args[0],m.args[1]);writes.push(m.args[0]);}else if(m.call==="log"&&String(m.args[0]).includes("page error:"))reported.push(m.args[0]);else if(m.call==="widgets.locked")r=false;else if(m.call==="widgets.where")r=null;else if(["bossTimers","abyssSiege"].includes(m.call))r=null;e.source.postMessage({a2:1,id:m.id,result:r},"*");if(m.call==="ready"){window.ready=true;for(const [event,data] of [["theme",{bg:"#11151c",panel:"#1b2029",accent:"#dec18a"}],["language","en"],["game",{running:false}],["visible",true],["compact",false]])e.source.postMessage({a2:1,event,data},"*");}});</script></body></html>';
 const server=http.createServer((req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/workspace'){res.setHeader('Content-Type','text/html');res.end(fs.readFileSync(path.join(upstream,'public/companion.html'),'utf8'));return}
-  if(url.pathname==='/companion.css'||url.pathname==='/companion.js'||url.pathname==='/src/js/pluginFrame.js'){
+  if(url.pathname==='/companion-icon.png'||url.pathname==='/companion.css'||url.pathname==='/companion.js'||url.pathname==='/src/js/pluginFrame.js'){
    res.setHeader('Content-Type',mime[path.extname(url.pathname)]);
    res.end(fs.readFileSync(path.join(upstream,'public',url.pathname.slice(1))));return;
   }
@@ -57,6 +57,8 @@ try{
   }}};
  },{ids:names,manifests});
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
+ await shell.locator('.mark').waitFor();
+ await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);
  await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());

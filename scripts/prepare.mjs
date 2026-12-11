@@ -294,6 +294,11 @@ config.app.windows[0].title='MrEz A2Companion';
 config.app.windows[0].visible=false;
 config.app.windows[0].url='companion-idle.html';
 config.bundle.targets=['nsis'];
+config.bundle.windows.nsis={
+  ...config.bundle.windows.nsis,
+  installerIcon:'icons/icon.ico',
+  uninstallerIcon:'icons/icon.ico'
+};
 delete config.bundle.windows.wix;
 // Include private assets only when the local builder stages the verified bundle.
 if(fs.existsSync(path.join(upstream,'src-tauri/companion-bundle'))) config.bundle.resources.push('companion-bundle/');
@@ -316,9 +321,10 @@ for(const f of ['LICENSE','THIRD-PARTY-NOTICES.md'])fs.copyFileSync(path.join(ro
 for (const file of ['companion.html','companion.css','companion.js','companion-idle.html']) {
   prepared.set('public/'+file,fs.readFileSync(path.join(root,'dashboard',file),'utf8'));
 }
+prepared.set('public/companion-icon.png',fs.readFileSync(path.join(root,'dashboard/companion-icon.png')));
 // The application shell is independent. Upstream Vite filters public/ to
 // Git-tracked files, which excluded our newly added dashboard in v0.1.1.
-// Include the four explicit Companion assets, and make the original root
+// Include the explicit Companion assets, and make the original root
 // document an inert recovery page, never the old meter application.
 function replaceOnce(data,before,after,label){
   if(data.split(before).length!==2)throw new Error(label+' anchor mismatch');
@@ -326,7 +332,7 @@ function replaceOnce(data,before,after,label){
 }
 const vitePath='vite.config.ts';
 let vite=fs.readFileSync(path.join(upstream,vitePath),'utf8').replace(/\r\n/g,'\n');
-vite=replaceOnce(vite,'  if (!files.length) return null;','  if (!files.length) return null;\n  for (const name of ["companion.html","companion.css","companion.js","companion-idle.html"]) {\n    const file = "public/" + name;\n    if (!files.includes(file)) files.push(file);\n  }',vitePath);
+vite=replaceOnce(vite,'  if (!files.length) return null;','  if (!files.length) return null;\n  for (const name of ["companion.html","companion.css","companion.js","companion-idle.html","companion-icon.png"]) {\n    const file = "public/" + name;\n    if (!files.includes(file)) files.push(file);\n  }',vitePath);
 prepared.set(vitePath,vite);
 prepared.set('index.html',fs.readFileSync(path.join(root,'dashboard/companion-idle.html'),'utf8'));
 let app=prepared.get(appKey);
@@ -383,7 +389,7 @@ mainApp=replaceOnce(mainApp,'            crate::plugins::companion_probe_result,
 const libPath='src-tauri/src/lib.rs';
 prepared.set(libPath,fs.readFileSync(path.join(upstream,libPath),'utf8')+'\n#[cfg(feature = "online")]\nmod companion_updates;\n');
 prepared.set('src-tauri/src/companion_updates.rs',fs.readFileSync(path.join(root,'native/companion_updates.rs'),'utf8'));
-prepared.set('public/companion.html',prepared.get('public/companion.html').replace('v0.3.0 · Alpha','v'+companionVersion+' · Alpha'));
+prepared.set('public/companion.html',replaceOnce(prepared.get('public/companion.html'),'{{COMPANION_VERSION}}','v'+companionVersion,'desktop version'));
 
 prepared.set(appKey,mainApp);
 const pluginPath='src-tauri/src/plugins/mod.rs';

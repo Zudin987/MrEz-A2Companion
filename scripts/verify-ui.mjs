@@ -18,6 +18,19 @@ for(const [page,script] of [['plugin-host.html','pluginHost.js'],['plugin-dock.h
 for(const f of ['companion.js','src/js/pluginHost.js','src/js/pluginDock.js'])execFileSync(process.execPath,['--check',path.join(root,'dist',f)],{stdio:'inherit'});
 const conf=JSON.parse(read('src-tauri/tauri.conf.json'));
 assert.equal(conf.productName,'MrEz A2Companion');assert.equal(conf.version,fs.readFileSync(new URL('../VERSION',import.meta.url),'utf8').trim());
+assert(html.includes('<span class="version">v'+conf.version+'</span>'),'Wrong dashboard version');
+const portrait=fs.readFileSync(new URL('../dashboard/companion-icon.png',import.meta.url));
+assert.deepEqual(fs.readFileSync(path.join(root,'dist/companion-icon.png')),portrait);
+assert(html.includes('class="mark" src="companion-icon.png"'),'Missing dashboard icon');
+assert(html.includes('rel="icon" type="image/png" href="companion-icon.png"'),'Missing window favicon');
+for (const key of ['installerIcon','uninstallerIcon']) {
+ assert.equal(conf.bundle.windows.nsis[key],'icons/icon.ico');
+ assert(conf.bundle.icon.includes(conf.bundle.windows.nsis[key]),'Windows installer must share the app icon');
+}
+const ico=fs.readFileSync(path.join(root,'src-tauri/icons/icon.ico'));
+assert.equal(ico.readUInt16LE(2),1,'Expected a Windows icon file');
+const iconSizes=Array.from({length:ico.readUInt16LE(4)},(_,i)=>ico[6+i*16]||256);
+for (const size of [16,32,256]) assert(iconSizes.includes(size),'Missing Windows icon size '+size);
 assert.equal(conf.app.windows[0].url,'companion-idle.html');
 assert.equal(conf.app.windows[0].visible,false);
 assert(read('src-tauri/src/app.rs').includes('tauri::WebviewUrl::App("companion.html".into())'));
