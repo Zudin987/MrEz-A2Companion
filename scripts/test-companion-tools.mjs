@@ -40,3 +40,9 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
 const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
 
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter'])assert.match(read(id,'companion-build.sha256').trim(),/^[a-f0-9]{64}$/);
+
+// Classic scripts share their top-level lexical scope in the actual WebView.
+for(const id of ['event-timers','performance-monitor','dps-meter']){
+ const doc=read(id,'widget.html');const scripts=[...doc.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]).filter(p=>!p.startsWith('/'));
+ new vm.Script(scripts.map(p=>read(id,p)).join('\n;\n'),{filename:id+' combined widget scripts'});
+}

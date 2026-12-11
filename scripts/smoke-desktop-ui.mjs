@@ -229,7 +229,7 @@ try{
     widget:{name:tag,post:async m=>window.testEvents.push(m),area:async()=>{},areas:async()=>{},drag:async()=>{}}};
   },tag);
   await page.goto('http://127.0.0.1:'+server.address().port+'/'+name+'/widget.html?name='+tag);
-  await page.waitForFunction(()=>window.testEvents.some(e=>e.ready===true||e.type==='ready'),{},{timeout:10000});
+  try{await page.waitForFunction(()=>window.testEvents.some(e=>e.ready===true||e.type==='ready'),{},{timeout:10000});}catch(e){throw Error(name+' widget not ready: '+errors.join('; ')+' '+e.message);}
   await run(page);
   assert.deepEqual(errors,[],name+' widget runtime errors');
   await page.screenshot({path:path.join(output,'overlay-'+tag+'.png')});

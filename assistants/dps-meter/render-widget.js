@@ -1,4 +1,4 @@
-let previous="",collapsed=false,current=null,grip=null,drag=null,locked=false;
+let previous="",collapsed=false,current=null,grip=null,drag=null,meterLocked=false;
 const root=document.getElementById("meter");
 function paint(){if(!current)return;root.hidden=false;root.classList.toggle("collapsed",collapsed);
  const prefs={...current.prefs,...(drag?{width:drag.width}:{})};
@@ -7,10 +7,10 @@ function paint(){if(!current)return;root.hidden=false;root.classList.toggle("col
   a2.widget.post({action}).catch(()=>{});
  });
  if(!grip){grip=document.createElement("span");grip.className="meter-resize";grip.title="Drag to resize overlay";root.append(grip);
-  grip.addEventListener("pointerdown",e=>{if(e.button!==0||locked||current.prefs?.lock)return;e.stopPropagation();e.preventDefault();const width=Math.max(320,Math.min(640,Number(current.prefs?.width)||420));drag={x:e.screenX,start:width,width,id:e.pointerId};grip.setPointerCapture(e.pointerId);});
+  grip.addEventListener("pointerdown",e=>{if(e.button!==0||meterLocked||current.prefs?.lock)return;e.stopPropagation();e.preventDefault();const width=Math.max(320,Math.min(640,Number(current.prefs?.width)||420));drag={x:e.screenX,start:width,width,id:e.pointerId};grip.setPointerCapture(e.pointerId);});
   grip.addEventListener("pointermove",e=>{if(!drag||e.pointerId!==drag.id)return;e.stopPropagation();const scale=(Number(current.prefs?.scale)||100)/100;drag.width=Math.max(320,Math.min(640,Math.round(drag.start+(e.screenX-drag.x)/scale)));root.style.setProperty("--width",drag.width+"px");root.classList.toggle("narrow",drag.width<385);});
   const finish=e=>{if(!drag||e.pointerId!==drag.id)return;e.stopPropagation();const width=drag.width;drag=null;current={...current,prefs:{...current.prefs,width}};paint();a2.widget.post({action:"resize",width}).catch(()=>{});};grip.addEventListener("pointerup",finish);grip.addEventListener("pointercancel",finish);
  }
 }
-a2.on("locked",v=>{locked=v===true;if(locked)drag=null;});
+a2.on("locked",v=>{meterLocked=v===true;if(meterLocked)drag=null;});
 a2.on("widget",data=>{if(!data)return;const sig=JSON.stringify(data);if(sig===previous)return;previous=sig;current=data;paint();});
