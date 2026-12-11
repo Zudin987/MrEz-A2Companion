@@ -5,9 +5,30 @@ const src=path.resolve('.upstream'),out=path.resolve('source-export');
 if(fs.existsSync(out))throw new Error('source-export already exists');
 const files=execFileSync('git',['-C',src,'ls-files','-z'],{maxBuffer:32*1024*1024}).toString('utf8').split('\0').filter(Boolean);
 files.push('src-tauri/src/plugins/companion_policy.rs','src-tauri/src/companion_updates.rs','public/companion.html','public/companion.css','public/companion.js','public/companion-idle.html','src-tauri/companion-notices/LICENSE','src-tauri/companion-notices/THIRD-PARTY-NOTICES.md');
+// Include the generated assistant source that actually ships, not just the
+// inherited host. Audio clip payloads remain in the pinned original bundle.
+const bundle=path.join(src,'src-tauri/companion-bundle');
+function collect(dir){
+ for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+  const file=path.join(dir,entry.name);
+  if(entry.isSymbolicLink())throw Error('Unexpected symlink in assistant source');
+  if(entry.isDirectory()){if(entry.name!=='clips')collect(file)}
+  else if(entry.isFile())files.push(path.relative(src,file));
+ }
+}
+if(fs.existsSync(bundle))collect(bundle);
 for(const f of new Set(files)){
  const from=path.resolve(src,f),to=path.resolve(out,f);
  if(!from.startsWith(src+path.sep)||!to.startsWith(out+path.sep))throw new Error('Unexpected source path');
  fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(from,to);
 }
-console.log('Archived source list with UTF-8 filenames: '+files.length);
+// Retain the exact Companion generation scripts for reproducible preparation.
+const build=path.join(out,'companion-build');
+fs.mkdirSync(build,{recursive:true});
+for(const name of ['VERSION','Build-Windows.ps1','README.md','LICENSE','THIRD-PARTY-NOTICES.md']){
+ fs.copyFileSync(path.resolve(name),path.join(build,name));
+}
+for(const dir of ['scripts','dashboard','native','docs']){
+ fs.cpSync(path.resolve(dir),path.join(build,dir),{recursive:true});
+}
+console.log('Archived source list with UTF-8 filenames: '+new Set(files).size+' plus Companion preparation sources.');
