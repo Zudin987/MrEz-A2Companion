@@ -1,0 +1,35 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const source=fs.readFileSync(path.join(process.argv[2],'public/companion.js'),'utf8');
+const section=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert(i>=0&&j>i);return source.slice(i,j)};
+const makeHarness=(code,expose,invoke)=>{
+ const fields=new Map(),notices=[];
+ const $=id=>{if(!fields.has(id))fields.set(id,{checked:false,disabled:false,hidden:false,textContent:""});return fields.get(id)};
+ const api=new Function('$','setText','say','invoke','updateConnectionGuide','activeTab',code+'\nreturn '+expose)($,(id,v)=>{$(id).textContent=v},(m,e)=>notices.push([m,e]),invoke,()=>{},'preferences');
+ return {api,$,notices};
+};
+let releaseOld,reads=0;
+const old=new Promise(resolve=>releaseOld=resolve);
+const update=makeHarness(section('let updateBusy=false,','$("update-check").addEventListener'),'{readUpdate,updateAction}',async(command)=>{
+ if(command==='companion_update_status'){
+  if(++reads===1)return old;
+  return {phase:'current',message:'Fresh status',available:null,auto:false};
+ }
+ return null;
+});
+const pending=update.api.readUpdate();
+await update.api.updateAction('companion_update_auto',{enabled:false});
+releaseOld({phase:'available',message:'Obsolete status',available:'9.0.0',auto:true});
+await pending;
+for(let i=0;i<5;i++)await Promise.resolve();
+assert.equal(update.$('update-status').textContent,'Fresh status');
+assert.equal(update.$('update-auto').checked,false);
+assert.equal(update.$('update-install').hidden,true);
+const logging=makeHarness(section('async function saveLogging(','$("watchdog").addEventListener'),'{saveLogging}',async()=>{throw Error('disk unavailable')});
+const control={checked:true,disabled:false};
+await logging.api.saveLogging(control,'update_settings',{});
+assert.equal(control.checked,false);
+assert.equal(control.disabled,false);
+assert.equal(logging.notices.length,1);
+console.log('PASS workspace: stale updater response rejected, fresh status restored, failed logging save rolled back.');
