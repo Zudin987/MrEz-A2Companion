@@ -15,4 +15,4 @@ for (const id of tools) {
   fs.copyFileSync(new URL('../dashboard/'+name, src), path.join(dest, name));
  }
 }
-console.log('Staged Companion Event Timers and Performance tools.');
+console.log('Staged Companion Event Timers, Performance and DPS Meter tools.');

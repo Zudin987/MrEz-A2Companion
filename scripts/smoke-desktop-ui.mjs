@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 const upstream=path.resolve(process.argv[2]),bundle=path.join(upstream,'src-tauri/companion-bundle');
 const require=createRequire(path.join(process.env.COMPANION_UI_TOOLS||upstream,'package.json'));
 const {chromium}=require('playwright');
-const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor'];
+const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter'];
 const sdk=path.join(upstream,'src-tauri/src/plugins/a2.js');
 const output=path.resolve(process.argv[3]||'ui-preview');fs.mkdirSync(output,{recursive:true});
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
@@ -38,7 +38,7 @@ try{
  const shellErrors=[];shell.on('pageerror',e=>shellErrors.push(String(e)));
  const manifests=Object.fromEntries(names.map(id=>[id,JSON.parse(fs.readFileSync(path.join(bundle,id,'manifest.json'),'utf8'))]));
  await shell.addInitScript(({ids,manifests})=>{
-  const view={plugins:ids.map(id=>({id,version:'test'})),disabled:[],hideClosed:[],hideUnfocused:[],showInMenus:['black-cloud-cards']};
+  const view={plugins:ids.map(id=>({id,version:'test'})),disabled:['dps-meter'],hideClosed:[],hideUnfocused:[],showInMenus:['black-cloud-cards']};
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
   window.testGameState='connected';
@@ -61,8 +61,10 @@ try{
  },{ids:names,manifests});
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('.mark').waitFor();
+ await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
+ const meterToggle=shell.locator('#cards input[aria-label="Enable DPS Meter"]');assert(!await meterToggle.isChecked());await meterToggle.click();
  await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);
- await shell.locator('#activeCount').filter({hasText:'7 of 7 enabled'}).waitFor();
+ await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());
  await shell.evaluate(()=>window.testGameState='offline');
@@ -84,15 +86,15 @@ try{
  await shell.locator('nav button[data-tab="overview"]').click();
 
  const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube"]');
- assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'6 of 7 enabled'}).waitFor();
+ assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');
- await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 7 enabled'}).waitFor();
+ await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#notice').waitFor({state:'hidden'});
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
-  for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','preferences','diagnostics']){
+  for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){
    await shell.locator('nav button[data-tab="'+tab+'"]').click();
-   if(['raid','combat','objective','utility','cube','timers','performance'].includes(tab)){
+   if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)){
     const active=shell.locator('.embedded-panel:visible');
     await active.locator('iframe').waitFor();
     await active.locator('.loading').waitFor({state:'detached'});
@@ -151,7 +153,12 @@ try{
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();
  await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();
  assert.deepEqual(shellErrors,[],'workspace runtime errors');
- await shell.close();console.log('PASS shell: seven loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
+ await shell.locator('nav button[data-tab="meter"]').click();
+ const meter=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
+ await meter.getByText('Test Cleric',{exact:true}).waitFor();await meter.getByText('323K CP',{exact:true}).waitFor();await meter.getByText('Test Cleric',{exact:true}).click();await meter.getByText('Test Skill',{exact:true}).waitFor();
+ await shell.locator('nav button[data-tab="overview"]').click();await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
+ await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
   const page=await browser.newPage({viewport:{width:1200,height:950}});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -177,7 +184,7 @@ try{
   await page.setViewportSize({width:1200,height:950});
 
   if(name==='event-timers')await frame.locator('#options').click();
-  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay'}[name]);
+  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay'}[name]);
   if(name==='boss-telegraph'){
    const tabs=frame.getByRole('tablist');
    const mechanics=tabs.getByRole('tab',{name:'Mechanics'});
