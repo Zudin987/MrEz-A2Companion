@@ -867,5 +867,49 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  plugins=replaceOnce(plugins,'            .header("Content-Type", kind)','            .header("Content-Type", kind)\\n            .header("Cache-Control", "no-store")','avoid stale assistant webview assets');
  prepared.set(pluginPath,plugins);
 
+
+ // Exercise the exact production migration with a previously installed
+ // assistant of the same manifest version, a new assistant, and saved data.
+ mainApp=prepared.get(appKey);
+ mainApp=replaceOnce(mainApp,'pub fn run() {',`#[cfg(test)]
+ #[test]
+ fn companion_policy_upgrade_preserves_user_data() {
+    use std::{fs,path::PathBuf};
+    let base=std::env::temp_dir().join(format!("companion-upgrade-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    struct Cleanup(PathBuf);
+    impl Drop for Cleanup {fn drop(&mut self){let _=fs::remove_dir_all(&self.0);}}
+    let _cleanup=Cleanup(base.clone());
+    let resources=base.join("resources");let data=base.join("data");
+    let stamp="a".repeat(64);
+    for id in COMPANION_ASSISTANT_IDS {
+        let dir=resources.join("companion-bundle").join(id);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("manifest.json"),serde_json::json!({"id":id,"version":"1.0.0"}).to_string()).unwrap();
+        fs::write(dir.join("index.html"),"new code").unwrap();
+        fs::write(dir.join("companion-build.sha256"),&stamp).unwrap();
+    }
+    let installed=data.join("custom_plugins").join("event-timers");
+    fs::create_dir_all(&installed).unwrap();
+    fs::write(installed.join("manifest.json"),serde_json::json!({"id":"event-timers","version":"1.0.0"}).to_string()).unwrap();
+    fs::write(installed.join("index.html"),"old code").unwrap();
+    let saved=data.join("plugin-data").join("event-timers");
+    fs::create_dir_all(&saved).unwrap();
+    fs::write(saved.join("settings.json"),"keep me").unwrap();
+    seed_companion_plugins(&resources,&data).unwrap();
+    assert_eq!(fs::read_to_string(installed.join("index.html")).unwrap(),"new code");
+    assert!(data.join("custom_plugins/dps-meter/index.html").is_file());
+    assert_eq!(fs::read_to_string(saved.join("settings.json")).unwrap(),"keep me");
+    let source=resources.join("companion-bundle/event-timers");
+    fs::write(source.join("index.html"),"newer code, same manifest").unwrap();
+    fs::write(source.join("companion-build.sha256"),"b".repeat(64)).unwrap();
+    seed_companion_plugins(&resources,&data).unwrap();
+    assert_eq!(fs::read_to_string(installed.join("index.html")).unwrap(),"newer code, same manifest");
+    assert_eq!(fs::read_to_string(saved.join("settings.json")).unwrap(),"keep me");
+    seed_companion_plugins(&resources,&data).unwrap();
+    assert_eq!(fs::read_to_string(installed.join("index.html")).unwrap(),"newer code, same manifest");
+ }
+ pub fn run() {`,'in-place assistant upgrade regression test');
+ prepared.set(appKey,mainApp);
+
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
