@@ -739,7 +739,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
     }
     pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
         let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        let id=view["target"].as_i64()? as i32;
-        if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);}else if inner.spawn_hp_ids.contains(&id){if let (Some(&hp),Some(&max))=(inner.mob_current_hp.get(&id),inner.mob_hp_data.get(&id)){if max>0{view["hpPercent"]=serde_json::json!((hp as f64*100.0/max as f64).clamp(0.0,100.0));}}}
+        if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);view["hpStale"]=serde_json::json!(false);}
         Some(view)
     }
     pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
@@ -938,5 +938,9 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
     if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings")`,'meter reset from trusted widget');
  prepared.set(meterWidgetsPath,meterWidgets);
 
+ data=prepared.get(dataPath);
+ data=replaceOnce(data,'        inner.mob_current_hp.insert(id, hp);',`        inner.mob_current_hp.insert(id, hp);
+        if inner.spawn_hp_ids.contains(&id){if let Some(&max)=inner.mob_hp_data.get(&id){if let Some(m)=inner.companion_meter.as_mut(){m.target_hp(id,hp,max,now_ms());}}}`,'meter local HP timestamp');
+ prepared.set(dataPath,data);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
