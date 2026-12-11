@@ -92,6 +92,17 @@ jobs:
             foreach ($required in @('src-tauri/Cargo.toml','src-tauri/src/plugins/companion_policy.rs','public/companion.js','src-tauri/companion-notices/LICENSE')) {
               if ($names -cnotcontains $required) { throw "Missing source file: $required" }
             }
+            foreach ($required in @('companion-build/Build-Windows.ps1','companion-build/scripts/prepare.mjs','companion-build/native/companion_updates.rs')) {
+              if ($names -cnotcontains $required) { throw "Missing Companion preparation source: $required" }
+            }
+            if (Test-Path '.upstream/src-tauri/companion-bundle') {
+              foreach ($id in @('boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar')) {
+                foreach ($f in @('manifest.json','index.html','widget.js')) {
+                  $required = "src-tauri/companion-bundle/$id/$f"
+                  if ($names -cnotcontains $required) { throw "Missing generated assistant source: $required" }
+                }
+              }
+            }
             $expected = @(Get-ChildItem -LiteralPath $source -File -Recurse -Force).Count
             $actual = @($zip.Entries | Where-Object {$_.Name}).Count
             if ($actual -ne $expected) { throw "Source archive mismatch: $actual/$expected files" }
