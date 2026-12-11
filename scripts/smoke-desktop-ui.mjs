@@ -51,10 +51,15 @@ try{
  },names);
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
+ await shell.locator('#guide-title').filter({hasText:'Ready to play'}).waitFor();
+ await shell.locator('nav button[data-tab="raid"]').click();
+ await shell.locator('#raid .assistant-guide').filter({hasText:'Enter a supported raid'}).waitFor();
+ await shell.locator('nav button[data-tab="overview"]').click();
+
  const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube"]');
  assert(await cubeToggle.isEnabled());await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'4 of 5 enabled'}).waitFor();
  await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
- for(const width of [1107,920,760,620]){
+ for(const width of [1107,1000,920,760,620]){
   await shell.setViewportSize({width,height:999});
   for(const tab of ['overview','raid','combat','objective','utility','cube','preferences','diagnostics']){
    await shell.locator('nav button[data-tab="'+tab+'"]').click();
@@ -81,6 +86,14 @@ try{
    assert.deepEqual(errors,[],name+' runtime errors');
   };
   await check();await page.screenshot({path:path.join(output,name+'.png'),fullPage:true});
+  await page.setViewportSize({width:680,height:950});await page.waitForTimeout(250);await check();
+  const grid=frame.locator('.layout-grid').first();
+  if(await grid.count()&&await grid.isVisible()){
+   const columns=await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(/\s+/).length);
+   assert.equal(columns,2,name+' unnecessarily collapsed at 680px');
+  }
+  await page.setViewportSize({width:1200,height:950});
+
   const toggle=frame.locator({'boss-telegraph':'.widget','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled'}[name]);
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
   await toggle.click();assert.equal(await toggle.isChecked(),!before,name+' toggle click');
