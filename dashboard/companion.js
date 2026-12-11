@@ -12,14 +12,27 @@ const specs=[
 ];
 let view=null, busy=false,refreshing=false,closed=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map();
-let gameState="checking",probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
+let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
  raid:["Enter a supported raid with the assistant enabled. It announces mechanics automatically.","Use Test callout to hear your selected voice before entering."],
  combat:["Leave party alerts on. Companion notifies you when it recognizes an incoming invitation.","Use simulated tests to check sound and overlay. Arena and Battlefield live detection is not verified."],
  objective:["Enter Abyss, Ludra or a supported Sanctuary raid. Nearby bosses appear when local HP is received.","Keep automatic discovery on. Pinning and community reports are optional."],
  utility:["Open Black Cloud Merchant, then select Special, Pets or Skins.","For first use, align the shop badges and test the overlay. Collection data is synced during gameplay."],
- cube:["Explore supported field maps with enough cube keys in your inventory.","The radar appears automatically when an eligible cube is detected. Use Test alert to check it."]
+ cube:["Carry enough keys and explore supported field maps outside Abyss.","Use Test alert to check the radar. Distance and direction are estimated from available position updates."]
 };
+// Keep zone readiness distinct from the user's enable preference.
+// These are eligibility hints only, not claims of actual live event detection.
+const raidMaps=new Set([600081,600082,600083,620011,620021,620022,600053,600055,600058,610052,600063,600065,600068,610062,610010,610011,610012,610013,610020,610021,610022,610023,610070,610071,610072,610073]);
+const objectiveMaps=new Set([20,21,22,23,600081,600082,600083,620021,620022]);
+function readiness(id,map){
+ if(!Number.isInteger(map)||map<=0)return ["Waiting for map","neutral"];
+ const abyss=map>=20&&map<=23;
+ if(id==="boss-telegraph")return raidMaps.has(map)?["Supported raid · waiting for mechanics","good"]:["Paused · outside supported raids","neutral"];
+ if(id==="objective-tracker")return objectiveMaps.has(map)?["Supported area · waiting for HP data","good"]:["Paused · outside supported areas","neutral"];
+ if(id==="black-cloud-cards")return abyss?["Badges paused in Abyss · collection active","neutral"]:["Waiting for shop","neutral"];
+ if(id==="hidden-cube-radar")return abyss?["Radar paused in Abyss","neutral"]:["Waiting for eligible cubes","neutral"];
+ return ["Waiting for party invitations","good"];
+}
 function updateConnectionGuide(){
  const copy={
  checking:["Connecting to Companion","Checking the game and installed assistants.","Connection help"],
@@ -31,9 +44,10 @@ function updateConnectionGuide(){
  setText("guide-title",copy[0]);setText("guide-copy",copy[1]);setText("guide-action",copy[2]);
  for(const node of document.querySelectorAll(".assistant-state")){
   const id=node.dataset.assistant,on=enabled(id),failed=frames.get(id)?.failed;
-  const next=failed?"Controls failed to load":!on?status(id):gameState==="connected"?"Enabled · ready for relevant events":gameState==="offline"?"Enabled · game closed":gameState==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection";
+  const eligibility=readiness(id,currentMap);
+  const next=failed?"Controls failed to load":!on?status(id):gameState==="connected"?eligibility[0]:gameState==="offline"?"Enabled · game closed":gameState==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection";
   if(node.textContent!==next)node.textContent=next;
-  node.classList.toggle("statusgood",on&&!failed&&gameState==="connected");
+  node.classList.toggle("statusgood",on&&!failed&&gameState==="connected"&&eligibility[1]==="good");
   node.classList.toggle("statusbad",!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
  }
  const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";probe.title=gameState!=="connected"?"Connect to AION 2 before recording.":"";
@@ -135,13 +149,13 @@ async function refresh(){
    conn.classList.toggle("connected",locked);const connectionText=locked?"Connected":debug.aion2Window?"Waiting for game data":"Game not detected";if(conn.querySelector("span").textContent!==connectionText)conn.querySelector("span").textContent=connectionText;
    setText("character",locked?(capture.characterName||"Identifying…"):"—");
    gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
-   const m=locked&&capture.companionMap>0?capture.companionMap:null;setText("map",m==null?"—":"Map "+m);
+   const m=locked&&capture.companionMap>0?capture.companionMap:null;currentMap=m;setText("map",m==null?"—":"Map "+m);
    setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":[600081,600082,600083].includes(m)?"Ludra":[620021,620022].includes(m)?"Sanctuary":m>=600000?"Instance":"Field / town");
    setText("ping",locked&&Number.isFinite(debug.ping)&&debug.ping>=0?debug.ping+" ms":"—");
    setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game closed");setText("diag-location",(m??"—")+" / "+(locked&&capture.serverId>0?capture.serverId:"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
    setText("details",JSON.stringify({captureLocked:locked,gameDetected:!!debug.aion2Window,map:m,server:locked&&capture.serverId>0?capture.serverId:null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
   }catch(e){
-   gameState="error";const conn=$("connection");conn.classList.remove("connected");conn.querySelector("span").textContent="Connection unavailable";
+   gameState="error";currentMap=null;const conn=$("connection");conn.classList.remove("connected");conn.querySelector("span").textContent="Connection unavailable";
    for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
    setText("details",JSON.stringify({error:String(e?.message||e)},null,2));say("Engine status unavailable: "+String(e?.message||e),true);
   }
@@ -152,7 +166,6 @@ async function refresh(){
 }
 for(const b of document.querySelectorAll("nav button"))b.addEventListener("click",()=>nav(b.dataset.tab));
 $("close").addEventListener("click",()=>invoke?.("close_settings_window"));
-$("overview-tray").addEventListener("click",()=>invoke?.("close_settings_window"));
 $("guide-action").addEventListener("click",()=>gameState==="connected"?invoke?.("close_settings_window"):nav("diagnostics"));
 $("quit").addEventListener("click",()=>{if(confirm("Exit Companion and stop all assistants?"))invoke?.("quit_app")});
 $("probe-start").addEventListener("click",async()=>{if(probeBusy||gameState!=="connected")return;probeBusy=true;probeEpoch++;updateConnectionGuide();try{await invoke("companion_probe_start");probeState="recording";$("probe-result").value="";$("probe-output").hidden=true;$("probe-state").textContent="Recording…";await readProbe()}catch(e){say(String(e),true)}finally{probeBusy=false;updateConnectionGuide()}});
