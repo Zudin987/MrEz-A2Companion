@@ -43,3 +43,13 @@ All four settings index pages are newly authored desktop layouts, with a shared 
 - Black Cloud is exempt from generic menu hiding. Shop close detection still depends on the available game menu signal; badge timeout is a safety limit, not verified shop-specific closure.
 - Verify assistant page controls persist, preview buttons are accurately labelled, and no original host branding is shown in shop/radar status messages. Test both normal and 125% Windows scaling.
 - Live gameplay, notifications, overlay positioning, update-and-restart, and installer migration require Windows acceptance; CI browser tests use a mocked native host.
+
+## v0.4.2 usability and runtime reliability
+- First-time users should see the next action on Overview when the game is closed, waiting for traffic, connected or unavailable. An enabled assistant is not necessarily actively detecting an event.
+- Verify all five inline How to use guides, actual test buttons, optional manual objective tracking and shop alignment guidance. Verify the objective list precedes settings. Check 1000px full workspace and 680px assistant content width, including 125% Windows scaling.
+- Verify restored raid and cube slider readouts, click-through descriptions, disconnected diagnostics, and disabled sampling until a game connection exists.
+- Verify minimizing to tray stops workspace status polling but does not stop the enabled assistant runtimes. Restore the window and verify refreshed connection state.
+- Run actual generated bridge race/flood tests: late startup must not revive a destroyed frame; startup queue overflow must fail once and release listeners/timers when destroyed. Verify retry UI on startup timeout.
+- Test upgrade from v0.4.1 and clean install, including one invalid bundled manifest: other assistants must still register; saved preferences must not change. Test a failed directory swap and recovery from backup.
+- Test updater with no published release, network error and a previously attempted install. It must not report "latest" when the release API returns 404. End-to-end install/restart remains a Windows acceptance test.
+- Do not delete internal legacy compatibility identifiers or upstream notices merely to remove branding. This pass reviews the workspace, generated assistant UI, bridge, seeding and updater; it is not a complete audit of every upstream parser or bundled asset.
