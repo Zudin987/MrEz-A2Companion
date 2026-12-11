@@ -1005,22 +1005,24 @@ plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\nmod companion_cooldowns;','cooldown native module');
 plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body.len());',[
  '        companion_policy::observe_probe(opcode,body.len());',
- '        if (opcode == [2,0x38] || opcode == [0x47,0x38]) && plugin_on(app,"heal-alert") {',
+ '        if companion_cooldowns::wanted(opcode) && plugin_on(app,"heal-alert") {',
  '            if let Some(state)=app.try_state::<AppState>() {',
  '                if let (Some(actor),Some(name))=(state.data_storage.local_player_id(),state.data_storage.local_character_name()) {',
  '                    let identity=format!("{}:{}",state.data_storage.own_server(),name);',
- '                    companion_cooldowns::observe(opcode,body,actor,&identity);',
+ '                    if opcode == [2,0x38] || opcode == [0x47,0x38] {companion_cooldowns::observe(opcode,body,actor,&identity);} else {companion_cooldowns::observe_buff(packet,actor,&identity);}',
  '                }',
  '            }',
  '        }'
 ].join('\n'),'local cooldown frames');
 plugins=replaceOnce(plugins,'                        let frames = fps::poll(companion_performance::watch(&app, game));',[
+ '                        static TRACKER_INIT:std::sync::Once=std::sync::Once::new();',
+ '                        TRACKER_INIT.call_once(||{if let Ok(file)=data_file(&app,"heal-alert","tracking-modes"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}}});',
  '                        if game && plugin_on(&app,"heal-alert") {',
  '                            if let Some(state)=app.try_state::<AppState>() {',
  '                                let actor=state.data_storage.local_player_id();',
  '                                let identity=state.data_storage.local_character_name().map(|name|format!("{}:{}",state.data_storage.own_server(),name)).unwrap_or_default();',
- '                                let rows:Vec<_>=companion_cooldowns::snapshot(actor,&identity).into_iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"remaining":r.remaining,"charges":r.charges,"next":r.next,"estimated":r.estimated})).collect();',
- '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"identity":identity,"rows":rows}}));',
+ '                                let rows:Vec<_>=companion_cooldowns::snapshot(actor,&identity).into_iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"remaining":r.remaining,"charges":r.charges,"max":r.max,"next":r.next,"estimated":r.estimated})).collect();',
+ '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"identity":identity,"rows":rows,"buffs":companion_cooldowns::buff_snapshot(actor,&identity)}}));',
  '                            }',
  '                        } else {',
  '                            companion_cooldowns::clear();',
@@ -1028,6 +1030,7 @@ plugins=replaceOnce(plugins,'                        let frames = fps::poll(comp
  '                        }',
  '                        let frames = fps::poll(companion_performance::watch(&app, game));'
 ].join('\n'),'one second cooldown snapshots');
+plugins=replaceOnce(plugins,'    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())','    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())?;\n    if id=="heal-alert" && key=="tracking-modes" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}\n    Ok(())','tracker mode switches');
 prepared.set(pluginPath,plugins);
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
