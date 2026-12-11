@@ -1,0 +1,33 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const source=fs.readFileSync(path.join(process.argv[2],'public/src/js/pluginFrame.js'),'utf8');
+function harness(hello){
+ let timerId=0, created=0, removed=0;
+ const timers=new Map(),listeners=new Set(),messages=[],frames=[],failures=[];
+ const context={
+  window:{__TAURI__:{core:{invoke:async()=>hello,convertFileSrc:()=>'/'}},addEventListener:(n,fn)=>listeners.add(fn),removeEventListener:(n,fn)=>listeners.delete(fn)},
+  document:{createElement(){created++;return {contentWindow:{postMessage:m=>messages.push(m)},setAttribute(){},remove(){removed++}}}},
+  setTimeout(fn){timers.set(++timerId,fn);return timerId},clearTimeout(id){timers.delete(id)},
+  localStorage:{getItem:()=>null,setItem(){}},console
+ };
+ vm.runInNewContext(source,context);
+ const bridge=context.window.createPluginFrame({id:'hidden-cube-radar',stage:{appendChild:f=>frames.push(f)},docked:true,onFailure:m=>failures.push(m)});
+ return {bridge,timers,listeners,frames,messages,failures,get created(){return created},get removed(){return removed},async ready(){
+  const fn=[...listeners][0];await fn({source:frames[0].contentWindow,data:{a2:1,id:1,call:'ready',args:[]}});
+ }};
+}
+let resolve;const pending=new Promise(r=>resolve=r);const late=harness(pending);
+const starting=late.bridge.start();late.bridge.destroy();resolve({manifest:{permissions:[]},replay:[]});await starting;
+assert.equal(late.created,0);assert.equal(late.timers.size,0);assert.equal(late.listeners.size,0);
+const flood=harness({});
+for(let i=1;i<=300;i++)flood.bridge.receive({event:'decoded:example',seq:i,data:{}});
+assert.equal(flood.failures.length,1);flood.bridge.destroy();assert.equal(flood.timers.size,0);assert.equal(flood.listeners.size,0);
+const valid=harness({manifest:{permissions:['decoder:shop-map-loaded']},replay:[],run:'test',companionMap:1010,game:true});
+await valid.bridge.start();assert.equal(valid.created,1);await valid.ready();
+assert(valid.messages.some(m=>m.event==='decoded:shop-map-loaded'&&m.data.map===1010),'Initial map snapshot missing');
+assert.equal(valid.timers.size,0);valid.bridge.destroy();assert.equal(valid.removed,1);assert.equal(valid.listeners.size,0);
+const timeout=harness({});for(const fn of timeout.timers.values())fn();
+assert.equal(timeout.failures.length,1);timeout.bridge.destroy();assert.equal(timeout.listeners.size,0);
+console.log('PASS prepared bridge: cancellation, bounded queue, initial radar map, normal readiness and timeout cleanup.');
