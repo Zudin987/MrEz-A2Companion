@@ -69,3 +69,33 @@ for(const [id,unused] of [['black-cloud-cards','cube'],['hidden-cube-radar','sho
  fs.rmSync(path.join(root,id,unusedFile));
 }
 console.log('Refined all five overlay styles; fixed compact radar geometry and unavailable test state.');
+
+// Reliability pass: one bounded resend, then close the stale radar.
+// Do not keep a nonresponsive overlay on screen, and let Test alert restart it.
+change('hidden-cube-radar','panel.js',s=>{
+ s=once(s,'let missedAckRetry = false;','let missedAckRetry = false;\n  let ackPaused = false;\n  const ackFailure = "Radar stopped responding. Use Test alert to restart it.";');
+ s=once(s,'function testAlert() {','function testAlert() {\n    ackPaused=false;\n    if(note===ackFailure)note="";');
+ s=once(s,'if (pendingDelivery && (Date.now() - pendingDelivery.sentAt < 1500 || missedAckRetry)) return;',[
+ 'if (ackPaused) return;',
+ '    if (pendingDelivery && Date.now() - pendingDelivery.sentAt < 1500) return;',
+ '    if (pendingDelivery && missedAckRetry) {',
+ '      await a2.widgets.close(widgetName);',
+ '      widgetOpen=false; widgetReady=false; activeSize=0;',
+ '      pendingDelivery=null; lastPayload=""; missedAckRetry=false;',
+ '      ackPaused=true; note=ackFailure; render(state);',
+ '      return;',
+ '    }'
+ ].join('\n'));
+ s=once(s,'if (gameStatus !== data.running) { widgetErrors=0;widgetRetryAt=0; }','if (gameStatus !== data.running) { widgetErrors=0;widgetRetryAt=0;ackPaused=false;if(note===ackFailure)note=""; }');
+ // Test and a new map/session can recover; ordinary position events cannot.
+ s=once(s,'if (name === "map-position" && previousMap !== model.currentMap()) {','if (name === "map-position" && previousMap !== model.currentMap()) {\n        ackPaused=false;if(note===ackFailure)note="";');
+ s=once(s,"if(model.record('map-position',data,meta)&&previous!==model.currentMap()){","if(model.record('map-position',data,meta)&&previous!==model.currentMap()){\n      ackPaused=false;if(note===ackFailure)note=\"\";");
+ return s;
+});
+// Show a clear preview label instead of presenting synthetic radar data as live.
+change('hidden-cube-radar','widget.js',s=>{
+ // This markup is owned by the widget; the title remains otherwise unchanged.
+ const anchor='card.classList.toggle("compact", Boolean(state.compact));';
+ return once(s,anchor,anchor+'\n      card.classList.toggle("is-preview", Boolean(state.preview));');
+});
+append('hidden-cube-radar','cube-style.css','#radar-card.is-preview #radar-title::after{content:" · TEST";font-size:10px;color:#dec18a}');
