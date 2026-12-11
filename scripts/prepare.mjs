@@ -738,7 +738,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
     }
     pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
-        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        let id=view["target"].as_i64()? as i32;
+        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["mapId"]=serde_json::json!(inner.current_map_id);\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        let id=view["target"].as_i64()? as i32;
         if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);view["hpStale"]=serde_json::json!(false);}
         Some(view)
     }
