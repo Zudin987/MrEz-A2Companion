@@ -55,7 +55,7 @@ function acceptMap(map) {
   for (const [boss, raw] of Object.entries(map.bosses)) {
     const id = "field:" + boss;
     const entry = TimerLogic.observation(raw, now);
-    if (!mapBosses.has(id) || !entry || (local.get(id)?.seen ?? 0) > entry.seen) continue;
+    if (!reportIds.has(id) || !entry || (local.get(id)?.seen ?? 0) > entry.seen) continue;
     const prior = local.get(id);
     if (!prior || prior.seen !== entry.seen || prior.state !== entry.state || prior.at !== entry.at) cacheDirty = true;
     local.set(id, entry);
@@ -88,7 +88,7 @@ function acceptShared(boss,raw,now=clock()){
 }
 async function syncFollow(){
  if(followBusy||Date.now()<followRetry||typeof a2.followBosses!=="function")return;
- const ids=prefs.community&&server&&game?[...new Set(prefs.pins.flatMap(id=>mapBosses.has(id)?[id.slice(6)]:scheduledSpawns[id]||[]))].sort().slice(0,60):[];
+ const ids=prefs.community&&server&&game?[...new Set(prefs.pins.flatMap(id=>mapBosses.has(id)?[id.slice(6)]:scheduledSpawns[id]||[]))].sort((a,b)=>Number(b.length<6)-Number(a.length<6)||a.localeCompare(b)).slice(0,50):[];
  const target=ids.length?server:0,key=ids.join(",");
  if(followedServer===target&&followedKey===key)return;
  followBusy=true;
@@ -118,7 +118,7 @@ function timer(item, now) {
     const old=scheduledActive.get(item.id);const at=next.at<=now?next.at:old;
     if(at!==undefined){
       const recent=reports.filter(r=>r.info&&r.info.seen>=at);
-      const alive=recent.filter(r=>r.info.state==="up");if(alive.length)seenUp.set(item.id,{at,ids:alive.map(r=>r.id)});
+      const alive=recent.filter(r=>r.info.state==="up");if(alive.length){const previous=seenUp.get(item.id);seenUp.set(item.id,{at,ids:[...new Set([...(previous?.at===at?previous.ids:[]),...alive.map(r=>r.id)])]});}
       const known=seenUp.get(item.id),needed=item.id==="boss-nahma"&&known?.at===at?known.ids:ids;
       const dead=needed.every(id=>recent.some(r=>r.id===id&&r.info.state==="dead"));
       if(!dead){scheduledActive.set(item.id,at);return {at,active:true,label:"Alive / due",source:alive.length?"Boss report":"Schedule · awaiting confirmation"};}
@@ -311,7 +311,7 @@ for (const [id, key] of Object.entries(fields)) {
     tick();
   });
 }
-$("volume").addEventListener("input",()=>{$("volume-value").textContent=$("volume").value+"%";});
+$("volume").addEventListener("input",()=>{prefs.volume=Number($("volume").value);$("volume-value").textContent=prefs.volume+"%";});
 $("preview-chime").addEventListener("click",()=>void playChime(true));
 $("test").addEventListener("click", async () => {
   await enableSound();

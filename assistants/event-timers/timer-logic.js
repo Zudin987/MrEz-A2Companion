@@ -41,7 +41,7 @@ const TimerLogic = (() => {
   }
   function observation(raw, now) {
     if (!raw || !["up", "dead"].includes(raw.state)) return null;
-    const killed=raw.state==="up"&&raw.hp===0&&Number(raw.hpAt)>0;const seen = Math.max(Number(raw.reportedAt)||0,killed?Number(raw.hpAt):0) * 1000;
+    const killed=raw.state==="up"&&raw.hp!=null&&Number(raw.hp)===0&&Number(raw.hpAt)>0;const seen = Math.max(Number(raw.reportedAt)||0,killed?Number(raw.hpAt):0) * 1000;
     if (!(seen > now - 7 * DAY && seen <= now + 30_000)) return null;
     const respawn = Number(raw.nextSpawn) * 1000;
     return {state: killed?"dead":raw.state, seen, at: !killed&&respawn > 0 && respawn < now + 8 * DAY ? respawn : null};

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
+import {iconColor} from './icon-palette.mjs';
 
 const bundle = path.resolve(process.argv[2]);
 const src = new URL('../assistants/', import.meta.url);
@@ -21,6 +22,13 @@ fs.cpSync(new URL('dps-meter/assets/events/',src),path.join(bundle,'event-timers
 fs.rmSync(path.join(bundle,'dps-meter','assets','events'),{recursive:true,force:true});
 console.log('Staged Companion Event Timers, Performance and DPS Meter tools.');
 
+// Match the actual class artwork, including user replacements.
+const meterDir=path.join(bundle,'dps-meter'),palette={};
+for(const file of fs.readdirSync(path.join(meterDir,'assets','classes')).filter(n=>n.endsWith('.png'))){
+ try{const job=file.slice(0,-4);palette[job==='brawler'?'fighter':job==='spiritmaster'?'elementalist':job]=iconColor(path.join(meterDir,'assets','classes',file));}catch(err){console.warn('Using fallback class color for '+file+': '+err.message);}
+}
+const logicPath=path.join(meterDir,'meter-logic.js');fs.writeFileSync(logicPath,fs.readFileSync(logicPath,'utf8').replace('/* ICON_PALETTE */ null',JSON.stringify(palette)));
+console.log('DPS icon palette:',palette);
 // Fingerprint every shipped assistant AFTER all transformations. The marker is
 // separate from the public manifest version and from the user's plugin-data.
 function fingerprint(dir){
