@@ -57,6 +57,7 @@ if($Bundle){
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
 Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)
 Run 'node' @((Join-Path $root 'scripts/test-prepared-bridge.mjs'),$src)
+Run 'node' @((Join-Path $root 'scripts/test-workspace-state.mjs'),$src)
 if($PrepareOnly){return}
 Push-Location $src
 try{
