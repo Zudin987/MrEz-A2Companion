@@ -50,7 +50,9 @@ fn credential(app:&tauri::AppHandle)->Result<PathBuf,String>{
 }
 fn auto(app:&tauri::AppHandle)->bool{app.try_state::<AppState>().and_then(|s|s.settings.get(AUTO)).as_deref()!=Some("false")}
 fn message(phase:&str,text:impl Into<String>){
- let mut s=lock();s.status.phase=phase.into();s.status.message=text.into();
+ let text=text.into();
+ if phase=="error"{tracing::warn!(target:"companion_updater","{text}");}else{tracing::info!(target:"companion_updater","{phase}: {text}");}
+ let mut s=lock();s.status.phase=phase.into();s.status.message=text;
 }
 fn snapshot(app:&tauri::AppHandle)->Status{
  let mut s=lock().status.clone();s.connected=true;s.auto=auto(app);s
@@ -115,15 +117,16 @@ fn asset_host(url:&reqwest::Url)->bool{
 }
 async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
  let http=client()?;
- let mut r=http.get(format!("https://github.com/Zudin987/MrEz-A2Companion/releases/download/v{}/{ASSET}",c.version)).send().await.map_err(|_|"Installer request failed.")?;
- if r.status().is_redirection(){
+ let mut r=http.get(format!("https://github.com/Zudin987/MrEz-A2Companion/releases/download/v{}/{ASSET}",c.version)).send().await.map_err(|e|format!("Installer request failed: {e}"))?;
+ for _ in 0..3 {
+  if !r.status().is_redirection(){break;}
   let raw=r.headers().get(reqwest::header::LOCATION).and_then(|v|v.to_str().ok()).ok_or("Invalid installer redirect.")?;
   let url=reqwest::Url::parse(raw).map_err(|_|"Invalid installer download URL.")?;
   if !asset_host(&url){return Err("Unexpected installer download host.".into())}
   // Only GitHub's HTTPS release CDN is an allowed redirect target.
-  r=http.get(url).send().await.map_err(|_|"Installer download failed.")?;
+  r=http.get(url).send().await.map_err(|e|format!("Installer download failed: {e}"))?;
  }
- if !r.status().is_success(){return Err("GitHub did not provide the installer.".into())}
+ if !r.status().is_success(){return Err(format!("GitHub installer download returned HTTP {}.",r.status().as_u16()))}
  if r.content_length().is_some_and(|n|n!=c.size){return Err("Installer length mismatch.".into())}
  let dir=app.try_state::<AppState>().ok_or("Application is not ready.")?.app_data_dir.join("updates");
  std::fs::create_dir_all(&dir).map_err(|_|"Cannot create local update directory.")?;
@@ -157,7 +160,25 @@ fn launch(path:&std::path::Path,digest:&str)->Result<(),String>{
  loop{let n=file.read(&mut buf).map_err(|_|"Cannot verify installer.")?;if n==0{break}if first{if n<2||&buf[..2]!=b"MZ"{return Err("Installer is not a Windows executable.".into())}first=false;}h.update(&buf[..n]);}
  let actual:String=h.finalize().iter().map(|b|format!("{b:02x}")).collect();
  if actual!=digest{return Err("Installer changed after verification.".into())}
- std::process::Command::new(path).args(["/P","/UPDATE","/R"]).spawn().map_err(|_|"Unable to start the Windows installer.")?;
+ match std::process::Command::new(path).args(["/P","/UPDATE","/R"]).spawn(){
+  Ok(_)=>{},
+  Err(e) if e.raw_os_error()==Some(740)=>{
+   use std::os::windows::ffi::OsStrExt;
+   use windows::core::{w,PCWSTR};
+   use windows::Win32::Foundation::ERROR_CANCELLED;
+   use windows::Win32::UI::Shell::{ShellExecuteExW,SHELLEXECUTEINFOW};
+   use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+   let exe:Vec<u16>=path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+   let params:Vec<u16>="/P /UPDATE /R".encode_utf16().chain(std::iter::once(0)).collect();
+   let mut info=SHELLEXECUTEINFOW{cbSize:std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,lpVerb:w!("runas"),lpFile:PCWSTR(exe.as_ptr()),lpParameters:PCWSTR(params.as_ptr()),nShow:SW_SHOWNORMAL.0,..Default::default()};
+   match unsafe{ShellExecuteExW(&mut info)}{
+    Ok(())=>{},
+    Err(e) if e.code()==ERROR_CANCELLED.to_hresult()=>return Err("Windows administrator permission was declined. Select Install update to retry.".into()),
+    Err(e)=>return Err(format!("Windows could not start the installer: {e}")),
+   }
+  },
+  Err(e)=>return Err(format!("Windows could not start the installer: {e}")),
+ }
  // Hold read-only sharing until the process exits so the verified installer
  // cannot be replaced while it is being launched.
  std::mem::forget(file);Ok(())
@@ -168,7 +189,7 @@ fn launch(_:&std::path::Path,_:&str)->Result<(),String>{Err("Windows updates onl
 async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let _busy=Busy::claim()?;
  let candidate=lock().candidate.clone().ok_or("Check for an available release first.")?;
- if game_running(){message("available",if auto(app){"Update will install after AION 2 closes."}else{"Close AION 2, then select Install update again."});return Ok(())}
+ if game_running(){message("available",if auto(app){"AION 2 is still running. Companion will install automatically after the game closes."}else{"AION 2 is still running. Close the game, then select Install update again."});return Ok(())}
  if automatic && app.try_state::<AppState>().and_then(|s|s.settings.get(ATTEMPT)).as_deref()==Some(candidate.version.as_str()){message("retry","An installation was already attempted. Select Install update to retry manually.");return Ok(())}
  message("downloading",format!("Downloading version {}…",candidate.version));
  let result=async{
