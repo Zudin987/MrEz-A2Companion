@@ -114,4 +114,61 @@ try{
   await page.close();
   console.log('PASS '+name+' real runtime, tabs, dark background and responsive width');
  }
+
+ // Real widget pages: feed bounded synthetic snapshots through the same
+ // renderer entry point used by native widgets. No real game or capture.
+ async function widget(name,tag,width,height,run){
+  const page=await browser.newPage({viewport:{width,height}});
+  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+  await page.route('**/_sdk/a2.js',route=>route.fulfill({contentType:'application/javascript',body:''}));
+  await page.addInitScript(tag=>{
+   const handlers={};window.testEvents=[];
+   window.emitWidget=data=>{for(const f of handlers.widget||[])f(data)};
+   window.a2={on:(e,f)=>(handlers[e]||=[]).push(f),ready:async()=>true,now:()=>Date.now(),
+    widget:{name:tag,post:async m=>window.testEvents.push(m),area:async()=>{},areas:async()=>{},drag:async()=>{}}};
+  },tag);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/'+name+'/widget.html?name='+tag);
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.ready===true||e.type==='ready'),{},{timeout:10000});
+  await run(page);
+  assert.deepEqual(errors,[],name+' widget runtime errors');
+  await page.screenshot({path:path.join(output,'overlay-'+tag+'.png')});
+  await page.close();
+ }
+ const fits=async(locator,page,label)=>{
+  const r=await locator.boundingBox(),v=page.viewportSize();
+  assert(r&&r.x>=-1&&r.y>=-1&&r.x+r.width<=v.width+1&&r.y+r.height<=v.height+1,label+' cropped: '+JSON.stringify(r));
+ };
+ await widget('boss-telegraph','callout',620,320,async page=>{
+  await page.evaluate(()=>emitWidget({look:{size:44,fg:'#ffff00',safe:'#66ff66',bg:'#000000',bgOpacity:.85},items:[{kind:'call',text:'Take the altar orb. Kill souls.',sub:'Move away after the cast.',until:Date.now()+15000}]}));
+  await page.locator('.big').filter({hasText:'Take the altar orb'}).waitFor();await fits(page.locator('.box'),page,'callout');
+ });
+ await widget('boss-telegraph','bingo',215,268,async page=>{
+  await page.evaluate(()=>emitWidget({board:{safe:16,north:0,until:Date.now()+15000,preview:true}}));
+  await page.locator('.bingo-grid .blue').waitFor();assert.equal(await page.locator('.bingo-grid span').count(),36);
+  await fits(page.locator('.box.bingo'),page,'Bingo');
+ });
+ await widget('objective-tracker','tracked-objectives',350,234,async page=>{
+  await page.evaluate(()=>emitWidget({revision:1,view:{mode:'compact',scale:1,opacity:.95,accent:'#dec18a',age:true,rows:[{name:'Corridor Core',status:'Preview',percent:18.4,eta:23000,age:1000,trend:'HP falling'},{name:'Guardian Lord Nahma',status:'Stale',percent:63.7,age:12000,source:'Local',trend:'HP stable'}]}}));
+  await page.locator('.monitor-card').nth(1).waitFor();await fits(page.locator('.monitor-card').nth(1),page,'second objective');
+ });
+ await widget('heal-alert','pending-alerts',360,150,async page=>{
+  await page.evaluate(()=>emitWidget({revision:1,view:{scale:1,opacity:.95,countdown:true,rows:[{type:'party',preview:true,inviter:'Test player',seconds:12,at:Date.now(),endsAt:Date.now()+12000}]}}));
+  await page.locator('.notice').waitFor();await fits(page.locator('.notice'),page,'invitation');
+ });
+ await widget('black-cloud-cards','cloud-card-1',200,160,async page=>{
+  await page.evaluate(()=>emitWidget({view:'card',preview:true,card:{kind:'Skin',status:'owned',note:'Owned',name:'Test skin'}}));
+  await page.locator('.badge').waitFor();await fits(page.locator('.badge'),page,'shop badge');
+ });
+ await widget('hidden-cube-radar','radar',230,312,async page=>{
+  const send=async(compact,size,id)=>page.evaluate(({compact,size,id})=>emitWidget({id,state:{revision:id,preview:true,positioned:true,compact,size,opacity:95,spots:[],targets:[{cubeType:'large',east:40,north:30,height:6},{cubeType:'regular',east:-62,north:-34,height:0}],bagKeys:{regular:11,large:6}}}),{compact,size,id});
+  await send(false,100,1);await page.locator('#distance').filter({hasText:'50 m'}).waitFor();
+  await fits(page.locator('#radar-card'),page,'full radar');assert(await page.locator('#scope').isVisible());
+  for(const [i,size] of [75,100,175].entries()){
+   await page.setViewportSize({width:Math.ceil(222*size/100)+8,height:Math.ceil(146*size/100)+8});
+   await send(true,size,i+2);await page.locator('#radar-card.compact').waitFor();
+   assert(!(await page.locator('#scope').isVisible()),'Compact radar canvas should be hidden');
+   for(const selector of ['#radar-card','#distance','#cube-keys','#bag-keys'])await fits(page.locator(selector),page,'compact radar '+size+'% '+selector);
+  }
+ });
+ console.log('PASS actual widget previews: raid, Bingo, objective HP, invitation, shop badge, full and compact radar.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
