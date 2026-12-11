@@ -10,6 +10,7 @@ const check=(key,label,help='',id=false)=>'<label class="setting"><span><b>'+lab
 const field=(label,control,help='')=>'<label class="field"><span><b>'+label+'</b>'+(help?'<small>'+help+'</small>':'')+'</span>'+control+'</label>';
 const select=(key,options,id=false)=>'<select '+(id?'id':'class')+'="'+key+'">'+options.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('')+'</select>';
 const range=(key,min,max,step=1,id=false)=>'<input '+(id?'id':'class')+'="'+key+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'">';
+const percent=(key,id=false)=>'<span class="range-value">'+range(key,0,100,5,id)+'<output data-readout="'+key+'" data-readout-type="'+(id?'id':'class')+'"></output></span>';
 const color=(key,id=false)=>'<input '+(id?'id':'class')+'="'+key+'" type="color">';
 const num=(id,min,max)=>'<input id="'+id+'" type="number" min="'+min+'" max="'+max+'">';
 const btn=(key,text,id=false,primary=false)=>'<button type="button" '+(id?'id="'+key+'"':'class="'+key+'"')+(primary?(id?' class="primary"':' data-primary="true"'):'')+'>'+text+'</button>';
@@ -22,26 +23,22 @@ const module=(id,body)=>'<template id="'+id+'-panel"><link rel="stylesheet" href
 const id=(key,text='',cls='')=>'<p id="'+key+'" class="'+cls+'" role="status">'+text+'</p>';
 const scripts=files=>files.map(f=>'<script src="'+f+'"></script>').join('');
 const headScripts=files=>files.map(f=>'<script defer src="'+f+'"></script>').join('');
-const fileRow=(cls)=>'<label class="'+cls+' field" hidden><span>Custom audio</span><span class="soundControls"><span class="ownName" aria-live="polite"></span><button class="choose" type="button">Choose file</button><input type="file" class="file" accept="audio/*" hidden></span></label>';
-const soundOptions=[['voice','Voice'],['alarm','Alarm'],['chime','Chime'],['ping','Ping'],['own','Custom audio'],['','Silent']];
 const radio=(name,opts)=>'<fieldset class="segments" aria-label="'+name+'">'+opts.map(([v,l])=>'<label><input type="radio" name="'+name+'" value="'+v+'"><span>'+l+'</span></label>').join('')+'</fieldset>';
 const raid=shell(
- '<div class="layout-grid">'+section('Callouts','Automatically detect mechanics in supported raids.',
+ section('Preview & test','Try the voice and overlay before entering a raid.',tools(btn('test','Test callout',false,true)+btn('bingoPreview','Test Bingo grid')))+
+ section('Callouts','Automatically detect mechanics in supported raids.',
  check('enabled','Live mechanic detection','Pause live callouts without disabling the assistant.')+check('widget','On-screen mechanic text')+check('tts','Spoken callouts')+check('bingoGrid','Ludra Bingo grid')+
- '<p class="mapStatus status-line" role="status">Waiting for map load</p><p class="saveState status-line" role="status"></p>')+
- section('Preview & test','Test your actual overlay and selected voice.',
- 
- tools(btn('test','Test callout',false,true)+btn('bingoPreview','Test Bingo grid')))+ '</div>'+
- tabs([['bosses','Mechanics'],['look','Overlay'],['voice','Voice']],true)+
- pane('bosses',section('Mechanic library','Search supported encounters and choose which callouts to hear.',
+ '<p class="mapStatus status-line" role="status">Enter a supported raid to activate callouts.</p><p class="saveState status-line" role="status"></p>')+
+ tabs([['bosses','Mechanics'],['look','Overlay appearance'],['voice','Voice & audio']],true)+
+ pane('bosses',section('Mechanic library','Open an encounter to customize its callouts. Leave the defaults on if you are new.',
  tools('<input class="filter" type="search" placeholder="Search encounters, mechanics or skill IDs" aria-label="Search mechanics">'+btn('allOn','Enable all')+btn('allOff','Disable all'))+
  '<div class="groups"></div>'))+
  pane('look','<div class="layout-grid">'+section('Overlay layout','Position, text size and transparency.',
- check('lock','Lock overlay position')+field('Text size',select('size',[['32','Small'],['44','Medium'],['60','Large'],['80','Extra large']]))+field('Background opacity',range('bgOpacity',0,100,5))+tools(btn('resetAppearance','Reset appearance')))+
- section('Colors & readability','Customize the callout palette and mechanic library text size.',
+ check('lock','Lock overlay position')+field('Text size',select('size',[['32','Small'],['44','Medium'],['60','Large'],['80','Extra large']]))+field('Background opacity',percent('bgOpacity'))+tools(btn('resetAppearance','Reset appearance')))+
+ section('Colors & readability','Change the overlay colors or enlarge the mechanic library text.',
  field('Library text size',select('menuSize',[['1','Normal'],['1.25','Large'],['1.5','Larger'],['1.75','Largest']]))+field('Text color',color('fg'))+field('Safe indicator',color('safe'))+field('Background color',color('bg'))+tools(btn('contrast','High contrast')))+ '</div>',true)+
  pane('voice','<div class="layout-grid">'+section('Voice selection','Choose an offline character voice or a local system voice.',
- field('Voice', '<select class="voiceName"></select>')+field('Volume',range('volume',0,100,5))+field('Playback speed',select('rate',[['0.8','0.8×'],['1','1×'],['1.2','1.2×'],['1.5','1.5×'],['1.8','1.8×']]))+
+ field('Voice', '<select class="voiceName"></select>')+field('Volume',percent('volume'))+field('Playback speed',select('rate',[['0.8','0.8×'],['1','1×'],['1.2','1.2×'],['1.5','1.5×'],['1.8','1.8×']]))+
  '<p class="voiceNote status-line"></p><p class="catalogState status-line"></p>'+tools(btn('previewVoice','Play selected voice',false,true)))+
  section('Offline library','Four voice personalities are included in the full installer.',
  '<div class="voice-list">'+[['Yandere','Female voice'],['Tsundere','Female voice'],['Demon Lord','Male voice'],['Anime Butler','Male voice']].map(([n,d])=>'<div><span class="voice-icon">♪</span><span><b>'+n+'</b><small>'+d+' · 137 recordings</small></span></div>').join('')+'</div>')+'</div>',true),
@@ -49,10 +46,10 @@ const raid=shell(
 );
 const smart=module('smart',
  section('Notification sources','Live party invitations and simulated matchmaking tests.',
- check('partyLive','Live party invitation alerts','Notify when an incoming invitation is recognized.',true)+
+ check('partyLive','Live party invitation alerts','Plays your selected sound when an incoming party invite is detected.',true)+
  '<section id="items" class="pending" hidden aria-label="Pending notifications"></section>'+
  '<p class="preview-notice status-line">Arena and Battlefield: preview only. Live event detection is not verified.</p>'+
- '<button id="preview-toggle" type="button" aria-controls="preview-settings" aria-expanded="false">Enable previews</button>')+
+ '<button id="preview-toggle" type="button" aria-controls="preview-settings" aria-expanded="false">Show test controls</button>')+
  '<div class="layout-grid">'+
  section('Sound & reminders','One sound and volume for incoming notifications.',
  radio('sound',[['tone','Tone'],['voice','Voice'],['custom','Custom'],['off','Silent']])+
@@ -60,7 +57,7 @@ const smart=module('smart',
  '<label id="custom-sound" class="field" hidden>Audio clip<input id="sound-file" type="file" accept="audio/*"></label>'+
  '<details><summary>Repeat & do not disturb</summary>'+radio('repeat',[['0','Once'],['3','3 s'],['5','5 s'],['10','10 s']])+check('final','Final reminder','3 seconds before expiry.',true)+check('dnd','Do not disturb','',true)+'</details>')+
  section('In-game overlay','Choose how the notification appears.',
- check('overlay','Show overlay','',true)+check('countdown','Show countdown','',true)+check('locked','Click-through','',true)+
+ check('overlay','Show overlay','',true)+check('countdown','Show countdown','',true)+check('locked','Allow clicks through overlay','When on, the overlay does not intercept mouse clicks.',true)+
  field('Size','<span class="range-value">'+range('scale',.8,1.4,.05,true)+'<output id="scale-value"></output></span>')+
  field('Background opacity','<span class="range-value">'+range('opacity',0,1,.05,true)+'<output id="opacity-value"></output></span>')+tools(btn('reset-overlay','Reset position',true)))+'</div>'+
  '<div id="preview-settings" hidden>'+section('Test notifications','Simulated events only. No party or matchmaking request is sent.',
@@ -68,39 +65,38 @@ const smart=module('smart',
  tools('<button id="clear" type="button" disabled>Clear notifications</button>'+btn('reset','Reset settings',true)))+'</div><p id="save-status" role="status"></p>');
 const combat=shell('<section id="host-smart"></section>'+smart,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
 const objective=shell(
+ section('Tracked objectives','Nearby bosses appear automatically as the game supplies HP.','<section id="rows" aria-label="Tracked objectives"></section>')+
  '<div class="layout-grid">'+section('Live tracking','Track bosses from live local HP in supported zones.',
  '<p id="session-status" class="status-line"></p>'+check('autoBoss','Auto-discover bosses','Add locally observed bosses automatically.',true)+
- '<div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+
- tools(btn('refresh-feed','Refresh fallback',true)+btn('clear-all','Clear tracked',true)))+
+ '<details><summary>Manual tracking (optional)</summary><p>Pin a known Abyss objective. Refresh reports only when community fallback is enabled.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+tools(btn('refresh-feed','Refresh reports',true))+'</details>'+tools(btn('clear-all','Clear tracked',true)))+
  section('Overlay controls','Control the in-game display. Local HP takes priority.',
- check('overlay','Show overlay','',true)+check('age','Show report age','',true)+check('locked','Click-through','',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
- section('Tracked objectives','Health, source and estimated progress for the current session.','<section id="rows" aria-label="Tracked objectives"></section>')+
+ check('overlay','Show overlay','',true)+check('age','Show time since last HP update','',true)+check('locked','Allow clicks through overlay','When on, the overlay does not intercept mouse clicks.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
  '<div class="layout-grid">'+section('Appearance','Customize the objective HUD.',
  field('Layout',select('mode',[['compact','Compact'],['pvp','Minimal'],['standard','Detailed']],true))+
  field('Visible objectives','<span class="range-value">'+range('visible',1,4,1,true)+'<output id="visible-value"></output></span>')+
  field('Size','<span class="range-value">'+range('scale',.8,1.4,.05,true)+'<output id="scale-value"></output></span>')+
  field('Opacity','<span class="range-value">'+range('opacity',0,1,.05,true)+'<output id="opacity-value"></output></span>')+field('Accent',color('accent',true))+tools(btn('reset-settings','Reset appearance',true)))+
  section('Tracking scope','Choose the content you want to monitor.',
- check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+check('type-dungeon','Ludra and Sanctuary bosses','',true)+check('feed','Community fallback','Only use reports for tracked Abyss objectives when local data is stale.',true)+
- '<details><summary>Advanced prediction</summary>'+field('Tracking limit',num('limit',1,8))+field('Short trend (s)',num('short',5,30))+field('Long trend (s)',num('medium',5,60))+'</details>')+'</div><p id="save-status" role="status"></p>',
+ check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+check('type-dungeon','Ludra and Sanctuary bosses','',true)+check('feed','Use community reports when local HP is stale','Optional. May be delayed; only applies to tracked Abyss objectives.',true)+
+ '<details><summary>Advanced tracking & prediction</summary>'+field('Tracking limit',num('limit',1,8))+field('Short trend (s)',num('short',5,30))+field('Long trend (s)',num('medium',5,60))+'</details>')+'</div><p id="save-status" role="status"></p>',
  '',headScripts(['/_sdk/a2.js','diagnostics.js','ui.js','catalog.js','logic.js','render.js','plugin.js'])
 );
 const shop=module('shop','<div class="layout-grid">'+section('Shop status & badges','Show item recommendations only when current stock is detected.',
  id('status','Waiting for live shop stock','status-line')+id('closet-status','Skin collection: not synced','status-line')+
  '<p id="scale-status" hidden></p><p id="stock-clock" hidden></p>'+check('auto','Automatically show shop badges','',true)+
  field('Badge filter',select('badge-filter',[['needed','Dim owned items'],['all','All cards']],true))+
- field('Badge timeout',select('hide-after',[5,10,15,30,60,90].map(v=>[v,v+' seconds']),true).replace('value="30"','value="30" selected'),'Safety limit if no shop-close signal arrives; may close badges while the shop remains open.'))+
+ '<details><summary>Advanced badge visibility</summary>'+field('Badge timeout',select('hide-after',[5,10,15,30,60,90].map(v=>[v,v+' seconds']),true).replace('value="30"','value="30" selected'),'Safety limit if no shop-close signal arrives; may close badges while the shop remains open.')+'</details>')+
  section('Overlay setup','Align cards with your game shop layout, then preview the result.',
- tools(btn('align','Align cards',true,true)+'<button id="match" type="button" disabled>Match cards</button>')+
- tools('<button id="show" type="button" disabled>Show overlay</button>'+btn('preview','Test overlay',true))+
+ tools(btn('align','Align shop badges',true,true)+'<button id="match" type="button" disabled>Fix card matching</button>')+
+ tools('<button id="show" type="button" disabled>Show live badges</button>'+btn('preview','Test badge layout',true))+
  id('hint','','status-line')+'<p class="muted">Alignment is required once per shop layout. Match cards only if a badge is assigned to the wrong slot.</p>')+'</div>'+
  section('Current shop stock','Live items and collection status.','<ol class="cards" id="cards" aria-label="Black Cloud Merchant stock"></ol><p class="empty" id="empty">Open Black Cloud Merchant and switch to Special, Pets or Skins.</p>'));
-const cube=module('cube','<div class="layout-grid">'+section('Radar alerts','Detect cubes only when enough keys are available. Detection is paused in Abyss.',
+const cube=module('cube','<div class="layout-grid">'+section('Radar alerts','Radar appears when a cube is detected and you have enough keys. Paused in Abyss.',
  id('status','Waiting for Aion 2','status')+'<p class="muted" id="key-status" hidden></p>'+
- check('radar-enabled','Live cube detection','Pause radar alerts without unloading the assistant.',true)+check('radar','Show radar','',true)+check('sound','Play chime','',true)+field('Volume',range('volume',0,100,1,true))+
+ check('radar-enabled','Live cube detection','Pause radar alerts without unloading the assistant.',true)+check('radar','Show radar','',true)+check('sound','Play chime','',true)+field('Volume','<span class="range-value">'+range('volume',0,100,1,true)+'<output data-readout="volume" data-readout-type="id"></output></span>')+
  tools(btn('test-alert','Test alert',true,true)))+
- section('Radar appearance','Adjust the in-game radar without opening a separate settings window.',
- check('compact','Direction and distance only','',true)+check('lock','Lock radar position','',true)+
+ section('Radar appearance','Choose the radar size and how much of the game remains visible.',
+ check('compact','Compact radar (direction and distance only)','',true)+check('lock','Lock radar position','',true)+
  field('Background opacity','<span class="range-value">'+range('opacity',0,100,5,true)+'<span id="opacity-value"></span></span>')+
  field('Radar size','<span class="range-value">'+range('size',75,175,5,true)+'<span id="size-value"></span></span>')+tools(btn('reset-cube','Reset appearance',true)))+'</div>'+
  section('Dismissed spots','Manage previously dismissed cubes.',
@@ -113,6 +109,6 @@ for(const [name,html] of Object.entries({'boss-telegraph':raid,'heal-alert':comb
  fs.writeFileSync(path.join(dir,'assistant.css'),css);
  fs.writeFileSync(path.join(dir,'assistant-layout.js'),layout);
  const p=path.join(dir,'manifest.json'),m=JSON.parse(fs.readFileSync(p,'utf8'));
- m.version={'boss-telegraph':'0.1.12','heal-alert':'1.7.1','objective-tracker':'0.2.1','black-cloud-cards':'0.4.1','hidden-cube-radar':'0.4.1'}[name];fs.writeFileSync(p,JSON.stringify(m,null,2)+'\n');
+ m.version={'boss-telegraph':'0.1.13','heal-alert':'1.7.2','objective-tracker':'0.2.2','black-cloud-cards':'0.4.2','hidden-cube-radar':'0.4.2'}[name];fs.writeFileSync(p,JSON.stringify(m,null,2)+'\n');
 }
 console.log('Replaced five assistant settings pages with desktop layouts; preserved runtime scripts and widgets.');
