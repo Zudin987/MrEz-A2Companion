@@ -17,6 +17,14 @@ for (const id of tools) {
   fs.copyFileSync(new URL('../dashboard/'+name, src), path.join(dest, name));
  }
 }
+// Replace the historical invitation slot AFTER legacy archive transformations.
+// Keep its host ID for compatibility but ship no invitation scripts or decoders.
+const cooldownDest=path.join(bundle,'heal-alert');
+fs.rmSync(cooldownDest,{recursive:true,force:true});
+fs.mkdirSync(cooldownDest,{recursive:true});
+for(const name of ['manifest.json','index.html','plugin.js','widget.html','render-widget.js'])fs.copyFileSync(new URL('cooldown-tracker/'+name,src),path.join(cooldownDest,name));
+for(const name of ['runtime.js','widget.js','widget.css','tools.css'])fs.copyFileSync(new URL('shared/'+name,src),path.join(cooldownDest,name));
+for(const name of ['assistant.css','assistant-layout.js'])fs.copyFileSync(new URL('../dashboard/'+name,src),path.join(cooldownDest,name));
 // Keep the user's original event PNGs in one source folder; stage them for the timer assistant.
 fs.cpSync(new URL('dps-meter/assets/events/',src),path.join(bundle,'event-timers','assets','events'),{recursive:true});
 fs.rmSync(path.join(bundle,'dps-meter','assets','events'),{recursive:true,force:true});

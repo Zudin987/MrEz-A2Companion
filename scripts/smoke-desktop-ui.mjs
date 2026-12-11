@@ -231,7 +231,7 @@ try{
   await page.setViewportSize({width:1200,height:950});
 
   if(name==='event-timers')await frame.locator('#options').click();if(name==='dps-meter')await frame.getByRole('tab',{name:'Settings',exact:true}).click();
-  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay'}[name]);
+  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#overlay','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay'}[name]);
   if(name==='boss-telegraph'){
    const tabs=frame.getByRole('tablist');
    const mechanics=tabs.getByRole('tab',{name:'Mechanics'});
@@ -240,12 +240,6 @@ try{
    assert.equal(await tabs.getByRole('tab',{name:'Overlay'}).getAttribute('aria-selected'),'true');
    await tabs.getByRole('tab',{name:'Overlay'}).press('Home');
    await frame.locator('.callout-options summary').click();
-  }
-  if(name==='heal-alert'){
-   await frame.getByRole('button',{name:'Preview alerts'}).click();
-   await frame.getByRole('button',{name:'Arena',exact:true}).waitFor();
-   await frame.getByRole('button',{name:'Hide previews'}).click();
-   assert(!await frame.locator('#preview-settings').isVisible());
   }
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
   await toggle.click();assert.equal(await toggle.isChecked(),!before,name+' toggle click');
@@ -301,9 +295,9 @@ try{
   await page.evaluate(()=>emitWidget({revision:1,view:{mode:'compact',scale:1,opacity:.95,accent:'#dec18a',age:true,rows:[{name:'Corridor Core',status:'Preview',percent:18.4,eta:23000,age:1000,trend:'HP falling'},{name:'Guardian Lord Nahma',status:'Stale',percent:63.7,age:12000,source:'Local',trend:'HP stable'}]}}));
   await page.locator('.monitor-card').nth(1).waitFor();await fits(page.locator('.monitor-card').nth(1),page,'second objective');
  });
- await widget('heal-alert','pending-alerts',360,150,async page=>{
-  await page.evaluate(()=>emitWidget({revision:1,view:{scale:1,opacity:.95,countdown:true,rows:[{type:'party',preview:true,inviter:'Test player',seconds:12,at:Date.now(),endsAt:Date.now()+12000}]}}));
-  await page.locator('.notice').waitFor();await fits(page.locator('.notice'),page,'invitation');
+ await widget('heal-alert','cooldowns',330,285,async page=>{
+  await page.evaluate(()=>emitWidget({rows:[{name:'Voice of Doom',time:'24s'},{name:'Charge skill',time:'2 charges · next 6s'}],opacity:90,notice:'Skill ready'}));
+  await page.locator('.skill').nth(1).waitFor();await fits(page.locator('.hud'),page,'cooldowns');
  });
  await widget('black-cloud-cards','cloud-card-1',200,160,async page=>{
   await page.evaluate(()=>emitWidget({view:'card',preview:true,card:{kind:'Skin',status:'owned',note:'Owned',name:'Test skin'}}));
@@ -431,5 +425,5 @@ try{
   const rgb=await page.evaluate(async b64=>{const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);return [...ctx.getImageData(600,370,1,1).data];},shot.toString('base64'));
   assert.deepEqual(rgb,[19,141,89,255],id+' sandbox iframe must not paint opaque canvas');await page.close();
  }
- console.log('PASS actual widget previews: raid, Bingo, objective HP, invitation, shop badge, full and compact radar, DPS meter.');
+ console.log('PASS actual widget previews: raid, Bingo, objective HP, cooldowns, shop badge, full and compact radar, DPS meter.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
