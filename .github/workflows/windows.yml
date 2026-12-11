@@ -1,4 +1,4 @@
-name: Companion Windows validation and public release
+name: Companion Windows build, regression tests and release
 on:
   workflow_dispatch:
     inputs:
