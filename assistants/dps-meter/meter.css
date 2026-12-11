@@ -457,3 +457,57 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
 #meter.is-standby:hover .standby-settings,#meter.is-standby:focus-within .standby-settings{opacity:1;pointer-events:auto}
 @media(prefers-reduced-motion:reduce){#meter.is-standby,.standby-settings{transition:none}}
 .meter-settings-group{margin:12px 0;padding:10px 12px;border:1px solid #8b9bb329;border-radius:8px;min-width:0}.meter-settings-group h3{margin:0 0 6px;font-size:14px;color:var(--gold,#ead4a3)}.meter-settings-group summary{cursor:pointer;font-weight:650;color:#e0d5bd;padding:5px 0}.meter-settings-group .setting{margin:0}.meter-settings-group .setting small{line-height:1.4}.meter-settings-group .setting input[type=file]{max-width:100%}
+
+/* Optional appearance: the original style remains the migration default. */
+.meter .meter-row{height:var(--custom-row,30px)}
+.meter.compact .meter-row{height:var(--custom-row,25px)}
+.meter .meter-row .meter-bar{opacity:var(--bar-opacity,calc(var(--alpha)*.84));transition-duration:var(--bar-duration,350ms)}
+.meter[data-bar-direction=right] .meter-row .meter-bar{transform-origin:right center}
+.meter[data-bar-shape=soft] .meter-row,.meter[data-bar-shape=soft] .meter-track{border-radius:5px}
+.meter[data-bar-shape=rounded] .meter-row,.meter[data-bar-shape=rounded] .meter-track{border-radius:999px}
+.meter:is([data-bar-shape=soft],[data-bar-shape=rounded]) .meter-list{gap:3px;padding:2px 4px}
+.meter:is([data-bar-shape=soft],[data-bar-shape=rounded]) .meter-row{border-top:0}
+.meter:is([data-bar-shape=soft],[data-bar-shape=rounded],[data-bar-fill=outline]) .meter-row .meter-bar{inset:0 auto 0 0;width:calc(var(--fill,0)*100%);transform:none;transition-property:width;box-sizing:border-box}
+.meter[data-bar-shape=soft] .meter-row .meter-bar{border-radius:5px}
+.meter[data-bar-shape=rounded] .meter-row .meter-bar{border-radius:999px}
+.meter[data-bar-direction=right]:is([data-bar-shape=soft],[data-bar-shape=rounded],[data-bar-fill=outline]) .meter-row .meter-bar{inset:0 0 0 auto}
+.meter[data-bar-fill=solid] .meter-row:not(.dead) .meter-bar{background:var(--job);box-shadow:none}
+.meter[data-bar-fill=gradient] .meter-row:not(.dead) .meter-bar{background:linear-gradient(90deg,color-mix(in srgb,var(--job) 38%,#161c24),var(--job))}
+.meter[data-bar-fill=outline] .meter-row .meter-bar{background:transparent;border:1px solid var(--job);box-shadow:none}
+.meter[data-bar-fill=outline] .meter-row.dead .meter-bar{border-color:#818894}
+.meter[data-own-highlight]:not([data-own-highlight=original]) .meter-row.own{background:rgba(25,30,39,calc(var(--alpha)*.38))}
+.meter[data-own-highlight]:not([data-own-highlight=original]) .meter-row.own::after{display:none}
+.meter[data-own-highlight]:not([data-own-highlight=original]):not([data-own-highlight=name]) .meter-row.own:not(.dead) .name{color:#f2f1ee}
+.meter[data-own-highlight=border] .meter-row.own{box-shadow:inset 0 0 0 1px var(--gold)}
+.meter[data-own-highlight=bright] .meter-row.own .meter-bar{filter:brightness(1.5)}
+.meter[data-own-highlight=name] .meter-row.own:not(.dead) .name{color:#f7e7c0}
+.meter[data-number-format=full] .meter-row :is(.metric,.now-dps,.damage-col){font-size:10px}
+.meter[data-number-format=full] .meter-row :is(.metric,.now-dps,.damage-col){text-overflow:ellipsis}
+.meter.hide-header:not(.is-standby):not(.collapsed) .meter-head{display:none}
+.meter.hide-header:not(.is-standby):not(.collapsed) .meter-summary{display:none}
+.meter.hide-header:not(.is-standby):not(.collapsed):not(.has-actions) .meter-header,.meter.hide-header.is-locked:not(.is-standby):not(.collapsed) .meter-header{display:none}
+.meter.hide-header.has-actions:not(.is-standby):not(.collapsed):not(.is-locked) .meter-header{min-height:8px}
+.meter.hide-header .meter-header .meter-actions:focus-within{opacity:1;pointer-events:auto}
+#appearance-live-preview{max-width:100%;margin:8px 0 12px;zoom:1}
+.meter-settings-group .appearance-buttons{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.meter-settings-group textarea{width:100%;box-sizing:border-box;min-height:70px;resize:vertical}
+
+.standby-crop{margin:12px 0;padding:10px;border:1px solid #cbb17f66;border-radius:6px;background:#202833}
+.standby-crop[hidden]{display:none!important}
+.standby-crop h4{margin:0 0 4px;color:#ead4a3}
+#crop-canvas{display:block;width:100%;height:auto;max-width:640px;margin:8px auto;background:#10151b;border:1px solid #bda877;box-sizing:border-box;cursor:grab;touch-action:none}
+#crop-canvas:active{cursor:grabbing}
+.crop-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px}
+.crop-controls label{display:grid;gap:4px;font-size:11px;min-width:0}
+.crop-controls input{width:100%;min-width:0}
+#crop-error{color:#ffaaaa}
+#bar-opacity-value{font-size:11px;color:#c6cdd6;min-width:30px;text-align:right}
+#appearance-live-preview .meter-row{cursor:default}
+.meter[data-bar-fill=outline] .meter-bar[style*="--fill: 0;"]{border:0}
+
+/* Wider numeric columns when room allows; retain tooltips on narrow overlays. */
+@container (min-width:460px){
+ .meter[data-number-format=full] :is(.meter-head,.meter-row){--dps-w:90px}
+ .meter[data-number-format=full]:not(.hide-now) :is(.meter-head,.meter-row){--now-w:82px}
+ .meter[data-number-format=full]:not(.hide-damage) :is(.meter-head,.meter-row){--damage-w:96px}
+}

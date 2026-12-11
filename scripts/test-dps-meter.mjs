@@ -12,3 +12,20 @@ const rate=m.rates({hits:90,crits:45,misses:5,resists:5});assert.equal(rate.crit
 for(const [metric,value,expected] of [["ping",99,"good"],["ping",100,"warn"],["ping",150,"warn"],["ping",151,"bad"],["fps",29,"bad"],["fps",30,"warn"],["fps",60,"warn"],["fps",61,"good"],["ping",null,"unknown"],["fps",NaN,"unknown"]])assert.equal(m.telemetryTone(metric,value),expected);
 
 const ranked=Array.from({length:10},(_,id)=>({id,own:id===9}));assert.deepEqual(Array.from(m.filtered(ranked,"top5"),r=>r.id),[0,1,2,3,9]);assert.equal(m.filtered(ranked,"mine")[0].id,9);assert.equal(m.enrage({mapId:1,npc:2,duration:60000,killEta:90000},{"1:2":300}).margin,150000);assert.equal(m.enrage({mapId:1,npc:2,duration:60000},{}),null);
+
+const sampleRows=[{id:1,damage:100,dps:50,share:50},{id:2,damage:60,dps:30,share:30},{id:3,damage:40,dps:20,share:20}];
+assert.equal(m.ratio(sampleRows[0],"dps",50,"leader"),1);
+assert.equal(m.ratio(sampleRows[1],"dps",50,"leader"),.6);
+assert.equal(m.ratio(sampleRows[1],"dps",50,"share"),.3);
+assert.equal(m.percentage(sampleRows[1],"dps",50,"share"),"30.0%");
+assert.equal(m.percentage(sampleRows[1],"dps",50,"leader"),"60.0%");
+assert.equal(m.percentage(sampleRows[1],"dps",0,"leader"),"—");
+assert.equal(m.ratio({dps:0},"dps",0,"leader"),0);
+assert.equal(m.format(833333,"full"),"833,333");
+assert.equal(m.format(833333,"compact"),"833.3K");
+assert.equal(m.format(833333,"millions"),"0.83M");
+const sanitized=m.appearance({barShape:"rounded",barOpacity:200,rowHeight:15,record:false,lock:true,width:640,animation:"nope"});
+assert.deepEqual(JSON.parse(JSON.stringify(sanitized)),{barShape:"rounded",barOpacity:100,rowHeight:20});
+assert.equal(m.appearance({rowHeight:0}).rowHeight,0);
+assert.equal(m.appearance({barOpacity:-1}).barOpacity,-1);
+console.log("Appearance calculations, formats and preset bounds passed");

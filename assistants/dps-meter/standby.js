@@ -127,32 +127,57 @@ const StandbyCard = (() => {
     if (nodes.wallpaper.getAttribute("src") !== src) nodes.wallpaper.src = src;
   }
 
-  async function readWallpaper(file) {
-    if (file.size > 12 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(file.type)) {
-      throw new Error("Choose a PNG, JPG, or WebP image up to 12 MB.");
-    }
-    const src = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(new Error("The image could not be read."));
-      reader.readAsDataURL(file);
-    });
-    const image = new Image();
-    image.src = src;
-    await image.decode().catch(() => { throw new Error("The image could not be decoded."); });
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d");
-    for (const size of [960, 720, 520, 360, 240]) {
-      const scale = Math.min(1, size / Math.max(image.naturalWidth, image.naturalHeight));
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      for (const quality of [.82, .63, .45]) {
-        const data = canvas.toDataURL("image/webp", quality);
-        if (validWallpaper(data)) return data;
+  async function readWallpaper(file, width=398) {
+    if (file.size > 12 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error("Choose a PNG, JPG, or WebP image up to 12 MB.");
+    const url=URL.createObjectURL(file);
+    const image=new Image();
+    try {
+      image.src=url;
+      await image.decode().catch(()=>{throw new Error("The image could not be decoded.");});
+      if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>40000000)throw new Error("Choose an image smaller than 40 megapixels.");
+      const get=id=>document.getElementById(id);
+      const panel=get("standby-crop"),canvas=get("crop-canvas"),ctx=canvas.getContext("2d"),zoom=get("crop-zoom"),x=get("crop-x"),y=get("crop-y"),rotate=get("crop-rotate"),reset=get("crop-reset"),cancel=get("crop-cancel"),apply=get("crop-apply"),error=get("crop-error");
+      const ratio=(Math.max(320,Math.min(640,Number(width)||398))-2)/102;
+      canvas.width=640;canvas.height=Math.round(canvas.width/ratio);
+      let turn=0,drag=null;
+      function geometry(w,h){
+        const odd=turn%2===1,iw=odd?image.naturalHeight:image.naturalWidth,ih=odd?image.naturalWidth:image.naturalHeight;
+        const scale=Math.max(w/iw,h/ih)*Number(zoom.value);
+        const dx=(iw*scale-w)/2,dy=(ih*scale-h)/2;
+        return {scale,dx,dy};
       }
-    }
-    throw new Error("The image could not fit the overlay. Try a smaller image.");
+      function draw(target,w,h){
+        const {scale,dx,dy}=geometry(w,h);
+        target.setTransform(1,0,0,1,0,0);target.clearRect(0,0,w,h);target.save();
+        target.translate(w/2+dx*Number(x.value)/100,h/2+dy*Number(y.value)/100);
+        target.rotate(turn*Math.PI/2);target.scale(scale,scale);
+        target.drawImage(image,-image.naturalWidth/2,-image.naturalHeight/2);target.restore();
+      }
+      function paint(){draw(ctx,canvas.width,canvas.height);}
+      function resetValues(){zoom.value="1";x.value=y.value="0";turn=0;paint();}
+      function encode(){
+        const out=document.createElement("canvas"),c=out.getContext("2d");
+        for(const size of [960,720,520,360,240]){
+          out.width=size;out.height=Math.max(1,Math.round(size/ratio));draw(c,out.width,out.height);
+          for(const quality of [.82,.63,.45]){const data=out.toDataURL("image/webp",quality);if(validWallpaper(data))return data;}
+        }
+        throw new Error("The cropped image could not fit the overlay.");
+      }
+      return await new Promise(resolve=>{
+        const controller=new AbortController(),listen=(node,event,fn,options={})=>node.addEventListener(event,fn,{...options,signal:controller.signal});
+        const finish=value=>{controller.abort();drag=null;panel.hidden=true;canvas.width=canvas.height=1;resolve(value);};
+        for(const node of [zoom,x,y])listen(node,"input",paint);
+        listen(rotate,"click",()=>{turn=(turn+1)%4;x.value=y.value="0";paint();});
+        listen(reset,"click",resetValues);listen(cancel,"click",()=>finish(null));
+        listen(apply,"click",()=>{try{finish(encode());}catch(e){error.textContent=e.message;}});
+        listen(panel,"keydown",e=>{if(e.key==="Escape"){e.preventDefault();finish(null);}});
+        listen(canvas,"wheel",e=>{e.preventDefault();zoom.value=String(Math.max(1,Math.min(4,Number(zoom.value)-Math.sign(e.deltaY)*.1)));paint();},{passive:false});
+        listen(canvas,"pointerdown",e=>{if(e.button!==0)return;const rect=canvas.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:Number(x.value),sy:Number(y.value),factor:canvas.width/rect.width};canvas.setPointerCapture(e.pointerId);});
+        listen(canvas,"pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const {dx,dy}=geometry(canvas.width,canvas.height);if(dx>0)x.value=String(Math.max(-100,Math.min(100,drag.sx+(e.clientX-drag.x)*drag.factor/dx*100)));if(dy>0)y.value=String(Math.max(-100,Math.min(100,drag.sy+(e.clientY-drag.y)*drag.factor/dy*100)));paint();});
+        for(const event of ["pointerup","pointercancel","lostpointercapture"])listen(canvas,event,()=>{drag=null;});
+        panel.hidden=false;error.textContent="";resetValues();cancel.focus({preventScroll:true});panel.scrollIntoView({block:"nearest"});
+      });
+    }finally{URL.revokeObjectURL(url);}
   }
 
   return { profile, render, validWallpaper, setWallpaper, readWallpaper };

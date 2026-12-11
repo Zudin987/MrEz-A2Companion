@@ -5,6 +5,13 @@ const MeterLogic=(()=>{
  const iconPalette=/* ICON_PALETTE */ null;
  function color(v){return iconPalette?.[job(v)]||jobs[job(v)]||"#a5afbf";}
  function fmt(n){if(!Number.isFinite(n))return "—";return n>=1e15?(n/1e15).toFixed(2)+"Q":n>=1e12?(n/1e12).toFixed(2)+"T":n>=1e9?(n/1e9).toFixed(2)+"B":n>=1e6?(n/1e6).toFixed(2)+"M":n>=1e3?(n/1e3).toFixed(n>=1e5?0:1)+"K":String(Math.round(n));}
+ const appearanceDefaults={barShape:"original",barBasis:"share",percentBasis:"share",barDirection:"left",barOpacity:-1,rowHeight:0,barFill:"original",numberFormat:"original",ownHighlight:"original",animation:"legacy",showHeader:true,showPerformance:true,compact:true,motion:true};
+ const appearanceKeys=[...Object.keys(appearanceDefaults),"opacity","overall","scale"];
+ const enums={barShape:["original","soft","rounded"],barBasis:["share","leader"],percentBasis:["share","leader"],barDirection:["left","right"],barFill:["original","solid","gradient","outline"],numberFormat:["original","full","compact","millions"],ownHighlight:["original","border","bright","name","off"],animation:["legacy","instant","smooth","slow"]};
+ function appearance(input={}){const out={};for(const k of appearanceKeys){const v=input[k];if(enums[k]){if(enums[k].includes(v))out[k]=v;}else if(["showHeader","showPerformance","compact","motion"].includes(k)){if(typeof v==="boolean")out[k]=v;}else if(Number.isFinite(v)){const ranges={barOpacity:[-1,100],rowHeight:[20,36],opacity:[10,100],overall:[20,100],scale:[65,125]};const [min,max]=ranges[k];out[k]=k==="rowHeight"&&v===0?0:Math.round(Math.max(min,Math.min(max,v)));}}return out;}
+ function ratio(row,metric,leader,basis){if(basis==="leader")return leader>0&&Number.isFinite(row[metric])?Math.max(0,Math.min(1,row[metric]/leader)):0;return Number.isFinite(row.share)?Math.max(0,Math.min(1,row.share/100)):0;}
+ function percentage(row,metric,leader,basis){return basis==="leader"?(leader>0&&Number.isFinite(row[metric])?(ratio(row,metric,leader,basis)*100).toFixed(1)+"%":"—"):Number.isFinite(row.share)?row.share.toFixed(1)+"%":"—";}
+ function format(n,mode){if(!Number.isFinite(n))return "—";if(mode==="full")return Math.round(n).toLocaleString("en-US");if(mode==="millions"&&n>=1e3&&n<1e9)return (n/1e6).toFixed(2)+"M";if(mode==="compact"&&n>=1e3&&n<1e6)return (n/1e3).toFixed(1)+"K";return fmt(n);}
  function elapsed(ms){const sec=Math.floor(Math.max(0,ms||0)/1000);return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");}
  function rows(view){return Array.isArray(view?.rows)?view.rows.slice(0,16).filter(r=>Number.isFinite(r.damage)&&r.damage>=0):[];}
  function archive(history,view){if(!view?.id||!rows(view).length)return history;const next=[view,...history.filter(x=>x.id!==view.id)].slice(0,30);while(next.length>1&&JSON.stringify(next).length>225000)next.pop();return next;}
@@ -16,5 +23,5 @@ const MeterLogic=(()=>{
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:16;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
  function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!view||view.dummy||view.ended||view.idle||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
- return {job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+ return {appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

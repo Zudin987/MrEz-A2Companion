@@ -1,9 +1,9 @@
 const $=id=>document.getElementById(id);
-const defaults={overlay:true,lock:false,idle:false,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standby:true,scale:100,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all"};
+const defaults={...MeterLogic.appearanceDefaults,overlay:true,lock:false,idle:false,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standby:true,scale:100,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all"};
 let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,detailId=null,overlayId=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pendingArchives=0,pruneCutoff=null,clearArmedUntil=0,activeMeterTab="live",historyDetailId=null,historyReportSig="",quickFight=null,quickToken=0,enrageDurations={};
 const feedback=m=>Companion.put($("feedback"),m);
 const WALLPAPER_KEY="meter-standby-wallpaper";
-let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false;
+let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[];
 const savePrefs=Companion.latest(v=>a2.storage.set("meter-prefs",v),feedback);
 const HISTORY_INDEX="meter-history-index-v2";
 const historyKey=id=>"fight-"+String(id).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,55);
@@ -39,6 +39,8 @@ function paint(force=false){if(!ready)return;const v=previewMode?MeterLogic.demo
  if(visible&&activeMeterTab==="live"){const sig=JSON.stringify([v,prefs]);if(force||sig!==lastPaint){lastPaint=sig;MeterRender.render($("preview"),v,{...prefs,enrageDurations,historyView:false},details);
  if(detailId!==null){const r=MeterLogic.rows(v).find(r=>r.id===detailId);if(r&&(!$("skills").contains(document.activeElement)||force))MeterDetails.render($("skills"),r,v);else if(!r){$("skills").replaceChildren();detailId=null;}}}}if(visible&&activeMeterTab==="history"&&(historyDirty||force)){showHistory();renderHistoryReport(false);}
  if(visible&&activeMeterTab==="settings"){
+  const sig=JSON.stringify([MeterLogic.appearance(prefs),prefs.metric,prefs.width,prefs.cp,prefs.share,prefs.showNow,prefs.showDamage,prefs.showParty,prefs.showPrediction]);
+  if(force||sig!==appearanceSig){appearanceSig=sig;MeterRender.render($("appearance-live-preview"),MeterLogic.demo(),{...prefs,scale:100,motion:false,playerFilter:"all"});}
   const preview=$("standby-preview");
   StandbyCard.render(preview,StandbyCard.profile(character,standbyTelemetry),prefs);
   StandbyCard.setWallpaper(preview,wallpaper);
@@ -72,7 +74,9 @@ a2.on("game",value=>{
  if(!gameRunning)standbyTelemetry=null;
  paint();
 });
-for(const key of Object.keys(defaults)){if(!$(key))continue;$(key).addEventListener("change",async()=>{const node=$(key),before=prefs[key],value=typeof defaults[key]==="number"?Number(node.value):typeof defaults[key]==="boolean"?node.checked:node.value;if(key==="lock"){try{await a2.widgets.lock(value)}catch(e){node.checked=before;feedback(String(e));return;}}prefs={...prefs,[key]:value};if(key==="retention"){pruneCutoff=null;prune();}void savePrefs(prefs);paint(true);});}
+for(const key of Object.keys(defaults)){if(!$(key))continue;$(key).addEventListener("change",async()=>{const node=$(key),before=prefs[key],value=typeof defaults[key]==="number"?Number(node.value):typeof defaults[key]==="boolean"?node.checked:node.value;if(key==="animation"&&value!=="legacy")prefs={...prefs,motion:value!=="instant"};if(key==="lock"){try{await a2.widgets.lock(value)}catch(e){node.checked=before;feedback(String(e));return;}}prefs={...prefs,[key]:value};if(key==="barOpacity")$("bar-opacity-value").textContent=value<0?"Auto":value+"%";if(key==="retention"){pruneCutoff=null;prune();}void savePrefs(prefs);paint(true);});}
+
+$("barOpacity").addEventListener("input",()=>{const v=Number($("barOpacity").value);$("bar-opacity-value").textContent=v<0?"Auto":v+"%";MeterRender.render($("appearance-live-preview"),MeterLogic.demo(),{...prefs,barOpacity:v,scale:100,motion:false,playerFilter:"all"});});
 
 async function saveWallpaper(file){
  if(!ready||savingWallpaper)return;
@@ -80,7 +84,8 @@ async function saveWallpaper(file){
  savingWallpaper=true;
  input.disabled=restore.disabled=true;
  try{
-  const next=file?await StandbyCard.readWallpaper(file):null;
+  const next=file?await StandbyCard.readWallpaper(file,prefs.width):null;
+  if(file&&next===null)return;
   await a2.storage.set(WALLPAPER_KEY,next);
   wallpaper=next;
   wallpaperRevision=next?Math.max(Date.now(),wallpaperRevision+1):0;
@@ -103,9 +108,34 @@ $("history-search").oninput=$("history-sort").onchange=()=>{historyPage=0;showHi
 $("appearance-preview").onclick=()=>{previewMode=!previewMode;$("appearance-preview").textContent=previewMode?"Return to live data":"Preview appearance";paint(true);};
 a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?.action==="close-details"){overlayId=null;paint(true);}return;}if(name!=="meter")return;if(data?.action==="history"){const token=++quickToken;if(!data.value){quickFight=null;overlayId=null;paint(true);return;}const entry=history.find(f=>f.id===data.value);if(entry){const saved=await a2.storage.get(entry.key).catch(()=>null);if(token===quickToken&&live&&saved&&Array.isArray(saved.rows)){quickFight=saved;overlayId=null;paint(true);}}return;}if(data?.action==="details"){overlayId=MeterLogic.rows(quickFight||live).some(r=>r.id===data.id)?data.id:null;paint(true);}else if(data?.action==="close-details"){overlayId=null;paint(true);}else if(data?.action==="resize"&&!prefs.lock){const width=Math.max(320,Math.min(640,Math.round(Number(data.width)||398)));prefs={...prefs,width};void savePrefs(prefs);paint(true);}else if(data?.action==="metric"){prefs={...prefs,metric:prefs.metric==="dps"?"damage":"dps"};$("metric").value=prefs.metric;void savePrefs(prefs);paint(true);}else if(data?.action==="hide"){$("overlay").checked=false;prefs={...prefs,overlay:false};void savePrefs(prefs);paint(true);}else if(data?.action==="lock"){try{await a2.widgets.lock(!prefs.lock);prefs={...prefs,lock:!prefs.lock};$("lock").checked=prefs.lock;void savePrefs(prefs);paint(true);}catch(e){feedback(String(e));}}});
 $("save-enrage").onclick=async()=>{if(!live||live.dummy||live.npc==null||live.mapId==null){feedback("Engage a dungeon boss first to configure its verified enrage duration.");return;}const seconds=Number($("enrage-seconds").value);if(!Number.isInteger(seconds)||seconds<0||seconds>3600){feedback("Enter a duration from 0 to 3600 seconds.");return;}const key=live.mapId+":"+live.npc;const next={...enrageDurations};if(seconds===0)delete next[key];else next[key]=seconds;if(Object.keys(next).length>128){feedback("Enrage configuration limit reached.");return;}try{await a2.storage.set("meter-enrage",next);enrageDurations=next;feedback("Enrage duration saved for "+live.targetName);paint(true);}catch(e){feedback(String(e));}};
-async function start(){await a2.ready();const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(p&&typeof p==="object")prefs={...defaults,...p};try{await loadHistory();}catch(e){feedback("History migration: "+String(e.message||e));}
+const originalLook={...MeterLogic.appearanceDefaults,opacity:64,overall:100,scale:100};
+const builtins={
+ original:originalLook,
+ rounded:{...originalLook,barShape:"rounded",barBasis:"leader",barOpacity:65,rowHeight:25,barFill:"solid",ownHighlight:"name"},
+ minimal:{...originalLook,barShape:"soft",barOpacity:25,rowHeight:22,barFill:"solid",showHeader:false,showPerformance:false,ownHighlight:"off",animation:"instant",motion:false},
+ competitive:{...originalLook,barShape:"soft",barBasis:"leader",barOpacity:85,rowHeight:28,barFill:"gradient",ownHighlight:"border",animation:"smooth"}
+};
+function syncControls(){for(const k of Object.keys(defaults)){const node=$(k);if(!node)continue;if(typeof defaults[k]==="boolean")node.checked=prefs[k]===true;else node.value=String(prefs[k]);}$("bar-opacity-value").textContent=prefs.barOpacity<0?"Auto":prefs.barOpacity+"%";}
+function applyLook(values){const clean=MeterLogic.appearance(values);if(!Object.keys(clean).length){feedback("No valid appearance settings found.");return;}prefs={...prefs,...clean};if(clean.animation&&clean.animation!=="legacy")prefs.motion=clean.animation!=="instant";syncControls();void savePrefs(prefs);paint(true);}
+$("appearance-preset").onchange=()=>{const key=$("appearance-preset").value;if(builtins[key])applyLook(builtins[key]);$("appearance-preset").value="";};
+$("appearance-reset").onclick=()=>{applyLook(originalLook);feedback("Default appearance restored. History, wallpaper and non-appearance settings kept.");};
+function syncPresetList(selected=""){const select=$("custom-preset");select.replaceChildren(new Option("Choose saved preset",""),...customPresets.map((p,i)=>new Option(p.name,String(i))));select.value=selected;}
+function chosenPreset(){const value=$("custom-preset").value;return value===""?-1:Number(value);}
+function presetName(){return $("preset-name").value.trim().slice(0,40);}
+let presetBusy=false;
+async function storePresets(next,index=""){if(presetBusy)return;presetBusy=true;try{await a2.storage.set("meter-appearance-presets",next);customPresets=next;syncPresetList(index);feedback("Appearance presets saved.");}catch(e){feedback(String(e));}finally{presetBusy=false;}}
+$("preset-save").onclick=()=>{const name=presetName();if(!name)return feedback("Enter a preset name.");const next=customPresets.slice(),i=next.findIndex(p=>p.name===name),item={name,values:MeterLogic.appearance(prefs)};if(i>=0)next[i]=item;else{if(next.length>=12)return feedback("Maximum 12 custom presets.");next.push(item);}void storePresets(next,String(i>=0?i:next.length-1));};
+$("preset-load").onclick=()=>{const item=customPresets[chosenPreset()];if(item)applyLook(item.values);};
+$("preset-rename").onclick=()=>{const i=chosenPreset(),name=presetName();if(i<0||!name)return feedback("Choose a preset and enter a new name.");if(customPresets.some((p,j)=>j!==i&&p.name===name))return feedback("That preset name already exists.");const next=customPresets.map((p,j)=>j===i?{...p,name}:p);void storePresets(next,String(i));};
+$("preset-delete").onclick=()=>{const i=chosenPreset();if(i>=0)void storePresets(customPresets.filter((_,j)=>i!==j));};
+$("custom-preset").onchange=()=>{const item=customPresets[chosenPreset()];if(item)$("preset-name").value=item.name;};
+$("preset-export").onclick=()=>{$("preset-json").value=JSON.stringify({version:1,appearance:MeterLogic.appearance(prefs)},null,2);$("preset-json").focus();$("preset-json").select();};
+$("preset-import").onclick=()=>{try{const raw=$("preset-json").value;if(raw.length>8192)throw Error("Preset is too large.");const data=JSON.parse(raw);if(data?.version!==1||!data.appearance||typeof data.appearance!=="object"||Array.isArray(data.appearance))throw Error("Invalid appearance preset.");applyLook(data.appearance);}catch(e){feedback(e.message||String(e));}};
+async function start(){await a2.ready();const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(p&&typeof p==="object"){prefs={...defaults,...p};const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??defaults[key];}try{await loadHistory();}catch(e){feedback("History migration: "+String(e.message||e));}
  const storedWallpaper=await a2.storage.get(WALLPAPER_KEY).catch(()=>null);
  if(StandbyCard.validWallpaper(storedWallpaper)){wallpaper=storedWallpaper;wallpaperRevision=Date.now();$("standby-restore").hidden=false;}
- for(const k of Object.keys(defaults)){const node=$(k);if(!node)continue;if(typeof defaults[k]==="boolean")node.checked=prefs[k]===true;else node.value=String(prefs[k]);}
+ const saved=await a2.storage.get("meter-appearance-presets").catch(()=>null);
+ if(Array.isArray(saved))customPresets=saved.filter(x=>x&&typeof x.name==="string"&&x.name.length<=40&&x.values&&typeof x.values==="object").slice(0,12).map(x=>({name:x.name,values:MeterLogic.appearance(x.values)}));
+ syncPresetList();syncControls();
  prune();ready=true;if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
 start().catch(e=>feedback(String(e)));

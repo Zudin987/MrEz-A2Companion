@@ -178,11 +178,27 @@ try{
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  assert.equal(await standby.locator('.standby-charge').textContent(),' +90');
  await meter.locator('#standby-image').setInputFiles(path.join(bundle,'dps-meter','assets','standby.webp'));
+ await meter.locator('#standby-crop').waitFor({state:'visible'});
+ await meter.getByRole('button',{name:'Cancel',exact:true}).click();
+ await meter.locator('#standby-crop').waitFor({state:'hidden'});
+ assert.equal(await standby.locator('.standby-wallpaper').getAttribute('src'),'assets/standby.webp');
+ await meter.locator('#standby-image').setInputFiles(path.join(bundle,'dps-meter','assets','standby.webp'));
+ await meter.locator('#standby-crop').waitFor({state:'visible'});
+ await meter.getByRole('button',{name:'Rotate 90°',exact:true}).click();
+ await meter.getByRole('button',{name:'Apply crop',exact:true}).click();
  await meter.locator('#standby-restore').waitFor({state:'visible'});
  assert.match(await standby.locator('.standby-wallpaper').getAttribute('src'),/^data:image\/webp;base64,/);
  await meter.getByRole('button',{name:'Restore default background'}).click();
  await meter.locator('#standby-restore').waitFor({state:'hidden'});
  assert.equal(await standby.locator('.standby-wallpaper').getAttribute('src'),'assets/standby.webp');
+ await meter.locator('#appearance-preset').selectOption('rounded');
+ const appearance=meter.locator('#appearance-live-preview');
+ assert.equal(await appearance.getAttribute('data-bar-shape'),'rounded');
+ assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
+ await meter.locator('#percentBasis').selectOption('leader');
+ assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
+ await meter.getByRole('button',{name:'Restore default appearance',exact:true}).click();
+ assert.equal(await appearance.getAttribute('data-bar-shape'),'original');
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:false,ping:90,averagePing:91}});
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:2',targetName:'Tracked boss',rows:[]}});
