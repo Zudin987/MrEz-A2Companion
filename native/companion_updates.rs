@@ -74,11 +74,11 @@ async fn latest(app:&tauri::AppHandle)->Result<Option<Candidate>,String>{
  match res.status().as_u16(){
   200=>{},
   403|429=>return Err("GitHub update check rate-limited. Try again later.".into()),
-  404=>return Ok(None),
+  404=>return Err("No published release found. Check the GitHub release page.".into()),
   _=>return Err("GitHub releases temporarily unavailable.".into())
  }
  let rel:Release=serde_json::from_slice(&limited(res,1024*1024).await?).map_err(|_|"Invalid release metadata.")?;
- if rel.draft||rel.prerelease{return Ok(None)}
+ if rel.draft||rel.prerelease{return Err("No stable published release is available.".into())}
  let current=app.package_info().version.to_string();
  let next=rel.tag_name.strip_prefix('v').and_then(version).ok_or("Release tag must use vMAJOR.MINOR.PATCH.")?;
  if next<=version(&current).ok_or("Invalid installed version.")?{return Ok(None)}
@@ -115,7 +115,7 @@ async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
  }
  if !r.status().is_success(){return Err("GitHub did not provide the installer.".into())}
  if r.content_length().is_some_and(|n|n!=c.size){return Err("Installer length mismatch.".into())}
- let dir=credential(app)?.parent().ok_or("Invalid update directory.")?.join("updates");
+ let dir=app.try_state::<AppState>().ok_or("Application is not ready.")?.app_data_dir.join("updates");
  std::fs::create_dir_all(&dir).map_err(|_|"Cannot create local update directory.")?;
  let mut rand=[0u8;16];getrandom::fill(&mut rand).map_err(|_|"Cannot create secure temporary name.")?;
  let nonce:String=rand.iter().map(|b|format!("{b:02x}")).collect();
@@ -157,9 +157,9 @@ fn launch(_:&std::path::Path,_:&str)->Result<(),String>{Err("Windows updates onl
 
 async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let _busy=Busy::claim()?;
- if game_running(){message("available","Update will be installed after AION 2 closes.");return Ok(())}
+ if game_running(){message("available",if auto(app){"Update will install after AION 2 closes."}else{"Close AION 2, then select Install update again."});return Ok(())}
  let candidate=lock().candidate.clone().ok_or("Check for an available release first.")?;
- if automatic && app.try_state::<AppState>().and_then(|s|s.settings.get(ATTEMPT)).as_deref()==Some(candidate.version.as_str()){return Ok(())}
+ if automatic && app.try_state::<AppState>().and_then(|s|s.settings.get(ATTEMPT)).as_deref()==Some(candidate.version.as_str()){message("retry","An installation was already attempted. Select Check for updates to retry manually.");return Ok(())}
  message("downloading",format!("Downloading version {}…",candidate.version));
  let result=async{
   // Re-read current release metadata to prevent installing a removed/replaced
@@ -206,7 +206,7 @@ pub fn start(app:tauri::AppHandle){
   tokio::time::sleep(Duration::from_secs(12)).await;
   loop{
    {
-    let due={let s=lock();!s.busy&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(6*3600))};
+    let due={let s=lock();let interval=if s.status.phase=="error"{15*60}else{6*3600};!s.busy&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(interval))};
     if due{let _=check(&app).await;}
     let ready={let s=lock();!s.busy&&s.status.phase=="available"&&s.candidate.is_some()};
     if ready&&auto(&app)&&!game_running(){let _=install(&app,true).await;}
