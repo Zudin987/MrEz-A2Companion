@@ -451,6 +451,64 @@ mainApp=replaceOnce(mainApp,'for id in ["boss-telegraph", "heal-alert", "objecti
 mainApp=replaceOnce(mainApp,'for id in ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar"]','for id in COMPANION_ASSISTANT_IDS','seed canonical IDs');
 mainApp=replaceOnce(mainApp,'let folders: Vec<String> = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards"].iter()','let folders: Vec<String> = COMPANION_ASSISTANT_IDS.iter()','register all five assistants');
 mainApp=replaceOnce(mainApp,'fn seed_companion_plugins(resources:', 'const COMPANION_ASSISTANT_IDS: [&str; 5] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar"];\n\nfn seed_companion_plugins(resources:', 'canonical assistant IDs');
+// A failed assistant upgrade must not prevent later assistants from loading.
+// Restore a previous directory first, validate manifests, and never overwrite
+// preferences. Stage code next to its destination so rename is atomic.
+mainApp=replaceFunction(mainApp,'fn seed_companion_plugins(resources:', 'pub fn run() {', [
+'fn seed_companion_plugins(resources: &std::path::Path, app_data: &std::path::Path) -> std::io::Result<()> {',
+'    use std::{fs, io, path::Path};',
+'    fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {',
+'        fs::create_dir(dst)?;',
+'        for entry in fs::read_dir(src)? {',
+'            let entry=entry?;',
+'            let kind=entry.file_type()?;',
+'            let out=dst.join(entry.file_name());',
+'            if kind.is_dir() { copy_tree(&entry.path(),&out)?; }',
+'            else if kind.is_file() { fs::copy(entry.path(),out)?; }',
+'            else { return Err(io::Error::new(io::ErrorKind::InvalidData,"unexpected resource type")); }',
+'        }',
+'        Ok(())',
+'    }',
+'    fn version(dir:&Path,id:&str)->Option<String>{',
+'        let raw=fs::read_to_string(dir.join("manifest.json")).ok()?;',
+'        let m:serde_json::Value=serde_json::from_str(&raw).ok()?;',
+'        if m.get("id")?.as_str()?!=id || !dir.join("index.html").is_file(){return None;}',
+'        Some(m.get("version")?.as_str()?.to_string())',
+'    }',
+'    let bundle=resources.join("companion-bundle");',
+'    if !bundle.is_dir(){return Ok(());}',
+'    let dest=app_data.join("custom_plugins");',
+'    fs::create_dir_all(&dest)?;',
+'    let mut failures=Vec::new();',
+'    for id in COMPANION_ASSISTANT_IDS {',
+'        let src=bundle.join(id);let target=dest.join(id);',
+'        let result=(|| -> io::Result<()> {',
+'            let backup=dest.join(format!(".previous-{id}"));',
+'            if !target.exists() && backup.exists(){fs::rename(&backup,&target)?;}',
+'            let expected=version(&src,id).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"missing or invalid bundled manifest"))?;',
+'            if version(&target,id).as_deref()==Some(expected.as_str()){return Ok(());}',
+'            let nonce=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();',
+'            let stage=dest.join(format!(".seed-{id}-{}-{nonce}",std::process::id()));',
+'            if let Err(e)=copy_tree(&src,&stage){let _=fs::remove_dir_all(&stage);return Err(e);}',
+'            if version(&stage,id).as_deref()!=Some(expected.as_str()){let _=fs::remove_dir_all(&stage);return Err(io::Error::new(io::ErrorKind::InvalidData,"staged manifest mismatch"));}',
+'            let swap=(|| -> io::Result<()> {',
+'                if backup.exists(){fs::remove_dir_all(&backup)?;}',
+'                if target.exists(){fs::rename(&target,&backup)?;}',
+'                if let Err(e)=fs::rename(&stage,&target){',
+'                    if backup.exists(){let _=fs::rename(&backup,&target);}',
+'                    return Err(e);',
+'                }',
+'                Ok(())',
+'            })();',
+'            if swap.is_err(){let _=fs::remove_dir_all(&stage);}',
+'            swap',
+'        })();',
+'        if let Err(e)=result{failures.push(format!("{id}: {e}"));}',
+'    }',
+'    if failures.is_empty(){Ok(())}else{Err(io::Error::other(failures.join("; ")))}',
+'}'
+].join('\n'));
+
 
 mainApp=replaceOnce(mainApp,'            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_connect,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_disconnect,\n','', 'remove old credential commands');
 mainApp=replaceOnce(mainApp,'            crate::tray::spawn(app.handle());','            crate::tray::spawn(app.handle());\n            crate::plugins::start_companion_objectives(app.handle().clone());','local objectives task');
