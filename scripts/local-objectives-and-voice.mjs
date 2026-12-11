@@ -34,7 +34,8 @@ s=s.slice(0,a)+[
 '         !Number.isSafeInteger(hp)||hp<0||!Number.isSafeInteger(max)||max<=0||hp>max)continue;',
 '      const inAbyss=Objective.isAbyss(tracker.map),inRaid=[600081,600082,600083,620021,620022].includes(tracker.map);',
 '      let def=tracker.definition(npc);',
-'      if(!def&&row.boss===true&&(inAbyss||inRaid)){',
+'      // A known but excluded NPC must not be reclassified as an unknown boss.',
+'      if(!def&&!Object.hasOwn(CATALOG,npc)&&row.boss===true&&(inAbyss||inRaid)){',
 '        const type=inAbyss?"abyss":"dungeon";',
 '        if(settings.types.includes(type)&&typeof row.name==="string"&&row.name.trim())def={name:row.name.trim().slice(0,120),type,map:tracker.map};',
 '      }',
@@ -42,11 +43,13 @@ s=s.slice(0,a)+[
 '      const key=entity;',
 '      if(dismissed.has(key))continue;',
 '      const prev=seenLocal.get(key);',
-'      if(prev&&prev.at>=at&&prev.npc===npc&&tracker.items.has(key))continue;',
+'      if(prev&&(at<prev.at||at===prev.at&&(prev.npc!==npc||tracker.items.has(key))))continue;',
 '      if(prev&&prev.npc!==npc){dirty=tracker.items.delete(key)||dirty;tracker.candidates.delete(key);}',
 '      let item=tracker.items.get(key);',
 '      if(!item&&settings.autoBoss&&hp>0){',
-'        if(tracker.items.size>=settings.limit){',
+'        // A local observation can replace a matching manual pin even at capacity.',
+'        const matchingPin=tracker.findMatchingPin(def);',
+'        if(!matchingPin&&tracker.items.size>=settings.limit){',
 '          const victim=[...tracker.items.values()].filter(x=>!x.pinned&&x.key!==settings.primary&&!Objective.isLocalFresh(x,now)).sort((a,b)=>a.hpAt-b.hpAt)[0];',
 '          if(victim){tracker.items.delete(victim.key);dirty=true;}else continue;',
 '        }',
@@ -62,10 +65,18 @@ s=s.slice(0,a)+[
 '    if(dirty)changed();',
 '  });',
 '' ].join('\n')+s.slice(b);
-s=rep(s,'if (typeof row.key === "string") dismissed.add(row.key);','if(dismissed.size>=64)dismissed.delete(dismissed.values().next().value);dismissed.add(row.key);');
+s=rep(s,'if (typeof row.key === "string") dismissed.add(row.key);','rememberDismissed(row.key);');
+// A user-cleared set is independent of the rolling event history.
+s=rep(s,'const dismissed = new Set();','const dismissed = new Set();\n  function rememberDismissed(key){if(dismissed.has(key))return;if(dismissed.size>=64)dismissed.delete(dismissed.values().next().value);dismissed.add(key); }');
+s=rep(s,'for (const [key,def] of pins) if (def.type === "abyss") dismissed.add(`feed:${key}`); tracker.items.clear();','for(const key of tracker.items.keys())rememberDismissed(key); tracker.items.clear();');
+s=rep(s,'Cleared; auto discovery resumes on map change or Refresh reports','Cleared; dismissed objectives stay hidden until the next map or Resume discovery');
+s=rep(s,'lastManualRefresh = Date.now(); dismissed.clear();','lastManualRefresh = Date.now(); dismissed.clear();');
+s=rep(s,'$("refresh-feed").addEventListener("click",','$("resume-discovery").addEventListener("click",()=>{dismissed.clear();lastDiscovery="";changed();});\n  $("refresh-feed").addEventListener("click",');
+s=rep(s,'$("clear-all").disabled = !tracker.items.size;','$("clear-all").disabled = !tracker.items.size;\n      $("resume-discovery").disabled = !dismissed.size;');
 s=rep(s,'if (tracker.items.size || previewUntil || viewSignature || settings.autoBoss && Objective.isAbyss(tracker.map))','if (tracker.items.size || previewUntil || viewSignature || settings.autoBoss && (Objective.isAbyss(tracker.map)||[600081,600082,600083,620021,620022].includes(tracker.map)))');
 write(objective,'plugin.js',s);
 s=read(objective,'logic.js');
+s=rep(s,'    track(key, def, at, pinned = false) {','    findMatchingPin(def) {\n      return [...this.items.values()].find(other=>typeof other.key === "string" && !other.diedAt && sameReportedObjective(other.def,def));\n    }\n\n    track(key, def, at, pinned = false) {');
 s=rep(s,'if (local?.hpAt && !item.diedAt && (isLocalFresh(item, now) || !item.hpAt || local.hpAt >= item.hpAt)) return local;','if (isLocalFresh(item,now)) return local || item;\n    if (local?.hpAt && !item.diedAt && (!item.hpAt || local.hpAt >= item.hpAt)) return local;');
 write(objective,'logic.js',s);
 // Lease the test text to actual audio playback. Live mechanic timings and
