@@ -75,8 +75,7 @@ try{
      Remove-Item -LiteralPath $uiTools -Recurse -Force
    }
  }
- Run 'node' @((Join-Path $root 'scripts/brand-icon.mjs'),(Join-Path $src 'companion-icon.png'))
- Run 'npm.cmd' @('run','tauri','--','icon',(Join-Path $src 'companion-icon.png'))
+ Run 'npm.cmd' @('run','tauri','--','icon',(Join-Path $src 'public/companion-icon.png'))
  Run 'npm.cmd' @('run','build')
  Run 'node' @((Join-Path $root 'scripts/verify-ui.mjs'),$src)
  Run 'node' @('--check','public/companion.js')
