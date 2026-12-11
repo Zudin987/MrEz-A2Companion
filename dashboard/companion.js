@@ -94,8 +94,8 @@ function render(){
   const summary=make("small","assistant-state",status(s.id));summary.dataset.assistant=s.id;
   name.append(make("h2","",s.name),summary,make("p","",s.desc));
   top.append(make("div","glyph",s.icon),name);
-  const bottom=make("div","actions"),open=make("button","","Manage");
-  open.setAttribute("aria-label","Manage "+s.name);open.addEventListener("click",()=>nav(s.tab));bottom.append(switchFor(s),open);
+  const bottom=make("div","actions"),open=make("button","","Configure");
+  open.setAttribute("aria-label","Configure "+s.name);open.addEventListener("click",()=>nav(s.tab));bottom.append(switchFor(s),open);
   c.append(top,bottom);cards.append(c);
   const page=$(s.tab);page.replaceChildren();page.append(make("h1","",s.name),make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"),heading=make("div","modulehead"),info=make("div");
@@ -132,7 +132,7 @@ async function refresh(){
   try{
    const [capture,debug]=await Promise.all([invoke("get_capture_status"),invoke("debug_status")]);
    const conn=$("connection"),locked=!!capture.locked&&!!debug.aion2Window;
-   conn.classList.toggle("connected",locked);conn.querySelector("span").textContent=locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game not detected";
+   conn.classList.toggle("connected",locked);const connectionText=locked?"Connected":debug.aion2Window?"Waiting for game data":"Game not detected";if(conn.querySelector("span").textContent!==connectionText)conn.querySelector("span").textContent=connectionText;
    setText("character",locked?(capture.characterName||"Identifying…"):"—");
    gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
    const m=locked&&capture.companionMap>0?capture.companionMap:null;setText("map",m==null?"—":"Map "+m);
@@ -188,11 +188,17 @@ $("update-check").addEventListener("click",()=>updateAction("companion_update_ch
 $("update-install").addEventListener("click",()=>{if(confirm("Install the verified release? Companion will close and restart when installation completes."))updateAction("companion_update_install")});
 $("update-auto").addEventListener("change",()=>updateAction("companion_update_auto",{enabled:$("update-auto").checked}));
 $("reconnect").addEventListener("click",()=>action(()=>invoke("reset_auto_detection"),"Connection detection reset."));
-$("watchdog").addEventListener("change",()=>action(()=>invoke("update_settings",{key:"dpsMeter.watchdogEnabled",value:String($("watchdog").checked)})));
-$("debug").addEventListener("change",()=>action(()=>invoke("set_debug_logging",{enabled:$("debug").checked})));
+async function saveLogging(control,command,args){
+ const selected=control.checked;control.disabled=true;
+ try{await invoke(command,args);say("Logging preference saved.")}
+ catch(e){control.checked=!selected;say("Could not save logging preference: "+String(e?.message||e),true)}
+ finally{control.disabled=false}
+}
+$("watchdog").addEventListener("change",()=>saveLogging($("watchdog"),"update_settings",{key:"dpsMeter.watchdogEnabled",value:String($("watchdog").checked)}));
+$("debug").addEventListener("change",()=>saveLogging($("debug"),"set_debug_logging",{enabled:$("debug").checked}));
 render();
 if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}
-invoke("get_settings").then(s=>{$("watchdog").checked=s["dpsMeter.watchdogEnabled"]==="true";$("debug").checked=s["dpsMeter.debugLoggingEnabled"]==="true"}).catch(e=>say(String(e),true));
+invoke("get_settings").then(s=>{$("watchdog").checked=s["dpsMeter.watchdogEnabled"]==="true";$("debug").checked=s["dpsMeter.debugLoggingEnabled"]==="true";$("watchdog").disabled=false;$("debug").disabled=false}).catch(e=>say("Logging preferences unavailable: "+String(e),true));
 const own=window.__TAURI__?.webviewWindow?.getCurrentWebviewWindow?.();
 const listenOwn=own?own.listen.bind(own):listen;
 listenOwn?.("plugin-event",e=>receive(e.payload));
