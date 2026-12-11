@@ -13,5 +13,6 @@ const MeterLogic=(()=>{
  function retentionStart(mode,now=Date.now()){const d=new Date(now);d.setHours(0,0,0,0);if(mode==="week")d.setDate(d.getDate()-(d.getDay()+6)%7);return mode==="never"?0:+d;}
  function sample(acc,v){if(!acc||acc.id!==v.id)acc={id:v.id,last:null,samples:{}};if(v.idle||acc.last===v.last)return acc;acc.last=v.last;for(const k of ["ping","fps","accuracyStat","criticalStat"]){const x=v[k];if(!Number.isFinite(x)||x<0||(k==="fps"&&x===0))continue;const s=acc.samples[k]??={sum:0,n:0};s.sum+=x;s.n++;}return acc;}
  function averages(acc){return Object.fromEntries(Object.entries(acc?.samples||{}).map(([k,s])=>[k,s.sum/s.n]));}
- return {job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages};
+ function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
+ return {job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone};
 })();

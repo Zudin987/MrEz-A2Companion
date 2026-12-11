@@ -8,3 +8,5 @@ const large={id:"large",rows:[{damage:1,skills:Array.from({length:96},()=>({name
 assert.equal(m.fmt(1.2e12),'1.20T');assert.equal(m.fmt(1.2e15),'1.20Q');
 
 const rate=m.rates({hits:90,crits:45,misses:5,resists:5});assert.equal(rate.crit,50);assert.equal(rate.hit,90);assert.equal(m.rates({skills:[{hits:10,crits:3}]}).hit,null);let acc=m.sample(null,{id:"1",last:1,ping:40,fps:100});acc=m.sample(acc,{id:"1",last:1,ping:90,fps:20});acc=m.sample(acc,{id:"1",last:2,ping:60,fps:80});assert.equal(m.averages(acc).ping,50);assert.equal(m.averages(acc).fps,90);assert.equal(m.retentionStart("never"),0);
+
+for(const [metric,value,expected] of [["ping",99,"good"],["ping",100,"warn"],["ping",150,"warn"],["ping",151,"bad"],["fps",29,"bad"],["fps",30,"warn"],["fps",60,"warn"],["fps",61,"good"],["ping",null,"unknown"],["fps",NaN,"unknown"]])assert.equal(m.telemetryTone(metric,value),expected);
