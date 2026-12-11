@@ -10,3 +10,6 @@
 @media(max-width:650px){.connection-guide,.overview-note{align-items:flex-start;flex-direction:column}.connection-guide button,.overview-note button{align-self:flex-start}.assistant-guide{padding:10px}.cardname p{font-size:12px}}
 
 .assistant-state.statusgood{color:var(--ok)}.assistant-state.statusbad{color:var(--bad)}
+
+/* v0.4.4: calmer state hierarchy and tighter page guidance. */
+.assistant-guide{padding:9px 12px;margin-bottom:10px}.assistant-guide p{margin:3px 0}.assistant-guide small{line-height:1.4}.modulehead h2{font-size:13px}.overview-note{margin-top:12px}.card small.assistant-state{font-size:12px;line-height:1.35}.card p{font-size:12px;line-height:1.4}.actions button{min-width:82px}.connection-guide{padding:12px 15px}.connection-guide p{line-height:1.45}
