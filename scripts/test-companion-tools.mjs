@@ -36,3 +36,5 @@ assert.equal(logic.worldBoss(null,null,now,true).label,'Unknown');
 assert.equal(logic.worldBoss(logic.observation({state:'dead',reportedAt:now/1000,nextSpawn:0},now),null,now,true).label,'No spawn time');
 assert.equal(logic.countdown(now+59_850,now),'1m 00s');
 console.log('PASS new companion tools, regional time, UTC resets, local priority and overdue field boss states.');
+
+const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");

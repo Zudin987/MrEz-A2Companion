@@ -33,3 +33,23 @@ button.meter-row{cursor:pointer}.meter-row:hover{background:rgba(154,191,223,.05
 .meter.collapsed .meter-summary,.meter.collapsed .meter-head,.meter.collapsed .meter-list,.meter.collapsed .meter-footer{display:none}
 #skills table{width:100%;font-size:12px;text-align:right}#skills th:first-child{text-align:left}#history button{display:block;width:100%;text-align:left;margin:3px 0}
 @media(max-width:420px){.meter{padding:0 5px 3px;--cp:60px;--share:40px;font-size:12px}.meter-brand strong{font-size:21px}.meter-brand strong em{font-size:25px}.meter-brand span{font-size:11px}.meter-summary>span{padding:0 5px}.meter-summary .clock{font-size:14px}.meter-head,.meter-row{grid-template-columns:20px minmax(0,1fr) var(--cp) 53px var(--share);gap:3px}.meter-row .name,.meter-row .metric{font-size:13px}.meter-row .power,.meter-row .share{font-size:11px}.meter-row .player{gap:4px}.meter-track{left:21px}.class-icon,.class-icon img{width:20px;height:20px}.meter-footer{font-size:11px}.meter-footer strong{font-size:12px}.meter-actions button{width:23px;height:23px}#skills table{table-layout:fixed;overflow-wrap:anywhere}}
+
+/* Frameless combat HUD: no opaque panel, no backdrop filters or permanent animation. */
+.meter,.meter.hud{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:3px 6px 2px;--gold:#f0dcb1;--line:rgba(192,213,231,.38);font-family:AionLocal,"Segoe UI",sans-serif;font-size:13px;text-shadow:0 1px 3px #000,0 1px 2px #000}
+.meter-brand strong{font-family:AionLocal,Georgia,serif;font-size:22px;letter-spacing:-.04em;font-weight:400}.meter-brand strong em{font-size:25px}
+.meter-brand span{font-size:12px;letter-spacing:.065em}.meter-header{padding:3px 2px 5px}
+.meter-actions button{border:0;background:transparent;color:#e3edf7;width:23px;height:23px}.meter-actions button:hover{background:#607a9350}
+.meter-summary{padding:6px 0;border-bottom-color:rgba(177,214,239,.45);font-size:12px}
+.meter-summary .clock{font-size:15px;font-weight:600}.meter-summary:after,.meter-footer:before{width:4px;height:4px;box-shadow:none;bottom:-3px}.meter-footer:before{top:-3px;bottom:auto}
+.meter-head{font-size:11px;padding:5px 3px;color:#dbe3ed}.meter-head,.meter-row{grid-template-columns:24px minmax(0,1fr) var(--cp) 71px var(--share);gap:5px}
+.meter-row{height:34px;border:0;overflow:hidden;isolation:isolate}.meter.compact .meter-row{height:28px}
+.meter-row .player{isolation:auto;position:static;gap:7px;overflow:hidden}.meter-row>span:not(.meter-track){position:relative;z-index:1}
+.meter-row .meter-track{position:absolute;z-index:-1;left:25px;right:1px;top:2px;bottom:2px;background:rgba(10,20,32,calc(var(--alpha)*.35));border-radius:4px;overflow:hidden;pointer-events:none}
+.meter-row .meter-bar{width:100%;height:100%;inset:0;background:linear-gradient(100deg,color-mix(in srgb,var(--job) 19%,#101923 81%),color-mix(in srgb,var(--job) 60%,#12202d 40%) 64%,color-mix(in srgb,var(--job) 90%,white 10%));opacity:var(--alpha);border:0;border-bottom:1px solid color-mix(in srgb,var(--job) 70%,white 30%);border-top:1px solid #ffffff22;border-radius:3px 6px 5px 3px;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);transform-origin:left center;transform:scaleX(var(--fill,0));transition:transform .42s cubic-bezier(.2,.7,.2,1)}
+.meter-row .name{font-size:14px;font-weight:600;letter-spacing:.01em;text-shadow:0 1px 3px #000,0 1px 2px #000}
+.meter-row .metric{font-size:14px;font-weight:650;letter-spacing:0}.meter-row .power,.meter-row .share{font-size:12px;font-weight:500}.meter-row .rank{font-size:12px}
+.meter-row .class-icon,.meter-row .class-icon img{width:23px;height:23px}.meter-row.own .name{color:#e2f9ff}.meter-footer{margin-top:4px;padding:6px 2px 2px;font-size:11px}.meter-footer strong{font-size:13px;font-weight:600}
+.meter-row.new-row{animation:meter-enter .24s ease-out both}@keyframes meter-enter{from{opacity:.25;transform:translateY(3px)}to{opacity:1;transform:none}}
+.meter.no-motion .meter-bar{transition:none}.meter.no-motion .new-row{animation:none}
+@media(prefers-reduced-motion:reduce){.meter .meter-bar{transition:none}.meter .new-row{animation:none}}
+@media(max-width:420px){.meter-head,.meter-row{grid-template-columns:19px minmax(0,1fr) var(--cp) 52px var(--share);gap:3px}.meter-row .meter-track{left:20px}.meter-row .name,.meter-row .metric{font-size:12px}.meter-row .power,.meter-row .share{font-size:10px}.meter-row .class-icon,.meter-row .class-icon img{width:20px;height:20px}}

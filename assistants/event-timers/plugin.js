@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, lead:5, sound:false, community:true, manualServer:0, motion:true, pins:[]};
+const defaults = {overlay:true, lock:false, alerts:true, lead:5, sound:false, community:true, communityVersion:1, manualServer:0, motion:true, pins:[]};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -22,7 +22,7 @@ function restore(raw) {
   if (!raw || typeof raw !== "object") return {...defaults};
   return {
     overlay:raw.overlay !== false, lock:raw.lock === true, alerts:raw.alerts !== false,
-    sound:raw.sound === true, community:raw.community !== false, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false,
+    sound:raw.sound === true, community:raw.communityVersion===1?raw.community!==false:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false,
     lead:[0,1,3,5,10].includes(raw.lead) ? raw.lead : 5,
     pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.filter(id => byId.has(id)) : [])].slice(0, 4)
   };
@@ -306,6 +306,7 @@ async function start() {
   await a2.ready();
   const [settings, remembered] = await Promise.all(["preferences","maps"].map(key => a2.storage.get(key).catch(() => null)));
   prefs = restore(settings);
+  if(settings?.communityVersion!==1)void savePrefs(prefs);
   if(prefs.manualServer)switchServer(prefs.manualServer);
   else if(detectedServer)switchServer(detectedServer);
   $("server-select").value=String(prefs.manualServer);

@@ -134,14 +134,14 @@ try{
  await shell.locator('nav button[data-tab="timers"]').click();
  const timers=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
- await timers.locator('#view').selectOption('elyos');
+ await timers.locator('#view').evaluate(e=>{e.value='elyos';e.dispatchEvent(new Event('change'));});
  await timers.getByText('Rotten Kutar',{exact:true}).waitFor();
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'bossMap',
   data:{server:1506,map:1010,bosses:{101002:{state:'dead',reportedAt:Math.floor(Date.now()/1000),nextSpawn:Math.floor(Date.now()/1000)+120}}}}));
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'second',data:Date.now()}));
  await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
  await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
- await timers.locator('#view').selectOption('pinned');
+ await timers.locator('#view').evaluate(e=>{e.value='pinned';e.dispatchEvent(new Event('change'));});
  assert.equal(await timers.locator('.timer-row').count(),1);
  await shell.locator('nav button[data-tab="performance"]').click();
  const perf=shell.locator('.embedded-panel:visible').frameLocator('iframe');
@@ -288,7 +288,7 @@ try{
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'];const d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});
   await page.getByText('Krynel',{exact:true}).waitFor();await page.getByText('323K CP',{exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);
-  assert.equal(await page.locator('.meter-row').count(),8);await fits(page.locator('.hud'),page,'DPS meter');
+  assert.equal(await page.locator('.meter-row').count(),8);await fits(page.locator('.hud'),page,'DPS meter');assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   await page.getByRole('button',{name:'Collapse or expand meter'}).click();assert(!await page.locator('.meter-list').isVisible());
   await page.getByRole('button',{name:'Collapse or expand meter'}).click();assert(await page.locator('.meter-list').isVisible());
  });
