@@ -2,13 +2,15 @@
 <section class="surface"><div class="section-head"><h2>Live combat</h2><p>Confirmed own and party PvE damage. Unidentified players and unrelated Abyss traffic are excluded.</p></div><button id="appearance-preview" type="button">Preview appearance</button><div id="preview" class="meter"></div><p id="feedback" role="status" class="status-line"></p><p class="empty" id="detail">Select a player for skill damage, hits, critical rate and maximum hit.</p><div id="skills"></div></section>
 <section class="surface"><div class="section-head"><h2>Overlay</h2><p>These switches affect appearance. Turn off DPS Meter from the workspace to stop collection and release live data.</p></div>
 <label class="setting"><span><b>Show overlay</b></span><input type="checkbox" id="overlay" checked></label>
-<label class="setting"><span><b>Lock position</b></span><input type="checkbox" id="lock"></label>
+<label class="setting"><span><b>Lock position / click-through</b><small>Unlock from Companion settings to interact with the overlay.</small></span><input type="checkbox" id="lock"></label>
 <label class="setting"><span><b>Hide when no fight is active</b></span><input type="checkbox" id="idle"></label>
 <label class="setting"><span><b>Combat power</b></span><input type="checkbox" id="cp" checked></label>
 <label class="setting"><span><b>Damage share</b></span><input type="checkbox" id="share" checked></label>
 <label class="setting"><span><b>Compact rows</b></span><input type="checkbox" id="compact" checked></label>
 <label class="setting"><span><b>Smooth bar animations</b></span><input type="checkbox" id="motion" checked></label>
-<label class="setting"><span><b>Bar opacity</b><small>The overlay background is always transparent.</small></span><input type="range" id="opacity" min="15" max="100" value="82"></label>
+<label class="setting"><span><b>Bar opacity</b><small>Changes the damage rails without fading text.</small></span><input type="range" id="opacity" min="10" max="100" value="72"></label>
+<label class="setting"><span><b>Overall opacity</b></span><input type="range" id="overall" min="20" max="100" value="100"></label>
+<label class="setting"><span><b>Overlay scale</b><small>75–120% of the standard HUD size.</small></span><input type="range" id="scale" min="75" max="120" step="5" value="100"></label>
 <label class="setting"><span><b>Ranking metric</b></span><select id="metric"><option value="dps">DPS</option><option value="damage">Damage</option></select></label>
 <label class="setting"><span><b>Save fight history locally</b></span><input type="checkbox" id="record" checked></label></section>
 <section class="surface"><div class="section-head"><h2>Recent fights</h2><p>Up to 30 completed or last observed fights; no uploads.</p></div><div id="history"></div><button id="clear" type="button">Clear history</button><button id="live" type="button">Return to live</button></section>
