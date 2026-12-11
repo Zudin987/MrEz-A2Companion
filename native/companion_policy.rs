@@ -77,10 +77,28 @@ static PROBING: AtomicBool=AtomicBool::new(false);
 struct Probe { start:Instant, end:Instant, counts:BTreeMap<(u16,u16),u32>, overflow:u32 }
 static PROBE:OnceLock<Mutex<Option<Probe>>>=OnceLock::new();
 fn probe()->&'static Mutex<Option<Probe>>{PROBE.get_or_init(||Mutex::new(None))}
-pub fn start_probe() {
-    let now=Instant::now();
-    *probe().lock().unwrap_or_else(|p|p.into_inner())=Some(Probe{start:now,end:now+Duration::from_secs(15),counts:BTreeMap::new(),overflow:0});
+fn arm(slot:&mut Option<Probe>, now:Instant)->bool {
+    if slot.as_ref().is_some_and(|p| now<p.end){return false;}
+    *slot=Some(Probe{start:now,end:now+Duration::from_secs(15),counts:BTreeMap::new(),overflow:0});
+    true
+}
+pub fn start_probe()->Result<(),String> {
+    let mut slot=probe().lock().unwrap_or_else(|p|p.into_inner());
+    if !arm(&mut slot,Instant::now()){return Err("A diagnostic sample is already recording.".into());}
     PROBING.store(true,Ordering::Release);
+    Ok(())
+}
+#[cfg(test)]
+#[test]
+fn companion_policy_probe_rejects_overlapping_start(){
+    let now=Instant::now();
+    let mut slot=None;
+    assert!(arm(&mut slot,now));
+    slot.as_mut().unwrap().counts.insert((1,128),3);
+    assert!(!arm(&mut slot,now+Duration::from_secs(1)));
+    assert_eq!(slot.as_ref().unwrap().counts.get(&(1,128)),Some(&3));
+    assert!(arm(&mut slot,now+Duration::from_secs(15)));
+    assert!(slot.unwrap().counts.is_empty());
 }
 pub fn observe_probe(opcode:&[u8],len:usize) {
     if !PROBING.load(Ordering::Acquire) || opcode.len()!=2 { return; }
