@@ -134,7 +134,7 @@ try{
  await shell.locator('nav button[data-tab="timers"]').click();
  const timers=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
- await timers.locator('#view').selectOption('field');
+ await timers.locator('#view').selectOption('elyos');
  await timers.getByText('Rotten Kutar',{exact:true}).waitFor();
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'bossMap',
   data:{server:1506,map:1010,bosses:{101002:{state:'dead',reportedAt:Math.floor(Date.now()/1000),nextSpawn:Math.floor(Date.now()/1000)+120}}}}));
@@ -274,10 +274,10 @@ try{
    for(const selector of ['#radar-card','#distance','#cube-keys','#bag-keys'])await fits(page.locator(selector),page,'compact radar '+size+'% '+selector);
   }
  });
- await widget('event-timers','event-timers',310,166,async page=>{
+ await widget('event-timers','event-timers',440,156,async page=>{
   await page.evaluate(()=>emitWidget({rows:[{name:'Watcher Kaira',time:'12m 00s'},{name:'Spacetime Rift',time:'44m 00s'},{name:'Bodyguard Teegant',time:'3m 22s'},{name:'Daily reset',time:'6h 24m'}],notice:'Test reminder'}));
   await page.getByText('Daily reset',{exact:true}).waitFor();
-  await fits(page.locator('.hud'),page,'timer overlay');
+  await fits(page.locator('.hud'),page,'timer overlay');assert.equal(await page.locator('.event-tile').count(),4);assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
  });
  await widget('performance-monitor','performance',215,48,async page=>{
   await page.evaluate(()=>emitWidget({ping:'82 ms',fps:'59 FPS',captureFps:true}));

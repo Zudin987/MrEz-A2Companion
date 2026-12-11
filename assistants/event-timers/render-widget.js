@@ -1,27 +1,14 @@
-const rows = new Map();
-const root = document.querySelector(".hud");
-const list = document.getElementById("pinned");
-const notice = document.getElementById("notice");
-a2.on("widget", view => {
-  if (!view) return;
-  root.hidden = false;
-  notice.textContent = view.notice;
-  notice.hidden = !view.notice;
-  const keys = new Set(view.rows.map(item => item.name));
-  for (const [key, row] of rows) {
-    if (!keys.has(key)) { row.remove(); rows.delete(key); }
-  }
-  for (const item of view.rows) {
-    let row = rows.get(item.name);
-    if (!row) {
-      row = document.createElement("div");
-      row.className = "hud-row";
-      const name = document.createElement("span");
-      name.textContent = item.name;
-      row.append(name, document.createElement("output"));
-      rows.set(item.name, row);
-      list.append(row);
-    }
-    row.lastElementChild.textContent = item.time;
-  }
+const rows=new Map(),root=document.querySelector(".hud"),list=document.getElementById("pinned"),notice=document.getElementById("notice");
+a2.on("widget",view=>{
+ if(!view)return;
+ root.hidden=false;root.classList.toggle("no-motion",view.motion===false);
+ notice.textContent=view.notice||"";notice.hidden=!view.notice;
+ const items=(Array.isArray(view.rows)?view.rows:[]).slice(0,4),keys=new Set(items.map(x=>x.id||x.name));
+ for(const [key,row] of rows)if(!keys.has(key)){row.el.remove();rows.delete(key);}
+ for(const item of items){const key=item.id||item.name;let row=rows.get(key);
+  if(!row){const el=document.createElement("div");el.className="event-tile";const icon=EventArt.create(item.icon||"Field_Boss.png"),name=document.createElement("span"),time=document.createElement("output");name.className="event-name";name.textContent=item.name;el.append(icon,name,time);row={el,icon,name,time,active:!!item.active};rows.set(key,row);list.append(el);}
+  if(row.active!==!!item.active){row.active=!!item.active;row.icon.classList.remove("wiggle");void row.icon.offsetWidth;row.icon.classList.add("wiggle");}
+  EventArt.update(row.icon,item.icon||"Field_Boss.png");row.time.textContent=item.time;row.el.classList.toggle("active",!!item.active);row.name.title=item.name;
+ }
+ const ordered=items.map(i=>rows.get(i.id||i.name).el);if(ordered.some((e,i)=>list.children[i]!==e))list.append(...ordered);
 });

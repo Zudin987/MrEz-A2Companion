@@ -1,13 +1,13 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, lead:5, sound:false, community:false, pins:[]};
+const defaults = {overlay:true, lock:false, alerts:true, lead:5, sound:false, community:true, manualServer:0, motion:true, pins:[]};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
 const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
 let prefs = {...defaults};
-let server = 0, game = false, visible = false, ready = false, cacheDirty = false;
+let server = 0, detectedServer=0, game = false, visible = false, ready = false, cacheDirty = false;
 let local = new Map(), shared = new Map(), rows = new Map(), order = [];
-let request = null, retryAt = 0, fetchError = false, nextSave = 0, feedEpoch = 0;
+let request = null, retryAt = 0, fetchError = false, nextSave = 0, feedEpoch = 0, followedServer=0, followedKey="", followBusy=false, liveConnected=false, feedSeen=0, followRetry=0;
 let recentMap = 0, lastTick = 0, alert = null, invasion = null, audio = null;
 const fired = new Map();
 const feedback = message => Companion.put($("feedback"), message);
@@ -15,14 +15,14 @@ const savePrefs = Companion.latest(value => a2.storage.set("preferences", value)
 const saveMaps = Companion.latest(value => a2.storage.set("maps", value), message => {
   if (message) { cacheDirty = true; feedback(message); }
 });
-const overlay = Companion.overlay("event-timers", {width: 310, height: 166}, feedback);
+const overlay = Companion.overlay("event-timers", {width: 440, height: 156}, feedback);
 const when = new Intl.DateTimeFormat(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
 
 function restore(raw) {
   if (!raw || typeof raw !== "object") return {...defaults};
   return {
     overlay:raw.overlay !== false, lock:raw.lock === true, alerts:raw.alerts !== false,
-    sound:raw.sound === true, community:raw.community === true,
+    sound:raw.sound === true, community:raw.community !== false, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false,
     lead:[0,1,3,5,10].includes(raw.lead) ? raw.lead : 5,
     pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.filter(id => byId.has(id)) : [])].slice(0, 4)
   };
@@ -33,14 +33,15 @@ function rememberCache() {
   cacheDirty = false;
   void saveMaps({server, bosses:[...local]});
 }
+function validServer(id){const slots={1:9,2:5,3:23,4:6,5:10};return Number.isInteger(id)&&[1,2].includes(Math.floor(id/1000))&&id%100>=1&&id%100<=(slots[Math.floor(id/100)%10]||0);}
 function switchServer(id) {
-  if (!Number.isInteger(id) || id < 1000 || server === id) return;
+  if ((id!==0&&!validServer(id)) || server === id) return;
   server = id;
   local.clear();
   shared.clear();
   fired.clear();
   feedEpoch += 1;
-  recentMap = retryAt = 0;
+  recentMap = retryAt = feedSeen = 0; liveConnected=false;
   cacheDirty = false;
   invasion = null;
 }
@@ -59,20 +60,17 @@ function acceptMap(map) {
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
 }
 async function fetchCommunity() {
-  if (!game || !server || !prefs.community || (!visible && !prefs.pins.length) || request || Date.now() < retryAt) return;
+  if (!server || !prefs.community || (!visible && !prefs.pins.length) || request || Date.now() < retryAt) return;
   const captured = feedEpoch;
-  retryAt = Date.now() + 60_000;
+  retryAt = Date.now() + (liveConnected ? 120_000 : 30_000);
   request = a2.bossTimers(server);
   try {
     const response = await request;
-    if (captured !== feedEpoch || !prefs.community || !game) return;
+    if (captured !== feedEpoch || !prefs.community) return;
     if (!response?.bosses || (response.server && Number(response.server) !== server)) throw Error("Community feed unavailable");
     const now = clock();
-    shared = new Map(Object.entries(response.bosses).flatMap(([boss, raw]) => {
-      const id = "field:" + boss;
-      const entry = TimerLogic.observation(raw, now);
-      return mapBosses.has(id) && entry ? [[id, entry]] : [];
-    }));
+    for(const [boss,raw] of Object.entries(response.bosses)) acceptShared(boss,raw,now);
+    feedSeen=Date.now();
     fetchError = false;
   } catch {
     if (captured === feedEpoch) fetchError = true;
@@ -80,6 +78,28 @@ async function fetchCommunity() {
     request = null;
   }
 }
+function acceptShared(boss,raw,now=clock()){
+ const id="field:"+boss,entry=TimerLogic.observation(raw,now);
+ if(mapBosses.has(id)&&entry&&entry.seen>=(shared.get(id)?.seen||0))shared.set(id,entry);
+}
+async function syncFollow(){
+ if(followBusy||Date.now()<followRetry||typeof a2.followBosses!=="function")return;
+ const ids=prefs.community&&server&&game?prefs.pins.filter(id=>mapBosses.has(id)).map(id=>id.slice(6)).sort():[];
+ const target=ids.length?server:0,key=ids.join(",");
+ if(followedServer===target&&followedKey===key)return;
+ followBusy=true;
+ try{
+  if(followedServer&&followedServer!==target){await a2.followBosses(followedServer,[]);followedServer=0;followedKey="";liveConnected=false;}
+  if(target){await a2.followBosses(target,ids);followedServer=target;followedKey=key;}
+ }catch{liveConnected=false;retryAt=0;followRetry=Date.now()+30000;}
+ finally{followBusy=false;}
+}
+a2.on("bossLive",m=>{
+ if(!prefs.community||Number(m?.server)!==server)return;
+ if(m.type==="status"){liveConnected=m.connected===true;retryAt=0;}
+ else if(m.type==="state"){for(const [id,raw] of Object.entries(m.bosses||{}))acceptShared(id,raw);feedSeen=Date.now();}
+ else if(m.type==="boss"){acceptShared(m.boss,m.entry);feedSeen=Date.now();}
+});
 function timer(item, now) {
   if (mapBosses.has(item.id)) return TimerLogic.worldBoss(local.get(item.id), prefs.community ? shared.get(item.id) : null, now, game);
   const side = String(server)[0] === "2" ? "asmodian" : String(server)[0] === "1" ? "elyos" : null;
@@ -100,6 +120,7 @@ function star(item) {
   const row = document.createElement("article");
   row.className = "timer-row";
   const head = document.createElement("div");
+  const icon=EventArt.create(EventArt.icon(item,false));
   const name = document.createElement("strong");
   name.textContent = item.name;
   const info = document.createElement("small");
@@ -121,8 +142,8 @@ function star(item) {
     tick();
     if (!row.isConnected) $("view").focus();
   });
-  row.append(head, time, pin);
-  return {row, info, time, pin};
+  row.append(icon, head, time, pin);
+  return {row, info, time, pin, icon};
 }
 function render(list, now) {
   const words = $("search").value.trim().toLowerCase();
@@ -130,8 +151,7 @@ function render(list, now) {
   const shown = list.filter(({item, state}) => {
     if (words && !`${item.name} ${item.area ?? ""}`.toLowerCase().includes(words)) return false;
     if (selected === "pinned") return prefs.pins.includes(item.id);
-    if (selected === "field") return mapBosses.has(item.id);
-    return !mapBosses.has(item.id) || state.at || state.active || state.label === "Due";
+    return EventArt.category(item)===selected;
   });
   const wanted = shown.map(({item}) => item.id);
   if (wanted.join() !== order.join()) {
@@ -148,6 +168,7 @@ function render(list, now) {
   for (const {item, state} of shown) {
     const row = rows.get(item.id);
     const pinned = prefs.pins.includes(item.id);
+    EventArt.update(row.icon,EventArt.icon(item,state.active===true));
     Companion.put(row.pin, pinned ? "★" : "☆");
     row.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${item.name}`);
     row.pin.setAttribute("aria-pressed", String(pinned));
@@ -158,9 +179,7 @@ function render(list, now) {
   }
   const zone = TimerLogic.timezone(server);
   Companion.put($("server"), server ? `${SERVERS[server] ?? "Server " + server}${zone ? " · " + zone : ""}` : "Log in to identify your server.");
-  const source = fetchError && prefs.community ? "Community reports unavailable."
-    : recentMap ? `Last boss-map update ${when.format(recentMap)}.`
-    : "Open the in-game world or Abyss map to read field boss times.";
+  const source = prefs.community ? (fetchError ? "Community reports unavailable · keeping last known observations." : liveConnected ? "Live community updates connected." : feedSeen ? `Community refreshed ${when.format(feedSeen)}.` : "Waiting for community reports.") : recentMap ? `Last boss-map update ${when.format(recentMap)}.` : "Local-only mode · open the game map for field boss reports.";
   Companion.put($("source"), source);
 }
 
@@ -213,13 +232,14 @@ function tick() {
   checkAlerts(pinned, now);
   const notice = alert && alert.end > now ? alert.message : "";
   void overlay((game && prefs.overlay && pinned.length || notice) ? {
-    rows: prefs.overlay && game ? pinned.map(({item, state}) => ({name:item.name, time:state.label ?? TimerLogic.countdown(state.at, now)})) : [],
-    notice
+    rows: prefs.overlay && game ? pinned.map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
+    notice,motion:prefs.motion
   } : null);
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
   void fetchCommunity();
+  void syncFollow();
 }
-a2.on("character", who => { switchServer(Number(who?.serverId)); tick(); });
+a2.on("character", who => { const id=Number(who?.serverId);if(validServer(id)){detectedServer=id;if(!prefs.manualServer)switchServer(id);}tick(); });
 a2.on("bossMap", map => { acceptMap(map); tick(); });
 a2.on("bossMapsInitial", maps => {
   for (const map of Array.isArray(maps) ? maps : []) acceptMap(map);
@@ -247,7 +267,14 @@ a2.on("decoded:timed-event", raw => {
   tick();
 });
 $("search").addEventListener("input", tick);
-$("view").addEventListener("change", tick);
+const tabs=document.querySelector(".event-tabs");
+for(const opt of $("view").options){const b=document.createElement("button");b.type="button";b.textContent=opt.textContent;b.dataset.category=opt.value;b.onclick=()=>{$("view").value=opt.value;$("view").dispatchEvent(new Event("change"));};tabs.append(b);}
+function categoryChanged(){for(const b of tabs.children)b.setAttribute("aria-pressed",String(b.dataset.category===$("view").value));tick();}
+$("view").addEventListener("change",categoryChanged);categoryChanged();
+const regionNames={1:"NA East",2:"NA West",3:"Europe",4:"South America",5:"Asia"};
+for(const [raw,name] of Object.entries(SERVERS)){const id=Number(raw);if(!validServer(id))continue;const o=document.createElement("option");o.value=raw;o.textContent=regionNames[Math.floor(id/100)%10]+" · "+name+" · "+(id<2000?"Elyos":"Asmodian");$("server-select").append(o);}
+$("server-select").addEventListener("change",()=>{prefs.manualServer=Number($("server-select").value)||0;switchServer(prefs.manualServer||detectedServer);void savePrefs(prefs);tick();});
+$("refresh-feed").addEventListener("click",()=>{retryAt=0;tick();});
 $("options").addEventListener("click", event => {
   const settings = $("settings");
   settings.hidden = !settings.hidden;
@@ -255,7 +282,7 @@ $("options").addEventListener("click", event => {
   event.target.setAttribute("aria-expanded", String(!settings.hidden));
   if (!settings.hidden) $("show-overlay").focus();
 });
-const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", lead:"lead", sound:"sound", community:"community"};
+const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", lead:"lead", sound:"sound", community:"community",motion:"motion"};
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
     const control = event.target;
@@ -279,6 +306,9 @@ async function start() {
   await a2.ready();
   const [settings, remembered] = await Promise.all(["preferences","maps"].map(key => a2.storage.get(key).catch(() => null)));
   prefs = restore(settings);
+  if(prefs.manualServer)switchServer(prefs.manualServer);
+  else if(detectedServer)switchServer(detectedServer);
+  $("server-select").value=String(prefs.manualServer);
   if (remembered && (!server || remembered.server === server)) {
     if (!server) switchServer(Number(remembered.server));
     if (Array.isArray(remembered.bosses)) {

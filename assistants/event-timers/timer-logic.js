@@ -50,9 +50,9 @@ const TimerLogic = (() => {
     const fresh = game && local && now - local.seen <= 45_000;
     const source = local && (fresh || !shared || local.seen >= shared.seen) ? "Game map" : shared ? "Community" : "";
     const info = source === "Game map" ? local : shared;
-    if (!info) return {label:"Unknown", source:"Read the map in game"};
+    if (!info) return {label:"Unknown", source:"Awaiting boss report"};
     if (info.state === "up") {
-      return {label:fresh ? "Alive" : "Last seen alive", source, seen:info.seen, active:true};
+      return {label:now-info.seen<=45_000 ? "Alive" : "Last seen alive", source, seen:info.seen, active:true};
     }
     if (!info.at) return {label:"No spawn time", source, seen:info.seen};
     if (info.at <= now) return {label:"Due", source:source + " · awaiting update", seen:info.seen};

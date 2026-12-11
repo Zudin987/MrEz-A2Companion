@@ -15,4 +15,7 @@ for (const id of tools) {
   fs.copyFileSync(new URL('../dashboard/'+name, src), path.join(dest, name));
  }
 }
+// Keep the user's original event PNGs in one source folder; stage them for the timer assistant.
+fs.cpSync(new URL('dps-meter/assets/events/',src),path.join(bundle,'event-timers','assets','events'),{recursive:true});
+fs.rmSync(path.join(bundle,'dps-meter','assets','events'),{recursive:true,force:true});
 console.log('Staged Companion Event Timers, Performance and DPS Meter tools.');

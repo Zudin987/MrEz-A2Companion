@@ -230,7 +230,7 @@ async function readUpdate(){
   $("update-auto").checked=!!u.auto;
   const running=["checking","downloading","installing"].includes(u.phase);
   $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running;
-  $("update-install").hidden=!["available","retry"].includes(u.phase)||!u.available;
+  $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available;
  }catch(e){if(revision===updateEpoch&&!updateBusy){setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-check").disabled=false}}
  finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy&&activeTab==="preferences")readUpdate()}
 }
@@ -238,12 +238,13 @@ async function updateAction(command,args={}){
  if(!invoke||updateBusy)return;
  updateBusy=true;updateEpoch++;$("update-check").disabled=true;$("update-install").disabled=true;$("update-auto").disabled=true;
  if(command==="companion_update_check")setText("update-status","Checking GitHub releases…");
+ if(command==="companion_update_install")setText("update-status","Preparing verified installer. AION 2 may remain open.");
  try{await invoke(command,args)}
  catch(e){say(String(e),true)}
  finally{updateBusy=false;updateEpoch++;await readUpdate()}
 }
 $("update-check").addEventListener("click",()=>updateAction("companion_update_check"));
-$("update-install").addEventListener("click",()=>{if(confirm("Install the verified release? Companion will close and restart when installation completes."))updateAction("companion_update_install")});
+$("update-install").addEventListener("click",()=>updateAction("companion_update_install"));
 $("update-auto").addEventListener("change",()=>updateAction("companion_update_auto",{enabled:$("update-auto").checked}));
 $("reconnect").addEventListener("click",()=>action(()=>invoke("reset_auto_detection"),"Connection detection reset."));
 async function saveLogging(control,command,args){
