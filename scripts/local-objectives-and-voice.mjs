@@ -48,7 +48,7 @@ s=s.slice(0,a)+[
 '      if(!item&&settings.autoBoss&&hp>0){',
 '        if(tracker.items.size>=settings.limit){',
 '          const victim=[...tracker.items.values()].filter(x=>!x.pinned&&x.key!==settings.primary&&!Objective.isLocalFresh(x,now)).sort((a,b)=>a.hpAt-b.hpAt)[0];',
-'          if(victim)tracker.items.delete(victim.key);else continue;',
+'          if(victim){tracker.items.delete(victim.key);dirty=true;}else continue;',
 '        }',
 '        item=tracker.track(key,{...def,approxMax:false},at);',
 '      }',
