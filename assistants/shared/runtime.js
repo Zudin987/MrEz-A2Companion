@@ -32,9 +32,11 @@ const Companion = (() => {
         opened = true;
       }
       const signature = JSON.stringify(view);
-      if (ready && signature !== sent) {
-        await a2.widgets.send(name, view);
-        sent = signature;
+      // The native host caches the last payload and replays it during hello.
+      // Do not wait for the widget's ready event; it can arrive late or be lost.
+      if (signature !== sent) {
+        try { await a2.widgets.send(name, view); sent = signature; }
+        catch (error) { opened = ready = false; sent = ""; throw error; }
       }
     }, status);
     a2.on("widget-message", ({ name: sender, data }) => {

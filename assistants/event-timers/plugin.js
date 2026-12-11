@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, sound:false, community:true, communityVersion:1, manualServer:0, motion:true, pins:[]};
+const defaults = {overlay:true, lock:false, alerts:true, sound:false, community:true, communityVersion:1, visualVersion:1, manualServer:0, motion:true, pins:[]};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -22,7 +22,7 @@ const when = new Intl.DateTimeFormat(undefined, {month:"short", day:"numeric", h
 function restore(raw) {
   if (!raw || typeof raw !== "object") return {...defaults};
   return {
-    overlay:raw.overlay !== false, lock:raw.lock === true, alerts:raw.alerts !== false,
+    overlay:raw.visualVersion===1?raw.overlay!==false:true, visualVersion:1, lock:raw.lock === true, alerts:raw.alerts !== false,
     sound:raw.sound === true, community:raw.communityVersion===1?raw.community!==false:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false,
     pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.filter(id => byId.has(id)) : [])].slice(0, items.length)
   };
@@ -198,7 +198,7 @@ function remind(message, now) {
     gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .35);
     oscillator.connect(gain).connect(audio.destination);
     oscillator.start();
-    oscillator.stop(audio.currentTime + .38);
+    oscillator.stop(audio.currentTime + .38);oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
   }
 }
 function checkAlerts(pinned, now) {
@@ -228,9 +228,9 @@ function tick() {
   checkAlerts(pinned, now);
   for(const [id,notice] of notices)if(notice.end<=now||!prefs.pins.includes(id))notices.delete(id);
   const due=pinned.filter(({item,state})=>TimerLogic.showReminder(state,now)||notices.has(item.id)).sort((a,b)=>Number(!!b.state.active)-Number(!!a.state.active)||(a.state.at??Infinity)-(b.state.at??Infinity));
-  const notice = alert && alert.end > now && !due.length ? alert.message : "";
-  void overlay((game && prefs.overlay && due.length || notice) ? {
-    rows: alert?.test&&alert.end>now?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
+  const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
+  void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {
+    rows: testing?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
     notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion
   } : null);
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
@@ -302,7 +302,7 @@ async function start() {
   await a2.ready();
   const [settings, remembered] = await Promise.all(["preferences","maps"].map(key => a2.storage.get(key).catch(() => null)));
   prefs = restore(settings);
-  if(settings?.communityVersion!==1)void savePrefs(prefs);
+  if(settings?.communityVersion!==1||settings?.visualVersion!==1)void savePrefs(prefs);
   if(prefs.manualServer)switchServer(prefs.manualServer);
   else if(detectedServer)switchServer(detectedServer);
   $("server-select").value=String(prefs.manualServer);
