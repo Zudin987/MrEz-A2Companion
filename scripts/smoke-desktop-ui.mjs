@@ -29,17 +29,23 @@ const server=http.createServer((req,res)=>{
  }catch{res.statusCode=404;res.end('Not found')}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({channel:'msedge',headless:true});
+const executablePath=process.env.COMPANION_CHROMIUM_PATH;
+const browser=await chromium.launch({headless:true,...(executablePath ? {executablePath} : {channel:'msedge'})});
 try{
  // Full application shell with mocked native commands: test registration
  // state handling, navigation, controls and responsive layout.
  const shell=await browser.newPage({viewport:{width:1107,height:999}});
  const shellErrors=[];shell.on('pageerror',e=>shellErrors.push(String(e)));
- await shell.route('**/src/js/pluginFrame.js',route=>route.fulfill({contentType:'application/javascript',body:'window.createPluginFrame=()=>({start:async()=>{},destroy(){},deliver(){},receive(){}});'}));
- await shell.addInitScript(ids=>{
+ const manifests=Object.fromEntries(names.map(id=>[id,JSON.parse(fs.readFileSync(path.join(bundle,id,'manifest.json'),'utf8'))]));
+ await shell.addInitScript(({ids,manifests})=>{
   const view={plugins:ids.map(id=>({id,version:'test'})),disabled:[],hideClosed:[],hideUnfocused:[],showInMenus:['black-cloud-cards']};
+  const storage=new Map(), listeners=new Map();
+  window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
   window.testGameState='connected';
-  window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(command,args)=>{
+  window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:()=>location.origin+'/',invoke:async(command,args)=>{
+   if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',companionMap:1010,theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
+   if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
+   if(command==='plugin_storage_set'){storage.set(args.plugin+'/'+args.key,args.value);return true}
    if(command==='plugin_list')return structuredClone(view);
    if(command==='plugin_set_enabled'){view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
    if(command==='get_capture_status'){if(window.testGameState==='error')throw Error('Simulated capture failure');return {locked:window.testGameState==='connected',characterName:'Test character',companionMap:1010,serverId:1506}}
@@ -49,10 +55,11 @@ try{
    if(command==='get_settings')return {};
    return null;
   }}};
- },names);
+ },{ids:names,manifests});
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
- await shell.locator('#guide-title').filter({hasText:'Ready to play'}).waitFor();
+ await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
+ assert(!await shell.locator('.connection-guide').isVisible());
  await shell.evaluate(()=>window.testGameState='offline');
  await shell.locator('#guide-title').filter({hasText:'Start AION 2'}).waitFor();
  await shell.locator('#cards .assistant-state').filter({hasText:'game closed'}).first().waitFor();
@@ -60,26 +67,63 @@ try{
  await shell.locator('#guide-title').filter({hasText:'Connection unavailable'}).waitFor();
  assert(await shell.locator('#cards input[aria-label="Enable Hidden Cube"]').isEnabled(),'Capture failure disabled settings');
  await shell.evaluate(()=>window.testGameState='connected');
- await shell.locator('#guide-title').filter({hasText:'Ready to play'}).waitFor();
+ await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
+ assert(!await shell.locator('.connection-guide').isVisible());
 
  await shell.locator('nav button[data-tab="raid"]').click();
- await shell.locator('#raid .assistant-guide').filter({hasText:'Enter a supported raid'}).waitFor();
+ const help=shell.locator('#raid .assistant-guide');
+ await help.locator('summary').click();
+ await help.getByText('Enter a supported raid', {exact:false}).waitFor();
+ assert.equal(await shell.locator('#raid h1').getAttribute('tabindex'),'-1');
+ await help.locator('summary').click();
  await shell.locator('nav button[data-tab="overview"]').click();
 
  const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube"]');
- assert(await cubeToggle.isEnabled());await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'4 of 5 enabled'}).waitFor();
+ assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'4 of 5 enabled'}).waitFor();
+ assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');
  await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
- for(const width of [1107,1000,920,760,620]){
+ await shell.locator('#notice').waitFor({state:'hidden'});
+ for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
   for(const tab of ['overview','raid','combat','objective','utility','cube','preferences','diagnostics']){
    await shell.locator('nav button[data-tab="'+tab+'"]').click();
+   if(['raid','combat','objective','utility','cube'].includes(tab)){
+    const active=shell.locator('.embedded-panel:visible');
+    await active.locator('iframe').waitFor();
+    await active.locator('.loading').waitFor({state:'detached'});
+    await active.frameLocator('iframe').locator('.surface').first().waitFor();
+    if(tab==='cube')await active.frameLocator('iframe').getByText('Waiting for your bag inventory',{exact:true}).waitFor();
+    const dimensions=await active.frameLocator('iframe').locator('body').evaluate(e=>({
+     body:e.scrollWidth, width:document.documentElement.clientWidth
+    }));
+    assert(dimensions.body<=dimensions.width+3,tab+' iframe horizontal overflow at '+width);
+   }
    const dimensions=await shell.evaluate(()=>({nav:document.querySelector('nav').scrollWidth-document.querySelector('nav').clientWidth,body:document.body.scrollWidth-document.body.clientWidth,main:document.querySelector('main').scrollWidth-document.querySelector('main').clientWidth}));
    assert(dimensions.nav<=1&&dimensions.body<=1&&dimensions.main<=2,tab+' overflow at '+width+': '+JSON.stringify(dimensions));
    if(width===1107)await shell.screenshot({path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
  }
+ // Follow the generated bridge and objective renderer through two native-style
+ // readings. An updated activity row must keep the same keyboard action.
+ await shell.locator('nav button[data-tab="objective"]').click();
+ const objective=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await shell.evaluate(()=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map:20},seq:1,at:Date.now()}));
+ await objective.locator('#session-status').filter({hasText:'Abyss'}).waitFor();
+ async function objectiveReading(hp){
+  await shell.evaluate(hp=>testPluginEvent({
+   plugin:'objective-tracker',event:'companionObjectiveHp',
+   data:{map:20,rows:[{entity:7,npc:2600068,hp,max:1000,at:Date.now()}]}
+  }),hp);
+ }
+ await objectiveReading(800);
+ await objective.locator('#rows .metric-value').filter({hasText:'80.0%'}).waitFor();
+ const dismiss=objective.locator('#rows').getByRole('button',{name:'Dismiss'});
+ await dismiss.focus();
+ await objectiveReading(650);
+ await objective.locator('#rows .metric-value').filter({hasText:'65.0%'}).waitFor();
+ assert(await dismiss.evaluate(e=>e===document.activeElement),'Objective HP refresh lost keyboard focus');
  assert.deepEqual(shellErrors,[],'workspace runtime errors');
- await shell.close();console.log('PASS shell: five loaded assistants, enable/disable, all navigation and four viewport widths');
+ await shell.close();console.log('PASS shell: five loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
   const page=await browser.newPage({viewport:{width:1200,height:950}});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -104,7 +148,22 @@ try{
   }
   await page.setViewportSize({width:1200,height:950});
 
-  const toggle=frame.locator({'boss-telegraph':'.widget','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled'}[name]);
+  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled'}[name]);
+  if(name==='boss-telegraph'){
+   const tabs=frame.getByRole('tablist');
+   const mechanics=tabs.getByRole('tab',{name:'Mechanics'});
+   await mechanics.focus();
+   await mechanics.press('ArrowRight');
+   assert.equal(await tabs.getByRole('tab',{name:'Overlay'}).getAttribute('aria-selected'),'true');
+   await tabs.getByRole('tab',{name:'Overlay'}).press('Home');
+   await frame.locator('.callout-options summary').click();
+  }
+  if(name==='heal-alert'){
+   await frame.getByRole('button',{name:'Preview alerts'}).click();
+   await frame.getByRole('button',{name:'Arena',exact:true}).waitFor();
+   await frame.getByRole('button',{name:'Hide previews'}).click();
+   assert(!await frame.locator('#preview-settings').isVisible());
+  }
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
   await toggle.click();assert.equal(await toggle.isChecked(),!before,name+' toggle click');
   await page.waitForFunction(n=>window.writes.length>n,writesBefore,{timeout:8000});
@@ -139,8 +198,16 @@ try{
   assert(r&&r.x>=-1&&r.y>=-1&&r.x+r.width<=v.width+1&&r.y+r.height<=v.height+1,label+' cropped: '+JSON.stringify(r));
  };
  await widget('boss-telegraph','callout',620,320,async page=>{
-  await page.evaluate(()=>emitWidget({look:{size:44,fg:'#ffff00',safe:'#66ff66',bg:'#000000',bgOpacity:.85},items:[{kind:'call',text:'Take the altar orb. Kill souls.',sub:'Move away after the cast.',until:Date.now()+15000}]}));
-  await page.locator('.big').filter({hasText:'Take the altar orb'}).waitFor();await fits(page.locator('.box'),page,'callout');
+  await page.evaluate(()=>emitWidget({look:{size:44,fg:'#ffff00',safe:'#66ff66',bg:'#000000',bgOpacity:.85},items:[{kind:'call',preview:true,text:'Take the altar orb. Kill souls.',sub:'Move away after the cast.',until:Date.now()+15000}]}));
+  await page.locator('.big').filter({hasText:'Take the altar orb'}).waitFor();
+  await page.getByText('TEST',{exact:true}).waitFor();await fits(page.locator('.box'),page,'callout');
+  await page.evaluate(()=>emitWidget({
+    look:{size:80,bgOpacity:0},
+    items:[{kind:'call',text:'Take the altar orb and dodge the expanding circle before it returns.',until:Date.now()+15000}]
+  }));
+  await page.getByText('Take the altar orb and dodge',{exact:false}).waitFor();
+  assert.equal(await page.locator('.test-label').count(),0,'Live callout displayed a test label');
+  await fits(page.locator('.box'),page,'large live callout');
  });
  await widget('boss-telegraph','bingo',215,268,async page=>{
   await page.evaluate(()=>emitWidget({board:{safe:16,north:0,until:Date.now()+15000,preview:true}}));
@@ -162,6 +229,7 @@ try{
  await widget('hidden-cube-radar','radar',230,312,async page=>{
   const send=async(compact,size,id)=>page.evaluate(({compact,size,id})=>emitWidget({id,state:{revision:id,preview:true,positioned:true,compact,size,opacity:95,spots:[],targets:[{cubeType:'large',east:40,north:30,height:6},{cubeType:'regular',east:-62,north:-34,height:0}],bagKeys:{regular:11,large:6}}}),{compact,size,id});
   await send(false,100,1);await page.locator('#distance').filter({hasText:'50 m'}).waitFor();
+  await page.getByText('Radar test',{exact:true}).waitFor();
   await fits(page.locator('#radar-card'),page,'full radar');assert(await page.locator('#scope').isVisible());
   for(const [i,size] of [75,100,175].entries()){
    await page.setViewportSize({width:Math.ceil(222*size/100)+8,height:Math.ceil(146*size/100)+8});

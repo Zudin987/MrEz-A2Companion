@@ -35,3 +35,72 @@ body.desktop-assistant{padding:0 0 12px}.layout-grid{gap:12px;margin-bottom:12px
 /* Accessibility and release-density pass: larger interactive target areas without changing widget sizes. */
 .setting,.field{min-height:44px}.tabs [role=tab]:focus-visible{outline-offset:2px}.tabs [role=tab][aria-selected=true]{font-weight:650}.setting:has(input:disabled),.field:has(input:disabled){cursor:not-allowed}.setting input:disabled,.field input:disabled{opacity:.55;cursor:not-allowed}.voice-list small{line-height:1.4}.status-line{font-variant-numeric:tabular-nums}.range-value{min-width:0}.empty-monitor strong{display:block;margin-bottom:3px;color:var(--ink)}.toolbar button:disabled{cursor:not-allowed}.raid-quick>.surface:first-child .toolbar{align-items:flex-start}
 @media(max-width:620px){.tabs button{flex:1 1 auto}.raid-quick .toolbar button{min-width:0}}
+
+/* Shared desktop hierarchy across embedded pages and their shadow roots. */
+:root, :host {
+  --surface: #1c2330;
+  --field: #151b25;
+  --line: #364253;
+  --ink: #f1f4f8;
+  --muted: #b3bfd0;
+  --accent: #e5c48e;
+  --good: #92ddbe;
+}
+html, body { color: #f1f4f8 !important; }
+.surface { padding: 16px 17px; border-radius: 12px; }
+.section-head h2 { font-size: 16px; }
+.section-head p, .setting small, .field small { font-size: 13px; }
+.setting, .field { padding: 9px 0; border-color: var(--line); }
+.setting b, .field b { font-weight: 600; }
+.setting:has(input:not(:disabled)) { cursor: pointer; }
+.status-line, .saveState, .profileNotice, #save-status {
+  padding: 7px 9px;
+  background: var(--field);
+  border-color: var(--line);
+  color: var(--muted);
+}
+.raid-quick, .inline-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+.raid-quick {
+  margin-bottom: 12px;
+  padding: 11px 13px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.raid-quick p, .inline-tools p { font-size: 13px; }
+.raid-quick .toolbar { margin-top: 0; }
+.inline-tools { padding-top: 6px; }
+.callout-options { margin: 10px 0 12px; }
+.compact-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  column-gap: 14px;
+}
+.toolbar .filter { min-width: min(100%, 190px); }
+.tabs { gap: 4px; }
+.tabs button { flex: 0 1 auto; }
+.tabs [aria-selected=true] { color: #f4dbb0; border-color: #796244; }
+.group > summary { color: var(--ink); }
+.group[open] > summary { color: var(--accent); }
+#session-status { margin: 0 0 8px; }
+#session-status:empty { display: none; }
+#rows:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#scale-status, #stock-clock { margin-top: 5px; }
+.monitor-status { text-align: right; }
+.monitor-actions { margin-top: 10px; }
+.maintenance { margin: 0 0 12px; }
+.maintenance > p { margin-bottom: 8px; }
+.maintenance .toolbar { margin-top: 4px; }
+#key-status { margin-bottom: 8px; }
+.empty, .empty-monitor { text-align: left; padding: 12px; }
+button, .segments span { font-size: 13px; }
+@media (max-width: 620px) {
+  .tabs button { flex: 1 1 auto; }
+  .surface { padding: 13px; }
+}

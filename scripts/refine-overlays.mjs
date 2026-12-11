@@ -1,5 +1,4 @@
-// Widget-only refresh. Keep game event routing, playback, color semantics,
-// user sizing/opacity, click areas and storage contracts unchanged.
+// Overlay presentation and delivery fixes applied to the pinned assistant bundle.
 import fs from 'node:fs';
 import path from 'node:path';
 const root=path.resolve(process.argv[2]);
@@ -8,19 +7,39 @@ const once=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Overlay patch mismatc
 const append=(id,file,css)=>change(id,file,s=>s+'\n/* Companion overlay polish */\n'+css+'\n');
 append('boss-telegraph','widget.css',[
  '.box:not(.bingo){padding:calc(var(--s)*.13) calc(var(--s)*.28);border-radius:8px;border-left:3px solid currentColor;font-weight:650}',
- '.big{line-height:1.14;letter-spacing:-.025em;overflow-wrap:break-word}',
- '.sub{font-size:max(13px,calc(var(--s)*.40));line-height:1.25}',
+ '.big{font-size:min(var(--s),9vw);line-height:1.1;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:balance}',
+ '.second .big{font-size:min(calc(var(--s)*.6),6vw)}',
+ '.test-label{display:table;margin:0 auto 4px;padding:2px 7px;border:1px solid #e5c48e88;border-radius:4px;color:#f4dbb0;background:#211b16;font:700 11px/1.25 "Segoe UI",sans-serif;letter-spacing:.07em}',
+ '.sub{font-size:clamp(13px,3vw,calc(var(--s)*.34));line-height:1.25}',
  '.box.bingo{background:rgba(17,21,28,.96);border-color:#706044;border-radius:8px;padding:9px;color:#f1f2f5}',
  '.bingo-head{font-size:13px}.bingo-north{color:#dec18a}',
  '.bingo-grid{gap:4px;margin:8px 0}.bingo-grid span{background:#273342;border-color:#405263;border-radius:4px}',
  '.bingo-grid .blue{background:#3bc0ff;border-color:#b5ecff;box-shadow:inset 0 0 0 2px #0b4c72}',
  '.bingo-tile{font-weight:650;font-variant-numeric:tabular-nums}'
 ].join('\n'));
-change('boss-telegraph','plugin.js',s=>once(s,'size: "60", fg: "#ffff00"','size: "44", fg: "#ffff00"'));
+change('boss-telegraph','plugin.js',s=>{
+ s=once(s,'size: "60", fg: "#ffff00"','size: "44", fg: "#ffff00"');
+ return once(s,'({ kind, text, sub, end, until }) => ({ kind, text, sub, end, until })',
+  '({ kind, text, sub, end, until, preview }) => ({ kind, text, sub, end, until, preview })');
+});
+change('boss-telegraph','widget.js',s=>{
+ s=once(s,'[x.kind, x.text, x.sub, !!x.end]', '[x.kind, x.text, x.sub, !!x.end, !!x.preview]');
+ return once(s,'        box.append(big);',`        if (x.preview) {
+          const label = document.createElement("span");
+          label.className = "test-label";
+          label.textContent = "TEST";
+          box.append(label);
+        }
+        box.append(big);`);
+});
 append('objective-tracker','design.css',[
  '.overlay .monitor-card{padding:7px 9px;border-radius:7px;border-left-width:2px;background:rgb(20 24 32 / var(--opacity,.95));border-color:color-mix(in srgb,var(--accent) 55%,#323b49)}',
  '.overlay .monitor-heading{gap:6px}.overlay .monitor-name{font-size:13px}',
- '.overlay .monitor-status{letter-spacing:.035em;font-size:9px}',
+ '.overlay .monitor-status{font-size:10px;letter-spacing:.02em;line-height:1.2}',
+ '.overlay .monitor-card[data-state="old"] .monitor-status{color:#f1cd93}',
+ '.overlay .monitor-card[data-state="current"] .monitor-status{color:#9fe6c9}',
+ '.overlay .monitor-name{min-width:0;overflow-wrap:anywhere}',
+ '.overlay .monitor-age,.overlay .monitor-trend{font-variant-numeric:tabular-nums}',
  '.overlay .monitor-compact .monitor-vitals,.overlay .monitor-pvp .monitor-vitals{min-height:26px;margin-top:3px;align-items:baseline}',
  '.overlay .monitor-compact .monitor-hp .metric-value,.overlay .monitor-pvp .monitor-hp .metric-value{font-size:23px;line-height:1.05}',
  '.overlay .monitor-compact .monitor-hp,.overlay .monitor-pvp .monitor-hp{display:flex;gap:6px;align-items:baseline}',
@@ -33,11 +52,15 @@ append('heal-alert','smart-design.css',[
  '.overlay .notice{background:rgb(20 24 32 / var(--opacity,.95));border-left:3px solid var(--notice-light);border-radius:7px}',
  '.overlay .notice-body{gap:8px;padding:7px 9px;min-height:60px}',
  '.overlay .notice-icon{border-radius:6px}.overlay .notice-state{letter-spacing:.06em}',
- '.overlay .notice-seconds{font-variant-numeric:tabular-nums}'
+ '.overlay .notice-seconds{font-variant-numeric:tabular-nums}',
+ '.overlay .notice-copy{min-width:0;overflow-wrap:anywhere}',
+ '.overlay .notice-state{font-size:10px;line-height:1.25}'
 ].join('\n'));
 append('black-cloud-cards','shop-style.css',[
  '.card-overlay .badge{border-radius:6px;box-shadow:inset 0 1px var(--badge-accent)}',
  '.card-overlay .badge-tip{font-weight:700}',
+ '.card-overlay .stone-heading{gap:3px}',
+ '.card-overlay .badge.pve-recommend .stone-effect,.card-overlay .badge.pvp-recommend .stone-effect{overflow-wrap:anywhere;text-wrap:balance}',
  '.card-overlay .shop-close{border-radius:6px;background:#26251f;color:#f4d9a2;border-color:#b99a62}'
 ].join('\n'));
 append('hidden-cube-radar','cube-style.css',[
@@ -53,7 +76,9 @@ append('hidden-cube-radar','cube-style.css',[
 ].join('\n'));
 change('hidden-cube-radar','widget.js',s=>once(s,'card.classList.toggle("waiting", !positioned);','card.classList.toggle("waiting", !positioned);\n      card.classList.toggle("compact", Boolean(state.compact));'));
 change('hidden-cube-radar','panel.js',s=>once(s,'setText("status", status);\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));','setText("status", status);\n    const test=$("test-alert");test.disabled=!preferences.enabled||!state.running||paused;test.title=paused?"Radar tests are paused in Abyss. Leave Abyss to test.":!state.running?"Start AION 2 to test the radar.":!preferences.enabled?"Enable live cube detection first.":"";\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));'));
-change('heal-alert','panel.js',s=>s.replaceAll('"Enable previews"','"Show test controls"').replaceAll("'Enable previews'","'Show test controls'").replaceAll('"Disable previews"','"Hide test controls"'));
+change('heal-alert','panel.js',s=>s.replaceAll('"Enable previews"','"Preview alerts"')
+ .replaceAll("'Enable previews'","'Preview alerts'")
+ .replaceAll('"Disable previews"','"Hide previews"'));
 // Splitting the utility assistant left both widget templates and both CSS
 // files in each package. Retain only the template used by each runtime.
 for(const [id,unused] of [['black-cloud-cards','cube'],['hidden-cube-radar','shop']]){
@@ -99,3 +124,12 @@ change('hidden-cube-radar','widget.js',s=>{
  return once(s,anchor,anchor+'\n      card.classList.toggle("is-preview", Boolean(state.preview));');
 });
 append('hidden-cube-radar','cube-style.css','#radar-card.is-preview #radar-title::after{content:" · TEST";font-size:10px;color:#dec18a}');
+
+change('hidden-cube-radar','panel.js',s=>{
+ s=once(s,'state.running && !paused && Boolean(keys?.regular)','preferences.enabled && state.running && !paused && Boolean(keys?.regular)');
+ return once(s,'Use × on the radar to dismiss its cube spots.','No dismissed spots. Use × on the radar to dismiss the current spots.');
+});
+change('hidden-cube-radar','widget.js',s=>once(s,'state.preview) setText("radar-title", "Radar preview")','state.preview) setText("radar-title", "Radar test")'));
+change('hidden-cube-radar','cube-style.css',s=>once(s,
+ '#radar-card.is-preview #radar-title::after{content:" · TEST";font-size:10px;color:#dec18a}',
+ '#radar-card.is-preview #radar-title{color:#f4dbb0}'));

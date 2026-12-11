@@ -91,3 +91,24 @@ Baseline: v0.4.4 build #26 completed successfully. This review was made on a sep
 9. Confirm license notices, generated assistant source, preparation scripts, installer checksum, and corresponding source archive. Do not publish a release just because a build compiles.
 
 Release policy: keep version v0.4.5 Alpha for this validation build. A successful synthetic or CI run is not sufficient evidence to mark 1.0 stable.
+
+## v0.4.6 desktop and overlay review
+
+The v0.4.5 screenshots showed repeated instructions and connection status, uneven stacks of card controls, and tabs that shifted when the settings area gained a scrollbar. The desktop layout now reserves the scrollbar gutter, uses a 12 px gap between assistant settings panels, and keeps the same left edge for page headings, actions and settings. The rail switches to icons at 700 px. The visibility table stacks by assistant at 475 px.
+
+| View | Change and acceptance check |
+|---|---|
+| Overview | Character, zone and latency share one session panel. Verify that the connection instructions appear while disconnected and that enabling an assistant keeps focus on its switch. |
+| Raid Mechanics | The test actions and settings tabs sit above the library. Live detection, text, voice and Bingo switches sit under Live callout settings. Verify search, bulk controls and keyboard navigation across tabs. |
+| Raid Overlay | Test callout stays available while editing opacity, text size and colors. Verify a long callout at the largest text size, zero background opacity and the separate Bingo preview. |
+| Raid Voice & audio | Playback settings and the four offline voice packs are visible together. Verify voice selection, sample playback, volume and speed. |
+| Invitation Notifications | Party alert controls and preview buttons sit together. Preview alerts identifies Arena and Battlefield as simulations. Verify expanding previews, sound modes and the overlay settings. |
+| Objective Overlay | Empty guidance reflects the current game state. In Ludra, the scope reads Ludra. Verify that refreshing HP keeps focus on the same objective action and that stale HP remains clearly labelled. |
+| Black Cloud Shop | Alignment and preview sit together. Manual matching and showing live badges are under Live badge controls. Verify a recommendation badge at narrow card width and the alignment workflow at the game's current UI scale. |
+| Hidden Cube | Key availability is displayed near detection. Dismissal controls have a dedicated disclosure. Verify the full radar and the compact layout at 75%, 100% and 175%. |
+| Preferences | The overlay hide rules have consistent headings across wide and compact layouts. Verify each switch saves and the updater reports the installed version and current release status. |
+| Diagnostics | Reconnect is the primary action. Raw engine details, sampling and advanced logging have distinct controls. Verify offline and capture-error states, copying, and logging preference rollback. |
+
+On the desktop panel color, the text, secondary text and gold accent have contrast ratios of approximately 14.3:1, 8.5:1 and 9.5:1 respectively. The connected badge pairs green text with a darker green background at approximately 8.9:1. Labels identify state alongside color.
+
+The browser test exercises the real assistant pages and sandbox bridge against a mocked native host at 420, 620, 760, 920, 1000 and 1107 px. The generated overlay pages receive simulated callouts, Bingo, objectives, invitations, shop badges and radar readings. The installer, Windows scaling, drag behavior, live game events and sustained Abyss memory use still require the Windows checks above before 1.0.
