@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Performance</title>
+  <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="tools.css">
+</head>
+<body class="desktop-assistant">
+  <section class="surface">
+    <div class="section-head"><h2>Live performance</h2><p>Measured from AION 2 while the game is open.</p></div>
+    <div class="live-metrics">
+      <div><small>Ping</small><output id="ping" aria-live="off">—</output></div>
+      <div><small>Game FPS</small><output id="fps" aria-live="off">—</output></div>
+      <div><small>Jitter</small><output id="jitter" aria-live="off">—</output></div>
+    </div>
+    <div class="toolbar">
+      <p id="fps-note" role="status"></p>
+      <button type="button" id="admin" hidden>Restart as administrator</button>
+    </div>
+  </section>
+  <section class="surface">
+    <div class="section-head"><h2>Recording &amp; overlay</h2></div>
+    <label class="setting"><span><b>Record game FPS</b><small>Uses Windows frame tracking. Sampling continues while Companion is in the tray.</small></span><input id="record-fps" type="checkbox" role="switch" checked></label>
+    <label class="setting"><span><b>Show in-game overlay</b><small>Display current ping and FPS next to the game.</small></span><input id="overlay" type="checkbox" role="switch"></label>
+    <label class="setting"><span><b>Lock overlay position</b><small>Unlock to drag the overlay.</small></span><input id="lock" type="checkbox" role="switch"></label>
+    <p class="status-line" id="feedback" role="status"></p>
+  </section>
+  <section class="surface">
+    <div class="section-head"><h2>Daily history</h2><p>Up to 60 days, grouped by your PC’s local date.</p></div>
+    <p class="empty" id="empty">No measurements yet. Start AION 2 to collect ping and FPS samples.</p>
+    <table class="tool-table" id="history" hidden>
+      <thead><tr><th scope="col">Day</th><th scope="col">Avg. ping</th><th scope="col">Avg. FPS</th></tr></thead>
+      <tbody id="days"></tbody>
+    </table>
+  </section>
+  <script src="/_sdk/a2.js"></script>
+  <script src="runtime.js"></script>
+  <script src="plugin.js"></script>
+  <script src="assistant-layout.js"></script>
+</body>
+</html>

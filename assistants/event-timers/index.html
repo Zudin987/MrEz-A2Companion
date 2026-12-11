@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Event Timers</title>
+  <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="tools.css">
+</head>
+<body class="desktop-assistant">
+  <section class="surface">
+    <div class="tool-intro">
+      <div class="section-head"><h2>Upcoming &amp; live</h2><p id="server">Waiting for your server.</p></div>
+      <button type="button" id="options">Timer settings</button>
+    </div>
+    </section>
+  <section class="surface" id="settings" hidden>
+    <div class="section-head"><h2>Timer settings</h2></div>
+    <label class="setting"><span><b>Show pinned timers in game</b><small>Choose up to four events or bosses. Drag the overlay to place it.</small></span><input id="show-overlay" type="checkbox" role="switch" checked></label>
+    <label class="setting"><span><b>Lock overlay position</b></span><input id="lock" type="checkbox" role="switch"></label>
+    <label class="setting"><span><b>Remind me about pinned timers</b><small>Possible Invasion windows are labeled separately from confirmed openings.</small></span><input id="alerts" type="checkbox" role="switch" checked></label>
+    <label class="field"><span><b>Remind me before</b></span><select id="lead"><option value="0">At start</option><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></label>
+    <label class="setting"><span><b>Play a chime</b><small>Use Test reminder to check the alert and sound.</small></span><input id="sound" type="checkbox" role="switch"></label>
+    <label class="setting"><span><b>Use community boss reports</b><small>Fill gaps for maps your client hasn’t read recently.</small></span><input id="community" type="checkbox" role="switch"></label>
+    <div class="toolbar"><button type="button" id="test">Test reminder</button></div>
+  </section>
+    <section class="surface">
+    <div class="toolbar">
+      <input class="timer-search" id="search" type="search" placeholder="Find an event or boss" aria-label="Find an event or boss">
+      <select id="view" aria-label="Show timers">
+        <option value="upcoming">Upcoming and live</option>
+        <option value="field">Field bosses</option>
+        <option value="pinned">Pinned</option>
+      </select>
+    </div>
+    <p class="status-line" id="source"></p>
+    <div id="timers" class="timer-rows"></div>
+    <p id="empty" class="empty" hidden>No timers match.</p>
+  </section>
+  <p id="feedback" class="status-line" role="status"></p>
+  <script src="/_sdk/a2.js"></script>
+  <script src="runtime.js"></script>
+  <script src="catalog.js"></script>
+  <script src="timer-logic.js"></script>
+  <script src="plugin.js"></script>
+  <script src="assistant-layout.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+const box = document.querySelector(".hud");
+let locked = false;
+let previousArea = "";
+function area() {
+  const { width, height } = box.getBoundingClientRect();
+  const rect = {x: 0, y: 0, width: Math.ceil(width), height: Math.ceil(height)};
+  const key = JSON.stringify(rect);
+  if (key === previousArea || !width || !height) return;
+  previousArea = key;
+  a2.widget.area(rect).catch(() => { previousArea = ""; });
+}
+let pointer = null;
+box.addEventListener("pointerdown", e => {
+  if (e.button === 0 && !locked) {
+    pointer = [e.screenX, e.screenY];
+    box.setPointerCapture(e.pointerId);
+  }
+});
+box.addEventListener("pointermove", e => {
+  if (!pointer || Math.hypot(pointer[0] - e.screenX, pointer[1] - e.screenY) < 4) return;
+  pointer = null;
+  a2.widget.drag().catch(() => {});
+});
+box.addEventListener("pointerup", () => { pointer = null; });
+box.addEventListener("pointercancel", () => { pointer = null; });
+box.addEventListener("dblclick", () => { if (!locked) a2.widget.post({open: true}).catch(() => {}); });
+a2.on("locked", value => { locked = value === true; });
+new ResizeObserver(area).observe(box);
+a2.ready().then(() => a2.widget.post({ready: true})).catch(() => {});

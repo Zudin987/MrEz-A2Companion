@@ -112,3 +112,10 @@ The v0.4.5 screenshots showed repeated instructions and connection status, uneve
 On the desktop panel color, the text, secondary text and gold accent have contrast ratios of approximately 14.3:1, 8.5:1 and 9.5:1 respectively. The connected badge pairs green text with a darker green background at approximately 8.9:1. Labels identify state alongside color.
 
 The browser test exercises the real assistant pages and sandbox bridge against a mocked native host at 420, 620, 760, 920, 1000 and 1107 px. The generated overlay pages receive simulated callouts, Bingo, objectives, invitations, shop badges and radar readings. The installer, Windows scaling, drag behavior, live game events and sustained Abyss memory use still require the Windows checks above before 1.0.
+
+## v1.1 Event Timers and Performance
+
+- In Global AS, open each faction world map and the Abyss map with community reports off. Verify field boss spawn timestamps, due states, pin positions, and reminders. Switch characters or servers and verify cached boss readings stay with their source server.
+- Verify fixed schedules on the detected server clock, UTC reset timing, possible Invasion windows and observed openings. Test four pins plus an active reminder in the overlay.
+- Verify repeated equal ping and FPS samples are counted, missing readings are skipped, and history survives a restart and local midnight. Test FPS while running with and without administrator access, then pause FPS and verify ping history continues.
+- Check the FPS recorder with the dashboard closed, and compare game frame times and Companion memory in the Abyss with FPS recording off and on.

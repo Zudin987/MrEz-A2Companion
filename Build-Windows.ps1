@@ -53,7 +53,9 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/redesign-assistants.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/refine-overlays.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-v040.mjs'),$dest)
-  Write-Host 'All five assistants and 548 offline recordings staged for installer resources.'
+  Run 'node' @((Join-Path $root 'scripts/add-companion-tools.mjs'),$dest)
+  Run 'node' @((Join-Path $root 'scripts/test-companion-tools.mjs'),$dest)
+  Write-Host 'All seven assistants and 548 offline recordings staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
 Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)
@@ -81,6 +83,7 @@ try{
  Run 'node' @('--check','public/companion.js')
  Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_policy')
  Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_updater')
+ Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_performance')
  Run 'npm.cmd' @('run','tauri','build','--','--bundles','nsis')
 }finally{Pop-Location}
 Write-Host "Installer output: $src/src-tauri/target/release/bundle/nsis"

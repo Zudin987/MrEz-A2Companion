@@ -397,7 +397,7 @@ let plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'    let docked = if window.label() == dock::LABEL { dock::members(window.app_handle()) } else { Vec::new() };','    if window.label() == "settings" {\n        let id=plugin.filter(|id| matches!(*id,"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards")).ok_or("unknown assistant")?;\n        if !plugin_on(window.app_handle(),id) { return Err("assistant disabled or unavailable".into()); }\n        return Ok(id.to_string());\n    }\n    let docked = if window.label() == dock::LABEL { dock::members(window.app_handle()) } else { Vec::new() };','workspace sandbox IPC');
 plugins=replaceOnce(plugins,'fn plugin_target(app: &tauri::AppHandle, id: &str) -> String {\n    if dock::docks(app, id) { dock::LABEL.to_string() } else { format!("plugin-{id}") }\n}','fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }','workspace event routing');
 plugins=replaceOnce(plugins,'        if is_plugin_window(&label) {\n            let _ = app.emit_to(label.as_str(), "plugin-event", payload.clone());','        if label == "settings" || is_plugin_window(&label) {\n            let _ = app.emit_to(label.as_str(), "plugin-event", payload.clone());','workspace broadcast');
-plugins=replaceFunction(plugins,'pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {','/// Hide a plugin','pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {\n    if !matches!(id.as_str(),"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards") { return Err("unknown assistant".into()); }\n    set_disabled(&app,&id,!enabled);\n    if !enabled { widgets::close_all(&app,&id); }\n    let host=host(&app)?;\n    Ok(view(&app,&host))\n}');
+plugins=replaceFunction(plugins,'pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {','/// Hide a plugin','pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {\n    if !matches!(id.as_str(),"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards") { return Err("unknown assistant".into()); }\n    set_disabled(&app,&id,!enabled);\n    if !enabled { widgets::close_all(&app,&id); fps::forget_plugin(&id); if id == "performance-monitor" { companion_performance::flush(&app); } }\n    let host=host(&app)?;\n    Ok(view(&app,&host))\n}');
 plugins=replaceFunction(plugins,'pub async fn plugin_open(app: tauri::AppHandle, id: String) -> Result<(), String> {','/// The plugins the player closed','pub async fn plugin_open(app: tauri::AppHandle, id: String) -> Result<(), String> {\n    if !plugin_on(&app,&id) { return Err("assistant disabled".into()); }\n    crate::app::open_settings_window(app.clone()).await?;\n    let _=app.emit_to("settings","companion-assistant",id);\n    Ok(())\n}');
 plugins=replaceFunction(plugins,'pub fn restore_windows(app: &tauri::AppHandle) {','/// The plugin windows and dock','pub fn restore_windows(app: &tauri::AppHandle) { let _=app.emit_to("settings","plugins-changed",()); }');
 for(const sig of ['pub fn plugin_window(app:','pub fn plugin_window_fit(app:','pub fn plugin_close(app:']){
@@ -450,13 +450,13 @@ frame=replaceOnce(frame,'      destroy() {\n        window.removeEventListener("
 frame=replaceOnce(frame,'        frame = document.createElement("iframe");','        const mapName={"boss-telegraph":"raid-map-loaded","heal-alert":"map-loaded","objective-tracker":"map","black-cloud-cards":"shop-map-loaded"}[id];\n        if(mapName && Number.isSafeInteger(hello.companionMap) && hello.companionMap>0) deliver("decoded:"+mapName,{map:hello.companionMap},{at:Date.now()});\n        frame = document.createElement("iframe");','initial map');
 prepared.set(framePath,frame);
 
-// Five independently managed assistants. The old invitation id is retained
+// Independently managed assistants. The old invitation id is retained
 // solely for its saved notification preferences. Cube preferences retain their
 // existing cube-* keys, isolated from shop permissions and runtime.
 mainApp=prepared.get(appKey);
 // A single canonical list drives both resource seeding and runtime registration.
-mainApp=replaceOnce(mainApp,'let folders: Vec<String> = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards"].iter()','let folders: Vec<String> = COMPANION_ASSISTANT_IDS.iter()','register all five assistants');
-mainApp=replaceOnce(mainApp,'fn seed_companion_plugins(resources:', 'const COMPANION_ASSISTANT_IDS: [&str; 5] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar"];\n\nfn seed_companion_plugins(resources:', 'canonical assistant IDs');
+mainApp=replaceOnce(mainApp,'let folders: Vec<String> = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards"].iter()','let folders: Vec<String> = COMPANION_ASSISTANT_IDS.iter()','register bundled assistants');
+mainApp=replaceOnce(mainApp,'fn seed_companion_plugins(resources:', 'const COMPANION_ASSISTANT_IDS: [&str; 7] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar", "event-timers", "performance-monitor"];\n\nfn seed_companion_plugins(resources:', 'canonical assistant IDs');
 // A failed assistant upgrade must not prevent later assistants from loading.
 // Restore a previous directory first, validate manifests, and never overwrite
 // preferences. Stage code next to its destination so rename is atomic.
@@ -526,7 +526,7 @@ plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'fn listed(app: &tauri::AppHandle, key: &str) -> Vec<String> {\n    app.try_state::<AppState>()','fn listed(app: &tauri::AppHandle, key: &str) -> Vec<String> {\n    let mut ids: Vec<String> = app.try_state::<AppState>()','shop menu visibility list');
 plugins=replaceOnce(plugins,'                Vec::new()\n            }\n        })\n}\n\n/// Whether any plugin hides','                Vec::new()\n            }\n        });\n    if key == SHOW_IN_MENUS_KEY && !ids.iter().any(|id| id == "black-cloud-cards") {\n        ids.push("black-cloud-cards".into());\n    }\n    ids\n}\n\n/// Whether any plugin hides','shop menu policy');
 plugins=replaceOnce(plugins,'    let key = match when.as_str() {\n        "closed" => HIDE_CLOSED_KEY,','    if id == "black-cloud-cards" && when == "menus" && hide { return Err("Shop visibility is managed automatically".into()); }\n    let key = match when.as_str() {\n        "closed" => HIDE_CLOSED_KEY,','shop policy guard');
-plugins=plugins.replaceAll('"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"','"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"|"hidden-cube-radar"');
+plugins=plugins.replaceAll('"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"','"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"|"hidden-cube-radar"|"event-timers"|"performance-monitor"');
 plugins=replaceOnce(plugins,'    Ok(state.app_data_dir.join("plugin-data").join(id).join(format!("{key}.json")))','    // Preserve the old cube-specific preferences without allowing the new radar\n    // module to read or write unrelated shop keys.\n    let storage_id=if id=="hidden-cube-radar" {\n        if !key.starts_with("cube-") { return Err("invalid radar storage key".into()); }\n        "black-cloud-cards"\n    } else { id };\n    Ok(state.app_data_dir.join("plugin-data").join(storage_id).join(format!("{key}.json")))','cube storage migration');
 plugins=replaceOnce(plugins,'fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }',[
 'fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }',
@@ -610,6 +610,116 @@ const streamPath='src-tauri/src/capture/stream_processor.rs';
 let stream=prepared.get(streamPath)||fs.readFileSync(path.join(upstream,streamPath),'utf8').replace(/\r\n/g,'\n');
 stream=replaceOnce(stream,'                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);','                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);\n                        self.data_storage.note_companion_spawn_hp(real_actor_id,current_hp.value);','actual spawn HP');
 prepared.set(streamPath,stream);
+
+// Stage the new native journal alongside the existing plugin host. The frame
+// rate is sampled on the host's existing one-second clock, even in the tray.
+prepared.set('src-tauri/src/plugins/companion_performance.rs',fs.readFileSync(path.join(root,'native/companion_performance.rs'),'utf8'));
+let fpsModule=fs.readFileSync(path.join(upstream,'src-tauri/src/plugins/fps.rs'),'utf8').replace(/\r\n/g,'\n');
+fpsModule=replaceOnce(fpsModule,'pub(super) fn poll() -> Option<FpsReading> {\n    if watching() {','pub(super) fn poll(recording: bool) -> Option<FpsReading> {\n    if recording || watching() {','reuse native game frame tracker');
+fpsModule=replaceOnce(fpsModule,'reading_json(poll().unwrap_or(FpsReading::NoGame))','reading_json(poll(false).unwrap_or(FpsReading::NoGame))','existing on-demand FPS command');
+prepared.set('src-tauri/src/plugins/fps.rs',fpsModule);
+
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,'pub mod fps;','pub mod fps;\npub(crate) mod companion_performance;','performance module');
+const fpsPolling=`                    // The game's frame rate, while a plugin asks (fps.rs), to
+                    // plugins with "fps" when it changes.
+                    match fps::poll().map(fps::reading_json) {
+                        Some(now) if fps_told.as_ref() != Some(&now) => {
+                            host.tell_permitted(&app, "fps", "fps", now.clone());
+                            fps_told = Some(now);
+                        }
+                        Some(_) => {}
+                        None => fps_told = None,
+                    }
+`;
+plugins=replaceOnce(plugins,fpsPolling,'','move FPS work out of packet-driven rounds');
+plugins=replaceOnce(plugins,'                    if second_told.elapsed() >= Duration::from_secs(1) {','                    let second_due = second_told.elapsed() >= Duration::from_secs(1);\n                    if second_due {','share existing second clock');
+plugins=replaceOnce(plugins,'                        wd::clock_sent();',`                        wd::clock_sent();
+                        let frames = fps::poll(companion_performance::watch(&app, game));
+                        companion_performance::tick(&app, game, frames);
+                        match frames.map(fps::reading_json) {
+                            Some(now) if fps_told.as_ref() != Some(&now) => {
+                                host.tell_permitted(&app, "fps", "fps", now.clone());
+                                fps_told = Some(now);
+                            }
+                            Some(_) => {}
+                            None => fps_told = None,
+                        }`,'performance sampling clock');
+
+// The local map feed is read directly. Stamp each snapshot with the home
+// server and seed a newly opened timer panel from the retained recent maps.
+plugins=replaceOnce(plugins,'fn boss_map_event(map: &crate::capture::boss_map::BossMap) -> Value {','fn boss_map_event(map: &crate::capture::boss_map::BossMap, server: u16) -> Value {','tag boss map with server');
+plugins=replaceOnce(plugins,'serde_json::json!({ "map": map.map_id, "bosses": bosses })','serde_json::json!({ "map": map.map_id, "server": server, "bosses": bosses })','server-scoped map snapshot');
+plugins=replaceOnce(plugins,'                let mut map_seq = 0u64;',`                let mut map_seq = 0u64;
+                let mut map_server = 0u16;
+                let mut map_seen = 0i64;`,'map stream cursor');
+const oldMapLoop=`                        if let Some((next, maps)) = state.data_storage.boss_maps_since(map_seq) {
+                            map_seq = next;
+                            if let Some(map) = maps.iter().filter(|m| m.header == 0).max_by_key(|m| m.seen_ms) {
+                                host.tell_permitted(&app, "feed:boss-timers", "bossMap", boss_map_event(map));
+                            }
+                        }`;
+plugins=replaceOnce(plugins,oldMapLoop,`                        if second_due && plugin_on(&app, "event-timers") {
+                            let server = state.data_storage.own_server();
+                            if server != map_server {
+                                map_server = server;
+                                map_seq = 0;
+                                map_seen = 0;
+                            }
+                            if server != 0 {
+                                if let Some((next, maps)) = state.data_storage.boss_maps_since(map_seq) {
+                                    map_seq = next;
+                                    let previous = map_seen;
+                                    for map in maps.iter().filter(|m| m.header == 0 && m.seen_ms > previous) {
+                                        map_seen = map_seen.max(map.seen_ms);
+                                        host.tell_permitted(&app, "feed:boss-timers", "bossMap", boss_map_event(map, server));
+                                    }
+                                }
+                            }
+                        }`,'deliver bounded local boss-map updates');
+plugins=replaceOnce(plugins,'        "companionMap": app.try_state::<AppState>().and_then(|s| s.data_storage.companion_map_id()),',`        "companionMap": app.try_state::<AppState>().and_then(|s| s.data_storage.companion_map_id()),
+        "companionPerformance": if id == "performance-monitor" { companion_performance::snapshot(&app) } else { None },
+        "companionBossMaps": if id == "event-timers" {
+            app.try_state::<AppState>().and_then(|state| {
+                let server = state.data_storage.own_server();
+                if server == 0 { return None; }
+                state.data_storage.boss_maps_since(0).map(|(_, maps)| maps.iter()
+                    .filter(|map| map.header == 0).map(|map| boss_map_event(map, server)).collect::<Vec<_>>())
+            })
+        } else { None },`,'initialize timer and performance pages');
+prepared.set(pluginPath,plugins);
+
+frame=prepared.get(framePath);
+frame=replaceOnce(frame,'      if ("ping" in hello) out.push(["ping", { ms: typeof hello.ping === "number" ? hello.ping : null, jitter: typeof hello.jitter === "number" ? hello.jitter : null }]);',`      if ("ping" in hello) out.push(["ping", { ms: typeof hello.ping === "number" ? hello.ping : null, jitter: typeof hello.jitter === "number" ? hello.jitter : null }]);
+      if (id === "event-timers" && Array.isArray(hello.companionBossMaps)) out.push(["bossMapsInitial", hello.companionBossMaps]);
+      if (id === "performance-monitor" && hello.companionPerformance) out.push(["performanceInitial", hello.companionPerformance]);`,'seed new assistant state');
+frame=replaceOnce(frame,'      "fps.admin": () => {',`      "performance.fps": ([enabled]) => {
+        if (id !== "performance-monitor" || !allowed("fps")) throw Error("Performance settings are unavailable");
+        return call("plugin_companion_performance_fps", { enabled: enabled === true });
+      },
+      "fps.admin": () => {`,'bounded FPS settings bridge');
+prepared.set(framePath,frame);
+const sdkPath='src-tauri/src/plugins/a2.js';
+const sdk=fs.readFileSync(path.join(upstream,sdkPath),'utf8').replace(/\r\n/g,'\n');
+prepared.set(sdkPath,replaceOnce(sdk,'    fpsAdmin: () => call("fps.admin", []),','    fpsAdmin: () => call("fps.admin", []),\n    performanceFps: on => call("performance.fps", [on === true]),','performance settings SDK'));
+
+mainApp=prepared.get(appKey);
+mainApp=replaceOnce(mainApp,'                    flush_settings_before_exit(app);','                    crate::plugins::companion_performance::flush(app);\n                    flush_settings_before_exit(app);','save daily history at exit');
+mainApp=replaceOnce(mainApp,'            crate::plugins::fps::plugin_fps_watch,','            crate::plugins::fps::plugin_fps_watch,\n            crate::plugins::companion_performance::plugin_companion_performance_fps,','register FPS setting');
+prepared.set(appKey,mainApp);
+
+data=prepared.get(dataPath);
+data=replaceOnce(data,'        inner.boss_maps.push(map);','        inner.boss_maps.push(map);\n        if inner.companion_mode && inner.boss_maps.len() > 16 { inner.boss_maps.remove(0); }','bound retained boss maps');
+data=replaceOnce(data,'            inner.self_server = server_id;','            if inner.companion_mode && inner.self_server != 0 && inner.self_server != server_id {\n                inner.boss_maps.clear();\n                inner.boss_map_seq += 1;\n            }\n            inner.self_server = server_id;','discard map snapshots on home-server change');
+prepared.set(dataPath,data);
+
+const pingPath='src-tauri/src/combat/ping_tracker.rs';
+const pingSource=fs.readFileSync(path.join(upstream,pingPath),'utf8').replace(/\r\n/g,'\n');
+prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) -> Option<i64> {',`    pub fn latest_companion_ping(&self) -> Option<(i64, i32)> {
+        self.inner.lock().history.last().copied()
+    }
+
+    pub fn last_reading_at(&self) -> Option<i64> {`,'read ping and sample timestamp together'));
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
