@@ -20,8 +20,9 @@ const StandbyCard = (() => {
   function stat(label, className = "") {
     const group = el("div", "standby-stat");
     const value = el("dd", className);
-    group.append(el("dt", "", label), value);
-    return { group, value };
+    const heading=el("dt", "", label);
+    group.append(heading, value);
+    return { group, value, heading };
   }
 
   function create(root) {
@@ -54,8 +55,8 @@ const StandbyCard = (() => {
 
     const stats = el("dl", "standby-stats");
     const energy = stat("Odyle Energy", "standby-energy-value");
-    const ping = stat("Ping");
-    const average = stat("10 min avg ping");
+    const ping = stat("Ping / FPS");
+    const average = stat("10 min avg");
     const basic = el("span", "");
     const cap = el("span", "standby-unit");
     const charged = el("span", "standby-unit standby-charge");
@@ -67,21 +68,22 @@ const StandbyCard = (() => {
     stats.append(energy.group, ping.group, average.group);
     card.append(portrait, stats);
     root.append(card);
-    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value, average:average.value };
+    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value, average:average.value, averageHeading:average.heading };
     cards.set(root, nodes);
     return nodes;
   }
 
-  function profile(character, telemetry, now = Date.now()) {
+  function profile(character, telemetry, now = Date.now(), window=600) {
     const name = typeof character?.name === "string" ? character.name.trim() : "";
     const energy = character?.odyleEnergy;
     const membership = character?.membershipEnds;
     const samplePing = value => Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+    const avg=MeterLogic.rollingAverage(telemetry?.rollingPerformance,window);
     return {
       name, job:classLabel(character?.classId, character?.class), power:character?.combatPower ?? null,
       basic:energy?.basic ?? null, charged:energy?.charged ?? null,
       cap:Number.isFinite(membership) && membership >= 0 ? (membership > now ? 840 : 560) : null,
-      ping:samplePing(telemetry?.ping), averagePing:samplePing(telemetry?.averagePing),
+      ping:samplePing(telemetry?.ping), fps:samplePing(telemetry?.fps), averagePing:samplePing(avg?.ping ?? (MeterLogic.performanceWindow(window)===600?telemetry?.averagePing:null)), averageFps:samplePing(avg?.fps), window:MeterLogic.performanceWindow(window),
     };
   }
 
@@ -112,8 +114,10 @@ const StandbyCard = (() => {
     nodes.charged.title = data.charged > 0 ? data.charged + " charged Odyle Energy" : "";
     nodes.track.hidden = !hasCap;
     nodes.fill.style.width = hasCap ? Math.min(100, data.basic * 100 / data.cap) + "%" : "0%";
-    put(nodes.ping, Number.isFinite(data.ping) ? data.ping + " ms" : "—");
-    put(nodes.average, Number.isFinite(data.averagePing) ? data.averagePing + " ms" : "—");
+    const fmt=(v,unit)=>Number.isFinite(v)?v+" "+unit:"—";
+    put(nodes.ping,fmt(data.ping,"ms")+" / "+fmt(data.fps,"FPS"));
+    put(nodes.averageHeading,MeterLogic.performanceLabel(data.window)+" avg");
+    put(nodes.average,fmt(data.averagePing,"ms")+" / "+fmt(data.averageFps,"FPS"));
   }
 
   function validWallpaper(value) {

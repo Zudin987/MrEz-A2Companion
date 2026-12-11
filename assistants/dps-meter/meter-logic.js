@@ -23,5 +23,8 @@ const MeterLogic=(()=>{
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:16;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
  function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!view||view.dummy||view.ended||view.idle||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
- return {appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+ function performanceWindow(value){const n=Number(value);return [30,60,300,600].includes(n)?n:600;}
+ function performanceLabel(value){const n=performanceWindow(value);return n===30?"30 sec":n/60+" min";}
+ function rollingAverage(data,value){const n=performanceWindow(value);return data?.windows?.[String(n)]??(n===600?data:null);}
+ return {performanceWindow,performanceLabel,rollingAverage,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

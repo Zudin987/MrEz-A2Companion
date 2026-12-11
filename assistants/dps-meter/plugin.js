@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const defaults={...MeterLogic.appearanceDefaults,overlay:true,lock:false,idle:false,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standby:true,scale:100,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all"};
+const defaults={...MeterLogic.appearanceDefaults,overlay:true,lock:false,idle:false,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standby:true,scale:100,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all",performanceWindow:600};
 let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,detailId=null,overlayId=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pendingArchives=0,pruneCutoff=null,clearArmedUntil=0,activeMeterTab="live",historyDetailId=null,historyReportSig="",quickFight=null,quickToken=0,enrageDurations={};
 const feedback=m=>Companion.put($("feedback"),m);
 const WALLPAPER_KEY="meter-standby-wallpaper";
@@ -42,12 +42,12 @@ function paint(force=false){if(!ready)return;const v=previewMode?MeterLogic.demo
   const sig=JSON.stringify([MeterLogic.appearance(prefs),prefs.metric,prefs.width,prefs.cp,prefs.share,prefs.showNow,prefs.showDamage,prefs.showParty,prefs.showPrediction]);
   if(force||sig!==appearanceSig){appearanceSig=sig;MeterRender.render($("appearance-live-preview"),MeterLogic.demo(),{...prefs,scale:100,motion:false,playerFilter:"all"});}
   const preview=$("standby-preview");
-  StandbyCard.render(preview,StandbyCard.profile(character,standbyTelemetry),prefs);
+  StandbyCard.render(preview,StandbyCard.profile(character,standbyTelemetry,Date.now(),prefs.performanceWindow),prefs);
   StandbyCard.setWallpaper(preview,wallpaper);
  }
  // Keep the same widget and screen position when switching between views.
  if(prefs.overlay&&prefs.standby&&gameRunning&&standbyTelemetry?.outside===true&&!quickFight&&(!live||live.idle)){
-  const standby=StandbyCard.profile(character,standbyTelemetry);
+  const standby=StandbyCard.profile(character,standbyTelemetry,Date.now(),prefs.performanceWindow);
   if(standby.name){
    overlayId=null;
    const {width,scale,lock,opacity,overall}=prefs;
@@ -131,7 +131,7 @@ $("preset-delete").onclick=()=>{const i=chosenPreset();if(i>=0)void storePresets
 $("custom-preset").onchange=()=>{const item=customPresets[chosenPreset()];if(item)$("preset-name").value=item.name;};
 $("preset-export").onclick=()=>{$("preset-json").value=JSON.stringify({version:1,appearance:MeterLogic.appearance(prefs)},null,2);$("preset-json").focus();$("preset-json").select();};
 $("preset-import").onclick=()=>{try{const raw=$("preset-json").value;if(raw.length>8192)throw Error("Preset is too large.");const data=JSON.parse(raw);if(data?.version!==1||!data.appearance||typeof data.appearance!=="object"||Array.isArray(data.appearance))throw Error("Invalid appearance preset.");applyLook(data.appearance);}catch(e){feedback(e.message||String(e));}};
-async function start(){await a2.ready();const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(p&&typeof p==="object"){prefs={...defaults,...p};const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??defaults[key];}try{await loadHistory();}catch(e){feedback("History migration: "+String(e.message||e));}
+async function start(){await a2.ready();const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(p&&typeof p==="object"){prefs={...defaults,...p};prefs.performanceWindow=MeterLogic.performanceWindow(prefs.performanceWindow);const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??defaults[key];}try{await loadHistory();}catch(e){feedback("History migration: "+String(e.message||e));}
  const storedWallpaper=await a2.storage.get(WALLPAPER_KEY).catch(()=>null);
  if(StandbyCard.validWallpaper(storedWallpaper)){wallpaper=storedWallpaper;wallpaperRevision=Date.now();$("standby-restore").hidden=false;}
  const saved=await a2.storage.get("meter-appearance-presets").catch(()=>null);

@@ -78,6 +78,10 @@ impl Rolling {
         self.samples.push_back((at,value));self.sum+=u64::from(value);
     }
     fn average(&self)->Option<f64>{(!self.samples.is_empty()).then(||self.sum as f64/self.samples.len() as f64)}
+    fn average_since(&self, now:i64, window:i64)->Option<f64>{
+        let (sum,n)=self.samples.iter().rev().take_while(|(at,_)|now.saturating_sub(*at)<window).filter(|(at,_)|*at<=now).fold((0u64,0u64),|(sum,n),(_,value)|(sum+u64::from(*value),n+1));
+        (n>0).then(||sum as f64/n as f64)
+    }
 }
 #[derive(Default)]
 struct Journal {
@@ -247,7 +251,12 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
 pub(super) fn meter_reading()->Option<(Value,Value,Value)> {
  let lock=JOURNAL.get()?;
  let j=lock.lock().unwrap_or_else(|p|p.into_inner());
- Some((j.live["ping"].clone(),j.live["fps"].clone(),json!({"ping":j.rolling_ping.average(),"fps":j.rolling_fps.average()})))
+ let now=crate::clock::now_ms();
+ let mut windows=serde_json::Map::new();
+ for seconds in [30i64,60,300,600] {
+     windows.insert(seconds.to_string(),json!({"ping":j.rolling_ping.average_since(now,seconds*1000),"fps":j.rolling_fps.average_since(now,seconds*1000)}));
+ }
+ Some((j.live["ping"].clone(),j.live["fps"].clone(),json!({"ping":j.rolling_ping.average_since(now,WINDOW_MS),"fps":j.rolling_fps.average_since(now,WINDOW_MS),"windows":windows})))
 }
 pub(super) fn snapshot(app: &tauri::AppHandle) -> Option<Value> {
     let state = app.try_state::<AppState>()?;
@@ -288,6 +297,19 @@ pub fn plugin_companion_performance_fps(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn companion_performance_selectable_windows() {
+        let mut r=Rolling::default();
+        let now=600_000;
+        for (age,value) in [(550_000,100),(250_000,80),(45_000,60),(10_000,40)] { r.record(now-age,value,now); }
+        assert_eq!(r.average_since(now,30_000),Some(40.0));
+        assert_eq!(r.average_since(now,60_000),Some(50.0));
+        assert_eq!(r.average_since(now,300_000),Some(60.0));
+        assert_eq!(r.average_since(now,600_000),Some(70.0));
+        assert_eq!(r.average_since(now+30_000,30_000),None);
+        assert_eq!(Rolling::default().average_since(now,30_000),None);
+    }
 
     #[test]
     fn companion_performance_counts_samples_and_skips_missing_frames() {
