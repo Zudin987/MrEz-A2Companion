@@ -46,19 +46,4 @@ if(fs.existsSync(path.join(root,'src-tauri/companion-bundle')))for(const id of r
 assert(read('src-tauri/src/plugins/mod.rs').includes('ids.push("black-cloud-cards".into());'),'Shop menu visibility override missing');
 console.log('Verified canonical five-assistant installer/runtime registry and shop visibility.');
 
-// Actual generated bridge, not a mocked bridge implementation. Test the
-// startup lifecycle without starting a webview or touching the game.
-const vm=await import('node:vm');
-let helloResolve,created=0,listeners=0,timers=0,failures=0;
-const hello=new Promise(resolve=>{helloResolve=resolve});
-const fakeWindow={__TAURI__:{core:{invoke:()=>hello,convertFileSrc:()=>"/"}},addEventListener(){listeners++},removeEventListener(){listeners--}};
-const context={window:fakeWindow,document:{createElement(){created++;throw Error("Disposed frame was recreated")}},setTimeout(){timers++;return timers},clearTimeout(){timers--},console};
-vm.runInNewContext(read('public/src/js/pluginFrame.js'),context);
-const late=fakeWindow.createPluginFrame({id:"hidden-cube-radar",stage:{},docked:true});
-const starting=late.start();late.destroy();helloResolve({manifest:{permissions:[]},replay:[]});await starting;
-assert.equal(created,0);assert.equal(listeners,0);assert.equal(timers,0);
-const flood=fakeWindow.createPluginFrame({id:"objective-tracker",stage:{},docked:true,onFailure:()=>failures++});
-for(let i=1;i<=300;i++)flood.receive({event:"decoded:example",seq:i,data:{}});
-assert.equal(failures,1,"Startup overflow must fail once, not grow forever");
-flood.destroy();assert.equal(listeners,0);assert.equal(timers,0);
-console.log('Verified generated bridge cancellation, cleanup and bounded startup replay.');
+// Bridge runtime regression runs immediately after prepare.mjs in Build-Windows.ps1.
