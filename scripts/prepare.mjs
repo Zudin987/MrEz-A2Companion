@@ -492,11 +492,15 @@ mainApp=replaceFunction(mainApp,'fn seed_companion_plugins(resources:', 'pub fn 
 '            let backup=dest.join(format!(".previous-{id}"));',
 '            if !target.exists() && backup.exists(){fs::rename(&backup,&target)?;}',
 '            let expected=version(&src,id).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"missing or invalid bundled manifest"))?;',
-'            if version(&target,id).as_deref()==Some(expected.as_str()){return Ok(());}',
+
+'            let stamp=fs::read_to_string(src.join(".companion-build"))?;',
+'            if stamp.trim().len()!=64 || !stamp.trim().bytes().all(|b|b.is_ascii_hexdigit()){return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid bundle fingerprint"));}',
+'            if version(&target,id).as_deref()==Some(expected.as_str()) && fs::read_to_string(target.join(".companion-build")).ok().as_deref()==Some(stamp.as_str()){return Ok(());}',
 '            let nonce=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();',
 '            let stage=dest.join(format!(".seed-{id}-{}-{nonce}",std::process::id()));',
 '            if let Err(e)=copy_tree(&src,&stage){let _=fs::remove_dir_all(&stage);return Err(e);}',
-'            if version(&stage,id).as_deref()!=Some(expected.as_str()){let _=fs::remove_dir_all(&stage);return Err(io::Error::new(io::ErrorKind::InvalidData,"staged manifest mismatch"));}',
+
+'            if version(&stage,id).as_deref()!=Some(expected.as_str()) || fs::read_to_string(stage.join(".companion-build")).ok().as_deref()!=Some(stamp.as_str()){let _=fs::remove_dir_all(&stage);return Err(io::Error::new(io::ErrorKind::InvalidData,"staged bundle mismatch"));}',
 '            let swap=(|| -> io::Result<()> {',
 '                if backup.exists(){fs::remove_dir_all(&backup)?;}',
 '                if target.exists(){fs::rename(&target,&backup)?;}',
@@ -827,6 +831,37 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
     }
     let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });`,'meter widget settings');
  prepared.set(meterWidgetsPath,meterWidgets);
+
+
+ // Chromium paints an opaque canvas for a sandboxed iframe with a mismatched
+ // preferred color scheme. Match the host and child, not just their backgrounds.
+ const overlayHostPath='public/plugin-widget.html';
+ let overlayHost=fs.readFileSync(path.join(upstream,overlayHostPath),'utf8').replace(/\\r\\n/g,'\\n');
+ overlayHost=replaceOnce(overlayHost,'html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }','html, body { color-scheme: light; margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }','transparent host canvas');
+ overlayHost=replaceOnce(overlayHost,'iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }','iframe { color-scheme: light; display: block; width: 100%; height: 100%; border: 0; background: transparent !important; }','transparent child frame');
+ prepared.set(overlayHostPath,overlayHost);
+ meterWidgets=prepared.get(meterWidgetsPath);
+ meterWidgets=replaceOnce(meterWidgets,'    crate::platform::window::joined(&widget, crate::platform::ProcessGroup::Plugins);',`    if matches!(id.as_str(),"dps-meter"|"event-timers"){
+        if let Err(e)=widget.set_background_color(Some(tauri::window::Color(0,0,0,0))){tracing::warn!("Overlay transparency: {e}");}
+    }
+    crate::platform::window::joined(&widget, crate::platform::ProcessGroup::Plugins);`,'explicit transparent WebView2');
+ meterWidgets=replaceOnce(meterWidgets,'    let area = checked_area(&rects, scale)?;',`    let area = checked_area(&rects, scale)?;
+    // These two bundled widgets own their intrinsic dimensions. Never retain
+    // the oversized provisional viewport once their actual content is known.
+    if matches!(id.as_str(),"dps-meter"|"event-timers") && rects.len()==1 && rects[0].x==0.0 && rects[0].y==0.0 {
+        let w=rects[0].width.ceil().clamp(24.0,800.0);
+        let h=rects[0].height.ceil().clamp(24.0,800.0);
+        if rects[0].width>0.0 && rects[0].height>0.0 {
+            let factor=window.scale_factor().unwrap_or(1.0);
+            if window.inner_size().map(|s|(s.width as f64/factor-w).abs()>1.1||(s.height as f64/factor-h).abs()>1.1).unwrap_or(true) {
+                crate::platform::window::set_size(&window,tauri::LogicalSize::new(w,h).into());
+            }
+        }
+    }`,'fit actual overlay bounds');
+ prepared.set(meterWidgetsPath,meterWidgets);
+ plugins=prepared.get(pluginPath);
+ plugins=replaceOnce(plugins,'            .header("Content-Type", kind)','            .header("Content-Type", kind)\\n            .header("Cache-Control", "no-store")','avoid stale assistant webview assets');
+ prepared.set(pluginPath,plugins);
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

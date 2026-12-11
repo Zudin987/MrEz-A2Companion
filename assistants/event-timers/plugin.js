@@ -15,7 +15,7 @@ const savePrefs = Companion.latest(value => a2.storage.set("preferences", value)
 const saveMaps = Companion.latest(value => a2.storage.set("maps", value), message => {
   if (message) { cacheDirty = true; feedback(message); }
 });
-const overlay = Companion.overlay("event-timers", {width: 440, height: 156}, feedback);
+const overlay = Companion.overlay("event-timers", {width: 112, height: 116}, feedback);
 const when = new Intl.DateTimeFormat(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
 
 function restore(raw) {

@@ -38,3 +38,5 @@ assert.equal(logic.countdown(now+59_850,now),'1m 00s');
 console.log('PASS new companion tools, regional time, UTC resets, local priority and overdue field boss states.');
 
 const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
+
+for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter'])assert.match(read(id,'.companion-build').trim(),/^[a-f0-9]{64}$/);
