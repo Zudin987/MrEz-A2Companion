@@ -323,6 +323,18 @@ try{
   await page.evaluate(v=>emitWidget(v),fixture(1,false,75,50,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);await fits(page.locator('.hud'),page,'solo at 75%');
   await page.screenshot({path:path.join(output,'overlay-meter-minimal-solo.png')});
   await page.evaluate(()=>document.body.style.background='transparent');await page.setViewportSize({width:520,height:560});await page.evaluate(v=>emitWidget(v),fixture(8,false,100,72,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===8);await fits(page.locator('.hud'),page,'standard eight players');
+  for(const width of [320,398,520]){
+    const data=fixture(5,false,100,80,false,'dps');data.prefs.width=width;data.view.id='design-'+width;data.view.targetName='Ultimate Berk';data.view.duration=83000;data.view.total=6820000;data.view.hpPercent=64.2;data.view.rows[0].name='非常に長い名前찐빵LongLatinName';data.view.rows[0].share=50.3;data.view.rows[0].deaths=1;
+    await page.evaluate(v=>emitWidget(v),data);await page.locator('.meter-row').first().getByText('50.3%',{exact:true}).waitFor();await fits(page.locator('.hud'),page,'guide width '+width);
+    assert.equal(await page.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),.503);
+    assert.equal(await page.locator('.target-hp-label').textContent(),'64.2%');
+    assert(await page.locator('.meter-row .rank-badge').first().evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return Math.abs((r.left+r.right-p.left-p.right)/2)<1;}));
+    await page.screenshot({path:path.join(output,'overlay-meter-guide-'+width+'.png'),omitBackground:true});
+    data.view.hpStale=true;await page.evaluate(v=>emitWidget(v),data);await page.getByText('Last seen · 64.2%',{exact:true}).waitFor();
+    data.view.hpStale=false;data.view.hpPercent=0;await page.evaluate(v=>emitWidget(v),data);await page.getByText('0.0%',{exact:true}).waitFor();
+    data.view.id+='-next';delete data.view.hpPercent;await page.evaluate(v=>emitWidget(v),data);await page.locator('.target-hp').waitFor({state:'hidden'});
+  }
+
  });
  // Test the real host CSS and sandboxed child composition, not just a
  // transparent CSS declaration on the widget itself.

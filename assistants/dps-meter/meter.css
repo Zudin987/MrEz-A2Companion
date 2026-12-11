@@ -90,3 +90,5 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
 .meter.no-motion .meter-bar,.meter.no-motion .target-hp-fill{transition:none!important}
 
 .meter,.meter.hud{background:transparent!important;border-color:transparent}.meter::before{inset:-1px;border:1px solid transparent;background:linear-gradient(#151a23,#151a23) padding-box,linear-gradient(150deg,#a9926e,#5d5346 26%,#3d4653 58%,#2f3844) border-box;opacity:var(--alpha);border-radius:10px}.meter .meter-resize{z-index:6}
+
+.meter::before{inset:-1px;z-index:-1}.meter .meter-row .rank{display:grid;place-items:center;overflow:visible}.meter .rank-badge{box-sizing:border-box}.meter .meter-row .player{overflow:hidden}.meter .meter-row .metric,.meter .meter-row .share{overflow:hidden;text-overflow:ellipsis}.meter .meter-row .class-icon{flex:0 0 18px}.meter .meter-row .class-icon img{object-fit:contain}.meter .meter-row .player-deaths{white-space:nowrap}.meter .meter-row.own::after{background:#e4cc9960}

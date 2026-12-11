@@ -52,3 +52,6 @@ const subscribing=subscription.subscribe((name,handler)=>{deliver=handler;return
 subscription.close();finishSubscription(()=>dispose++);await subscribing;deliver({});
 assert.equal(dispose,1);assert.equal(deliveries,0);
 console.log('PASS workspace: late listener registration is disposed and cannot deliver after shutdown.');
+
+// Native webviews do not reliably expose a synchronous browser confirm dialog.
+assert(!source.includes('if(confirm("Install the verified release?'));
