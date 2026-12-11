@@ -28,8 +28,8 @@ const MeterRender=(()=>{
   entry.data=r;entry.line.classList.toggle("own",r.own===true);
   const job=MeterLogic.job(r.job);if(job!==entry.job){entry.job=job;entry.line.style.setProperty("--job",MeterLogic.color(r.job));entry.icon.title=job||"Unknown class";entry.icon.textContent=job.slice(0,1).toUpperCase()||"?";
    if(iconFiles[job]&&!missing.has(job)){const img=el("img");img.alt=job;img.decoding="async";img.onload=()=>{if(entry.job===job)entry.icon.replaceChildren(img)};img.onerror=()=>missing.add(job);img.src="assets/classes/"+iconFiles[job]+".png";}}
-  put(entry.rank,String(i+1));entry.rank.style.color=i===0?"var(--gold)":"";
-  put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";put(entry.power,r.cp?MeterLogic.fmt(r.cp):"—");put(entry.metric,MeterLogic.fmt(r[metric]));put(entry.share,Number.isFinite(r.share)?r.share.toFixed(1)+"%":"—");
+  put(entry.rank,String(i+1));entry.rank.classList.toggle("leading",i===0);
+  put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";put(entry.power,r.cp?MeterLogic.fmt(r.cp):"—");put(entry.metric,MeterLogic.fmt(r[metric]));entry.metric.title=Number.isFinite(r[metric])?Math.round(r[metric]).toLocaleString("en-US"):"";put(entry.share,Number.isFinite(r.share)?r.share.toFixed(1)+"%":"—");
   const fill=String(Math.max(0,Math.min(1,(r[metric]||0)/max)));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);
  }
  function render(root,view,prefs={},onPlayer,onAction){
@@ -39,10 +39,10 @@ const MeterRender=(()=>{
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
   const rows=MeterLogic.rows(view).sort((a,b)=>b.damage-a.damage||a.id-b.id),metric=prefs.metric==="damage"?"damage":"dps",max=Math.max(1,...rows.map(r=>r[metric]||0));
   put(state.partyCount,view?.partySize?rows.length+"/"+view.partySize:rows.length);put(state.target,view?.targetName?"⚔  "+view.targetName:"Waiting for combat");state.target.title=view?.targetName||"Waiting for combat";
-  put(state.clock,MeterLogic.elapsed(view?.duration));put(state.total,Number.isFinite(view?.total)?Math.round(view.total).toLocaleString("en-US"):"—");put(state.metricHead,metric==="damage"?"DMG ▼":"DPS ▼");
+  put(state.clock,MeterLogic.elapsed(view?.duration));put(state.total,Number.isFinite(view?.total)?MeterLogic.fmt(view.total):"—");state.total.title=Number.isFinite(view?.total)?Math.round(view.total).toLocaleString("en-US")+" total damage":"";put(state.metricHead,metric==="damage"?"DMG ▼":"DPS ▼");
   const order=rows.map(r=>r.id).join(","),changed=order!==state.order,animate=motion(prefs)&&!root.classList.contains("collapsed");
  const old=new Map();if(changed&&animate)for(const [id,e] of state.rows)old.set(id,e.line.getBoundingClientRect().top);
- if(changed||!animate){for(const ghost of state.ghosts)ghost.remove();state.ghosts.clear();}
+ if(changed||!animate){for(const ghost of state.ghosts){for(const animation of ghost.getAnimations())animation.cancel();ghost.remove();}state.ghosts.clear();}
  const ids=new Set(rows.map(r=>r.id));for(const [id,e] of state.rows)if(!ids.has(id)){
   if(e.anim)e.anim.cancel();
   if(animate&&state.ghosts.size<16){const y=e.line.offsetTop;e.line.classList.add("is-exiting");e.line.style.top=y+"px";e.line.setAttribute("aria-hidden","true");e.line.tabIndex=-1;state.ghosts.add(e.line);const a=e.line.animate([{opacity:1},{opacity:0,transform:"translateX(5px)"}],{duration:150,easing:"ease-out",fill:"forwards"});a.onfinish=()=>{e.line.remove();state.ghosts.delete(e.line);};}else e.line.remove();state.rows.delete(id);}

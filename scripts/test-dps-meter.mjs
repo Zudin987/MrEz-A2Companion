@@ -5,3 +5,4 @@ assert.equal(m.rows({rows:Array.from({length:100},(_,id)=>({id,damage:100}))}).l
 let h=[];for(let i=0;i<100;i++)h=m.archive(h,{id:String(i),rows:[{damage:100}]});assert.equal(h.length,30);
 h=m.archive(h,{id:"99",rows:[{damage:200}]});assert.equal(h.length,30);assert.equal(h[0].rows[0].damage,200);
 const large={id:"large",rows:[{damage:1,skills:Array.from({length:96},()=>({name:"x".repeat(1024)}))}]};let big=[];for(let i=0;i<10;i++)big=m.archive(big,{...large,id:String(i)});assert(JSON.stringify(big).length<=225000);console.log("Meter model bounds passed");
+assert.equal(m.fmt(1.2e12),'1.20T');assert.equal(m.fmt(1.2e15),'1.20Q');
