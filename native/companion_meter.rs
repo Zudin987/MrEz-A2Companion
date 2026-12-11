@@ -7,6 +7,7 @@ const SKILLS:usize=96;
 const IDLE:i64=60_000;
 const DUMMY_IDLE:i64=10_000;
 pub(super) fn allowed(map:Option<i32>,dummy:bool)->bool{map.is_some_and(|m| m>0 && !(20..=23).contains(&m) && ((600_000..700_000).contains(&m)||dummy))}
+pub(super) fn eligible(map:Option<i32>,dummy:bool,boss:bool)->bool{allowed(map,dummy)&&(dummy||boss)}
 #[derive(Default)]
 struct Skill { damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, max:i32 }
 #[derive(Default)]
@@ -75,3 +76,5 @@ mod tests{
 #[cfg(test)] #[test] fn companion_policy_dummy_pause_and_revival(){let mut m=Meter::default();let h=|at,dot|Hit{target:1,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at,skill:1,dot,amount:100,crit:false,dummy:true};m.note(h(1,true));assert!(m.snapshot(1).is_none());m.note(h(1000,false));m.note(h(2000,true));m.health(1,true);m.health(1,false);assert_eq!(m.snapshot(3000).unwrap()["rows"][0]["dead"],false);assert_eq!(m.snapshot(3000).unwrap()["rows"][0]["deaths"],1);m.note(h(12000,true));assert_eq!(m.snapshot(12000).unwrap()["total"],200);m.note(h(12001,false));assert_eq!(m.snapshot(12001).unwrap()["total"],100);}
 
 #[cfg(test)] #[test] fn companion_policy_record_observed_misses(){let mut m=Meter::default();let h=Hit{target:1,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at:1000,skill:1,dot:false,amount:100,crit:true,dummy:false};m.note(h);assert!(m.no_damage(1,1,1,false));assert!(m.no_damage(1,1,1,true));assert!(!m.no_damage(2,1,1,false));let v=m.snapshot(2000).unwrap();assert_eq!(v["rows"][0]["hits"],1);assert_eq!(v["rows"][0]["misses"],1);assert_eq!(v["rows"][0]["resists"],1);assert_eq!(v["total"],100);}
+
+#[cfg(test)] #[test] fn companion_policy_boss_only(){assert!(!eligible(Some(600002),false,false));assert!(eligible(Some(600002),false,true));assert!(eligible(Some(100001),true,false));assert!(!eligible(Some(100001),false,true));assert!(!eligible(Some(20),false,true));assert!(!eligible(None,false,true));}

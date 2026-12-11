@@ -751,7 +751,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             let own=inner.local_player_id==Some(i64::from(resolved));
             let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);
             if own&&!pdp.is_dot()&&!companion_meter::allowed(inner.current_map_id,dummy){if let Some(m)=inner.companion_meter.as_mut(){m.clear();}}
-            if companion_meter::allowed(inner.current_map_id,dummy) && (dummy||inner.boss_entity_ids.contains(&target_id)) && (own || (!dummy && in_party(&inner,resolved))) {
+            if companion_meter::eligible(inner.current_map_id,dummy,inner.boss_entity_ids.contains(&target_id)) && (own || (!dummy && in_party(&inner,resolved))) {
                 let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else{None});
                 if let Some(name)=name {
                     let member=inner.party_members.get(&name);
