@@ -920,9 +920,9 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
 
  data=prepared.get(dataPath);
  data=replaceOnce(data,'        let before = inner.last_hp.insert(entity_id, hp);',`        let before = inner.last_hp.insert(entity_id, hp);
-        if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,hp==0);}`,'meter revive and death from player HP');
+        let expected=inner.party_members.len().max(1);if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,hp==0);if hp==0{m.confirm_wipe(expected);}}`,'meter revive and death from player HP');
  data=replaceOnce(data,'        let first_death = inner.dead_entity_ids.insert(entity_id);',`        let first_death = inner.dead_entity_ids.insert(entity_id);
-        if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,true);m.target_dead(entity_id);}`,'meter explicit death packet');
+        let expected=inner.party_members.len().max(1);if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,true);m.target_dead(entity_id);m.confirm_wipe(expected);}`,'meter explicit death packet');
  data=replaceOnce(data,'            inner.companion_objectives.remove(&mid);',`            inner.companion_objectives.remove(&mid);
             if let Some(m)=inner.companion_meter.as_mut(){m.target_spawned(mid);}`,'reset killed target on respawn');
  data=replaceOnce(data,'if eligible { self.set_mob_current_hp(id,hp); }',`let meter_eligible={let inner=self.inner.read();inner.companion_meter.is_some()&&inner.mob_storage.contains_key(&id)&&(inner.boss_entity_ids.contains(&id)||inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))&&companion_meter::allowed(inner.current_map_id,inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))};
