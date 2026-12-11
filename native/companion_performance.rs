@@ -213,6 +213,12 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     }
 }
 
+// Reuse the current reading without loading history or starting a sampler.
+pub(super) fn meter_reading()->Option<(Value,Value)> {
+ let lock=JOURNAL.get()?;
+ let j=lock.lock().unwrap_or_else(|p|p.into_inner());
+ Some((j.live["ping"].clone(),j.live["fps"].clone()))
+}
 pub(super) fn snapshot(app: &tauri::AppHandle) -> Option<Value> {
     let state = app.try_state::<AppState>()?;
     let today = Local::now().date_naive();

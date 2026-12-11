@@ -734,7 +734,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
     }
     pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
-        self.inner.read().companion_meter.as_ref()?.snapshot(now_ms())
+        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        Some(view)
     }
     pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
  data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            if let Some(m)=inner.companion_meter.as_mut(){m.clear();}','meter zone reset');
@@ -782,6 +782,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 let mut snapshot=state.data_storage.companion_meter_snapshot();
                                 if let Some(ref mut v)=snapshot{
                                     if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
+                                    if plugin_on(&app,"performance-monitor"){if let Some((ping,fps))=companion_performance::meter_reading(){v["ping"]=ping;v["fps"]=fps;}}
                                     if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}
                                 }
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));
@@ -810,6 +811,22 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  plugins=replaceOnce(plugins,'    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}','    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}\n    if id=="objective-tracker"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_objectives_enabled(enabled);}}','immediate objective shutdown');
  plugins=replaceOnce(plugins,'                            let enabled=plugin_on(&app,"dps-meter");','                            state.data_storage.set_companion_objectives_enabled(plugin_on(&app,"objective-tracker"));\n                            let enabled=plugin_on(&app,"dps-meter");','startup objective gate');
  prepared.set(pluginPath,plugins);
+
+
+ // Widget gear button: open only the trusted bundled meter's settings.
+ const meterWidgetsPath='src-tauri/src/plugins/widgets.rs';
+ let meterWidgets=prepared.get(meterWidgetsPath)||fs.readFileSync(path.join(upstream,meterWidgetsPath),'utf8').replace(/\\r\\n/g,'\\n');
+ meterWidgets=replaceOnce(meterWidgets,'    let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });',`    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings") && super::plugin_on(&app,&id){
+        let handle=app.clone();
+        tauri::async_runtime::spawn(async move {
+            if crate::app::open_settings_window(handle.clone()).await.is_ok(){
+                let _=handle.emit_to("settings","companion-assistant","dps-meter");
+            }
+        });
+        return Ok(());
+    }
+    let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });`,'meter widget settings');
+ prepared.set(meterWidgetsPath,meterWidgets);
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

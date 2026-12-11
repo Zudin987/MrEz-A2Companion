@@ -5,9 +5,9 @@ Upload individual PNG files here (transparent background, square 64–128 px), u
 - assassin.png
 - ranger.png
 - sorcerer.png
-- elementalist.png
+- spiritmaster.png
 - cleric.png
 - chanter.png
-- fighter.png
+- brawler.png
 
 Templar is Guardian, Elementalist is Spiritmaster. Use assets you have permission to redistribute. A colored initial is used until the icon is supplied. The Fighter color is a provisional coral-red.
