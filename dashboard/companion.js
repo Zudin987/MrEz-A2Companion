@@ -121,22 +121,34 @@ async function refresh(){
  if(refreshing||closed||!invoke||document.hidden||workspaceHidden)return;
  refreshing=true;const stamp=epoch;
  try{
-  const [capture,debug]=await Promise.all([invoke("get_capture_status"),invoke("debug_status")]);
-  const conn=$("connection"),locked=!!capture.locked&&!!debug.aion2Window;
-  conn.classList.toggle("connected",locked);conn.querySelector("span").textContent=locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game not detected";
-  setText("character",locked?(capture.characterName||"Identifying…"):"—");
-  gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
-  const m=locked&&capture.companionMap>0?capture.companionMap:null;setText("map",m==null?"—":"Map "+m);
-  setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":({600081:"Ludra · Easy",600082:"Ludra · Normal",600083:"Ludra · Hard",620021:"Sanctuary",620022:"Sanctuary"})[m]||(m>=600000?"Instance":"Field / town"));
-  setText("ping",locked&&Number.isFinite(debug.ping)?debug.ping+" ms":"—");
-  setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game closed");setText("diag-location",(m??"—")+" / "+(locked&&capture.serverId>0?capture.serverId:"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
-  setText("details",JSON.stringify({captureLocked:!!capture.locked,gameDetected:!!debug.aion2Window,map:m??null,server:capture.serverId??null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
+  // Registry and game detection are independent. A failed capture check must
+  // not stop users from configuring or testing their installed assistants.
+  if(!busy&&stamp===epoch&&(!loaded||Date.now()-lastList>15000)){
+   try{
+    const next=await invoke("plugin_list");
+    if(!busy&&stamp===epoch){lastList=Date.now();if(!loaded||JSON.stringify(view)!==JSON.stringify(next)){view=next;loaded=true;render()}}
+   }catch(e){say("Assistant list unavailable: "+String(e?.message||e),true)}
+  }
+  try{
+   const [capture,debug]=await Promise.all([invoke("get_capture_status"),invoke("debug_status")]);
+   const conn=$("connection"),locked=!!capture.locked&&!!debug.aion2Window;
+   conn.classList.toggle("connected",locked);conn.querySelector("span").textContent=locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game not detected";
+   setText("character",locked?(capture.characterName||"Identifying…"):"—");
+   gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
+   const m=locked&&capture.companionMap>0?capture.companionMap:null;setText("map",m==null?"—":"Map "+m);
+   setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":[600081,600082,600083].includes(m)?"Ludra":[620021,620022].includes(m)?"Sanctuary":m>=600000?"Instance":"Field / town");
+   setText("ping",locked&&Number.isFinite(debug.ping)&&debug.ping>=0?debug.ping+" ms":"—");
+   setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game closed");setText("diag-location",(m??"—")+" / "+(locked&&capture.serverId>0?capture.serverId:"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
+   setText("details",JSON.stringify({captureLocked:locked,gameDetected:!!debug.aion2Window,map:m,server:locked&&capture.serverId>0?capture.serverId:null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
+  }catch(e){
+   gameState="error";const conn=$("connection");conn.classList.remove("connected");conn.querySelector("span").textContent="Connection unavailable";
+   for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
+   setText("details",JSON.stringify({error:String(e?.message||e)},null,2));say("Engine status unavailable: "+String(e?.message||e),true);
+  }
   updateConnectionGuide();
   if(activeTab==="diagnostics")await readProbe();
   if(activeTab==="preferences")await readUpdate();
-  if(!busy&&stamp===epoch&&(!loaded||Date.now()-lastList>15000)){const next=await invoke("plugin_list");if(!busy&&stamp===epoch){lastList=Date.now();if(!loaded||JSON.stringify(view)!==JSON.stringify(next)){view=next;loaded=true;render()}}}
- }catch(e){gameState="error";const conn=$("connection");conn.classList.remove("connected");conn.querySelector("span").textContent="Connection unavailable";for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"]])setText(id,value);updateConnectionGuide();say("Engine status unavailable: "+String(e?.message||e),true)}
- finally{refreshing=false}
+ }finally{refreshing=false}
 }
 for(const b of document.querySelectorAll("nav button"))b.addEventListener("click",()=>nav(b.dataset.tab));
 $("close").addEventListener("click",()=>invoke?.("close_settings_window"));
