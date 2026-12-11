@@ -8,7 +8,9 @@ const specs=[
  {id:"heal-alert",tab:"combat",name:"Invitation Notifications",icon:"◉",desc:"Play a sound or show an overlay for party invites."},
  {id:"objective-tracker",tab:"objective",name:"Objective Overlay",icon:"◎",desc:"Track boss and Corridor Core HP."},
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"See item recommendations and skin ownership."},
- {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."}
+ {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
+ {id:"event-timers",tab:"timers",name:"Event Timers",icon:"◷",desc:"See upcoming events and pin field boss respawns."},
+ {id:"performance-monitor",tab:"performance",name:"Performance",icon:"⌁",desc:"View live ping, game FPS and daily averages."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map(),scrollPositions=new Map();
@@ -25,6 +27,8 @@ const guidance={
 const raidMaps=new Set([600081,600082,600083,620011,620021,620022,600053,600055,600058,610052,600063,600065,600068,610062,610010,610011,610012,610013,610020,610021,610022,610023,610070,610071,610072,610073]);
 const objectiveMaps=new Set([20,21,22,23,600081,600082,600083,620021,620022]);
 function readiness(id,map){
+ if(id==="event-timers")return ["Server schedules and boss-map timers","good"];
+ if(id==="performance-monitor")return ["Recording available measurements","good"];
  if(!Number.isInteger(map)||map<=0)return ["Waiting for map","neutral"];
  const abyss=map>=20&&map<=23;
  if(id==="boss-telegraph")return raidMaps.has(map)?["Supported raid · waiting for mechanics","good"]:["Paused · outside supported raids","neutral"];

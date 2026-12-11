@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 const upstream=path.resolve(process.argv[2]),bundle=path.join(upstream,'src-tauri/companion-bundle');
 const require=createRequire(path.join(process.env.COMPANION_UI_TOOLS||upstream,'package.json'));
 const {chromium}=require('playwright');
-const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar'];
+const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor'];
 const sdk=path.join(upstream,'src-tauri/src/plugins/a2.js');
 const output=path.resolve(process.argv[3]||'ui-preview');fs.mkdirSync(output,{recursive:true});
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
@@ -43,9 +43,12 @@ try{
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
   window.testGameState='connected';
   window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:()=>location.origin+'/',invoke:async(command,args)=>{
-   if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',companionMap:1010,theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
+   if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',character:{serverId:1506},companionMap:1010,
+     companionPerformance:{captureFps:true,live:{game:true,day:'2026-12-11',ping:87,fps:61,fpsState:'ok',captureFps:true,jitter:2.1},
+      history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
    if(command==='plugin_storage_set'){storage.set(args.plugin+'/'+args.key,args.value);return true}
+   if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_list')return structuredClone(view);
    if(command==='plugin_set_enabled'){view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
    if(command==='get_capture_status'){if(window.testGameState==='error')throw Error('Simulated capture failure');return {locked:window.testGameState==='connected',characterName:'Test character',companionMap:1010,serverId:1506}}
@@ -59,7 +62,7 @@ try{
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('.mark').waitFor();
  await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);
- await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
+ await shell.locator('#activeCount').filter({hasText:'7 of 7 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());
  await shell.evaluate(()=>window.testGameState='offline');
@@ -81,15 +84,15 @@ try{
  await shell.locator('nav button[data-tab="overview"]').click();
 
  const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube"]');
- assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'4 of 5 enabled'}).waitFor();
+ assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'6 of 7 enabled'}).waitFor();
  assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');
- await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
+ await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 7 enabled'}).waitFor();
  await shell.locator('#notice').waitFor({state:'hidden'});
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
-  for(const tab of ['overview','raid','combat','objective','utility','cube','preferences','diagnostics']){
+  for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','preferences','diagnostics']){
    await shell.locator('nav button[data-tab="'+tab+'"]').click();
-   if(['raid','combat','objective','utility','cube'].includes(tab)){
+   if(['raid','combat','objective','utility','cube','timers','performance'].includes(tab)){
     const active=shell.locator('.embedded-panel:visible');
     await active.locator('iframe').waitFor();
     await active.locator('.loading').waitFor({state:'detached'});
@@ -102,6 +105,7 @@ try{
    }
    const dimensions=await shell.evaluate(()=>({nav:document.querySelector('nav').scrollWidth-document.querySelector('nav').clientWidth,body:document.body.scrollWidth-document.body.clientWidth,main:document.querySelector('main').scrollWidth-document.querySelector('main').clientWidth}));
    assert(dimensions.nav<=1&&dimensions.body<=1&&dimensions.main<=2,tab+' overflow at '+width+': '+JSON.stringify(dimensions));
+   if(tab==='performance')await shell.locator('.embedded-panel:visible').frameLocator('iframe').getByText('60 FPS',{exact:true}).waitFor();
    if(width===1107)await shell.screenshot({path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
  }
@@ -124,8 +128,30 @@ try{
  await objectiveReading(650);
  await objective.locator('#rows .metric-value').filter({hasText:'65.0%'}).waitFor();
  assert(await dismiss.evaluate(e=>e===document.activeElement),'Objective HP refresh lost keyboard focus');
+ // The new pages consume the same bridge events the native host emits.
+ await shell.locator('nav button[data-tab="timers"]').click();
+ const timers=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
+ await timers.locator('#view').selectOption('field');
+ await timers.getByText('Rotten Kutar',{exact:true}).waitFor();
+ await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'bossMap',
+  data:{server:1506,map:1010,bosses:{101002:{state:'dead',reportedAt:Math.floor(Date.now()/1000),nextSpawn:Math.floor(Date.now()/1000)+120}}}}));
+ await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'second',data:Date.now()}));
+ await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
+ await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
+ await timers.locator('#view').selectOption('pinned');
+ assert.equal(await timers.locator('.timer-row').count(),1);
+ await shell.locator('nav button[data-tab="performance"]').click();
+ const perf=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await shell.evaluate(()=>testPluginEvent({plugin:'performance-monitor',event:'companionPerformance',data:{
+  game:true,day:'2026-12-11',ping:76,fps:60,fpsState:'ok',captureFps:true,jitter:2,
+  today:{day:'2026-12-11',ping:{average:82,min:70,max:96,count:3},fps:{average:59,min:57,max:60,count:120}}
+ }}));
+ await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
+ await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();
+ await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();
  assert.deepEqual(shellErrors,[],'workspace runtime errors');
- await shell.close();console.log('PASS shell: five loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
+ await shell.close();console.log('PASS shell: seven loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
   const page=await browser.newPage({viewport:{width:1200,height:950}});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -150,7 +176,8 @@ try{
   }
   await page.setViewportSize({width:1200,height:950});
 
-  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled'}[name]);
+  if(name==='event-timers')await frame.locator('#options').click();
+  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay'}[name]);
   if(name==='boss-telegraph'){
    const tabs=frame.getByRole('tablist');
    const mechanics=tabs.getByRole('tab',{name:'Mechanics'});
@@ -239,6 +266,16 @@ try{
    assert(!(await page.locator('#scope').isVisible()),'Compact radar canvas should be hidden');
    for(const selector of ['#radar-card','#distance','#cube-keys','#bag-keys'])await fits(page.locator(selector),page,'compact radar '+size+'% '+selector);
   }
+ });
+ await widget('event-timers','event-timers',310,166,async page=>{
+  await page.evaluate(()=>emitWidget({rows:[{name:'Watcher Kaira',time:'12m 00s'},{name:'Spacetime Rift',time:'44m 00s'},{name:'Bodyguard Teegant',time:'3m 22s'},{name:'Daily reset',time:'6h 24m'}],notice:'Test reminder'}));
+  await page.getByText('Daily reset',{exact:true}).waitFor();
+  await fits(page.locator('.hud'),page,'timer overlay');
+ });
+ await widget('performance-monitor','performance',215,48,async page=>{
+  await page.evaluate(()=>emitWidget({ping:'82 ms',fps:'59 FPS',captureFps:true}));
+  await page.getByText('59 FPS',{exact:true}).waitFor();
+  await fits(page.locator('.hud'),page,'performance overlay');
  });
  console.log('PASS actual widget previews: raid, Bingo, objective HP, invitation, shop badge, full and compact radar.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}

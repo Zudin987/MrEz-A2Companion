@@ -1,0 +1,68 @@
+// Server clock conversion and showing cache adapted from A2Tools Event Timers.
+const TimerLogic = (() => {
+  const DAY = 86_400_000;
+  const ZONES = {1:"America/New_York", 2:"America/Los_Angeles", 3:"Europe/Berlin", 4:"America/Sao_Paulo", 5:"Asia/Seoul"};
+  const formats = new Map();
+  const cached = new WeakMap();
+  function timezone(server) {
+    return ZONES[String(server)[1]] ?? null;
+  }
+  function wallTime(zone, at) {
+    if (!formats.has(zone)) formats.set(zone, new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, hourCycle:"h23", year:"numeric", month:"numeric", day:"numeric", hour:"numeric", minute:"numeric", second:"numeric"
+    }));
+    const p = Object.fromEntries(formats.get(zone).formatToParts(new Date(at)).map(part => [part.type, Number(part.value)]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  }
+  function fromWall(zone, wall) {
+    const offset = at => wallTime(zone, at) - at;
+    return wall - offset(wall - offset(wall));
+  }
+  function nextOf(event, zone, now) {
+    zone = event.utc ? "UTC" : zone;
+    if (!zone) return null;
+    const old = cached.get(event);
+    if (old?.zone === zone && now >= old.from && now < old.next.end) return old.next;
+    const duration = (event.enter || event.minutes * 60 || 0) * 1000;
+    const today = Math.floor(wallTime(zone, Math.floor(now / 1000) * 1000) / DAY) * DAY;
+    for (let offset = -1; offset <= 7; offset++) {
+      const day = today + offset * DAY;
+      if (!event.days.includes(new Date(day).getUTCDay())) continue;
+      for (const minutes of event.starts) {
+        const at = fromWall(zone, day + minutes * 60_000);
+        const end = at + Math.max(duration, 8000);
+        if (end <= now) continue;
+        const next = {at, end};
+        cached.set(event, {zone, from: now, next});
+        return next;
+      }
+    }
+    return null;
+  }
+  function observation(raw, now) {
+    if (!raw || !["up", "dead"].includes(raw.state)) return null;
+    const seen = Number(raw.reportedAt) * 1000;
+    if (!(seen > now - 7 * DAY && seen <= now + 30_000)) return null;
+    const respawn = Number(raw.nextSpawn) * 1000;
+    return {state: raw.state, seen, at: respawn > 0 && respawn < now + 8 * DAY ? respawn : null};
+  }
+  function worldBoss(local, shared, now, game) {
+    const fresh = game && local && now - local.seen <= 45_000;
+    const source = local && (fresh || !shared || local.seen >= shared.seen) ? "Game map" : shared ? "Community" : "";
+    const info = source === "Game map" ? local : shared;
+    if (!info) return {label:"Unknown", source:"Read the map in game"};
+    if (info.state === "up") {
+      return {label:fresh ? "Alive" : "Last seen alive", source, seen:info.seen, active:true};
+    }
+    if (!info.at) return {label:"No spawn time", source, seen:info.seen};
+    if (info.at <= now) return {label:"Due", source:source + " · awaiting update", seen:info.seen};
+    return {at:info.at, source, seen:info.seen};
+  }
+  function countdown(at, now) {
+    const seconds = Math.max(0, Math.ceil((at - now) / 1000));
+    if (seconds >= 86400) return `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h`;
+    if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
+    return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
+  }
+  return {timezone, nextOf, observation, worldBoss, countdown};
+})();

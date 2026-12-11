@@ -1,0 +1,55 @@
+{
+  "id": "event-timers",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "author": "MrEz Companion",
+  "name": "Event Timers",
+  "description": "Game-sourced field boss timers, recurring events and pinned countdowns.",
+  "permissions": [
+    "storage",
+    "events:character",
+    "feed:boss-timers",
+    "widgets",
+    "notify",
+    "decoder:timed-event"
+  ],
+  "decoders": [
+    {
+      "name": "timed-event",
+      "opcode": "01 60",
+      "immediate": true,
+      "fields": [
+        {
+          "name": "kind",
+          "type": "u8"
+        },
+        {
+          "name": "event",
+          "type": "varint"
+        },
+        {
+          "name": "state",
+          "type": "u8"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "windowStart",
+          "type": "u64"
+        },
+        {
+          "name": "windowEnd",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "ui": {
+    "panel": {
+      "width": 680,
+      "height": 640
+    }
+  }
+}

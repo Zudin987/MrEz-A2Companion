@@ -13,6 +13,7 @@ on:
       - 'VERSION'
       - 'Companion-Plugin-Assets.zip'
       - 'dashboard/**'
+      - 'assistants/**'
       - 'scripts/**'
       - 'native/**'
       - 'Build-Windows.ps1'
@@ -100,7 +101,7 @@ jobs:
               if ($names -cnotcontains $required) { throw "Missing Companion preparation source: $required" }
             }
             if (Test-Path '.upstream/src-tauri/companion-bundle') {
-              foreach ($id in @('boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar')) {
+              foreach ($id in @('boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor')) {
                 foreach ($f in @('manifest.json','index.html','widget.js')) {
                   $required = "src-tauri/companion-bundle/$id/$f"
                   if ($names -cnotcontains $required) { throw "Missing generated assistant source: $required" }

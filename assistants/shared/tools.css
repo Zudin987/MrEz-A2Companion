@@ -1,0 +1,25 @@
+.tool-intro { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tool-intro .section-head { margin-bottom: 5px; }
+.live-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; margin-top: 8px; }
+.live-metrics > div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+.live-metrics small { color: var(--muted); font-size: 12px; }
+.live-metrics output { display: block; color: var(--ink); font-size: 23px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tool-table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.tool-table th, .tool-table td { padding: 8px 5px; border-bottom: 1px solid var(--line); }
+.tool-table td:last-child, .tool-table th:last-child { text-align: right; }
+.tool-table thead th { color: var(--muted); font-size: 12px; }
+.tool-table tbody tr:last-child > * { border-bottom: none; }
+.tool-table td { overflow-wrap: anywhere; }
+.timer-rows { display: grid; margin-top: 6px; }
+.timer-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(72px, auto) auto; align-items: center; gap: 10px; min-height: 48px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.timer-row:last-child { border: 0; }
+.timer-row strong { overflow-wrap: anywhere; }
+.timer-row time { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--accent); }
+.timer-row .pin { min-width: 36px; min-height: 34px; padding-inline: 8px; }
+.timer-row .pin[aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
+.timer-time { text-align: right; }
+.toolbar .timer-search { flex: 1 1 172px; }
+@media (max-width: 430px) {
+ .timer-row { gap: 6px; font-size: 12px; }
+ .timer-row .pin { min-width: 32px; padding-inline: 6px; }
+}

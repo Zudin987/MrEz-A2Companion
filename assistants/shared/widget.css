@@ -1,0 +1,12 @@
+:root { color-scheme: dark; font: 14px/1.35 "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: transparent; color: #f1f4f8; user-select: none; }
+.hud { width: fit-content; max-width: 100%; min-width: 190px; padding: 8px 12px; border: 1px solid #66573f; border-left: 3px solid #e5c48e; border-radius: 8px; background: #131924f2; }
+.hud small { color: #b3bfd0; font-size: 11px; }
+.hud output { color: #f3d6a4; font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hud header { font-size: 11px; font-weight: 650; color: #e5c48e; }
+.hud-list { display: grid; gap: 4px; margin-top: 4px; }
+.hud-row { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; }
+.hud-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-alert { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f3d6a4; }

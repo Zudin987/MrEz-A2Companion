@@ -1,0 +1,303 @@
+const $ = id => document.getElementById(id);
+const defaults = {overlay:true, lock:false, alerts:true, lead:5, sound:false, community:false, pins:[]};
+const items = [...EVENTS, ...BOSSES];
+const byId = new Map(items.map(item => [item.id, item]));
+const mapBosses = new Set(BOSSES.map(item => item.id));
+const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
+let prefs = {...defaults};
+let server = 0, game = false, visible = false, ready = false, cacheDirty = false;
+let local = new Map(), shared = new Map(), rows = new Map(), order = [];
+let request = null, retryAt = 0, fetchError = false, nextSave = 0, feedEpoch = 0;
+let recentMap = 0, lastTick = 0, alert = null, invasion = null, audio = null;
+const fired = new Map();
+const feedback = message => Companion.put($("feedback"), message);
+const savePrefs = Companion.latest(value => a2.storage.set("preferences", value), feedback);
+const saveMaps = Companion.latest(value => a2.storage.set("maps", value), message => {
+  if (message) { cacheDirty = true; feedback(message); }
+});
+const overlay = Companion.overlay("event-timers", {width: 310, height: 166}, feedback);
+const when = new Intl.DateTimeFormat(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
+
+function restore(raw) {
+  if (!raw || typeof raw !== "object") return {...defaults};
+  return {
+    overlay:raw.overlay !== false, lock:raw.lock === true, alerts:raw.alerts !== false,
+    sound:raw.sound === true, community:raw.community === true,
+    lead:[0,1,3,5,10].includes(raw.lead) ? raw.lead : 5,
+    pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.filter(id => byId.has(id)) : [])].slice(0, 4)
+  };
+}
+function rememberCache() {
+  if (!server) return;
+  nextSave = Date.now() + 60_000;
+  cacheDirty = false;
+  void saveMaps({server, bosses:[...local]});
+}
+function switchServer(id) {
+  if (!Number.isInteger(id) || id < 1000 || server === id) return;
+  server = id;
+  local.clear();
+  shared.clear();
+  fired.clear();
+  feedEpoch += 1;
+  recentMap = retryAt = 0;
+  cacheDirty = false;
+  invasion = null;
+}
+function acceptMap(map) {
+  if (!map?.bosses || typeof map.bosses !== "object" || map.server !== server || !server) return;
+  const now = clock();
+  for (const [boss, raw] of Object.entries(map.bosses)) {
+    const id = "field:" + boss;
+    const entry = TimerLogic.observation(raw, now);
+    if (!mapBosses.has(id) || !entry || (local.get(id)?.seen ?? 0) > entry.seen) continue;
+    const prior = local.get(id);
+    if (!prior || prior.seen !== entry.seen || prior.state !== entry.state || prior.at !== entry.at) cacheDirty = true;
+    local.set(id, entry);
+    recentMap = Math.max(recentMap, entry.seen);
+  }
+  if (cacheDirty && Date.now() >= nextSave) rememberCache();
+}
+async function fetchCommunity() {
+  if (!game || !server || !prefs.community || (!visible && !prefs.pins.length) || request || Date.now() < retryAt) return;
+  const captured = feedEpoch;
+  retryAt = Date.now() + 60_000;
+  request = a2.bossTimers(server);
+  try {
+    const response = await request;
+    if (captured !== feedEpoch || !prefs.community || !game) return;
+    if (!response?.bosses || (response.server && Number(response.server) !== server)) throw Error("Community feed unavailable");
+    const now = clock();
+    shared = new Map(Object.entries(response.bosses).flatMap(([boss, raw]) => {
+      const id = "field:" + boss;
+      const entry = TimerLogic.observation(raw, now);
+      return mapBosses.has(id) && entry ? [[id, entry]] : [];
+    }));
+    fetchError = false;
+  } catch {
+    if (captured === feedEpoch) fetchError = true;
+  } finally {
+    request = null;
+  }
+}
+function timer(item, now) {
+  if (mapBosses.has(item.id)) return TimerLogic.worldBoss(local.get(item.id), prefs.community ? shared.get(item.id) : null, now, game);
+  const side = String(server)[0] === "2" ? "asmodian" : String(server)[0] === "1" ? "elyos" : null;
+  if (item.side && item.side !== side) return null;
+  if (item.id.startsWith("invasion") && invasion?.id === item.id && invasion.at <= now && invasion.end > now) {
+    return {at:invasion.at, label:"Open", source:"Game confirmed", active:true};
+  }
+  const next = TimerLogic.nextOf(item, TimerLogic.timezone(server), now);
+  if (!next) return null;
+  const chance = item.id.startsWith("invasion");
+  return {
+    at: next.at, label:next.at <= now ? chance ? "Possible window" : (item.minutes || item.enter ? "Active window" : "Now") : null,
+    source:chance ? "Possible window" : "Server schedule",
+    active:next.at <= now
+  };
+}
+function star(item) {
+  const row = document.createElement("article");
+  row.className = "timer-row";
+  const head = document.createElement("div");
+  const name = document.createElement("strong");
+  name.textContent = item.name;
+  const info = document.createElement("small");
+  head.append(name, info);
+  const time = document.createElement("time");
+  time.className = "timer-time";
+  const pin = document.createElement("button");
+  pin.className = "pin";
+  pin.type = "button";
+  pin.addEventListener("click", () => {
+    const active = prefs.pins.includes(item.id);
+    if (!active && prefs.pins.length >= 4) {
+      feedback("Unpin a timer to make room for another.");
+      return;
+    }
+    prefs.pins = active ? prefs.pins.filter(id => id !== item.id) : [...prefs.pins, item.id];
+    void savePrefs(prefs);
+    feedback("");
+    tick();
+    if (!row.isConnected) $("view").focus();
+  });
+  row.append(head, time, pin);
+  return {row, info, time, pin};
+}
+function render(list, now) {
+  const words = $("search").value.trim().toLowerCase();
+  const selected = $("view").value;
+  const shown = list.filter(({item, state}) => {
+    if (words && !`${item.name} ${item.area ?? ""}`.toLowerCase().includes(words)) return false;
+    if (selected === "pinned") return prefs.pins.includes(item.id);
+    if (selected === "field") return mapBosses.has(item.id);
+    return !mapBosses.has(item.id) || state.at || state.active || state.label === "Due";
+  });
+  const wanted = shown.map(({item}) => item.id);
+  if (wanted.join() !== order.join()) {
+    const container = $("timers");
+    const focused = container.contains(document.activeElement) ? document.activeElement : null;
+    const nextRows = new Map(wanted.map(id => [id, rows.get(id) ?? star(byId.get(id))]));
+    container.replaceChildren(...Array.from(nextRows.values(), entry => entry.row));
+    if (focused?.isConnected) focused.focus({preventScroll:true});
+    else if (focused) $("view").focus({preventScroll:true});
+    rows = nextRows;
+    order = wanted;
+  }
+  $("empty").hidden = shown.length > 0;
+  for (const {item, state} of shown) {
+    const row = rows.get(item.id);
+    const pinned = prefs.pins.includes(item.id);
+    Companion.put(row.pin, pinned ? "★" : "☆");
+    row.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${item.name}`);
+    row.pin.setAttribute("aria-pressed", String(pinned));
+    Companion.put(row.time, state.label ?? TimerLogic.countdown(state.at, now));
+    row.time.title = state.at ? when.format(state.at) : "";
+    const age = state.seen ? ` · read ${TimerLogic.countdown(now + Math.max(0, now - state.seen), now)} ago` : "";
+    Companion.put(row.info, [item.area, state.source + age].filter(Boolean).join(" · "));
+  }
+  const zone = TimerLogic.timezone(server);
+  Companion.put($("server"), server ? `${SERVERS[server] ?? "Server " + server}${zone ? " · " + zone : ""}` : "Log in to identify your server.");
+  const source = fetchError && prefs.community ? "Community reports unavailable."
+    : recentMap ? `Last boss-map update ${when.format(recentMap)}.`
+    : "Open the in-game world or Abyss map to read field boss times.";
+  Companion.put($("source"), source);
+}
+
+async function enableSound() {
+  if (!prefs.sound) return;
+  try {
+    audio ??= new AudioContext();
+    await audio.resume();
+  } catch { feedback("Use Test reminder to enable sound in this session."); }
+}
+function remind(message, now) {
+  alert = {message, end:now + 7000};
+  void a2.notify(message).catch(() => {});
+  if (prefs.sound && audio?.state === "running") {
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.frequency.setValueAtTime(760, audio.currentTime);
+    oscillator.frequency.setValueAtTime(1000, audio.currentTime + .14);
+    gain.gain.setValueAtTime(.12, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .35);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start();
+    oscillator.stop(audio.currentTime + .38);
+  }
+}
+function checkAlerts(pinned, now) {
+  for (const [key, at] of fired) if (now - at > 12 * 3600_000) fired.delete(key);
+  if (!prefs.alerts || !game) return;
+  for (const {item, state} of pinned) {
+    if (!state.at || (state.seen && now - state.seen > 30 * 60_000)) continue;
+    const advance = prefs.lead * 60_000;
+    const left = state.at - now;
+    const key = `${item.id}@${state.at}`;
+    if (left > advance || left <= -8_000 || fired.has(key)) continue;
+    fired.set(key, now);
+    const time = left > 0 ? TimerLogic.countdown(state.at, now) : "now";
+    const label = state.source === "Possible window" ? (left > 0 ? `may open in ${time}` : "may open now") : time;
+    remind(`${item.name} · ${label}`, now);
+  }
+}
+function tick() {
+  if (!ready) return;
+  const now = clock();
+  const list = items.flatMap(item => {
+    const state = timer(item, now);
+    return state ? [{item, state}] : [];
+  }).sort((a,b) => (a.state.at ?? Infinity) - (b.state.at ?? Infinity) || a.item.name.localeCompare(b.item.name));
+  const pinned = prefs.pins.flatMap(id => list.find(entry => entry.item.id === id) ?? []);
+  if (visible) render(list, now);
+  checkAlerts(pinned, now);
+  const notice = alert && alert.end > now ? alert.message : "";
+  void overlay((game && prefs.overlay && pinned.length || notice) ? {
+    rows: prefs.overlay && game ? pinned.map(({item, state}) => ({name:item.name, time:state.label ?? TimerLogic.countdown(state.at, now)})) : [],
+    notice
+  } : null);
+  if (cacheDirty && Date.now() >= nextSave) rememberCache();
+  void fetchCommunity();
+}
+a2.on("character", who => { switchServer(Number(who?.serverId)); tick(); });
+a2.on("bossMap", map => { acceptMap(map); tick(); });
+a2.on("bossMapsInitial", maps => {
+  for (const map of Array.isArray(maps) ? maps : []) acceptMap(map);
+  tick();
+});
+a2.on("game", data => { game = data?.running === true; if (!game) invasion = null; tick(); });
+a2.on("visible", value => { visible = value !== false; if (visible) tick(); });
+a2.on("second", () => {
+  const now = Date.now();
+  if (now - lastTick >= 800) { lastTick = now; tick(); }
+});
+a2.on("decoded:timed-event", raw => {
+  if (raw?.kind !== 3 || raw?.state !== 1) return;
+  const side = {12:"elyos",22:"asmodian"}[Math.floor(Number(raw.event) / 10000)];
+  const at = Number(raw.windowStart) || Number(raw.start);
+  const now = clock();
+  if (!side || !Number.isFinite(at) || Math.abs(at - now) > 5 * 60_000) return;
+  const id = "invasion-" + side;
+  if (invasion?.id === id && invasion.at === at) return;
+  invasion = {id, at, end:at + 180_000};
+  if (prefs.alerts && game && prefs.pins.includes(id)) {
+    fired.set(`${id}@${at}`, now);
+    remind("Dimensional Invasion · opening confirmed", now);
+  }
+  tick();
+});
+$("search").addEventListener("input", tick);
+$("view").addEventListener("change", tick);
+$("options").addEventListener("click", event => {
+  const settings = $("settings");
+  settings.hidden = !settings.hidden;
+  event.target.textContent = settings.hidden ? "Timer settings" : "Hide timer settings";
+  event.target.setAttribute("aria-expanded", String(!settings.hidden));
+  if (!settings.hidden) $("show-overlay").focus();
+});
+const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", lead:"lead", sound:"sound", community:"community"};
+for (const [id, key] of Object.entries(fields)) {
+  $(id).addEventListener("change", async event => {
+    const control = event.target;
+    if (key === "lock") {
+      try { await a2.widgets.lock(control.checked); }
+      catch (error) { control.checked = prefs.lock; feedback(String(error.message || error)); return; }
+    }
+    prefs[key] = control.type === "checkbox" ? control.checked : Number(control.value);
+    if (key === "sound") void enableSound();
+    if (key === "community") { feedEpoch++; retryAt = 0; fetchError = false; if (!prefs.community) shared.clear(); }
+    void savePrefs(prefs);
+    tick();
+  });
+}
+$("test").addEventListener("click", async () => {
+  await enableSound();
+  remind("Event Timers · test reminder", clock());
+  tick();
+});
+async function start() {
+  await a2.ready();
+  const [settings, remembered] = await Promise.all(["preferences","maps"].map(key => a2.storage.get(key).catch(() => null)));
+  prefs = restore(settings);
+  if (remembered && (!server || remembered.server === server)) {
+    if (!server) switchServer(Number(remembered.server));
+    if (Array.isArray(remembered.bosses)) {
+      const now = clock();
+      for (const row of remembered.bosses.slice(0, 60)) {
+        if (!Array.isArray(row) || !mapBosses.has(row[0]) || local.has(row[0])) continue;
+        const entry = TimerLogic.observation({state:row[1]?.state, reportedAt:row[1]?.seen / 1000, nextSpawn:row[1]?.at / 1000}, now);
+        if (entry) local.set(row[0], entry);
+      }
+    }
+  }
+  for (const [id, key] of Object.entries(fields)) {
+    if ($(id).type === "checkbox") $(id).checked = prefs[key];
+    else $(id).value = prefs[key];
+  }
+  $("options").setAttribute("aria-controls", "settings");
+  $("options").setAttribute("aria-expanded", "false");
+  if (prefs.lock) await a2.widgets.lock(true).catch(() => {});
+  ready = true;
+  tick();
+}
+start().catch(error => feedback(String(error.message || error)));

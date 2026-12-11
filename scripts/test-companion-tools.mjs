@@ -1,0 +1,38 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+
+const bundle = path.resolve(process.argv[2]);
+const read = (id, name) => fs.readFileSync(path.join(bundle, id, name), 'utf8');
+for (const id of ['event-timers', 'performance-monitor']) {
+ const manifest = JSON.parse(read(id, 'manifest.json'));
+ assert.equal(manifest.id, id);
+ for (const name of fs.readdirSync(path.join(bundle, id)).filter(name => name.endsWith('.js'))) {
+  new vm.Script(read(id, name), {filename:name});
+ }
+}
+const script = ['catalog.js','timer-logic.js'].map(name=>read('event-timers',name)).join('\n');
+const {events, bosses, logic} = vm.runInNewContext(script+'\n;({events:EVENTS,bosses:BOSSES,logic:TimerLogic})');
+const time = value => Date.parse(value);
+const zone = logic.timezone(1506);
+assert.equal(zone,'Asia/Seoul');
+assert.equal(logic.timezone(1304),'Europe/Berlin');
+assert.equal(logic.timezone(0), null);
+const shugo = events.find(event => event.id === 'festival-elyos');
+assert.equal(logic.nextOf(shugo,zone,time('2026-12-11T01:54:00Z')).at,time('2026-12-11T02:00:00Z'));
+const reset = events.find(event => event.id === 'daily');
+assert.equal(logic.nextOf(reset,null,time('2026-12-11T06:59:00Z')).at,time('2026-12-11T07:00:00Z'));
+assert.equal(logic.nextOf(reset,null,time('2026-12-11T07:00:03Z')).at,time('2026-12-11T07:00:00Z'));
+assert(!events.some(event=>event.id === 'boss-king'),'Argo needs a map observation');
+assert(bosses.some(boss=>boss.id === 'field:2001'));
+const now = time('2026-12-11T01:55:00Z');
+const local = logic.observation({state:'dead',reportedAt:now/1000,nextSpawn:now/1000+120},now);
+const shared = logic.observation({state:'up',reportedAt:now/1000+1},now);
+assert.equal(logic.worldBoss(local,shared,now,true).at, now+120_000);
+assert.equal(logic.worldBoss(local,null,now+121_000,true).label,'Due');
+assert.equal(logic.worldBoss(local,shared,now+60_000,true).label,'Last seen alive');
+assert.equal(logic.worldBoss(null,null,now,true).label,'Unknown');
+assert.equal(logic.worldBoss(logic.observation({state:'dead',reportedAt:now/1000,nextSpawn:0},now),null,now,true).label,'No spawn time');
+assert.equal(logic.countdown(now+59_850,now),'1m 00s');
+console.log('PASS new companion tools, regional time, UTC resets, local priority and overdue field boss states.');

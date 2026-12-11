@@ -1,0 +1,20 @@
+{
+  "id": "performance-monitor",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "author": "MrEz Companion",
+  "name": "Performance",
+  "description": "Live ping and game FPS with local daily averages.",
+  "permissions": [
+    "storage",
+    "widgets",
+    "fps"
+  ],
+  "decoders": [],
+  "ui": {
+    "panel": {
+      "width": 680,
+      "height": 640
+    }
+  }
+}
