@@ -3,7 +3,7 @@ a2.on("widget",view=>{
  if(!view)return;
  root.hidden=false;root.classList.toggle("no-motion",view.motion===false);
  notice.textContent=view.notice||"";notice.hidden=!view.notice;
- const items=(Array.isArray(view.rows)?view.rows:[]).slice(0,64),keys=new Set(items.map(x=>x.id||x.name));
+ const items=(Array.isArray(view.rows)?view.rows:[]).slice(0,24),keys=new Set(items.map(x=>x.id||x.name));
  for(const [key,row] of rows)if(!keys.has(key)){row.el.remove();rows.delete(key);}
  for(const item of items){const key=item.id||item.name;let row=rows.get(key);
   if(!row){const el=document.createElement("div");el.className="event-tile";const icon=EventArt.create(Object.hasOwn(item,"icon")?item.icon:"Field_Boss.png"),name=document.createElement("span"),time=document.createElement("output");name.className="event-name";name.textContent=item.name;el.append(icon,name,time);row={el,icon,name,time,active:!!item.active};rows.set(key,row);list.append(el);}

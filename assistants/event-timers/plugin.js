@@ -84,7 +84,7 @@ function acceptShared(boss,raw,now=clock()){
 }
 async function syncFollow(){
  if(followBusy||Date.now()<followRetry||typeof a2.followBosses!=="function")return;
- const ids=prefs.community&&server&&game?prefs.pins.filter(id=>mapBosses.has(id)).map(id=>id.slice(6)).sort():[];
+ const ids=prefs.community&&server&&game?prefs.pins.filter(id=>mapBosses.has(id)).map(id=>id.slice(6)).sort().slice(0,50):[];
  const target=ids.length?server:0,key=ids.join(",");
  if(followedServer===target&&followedKey===key)return;
  followBusy=true;
@@ -205,7 +205,7 @@ function checkAlerts(pinned, now) {
   for (const [key, at] of fired) if (now - at > 12 * 3600_000) fired.delete(key);
   if (!prefs.alerts || !game) return;
   for (const {item, state} of pinned) {
-    if (!state.at || (state.seen && now - state.seen > 30 * 60_000)) continue;
+    if (!state.at) continue;
     const phase=TimerLogic.reminderPhase(state.at,now);
     if(!phase)continue;
     const key=item.id+"@"+state.at+":"+phase;
@@ -227,11 +227,11 @@ function tick() {
   if (visible) render(list, now);
   checkAlerts(pinned, now);
   for(const [id,notice] of notices)if(notice.end<=now||!prefs.pins.includes(id))notices.delete(id);
-  const due=pinned.filter(({item,state})=>TimerLogic.showReminder(state,now)||notices.has(item.id));
+  const due=pinned.filter(({item,state})=>TimerLogic.showReminder(state,now)||notices.has(item.id)).sort((a,b)=>Number(!!b.state.active)-Number(!!a.state.active)||(a.state.at??Infinity)-(b.state.at??Infinity));
   const notice = alert && alert.end > now && !due.length ? alert.message : "";
   void overlay((game && prefs.overlay && due.length || notice) ? {
-    rows: prefs.overlay && game ? due.map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
-    notice,motion:prefs.motion
+    rows: prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
+    notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion
   } : null);
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
   void fetchCommunity();

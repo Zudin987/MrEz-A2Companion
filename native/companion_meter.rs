@@ -25,7 +25,8 @@ impl Meter {
    if let Some(id)=self.fights.iter().filter(|(id,_)|Some(**id)!=self.focus).min_by_key(|(id,f)|(f.last,**id)).map(|(&id,_)|id){self.fights.remove(&id);}
   }
   let f=self.fights.entry(h.target).or_insert_with(||Fight{start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false,dummy:h.dummy,ended:false,direct:h.at});
-  if f.ended||h.at.saturating_sub(f.last)>IDLE||f.npc!=h.npc{*f=Fight{start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false,dummy:h.dummy,ended:false,direct:h.at};}
+  if f.ended&&h.at.saturating_sub(f.last)<1000{return}
+  if f.ended||h.at.saturating_sub(f.last)>=IDLE||f.npc!=h.npc{*f=Fight{start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false,dummy:h.dummy,ended:false,direct:h.at};}
   if !f.actors.contains_key(&h.actor)&&f.actors.len()>=ACTORS{f.truncated=true;return}
   if !h.dot{f.direct=h.at;}
   f.start=f.start.min(h.at);f.last=f.last.max(h.at);
@@ -38,7 +39,8 @@ impl Meter {
   }else{a.omitted=a.omitted.saturating_add(i64::from(h.amount));}
   if h.own{self.focus=Some(h.target);self.own_at=h.at;}else if self.focus.is_none()||h.at.saturating_sub(self.own_at)>IDLE{self.focus=Some(h.target);}
  }
- pub fn health(&mut self,id:i32,dead:bool){for f in self.fights.values_mut(){if f.ended{continue}if let Some(a)=f.actors.get_mut(&id){if dead&&!a.dead{a.deaths=a.deaths.saturating_add(1);}a.dead=dead;}if f.actors.len()>0&&f.actors.values().all(|a|a.dead){f.ended=true;}}}
+ pub fn health(&mut self,id:i32,dead:bool){for f in self.fights.values_mut(){if let Some(a)=f.actors.get_mut(&id){if dead&&!a.dead&&!f.ended{a.deaths=a.deaths.saturating_add(1);}a.dead=dead;}}}
+ pub fn target_spawned(&mut self,id:i32){if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}}}
  pub fn target_dead(&mut self,id:i32){if let Some(f)=self.fights.get_mut(&id){if !f.dummy{f.ended=true;}}}
  pub fn snapshot(&self,now:i64)->Option<Value>{
   let id=self.focus?;let f=self.fights.get(&id)?;
@@ -67,3 +69,5 @@ mod tests{
 }
 
 #[cfg(test)] #[test] fn companion_policy_meter_lifecycle(){assert!(!allowed(Some(20),true));assert!(!allowed(Some(100001),false));assert!(allowed(Some(100001),true));assert!(allowed(Some(600002),false));assert!(allowed(Some(620021),false));assert!(!allowed(None,true));let mut m=Meter::default();let hit=|at|Hit{target:1,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at,skill:1,dot:false,amount:100,crit:false,dummy:false};m.note(hit(1000));m.note(Hit{actor:2,own:false,..hit(2000)});m.health(1,true);m.health(1,true);assert_eq!(m.snapshot(3000).unwrap()["rows"][0]["deaths"],1);m.health(1,false);assert_eq!(m.snapshot(3000).unwrap()["rows"][0]["dead"],false);m.target_dead(1);assert_eq!(m.snapshot(3000).unwrap()["idle"],true);m.note(hit(4000));assert_eq!(m.snapshot(4000).unwrap()["total"],100);}
+
+#[cfg(test)] #[test] fn companion_policy_dummy_pause_and_revival(){let mut m=Meter::default();let h=|at,dot|Hit{target:1,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at,skill:1,dot,amount:100,crit:false,dummy:true};m.note(h(1,true));assert!(m.snapshot(1).is_none());m.note(h(1000,false));m.note(h(2000,true));m.health(1,true);m.health(1,false);assert_eq!(m.snapshot(3000).unwrap()["rows"][0]["dead"],false);assert_eq!(m.snapshot(3000).unwrap()["rows"][0]["deaths"],1);m.note(h(12000,true));assert_eq!(m.snapshot(12000).unwrap()["total"],200);m.note(h(12001,false));assert_eq!(m.snapshot(12001).unwrap()["total"],100);}

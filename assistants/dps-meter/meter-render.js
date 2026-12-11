@@ -29,7 +29,7 @@ const MeterRender=(()=>{
   const job=MeterLogic.job(r.job);if(job!==entry.job){entry.job=job;entry.line.style.setProperty("--job",MeterLogic.color(r.job));entry.icon.title=job||"Unknown class";entry.icon.textContent=job.slice(0,1).toUpperCase()||"?";
    if(iconFiles[job]&&!missing.has(job)){const img=el("img");img.alt=job;img.decoding="async";img.onload=()=>{if(entry.job===job)entry.icon.replaceChildren(img)};img.onerror=()=>missing.add(job);img.src="assets/classes/"+iconFiles[job]+".png";}}
   put(entry.rank,String(i+1));entry.rank.classList.toggle("leading",i===0);
-  put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";put(entry.power,r.cp?((r.cp/1000).toFixed(1)+"K"):"");put(entry.metric,MeterLogic.fmt(r[metric]));entry.metric.title=Number.isFinite(r[metric])?Math.round(r[metric]).toLocaleString("en-US"):"";put(entry.share,Number.isFinite(r.share)?r.share.toFixed(1)+"%":"—");
+  put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";put(entry.power,r.cp?((r.cp>=1e6?(r.cp/1e6).toFixed(1)+"M":(r.cp/1000).toFixed(1)+"K")):"");put(entry.metric,MeterLogic.fmt(r[metric]));entry.metric.title=Number.isFinite(r[metric])?Math.round(r[metric]).toLocaleString("en-US"):"";put(entry.share,Number.isFinite(r.share)?r.share.toFixed(1)+"%":"—");
   const fill=String(Math.max(0,Math.min(1,(r[metric]||0)/max)));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);
  }
  function render(root,view,prefs={},onPlayer,onAction){

@@ -739,7 +739,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
     }
     pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
         let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        let id=view["target"].as_i64()? as i32;
-        if inner.spawn_hp_ids.contains(&id){if let (Some(&hp),Some(&max))=(inner.mob_current_hp.get(&id),inner.mob_hp_data.get(&id)){if max>0{view["hpPercent"]=serde_json::json!((hp as f64*100.0/max as f64).clamp(0.0,100.0));}}}
+        if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);}else if inner.spawn_hp_ids.contains(&id){if let (Some(&hp),Some(&max))=(inner.mob_current_hp.get(&id),inner.mob_hp_data.get(&id)){if max>0{view["hpPercent"]=serde_json::json!((hp as f64*100.0/max as f64).clamp(0.0,100.0));}}}
         Some(view)
     }
     pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
@@ -750,6 +750,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id) {
             let own=inner.local_player_id==Some(i64::from(resolved));
             let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);
+            if own&&!pdp.is_dot()&&!companion_meter::allowed(inner.current_map_id,dummy){if let Some(m)=inner.companion_meter.as_mut(){m.clear();}}
             if companion_meter::allowed(inner.current_map_id,dummy) && (own || (!dummy && in_party(&inner,resolved))) {
                 let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else{None});
                 if let Some(name)=name {
@@ -920,6 +921,10 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,hp==0);}`,'meter revive and death from player HP');
  data=replaceOnce(data,'        let first_death = inner.dead_entity_ids.insert(entity_id);',`        let first_death = inner.dead_entity_ids.insert(entity_id);
         if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,true);m.target_dead(entity_id);}`,'meter explicit death packet');
+ data=replaceOnce(data,'            inner.companion_objectives.remove(&mid);',`            inner.companion_objectives.remove(&mid);
+            if let Some(m)=inner.companion_meter.as_mut(){m.target_spawned(mid);}`,'reset killed target on respawn');
+ data=replaceOnce(data,'if eligible { self.set_mob_current_hp(id,hp); }',`let meter_eligible={let inner=self.inner.read();inner.companion_meter.is_some()&&inner.mob_storage.contains_key(&id)&&companion_meter::allowed(inner.current_map_id,inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))};
+        if eligible||meter_eligible { self.set_mob_current_hp(id,hp); }`,'retain real spawn HP for eligible meter targets');
  data=replaceOnce(data,'    pub fn set_companion_meter(&self, enabled:bool) {',`    pub fn reset_companion_meter(&self){if let Some(m)=self.inner.write().companion_meter.as_mut(){m.clear();}}
     pub fn set_companion_meter(&self, enabled:bool) {`,'manual encounter reset');
  prepared.set(dataPath,data);

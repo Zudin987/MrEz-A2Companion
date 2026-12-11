@@ -48,3 +48,5 @@ for(const id of ['event-timers','performance-monitor','dps-meter']){
 }
 
 assert.equal(logic.reminderPhase(now+300000,now),'before');assert.equal(logic.reminderPhase(now,now),'start');assert.equal(logic.reminderPhase(now+300001,now),null);assert.equal(logic.showReminder({at:now+600000},now),false);assert.equal(logic.showReminder({at:now-1000,end:now+179000},now),true);assert.equal(events.find(e=>e.id==='artifact').minutes,15);
+
+const start=Date.parse('2026-12-11T02:00:00Z');assert.equal(logic.nextOf(shugo,zone,start+179000).end,start+180000);assert(logic.nextOf(shugo,zone,start+180000).at>start);assert.equal(logic.reminderPhase(start,start+8001),null);assert.equal(logic.showReminder({at:start,end:start+180000},start+180000),false);

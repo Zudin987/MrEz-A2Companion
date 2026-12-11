@@ -2,3 +2,5 @@
 /* The category buttons are the primary desktop controls; keep the accessible native selector on narrow layouts. */
 @media(min-width:500px){#view{display:none}}@media(max-width:499px){.event-tabs{display:none}}
 .event-strip{display:grid;grid-template-columns:repeat(4,104px);width:max-content;justify-content:start}.event-strip:has(> :only-child){grid-template-columns:104px}.event-strip:has(> :nth-child(2):last-child){grid-template-columns:repeat(2,104px)}.event-strip:has(> :nth-child(3):last-child){grid-template-columns:repeat(3,104px)}
+
+.event-hud.hud{padding-bottom:5px!important}.event-tile{height:112px}
