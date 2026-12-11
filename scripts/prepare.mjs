@@ -751,7 +751,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             let own=inner.local_player_id==Some(i64::from(resolved));
             let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);
             if own&&!pdp.is_dot()&&!companion_meter::allowed(inner.current_map_id,dummy){if let Some(m)=inner.companion_meter.as_mut(){m.clear();}}
-            if companion_meter::allowed(inner.current_map_id,dummy) && (own || (!dummy && in_party(&inner,resolved))) {
+            if companion_meter::allowed(inner.current_map_id,dummy) && (dummy||inner.boss_entity_ids.contains(&target_id)) && (own || (!dummy && in_party(&inner,resolved))) {
                 let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else{None});
                 if let Some(name)=name {
                     let member=inner.party_members.get(&name);
@@ -925,7 +925,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,true);m.target_dead(entity_id);}`,'meter explicit death packet');
  data=replaceOnce(data,'            inner.companion_objectives.remove(&mid);',`            inner.companion_objectives.remove(&mid);
             if let Some(m)=inner.companion_meter.as_mut(){m.target_spawned(mid);}`,'reset killed target on respawn');
- data=replaceOnce(data,'if eligible { self.set_mob_current_hp(id,hp); }',`let meter_eligible={let inner=self.inner.read();inner.companion_meter.is_some()&&inner.mob_storage.contains_key(&id)&&companion_meter::allowed(inner.current_map_id,inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))};
+ data=replaceOnce(data,'if eligible { self.set_mob_current_hp(id,hp); }',`let meter_eligible={let inner=self.inner.read();inner.companion_meter.is_some()&&inner.mob_storage.contains_key(&id)&&(inner.boss_entity_ids.contains(&id)||inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))&&companion_meter::allowed(inner.current_map_id,inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))};
         if eligible||meter_eligible { self.set_mob_current_hp(id,hp); }`,'retain real spawn HP for eligible meter targets');
  data=replaceOnce(data,'    pub fn set_companion_meter(&self, enabled:bool) {',`    pub fn reset_companion_meter(&self){if let Some(m)=self.inner.write().companion_meter.as_mut(){m.clear();}}
     pub fn set_companion_meter(&self, enabled:bool) {`,'manual encounter reset');

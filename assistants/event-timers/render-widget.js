@@ -7,9 +7,9 @@ a2.on("widget",view=>{
  const items=(Array.isArray(view.rows)?view.rows:[]).slice(0,24),keys=new Set(items.map(x=>x.id||x.name));root.style.setProperty("--columns",String(Math.max(1,Math.min(items.length,items.length>16?6:4))));
  for(const [key,row] of rows)if(!keys.has(key)){row.el.remove();rows.delete(key);}
  for(const item of items){const key=item.id||item.name;let row=rows.get(key);
-  if(!row){const el=document.createElement("div");el.className="event-tile";const icon=EventArt.create(Object.hasOwn(item,"icon")?item.icon:"Field_Boss.png"),name=document.createElement("span"),time=document.createElement("output");name.className="event-name";name.textContent=item.name;el.append(icon,name,time);row={el,icon,name,time,active:!!item.active};rows.set(key,row);list.append(el);}
+  if(!row){const el=document.createElement("div");el.className="event-tile";const icon=EventArt.create(Object.hasOwn(item,"icon")?item.icon:"Field_Boss.png"),name=document.createElement("span"),time=document.createElement("output");name.className="event-name";name.textContent=item.name;const badge=document.createElement("span");badge.className="teleport-badge";badge.hidden=true;icon.append(badge);el.append(icon,name,time);row={el,icon,name,time,badge,active:!!item.active};rows.set(key,row);list.append(el);}
   if(row.active!==!!item.active){row.active=!!item.active;row.icon.classList.remove("wiggle");void row.icon.offsetWidth;row.icon.classList.add("wiggle");}
-  EventArt.update(row.icon,Object.hasOwn(item,"icon")?item.icon:"Field_Boss.png");row.time.textContent=item.time;row.el.classList.toggle("active",!!item.active);row.name.title=item.name;
+  EventArt.update(row.icon,Object.hasOwn(item,"icon")?item.icon:"Field_Boss.png");row.time.textContent=item.time||"";row.time.hidden=!item.time;row.badge.textContent=item.teleport||"";row.badge.hidden=!item.teleport;row.badge.title=item.teleport?"Teleport "+item.teleport:"";row.el.classList.toggle("active",!!item.active);row.name.title=item.name;
  }
  const ordered=items.map(i=>rows.get(i.id||i.name).el);if(ordered.some((e,i)=>list.children[i]!==e))list.append(...ordered);
 });
