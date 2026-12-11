@@ -840,7 +840,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         let handle=app.clone();
         tauri::async_runtime::spawn(async move {
             if crate::app::open_settings_window(handle.clone()).await.is_ok(){
-                let _=handle.emit_to("settings","companion-assistant","dps-meter");
+                let _=handle.emit_to("settings","companion-assistant","dps-meter-settings");
             }
         });
         return Ok(());
@@ -953,5 +953,48 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  data=replaceOnce(data,'        inner.mob_current_hp.insert(id, hp);',`        inner.mob_current_hp.insert(id, hp);
         if inner.spawn_hp_ids.contains(&id){if let Some(&max)=inner.mob_hp_data.get(&id){if let Some(m)=inner.companion_meter.as_mut(){m.target_hp(id,hp,max,now_ms());}}}`,'meter local HP timestamp');
  prepared.set(dataPath,data);
+
+ // Companion menu preferences are per assistant, independent of the old master switch.
+ plugins=prepared.get(pluginPath);
+ plugins=replaceOnce(plugins,'            "class": p.class.map(|c| c.class_name().to_string()),','            "class": p.class.map(|c| c.class_name().to_string()),\n            "classId": p.class.map(|c| c.class_prefix()),','stable character class prefix');
+ plugins=replaceOnce(plugins,'    sync_game_hiding(&app);\n    let host = host(&app)?;','    sync_game_hiding(&app);\n    crate::game_menus::apply(&app);\n    let host = host(&app)?;','apply changed menu preference immediately');
+ plugins=replaceOnce(plugins,'            if widgets::is_closed(&label) {\n                continue;\n            }\n            if !crate::platform::window::reveal_in_place(&window) {','            if widgets::is_closed(&label) {\n                continue;\n            }\n            if crate::game_menus::menu_hides(app, &label) { crate::game_menus::hold_for_menu(&window); continue; }\n            if !crate::platform::window::reveal_in_place(&window) {','game reopen respects menu policy');
+ prepared.set(pluginPath,plugins);
+ const menusPath='src-tauri/src/game_menus.rs';
+ let menus=prepared.get(menusPath)||fs.readFileSync(path.join(upstream,menusPath),'utf8').replace(/\r\n/g,'\n');
+ menus=replaceOnce(menus,'pub fn apply(app: &tauri::AppHandle) {','pub(crate) fn menu_hides(app:&tauri::AppHandle,label:&str)->bool {\n    menu_open() && !crate::layout::editing() &&\n    (crate::plugins::is_plugin_window(label)||crate::plugins::widgets::parse_label(label).is_some()) &&\n    !crate::plugins::shows_in_menus(app,label)\n}\npub(crate) fn hold_for_menu(window:&tauri::WebviewWindow){\n    crate::platform::window::hide_in_place(window);\n    let mut list=hidden().lock().unwrap_or_else(|p|p.into_inner());\n    if !list.iter().any(|label| label==window.label()){list.push(window.label().to_string());}\n}\npub fn apply(app: &tauri::AppHandle) {','per-assistant menu policy');
+ menus=replaceFunction(menus,'pub fn apply(app: &tauri::AppHandle) {','#[cfg(test)]',[
+ 'pub fn apply(app: &tauri::AppHandle) {',
+ '    let old=std::mem::take(&mut *hidden().lock().unwrap_or_else(|p|p.into_inner()));',
+ '    let mut keep=Vec::new();',
+ '    for label in old {',
+ '        let Some(window)=app.get_webview_window(&label) else {continue};',
+ '        if crate::plugins::widgets::is_closed(&label){continue;}',
+ '        if menu_hides(app,&label){keep.push(label);continue;}',
+ '        if let Some((id,_))=crate::plugins::widgets::parse_label(&label){',
+ '            if crate::plugins::game_hides(app,&id){crate::plugins::hold_for_game(&window);continue;}',
+ '            if crate::plugins::hold_for_hotkey(&window){continue;}',
+ '            if crate::app::widget_needs_focus_hold(app,&label){crate::app::hold_widget_for_focus(&window);continue;}',
+ '        }',
+ '        if !crate::platform::window::reveal_in_place(&window){crate::platform::window::show_on_top_without_focus(&window);}',
+ '    }',
+ '    {let mut list=hidden().lock().unwrap_or_else(|p|p.into_inner());for label in keep{if !list.contains(&label){list.push(label);}}}',
+ '    for window in crate::layout::pieces(app){',
+ '        if menu_hides(app,window.label()){hold_for_menu(&window);}',
+ '    }',
+ '    crate::layout::apply_locks(app);',
+ '}',
+ '',
+ ''].join('\n'));
+ prepared.set(menusPath,menus);
+ meterWidgets=prepared.get(meterWidgetsPath);
+ meterWidgets=replaceOnce(meterWidgets,'            if crate::app::widget_needs_focus_hold(&app, widget.label()) {','            if crate::game_menus::menu_hides(&app,widget.label()) {\n                crate::game_menus::hold_for_menu(&widget);\n            } else if crate::app::widget_needs_focus_hold(&app, widget.label()) {','existing widget menu hold');
+ meterWidgets=replaceOnce(meterWidgets,'    } else if !super::hold_for_hotkey(&widget) && (starts_focus_hidden || crate::app::widget_needs_focus_hold(&app, widget.label())) {\n        crate::app::hold_widget_for_focus(&widget);\n    }','    } else if !super::hold_for_hotkey(&widget) {\n        if crate::game_menus::menu_hides(&app,widget.label()){crate::game_menus::hold_for_menu(&widget);}\n        else if starts_focus_hidden || crate::app::widget_needs_focus_hold(&app,widget.label()){crate::app::hold_widget_for_focus(&widget);}\n    }','new widget menu hold');
+ meterWidgets=replaceOnce(meterWidgets,'    if !is_closed(window.label()) && crate::app::widget_needs_focus_hold(&app, window.label()) {\n        crate::app::hold_widget_for_focus(&window);\n    }','    if !is_closed(window.label()) {\n        if crate::game_menus::menu_hides(&app,window.label()){crate::game_menus::hold_for_menu(&window);}\n        else if crate::app::widget_needs_focus_hold(&app,window.label()){crate::app::hold_widget_for_focus(&window);}\n    }','widget hello menu hold');
+ prepared.set(meterWidgetsPath,meterWidgets);
+ mainApp=prepared.get(appKey);
+ mainApp=replaceOnce(mainApp,'            if crate::plugins::hold_for_hotkey(&window) {\n                continue;\n            }','            if crate::plugins::hold_for_hotkey(&window) {\n                continue;\n            }\n            if crate::game_menus::menu_hides(app,&label){crate::game_menus::hold_for_menu(&window);continue;}','focus restore respects menu');
+ prepared.set(appKey,mainApp);
+
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

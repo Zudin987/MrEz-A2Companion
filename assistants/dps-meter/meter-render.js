@@ -164,7 +164,7 @@ const MeterRender=(()=>{
   const avg=historical?view?.performance:view?.rollingPerformance;for(const [node,metric,value] of [[state.ping,"ping",historical?null:view?.ping],[state.fps,"fps",historical?null:view?.fps],[state.avgPing,"ping",avg?.ping],[state.avgFps,"fps",avg?.fps]]){const tone=MeterLogic.telemetryTone(metric,value);node.dataset.quality=tone;node.title=tone==="good"?"Good":tone==="warn"?"Moderate":tone==="bad"?"Poor":"Unavailable";}put(state.avgHeading,historical?"Fight avg":"Now / 10 min avg");state.avgHeading.title=historical?"Recorded encounter averages":"Current / rolling 10-minute average";put(state.avgFps,Number.isFinite(avg?.fps)?Math.round(avg.fps):"—");put(state.avgPing,Number.isFinite(avg?.ping)?Math.round(avg.ping)+" ms":"—");put(state.fps,!historical&&Number.isFinite(view?.fps)?Math.round(view.fps):"—");put(state.ping,!historical&&Number.isFinite(view?.ping)?Math.round(view.ping)+(Number.isFinite(avg?.ping)?"":" ms"):"—");state.foot.title=view?.truncated?"Partial data: actor limit reached":"";
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
- return {render,el,collapse,applyAppearance};
+ return {render,el,collapse,applyAppearance,action,iconFiles};
 })();
 const MeterDetails=(()=>{
  const E=MeterRender.el,fmt=MeterLogic.fmt,rate=x=>Number.isFinite(x)?x.toFixed(1)+"%":"—",num=x=>Number.isFinite(x)?Math.round(x).toLocaleString("en-US"):"—";

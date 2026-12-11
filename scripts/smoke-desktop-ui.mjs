@@ -167,7 +167,7 @@ try{
  await meter.getByText('Test Cleric',{exact:true}).waitFor();await meter.getByText('323.0K',{exact:true}).waitFor();await meter.getByText('Test Cleric',{exact:true}).click();await meter.getByText('Test Skill',{exact:true}).waitFor();await meter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-search').fill('nonexistent');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-search').fill('Test boss');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-skills').getByText('Test Skill',{exact:true}).waitFor();assert.equal(await meter.locator('#meter-panel-live').isVisible(),false);await meter.locator('#live').click();await meter.locator('#meter-panel-live').waitFor({state:'visible'});
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();
  await shell.evaluate(()=>{
-  testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',class:'Cleric',combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
+  testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:null});
   testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:true,ping:90,averagePing:91}});
@@ -179,10 +179,10 @@ try{
  assert.equal(await standby.locator('.standby-charge').textContent(),' +90');
  await meter.locator('#standby-image').setInputFiles(path.join(bundle,'dps-meter','assets','standby.webp'));
  await meter.locator('#standby-restore').waitFor({state:'visible'});
- assert.match(await standby.locator('img').getAttribute('src'),/^data:image\/webp;base64,/);
+ assert.match(await standby.locator('.standby-wallpaper').getAttribute('src'),/^data:image\/webp;base64,/);
  await meter.getByRole('button',{name:'Restore default background'}).click();
  await meter.locator('#standby-restore').waitFor({state:'hidden'});
- assert.equal(await standby.locator('img').getAttribute('src'),'assets/standby.webp');
+ assert.equal(await standby.locator('.standby-wallpaper').getAttribute('src'),'assets/standby.webp');
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:false,ping:90,averagePing:91}});
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:2',targetName:'Tracked boss',rows:[]}});
@@ -329,6 +329,13 @@ try{
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='standby-wallpaper'&&e.revision===3));
   const card=page.locator('.standby-card');
   assert.equal(await card.locator('.standby-wallpaper').evaluate(e=>getComputedStyle(e).opacity),'0.42');
+   await page.mouse.move(500,500);
+   await page.waitForFunction(()=>Math.abs(Number(getComputedStyle(document.querySelector('.hud')).opacity)-.56)<.001);
+   await card.hover();
+   await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.hud')).opacity)===.8);
+   await card.getByRole('button',{name:'Open DPS Meter settings'}).click();
+   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='settings'));
+   assert.equal(await card.locator('.standby-class-icon').getAttribute('src'),'assets/classes/cleric.png');
   assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).opacity),'0.8');
   assert.equal(await card.locator('.standby-energy-value').textContent(),'420 / 560');
   await fits(page.locator('.hud'),page,'standby overlay at 320px');

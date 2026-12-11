@@ -406,7 +406,7 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
 #standby-preview{margin:10px 0 14px}
 .standby-portrait{
  position:relative;isolation:isolate;display:flex;align-items:center;
- min-height:146px;padding:15px 16px 16px;
+ min-height:102px;box-sizing:border-box;padding:6px 16px 7px;
  background:rgba(21,27,37,calc(var(--alpha)*.64));
 }
 .standby-wallpaper,.standby-portrait::after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -420,10 +420,10 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
  display:flex;align-items:center;gap:8px;margin:0;color:var(--gold);
  font-size:10.5px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;
 }
-.standby-job::before{content:"";width:7px;height:7px;margin-inline:2px;border:1px solid currentColor;transform:rotate(45deg)}
+.standby-class-icon{width:18px;height:18px;object-fit:contain;flex:none}.standby-class-icon[hidden]{display:none}
 .standby-name{
- margin:4px 0 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff5e9;
- font:400 39px/1.06 Georgia,"Times New Roman",serif;letter-spacing:-.04em;text-shadow:0 2px 12px #0008;
+ margin:2px 0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff5e9;
+ font:400 29px/1.06 Georgia,"Times New Roman",serif;letter-spacing:-.04em;text-shadow:0 2px 12px #0008;
 }
 .standby-power{display:flex;align-items:baseline;gap:7px;margin:0;color:#d0d5de;font-size:11px;white-space:nowrap}
 .standby-power strong{color:#f7dfb0;font-size:15px;font-weight:700}
@@ -443,8 +443,17 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
 .standby-energy-track span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#b78751,#f0ce92)}
 @container (max-width:350px){
  .standby-portrait{padding-inline:13px}
- .standby-name{font-size:35px}
+ .standby-name{font-size:27px}
  .standby-stats{grid-template-columns:minmax(0,1.45fr) minmax(0,.63fr) minmax(0,1.1fr);gap:7px;padding-inline:11px}
  .standby-stat+.standby-stat{padding-left:7px}
  .standby-stats dd{font-size:14px}
 }
+
+/* Standby fades relative to the selected overall opacity. */
+#meter.is-standby{opacity:calc(var(--overall)*.7);transition:opacity .16s ease}
+#meter.is-standby:hover,#meter.is-standby:focus-within{opacity:var(--overall)}
+.standby-settings{position:absolute;top:7px;right:8px;z-index:3;display:grid;place-items:center;width:25px;height:25px;border:1px solid #cfba8a55;border-radius:4px;background:#18212ddd;color:var(--gold);opacity:0;pointer-events:none;cursor:pointer;padding:0;transition:opacity .16s ease}
+.standby-settings svg{width:15px;height:15px}.standby-settings[hidden],.meter.is-locked .standby-settings{display:none!important}
+#meter.is-standby:hover .standby-settings,#meter.is-standby:focus-within .standby-settings{opacity:1;pointer-events:auto}
+@media(prefers-reduced-motion:reduce){#meter.is-standby,.standby-settings{transition:none}}
+.meter-settings-group{margin:12px 0;padding:10px 12px;border:1px solid #8b9bb329;border-radius:8px;min-width:0}.meter-settings-group h3{margin:0 0 6px;font-size:14px;color:var(--gold,#ead4a3)}.meter-settings-group summary{cursor:pointer;font-weight:650;color:#e0d5bd;padding:5px 0}.meter-settings-group .setting{margin:0}.meter-settings-group .setting small{line-height:1.4}.meter-settings-group .setting input[type=file]{max-width:100%}

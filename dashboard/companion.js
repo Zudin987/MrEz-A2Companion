@@ -14,7 +14,7 @@ const specs=[
  {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
-const frames=new Map(),scrollPositions=new Map();
+const frames=new Map(),scrollPositions=new Map();let meterSettingsPending=false;
 let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
  meter:"Turn on the meter to collect confirmed party PvE damage. Disable it to discard live meter state. History is local.",
@@ -125,6 +125,7 @@ function syncFrames(){
   };
   const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onSize:h=>{const el=container.querySelector("iframe");if(el){el.title=s.name+" settings";if(Math.abs((parseInt(el.style.height)||0)-h)>2)el.style.height=h+"px"}}});
   entry={spec:s,container,frame,visible:false,failed:false};frames.set(s.id,entry);
+   if(s.id==="dps-meter"&&meterSettingsPending){meterSettingsPending=false;frame.deliver("companionOpenSettings",true)}
   frame.start().then(()=>{if(frames.get(s.id)!==entry||entry.failed)return;entry.visible=null;syncVisibility()}).catch(e=>fail(String(e)));
  }
  syncVisibility();
@@ -271,7 +272,7 @@ async function start(){
   subscribe(listenOwn,"plugin-event",e=>receive(e.payload)),
   subscribe(listenOwn,"plugin-events",e=>{if(Array.isArray(e.payload))for(const p of e.payload)receive(p)}),
   subscribe(listenOwn,"plugins-changed",()=>{lastList=0;refresh()}),
-  subscribe(listenOwn,"companion-assistant",e=>{const s=specs.find(x=>x.id===e.payload);if(s)nav(s.tab)}),
+  subscribe(listenOwn,"companion-assistant",e=>{if(e.payload==="dps-meter-settings"){nav("meter");const entry=frames.get("dps-meter");if(entry&&!entry.failed)entry.frame.deliver("companionOpenSettings",true);else meterSettingsPending=true;return}const s=specs.find(x=>x.id===e.payload);if(s)nav(s.tab)}),
   subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;syncVisibility()}),
   subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;syncVisibility();lastList=0;refresh()}),
   subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":"preferences"))

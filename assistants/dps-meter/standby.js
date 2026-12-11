@@ -4,6 +4,14 @@ const StandbyCard = (() => {
   const maxWallpaperLength = 48000;
   const cards = new WeakMap();
   const el = MeterRender.el;
+  const classes = {11:"Gladiator",12:"Templar",13:"Assassin",14:"Ranger",15:"Sorcerer",16:"Elementalist",17:"Cleric",18:"Chanter",19:"Fighter"};
+  const localized = {검성:11,수호성:12,살성:13,궁성:14,마도성:15,정령성:16,치유성:17,호법성:18,권성:19};
+  function classLabel(id, name) {
+    if (classes[id]) return classes[id];
+    if (classes[localized[name]]) return classes[localized[name]];
+    const key = MeterLogic.job(name);
+    return Object.values(classes).find(v => v.toLowerCase() === key) || "";
+  }
 
   function put(node, value) {
     if (node.textContent !== value) node.textContent = value;
@@ -28,12 +36,21 @@ const StandbyCard = (() => {
     });
     const identity = el("div", "standby-identity");
     const job = el("p", "standby-job");
+    const jobIcon = el("img", "standby-class-icon");
+    jobIcon.alt = ""; jobIcon.hidden = true;
+    jobIcon.addEventListener("error", () => { jobIcon.hidden = true; });
+    const jobLabel = el("span", "");
+    job.append(jobIcon, jobLabel);
     const name = el("h2", "standby-name");
     const power = el("strong", "");
     const powerLine = el("p", "standby-power", "Combat Power ");
     powerLine.append(power);
     identity.append(job, name, powerLine);
     portrait.append(wallpaper, identity);
+    const settings = MeterRender.action("settings", "Open DPS Meter settings", () => cards.get(root)?.onSettings?.());
+    settings.className = "standby-settings";
+    settings.hidden = true;
+    portrait.append(settings);
 
     const stats = el("dl", "standby-stats");
     const energy = stat("Odyle Energy", "standby-energy-value");
@@ -50,7 +67,7 @@ const StandbyCard = (() => {
     stats.append(energy.group, ping.group, average.group);
     card.append(portrait, stats);
     root.append(card);
-    const nodes = { wallpaper, job, name, power, basic, cap, charged, track, fill, ping:ping.value, average:average.value };
+    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value, average:average.value };
     cards.set(root, nodes);
     return nodes;
   }
@@ -61,19 +78,28 @@ const StandbyCard = (() => {
     const membership = character?.membershipEnds;
     const samplePing = value => Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
     return {
-      name, job:character?.class || "", power:character?.combatPower ?? null,
+      name, job:classLabel(character?.classId, character?.class), power:character?.combatPower ?? null,
       basic:energy?.basic ?? null, charged:energy?.charged ?? null,
       cap:Number.isFinite(membership) && membership >= 0 ? (membership > now ? 840 : 560) : null,
       ping:samplePing(telemetry?.ping), averagePing:samplePing(telemetry?.averagePing),
     };
   }
 
-  function render(root, data, prefs) {
+  function render(root, data, prefs, onSettings) {
     MeterRender.applyAppearance(root, prefs);
     const nodes = cards.get(root) || create(root);
     put(nodes.name, data.name || "Your character");
     nodes.name.title = data.name || "";
-    put(nodes.job, data.job || "Class unavailable");
+    const label = classLabel(data.classId, data.job);
+    put(nodes.jobLabel, label || "Class unavailable");
+    const file = MeterRender.iconFiles[MeterLogic.job(label)];
+    const src = file ? "assets/classes/" + file + ".png" : "";
+    if ((nodes.jobIcon.getAttribute("src") || "") !== src) {
+      nodes.jobIcon.hidden = !file;
+      if (file) nodes.jobIcon.src = src; else nodes.jobIcon.removeAttribute("src");
+    }
+    nodes.onSettings = onSettings;
+    nodes.settings.hidden = !onSettings || prefs.lock === true;
     const power = data.power;
     put(nodes.power, Number.isFinite(power) && power > 0
       ? (power >= 1e6 ? (power / 1e6).toFixed(1) + "M" : (power / 1000).toFixed(1) + "K")
