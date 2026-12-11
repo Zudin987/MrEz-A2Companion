@@ -140,7 +140,7 @@ function star(item) {
     void savePrefs(prefs);
     feedback("");
     tick();
-    if (!row.isConnected) $("view").focus();
+    if (!row.isConnected) (document.querySelector(".event-tabs button[aria-pressed=true]")?.offsetWidth?document.querySelector(".event-tabs button[aria-pressed=true]"):$("view")).focus();
   });
   row.append(icon, head, time, pin);
   return {row, info, time, pin, icon};

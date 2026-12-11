@@ -275,9 +275,9 @@ try{
   }
  });
  await widget('event-timers','event-timers',440,156,async page=>{
-  await page.evaluate(()=>emitWidget({rows:[{name:'Watcher Kaira',time:'12m 00s'},{name:'Spacetime Rift',time:'44m 00s'},{name:'Bodyguard Teegant',time:'3m 22s'},{name:'Daily reset',time:'6h 24m'}],notice:'Test reminder'}));
+  await page.evaluate(()=>emitWidget({rows:[{id:'boss-kaira',name:'Watcher Kaira',icon:'Abyss_Boss.png',time:'12m 00s'},{id:'festival-elyos',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'44m 00s'},{id:'field:101006',name:'Bodyguard Teegant',icon:'Field_Boss.png',time:'3m 22s'},{id:'daily',name:'Daily reset',icon:null,time:'6h 24m'}],notice:'Test reminder'}));
   await page.getByText('Daily reset',{exact:true}).waitFor();
-  await fits(page.locator('.hud'),page,'timer overlay');assert.equal(await page.locator('.event-tile').count(),4);assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+  await fits(page.locator('.hud'),page,'timer overlay');assert.equal(await page.locator('.event-tile').count(),4);await page.waitForFunction(()=>[...document.querySelectorAll('.event-tile img:not([hidden])')].length===3&&[...document.querySelectorAll('.event-tile img:not([hidden])')].every(i=>i.complete&&i.naturalWidth>0));assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
  });
  await widget('performance-monitor','performance',215,48,async page=>{
   await page.evaluate(()=>emitWidget({ping:'82 ms',fps:'59 FPS',captureFps:true}));
@@ -289,8 +289,12 @@ try{
   await page.getByText('Krynel',{exact:true}).waitFor();await page.getByText('323K CP',{exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);
   assert.equal(await page.locator('.meter-row').count(),8);await fits(page.locator('.hud'),page,'DPS meter');assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+  const firstRow=await page.locator('.meter-row').first().elementHandle();await page.evaluate(()=>{const row=document.querySelector('.meter-row');row.dataset.retained='true';});
+  await page.evaluate(()=>emitWidget({view:{targetName:'Ludra (Hard)',duration:273000,total:1200000,rows:[{id:0,name:'Krynel',job:'templar',cp:323000,dps:10e6,damage:1200000,share:100}]},prefs:{opacity:82,compact:true}}));
+  await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await firstRow.evaluate(e=>e.isConnected),true);assert.equal(await page.locator('.meter-row').first().getAttribute('data-retained'),'true');
   await page.getByRole('button',{name:'Collapse or expand meter'}).click();assert(!await page.locator('.meter-list').isVisible());
   await page.getByRole('button',{name:'Collapse or expand meter'}).click();assert(await page.locator('.meter-list').isVisible());
+  await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'],d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);await page.waitForTimeout(450);
  });
  console.log('PASS actual widget previews: raid, Bingo, objective HP, invitation, shop badge, full and compact radar, DPS meter.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}

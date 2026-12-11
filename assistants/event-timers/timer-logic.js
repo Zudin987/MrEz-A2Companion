@@ -47,6 +47,8 @@ const TimerLogic = (() => {
     return {state: raw.state, seen, at: respawn > 0 && respawn < now + 8 * DAY ? respawn : null};
   }
   function worldBoss(local, shared, now, game) {
+    if(local&&now-local.seen>7*DAY)local=null;
+    if(shared&&now-shared.seen>7*DAY)shared=null;
     const fresh = game && local && now - local.seen <= 45_000;
     const source = local && (fresh || !shared || local.seen >= shared.seen) ? "Game map" : shared ? "Community" : "";
     const info = source === "Game map" ? local : shared;
