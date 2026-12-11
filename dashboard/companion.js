@@ -12,16 +12,37 @@ const specs=[
 ];
 let view=null, busy=false,refreshing=false,closed=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map();
+let gameState="checking",probeBusy=false,probeState="idle";
+const guidance={
+ raid:["Enter a supported raid with the assistant enabled. It announces mechanics automatically.","Use Test callout to hear your selected voice before entering."],
+ combat:["Leave party alerts on. Companion notifies you when it recognizes an incoming invitation.","Use simulated tests to check sound and overlay. Arena and Battlefield live detection is not verified."],
+ objective:["Enter Abyss, Ludra or a supported Sanctuary raid. Nearby bosses appear when local HP is received.","Keep automatic discovery on. Pinning and community reports are optional."],
+ utility:["Open Black Cloud Merchant, then select Special, Pets or Skins.","For first use, align the shop badges and test the overlay. Collection data is synced during gameplay."],
+ cube:["Explore supported field maps with enough cube keys in your inventory.","The radar appears automatically when an eligible cube is detected. Use Test alert to check it."]
+};
+function updateConnectionGuide(){
+ const copy={
+ checking:["Connecting to Companion","Checking the game and installed assistants.","Connection help"],
+ offline:["Start AION 2","Launch the game and log in to your character. Enabled assistants will activate automatically in supported areas.","Connection help"],
+ waiting:["Enter the game","AION 2 is open. Log in and enter a map so Companion can identify your character.","Connection help"],
+ connected:["Ready to play","Choose an assistant to configure or test it. Each enabled assistant activates when its own conditions are met.","Minimize to tray"],
+ error:["Connection unavailable","Companion could not read the engine status. Open Diagnostics to troubleshoot.","Connection help"]
+ }[gameState];
+ setText("guide-title",copy[0]);setText("guide-copy",copy[1]);setText("guide-action",copy[2]);
+ for(const node of document.querySelectorAll(".assistant-state")){const id=node.dataset.assistant;const on=enabled(id);node.textContent=!on?status(id):gameState==="connected"?"Enabled · awaiting relevant game events":gameState==="offline"?"Enabled · game closed":gameState==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection";}
+ const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";
+}
+
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 let noticeTimer;function say(message,error=false){clearTimeout(noticeTimer);$("notice").textContent=message;$("notice").classList.toggle("error",error);if(!error)noticeTimer=setTimeout(()=>{$("notice").textContent=""},4000)}
 function setText(id,text){const e=$(id);if(e.textContent!==text)e.textContent=text}
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
-function nav(tab){activeTab=tab;if(!$(tab)||!document.querySelector('[data-tab="'+tab+'"]'))return;for(const b of document.querySelectorAll("nav button")){if(b.dataset.tab===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}for(const p of document.querySelectorAll(".pane"))p.hidden=p.id!==tab;setText("breadcrumb",document.querySelector('[data-tab="'+tab+'"]').querySelector(".nav-text").textContent);document.querySelector("main").scrollTop=0;syncVisibility()}
+function nav(tab){if(!["overview","raid","combat","objective","utility","cube","preferences","diagnostics"].includes(tab))return;activeTab=tab;for(const b of document.querySelectorAll("nav button")){if(b.dataset.tab===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}for(const p of document.querySelectorAll(".pane"))p.hidden=p.id!==tab;setText("breadcrumb",document.querySelector('[data-tab="'+tab+'"]').querySelector(".nav-text").textContent);document.querySelector("main").scrollTop=0;syncVisibility();if(tab==="preferences"||tab==="diagnostics")refresh()}
 async function action(fn,success="Settings saved."){
  if(busy||!invoke)return;
- busy=true;epoch++;render();
+ busy=true;epoch++;for(const control of document.querySelectorAll("#cards input,.modulehead input,#visibility input"))control.disabled=true;
  try{await fn();say(success)}
  catch(e){say(String(e?.message||e),true)}
  finally{busy=false;epoch++;render();lastList=0;refresh()}
@@ -49,6 +70,7 @@ function syncFrames(){
 function receive(payload){if(payload?.plugin){frames.get(payload.plugin)?.frame.receive(payload)}else for(const entry of frames.values())entry.frame.receive(payload)}
 
 function render(){
+ const focused=document.activeElement?.getAttribute("aria-label"),focusScope=document.activeElement?.closest(".pane")?.id;
  const cards=$("cards"),vis=$("visibility");cards.replaceChildren();vis.replaceChildren();
  const table=make("table","visibility-table"),head=make("thead"),headrow=make("tr");for(const label of ["Assistant","Game closed","Unfocused","Menus open"]){const th=make("th","",label);th.scope="col";headrow.append(th)}head.append(headrow);table.append(head);const body=make("tbody");table.append(body);vis.append(table);
  setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of 5 enabled":"Checking…");
@@ -61,9 +83,11 @@ function render(){
   c.append(top,bottom);cards.append(c);
   const page=$(s.tab);page.replaceChildren();page.append(make("h1","",s.name),make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"),heading=make("div","modulehead"),info=make("div");
-  info.append(make("h2","",enabled(s.id)?"Assistant enabled":"Assistant status"),make("small",enabled(s.id)?"statusgood":loaded&&!p||p?.error?"statusbad":"",status(s.id)));
+  const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
+  info.append(make("h2","","Assistant"),state);
   heading.append(info,switchFor(s));panel.append(heading);
   if(p?.error)panel.append(make("p","statusbad",p.error));page.append(panel);
+  if(enabled(s.id)){const guide=make("div","assistant-guide");guide.append(make("b","","How to use"),make("p","",guidance[s.tab][0]),make("small","",guidance[s.tab][1]));page.append(guide)}
   if(loaded&&!p){const missing=make("div","panel missing-panel"),retry=make("button","","Refresh assistant status");missing.append(make("h2","","Assistant could not load"),make("p","","This built-in assistant is missing from the registered runtime. Check for an application update or reinstall the complete installer. Your saved preferences are not deleted."));retry.addEventListener("click",()=>{lastList=0;refresh()});missing.append(retry);page.append(missing)}else if(p&&!p.error&&!enabled(s.id)){page.append(make("p","disabled-message","Turn on this assistant to access its settings and in-game overlay."))}
   const row=make("tr"),th=make("th","",s.name);th.scope="row";row.append(th);
   for(const [when,label,key,invert] of [["closed","Game closed","hideClosed",false],["unfocused","Unfocused","hideUnfocused",false],["menus","Menus open","showInMenus",true]]){
@@ -74,32 +98,37 @@ function render(){
   }
   body.append(row);
  }
- syncFrames();
+ syncFrames();updateConnectionGuide();
+ if(focused&&focusScope===activeTab){const scope=$(focusScope);const next=Array.from(scope.querySelectorAll("[aria-label]")).find(e=>e.getAttribute("aria-label")===focused);if(next&&!next.disabled)next.focus({preventScroll:true})}
 }
 async function refresh(){
- if(refreshing||closed||!invoke||document.hidden)return;
+ if(refreshing||closed||!invoke||document.hidden||workspaceHidden)return;
  refreshing=true;const stamp=epoch;
  try{
   const [capture,debug]=await Promise.all([invoke("get_capture_status"),invoke("debug_status")]);
   const conn=$("connection"),locked=!!capture.locked&&!!debug.aion2Window;
   conn.classList.toggle("connected",locked);conn.querySelector("span").textContent=locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game not detected";
   setText("character",locked?(capture.characterName||"Identifying…"):"—");
-  const m=locked?capture.companionMap:null;setText("map",m==null?"—":"Map "+m);
+  gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
+  const m=locked&&capture.companionMap>0?capture.companionMap:null;setText("map",m==null?"—":"Map "+m);
   setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":m>=600000?"Instance":"Field / town");
   setText("ping",locked&&Number.isFinite(debug.ping)?debug.ping+" ms":"—");
-  setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",capture.locked?"Connected":"Waiting for traffic");setText("diag-location",(m??"—")+" / "+(capture.serverId??"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
+  setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game closed");setText("diag-location",(m??"—")+" / "+(locked&&capture.serverId>0?capture.serverId:"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
   setText("details",JSON.stringify({captureLocked:!!capture.locked,gameDetected:!!debug.aion2Window,map:m??null,server:capture.serverId??null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
+  updateConnectionGuide();
   if(activeTab==="diagnostics")await readProbe();
   if(activeTab==="preferences")await readUpdate();
   if(!busy&&stamp===epoch&&(!loaded||Date.now()-lastList>15000)){const next=await invoke("plugin_list");if(!busy&&stamp===epoch){lastList=Date.now();if(!loaded||JSON.stringify(view)!==JSON.stringify(next)){view=next;loaded=true;render()}}}
- }catch(e){say("Engine status unavailable: "+String(e?.message||e),true)}
+ }catch(e){gameState="error";const conn=$("connection");conn.classList.remove("connected");conn.querySelector("span").textContent="Connection unavailable";for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"]])setText(id,value);updateConnectionGuide();say("Engine status unavailable: "+String(e?.message||e),true)}
  finally{refreshing=false}
 }
 for(const b of document.querySelectorAll("nav button"))b.addEventListener("click",()=>nav(b.dataset.tab));
 $("close").addEventListener("click",()=>invoke?.("close_settings_window"));
+$("overview-tray").addEventListener("click",()=>invoke?.("close_settings_window"));
+$("guide-action").addEventListener("click",()=>gameState==="connected"?invoke?.("close_settings_window"):nav("diagnostics"));
 $("quit").addEventListener("click",()=>{if(confirm("Exit Companion and stop all assistants?"))invoke?.("quit_app")});
-$("probe-start").addEventListener("click",async()=>{try{await invoke("companion_probe_start");$("probe-result").value="";$("probe-state").textContent="Recording…";$("probe-start").disabled=true;await readProbe()}catch(e){say(String(e),true)}});
-async function readProbe(){if(!invoke)return;try{const p=await invoke("companion_probe_result");$("probe-start").disabled=p.state==="recording";$("probe-state").textContent=p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":"Not recording"; $("probe-output").hidden=p.state!=="finished";if(p.state==="finished")$("probe-result").value=JSON.stringify(p,null,2)}catch(e){$("probe-state").textContent="Diagnostic unavailable";$("probe-start").disabled=false}}
+$("probe-start").addEventListener("click",async()=>{if(probeBusy||gameState!=="connected")return;probeBusy=true;updateConnectionGuide();try{await invoke("companion_probe_start");probeState="recording";$("probe-result").value="";$("probe-output").hidden=true;$("probe-state").textContent="Recording…";await readProbe()}catch(e){say(String(e),true)}finally{probeBusy=false;updateConnectionGuide()}});
+async function readProbe(){if(!invoke)return;try{const p=await invoke("companion_probe_result");probeState=p.state;$("probe-state").textContent=p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording";$("probe-output").hidden=p.state!=="finished";if(p.state==="finished")$("probe-result").value=JSON.stringify(p,null,2)}catch(e){$("probe-state").textContent="Diagnostic unavailable";probeState="idle"}finally{updateConnectionGuide()}}
 async function copyDiagnostic(text){try{await navigator.clipboard.writeText(text);say("Copied to clipboard.")}catch{say("Clipboard unavailable. Select and copy the text manually.",true)}}
 $("copy-details").addEventListener("click",()=>copyDiagnostic($("details").textContent));$("copy-probe").addEventListener("click",()=>copyDiagnostic($("probe-result").value));
 setText("installed-version",document.querySelector(".version").textContent.split(" · ")[0]);
@@ -118,11 +147,11 @@ async function readUpdate(){
 }
 async function updateAction(command,args={}){
  if(!invoke||updateBusy)return;
- updateBusy=true;$("update-check").disabled=true;$("update-install").disabled=true;
+ updateBusy=true;$("update-check").disabled=true;$("update-install").disabled=true;$("update-auto").disabled=true;
  if(command==="companion_update_check")setText("update-status","Checking GitHub releases…");
  try{await invoke(command,args)}
  catch(e){say(String(e),true)}
- finally{updateBusy=false;$("update-install").disabled=false;await readUpdate()}
+ finally{updateBusy=false;$("update-install").disabled=false;$("update-auto").disabled=false;await readUpdate()}
 }
 $("update-check").addEventListener("click",()=>updateAction("companion_update_check"));
 $("update-install").addEventListener("click",()=>{if(confirm("Install the verified release? Companion will close and restart when installation completes."))updateAction("companion_update_install")});
