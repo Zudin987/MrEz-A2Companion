@@ -819,7 +819,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
 
  // Widget gear button: open only the trusted bundled meter's settings.
  const meterWidgetsPath='src-tauri/src/plugins/widgets.rs';
- let meterWidgets=prepared.get(meterWidgetsPath)||fs.readFileSync(path.join(upstream,meterWidgetsPath),'utf8').replace(/\\r\\n/g,'\\n');
+ let meterWidgets=prepared.get(meterWidgetsPath)||fs.readFileSync(path.join(upstream,meterWidgetsPath),'utf8').replace(/\r\n/g,'\n');
  meterWidgets=replaceOnce(meterWidgets,'    let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });',`    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings") && super::plugin_on(&app,&id){
         let handle=app.clone();
         tauri::async_runtime::spawn(async move {
@@ -836,7 +836,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  // Chromium paints an opaque canvas for a sandboxed iframe with a mismatched
  // preferred color scheme. Match the host and child, not just their backgrounds.
  const overlayHostPath='public/plugin-widget.html';
- let overlayHost=fs.readFileSync(path.join(upstream,overlayHostPath),'utf8').replace(/\\r\\n/g,'\\n');
+ let overlayHost=fs.readFileSync(path.join(upstream,overlayHostPath),'utf8').replace(/\r\n/g,'\n');
  overlayHost=replaceOnce(overlayHost,'html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }','html, body { color-scheme: light; margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }','transparent host canvas');
  overlayHost=replaceOnce(overlayHost,'iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }','iframe { color-scheme: light; display: block; width: 100%; height: 100%; border: 0; background: transparent !important; }','transparent child frame');
  prepared.set(overlayHostPath,overlayHost);
@@ -864,7 +864,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         // Grown past`,'keep measured overlay size on reopen');
  prepared.set(meterWidgetsPath,meterWidgets);
  plugins=prepared.get(pluginPath);
- plugins=replaceOnce(plugins,'            .header("Content-Type", kind)','            .header("Content-Type", kind)\\n            .header("Cache-Control", "no-store")','avoid stale assistant webview assets');
+ plugins=replaceOnce(plugins,'            .header("Content-Type", kind)','            .header("Content-Type", kind)\n            .header("Cache-Control", "no-store")','avoid stale assistant webview assets');
  prepared.set(pluginPath,plugins);
 
 
