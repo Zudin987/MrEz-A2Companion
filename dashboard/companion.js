@@ -11,7 +11,7 @@ const specs=[
  {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
-const frames=new Map();
+const frames=new Map(),scrollPositions=new Map();
 let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
  raid:["Enter a supported raid with the assistant enabled. It announces mechanics automatically.","Use Test callout to hear your selected voice before entering."],
@@ -59,7 +59,7 @@ function setText(id,text){const e=$(id);text=String(text??"");if(e.textContent!=
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
-function nav(tab){if(!["overview","raid","combat","objective","utility","cube","preferences","diagnostics"].includes(tab))return;activeTab=tab;for(const b of document.querySelectorAll("nav button")){if(b.dataset.tab===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}for(const p of document.querySelectorAll(".pane"))p.hidden=p.id!==tab;setText("breadcrumb",document.querySelector('[data-tab="'+tab+'"]').querySelector(".nav-text").textContent);document.querySelector("main").scrollTop=0;syncVisibility();if(tab==="preferences"||tab==="diagnostics")refresh()}
+function nav(tab){if(!["overview","raid","combat","objective","utility","cube","preferences","diagnostics"].includes(tab))return;const main=document.querySelector("main");if(tab!==activeTab)scrollPositions.set(activeTab,main.scrollTop);activeTab=tab;for(const b of document.querySelectorAll("nav button")){if(b.dataset.tab===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}for(const p of document.querySelectorAll(".pane"))p.hidden=p.id!==tab;setText("breadcrumb",document.querySelector('[data-tab="'+tab+'"]').querySelector(".nav-text").textContent);syncVisibility();main.scrollTop=scrollPositions.get(tab)||0;if(tab==="preferences"||tab==="diagnostics")refresh()}
 async function action(fn,success="Settings saved."){
  if(busy||!invoke)return;
  busy=true;epoch++;for(const control of document.querySelectorAll("#cards input,.modulehead input,#visibility input"))control.disabled=true;
@@ -114,7 +114,7 @@ function render(){
   const page=$(s.tab);page.replaceChildren();page.append(make("h1","",s.name),make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"),heading=make("div","modulehead"),info=make("div");
   const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
-  info.append(make("h2","","Assistant"),state);
+  info.append(make("h2","",enabled(s.id)?"Enabled":"Assistant status"),state);
   heading.append(info,switchFor(s));panel.append(heading);
   if(p?.error)panel.append(make("p","statusbad",p.error));page.append(panel);
   if(enabled(s.id)){const guide=make("div","assistant-guide");guide.append(make("b","","How to use"),make("p","",guidance[s.tab][0]),make("small","",guidance[s.tab][1]));page.append(guide)}
@@ -214,16 +214,29 @@ if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}
 invoke("get_settings").then(s=>{$("watchdog").checked=s["dpsMeter.watchdogEnabled"]==="true";$("debug").checked=s["dpsMeter.debugLoggingEnabled"]==="true";$("watchdog").disabled=false;$("debug").disabled=false}).catch(e=>say("Logging preferences unavailable: "+String(e),true));
 const own=window.__TAURI__?.webviewWindow?.getCurrentWebviewWindow?.();
 const listenOwn=own?own.listen.bind(own):listen;
-listenOwn?.("plugin-event",e=>receive(e.payload));
-listenOwn?.("plugin-events",e=>{if(Array.isArray(e.payload))for(const p of e.payload)receive(p)});
-listenOwn?.("plugins-changed",()=>{lastList=0;refresh()});
-listenOwn?.("companion-assistant",e=>{const s=specs.find(x=>x.id===e.payload);if(s)nav(s.tab)});
-listenOwn?.("companion-hidden",()=>{workspaceHidden=true;syncVisibility()});
-listenOwn?.("settings-shown",()=>{workspaceHidden=false;syncVisibility();lastList=0;refresh()});
-listen?.("settings-section",e=>nav(e.payload==="plugins"?"overview":"preferences"));
-invoke("take_settings_section").then(s=>{if(s)nav(s==="plugins"?"overview":"preferences")}).catch(()=>{});
-invoke("tool_window_ready",{label:"settings"}).catch(e=>say(String(e),true));
-refresh();const timer=setInterval(refresh,3000);
+const unsubscribers=[];
+async function subscribe(register,name,handler){
+ if(!register)return;
+ try{const unlisten=await register(name,event=>{if(!closed)handler(event)});if(typeof unlisten==="function"){if(closed)unlisten();else unsubscribers.push(unlisten)}}
+ catch(e){if(!closed)say("Could not subscribe to "+name+": "+String(e?.message||e),true)}
+}
+async function start(){
+ await Promise.all([
+  subscribe(listenOwn,"plugin-event",e=>receive(e.payload)),
+  subscribe(listenOwn,"plugin-events",e=>{if(Array.isArray(e.payload))for(const p of e.payload)receive(p)}),
+  subscribe(listenOwn,"plugins-changed",()=>{lastList=0;refresh()}),
+  subscribe(listenOwn,"companion-assistant",e=>{const s=specs.find(x=>x.id===e.payload);if(s)nav(s.tab)}),
+  subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;syncVisibility()}),
+  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;syncVisibility();lastList=0;refresh()}),
+  subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":"preferences"))
+ ]);
+ if(closed)return;
+ try{const section=await invoke("take_settings_section");if(section&&!closed)nav(section==="plugins"?"overview":"preferences")}catch{}
+ if(closed)return;
+ try{await invoke("tool_window_ready",{label:"settings"})}catch(e){if(!closed)say(String(e),true)}
+ if(!closed)refresh();
+}
+void start();const timer=setInterval(refresh,3000);
 document.addEventListener("visibilitychange",()=>{syncVisibility();if(!document.hidden){lastList=0;refresh()}});
-window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer);for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
+window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
 })();
