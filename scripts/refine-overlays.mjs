@@ -1,0 +1,57 @@
+// Widget-only refresh. Keep game event routing, playback, color semantics,
+// user sizing/opacity, click areas and storage contracts unchanged.
+import fs from 'node:fs';
+import path from 'node:path';
+const root=path.resolve(process.argv[2]);
+const change=(id,file,fn)=>{const p=path.join(root,id,file);fs.writeFileSync(p,fn(fs.readFileSync(p,'utf8')))};
+const once=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Overlay patch mismatch: '+a);return s.replace(a,b)};
+const append=(id,file,css)=>change(id,file,s=>s+'\n/* Companion overlay polish */\n'+css+'\n');
+append('boss-telegraph','widget.css',[
+ '.box:not(.bingo){padding:calc(var(--s)*.13) calc(var(--s)*.28);border-radius:8px;border-left:3px solid currentColor;font-weight:650}',
+ '.big{line-height:1.14;letter-spacing:-.025em;overflow-wrap:break-word}',
+ '.sub{font-size:max(13px,calc(var(--s)*.40));line-height:1.25}',
+ '.box.bingo{background:rgba(17,21,28,.96);border-color:#706044;border-radius:8px;padding:9px;color:#f1f2f5}',
+ '.bingo-head{font-size:13px}.bingo-north{color:#dec18a}',
+ '.bingo-grid{gap:4px;margin:8px 0}.bingo-grid span{background:#273342;border-color:#405263;border-radius:4px}',
+ '.bingo-grid .blue{background:#3bc0ff;border-color:#b5ecff;box-shadow:inset 0 0 0 2px #0b4c72}',
+ '.bingo-tile{font-weight:650;font-variant-numeric:tabular-nums}'
+].join('\n'));
+change('boss-telegraph','plugin.js',s=>once(s,'size: "60", fg: "#ffff00"','size: "44", fg: "#ffff00"'));
+append('objective-tracker','design.css',[
+ '.overlay .monitor-card{padding:7px 9px;border-radius:7px;border-left-width:2px;background:rgb(20 24 32 / var(--opacity,.95));border-color:color-mix(in srgb,var(--accent) 55%,#323b49)}',
+ '.overlay .monitor-heading{gap:6px}.overlay .monitor-name{font-size:13px}',
+ '.overlay .monitor-status{letter-spacing:.035em;font-size:9px}',
+ '.overlay .monitor-compact .monitor-vitals,.overlay .monitor-pvp .monitor-vitals{min-height:26px;margin-top:3px;align-items:baseline}',
+ '.overlay .monitor-compact .monitor-hp .metric-value,.overlay .monitor-pvp .monitor-hp .metric-value{font-size:23px;line-height:1.05}',
+ '.overlay .monitor-compact .monitor-hp,.overlay .monitor-pvp .monitor-hp{display:flex;gap:6px;align-items:baseline}',
+ '.overlay .monitor-track{height:7px;margin-top:5px;border-radius:3px}',
+ '.overlay .monitor-fill{background:var(--accent)}',
+ '.overlay .monitor-card[data-state="old"] .monitor-fill{background:#a99b86}',
+ '.overlay .monitor-footer{margin-top:4px;font-size:10px}'
+].join('\n'));
+append('heal-alert','smart-design.css',[
+ '.overlay .notice{background:rgb(20 24 32 / var(--opacity,.95));border-left:3px solid var(--notice-light);border-radius:7px}',
+ '.overlay .notice-body{gap:8px;padding:7px 9px;min-height:60px}',
+ '.overlay .notice-icon{border-radius:6px}.overlay .notice-state{letter-spacing:.06em}',
+ '.overlay .notice-seconds{font-variant-numeric:tabular-nums}'
+].join('\n'));
+append('black-cloud-cards','shop-style.css',[
+ '.card-overlay .badge{border-radius:6px;box-shadow:inset 0 1px var(--badge-accent)}',
+ '.card-overlay .badge-tip{font-weight:700}',
+ '.card-overlay .shop-close{border-radius:6px;background:#26251f;color:#f4d9a2;border-color:#b99a62}'
+].join('\n'));
+append('hidden-cube-radar','cube-style.css',[
+ '#radar-card{background:rgb(17 21 28 / var(--radar-background-opacity,1));border-color:rgb(128 112 82 / var(--radar-background-opacity,1));border-radius:9px;grid-template-rows:26px 172px minmax(26px,1fr) auto auto}',
+ '#radar-card.compact{height:auto;min-height:0;grid-template-rows:26px minmax(30px,auto) auto auto;gap:5px;padding:8px 10px}',
+ '#radar-card.waiting{height:auto;grid-template-rows:26px auto auto auto}',
+ '#radar-title{overflow:hidden;text-overflow:ellipsis;min-width:0}',
+ '#cube-keys{gap:5px;flex-wrap:wrap;white-space:normal;min-width:0}',
+ '#cube-keys span{font-size:10px;white-space:nowrap}',
+ '#bag-keys{font-size:11px;line-height:1.25;overflow-wrap:anywhere;margin:0}',
+ '#readout{padding-top:4px}#distance{font-size:21px;font-variant-numeric:tabular-nums}',
+ '#dismiss{border-radius:5px}#dismiss:focus-visible{outline:2px solid #dec18a;outline-offset:1px}'
+].join('\n'));
+change('hidden-cube-radar','widget.js',s=>once(s,'card.classList.toggle("waiting", !positioned);','card.classList.toggle("waiting", !positioned);\n      card.classList.toggle("compact", Boolean(state.compact));'));
+change('hidden-cube-radar','panel.js',s=>once(s,'setText("status", status);\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));','setText("status", status);\n    const test=$("test-alert");test.disabled=!preferences.enabled||!state.running||paused;test.title=paused?"Radar tests are paused in Abyss. Leave Abyss to test.":!state.running?"Start AION 2 to test the radar.":!preferences.enabled?"Enable live cube detection first.":"";\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));'));
+change('heal-alert','panel.js',s=>s.replaceAll('"Enable previews"','"Show test controls"').replaceAll("'Enable previews'","'Show test controls'").replaceAll('"Disable previews"','"Hide test controls"'));
+console.log('Refined all five overlay styles; fixed compact radar geometry and unavailable test state.');
