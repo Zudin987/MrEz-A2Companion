@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 const bundle = path.resolve(process.argv[2]);
 const read = (id, name) => fs.readFileSync(path.join(bundle, id, name), 'utf8');
-for (const id of ['event-timers', 'performance-monitor']) {
+for (const id of ['event-timers', 'performance-monitor', 'dps-meter']) {
  const manifest = JSON.parse(read(id, 'manifest.json'));
  assert.equal(manifest.id, id);
  for (const name of fs.readdirSync(path.join(bundle, id)).filter(name => name.endsWith('.js'))) {

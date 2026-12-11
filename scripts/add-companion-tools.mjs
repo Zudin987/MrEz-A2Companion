@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const bundle = path.resolve(process.argv[2]);
 const src = new URL('../assistants/', import.meta.url);
-const tools = ['event-timers', 'performance-monitor'];
+const tools = ['event-timers', 'performance-monitor', 'dps-meter'];
 
 for (const id of tools) {
  const dest = path.join(bundle, id);

@@ -1,0 +1,1 @@
+let previous="";a2.on("widget",data=>{if(!data)return;const root=document.getElementById("meter"),sig=JSON.stringify(data);if(sig===previous)return;previous=sig;root.hidden=false;MeterRender.render(root,data.view,data.prefs);});

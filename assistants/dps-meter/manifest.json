@@ -1,0 +1,19 @@
+{
+  "id": "dps-meter",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "author": "MrEz Companion",
+  "name": "DPS Meter",
+  "description": "Local, opt-in confirmed party PvE combat analysis.",
+  "permissions": [
+    "storage",
+    "widgets"
+  ],
+  "decoders": [],
+  "ui": {
+    "panel": {
+      "width": 680,
+      "height": 640
+    }
+  }
+}

@@ -1,0 +1,2 @@
+# Local font
+Place a licensed copy of the desired in-game font here as `aion2.woff2` (preferred) or `aion2.ttf`. The meter CSS already supports both. No proprietary game font is included; Segoe UI is the current fallback. Verify that the font license permits distribution before adding it to a public installer.

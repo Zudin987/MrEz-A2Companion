@@ -721,5 +721,69 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
 
     pub fn last_reading_at(&self) -> Option<i64> {`,'read ping and sample timestamp together'));
 
+
+ // Opt-in native meter, independent of the existing shared identity/HP pipeline.
+ prepared.set('src-tauri/src/combat/companion_meter.rs',fs.readFileSync(path.join(root,'native/companion_meter.rs'),'utf8'));
+ data=prepared.get(dataPath);
+ data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    companion_meter: Option<companion_meter::Meter>,','meter allocation gate');
+ data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_meter: None,','meter starts without storage');
+ data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {',`    pub fn set_companion_meter(&self, enabled:bool) {
+        let mut inner=self.inner.write();
+        if enabled && inner.companion_meter.is_none(){inner.companion_meter=Some(Default::default());}
+        else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
+    }
+    pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
+        self.inner.read().companion_meter.as_ref()?.snapshot(now_ms())
+    }
+    pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
+ data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            if let Some(m)=inner.companion_meter.as_mut(){m.clear();}','meter zone reset');
+ data=replaceOnce(data,'        self.capture_own_hit(&inner, &pdp, resolved);',`        // Only confirmed own/party damage to a known PvE entity. The
+        // disabled path is a single Option check; no strings or maps allocated.
+        if inner.companion_meter.is_some() && inner.mob_storage.contains_key(&target_id)
+            && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id) {
+            let own=inner.local_player_id==Some(i64::from(resolved));
+            if own || in_party(&inner,resolved) {
+                let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{Some("You".to_string())}else{None});
+                if let Some(name)=name {
+                    let member=inner.party_members.get(&name);
+                    let cp=member.map(|m|m.combat_power).filter(|v|*v>0);
+                    let job=member.and_then(|m|m.job).or_else(||inner.actor_jobs.get(&resolved).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
+                    let npc=inner.mob_storage[&target_id];
+                    let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit()};
+                    if let Some(m)=inner.companion_meter.as_mut(){m.note(h);}
+                }
+            }
+        }
+        self.capture_own_hit(&inner, &pdp, resolved);`,'confirmed party PvE collection');
+ data+='\nmod companion_meter;\n';
+ // Resolve a sibling source file from data_storage.rs rather than a nested directory.
+ data=data.replace('mod companion_meter;','#[path="companion_meter.rs"] mod companion_meter;');
+ prepared.set(dataPath,data);
+ mainApp=prepared.get(appKey);
+ mainApp=replaceOnce(mainApp,'const COMPANION_ASSISTANT_IDS: [&str; 7] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar", "event-timers", "performance-monitor"];','const COMPANION_ASSISTANT_IDS: [&str; 8] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter"];','meter registration');
+ mainApp=replaceOnce(mainApp,'            settings.set("dpsMeter.showMeter", "false");',`            settings.set("dpsMeter.showMeter", "false");
+            if settings.get("companion.meter.initialized").as_deref()!=Some("true"){
+                let mut disabled:Vec<String>=settings.get(crate::plugins::DISABLED_KEY).and_then(|s|serde_json::from_str(&s).ok()).unwrap_or_default();
+                if !disabled.iter().any(|id|id=="dps-meter"){disabled.push("dps-meter".into());}
+                settings.set(crate::plugins::DISABLED_KEY,&serde_json::to_string(&disabled).unwrap_or_default());
+                settings.set("companion.meter.initialized","true");
+            }`,'default meter off');
+ prepared.set(appKey,mainApp);
+ plugins=prepared.get(pluginPath);
+ plugins=plugins.replaceAll('"event-timers"|"performance-monitor"','"event-timers"|"performance-monitor"|"dps-meter"');
+ plugins=replaceOnce(plugins,'    set_disabled(&app,&id,!enabled);',`    set_disabled(&app,&id,!enabled);
+    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}`,'immediate native meter shutdown');
+ plugins=replaceOnce(plugins,'                        wd::clock_sent();',`                        wd::clock_sent();
+                        if let Some(state)=app.try_state::<AppState>(){
+                            let enabled=plugin_on(&app,"dps-meter");
+                            state.data_storage.set_companion_meter(enabled);
+                            if enabled {
+                                let mut snapshot=state.data_storage.companion_meter_snapshot();
+                                if let Some(ref mut v)=snapshot{if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}}
+                                emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));
+                            }
+                        }`,'one second bounded meter snapshots');
+ prepared.set(pluginPath,plugins);
+
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main]
+    branches: [main, 'feature/companion-dps-meter']
     tags: ['v*']
     paths:
       - 'VERSION'
@@ -101,7 +101,7 @@ jobs:
               if ($names -cnotcontains $required) { throw "Missing Companion preparation source: $required" }
             }
             if (Test-Path '.upstream/src-tauri/companion-bundle') {
-              foreach ($id in @('boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor')) {
+              foreach ($id in @('boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter')) {
                 foreach ($f in @('manifest.json','index.html','widget.js')) {
                   $required = "src-tauri/companion-bundle/$id/$f"
                   if ($names -cnotcontains $required) { throw "Missing generated assistant source: $required" }

@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DPS Meter</title><link rel="stylesheet" href="assistant.css"><link rel="stylesheet" href="tools.css"><link rel="stylesheet" href="meter.css"></head><body class="desktop-assistant">
+<section class="surface"><div class="section-head"><h2>Live combat</h2><p>Confirmed own and party PvE damage. Unidentified players and unrelated Abyss traffic are excluded.</p></div><div id="preview" class="meter"></div><p id="feedback" role="status" class="status-line"></p><p class="empty" id="detail">Select a player for skill damage, hits, critical rate and maximum hit.</p><div id="skills"></div></section>
+<section class="surface"><div class="section-head"><h2>Overlay</h2><p>These switches affect appearance. Turn off DPS Meter from the workspace to stop collection and release live data.</p></div>
+<label class="setting"><span><b>Show overlay</b></span><input type="checkbox" id="overlay" checked></label>
+<label class="setting"><span><b>Lock position</b></span><input type="checkbox" id="lock"></label>
+<label class="setting"><span><b>Hide when no fight is active</b></span><input type="checkbox" id="idle"></label>
+<label class="setting"><span><b>Combat power</b></span><input type="checkbox" id="cp" checked></label>
+<label class="setting"><span><b>Damage share</b></span><input type="checkbox" id="share" checked></label>
+<label class="setting"><span><b>Compact rows</b></span><input type="checkbox" id="compact" checked></label>
+<label class="setting"><span><b>Background opacity</b></span><input type="range" id="opacity" min="15" max="100" value="76"></label>
+<label class="setting"><span><b>Ranking metric</b></span><select id="metric"><option value="dps">DPS</option><option value="damage">Damage</option></select></label>
+<label class="setting"><span><b>Save fight history locally</b></span><input type="checkbox" id="record" checked></label></section>
+<section class="surface"><div class="section-head"><h2>Recent fights</h2><p>Up to 30 completed or last observed fights; no uploads.</p></div><div id="history"></div><button id="clear" type="button">Clear history</button><button id="live" type="button">Return to live</button></section>
+<script src="/_sdk/a2.js"></script><script src="runtime.js"></script><script src="meter-logic.js"></script><script src="meter-render.js"></script><script src="plugin.js"></script><script src="assistant-layout.js"></script></body></html>
