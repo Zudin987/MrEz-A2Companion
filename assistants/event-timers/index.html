@@ -16,10 +16,10 @@
     </section>
   <section class="surface" id="settings" hidden>
     <div class="section-head"><h2>Timer settings</h2></div>
-    <label class="setting"><span><b>Show pinned timers in game</b><small>Choose up to four events or bosses. Drag the overlay to place it.</small></span><input id="show-overlay" type="checkbox" role="switch" checked></label>
+    <label class="setting"><span><b>Show upcoming reminders in game</b><small>Follow any number of timers. Only events due within five minutes or in their active window appear.</small></span><input id="show-overlay" type="checkbox" role="switch" checked></label>
     <label class="setting"><span><b>Lock overlay position</b></span><input id="lock" type="checkbox" role="switch"></label>
     <label class="setting"><span><b>Remind me about pinned timers</b><small>Possible Invasion windows are labeled separately from confirmed openings.</small></span><input id="alerts" type="checkbox" role="switch" checked></label>
-    <label class="field"><span><b>Remind me before</b></span><select id="lead"><option value="0">At start</option><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></label>
+    <p class="status-line">Reminders: 5 minutes before and at start.</p>
     <label class="setting"><span><b>Play a chime</b><small>Use Test reminder to check the alert and sound.</small></span><input id="sound" type="checkbox" role="switch"></label>
     <label class="setting"><span><b>Use community boss reports</b><small>Fill gaps for maps your client hasn’t read recently.</small></span><input id="community" type="checkbox" role="switch"></label>
     <label class="field"><span><b>Server</b><small>Automatic follows your character. Manual selection works before login.</small></span><select id="server-select" aria-label="Timer server"><option value="0">Automatic</option></select></label><label class="setting"><span><b>Animate overlay icons</b></span><input id="motion" type="checkbox" role="switch" checked></label><div class="toolbar"><button type="button" id="test">Test reminder</button><button type="button" id="refresh-feed">Refresh reports</button></div>

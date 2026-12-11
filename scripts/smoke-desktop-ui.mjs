@@ -162,7 +162,7 @@ try{
  await shell.locator('nav button[data-tab="meter"]').click();
  const meter=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
- await meter.getByText('Test Cleric',{exact:true}).waitFor();await meter.getByText('323K',{exact:true}).waitFor();await meter.getByText('Test Cleric',{exact:true}).click();await meter.getByText('Test Skill',{exact:true}).waitFor();
+ await meter.getByText('Test Cleric',{exact:true}).waitFor();await meter.getByText('323.0K',{exact:true}).waitFor();await meter.getByText('Test Cleric',{exact:true}).click();await meter.getByText('Test Skill',{exact:true}).waitFor();
  await shell.locator('nav button[data-tab="overview"]').click();await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
@@ -292,7 +292,7 @@ try{
  });
  await widget('dps-meter','meter',520,410,async page=>{
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'];const d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});
-  await page.getByText('Krynel',{exact:true}).waitFor();await page.getByText('323K',{exact:true}).waitFor();
+  await page.getByText('Krynel',{exact:true}).waitFor();await page.getByText('323.0K',{exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);
   assert.equal(await page.locator('.meter-row').count(),8);await fits(page.locator('.hud'),page,'DPS meter');assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   const firstRow=await page.locator('.meter-row').first().elementHandle();await page.evaluate(()=>{const row=document.querySelector('.meter-row');row.dataset.retained='true';});

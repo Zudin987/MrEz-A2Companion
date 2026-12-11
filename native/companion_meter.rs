@@ -4,25 +4,30 @@ use serde_json::{json,Value};
 const TARGETS:usize=8;
 const ACTORS:usize=16;
 const SKILLS:usize=96;
-const IDLE:i64=30_000;
+const IDLE:i64=60_000;
+const DUMMY_IDLE:i64=10_000;
+pub(super) fn allowed(map:Option<i32>,dummy:bool)->bool{map.is_some_and(|m| m>0 && !(20..=23).contains(&m) && ((600_000..700_000).contains(&m)||dummy))}
 #[derive(Default)]
 struct Skill { damage:i64, hits:u64, crits:u64, max:i32 }
 #[derive(Default)]
-struct Actor { name:String, job:String, cp:Option<i64>, own:bool, damage:i64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64 }
-struct Fight { start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool }
+struct Actor { name:String, job:String, cp:Option<i64>, own:bool, damage:i64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64, dead:bool, deaths:u32 }
+struct Fight { start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64 }
 #[derive(Default)]
 pub(super) struct Meter { fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64 }
-pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool}
+pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool,pub dummy:bool}
 impl Meter {
  pub fn clear(&mut self){*self=Self::default();}
  pub fn note(&mut self,h:Hit) {
-  if h.amount<=0{return}
+  if h.amount<=0 || (h.dummy && (!h.own || (h.dot && !self.fights.contains_key(&h.target)))){return}
+  if h.dummy && !h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){self.fights.remove(&h.target);}
+  if h.dummy && h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){return}
   if !self.fights.contains_key(&h.target)&&self.fights.len()>=TARGETS {
    if let Some(id)=self.fights.iter().filter(|(id,_)|Some(**id)!=self.focus).min_by_key(|(id,f)|(f.last,**id)).map(|(&id,_)|id){self.fights.remove(&id);}
   }
-  let f=self.fights.entry(h.target).or_insert_with(||Fight{start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false});
-  if h.at.saturating_sub(f.last)>IDLE||f.npc!=h.npc{*f=Fight{start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false};}
+  let f=self.fights.entry(h.target).or_insert_with(||Fight{start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false,dummy:h.dummy,ended:false,direct:h.at});
+  if f.ended||h.at.saturating_sub(f.last)>IDLE||f.npc!=h.npc{*f=Fight{start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false,dummy:h.dummy,ended:false,direct:h.at};}
   if !f.actors.contains_key(&h.actor)&&f.actors.len()>=ACTORS{f.truncated=true;return}
+  if !h.dot{f.direct=h.at;}
   f.start=f.start.min(h.at);f.last=f.last.max(h.at);
   let a=f.actors.entry(h.actor).or_default();
   a.name=h.name;if !h.job.is_empty(){a.job=h.job;}if h.cp.is_some(){a.cp=h.cp;}a.own=h.own;
@@ -33,6 +38,8 @@ impl Meter {
   }else{a.omitted=a.omitted.saturating_add(i64::from(h.amount));}
   if h.own{self.focus=Some(h.target);self.own_at=h.at;}else if self.focus.is_none()||h.at.saturating_sub(self.own_at)>IDLE{self.focus=Some(h.target);}
  }
+ pub fn health(&mut self,id:i32,dead:bool){for f in self.fights.values_mut(){if f.ended{continue}if let Some(a)=f.actors.get_mut(&id){if dead&&!a.dead{a.deaths=a.deaths.saturating_add(1);}a.dead=dead;}if f.actors.len()>0&&f.actors.values().all(|a|a.dead){f.ended=true;}}}
+ pub fn target_dead(&mut self,id:i32){if let Some(f)=self.fights.get_mut(&id){if !f.dummy{f.ended=true;}}}
  pub fn snapshot(&self,now:i64)->Option<Value>{
   let id=self.focus?;let f=self.fights.get(&id)?;
   let duration=f.last.saturating_sub(f.start).max(1000);
@@ -41,20 +48,22 @@ impl Meter {
   let rows:Vec<_>=actors.into_iter().map(|(&id,a)|{
    let mut skills:Vec<_>=a.skills.iter().collect();skills.sort_by(|a,b|b.1.damage.cmp(&a.1.damage).then(a.0.cmp(b.0)));
    let skills:Vec<_>=skills.into_iter().map(|(&(code,dot),s)|json!({"code":code,"dot":dot,"damage":s.damage,"hits":s.hits,"crits":s.crits,"max":s.max})).collect();
-   json!({"id":id,"name":a.name,"job":a.job,"cp":a.cp,"own":a.own,"damage":a.damage,"dps":a.damage as f64*1000.0/duration as f64,"share":if total>0{a.damage as f64*100.0/total as f64}else{0.0},"skills":skills,"omitted":a.omitted})
+   json!({"id":id,"name":a.name,"job":a.job,"cp":a.cp,"own":a.own,"dead":a.dead,"deaths":a.deaths,"damage":a.damage,"dps":a.damage as f64*1000.0/duration as f64,"share":if total>0{a.damage as f64*100.0/total as f64}else{0.0},"skills":skills,"omitted":a.omitted})
   }).collect();
-  Some(json!({"id":format!("{}:{}",id,f.start),"npc":f.npc,"target":id,"start":f.start,"last":f.last,"duration":duration,"total":total,"idle":now.saturating_sub(f.last)>IDLE,"truncated":f.truncated,"rows":rows}))
+  Some(json!({"id":format!("{}:{}",id,f.start),"npc":f.npc,"target":id,"start":f.start,"last":f.last,"duration":duration,"total":total,"idle":f.ended||now.saturating_sub(if f.dummy{f.direct}else{f.last})>=if f.dummy{DUMMY_IDLE}else{IDLE},"truncated":f.truncated,"rows":rows}))
  }
 }
 #[cfg(test)]
 mod tests{
  use super::*;
- fn hit(i:i32,skill:i32,at:i64)->Hit{Hit{target:1,npc:7,actor:i,name:format!("P{i}"),job:"Cleric".into(),cp:Some(300000),own:i==1,at,skill,dot:false,amount:100,crit:true}}
+ fn hit(i:i32,skill:i32,at:i64)->Hit{Hit{target:1,npc:7,actor:i,name:format!("P{i}"),job:"Cleric".into(),cp:Some(300000),own:i==1,at,skill,dot:false,amount:100,crit:true,dummy:false}}
  #[test] fn companion_policy_meter_bounds_and_totals(){
   let mut m=Meter::default();for i in 0..100_000{m.note(hit(1,i%1000,1000+i as i64));}let v=m.snapshot(101000).unwrap();
   assert_eq!(v["total"],10_000_000);assert_eq!(v["rows"][0]["skills"].as_array().unwrap().len(),SKILLS);assert!(v["rows"][0]["omitted"].as_i64().unwrap()>0);
   for i in 2..1000{m.note(hit(i,1,101001));}assert_eq!(m.snapshot(101001).unwrap()["rows"].as_array().unwrap().len(),ACTORS);
   assert_eq!(m.snapshot(101001).unwrap()["truncated"],true);m.clear();assert!(m.snapshot(0).is_none());
  }
- #[test] fn companion_policy_meter_idle_and_new_fight(){let mut m=Meter::default();m.note(hit(1,1,1000));assert_eq!(m.snapshot(40000).unwrap()["idle"],true);m.note(hit(1,1,40000));assert_eq!(m.snapshot(40000).unwrap()["total"],100);}
+ #[test] fn companion_policy_meter_idle_and_new_fight(){let mut m=Meter::default();m.note(hit(1,1,1000));assert_eq!(m.snapshot(70000).unwrap()["idle"],true);m.note(hit(1,1,70000));assert_eq!(m.snapshot(70000).unwrap()["total"],100);}
 }
+
+#[cfg(test)] #[test] fn companion_policy_meter_lifecycle(){assert!(!allowed(Some(20),true));assert!(!allowed(Some(100001),false));assert!(allowed(Some(100001),true));assert!(allowed(Some(600002),false));assert!(allowed(Some(620021),false));assert!(!allowed(None,true));let mut m=Meter::default();let hit=|at|Hit{target:1,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at,skill:1,dot:false,amount:100,crit:false,dummy:false};m.note(hit(1000));m.note(Hit{actor:2,own:false,..hit(2000)});m.health(1,true);m.health(1,true);assert_eq!(m.snapshot(3000).unwrap()["rows"][0]["deaths"],1);m.health(1,false);assert_eq!(m.snapshot(3000).unwrap()["rows"][0]["dead"],false);m.target_dead(1);assert_eq!(m.snapshot(3000).unwrap()["idle"],true);m.note(hit(4000));assert_eq!(m.snapshot(4000).unwrap()["total"],100);}

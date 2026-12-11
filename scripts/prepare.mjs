@@ -738,7 +738,9 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
     }
     pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
-        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        Some(view)
+        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        let id=view["target"].as_i64()? as i32;
+        if inner.spawn_hp_ids.contains(&id){if let (Some(&hp),Some(&max))=(inner.mob_current_hp.get(&id),inner.mob_hp_data.get(&id)){if max>0{view["hpPercent"]=serde_json::json!((hp as f64*100.0/max as f64).clamp(0.0,100.0));}}}
+        Some(view)
     }
     pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
  data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            if let Some(m)=inner.companion_meter.as_mut(){m.clear();}','meter zone reset');
@@ -747,14 +749,15 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         if inner.companion_meter.is_some() && inner.mob_storage.contains_key(&target_id)
             && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id) {
             let own=inner.local_player_id==Some(i64::from(resolved));
-            if own || in_party(&inner,resolved) {
+            let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);
+            if companion_meter::allowed(inner.current_map_id,dummy) && (own || (!dummy && in_party(&inner,resolved))) {
                 let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else{None});
                 if let Some(name)=name {
                     let member=inner.party_members.get(&name);
                     let cp=member.map(|m|m.combat_power).filter(|v|*v>0).or_else(||if own{stated_for(&inner.self_combat_power,inner.local_character_name.as_deref().map(str::trim)).filter(|v|*v>0)}else{None});
                     let job=member.and_then(|m|m.job).or_else(||inner.actor_jobs.get(&resolved).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
                     let npc=inner.mob_storage[&target_id];
-                    let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit()};
+                    let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
                     if let Some(m)=inner.companion_meter.as_mut(){m.note(h);}
                 }
             }
@@ -910,6 +913,23 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  }
  pub fn run() {`,'in-place assistant upgrade regression test');
  prepared.set(appKey,mainApp);
+
+
+ data=prepared.get(dataPath);
+ data=replaceOnce(data,'        let before = inner.last_hp.insert(entity_id, hp);',`        let before = inner.last_hp.insert(entity_id, hp);
+        if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,hp==0);}`,'meter revive and death from player HP');
+ data=replaceOnce(data,'        let first_death = inner.dead_entity_ids.insert(entity_id);',`        let first_death = inner.dead_entity_ids.insert(entity_id);
+        if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,true);m.target_dead(entity_id);}`,'meter explicit death packet');
+ data=replaceOnce(data,'    pub fn set_companion_meter(&self, enabled:bool) {',`    pub fn reset_companion_meter(&self){if let Some(m)=self.inner.write().companion_meter.as_mut(){m.clear();}}
+    pub fn set_companion_meter(&self, enabled:bool) {`,'manual encounter reset');
+ prepared.set(dataPath,data);
+ meterWidgets=prepared.get(meterWidgetsPath);
+ meterWidgets=replaceOnce(meterWidgets,'    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings")',`    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("reset") && super::plugin_on(&app,&id){
+        if let Some(state)=app.try_state::<AppState>(){state.data_storage.reset_companion_meter();}
+        return Ok(());
+    }
+    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings")`,'meter reset from trusted widget');
+ prepared.set(meterWidgetsPath,meterWidgets);
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, lead:5, sound:false, community:true, communityVersion:1, manualServer:0, motion:true, pins:[]};
+const defaults = {overlay:true, lock:false, alerts:true, sound:false, community:true, communityVersion:1, manualServer:0, motion:true, pins:[]};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -9,6 +9,7 @@ let server = 0, detectedServer=0, game = false, visible = false, ready = false, 
 let local = new Map(), shared = new Map(), rows = new Map(), order = [];
 let request = null, retryAt = 0, fetchError = false, nextSave = 0, feedEpoch = 0, followedServer=0, followedKey="", followBusy=false, liveConnected=false, feedSeen=0, followRetry=0;
 let recentMap = 0, lastTick = 0, alert = null, invasion = null, audio = null;
+const notices=new Map();
 const fired = new Map();
 const feedback = message => Companion.put($("feedback"), message);
 const savePrefs = Companion.latest(value => a2.storage.set("preferences", value), feedback);
@@ -23,8 +24,7 @@ function restore(raw) {
   return {
     overlay:raw.overlay !== false, lock:raw.lock === true, alerts:raw.alerts !== false,
     sound:raw.sound === true, community:raw.communityVersion===1?raw.community!==false:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false,
-    lead:[0,1,3,5,10].includes(raw.lead) ? raw.lead : 5,
-    pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.filter(id => byId.has(id)) : [])].slice(0, 4)
+    pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.filter(id => byId.has(id)) : [])].slice(0, items.length)
   };
 }
 function rememberCache() {
@@ -39,7 +39,7 @@ function switchServer(id) {
   server = id;
   local.clear();
   shared.clear();
-  fired.clear();
+  fired.clear();notices.clear();
   feedEpoch += 1;
   recentMap = retryAt = feedSeen = 0; liveConnected=false;
   cacheDirty = false;
@@ -105,13 +105,13 @@ function timer(item, now) {
   const side = String(server)[0] === "2" ? "asmodian" : String(server)[0] === "1" ? "elyos" : null;
   if (item.side && item.side !== side) return null;
   if (item.id.startsWith("invasion") && invasion?.id === item.id && invasion.at <= now && invasion.end > now) {
-    return {at:invasion.at, label:"Open", source:"Game confirmed", active:true};
+    return {at:invasion.at, end:invasion.end,label:TimerLogic.countdown(invasion.end,now), source:"Game confirmed", active:true};
   }
   const next = TimerLogic.nextOf(item, TimerLogic.timezone(server), now);
   if (!next) return null;
   const chance = item.id.startsWith("invasion");
   return {
-    at: next.at, label:next.at <= now ? chance ? "Possible window" : (item.minutes || item.enter ? "Active window" : "Now") : null,
+    at: next.at,end:next.end, label:next.at <= now ? TimerLogic.countdown(next.end,now) : null,
     source:chance ? "Possible window" : "Server schedule",
     active:next.at <= now
   };
@@ -132,10 +132,6 @@ function star(item) {
   pin.type = "button";
   pin.addEventListener("click", () => {
     const active = prefs.pins.includes(item.id);
-    if (!active && prefs.pins.length >= 4) {
-      feedback("Unpin a timer to make room for another.");
-      return;
-    }
     prefs.pins = active ? prefs.pins.filter(id => id !== item.id) : [...prefs.pins, item.id];
     void savePrefs(prefs);
     feedback("");
@@ -210,14 +206,14 @@ function checkAlerts(pinned, now) {
   if (!prefs.alerts || !game) return;
   for (const {item, state} of pinned) {
     if (!state.at || (state.seen && now - state.seen > 30 * 60_000)) continue;
-    const advance = prefs.lead * 60_000;
-    const left = state.at - now;
-    const key = `${item.id}@${state.at}`;
-    if (left > advance || left <= -8_000 || fired.has(key)) continue;
-    fired.set(key, now);
-    const time = left > 0 ? TimerLogic.countdown(state.at, now) : "now";
-    const label = state.source === "Possible window" ? (left > 0 ? `may open in ${time}` : "may open now") : time;
-    remind(`${item.name} · ${label}`, now);
+    const phase=TimerLogic.reminderPhase(state.at,now);
+    if(!phase)continue;
+    const key=item.id+"@"+state.at+":"+phase;
+    if(fired.has(key))continue;
+    fired.set(key,now);
+    const label=phase==="before"?TimerLogic.countdown(state.at,now):state.source==="Possible window"?"May open now":state.source.includes("awaiting")?"Due · unconfirmed":"Starting now";
+    notices.set(item.id,{end:phase==="before"?state.at:Math.max(now+7000,state.end||0),at:state.at,phase});
+    remind(item.name+" · "+label,now);
   }
 }
 function tick() {
@@ -230,9 +226,11 @@ function tick() {
   const pinned = prefs.pins.flatMap(id => list.find(entry => entry.item.id === id) ?? []);
   if (visible) render(list, now);
   checkAlerts(pinned, now);
-  const notice = alert && alert.end > now ? alert.message : "";
-  void overlay((game && prefs.overlay && pinned.length || notice) ? {
-    rows: prefs.overlay && game ? pinned.map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
+  for(const [id,notice] of notices)if(notice.end<=now||!prefs.pins.includes(id))notices.delete(id);
+  const due=pinned.filter(({item,state})=>TimerLogic.showReminder(state,now)||notices.has(item.id));
+  const notice = alert && alert.end > now && !due.length ? alert.message : "";
+  void overlay((game && prefs.overlay && due.length || notice) ? {
+    rows: prefs.overlay && game ? due.map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
     notice,motion:prefs.motion
   } : null);
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
@@ -261,8 +259,7 @@ a2.on("decoded:timed-event", raw => {
   if (invasion?.id === id && invasion.at === at) return;
   invasion = {id, at, end:at + 180_000};
   if (prefs.alerts && game && prefs.pins.includes(id)) {
-    fired.set(`${id}@${at}`, now);
-    remind("Dimensional Invasion · opening confirmed", now);
+    const key=`${id}@${at}:start`;if(!fired.has(key)){fired.set(key,now);remind("Dimensional Invasion · opening confirmed", now);}notices.set(id,{end:at+180000,at,phase:"start"});
   }
   tick();
 });
@@ -282,7 +279,7 @@ $("options").addEventListener("click", event => {
   event.target.setAttribute("aria-expanded", String(!settings.hidden));
   if (!settings.hidden) $("show-overlay").focus();
 });
-const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", lead:"lead", sound:"sound", community:"community",motion:"motion"};
+const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound", community:"community",motion:"motion"};
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
     const control = event.target;

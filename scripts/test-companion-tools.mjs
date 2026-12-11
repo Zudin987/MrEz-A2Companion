@@ -46,3 +46,5 @@ for(const id of ['event-timers','performance-monitor','dps-meter']){
  const doc=read(id,'widget.html');const scripts=[...doc.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]).filter(p=>!p.startsWith('/'));
  new vm.Script(scripts.map(p=>read(id,p)).join('\n;\n'),{filename:id+' combined widget scripts'});
 }
+
+assert.equal(logic.reminderPhase(now+300000,now),'before');assert.equal(logic.reminderPhase(now,now),'start');assert.equal(logic.reminderPhase(now+300001,now),null);assert.equal(logic.showReminder({at:now+600000},now),false);assert.equal(logic.showReminder({at:now-1000,end:now+179000},now),true);assert.equal(events.find(e=>e.id==='artifact').minutes,15);

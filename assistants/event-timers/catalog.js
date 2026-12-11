@@ -184,7 +184,7 @@ const EVENTS = [
     "starts": [
       1260
     ],
-    "minutes": 0
+    "minutes": 15
   },
   {
     "id": "boss-kaira",

@@ -7,7 +7,7 @@ const saveHistory=Companion.latest(v=>a2.storage.set("meter-history",v),feedback
 const overlay=Companion.overlay("meter",{width:420,height:115},feedback);
 function remember(view,force=false){
  if(!prefs.record||!view?.id||!MeterLogic.rows(view).length)return;
- const sig=view.id+":"+view.last;
+ const sig=view.id+":"+view.last+":"+JSON.stringify(MeterLogic.rows(view).map(r=>[r.id,r.dead,r.deaths]));
  if(sig===lastSaved)return;if(!force&&Date.now()-lastArchive<15000)return;
  history=MeterLogic.archive(history,view);lastSaved=sig;lastArchive=Date.now();void saveHistory(history);
 }
@@ -20,7 +20,7 @@ function paint(force=false){if(!ready)return;const v=previewMode?MeterLogic.demo
  if(visible){const sig=JSON.stringify([v,prefs]);if(force||sig!==lastPaint){lastPaint=sig;MeterRender.render($("preview"),v,prefs,details);
  const nodes=history.map(f=>{const b=MeterRender.el("button","", (f.targetName||"Encounter")+" · "+MeterLogic.elapsed(f.duration)+" · "+MeterLogic.fmt(f.total));b.type="button";b.onclick=()=>{selected=f;paint(true)};return b;});$("history").replaceChildren(...nodes);}}
  // Only compact summaries cross the overlay bridge; skill data stays in the dashboard.
- if(!prefs.overlay||prefs.idle&&(!live||live.idle)){void overlay(null);return;}
+ if(!prefs.overlay||!live||prefs.idle&&live.idle){void overlay(null);return;}
  const view=live&&{...live,rows:MeterLogic.rows(live).map(({skills,omitted,...r})=>r)};void overlay({view,prefs});
 }
 a2.on("companionMeter",v=>{if(!ready)return;if(live?.id&&live.id!==v?.id)remember(live,true);if(live?.id!==v?.id)peak=0;live=v&&typeof v==="object"?v:null;if(live){const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);}paint();});

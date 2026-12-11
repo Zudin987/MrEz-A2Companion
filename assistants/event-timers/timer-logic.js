@@ -57,7 +57,7 @@ const TimerLogic = (() => {
       return {label:now-info.seen<=45_000 ? "Alive" : "Last seen alive", source, seen:info.seen, active:true};
     }
     if (!info.at) return {label:"No spawn time", source, seen:info.seen};
-    if (info.at <= now) return {label:"Due", source:source + " · awaiting update", seen:info.seen};
+    if (info.at <= now) return {at:info.at,label:"Due", source:source + " · awaiting update", seen:info.seen};
     return {at:info.at, source, seen:info.seen};
   }
   function countdown(at, now) {
@@ -66,5 +66,7 @@ const TimerLogic = (() => {
     if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
     return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
   }
-  return {timezone, nextOf, observation, worldBoss, countdown};
+  function reminderPhase(at,now){const left=at-now;return left>0&&left<=300000?"before":left<=0&&left>=-8000?"start":null;}
+  function showReminder(state,now){return !!(state.at&&((state.at>now&&state.at-now<=300000)||(state.at<=now&&((state.end&&state.end>now)||now-state.at<=8000))));}
+  return {timezone, nextOf, observation, worldBoss, countdown,reminderPhase,showReminder};
 })();
