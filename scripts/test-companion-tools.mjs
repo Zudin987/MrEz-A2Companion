@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 const bundle = path.resolve(process.argv[2]);
 const read = (id, name) => fs.readFileSync(path.join(bundle, id, name), 'utf8');
-for (const id of ['event-timers', 'performance-monitor']) {
+for (const id of ['event-timers', 'performance-monitor', 'dps-meter']) {
  const manifest = JSON.parse(read(id, 'manifest.json'));
  assert.equal(manifest.id, id);
  for (const name of fs.readdirSync(path.join(bundle, id)).filter(name => name.endsWith('.js'))) {
@@ -36,3 +36,28 @@ assert.equal(logic.worldBoss(null,null,now,true).label,'Unknown');
 assert.equal(logic.worldBoss(logic.observation({state:'dead',reportedAt:now/1000,nextSpawn:0},now),null,now,true).label,'No spawn time');
 assert.equal(logic.countdown(now+59_850,now),'1m 00s');
 console.log('PASS new companion tools, regional time, UTC resets, local priority and overdue field boss states.');
+
+const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
+
+for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter'])assert.match(read(id,'companion-build.sha256').trim(),/^[a-f0-9]{64}$/);
+
+// Classic scripts share their top-level lexical scope in the actual WebView.
+for(const id of ['event-timers','performance-monitor','dps-meter']){
+ const doc=read(id,'widget.html');const scripts=[...doc.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]).filter(p=>!p.startsWith('/'));
+ new vm.Script(scripts.map(p=>read(id,p)).join('\n;\n'),{filename:id+' combined widget scripts'});
+}
+
+assert.equal(logic.reminderPhase(now+300000,now),'before');assert.equal(logic.reminderPhase(now,now),'start');assert.equal(logic.reminderPhase(now+300001,now),null);assert.equal(logic.showReminder({at:now+600000},now),false);assert.equal(logic.showReminder({at:now-1000,end:now+179000},now),true);assert.equal(events.find(e=>e.id==='artifact').minutes,15);
+
+const start=Date.parse('2026-12-11T02:00:00Z');assert.equal(logic.nextOf(shugo,zone,start+179000).end,start+180000);assert(logic.nextOf(shugo,zone,start+180000).at>start);assert.equal(logic.reminderPhase(start,start+8001),null);assert.equal(logic.showReminder({at:start,end:start+180000},start+180000),false);
+
+// Native last-sent replay makes a ready acknowledgement optional for the initial widget payload.
+const sent=[];const handlers={};const runtime=vm.runInNewContext(read("event-timers","runtime.js")+"\nCompanion",{a2:{on:(e,f)=>handlers[e]=f,widgets:{open:async(name)=>sent.push(["open",name]),send:async(name,data)=>sent.push(["send",name,data]),close:async(name)=>sent.push(["close",name])}}});const send=runtime.overlay("event-timers",{width:440,height:156});await send({rows:[{name:"Shugo Festival",time:"5m 00s"}]});assert.equal(sent[1][0],"send");await send(null);assert.equal(sent[2][0],"close");
+
+assert.equal(art.teleport({id:"field:101014",side:"elyos"},1506),"42");assert.equal(art.teleport({id:"field:101013",side:"elyos"},1506),"43");assert.equal(art.teleport({id:"field:111001",side:"asmodian"},2506),"5");assert.equal(art.teleport({id:"field:2001",side:null},1506),"");assert.equal(logic.bossVisible(logic.worldBoss(local,null,now+600000,true),now+600000),true);const killed=logic.observation({state:"up",reportedAt:now/1000,hp:0,hpAt:now/1000+1},now);assert.equal(killed.state,"dead");assert.equal(logic.bossVisible(logic.worldBoss(null,killed,now+1000,true),now+1000),false);
+
+const colored=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogic");for(const job of ["templar","gladiator","assassin","ranger","sorcerer","elementalist","cleric","chanter","fighter"])assert.match(colored.color(job),/^#[0-9a-f]{6}$/i);
+
+assert.equal(events.filter(x=>x.id.startsWith("boss-executor-")).length,3);assert.equal(bosses.find(x=>x.id==="field:2001").starts.join(","),"630,1350");
+
+const nahma=events.find(e=>e.id==="boss-nahma");assert.equal(nahma.starts[0],1265);const inv=events.find(e=>e.id==="invasion-elyos");const chance=logic.nextOf(inv,zone,now);const unconfirmed=logic.invasionState(inv,zone,chance.at+1000,null);assert.equal(unconfirmed.active,false);assert(unconfirmed.at>chance.at);const confirmed=logic.invasionState(inv,zone,chance.at+1000,{id:inv.id,at:chance.at,end:chance.at+180000});assert.equal(confirmed.active,true);assert.equal(confirmed.source,"Game confirmed");assert.equal(logic.invasionState(inv,zone,chance.at+180001,{id:inv.id,at:chance.at,end:chance.at+180000}).active,false);

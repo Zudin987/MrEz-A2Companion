@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";import vm from "node:vm";import fs from "node:fs";
+const s=fs.readFileSync(new URL("../assistants/dps-meter/meter-logic.js",import.meta.url),"utf8");
+const m=vm.runInNewContext(s+"\nMeterLogic");assert.equal(m.fmt(323000),"323K");assert.equal(m.elapsed(272000),"04:32");assert.equal(m.job("Elementalist"),"elementalist");assert.equal(m.job("Guardian"),"templar");assert.notEqual(m.color("Fighter"),m.color("Gladiator"));
+assert.equal(m.rows({rows:Array.from({length:100},(_,id)=>({id,damage:100}))}).length,16);
+let h=[];for(let i=0;i<100;i++)h=m.archive(h,{id:String(i),rows:[{damage:100}]});assert.equal(h.length,30);
+h=m.archive(h,{id:"99",rows:[{damage:200}]});assert.equal(h.length,30);assert.equal(h[0].rows[0].damage,200);
+const large={id:"large",rows:[{damage:1,skills:Array.from({length:96},()=>({name:"x".repeat(1024)}))}]};let big=[];for(let i=0;i<10;i++)big=m.archive(big,{...large,id:String(i)});assert(JSON.stringify(big).length<=225000);console.log("Meter model bounds passed");
+assert.equal(m.fmt(1.2e12),'1.20T');assert.equal(m.fmt(1.2e15),'1.20Q');
+
+const rate=m.rates({hits:90,crits:45,misses:5,resists:5});assert.equal(rate.crit,50);assert.equal(rate.hit,90);assert.equal(m.rates({skills:[{hits:10,crits:3}]}).hit,null);let acc=m.sample(null,{id:"1",last:1,ping:40,fps:100});acc=m.sample(acc,{id:"1",last:1,ping:90,fps:20});acc=m.sample(acc,{id:"1",last:2,ping:60,fps:80});assert.equal(m.averages(acc).ping,50);assert.equal(m.averages(acc).fps,90);assert.equal(m.retentionStart("never"),0);

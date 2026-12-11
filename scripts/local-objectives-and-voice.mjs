@@ -13,7 +13,7 @@ write(objective,'catalog.js',catalog.slice(0,from)+JSON.stringify(defs,null,2)+c
 let s=read(objective,'plugin.js');
 s=rep(s,'const types = ["corridor", "abyss"];','const types = ["corridor", "abyss", "dungeon"];');
 s=rep(s,'types: Array.isArray(src.types) ? types.filter((type) => src.types.includes(type)) : types,','types: Array.isArray(src.types) ? types.filter(type => src.types.includes(type) || type === "dungeon" && src.localScopeVersion !== 1) : types,\n      localScopeVersion:1,');
-s=rep(s,'feed: true, primary:', 'feed: bool(src.feed, false) && src.localScopeVersion === 1, primary:');
+s=rep(s,'feed: true, primary:', 'feed: false, primary:');
 s=rep(s,'"overlay", "age", "locked", "autoBoss"];','"overlay", "age", "locked", "autoBoss", "feed"];');
 s=rep(s,'const scope = inAbyss ? "Abyss" : "Paused outside Abyss";','const scope = inAbyss ? "Abyss" : [600081,600082,600083,620021,620022].includes(tracker.map) ? "Sanctuary" : "Outside supported zones";');
 s=rep(s,'Waiting for active boss reports. You can also pin any objective.','Waiting for live boss HP. Enter the objective area and engage the boss.');
@@ -83,8 +83,8 @@ s=rep(s,'const scope = inAbyss ? "Abyss" : [600081,600082,600083,620021,620022].
         : !tracker.map ? "Enter a map to start tracking."
         : !inAbyss && !raid && !sanctuary ? "Enter Abyss, Ludra or a supported Sanctuary raid."
         : !settings.autoBoss ? "Enable auto-discovery or open Manual tracking to pin an Abyss objective."
-        : "Waiting for HP updates from nearby objectives.";`);
-s=rep(s,'tracker.map ? `${scope} · Map ${tracker.map}` : "Waiting for a map load"', 'scope ? `${scope} · Map ${tracker.map}` : ""');
+        : "Waiting for local HP updates from nearby objectives.";`);
+s=rep(s,'tracker.map ? `${scope} · Map ${tracker.map}` : "Waiting for a map load"', 'scope ? `${scope} · Local HP · Map ${tracker.map}` : ""');
 s=rep(s,'$("session-status").textContent = info;', 'if ($("session-status").textContent !== info) $("session-status").textContent = info;');
 s=rep(s,'JSON.stringify([settings.primary, rows.map(presentation)])','JSON.stringify([settings.primary, rows.length ? null : emptyHint, rows.map(presentation)])');
 s=rep(s,'        const content = document.createDocumentFragment();',`        const container = $("rows");

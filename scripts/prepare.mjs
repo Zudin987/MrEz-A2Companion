@@ -40,7 +40,7 @@ const patches={
     ],
     [
       "        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {",
-      "        if inner.companion_mode { return false; } // no DPS-only miss/resist rows\n        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {"
+      "        if inner.companion_mode { let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);return inner.companion_meter.as_mut().is_some_and(|m|m.no_damage(target_id,actor,skill_code,matches!(kind,NoDamageHit::Resist))); }\n        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {"
     ],
     [
       "        let from = inner.current_map_id.replace(map_id);",
@@ -492,11 +492,15 @@ mainApp=replaceFunction(mainApp,'fn seed_companion_plugins(resources:', 'pub fn 
 '            let backup=dest.join(format!(".previous-{id}"));',
 '            if !target.exists() && backup.exists(){fs::rename(&backup,&target)?;}',
 '            let expected=version(&src,id).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"missing or invalid bundled manifest"))?;',
-'            if version(&target,id).as_deref()==Some(expected.as_str()){return Ok(());}',
+
+'            let stamp=fs::read_to_string(src.join("companion-build.sha256"))?;',
+'            if stamp.trim().len()!=64 || !stamp.trim().bytes().all(|b|b.is_ascii_hexdigit()){return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid bundle fingerprint"));}',
+'            if version(&target,id).as_deref()==Some(expected.as_str()) && fs::read_to_string(target.join("companion-build.sha256")).ok().as_deref()==Some(stamp.as_str()){return Ok(());}',
 '            let nonce=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();',
 '            let stage=dest.join(format!(".seed-{id}-{}-{nonce}",std::process::id()));',
 '            if let Err(e)=copy_tree(&src,&stage){let _=fs::remove_dir_all(&stage);return Err(e);}',
-'            if version(&stage,id).as_deref()!=Some(expected.as_str()){let _=fs::remove_dir_all(&stage);return Err(io::Error::new(io::ErrorKind::InvalidData,"staged manifest mismatch"));}',
+
+'            if version(&stage,id).as_deref()!=Some(expected.as_str()) || fs::read_to_string(stage.join("companion-build.sha256")).ok().as_deref()!=Some(stamp.as_str()){let _=fs::remove_dir_all(&stage);return Err(io::Error::new(io::ErrorKind::InvalidData,"staged bundle mismatch"));}',
 '            let swap=(|| -> io::Result<()> {',
 '                if backup.exists(){fs::remove_dir_all(&backup)?;}',
 '                if target.exists(){fs::rename(&target,&backup)?;}',
@@ -721,5 +725,222 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
 
     pub fn last_reading_at(&self) -> Option<i64> {`,'read ping and sample timestamp together'));
 
+
+ // Opt-in native meter, independent of the existing shared identity/HP pipeline.
+ prepared.set('src-tauri/src/combat/companion_meter.rs',fs.readFileSync(path.join(root,'native/companion_meter.rs'),'utf8'));
+ data=prepared.get(dataPath);
+ data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    companion_meter: Option<companion_meter::Meter>,','meter allocation gate');
+ data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_meter: None,','meter starts without storage');
+ data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {',`    pub fn set_companion_meter(&self, enabled:bool) {
+        if self.inner.read().companion_meter.is_some()==enabled{return;}
+        let mut inner=self.inner.write();
+        if enabled && inner.companion_meter.is_none(){inner.companion_meter=Some(Default::default());}
+        else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
+    }
+    pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
+        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        let id=view["target"].as_i64()? as i32;
+        if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);view["hpStale"]=serde_json::json!(false);}
+        Some(view)
+    }
+    pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
+ data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            if let Some(m)=inner.companion_meter.as_mut(){m.clear();}','meter zone reset');
+ data=replaceOnce(data,'        self.capture_own_hit(&inner, &pdp, resolved);',`        // Only confirmed own/party damage to a known PvE entity. The
+        // disabled path is a single Option check; no strings or maps allocated.
+        if inner.companion_meter.is_some() && inner.mob_storage.contains_key(&target_id)
+            && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id) {
+            let own=inner.local_player_id==Some(i64::from(resolved));
+            let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);
+            if own&&!pdp.is_dot()&&!companion_meter::allowed(inner.current_map_id,dummy){if let Some(m)=inner.companion_meter.as_mut(){m.clear();}}
+            if companion_meter::eligible(inner.current_map_id,dummy,inner.boss_entity_ids.contains(&target_id)) && (own || (!dummy && in_party(&inner,resolved))) {
+                let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else{None});
+                if let Some(name)=name {
+                    let member=inner.party_members.get(&name);
+                    let cp=member.map(|m|m.combat_power).filter(|v|*v>0).or_else(||if own{stated_for(&inner.self_combat_power,inner.local_character_name.as_deref().map(str::trim)).filter(|v|*v>0)}else{None});
+                    let job=member.and_then(|m|m.job).or_else(||inner.actor_jobs.get(&resolved).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
+                    let npc=inner.mob_storage[&target_id];
+                    let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
+                    if let Some(m)=inner.companion_meter.as_mut(){m.note(h);}
+                }
+            }
+        }
+        self.capture_own_hit(&inner, &pdp, resolved);`,'confirmed party PvE collection');
+ data+='\nmod companion_meter;\n';
+ // Resolve a sibling source file from data_storage.rs rather than a nested directory.
+ data=data.replace('mod companion_meter;','#[path="companion_meter.rs"] mod companion_meter;');
+ prepared.set(dataPath,data);
+ mainApp=prepared.get(appKey);
+ mainApp=replaceOnce(mainApp,'const COMPANION_ASSISTANT_IDS: [&str; 7] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar", "event-timers", "performance-monitor"];','const COMPANION_ASSISTANT_IDS: [&str; 8] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter"];','meter registration');
+ mainApp=replaceOnce(mainApp,'            settings.set("dpsMeter.showMeter", "false");',`            settings.set("dpsMeter.showMeter", "false");
+            if settings.get("companion.meter.initialized").as_deref()!=Some("true"){
+                let mut disabled:Vec<String>=settings.get(crate::plugins::DISABLED_KEY).and_then(|s|serde_json::from_str(&s).ok()).unwrap_or_default();
+                if !disabled.iter().any(|id|id=="dps-meter"){disabled.push("dps-meter".into());}
+                settings.set(crate::plugins::DISABLED_KEY,&serde_json::to_string(&disabled).unwrap_or_default());
+                settings.set("companion.meter.initialized","true");
+            }`,'default meter off');
+ prepared.set(appKey,mainApp);
+ plugins=prepared.get(pluginPath);
+ plugins=plugins.replaceAll('"event-timers"|"performance-monitor"','"event-timers"|"performance-monitor"|"dps-meter"');
+ plugins=replaceOnce(plugins,'    set_disabled(&app,&id,!enabled);',`    set_disabled(&app,&id,!enabled);
+    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}`,'immediate native meter shutdown');
+ plugins=replaceOnce(plugins,'                        wd::clock_sent();',`                        wd::clock_sent();
+                        if let Some(state)=app.try_state::<AppState>(){
+                            let enabled=plugin_on(&app,"dps-meter");
+                            state.data_storage.set_companion_meter(enabled);
+                            if enabled {
+                                let mut snapshot=state.data_storage.companion_meter_snapshot();
+                                if let Some(ref mut v)=snapshot{
+                                    if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
+                                    if plugin_on(&app,"performance-monitor"){if let Some((ping,fps,rolling))=companion_performance::meter_reading(){v["ping"]=ping;v["fps"]=fps;v["rollingPerformance"]=rolling;}}
+                                    let sheet=state.data_storage.own_stat_sheet();if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
+                                    if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}
+                                }
+                                emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));
+                            }
+                        }`,'one second bounded meter snapshots');
+ prepared.set(pluginPath,plugins);
+
+
+ // The Objective Overlay's own HP cache is now opt-in too. Shared HP and
+ // entity identity remain available to the other enabled assistants.
+ data=prepared.get(dataPath);
+ data=replaceOnce(data,'    companion_meter: Option<companion_meter::Meter>,','    companion_meter: Option<companion_meter::Meter>,\n    companion_objectives_enabled: bool,','objective native gate');
+ data=replaceOnce(data,'                companion_meter: None,','                companion_meter: None,\n                companion_objectives_enabled: false,','objective allocation default');
+ data=replaceOnce(data,'    pub fn set_companion_meter(&self, enabled:bool) {',`    pub fn set_companion_objectives_enabled(&self,enabled:bool){
+        if self.inner.read().companion_objectives_enabled==enabled{return;}
+        let mut inner=self.inner.write();
+        inner.companion_objectives_enabled=enabled;
+        if !enabled{inner.companion_objectives=HashMap::new();}
+    }
+    pub fn set_companion_meter(&self, enabled:bool) {`,'drop objective cache immediately');
+ data=replaceOnce(data,'inner.companion_mode && inner.current_map_id.is_some_and','inner.companion_mode && inner.companion_objectives_enabled && inner.current_map_id.is_some_and','objective spawn gate');
+ data=replaceOnce(data,'if inner.companion_mode && inner.spawn_hp_ids.contains(&id)','if inner.companion_mode && inner.companion_objectives_enabled && inner.spawn_hp_ids.contains(&id)','objective HP gate');
+ data=replaceOnce(data,'let s=DataStorage::new();s.enable_companion_mode();s.note_map_load(20);','let s=DataStorage::new();s.enable_companion_mode();s.set_companion_objectives_enabled(true);s.note_map_load(20);','objective test opts in');
+ prepared.set(dataPath,data);
+ plugins=prepared.get(pluginPath);
+ plugins=replaceOnce(plugins,'    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}','    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}\n    if id=="objective-tracker"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_objectives_enabled(enabled);}}','immediate objective shutdown');
+ plugins=replaceOnce(plugins,'                            let enabled=plugin_on(&app,"dps-meter");','                            state.data_storage.set_companion_objectives_enabled(plugin_on(&app,"objective-tracker"));\n                            let enabled=plugin_on(&app,"dps-meter");','startup objective gate');
+ prepared.set(pluginPath,plugins);
+
+
+ // Widget gear button: open only the trusted bundled meter's settings.
+ const meterWidgetsPath='src-tauri/src/plugins/widgets.rs';
+ let meterWidgets=prepared.get(meterWidgetsPath)||fs.readFileSync(path.join(upstream,meterWidgetsPath),'utf8').replace(/\r\n/g,'\n');
+ meterWidgets=replaceOnce(meterWidgets,'    let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });',`    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings") && super::plugin_on(&app,&id){
+        let handle=app.clone();
+        tauri::async_runtime::spawn(async move {
+            if crate::app::open_settings_window(handle.clone()).await.is_ok(){
+                let _=handle.emit_to("settings","companion-assistant","dps-meter");
+            }
+        });
+        return Ok(());
+    }
+    let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });`,'meter widget settings');
+ prepared.set(meterWidgetsPath,meterWidgets);
+
+
+ // Chromium paints an opaque canvas for a sandboxed iframe with a mismatched
+ // preferred color scheme. Match the host and child, not just their backgrounds.
+ const overlayHostPath='public/plugin-widget.html';
+ let overlayHost=fs.readFileSync(path.join(upstream,overlayHostPath),'utf8').replace(/\r\n/g,'\n');
+ overlayHost=replaceOnce(overlayHost,'html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }','html, body { color-scheme: light; margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }','transparent host canvas');
+ overlayHost=replaceOnce(overlayHost,'iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }','iframe { color-scheme: light; display: block; width: 100%; height: 100%; border: 0; background: transparent !important; }','transparent child frame');
+ prepared.set(overlayHostPath,overlayHost);
+ meterWidgets=prepared.get(meterWidgetsPath);
+ meterWidgets=replaceOnce(meterWidgets,'    crate::platform::window::joined(&widget, crate::platform::ProcessGroup::Plugins);',`    if matches!(id.as_str(),"dps-meter"|"event-timers"){
+        if let Err(e)=widget.set_background_color(Some(tauri::window::Color(0,0,0,0))){tracing::warn!("Overlay transparency: {e}");}
+    }
+    crate::platform::window::joined(&widget, crate::platform::ProcessGroup::Plugins);`,'explicit transparent WebView2');
+ meterWidgets=replaceOnce(meterWidgets,'    let area = checked_area(&rects, scale)?;',`    let area = checked_area(&rects, scale)?;
+    // These two bundled widgets own their intrinsic dimensions. Never retain
+    // the oversized provisional viewport once their actual content is known.
+    if matches!(id.as_str(),"dps-meter"|"event-timers") && rects.len()==1 && rects[0].x==0.0 && rects[0].y==0.0 {
+        let w=rects[0].width.ceil().clamp(24.0,800.0);
+        let h=rects[0].height.ceil().clamp(24.0,800.0);
+        if rects[0].width>0.0 && rects[0].height>0.0 {
+            let factor=window.scale_factor().unwrap_or(1.0);
+            if window.inner_size().map(|s|(s.width as f64/factor-w).abs()>1.1||(s.height as f64/factor-h).abs()>1.1).unwrap_or(true) {
+                crate::platform::window::set_size(&window,tauri::LogicalSize::new(w,h).into());
+                if let Ok(at)=window.outer_position(){let (x,y)=keep_on_screen(&app,&window,(at.x,at.y));if (x,y)!=(at.x,at.y){let _=window.set_position(tauri::PhysicalPosition::new(x,y));}}
+            }
+        }
+    }`,'fit actual overlay bounds');
+ meterWidgets=replaceOnce(meterWidgets,'        crate::platform::window::set_size(&widget, tauri::LogicalSize::new(width, height).into());\n        // Grown past',`        if !matches!(id.as_str(),"dps-meter"|"event-timers") || !areas().lock().unwrap_or_else(|p|p.into_inner()).contains_key(widget.label()){
+            crate::platform::window::set_size(&widget, tauri::LogicalSize::new(width, height).into());
+        }
+        // Grown past`,'keep measured overlay size on reopen');
+ prepared.set(meterWidgetsPath,meterWidgets);
+ plugins=prepared.get(pluginPath);
+ plugins=replaceOnce(plugins,'            .header("Content-Type", kind)','            .header("Content-Type", kind)\n            .header("Cache-Control", "no-store")','avoid stale assistant webview assets');
+ prepared.set(pluginPath,plugins);
+
+
+ // Exercise the exact production migration with a previously installed
+ // assistant of the same manifest version, a new assistant, and saved data.
+ mainApp=prepared.get(appKey);
+ mainApp=replaceOnce(mainApp,'pub fn run() {',`#[cfg(test)]
+ #[test]
+ fn companion_policy_upgrade_preserves_user_data() {
+    use std::{fs,path::PathBuf};
+    let base=std::env::temp_dir().join(format!("companion-upgrade-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    struct Cleanup(PathBuf);
+    impl Drop for Cleanup {fn drop(&mut self){let _=fs::remove_dir_all(&self.0);}}
+    let _cleanup=Cleanup(base.clone());
+    let resources=base.join("resources");let data=base.join("data");
+    let stamp="a".repeat(64);
+    for id in COMPANION_ASSISTANT_IDS {
+        let dir=resources.join("companion-bundle").join(id);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("manifest.json"),serde_json::json!({"id":id,"version":"1.0.0"}).to_string()).unwrap();
+        fs::write(dir.join("index.html"),"new code").unwrap();
+        fs::write(dir.join("companion-build.sha256"),&stamp).unwrap();
+    }
+    let installed=data.join("custom_plugins").join("event-timers");
+    fs::create_dir_all(&installed).unwrap();
+    fs::write(installed.join("manifest.json"),serde_json::json!({"id":"event-timers","version":"1.0.0"}).to_string()).unwrap();
+    fs::write(installed.join("index.html"),"old code").unwrap();
+    let saved=data.join("plugin-data").join("event-timers");
+    fs::create_dir_all(&saved).unwrap();
+    fs::write(saved.join("settings.json"),"keep me").unwrap();
+    seed_companion_plugins(&resources,&data).unwrap();
+    assert_eq!(fs::read_to_string(installed.join("index.html")).unwrap(),"new code");
+    assert!(data.join("custom_plugins/dps-meter/index.html").is_file());
+    assert_eq!(fs::read_to_string(saved.join("settings.json")).unwrap(),"keep me");
+    let source=resources.join("companion-bundle/event-timers");
+    fs::write(source.join("index.html"),"newer code, same manifest").unwrap();
+    fs::write(source.join("companion-build.sha256"),"b".repeat(64)).unwrap();
+    seed_companion_plugins(&resources,&data).unwrap();
+    assert_eq!(fs::read_to_string(installed.join("index.html")).unwrap(),"newer code, same manifest");
+    assert_eq!(fs::read_to_string(saved.join("settings.json")).unwrap(),"keep me");
+    seed_companion_plugins(&resources,&data).unwrap();
+    assert_eq!(fs::read_to_string(installed.join("index.html")).unwrap(),"newer code, same manifest");
+ }
+ pub fn run() {`,'in-place assistant upgrade regression test');
+ prepared.set(appKey,mainApp);
+
+
+ data=prepared.get(dataPath);
+ data=replaceOnce(data,'        let before = inner.last_hp.insert(entity_id, hp);',`        let before = inner.last_hp.insert(entity_id, hp);
+        if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,hp==0);}`,'meter revive and death from player HP');
+ data=replaceOnce(data,'        let first_death = inner.dead_entity_ids.insert(entity_id);',`        let first_death = inner.dead_entity_ids.insert(entity_id);
+        if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,true);m.target_dead(entity_id);}`,'meter explicit death packet');
+ data=replaceOnce(data,'            inner.companion_objectives.remove(&mid);',`            inner.companion_objectives.remove(&mid);
+            if let Some(m)=inner.companion_meter.as_mut(){m.target_spawned(mid);}`,'reset killed target on respawn');
+ data=replaceOnce(data,'if eligible { self.set_mob_current_hp(id,hp); }',`let meter_eligible={let inner=self.inner.read();inner.companion_meter.is_some()&&inner.mob_storage.contains_key(&id)&&(inner.boss_entity_ids.contains(&id)||inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))&&companion_meter::allowed(inner.current_map_id,inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))};
+        if eligible||meter_eligible { self.set_mob_current_hp(id,hp); }`,'retain real spawn HP for eligible meter targets');
+ data=replaceOnce(data,'    pub fn set_companion_meter(&self, enabled:bool) {',`    pub fn reset_companion_meter(&self){if let Some(m)=self.inner.write().companion_meter.as_mut(){m.clear();}}
+    pub fn set_companion_meter(&self, enabled:bool) {`,'manual encounter reset');
+ prepared.set(dataPath,data);
+ meterWidgets=prepared.get(meterWidgetsPath);
+ meterWidgets=replaceOnce(meterWidgets,'    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings")',`    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("reset") && super::plugin_on(&app,&id){
+        if let Some(state)=app.try_state::<AppState>(){state.data_storage.reset_companion_meter();}
+        return Ok(());
+    }
+    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings")`,'meter reset from trusted widget');
+ prepared.set(meterWidgetsPath,meterWidgets);
+
+ data=prepared.get(dataPath);
+ data=replaceOnce(data,'        inner.mob_current_hp.insert(id, hp);',`        inner.mob_current_hp.insert(id, hp);
+        if inner.spawn_hp_ids.contains(&id){if let Some(&max)=inner.mob_hp_data.get(&id){if let Some(m)=inner.companion_meter.as_mut(){m.target_hp(id,hp,max,now_ms());}}}`,'meter local HP timestamp');
+ prepared.set(dataPath,data);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

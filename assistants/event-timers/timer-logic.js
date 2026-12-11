@@ -41,22 +41,31 @@ const TimerLogic = (() => {
   }
   function observation(raw, now) {
     if (!raw || !["up", "dead"].includes(raw.state)) return null;
-    const seen = Number(raw.reportedAt) * 1000;
+    const killed=raw.state==="up"&&raw.hp!=null&&Number(raw.hp)===0&&Number(raw.hpAt)>0;const seen = Math.max(Number(raw.reportedAt)||0,killed?Number(raw.hpAt):0) * 1000;
     if (!(seen > now - 7 * DAY && seen <= now + 30_000)) return null;
     const respawn = Number(raw.nextSpawn) * 1000;
-    return {state: raw.state, seen, at: respawn > 0 && respawn < now + 8 * DAY ? respawn : null};
+    return {state: killed?"dead":raw.state, seen, at: !killed&&respawn > 0 && respawn < now + 8 * DAY ? respawn : null};
   }
   function worldBoss(local, shared, now, game) {
+    if(local&&now-local.seen>7*DAY)local=null;
+    if(shared&&now-shared.seen>7*DAY)shared=null;
     const fresh = game && local && now - local.seen <= 45_000;
-    const source = local && (fresh || !shared || local.seen >= shared.seen) ? "Game map" : shared ? "Community" : "";
+    const newerDeath=shared?.state==="dead"&&shared.seen>(local?.seen||0);const source = local && (!newerDeath&&(fresh || !shared || local.seen >= shared.seen)) ? "Game map" : shared ? "Community" : "";
     const info = source === "Game map" ? local : shared;
-    if (!info) return {label:"Unknown", source:"Read the map in game"};
+    if (!info) return {label:"Unknown", source:"Awaiting boss report"};
     if (info.state === "up") {
-      return {label:fresh ? "Alive" : "Last seen alive", source, seen:info.seen, active:true};
+      return {label:now-info.seen<=45_000 ? "Alive" : "Last seen alive", source, seen:info.seen, active:true};
     }
-    if (!info.at) return {label:"No spawn time", source, seen:info.seen};
-    if (info.at <= now) return {label:"Due", source:source + " · awaiting update", seen:info.seen};
-    return {at:info.at, source, seen:info.seen};
+    if (!info.at) return {label:"No spawn time", source, seen:info.seen, dead:true};
+    if (info.at <= now) return info.seen>=info.at?{label:"Dead",source,seen:info.seen,dead:true}:{at:info.at,label:"Due", source:source + " · awaiting update", seen:info.seen,active:true};
+    return {at:info.at, source, seen:info.seen,dead:true};
+  }
+  // Scheduled invasion windows are opportunities, never confirmed openings.
+  function invasionState(event,zone,now,confirmed){
+    if(confirmed?.id===event.id&&confirmed.at<=now&&confirmed.end>now)return {at:confirmed.at,end:confirmed.end,label:countdown(confirmed.end,now),source:"Game confirmed",active:true};
+    let next=nextOf(event,zone,now);if(!next)return null;
+    if(next.at<=now){next=nextOf(event,zone,next.end);if(!next)return null;}
+    return {at:next.at,source:"Possible window",active:false};
   }
   function countdown(at, now) {
     const seconds = Math.max(0, Math.ceil((at - now) / 1000));
@@ -64,5 +73,8 @@ const TimerLogic = (() => {
     if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
     return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
   }
-  return {timezone, nextOf, observation, worldBoss, countdown};
+  function reminderPhase(at,now){const left=at-now;return left>0&&left<=300000?"before":left<=0&&left>=-8000?"start":null;}
+  function showReminder(state,now){return !!(state.at&&((state.at>now&&state.at-now<=300000)||(state.at<=now&&((state.end&&state.end>now)||now-state.at<=8000))));}
+  function bossVisible(state,now){return !state.dead&&state.active===true||!!(state.at&&state.at>now&&state.at-now<=300000);}
+  return {timezone, nextOf, observation, worldBoss, countdown,reminderPhase,showReminder,bossVisible,invasionState};
 })();

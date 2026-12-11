@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 const upstream=path.resolve(process.argv[2]),bundle=path.join(upstream,'src-tauri/companion-bundle');
 const require=createRequire(path.join(process.env.COMPANION_UI_TOOLS||upstream,'package.json'));
 const {chromium}=require('playwright');
-const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor'];
+const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter'];
 const sdk=path.join(upstream,'src-tauri/src/plugins/a2.js');
 const output=path.resolve(process.argv[3]||'ui-preview');fs.mkdirSync(output,{recursive:true});
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
@@ -15,6 +15,12 @@ const parent=(name)=>'<!doctype html><html><head><style>html,body{margin:0;backg
 const server=http.createServer((req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/transparency-host'){
+   const name=url.searchParams.get('assistant');if(!['dps-meter','event-timers'].includes(name))throw Error('invalid assistant');
+   const host=fs.readFileSync(path.join(upstream,'public/plugin-widget.html'),'utf8');
+   res.setHeader('Content-Type','text/html');
+   res.end(host.replace('<script src="/src/js/pluginWidget.js"></script>', '<iframe sandbox="allow-scripts" src="/'+name+'/widget.html"></iframe>'));return;
+  }
   if(url.pathname==='/workspace'){res.setHeader('Content-Type','text/html');res.end(fs.readFileSync(path.join(upstream,'public/companion.html'),'utf8'));return}
   if(url.pathname==='/companion-icon.png'||url.pathname==='/companion.css'||url.pathname==='/companion.js'||url.pathname==='/src/js/pluginFrame.js'){
    res.setHeader('Content-Type',mime[path.extname(url.pathname)]);
@@ -38,7 +44,7 @@ try{
  const shellErrors=[];shell.on('pageerror',e=>shellErrors.push(String(e)));
  const manifests=Object.fromEntries(names.map(id=>[id,JSON.parse(fs.readFileSync(path.join(bundle,id,'manifest.json'),'utf8'))]));
  await shell.addInitScript(({ids,manifests})=>{
-  const view={plugins:ids.map(id=>({id,version:'test'})),disabled:[],hideClosed:[],hideUnfocused:[],showInMenus:['black-cloud-cards']};
+  const view={plugins:ids.map(id=>({id,version:'test'})),disabled:['dps-meter'],hideClosed:[],hideUnfocused:[],showInMenus:['black-cloud-cards']};
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
   window.testGameState='connected';
@@ -61,8 +67,10 @@ try{
  },{ids:names,manifests});
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('.mark').waitFor();
+ await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
+ const meterToggle=shell.locator('#cards input[aria-label="Enable DPS Meter"]');assert(!await meterToggle.isChecked());await meterToggle.click();
  await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);
- await shell.locator('#activeCount').filter({hasText:'7 of 7 enabled'}).waitFor();
+ await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());
  await shell.evaluate(()=>window.testGameState='offline');
@@ -84,15 +92,15 @@ try{
  await shell.locator('nav button[data-tab="overview"]').click();
 
  const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube"]');
- assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'6 of 7 enabled'}).waitFor();
+ assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');
- await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 7 enabled'}).waitFor();
+ await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#notice').waitFor({state:'hidden'});
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
-  for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','preferences','diagnostics']){
+  for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){
    await shell.locator('nav button[data-tab="'+tab+'"]').click();
-   if(['raid','combat','objective','utility','cube','timers','performance'].includes(tab)){
+   if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)){
     const active=shell.locator('.embedded-panel:visible');
     await active.locator('iframe').waitFor();
     await active.locator('.loading').waitFor({state:'detached'});
@@ -132,14 +140,14 @@ try{
  await shell.locator('nav button[data-tab="timers"]').click();
  const timers=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
- await timers.locator('#view').selectOption('field');
+ await timers.locator('#view').evaluate(e=>{e.value='elyos';e.dispatchEvent(new Event('change'));});
  await timers.getByText('Rotten Kutar',{exact:true}).waitFor();
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'bossMap',
   data:{server:1506,map:1010,bosses:{101002:{state:'dead',reportedAt:Math.floor(Date.now()/1000),nextSpawn:Math.floor(Date.now()/1000)+120}}}}));
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'second',data:Date.now()}));
  await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
  await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
- await timers.locator('#view').selectOption('pinned');
+ await timers.locator('#view').evaluate(e=>{e.value='pinned';e.dispatchEvent(new Event('change'));});
  assert.equal(await timers.locator('.timer-row').count(),1);
  await shell.locator('nav button[data-tab="performance"]').click();
  const perf=shell.locator('.embedded-panel:visible').frameLocator('iframe');
@@ -151,7 +159,12 @@ try{
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();
  await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();
  assert.deepEqual(shellErrors,[],'workspace runtime errors');
- await shell.close();console.log('PASS shell: seven loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
+ await shell.locator('nav button[data-tab="meter"]').click();
+ const meter=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
+ await meter.getByText('Test Cleric',{exact:true}).waitFor();await meter.getByText('323.0K',{exact:true}).waitFor();await meter.getByText('Test Cleric',{exact:true}).click();await meter.getByText('Test Skill',{exact:true}).waitFor();await meter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-search').fill('nonexistent');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-search').fill('Test boss');await meter.locator('#history').getByRole('button').first().click();await meter.getByText('Test Skill',{exact:true}).waitFor();await meter.locator('#live').click();
+ await shell.locator('nav button[data-tab="overview"]').click();await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
+ await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
   const page=await browser.newPage({viewport:{width:1200,height:950}});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -177,7 +190,7 @@ try{
   await page.setViewportSize({width:1200,height:950});
 
   if(name==='event-timers')await frame.locator('#options').click();
-  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay'}[name]);
+  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay'}[name]);
   if(name==='boss-telegraph'){
    const tabs=frame.getByRole('tablist');
    const mechanics=tabs.getByRole('tab',{name:'Mechanics'});
@@ -216,7 +229,7 @@ try{
     widget:{name:tag,post:async m=>window.testEvents.push(m),area:async()=>{},areas:async()=>{},drag:async()=>{}}};
   },tag);
   await page.goto('http://127.0.0.1:'+server.address().port+'/'+name+'/widget.html?name='+tag);
-  await page.waitForFunction(()=>window.testEvents.some(e=>e.ready===true||e.type==='ready'),{},{timeout:10000});
+  try{await page.waitForFunction(()=>window.testEvents.some(e=>e.ready===true||e.type==='ready'),{},{timeout:10000});}catch(e){throw Error(name+' widget not ready: '+errors.join('; ')+' '+e.message);}
   await run(page);
   assert.deepEqual(errors,[],name+' widget runtime errors');
   await page.screenshot({path:path.join(output,'overlay-'+tag+'.png')});
@@ -267,15 +280,74 @@ try{
    for(const selector of ['#radar-card','#distance','#cube-keys','#bag-keys'])await fits(page.locator(selector),page,'compact radar '+size+'% '+selector);
   }
  });
- await widget('event-timers','event-timers',310,166,async page=>{
-  await page.evaluate(()=>emitWidget({rows:[{name:'Watcher Kaira',time:'12m 00s'},{name:'Spacetime Rift',time:'44m 00s'},{name:'Bodyguard Teegant',time:'3m 22s'},{name:'Daily reset',time:'6h 24m'}],notice:'Test reminder'}));
+ await widget('event-timers','event-timers',440,156,async page=>{
+  await page.evaluate(()=>emitWidget({rows:[{id:'boss-kaira',name:'Watcher Kaira',icon:'Abyss_Boss.png',time:'12m 00s'},{id:'festival-elyos',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'44m 00s'},{id:'field:101006',name:'Bodyguard Teegant',icon:'Field_Boss.png',time:'3m 22s'},{id:'daily',name:'Daily reset',icon:null,time:'6h 24m'}],notice:'Test reminder'}));
   await page.getByText('Daily reset',{exact:true}).waitFor();
-  await fits(page.locator('.hud'),page,'timer overlay');
+  await fits(page.locator('.hud'),page,'timer overlay');assert.equal(await page.locator('.event-tile').count(),4);await page.waitForFunction(()=>[...document.querySelectorAll('.event-tile img:not([hidden])')].length===3&&[...document.querySelectorAll('.event-tile img:not([hidden])')].every(i=>i.complete&&i.naturalWidth>0));assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+  for(const size of ['small','normal','large']){await page.evaluate(size=>emitWidget({size,rows:[{id:'test',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'0m 06s'}]}),size);await page.locator('.event-hud[data-size="'+size+'"]').waitFor();const rect=await page.locator('.hud').boundingBox();await page.setViewportSize({width:Math.ceil(rect.width),height:Math.ceil(rect.height)});await fits(page.locator('.hud'),page,'event '+size);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));assert(await page.locator('.event-tile output').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)===parseFloat(getComputedStyle(e.previousElementSibling).fontSize)));}
+  await page.evaluate(()=>emitWidget({size:'normal',rows:[{id:'field:101014',name:'Divine Ansas',icon:'Field_Boss.png',teleport:'42',time:'',active:true}]}));await page.locator('.teleport-badge').waitFor({state:'visible'});assert.equal(await page.locator('.teleport-badge').textContent(),'42');assert.equal(await page.locator('.event-tile output').isVisible(),false);
  });
  await widget('performance-monitor','performance',215,48,async page=>{
   await page.evaluate(()=>emitWidget({ping:'82 ms',fps:'59 FPS',captureFps:true}));
   await page.getByText('59 FPS',{exact:true}).waitFor();
   await fits(page.locator('.hud'),page,'performance overlay');
  });
- console.log('PASS actual widget previews: raid, Bingo, objective HP, invitation, shop badge, full and compact radar.');
+ await widget('dps-meter','player-details',500,800,async page=>{
+  await page.evaluate(()=>emitWidget({view:{id:'detail-test',targetName:'Training Scarecrow',duration:12000,performance:{ping:42,fps:92,accuracyStat:2100,criticalStat:1850}},detail:{id:0,name:'Krynel',job:'templar',own:true,damage:10000,dps:833,hits:10,crits:5,misses:1,resists:0,skills:Array.from({length:18},(_,i)=>({name:'Sample Skill '+(i+1),code:i+1,damage:10000-i*100,hits:10,crits:5,misses:1,resists:0,max:2000}))}}));
+  await page.getByText('Sample Skill 1',{exact:true}).waitFor();await page.getByText('42 ms',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),12);await fits(page.locator('.hud'),page,'standalone player details');await page.getByRole('button',{name:'Next',exact:true}).click();await page.getByText('Sample Skill 13',{exact:true}).waitFor();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.getByRole('button',{name:'Close player details'}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='close-details'));
+ });
+ await widget('dps-meter','meter',520,560,async page=>{
+  await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'];const d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rollingPerformance:{ping:90,fps:75},performance:{ping:55,fps:120},rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});
+  await page.getByText('Krynel',{exact:true}).waitFor();await page.getByText('323.0K',{exact:true}).waitFor();
+  await page.getByText('Krynel',{exact:true}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='details'&&e.id===0));
+  assert.equal(await page.locator('.overlay-analysis').count(),0);assert.deepEqual(await page.locator('.telemetry-heading').allTextContents(),['Now','10 min avg']);assert.equal(await page.locator('.avg-ping').textContent(),'90 ms');assert.equal(await page.locator('.avg-fps').textContent(),'75');
+  assert.equal(await page.locator('.meter-head .power').count(),0);await page.getByRole('button',{name:'Sort by DPS, descending'}).click();assert.equal(await page.locator('.meter-row .rank-badge').last().textContent(),'1');await page.getByRole('button',{name:'Sort by DPS, ascending'}).click();assert.equal(await page.locator('.meter-row .rank-badge').first().textContent(),'1');assert.equal(await page.locator('.player .power').count(),8);
+  await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);
+  assert.equal(await page.locator('.meter-row').count(),8);await fits(page.locator('.hud'),page,'DPS meter');assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+  const firstRow=await page.locator('.meter-row').first().elementHandle();await page.evaluate(()=>{const row=document.querySelector('.meter-row');row.dataset.retained='true';});
+  await page.evaluate(()=>emitWidget({view:{targetName:'Ludra (Hard)',duration:273000,total:1200000,rows:[{id:0,name:'Krynel',job:'templar',cp:323000,dps:10e6,damage:1200000,share:100}]},prefs:{opacity:82,compact:true}}));
+  await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await firstRow.evaluate(e=>e.isConnected),true);
+  await page.evaluate(()=>emitWidget({view:{id:'fight',targetName:'Test target',hpPercent:42.5,duration:273000,total:1200000,rows:[{id:0,name:'Krynel',job:'templar',cp:323000,dps:10e6,damage:1200000,share:100,dead:true,deaths:1}]},prefs:{opacity:82,compact:true,motion:false}}));await page.locator('.meter-row.dead').waitFor();await page.getByText('42.5%',{exact:true}).waitFor();assert.equal(await page.locator('.target-hp-fill').evaluate(e=>e.style.transform),'scaleX(0.425)');assert.equal(await page.locator('.player-deaths').first().textContent(),'· D-1');
+  await page.evaluate(()=>emitWidget({view:{id:'fight',targetName:'Test target',hpPercent:39,duration:274000,total:1200000,rows:[{id:0,name:'Krynel',job:'templar',cp:323000,dps:10e6,damage:1200000,share:100,dead:false,deaths:1}]},prefs:{opacity:82,compact:true,motion:false}}));await page.locator('.meter-row.dead').waitFor({state:'detached'});assert.equal(await page.locator('.player-deaths').first().textContent(),'· D-1');assert.equal(await page.locator('.meter-row').first().getAttribute('data-retained'),'true');
+  await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'visible'});
+  await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'],d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);await page.waitForTimeout(450);
+  await page.screenshot({path:path.join(output,'overlay-meter-minimal-8.png'),omitBackground:true});
+  await page.setViewportSize({width:630,height:800});
+  const fixture=(count,reverse,scale,opacity,motion,metric)=>({view:{targetName:'Ancient Abyss encounter with a very long title',duration:378000,partySize:count,total:9.5e14,peak:4.4e12,ping:84,fps:72,rows:Array.from({length:count},(_,i)=>({id:i,name:i===0?'APlayerWithAnExceptionallyLongCharacterName':('Player '+(i+1)),job:['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'][i%8],own:i===3,cp:323000+i*1000,dps:(reverse?i+1:count-i)*1e10,damage:(reverse?i+1:count-i)*1e13,share:100/count}))},prefs:{scale,opacity,overall:100,compact:false,motion,metric}});
+  await page.evaluate(v=>emitWidget(v),fixture(16,false,120,20,false,'damage'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===16);await fits(page.locator('.hud'),page,'16 players at 120% scale');
+  assert.equal(await page.locator('.meter-bar').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
+  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#c9d3ca,#e7d3a0,#86a7a0)');await page.screenshot({path:path.join(output,'overlay-meter-minimal-bright-16.png')});
+  await page.evaluate(v=>emitWidget(v),fixture(16,true,100,70,true,'dps'));await page.waitForFunction(()=>document.querySelector('.meter-row .name').textContent==='Player 16');await page.waitForTimeout(450);await fits(page.locator('.hud'),page,'reordered raid');
+  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#121e2a,#242b40,#0b151d)');await page.screenshot({path:path.join(output,'overlay-meter-minimal-dark-16.png')});
+  await page.evaluate(v=>emitWidget(v),fixture(1,false,75,50,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);await fits(page.locator('.hud'),page,'solo at 75%');
+  await page.screenshot({path:path.join(output,'overlay-meter-minimal-solo.png')});
+  await page.evaluate(()=>document.body.style.background='transparent');await page.setViewportSize({width:520,height:560});await page.evaluate(v=>emitWidget(v),fixture(8,false,100,72,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===8);await fits(page.locator('.hud'),page,'standard eight players');
+  for(const width of [320,398,520]){
+    const data=fixture(5,false,100,80,false,'dps');data.prefs.width=width;data.view.id='design-'+width;data.view.targetName='Ultimate Berk';data.view.duration=83000;data.view.total=6820000;data.view.hpPercent=64.2;data.view.rows[0].name='非常に長い名前찐빵LongLatinName';data.view.rows[0].share=50.3;data.view.rows[0].deaths=1;
+    await page.evaluate(v=>emitWidget(v),data);await page.locator('.meter-row').first().getByText('50.3%',{exact:true}).waitFor();await fits(page.locator('.hud'),page,'guide width '+width);
+    assert.equal(await page.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),.503);
+    assert.equal(await page.locator('.target-hp-label').textContent(),'64.2%');
+    assert(await page.locator('.meter-row .rank-badge').first().evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return Math.abs((r.left+r.right-p.left-p.right)/2)<1;}));
+    await page.screenshot({path:path.join(output,'overlay-meter-guide-'+width+'.png'),omitBackground:true});
+    data.view.hpStale=true;await page.evaluate(v=>emitWidget(v),data);await page.getByText('Last seen · 64.2%',{exact:true}).waitFor();
+    data.view.hpStale=false;data.view.hpPercent=0;await page.evaluate(v=>emitWidget(v),data);await page.getByText('0.0%',{exact:true}).waitFor();
+    data.view.id+='-next';delete data.view.hpPercent;await page.evaluate(v=>emitWidget(v),data);await page.locator('.target-hp').waitFor({state:'hidden'});
+  }
+
+ });
+ // Test the real host CSS and sandboxed child composition, not just a
+ // transparent CSS declaration on the widget itself.
+ for(const id of ['dps-meter','event-timers']){
+  const page=await browser.newPage({viewport:{width:630,height:400},colorScheme:'dark'});
+  await page.route('**/_sdk/a2.js',route=>route.fulfill({contentType:'application/javascript',body:'window.a2={on:()=>{},ready:async()=>true,widget:{post:async()=>{},area:async()=>{}}};'}));
+  await page.goto('http://127.0.0.1:'+server.address().port+'/transparency-host?assistant='+id);
+  await page.locator('iframe').waitFor();
+  await page.frameLocator('iframe').locator('.hud').waitFor({state:'attached'});
+  await page.evaluate(()=>document.body.style.setProperty('background','rgb(19,141,89)','important'));
+  const shot=await page.screenshot();
+  const rgb=await page.evaluate(async b64=>{const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);return [...ctx.getImageData(600,370,1,1).data];},shot.toString('base64'));
+  assert.deepEqual(rgb,[19,141,89,255],id+' sandbox iframe must not paint opaque canvas');await page.close();
+ }
+ console.log('PASS actual widget previews: raid, Bingo, objective HP, invitation, shop badge, full and compact radar, DPS meter.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}

@@ -128,7 +128,7 @@ jobs:
         (startsWith(github.ref, 'refs/tags/v') ||
          (github.event_name == 'workflow_dispatch' && inputs.publish_release) ||
          (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          github.event.head_commit.message == 'Publish release v1.1.3'))) ||
+          github.event.head_commit.message == 'Publish release v1.2.7'))) ||
        (needs.build.result == 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
        github.event.before == '37510ccd211a9800b70c2ee70a15a41cb18a56a2' &&
        startsWith(github.event.head_commit.message, 'Publish verified v1.0.0 artifacts')))
@@ -162,7 +162,7 @@ jobs:
           $version=(Get-Content -LiteralPath VERSION -Raw).Trim()
           if($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$'){throw 'Invalid release version'}
           if($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main'){
-            $allowed = if($env:RELEASE_ARTIFACT_RUN -eq '48705126598'){'1.0.0'}else{'1.1.3'}
+            $allowed = if($env:RELEASE_ARTIFACT_RUN -eq '48705126598'){'1.0.0'}else{'1.2.7'}
             if($version -cne $allowed){throw "Main publication must match $allowed"}
           }
           $tag="v$version"
@@ -203,6 +203,20 @@ jobs:
           }
           if($version -ceq '1.1.2'){$notes='Updater recovery: direct install action without browser confirmation, explicit game-open deferral, installer launch error details, UAC elevation fallback, and bounded GitHub redirect handling. Install this version over the existing app if the previous updater cannot install it. Windows end-to-end upgrade remains to be verified.'}
           if($version -ceq '1.1.3'){$notes='Companion updates can now install while AION 2 is running. Only Companion closes and restarts. SHA-256 validation and UAC fallback are retained. To install this release from an older updater, close the game once or install manually over the existing installation.'}
+          if($version -ceq '1.2.7'){$notes=@'
+          ## DPS Meter and Event Timers
+          
+          - Boss-only PvE DPS Meter with independent player skill analysis, deaths, local objective HP, fight history and retention controls.
+          - New charcoal/champagne design based on the supplied reference: centered rank badges, true percentage contribution bars, segmented red HP and responsive width.
+          - Current and rolling ten-minute ping/FPS readings; fight averages remain in encounter details/history.
+          - Event Timer size presets, teleporter badges (Divine Ansas 42), seven chimes, volume controls, pulsing icon borders and community boss reports.
+          - Nahma schedule corrected by five minutes; Dimensional Invasion displays the three-minute active countdown only after a confirmed game event.
+          - Objective Tracker uses local HP observations. Plugin upgrades preserve saved settings and history.
+          - Companion may update while AION 2 remains open.
+
+          Download the complete unsigned Windows installer below. The installer checksum and corresponding source are included. Live game timing, actual DPI and overlay behavior still require in-game verification.
+          '@
+          }
           [IO.File]::WriteAllText((Join-Path (Get-Location).Path 'release-source/release-notes.md'), $notes)
           & gh release create $tag $stable 'release-package/Installer-SHA256.txt' 'release-source/modified-upstream-source.zip' --repo $env:GITHUB_REPOSITORY --target $env:RELEASE_TARGET --title "MrEz A2Companion $version" --notes-file release-source/release-notes.md --draft
           if($LASTEXITCODE -ne 0){throw 'Draft release creation failed'}

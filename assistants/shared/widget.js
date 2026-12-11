@@ -11,7 +11,7 @@ function area() {
 }
 let pointer = null;
 box.addEventListener("pointerdown", e => {
-  if (e.button === 0 && !locked) {
+  if (e.button === 0 && !locked && !e.target.closest("button,input,select,option,textarea,a,[role=button]")) {
     pointer = [e.screenX, e.screenY];
     box.setPointerCapture(e.pointerId);
   }
@@ -23,7 +23,9 @@ box.addEventListener("pointermove", e => {
 });
 box.addEventListener("pointerup", () => { pointer = null; });
 box.addEventListener("pointercancel", () => { pointer = null; });
-box.addEventListener("dblclick", () => { if (!locked) a2.widget.post({open: true}).catch(() => {}); });
+box.addEventListener("dblclick", e => { if (!locked && !e.target.closest("button,input,select,option,textarea,a,[role=button]")) a2.widget.post({open: true}).catch(() => {}); });
 a2.on("locked", value => { locked = value === true; });
-new ResizeObserver(area).observe(box);
+let areaTimer=0;
+new ResizeObserver(()=>{if(!areaTimer)areaTimer=setTimeout(()=>{areaTimer=0;area();},40);}).observe(box);
+window.addEventListener('pagehide',()=>clearTimeout(areaTimer),{once:true});
 a2.ready().then(() => a2.widget.post({ready: true})).catch(() => {});

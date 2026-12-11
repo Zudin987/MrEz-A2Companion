@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Event Timers</title>
   <link rel="stylesheet" href="assistant.css">
-  <link rel="stylesheet" href="tools.css">
+  <link rel="stylesheet" href="tools.css"><link rel="stylesheet" href="event.css">
 </head>
 <body class="desktop-assistant">
   <section class="surface">
@@ -16,24 +16,25 @@
     </section>
   <section class="surface" id="settings" hidden>
     <div class="section-head"><h2>Timer settings</h2></div>
-    <label class="setting"><span><b>Show pinned timers in game</b><small>Choose up to four events or bosses. Drag the overlay to place it.</small></span><input id="show-overlay" type="checkbox" role="switch" checked></label>
+    <label class="setting"><span><b>Show visual reminder icons in game</b><small>Keep this enabled for icon and countdown reminders. Sound is a separate setting.</small></span><input id="show-overlay" type="checkbox" role="switch" checked></label>
+    <label class="setting"><span><b>Overlay size</b><small>Scales icons, names and countdowns together.</small></span><select id="size"><option value="small">Small</option><option value="normal" selected>Normal</option><option value="large">Large</option></select></label>
     <label class="setting"><span><b>Lock overlay position</b></span><input id="lock" type="checkbox" role="switch"></label>
     <label class="setting"><span><b>Remind me about pinned timers</b><small>Possible Invasion windows are labeled separately from confirmed openings.</small></span><input id="alerts" type="checkbox" role="switch" checked></label>
-    <label class="field"><span><b>Remind me before</b></span><select id="lead"><option value="0">At start</option><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></label>
+    <p class="status-line">Reminders: 5 minutes before and at start.</p>
     <label class="setting"><span><b>Play a chime</b><small>Use Test reminder to check the alert and sound.</small></span><input id="sound" type="checkbox" role="switch"></label>
+    <label class="setting"><span><b>Reminder sound</b></span><select id="chime"><option value="chime">Classic chime</option><option value="bell">Bell</option><option value="sparkle">Sparkle</option><option value="soft">Soft tones</option><option value="harp">Harp</option><option value="ping">Double ping</option><option value="gong">Gong</option></select></label><label class="setting"><span><b>Sound volume</b><small id="volume-value">65%</small></span><input id="volume" type="range" min="0" max="100" value="65"></label><button type="button" id="preview-chime">Preview sound</button>
     <label class="setting"><span><b>Use community boss reports</b><small>Fill gaps for maps your client hasn’t read recently.</small></span><input id="community" type="checkbox" role="switch"></label>
-    <div class="toolbar"><button type="button" id="test">Test reminder</button></div>
+    <label class="field"><span><b>Server</b><small>Automatic follows your character. Manual selection works before login.</small></span><select id="server-select" aria-label="Timer server"><option value="0">Automatic</option></select></label><label class="setting"><span><b>Animate overlay icons</b></span><input id="motion" type="checkbox" role="switch" checked></label><div class="toolbar"><button type="button" id="test">Test reminder</button><button type="button" id="refresh-feed">Refresh reports</button></div>
   </section>
     <section class="surface">
     <div class="toolbar">
       <input class="timer-search" id="search" type="search" placeholder="Find an event or boss" aria-label="Find an event or boss">
       <select id="view" aria-label="Show timers">
-        <option value="upcoming">Upcoming and live</option>
-        <option value="field">Field bosses</option>
+        <option value="general">General events</option><option value="elyos">Field bosses · Elyos</option><option value="asmodian">Field bosses · Asmodian</option><option value="abyss">Field bosses · Abyss</option>
         <option value="pinned">Pinned</option>
       </select>
     </div>
-    <p class="status-line" id="source"></p>
+    <div class="event-tabs" role="group" aria-label="Event category"></div><p class="status-line" id="source"></p>
     <div id="timers" class="timer-rows"></div>
     <p id="empty" class="empty" hidden>No timers match.</p>
   </section>
@@ -42,7 +43,7 @@
   <script src="runtime.js"></script>
   <script src="catalog.js"></script>
   <script src="timer-logic.js"></script>
-  <script src="plugin.js"></script>
+  <script src="event-art.js"></script><script src="plugin.js"></script>
   <script src="assistant-layout.js"></script>
 </body>
 </html>

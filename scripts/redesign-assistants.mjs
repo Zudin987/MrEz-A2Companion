@@ -68,7 +68,7 @@ const objective=shell(
  section('Tracked objectives','','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
  '<div class="layout-grid">'+section('Live tracking','',
  check('autoBoss','Auto-discover bosses','Track nearby bosses when their HP is observed.',true)+
- '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. Refresh reports only when community fallback is enabled.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+tools(btn('refresh-feed','Refresh reports',true))+'</details>'+tools(btn('clear-all','Clear tracked',true)+btn('resume-discovery','Resume discovery',true)))+
+ '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP updates only from your own game client; out-of-range readings become stale.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Clear tracked',true)+btn('resume-discovery','Resume discovery',true)))+
  section('Overlay controls','',
  check('overlay','Show overlay','',true)+check('age','Show HP update age','',true)+check('locked','Allow clicks through overlay','Send mouse clicks to the game beneath the overlay.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
  '<div class="layout-grid">'+section('Appearance','',
@@ -77,7 +77,7 @@ const objective=shell(
  field('Size','<span class="range-value">'+range('scale',.8,1.4,.05,true)+'<output aria-live="off" id="scale-value"></output></span>')+
  field('Background opacity','<span class="range-value">'+range('opacity',0,1,.05,true)+'<output aria-live="off" id="opacity-value"></output></span>')+field('Accent',color('accent',true))+tools(btn('reset-settings','Reset appearance',true)))+
  section('Tracking scope','',
- check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+check('type-dungeon','Ludra and Sanctuary bosses','',true)+check('feed','Use community reports when local HP is stale','Optional. May be delayed; only applies to tracked Abyss objectives.',true)+
+ check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+check('type-dungeon','Ludra and Sanctuary bosses','',true)+'<div hidden>'+check('feed','Community reports','Disabled in local-only mode.',true)+'</div>'+
  '<details><summary>Advanced tracking & prediction</summary>'+field('Tracking limit',num('limit',1,8))+field('Short trend (s)',num('short',5,30))+field('Long trend (s)',num('medium',5,60))+'</details>')+'</div><p id="save-status" role="status"></p>',
  '',headScripts(['/_sdk/a2.js','diagnostics.js','ui.js','catalog.js','logic.js','render.js','plugin.js'])
 );
