@@ -170,11 +170,17 @@ try{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:null});
-  testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:true,ping:90,averagePing:91}});
+  testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:true,ping:90,fps:144,averagePing:91,rollingPerformance:{ping:91,fps:132,windows:{'30':{ping:75,fps:138},'60':{ping:82,fps:136},'300':{ping:86,fps:134},'600':{ping:91,fps:132}}}}});
  });
  const standby= meter.locator('#standby-preview');
  await standby.getByText('Test Cleric',{exact:true}).waitFor();
- await standby.getByText('91 ms',{exact:true}).waitFor();
+ await standby.getByText('90 ms / 144 FPS',{exact:true}).waitFor();
+ await standby.getByText('91 ms / 132 FPS',{exact:true}).waitFor();
+ for(const [period,heading,reading] of [['30','30 sec avg','75 ms / 138 FPS'],['60','1 min avg','82 ms / 136 FPS'],['300','5 min avg','86 ms / 134 FPS'],['600','10 min avg','91 ms / 132 FPS']]){
+  await meter.locator('#performanceWindow').selectOption(period);
+  await standby.getByText(heading,{exact:true}).waitFor();
+  await standby.getByText(reading,{exact:true}).waitFor();
+ }
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  assert.equal(await standby.locator('.standby-charge').textContent(),' +90');
  await meter.locator('#standby-image').setInputFiles(path.join(bundle,'dps-meter','assets','standby.webp'));
