@@ -38,3 +38,26 @@ const engine=raid.BossLogic.create(raid.BOSS_CALLOUTS,{now:()=>now,prefs:()=>({e
 engine.test();assert(shown.some(i=>i.key==='test'));assert(spoken>0);engine.testLease(T+7000);now=T+3000;engine.tick();assert(shown.some(i=>i.key==='test'),'Text disappeared while voice lease active');
 engine.testLease(now+650);now+=800;engine.tick();assert(!shown.some(i=>i.key==='test'),'Text did not clear after completion grace');
 console.log('PASS five separate runtimes, no party health decoder, local HP across eight map/identity cases, and playback-linked text lifetime.');
+
+// Test the actual generated local HP handler, not a second implementation.
+const localCode=read('objective-tracker','plugin.js');
+const start=localCode.indexOf('  const seenLocal = new Map();'),end=localCode.indexOf('  a2.on("second",',start);
+assert(start>=0&&end>start);
+const local=new Tracker(),settings={types:['abyss','corridor','dungeon'],limit:1,autoBoss:false,primary:'',registry:[],short:10,medium:30};
+local.configure(settings);local.zone(20,T-1000);
+const def=local.definition(2600068);assert(def);
+const manual=local.track('feed:test',def,T-500,true);assert(manual);
+assert.equal(local.findMatchingPin(def),manual);
+let handler,draws=0;const dismissed=new Set();
+new Function('a2','tracker','settings','Objective','CATALOG','dismissed','changed','let running=true,lastOwnHp=0;\n'+localCode.slice(start,end))(
+ {on:(name,fn)=>handler=fn},local,settings,ctx.Objective,ctx.CATALOG,dismissed,()=>draws++);
+const reading={entity:7,npc:2600068,hp:700,max:1000,at:T};
+handler({map:20,rows:[reading]});
+assert.equal(local.items.size,1);assert.equal(local.items.get(7).hp,700);assert(local.items.get(7).pinned);
+handler({map:20,rows:[reading]});assert.equal(draws,1);
+handler({map:20,rows:[{...reading,npc:999999,boss:true,name:'Older NPC',hp:1,at:T-100}]});
+assert.equal(local.items.get(7).hp,700);
+dismissed.add(7);local.items.delete(7);settings.autoBoss=true;
+handler({map:20,rows:[{...reading,at:T+1}]});assert(!local.items.has(7));
+dismissed.clear();handler({map:20,rows:[{...reading,at:T+1}]});assert.equal(local.items.get(7).hp,700);
+console.log('PASS actual local HP handler: pinned updates without discovery, capacity, duplicate/stale identity rejection and dismiss/resume.');
