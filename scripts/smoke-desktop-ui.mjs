@@ -38,11 +38,12 @@ try{
  await shell.route('**/src/js/pluginFrame.js',route=>route.fulfill({contentType:'application/javascript',body:'window.createPluginFrame=()=>({start:async()=>{},destroy(){},deliver(){},receive(){}});'}));
  await shell.addInitScript(ids=>{
   const view={plugins:ids.map(id=>({id,version:'test'})),disabled:[],hideClosed:[],hideUnfocused:[],showInMenus:['black-cloud-cards']};
+  window.testGameState='connected';
   window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(command,args)=>{
    if(command==='plugin_list')return structuredClone(view);
    if(command==='plugin_set_enabled'){view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
-   if(command==='get_capture_status')return {locked:true,characterName:'Test character',companionMap:1010,serverId:1506};
-   if(command==='debug_status')return {aion2Window:true,isAdmin:true,ping:87,device:'Test network adapter'};
+   if(command==='get_capture_status'){if(window.testGameState==='error')throw Error('Simulated capture failure');return {locked:window.testGameState==='connected',characterName:'Test character',companionMap:1010,serverId:1506}}
+   if(command==='debug_status')return {aion2Window:window.testGameState!=='offline',isAdmin:true,ping:87,device:'Test network adapter'};
    if(command==='companion_update_status')return {phase:'current',message:'No newer release',auto:true};
    if(command==='companion_probe_result')return {state:'idle'};
    if(command==='get_settings')return {};
@@ -52,6 +53,15 @@ try{
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('#activeCount').filter({hasText:'5 of 5 enabled'}).waitFor();
  await shell.locator('#guide-title').filter({hasText:'Ready to play'}).waitFor();
+ await shell.evaluate(()=>window.testGameState='offline');
+ await shell.locator('#guide-title').filter({hasText:'Start AION 2'}).waitFor();
+ await shell.locator('#cards .assistant-state').filter({hasText:'game closed'}).first().waitFor();
+ await shell.evaluate(()=>window.testGameState='error');
+ await shell.locator('#guide-title').filter({hasText:'Connection unavailable'}).waitFor();
+ assert(await shell.locator('#cards input[aria-label="Enable Hidden Cube"]').isEnabled(),'Capture failure disabled settings');
+ await shell.evaluate(()=>window.testGameState='connected');
+ await shell.locator('#guide-title').filter({hasText:'Ready to play'}).waitFor();
+
  await shell.locator('nav button[data-tab="raid"]').click();
  await shell.locator('#raid .assistant-guide').filter({hasText:'Enter a supported raid'}).waitFor();
  await shell.locator('nav button[data-tab="overview"]').click();
