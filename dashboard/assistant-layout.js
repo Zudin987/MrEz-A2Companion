@@ -1,8 +1,10 @@
-// Desktop-only layout/readouts. Never controls the assistant runtime.
+// Desktop-only layout and accessibility. The assistant runtime stays active.
 (() => {
- let previous=0,pending=false;
+ let previous=0,frame=null,visible=true,stopped=false;
  const roots=()=>[document,...Array.from(document.querySelectorAll('[id^="host-"]')).map(e=>e.shadowRoot).filter(Boolean)];
+ const shown=()=>!stopped&&visible&&!document.hidden&&document.documentElement.clientWidth>=30;
  function readouts(){
+  if(!shown())return;
   for(const root of roots())for(const out of root.querySelectorAll("output[data-readout]")){
    const key=out.dataset.readout;
    const input=out.dataset.readoutType==="id"?root.getElementById(key):root.querySelector("input."+key);
@@ -10,20 +12,37 @@
   }
  }
  function measure(){
-  pending=false;
-  if(!document.body||document.documentElement.clientWidth<30)return;
+  frame=null;
+  if(!shown())return;
   readouts();
   const h=Math.ceil(document.body.getBoundingClientRect().height+4);
   if(!Number.isFinite(h)||h<20||Math.abs(previous-h)<3)return;
   previous=h;
   window.parent.postMessage({a2:1,companionHeight:h},"*");
  }
- function request(){if(!pending){pending=true;requestAnimationFrame(measure)}}
+ function request(){if(shown()&&frame===null)frame=requestAnimationFrame(measure)}
  const observer=new ResizeObserver(request);observer.observe(document.body);
+ const tabs=document.querySelector('[role="tablist"]');
+ function tabStops(){for(const b of tabs?.querySelectorAll('[role="tab"]')||[])b.tabIndex=b.getAttribute("aria-selected")==="true"?0:-1}
+ const tabObserver=new MutationObserver(tabStops);
+ if(tabs){
+  tabStops();tabObserver.observe(tabs,{subtree:true,attributes:true,attributeFilter:["aria-selected"]});
+  tabs.addEventListener("keydown",e=>{
+   const buttons=Array.from(tabs.querySelectorAll('[role="tab"]:not([disabled])'));
+   const i=buttons.indexOf(e.target);if(i<0||!buttons.length)return;
+   let n;
+   if(e.key==="ArrowRight")n=(i+1)%buttons.length;
+   else if(e.key==="ArrowLeft")n=(i+buttons.length-1)%buttons.length;
+   else if(e.key==="Home")n=0;else if(e.key==="End")n=buttons.length-1;else return;
+   e.preventDefault();buttons[n].click();buttons[n].focus();
+  });
+ }
  addEventListener("resize",request);addEventListener("load",request);addEventListener("input",request);addEventListener("change",request);
- // Programmatic restoration of preferences does not dispatch input events.
- // Refresh readouts at low frequency only for a displayed settings frame.
- const timer=setInterval(()=>{if(!document.hidden&&document.documentElement.clientWidth>=30)readouts()},1000);
- addEventListener("pagehide",()=>{clearInterval(timer);observer.disconnect()},{once:true});
+ document.addEventListener("visibilitychange",request);
+ // The native host provides visibility separately from document.visibilityState.
+ window.a2?.on?.("visible",value=>{visible=value!==false;if(visible){previous=0;request()}else if(frame!==null){cancelAnimationFrame(frame);frame=null}});
+ // Programmatic preference restoration may not dispatch an input event.
+ const timer=setInterval(readouts,1000);
+ addEventListener("pagehide",()=>{stopped=true;clearInterval(timer);if(frame!==null)cancelAnimationFrame(frame);observer.disconnect();tabObserver.disconnect()},{once:true});
  request();
 })();
