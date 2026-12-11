@@ -56,6 +56,7 @@ if($Bundle){
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
 Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)
+Run 'node' @((Join-Path $root 'scripts/test-prepared-bridge.mjs'),$src)
 if($PrepareOnly){return}
 Push-Location $src
 try{
