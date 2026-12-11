@@ -235,7 +235,7 @@ async function updateAction(command,args={}){
  if(!invoke||updateBusy)return;
  updateBusy=true;updateEpoch++;$("update-check").disabled=true;$("update-install").disabled=true;$("update-auto").disabled=true;
  if(command==="companion_update_check")setText("update-status","Checking GitHub releases…");
- if(command==="companion_update_install")setText("update-status","Preparing verified installer. Close AION 2 if it is open.");
+ if(command==="companion_update_install")setText("update-status","Preparing verified installer. AION 2 may remain open.");
  try{await invoke(command,args)}
  catch(e){say(String(e),true)}
  finally{updateBusy=false;updateEpoch++;await readUpdate()}

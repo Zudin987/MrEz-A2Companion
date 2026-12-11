@@ -111,7 +111,6 @@ async fn check(app:&tauri::AppHandle)->Result<(),String>{
   Err(e)=>{message("error",&e);Err(e)}
  }
 }
-fn game_running()->bool{crate::platform::window_detector::find_aion2_window()}
 fn asset_host(url:&reqwest::Url)->bool{
  url.scheme()=="https"&&url.username().is_empty()&&url.password().is_none()&&url.port_or_known_default()==Some(443)&&matches!(url.host_str(),Some("release-assets.githubusercontent.com"|"objects.githubusercontent.com"))
 }
@@ -189,7 +188,6 @@ fn launch(_:&std::path::Path,_:&str)->Result<(),String>{Err("Windows updates onl
 async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let _busy=Busy::claim()?;
  let candidate=lock().candidate.clone().ok_or("Check for an available release first.")?;
- if game_running(){message("available",if auto(app){"AION 2 is still running. Companion will install automatically after the game closes."}else{"AION 2 is still running. Close the game, then select Install update again."});return Ok(())}
  if automatic && app.try_state::<AppState>().and_then(|s|s.settings.get(ATTEMPT)).as_deref()==Some(candidate.version.as_str()){message("retry","An installation was already attempted. Select Install update to retry manually.");return Ok(())}
  message("downloading",format!("Downloading version {}…",candidate.version));
  let result=async{
@@ -197,9 +195,9 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
   // asset from a stale check.
   let Latest::Available(c)=latest(app).await? else{return Err("The available release has changed.".into())};
   if c.id!=candidate.id||c.digest!=candidate.digest||c.size!=candidate.size||c.version!=candidate.version{return Err("Release changed. Check again before installing.".into())}
-  if game_running()||(automatic&&!auto(app)){message("available","Installation deferred. The game is open or automatic installation was disabled.");return Ok(())}
+  if automatic&&!auto(app){message("available","Installation deferred because automatic installation was disabled.");return Ok(())}
   let path=download(app,&c).await?;
-  if game_running()||(automatic&&!auto(app)){let _=tokio::fs::remove_file(&path).await;message("available","Installation deferred. The game is open or automatic installation was disabled.");return Ok(())}
+  if automatic&&!auto(app){let _=tokio::fs::remove_file(&path).await;message("available","Installation deferred because automatic installation was disabled.");return Ok(())}
   let state=app.try_state::<AppState>().ok_or("Application is not ready.")?;
   state.settings.set(ATTEMPT,&c.version);
   if state.settings.flush().is_err(){let _=tokio::fs::remove_file(&path).await;return Err("Could not save settings before updating.".into())}
@@ -244,7 +242,7 @@ pub fn start(app:tauri::AppHandle){
     let due={let s=lock();let interval=if s.status.phase=="error"{15*60}else{6*3600};!s.busy&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(interval))};
     if due{let _=check(&app).await;}
     let ready={let s=lock();!s.busy&&s.status.phase=="available"&&s.candidate.is_some()};
-    if ready&&auto(&app)&&!game_running(){let _=install(&app,true).await;}
+    if ready&&auto(&app){let _=install(&app,true).await;}
    }
    tokio::time::sleep(Duration::from_secs(60)).await;
   }
