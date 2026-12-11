@@ -1,0 +1,30 @@
+import {CooldownTracker} from '../assistants/cooldown-tracker/logic.mjs';
+function runTests(C){
+  const assert=(v,m)=>{if(!v)throw Error(m)};
+  const t=new C(2);t.begin("s",42);t.configure([{skill:1,leadMs:1000},{skill:2},{skill:3}]);
+  const e={session:"s",actor:42,skill:1,sequence:1,maxCharges:3,charges:1,rechargeAt:[5000,10000]};
+  assert(t.rows(0).length===2,"bounded selection");
+  assert(t.rows(0)[0].state==="unknown","initial unknown");
+  assert(!t.update({...e,actor:43},0),"foreign actor");
+  assert(!t.update({...e,session:"old"},0),"foreign session");
+  assert(!t.update({...e,rechargeAt:[5000]},0),"invalid charge count");
+  assert(t.update(e,0),"valid state");
+  assert(t.rows(0)[0].charges===1&&t.rows(0)[0].state==="ready","partial charge available");
+  assert(!t.update(e,0),"duplicate state rejected");
+  assert(t.tick(4000)[0].type==="charge-soon","early warning");
+  assert(t.tick(4500).length===0,"no duplicate warning");
+  assert(t.tick(5000)[0].charges===2,"first charge");
+  assert(t.rows(5000)[0].nextMs===5000,"serial deadlines");
+  assert(t.tick(10000)[0].charges===3,"all charges");
+  assert(t.tick(10001).length===0,"no duplicate recovery");
+  assert(t.update({...e,sequence:2,charges:0,rechargeAt:[null,null,null]},11000),"unknown timing accepted");
+  assert(t.rows(11000)[0].state==="unknown"&&t.rows(11000)[0].nextMs===null,"no guessed readiness");
+  assert(t.tick(999999).length===0,"no false ready");
+  assert(t.update({...e,sequence:3,charges:3,rechargeAt:[]},1000000),"verified reset");
+  assert(t.tick(1000000)[0].charges===3,"verified reset alert");
+  t.begin("alt",44);assert(t.rows(0).length===0,"character switch clears selection and data");
+  t.configure([{skill:1}]);assert(!t.update(e,0),"stale session rejected");
+  t.stop();assert(t.rows(0).length===0,"game stop clears");
+  return "18 checks passed";
+}
+console.log(runTests(CooldownTracker));
