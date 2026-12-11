@@ -7,7 +7,8 @@
   "description": "Local, opt-in confirmed party PvE combat analysis.",
   "permissions": [
     "storage",
-    "widgets"
+    "widgets",
+    "events:character"
   ],
   "decoders": [],
   "ui": {

@@ -53,7 +53,7 @@ const MeterRender=(()=>{
   foot.append(avgHeading);
   const content=el("div","meter-content"),inner=el("div","meter-content-inner");inner.append(hp,prediction,party,head,list,foot);content.append(inner);
   Object.assign(state,{target,clock,total,attempt,history,historyControl,historyLabel,hp,hpTrack,hpFill,hpText,hpNumbers,prediction,enrage,eta,status,margin,partyNow,partyAvg,nowHead,damageHead,avgFps,avgPing,avgHeading,metricHead,shareHead,list,empty,foot,content,fps,ping});
-  root.replaceChildren(header,content);states.set(root,state);return state;
+  root.prepend(header,content);states.set(root,state);return state;
  }
  function createRow(state,r){
   const line=el(state.onPlayer?"button":"div","meter-row");if(state.onPlayer){line.type="button";line.addEventListener("pointerdown",e=>e.stopPropagation());line.addEventListener("dblclick",e=>e.stopPropagation());line.addEventListener("click",()=>state.onPlayer(entry.data));}
@@ -68,10 +68,16 @@ const MeterRender=(()=>{
   put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";put(entry.power,r.cp?((r.cp>=1e6?(r.cp/1e6).toFixed(1)+"M":(r.cp/1000).toFixed(1)+"K")):"");const deaths=Number.isFinite(r.deaths)?Math.max(0,Math.floor(r.deaths)):null;put(entry.death,deaths===null||deaths===0?"":"· D-"+deaths);put(entry.now,MeterLogic.fmt(r.currentDps));put(entry.damage,MeterLogic.fmt(r.damage));entry.death.classList.toggle("has-deaths",deaths>0);entry.death.title=deaths===null?"":deaths+" recorded deaths";put(entry.metric,MeterLogic.fmt(r[metric]));entry.metric.title=Number.isFinite(r[metric])?Math.round(r[metric]).toLocaleString("en-US"):"";put(entry.share,Number.isFinite(r.share)?r.share.toFixed(1)+"%":"—");
   const fill=String(Math.max(0,Math.min(1,(Number.isFinite(r.share)?r.share:0)/100)));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);
  }
+ function applyAppearance(root,prefs){
+  const opacity=Number(prefs.opacity),overall=Number(prefs.overall),scale=Number(prefs.scale);root.style.setProperty("--alpha",String(Math.max(.1,Math.min(1,(Number.isFinite(opacity)?opacity:72)/100))));root.style.setProperty("--overall",String(Math.max(.2,Math.min(1,(Number.isFinite(overall)?overall:100)/100))));root.style.setProperty("--scale",String(Math.max(.65,Math.min(1.25,(Number.isFinite(scale)?scale:100)/100))));
+  const width=Math.max(320,Math.min(640,Number(prefs.width)||398));
+  root.style.setProperty("--width",width+"px");root.classList.toggle("narrow",width<=352);root.classList.toggle("is-locked",prefs.lock===true);
+  return width;
+ }
  function render(root,view,prefs={},onPlayer,onAction){
   const state=states.get(root)||init(root,onPlayer,onAction);state.onPlayer=onPlayer;state.onAction=onAction;state.lastView=view;state.lastPrefs=prefs;
-  const opacity=Number(prefs.opacity),overall=Number(prefs.overall),scale=Number(prefs.scale);root.style.setProperty("--alpha",String(Math.max(.1,Math.min(1,(Number.isFinite(opacity)?opacity:72)/100))));root.style.setProperty("--overall",String(Math.max(.2,Math.min(1,(Number.isFinite(overall)?overall:100)/100))));root.style.setProperty("--scale",String(Math.max(.65,Math.min(1.25,(Number.isFinite(scale)?scale:100)/100))));
-  const width=Math.max(320,Math.min(640,Number(prefs.width)||398));root.style.setProperty("--width",width+"px");root.classList.toggle("narrow",width<=352);root.classList.toggle("is-locked",prefs.lock===true);root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",prefs.motion===false);
+  const width=applyAppearance(root,prefs);
+  root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",prefs.motion===false);
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
   const historical=prefs.historyView===true;
   root.classList.toggle("hide-now",historical||prefs.showNow===false||width<365);root.classList.toggle("hide-damage",prefs.showDamage!==true||width<470||prefs.metric==="damage");root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"?metric:state.sortKey;
@@ -158,7 +164,7 @@ const MeterRender=(()=>{
   const avg=historical?view?.performance:view?.rollingPerformance;for(const [node,metric,value] of [[state.ping,"ping",historical?null:view?.ping],[state.fps,"fps",historical?null:view?.fps],[state.avgPing,"ping",avg?.ping],[state.avgFps,"fps",avg?.fps]]){const tone=MeterLogic.telemetryTone(metric,value);node.dataset.quality=tone;node.title=tone==="good"?"Good":tone==="warn"?"Moderate":tone==="bad"?"Poor":"Unavailable";}put(state.avgHeading,historical?"Fight avg":"Now / 10 min avg");state.avgHeading.title=historical?"Recorded encounter averages":"Current / rolling 10-minute average";put(state.avgFps,Number.isFinite(avg?.fps)?Math.round(avg.fps):"—");put(state.avgPing,Number.isFinite(avg?.ping)?Math.round(avg.ping)+" ms":"—");put(state.fps,!historical&&Number.isFinite(view?.fps)?Math.round(view.fps):"—");put(state.ping,!historical&&Number.isFinite(view?.ping)?Math.round(view.ping)+(Number.isFinite(avg?.ping)?"":" ms"):"—");state.foot.title=view?.truncated?"Partial data: actor limit reached":"";
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
- return {render,el,collapse};
+ return {render,el,collapse,applyAppearance};
 })();
 const MeterDetails=(()=>{
  const E=MeterRender.el,fmt=MeterLogic.fmt,rate=x=>Number.isFinite(x)?x.toFixed(1)+"%":"—",num=x=>Number.isFinite(x)?Math.round(x).toLocaleString("en-US"):"—";

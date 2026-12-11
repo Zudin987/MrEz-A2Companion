@@ -242,7 +242,10 @@ function tick() {
   if (visible) render(list, now);
   checkAlerts(pinned, now);
   for(const [id,notice] of notices)if(notice.end<=now||!prefs.pins.includes(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
-  const due=pinned.filter(({item,state})=>mapBosses.has(item.id)||scheduledSpawns[item.id]?TimerLogic.bossVisible(state,now):TimerLogic.showReminder(state,now)||notices.has(item.id)).sort((a,b)=>Number(!!b.state.active)-Number(!!a.state.active)||(a.state.at??Infinity)-(b.state.at??Infinity));
+  const isBoss=item=>mapBosses.has(item.id)||!!scheduledSpawns[item.id];
+  const deadline=({item,state})=>TimerLogic.countdownDeadline(state,isBoss(item),now);
+  const due=pinned.filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now):TimerLogic.showReminder(state,now)||notices.has(item.id))
+    .sort((a,b)=>deadline(a)-deadline(b)||a.item.name.localeCompare(b.item.name));
   const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {
     rows: testing?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:(mapBosses.has(item.id)||scheduledSpawns[item.id])&&state.active?"":state.label ?? TimerLogic.countdown(state.at, now),teleport:EventArt.teleport(item,server),active:state.active===true})) : [],

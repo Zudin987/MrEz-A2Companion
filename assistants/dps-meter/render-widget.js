@@ -1,12 +1,23 @@
-let previous="",collapsed=false,current=null,grip=null,drag=null,meterLocked=false;
+let previous="",collapsed=false,current=null,grip=null,drag=null,meterLocked=false,wallpaperRequest=null;
 const root=document.getElementById("meter");
 document.documentElement.classList.add("meter-overlay-document");
 const detailWindow=a2.widget.name==="player-details";
 if(detailWindow){root.className="hud detail-window analysis";root.setAttribute("aria-label","Player combat details");a2.on("widget",data=>{if(!data?.detail)return;root.hidden=false;const same=root.dataset.actor===String(data.detail.id)&&root.dataset.fight===String(data.view?.id);if(!same){delete root.dataset.actor;root.dataset.fight=String(data.view?.id);}if(!same||!root.contains(document.activeElement))MeterDetails.render(root,data.detail,data.view,()=>a2.widget.post({action:"close-details"}).catch(()=>{}));});root.addEventListener("pointerdown",e=>{if(e.target.closest("button,input,select,option"))e.stopPropagation();});root.addEventListener("dblclick",e=>{if(e.target.closest("button,input,select,option"))e.stopPropagation();});}
 else {
-function paint(){if(!current)return;root.hidden=false;root.classList.toggle("collapsed",collapsed);
+function paint(){if(!current)return;root.hidden=false;
+ const standby=current.standby;
+ root.classList.toggle("is-standby",!!standby);
+ root.classList.toggle("collapsed",!standby&&collapsed);
  const prefs={...current.prefs,...(drag?{width:drag.width}:{})};
- MeterRender.render(root,current.view,prefs,r=>{if(!meterLocked&&!prefs.lock)a2.widget.post({action:"details",id:r.id}).catch(()=>{});},(action,value)=>{
+ if(standby){
+  StandbyCard.render(root,standby,prefs);
+  const revision=current.wallpaperRevision||0;
+  if(revision!==wallpaperRequest){
+   wallpaperRequest=revision;
+   StandbyCard.setWallpaper(root,null);
+   if(revision)void a2.widget.post({action:"standby-wallpaper",revision}).catch(()=>{if(wallpaperRequest===revision)wallpaperRequest=null;});
+  }
+ }else MeterRender.render(root,current.view,prefs,r=>{if(!meterLocked&&!prefs.lock)a2.widget.post({action:"details",id:r.id}).catch(()=>{});},(action,value)=>{
   if(action==="collapse"){collapsed=!collapsed;MeterRender.collapse(root,collapsed);return;}
   a2.widget.post({action,value}).catch(()=>{});
  });
@@ -17,6 +28,15 @@ function paint(){if(!current)return;root.hidden=false;root.classList.toggle("col
  }
 }
 a2.on("locked",v=>{meterLocked=v===true;if(meterLocked)drag=null;});
-a2.on("widget",data=>{if(!data)return;const sig=JSON.stringify(data);if(sig===previous)return;previous=sig;current=data;paint();});
+a2.on("widget",data=>{
+ if(!data)return;
+ if(Object.hasOwn(data,"standbyWallpaper")){
+  if(data.revision===wallpaperRequest)StandbyCard.setWallpaper(root,data.standbyWallpaper);
+  return;
+ }
+ const sig=JSON.stringify(data);
+ if(sig===previous&&!(data.standby&&wallpaperRequest===null))return;
+ previous=sig;current=data;paint();
+});
 
 }

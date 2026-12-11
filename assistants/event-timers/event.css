@@ -18,6 +18,10 @@ html.event-overlay-document,html.event-overlay-document body{margin:0;overflow:h
 .event-hud .event-notice{max-width:calc(var(--tile)*var(--columns) + var(--gap)*(var(--columns) - 1));font-size:var(--label);line-height:1.3}
 .event-hud .event-strip:empty{display:none}
 
+/* Keep the nearest countdown at the right edge of the first row. */
+.event-hud .event-strip{direction:rtl}
+.event-hud .event-tile{direction:ltr}
+
 .event-hud .event-tile{gap:2px}.event-hud .event-name{min-height:0;line-height:1.18;margin-bottom:0}.event-hud .event-tile output{margin-top:0;line-height:1.2}.teleport-badge{position:absolute;right:-5px;bottom:1px;font:700 calc(var(--label) * .95)/1.1 "Segoe UI",sans-serif;min-width:17px;text-align:center;color:#fff0c5;background:#18232dd9;border:1px solid #af9870;border-radius:3px;padding:1px 3px;text-shadow:0 1px 2px #000;pointer-events:none}
 
 /* A stable repeating glow on the diamond rim, separate from the entry wiggle. */

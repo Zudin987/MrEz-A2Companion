@@ -737,6 +737,10 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         if enabled && inner.companion_meter.is_none(){inner.companion_meter=Some(Default::default());}
         else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
     }
+    pub fn companion_meter_standby_area(&self)->bool{
+        let map=self.inner.read().current_map_id;
+        map.is_some_and(|m|m>0) && !companion_meter::allowed(map,false)
+    }
     pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
         let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["mapId"]=serde_json::json!(inner.current_map_id);\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        let id=view["target"].as_i64()? as i32;
         if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);view["hpStale"]=serde_json::json!(false);}
@@ -787,10 +791,17 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                             let enabled=plugin_on(&app,"dps-meter");
                             state.data_storage.set_companion_meter(enabled);
                             if enabled {
+                                let performance=if plugin_on(&app,"performance-monitor"){companion_performance::meter_reading()}else{None};
+                                let outside=state.data_storage.companion_meter_standby_area();
+                                emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
+                                    "outside":outside,
+                                    "ping":performance.as_ref().map(|(ping,_,_)|ping),
+                                    "averagePing":performance.as_ref().map(|(_,_,rolling)|&rolling["ping"])
+                                }}));
                                 let mut snapshot=state.data_storage.companion_meter_snapshot();
                                 if let Some(ref mut v)=snapshot{
                                     if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
-                                    if plugin_on(&app,"performance-monitor"){if let Some((ping,fps,rolling))=companion_performance::meter_reading(){v["ping"]=ping;v["fps"]=fps;v["rollingPerformance"]=rolling;}}
+                                    if let Some((ping,fps,rolling))=performance{v["ping"]=ping;v["fps"]=fps;v["rollingPerformance"]=rolling;}
                                     let sheet=state.data_storage.own_stat_sheet();if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
                                     if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}
                                 }

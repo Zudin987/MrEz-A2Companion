@@ -76,5 +76,10 @@ const TimerLogic = (() => {
   function reminderPhase(at,now){const left=at-now;return left>0&&left<=300000?"before":left<=0&&left>=-8000?"start":null;}
   function showReminder(state,now){return !!(state.at&&((state.at>now&&state.at-now<=300000)||(state.at<=now&&((state.end&&state.end>now)||now-state.at<=8000))));}
   function bossVisible(state,now){return !state.dead&&state.active===true||!!(state.at&&state.at>now&&state.at-now<=300000);}
-  return {timezone, nextOf, observation, worldBoss, countdown,reminderPhase,showReminder,bossVisible,invasionState};
+  function countdownDeadline(state, isBoss, now) {
+    if (isBoss && state.active) return Infinity;
+    const at = state.active && Number.isFinite(state.end) ? state.end : state.at;
+    return Number.isFinite(at) ? Math.max(now, at) : Infinity;
+  }
+  return {timezone, nextOf, observation, worldBoss, countdown,reminderPhase,showReminder,bossVisible,invasionState,countdownDeadline};
 })();

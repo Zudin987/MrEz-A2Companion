@@ -47,6 +47,7 @@ try{
   const view={plugins:ids.map(id=>({id,version:'test'})),disabled:['dps-meter'],hideClosed:[],hideUnfocused:[],showInMenus:['black-cloud-cards']};
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
+  window.testMeterPayload=null;
   window.testGameState='connected';
   window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:()=>location.origin+'/',invoke:async(command,args)=>{
    if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',character:{serverId:1506},companionMap:1010,
@@ -54,6 +55,7 @@ try{
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
    if(command==='plugin_storage_set'){storage.set(args.plugin+'/'+args.key,args.value);return true}
+   if(command==='plugin_widget_send'&&args.plugin==='dps-meter'&&args.name==='meter'){window.testMeterPayload=args.data;return true}
    if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_list')return structuredClone(view);
    if(command==='plugin_set_enabled'){view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
@@ -163,6 +165,29 @@ try{
  const meter=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
  await meter.getByText('Test Cleric',{exact:true}).waitFor();await meter.getByText('323.0K',{exact:true}).waitFor();await meter.getByText('Test Cleric',{exact:true}).click();await meter.getByText('Test Skill',{exact:true}).waitFor();await meter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-search').fill('nonexistent');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-search').fill('Test boss');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-skills').getByText('Test Skill',{exact:true}).waitFor();assert.equal(await meter.locator('#meter-panel-live').isVisible(),false);await meter.locator('#live').click();await meter.locator('#meter-panel-live').waitFor({state:'visible'});
+ await meter.getByRole('tab',{name:'Settings',exact:true}).click();
+ await shell.evaluate(()=>{
+  testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',class:'Cleric',combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
+  testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
+  testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:null});
+  testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:true,ping:90,averagePing:91}});
+ });
+ const standby= meter.locator('#standby-preview');
+ await standby.getByText('Test Cleric',{exact:true}).waitFor();
+ await standby.getByText('91 ms',{exact:true}).waitFor();
+ await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
+ assert.equal(await standby.locator('.standby-charge').textContent(),' +90');
+ await meter.locator('#standby-image').setInputFiles(path.join(bundle,'dps-meter','assets','standby.webp'));
+ await meter.locator('#standby-restore').waitFor({state:'visible'});
+ assert.match(await standby.locator('img').getAttribute('src'),/^data:image\/webp;base64,/);
+ await meter.getByRole('button',{name:'Restore default background'}).click();
+ await meter.locator('#standby-restore').waitFor({state:'hidden'});
+ assert.equal(await standby.locator('img').getAttribute('src'),'assets/standby.webp');
+ await shell.evaluate(()=>{
+  testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:false,ping:90,averagePing:91}});
+  testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:2',targetName:'Tracked boss',rows:[]}});
+ });
+ await shell.waitForFunction(()=>window.testMeterPayload?.view?.id==='test:2'&&!window.testMeterPayload.standby);
  await shell.locator('nav button[data-tab="overview"]').click();await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
@@ -281,9 +306,11 @@ try{
   }
  });
  await widget('event-timers','event-timers',440,156,async page=>{
-  await page.evaluate(()=>emitWidget({rows:[{id:'boss-kaira',name:'Watcher Kaira',icon:'Abyss_Boss.png',time:'12m 00s'},{id:'festival-elyos',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'44m 00s'},{id:'field:101006',name:'Bodyguard Teegant',icon:'Field_Boss.png',time:'3m 22s'},{id:'daily',name:'Daily reset',icon:null,time:'6h 24m'}],notice:'Test reminder'}));
+  await page.evaluate(()=>emitWidget({rows:[{id:'field:101006',name:'Bodyguard Teegant',icon:'Field_Boss.png',time:'3m 22s'},{id:'boss-kaira',name:'Watcher Kaira',icon:'Abyss_Boss.png',time:'12m 00s'},{id:'festival-elyos',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'44m 00s'},{id:'daily',name:'Daily reset',icon:null,time:'6h 24m'}],notice:'Test reminder'}));
   await page.getByText('Daily reset',{exact:true}).waitFor();
   await fits(page.locator('.hud'),page,'timer overlay');assert.equal(await page.locator('.event-tile').count(),4);await page.waitForFunction(()=>[...document.querySelectorAll('.event-tile img:not([hidden])')].length===3&&[...document.querySelectorAll('.event-tile img:not([hidden])')].every(i=>i.complete&&i.naturalWidth>0));assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+  const timerXs=await page.locator('.event-tile').evaluateAll(tiles=>tiles.map(tile=>tile.getBoundingClientRect().x));
+  assert(timerXs.every((x,i)=>i===0||x<timerXs[i-1]),'Countdown priority should read from right to left');
   for(const size of ['small','normal','large']){await page.evaluate(size=>emitWidget({size,rows:[{id:'test',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'0m 06s'}]}),size);await page.locator('.event-hud[data-size="'+size+'"]').waitFor();const rect=await page.locator('.hud').boundingBox();await page.setViewportSize({width:Math.ceil(rect.width),height:Math.ceil(rect.height)});await fits(page.locator('.hud'),page,'event '+size);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));assert(await page.locator('.event-tile output').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)===parseFloat(getComputedStyle(e.previousElementSibling).fontSize)));}
   await page.evaluate(()=>emitWidget({size:'normal',rows:[{id:'field:101014',name:'Divine Ansas',icon:'Field_Boss.png',teleport:'42',time:'',active:true}]}));await page.locator('.teleport-badge').waitFor({state:'visible'});assert.equal(await page.locator('.teleport-badge').textContent(),'42');assert.equal(await page.locator('.event-tile output').isVisible(),false);
  });
@@ -297,6 +324,14 @@ try{
   await page.getByText('Sample Skill 1',{exact:true}).waitFor();await page.getByText('42 ms',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),12);await fits(page.locator('.hud'),page,'standalone player details');await page.getByRole('button',{name:'Next',exact:true}).click();await page.getByText('Sample Skill 13',{exact:true}).waitFor();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.getByRole('button',{name:'Close player details'}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='close-details'));
  });
  await widget('dps-meter','meter',520,560,async page=>{
+  await page.evaluate(()=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,ping:90,averagePing:91},wallpaperRevision:3,prefs:{width:320,opacity:42,overall:80}}));
+  await page.getByRole('heading',{name:'Test Cleric',exact:true}).waitFor();
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='standby-wallpaper'&&e.revision===3));
+  const card=page.locator('.standby-card');
+  assert.equal(await card.locator('.standby-wallpaper').evaluate(e=>getComputedStyle(e).opacity),'0.42');
+  assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).opacity),'0.8');
+  assert.equal(await card.locator('.standby-energy-value').textContent(),'420 / 560');
+  await fits(page.locator('.hud'),page,'standby overlay at 320px');
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'];const d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rollingPerformance:{ping:90,fps:75},performance:{ping:55,fps:120},rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});
   await page.getByText('Krynel',{exact:true}).waitFor();await page.getByText('323.0K',{exact:true}).waitFor();
   await page.getByText('Krynel',{exact:true}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='details'&&e.id===0));
