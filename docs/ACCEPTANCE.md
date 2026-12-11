@@ -53,3 +53,9 @@ All four settings index pages are newly authored desktop layouts, with a shared 
 - Test upgrade from v0.4.1 and clean install, including one invalid bundled manifest: other assistants must still register; saved preferences must not change. Test a failed directory swap and recovery from backup.
 - Test updater with no published release, network error and a previously attempted install. It must not report "latest" when the release API returns 404. End-to-end install/restart remains a Windows acceptance test.
 - Do not delete internal legacy compatibility identifiers or upstream notices merely to remove branding. This pass reviews the workspace, generated assistant UI, bridge, seeding and updater; it is not a complete audit of every upstream parser or bundled asset.
+
+## v0.4.3 repeated audit
+- v0.4.2 build #24 succeeded: all five browser assistant tests, native policy and updater tests, installer and source archive verified. Release was skipped by design for an ordinary main-branch push.
+- Run workspace async state regressions before dependency installation: a stale update status response must not undo a changed automatic-update preference; failed logging writes must roll back the switch. Native probe tests must preserve an in-progress sample when another start request arrives. Canonical version tags must be exact.
+- Verify Preferences clearly explains that only published releases trigger automatic updates. Verify Reconnect to game, Configure, overlay hiding descriptions and disabled logging controls before settings load.
+- Check Windows build, updater end-to-end, actual Abyss RAM and live notification behavior separately. Do not confuse inactive inherited-code compiler warnings with active runtime work. No release publication requested in this audit.
