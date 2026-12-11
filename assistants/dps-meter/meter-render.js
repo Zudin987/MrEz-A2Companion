@@ -1,6 +1,6 @@
 const MeterRender=(()=>{
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
- const iconJobs=new Set(["guardian","templar","gladiator","assassin","ranger","sorcerer","spiritmaster","cleric","chanter"]);
+ const iconJobs=new Set(["templar","gladiator","assassin","ranger","sorcerer","elementalist","cleric","chanter","fighter"]);
  let missing=new Set();
  function render(root,view,prefs={},onPlayer){
   root.style.setProperty("--alpha",String(Math.max(.15,Math.min(1,(Number(prefs.opacity)||76)/100))));

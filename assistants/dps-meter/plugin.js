@@ -12,8 +12,8 @@ function remember(view,force=false){
  history=MeterLogic.archive(history,view);lastSaved=sig;lastArchive=Date.now();void saveHistory(history);
 }
 function details(r){$("detail").textContent=(r.name||"Unknown")+" · "+MeterLogic.fmt(r.damage)+" total damage";
- const table=MeterRender.el("table"),head=MeterRender.el("tr");for(const label of ["Skill ID","Damage","Hits","Crit","Max"])head.append(MeterRender.el("th","",label));table.append(head);
- for(const s of (Array.isArray(r.skills)?r.skills:[]).slice(0,96)){const tr=MeterRender.el("tr");for(const t of [String(s.code)+(s.dot?" · DoT":""),MeterLogic.fmt(s.damage),String(s.hits),s.hits?(s.crits/s.hits*100).toFixed(1)+"%":"—",MeterLogic.fmt(s.max)])tr.append(MeterRender.el("td","",t));table.append(tr);}
+ const table=MeterRender.el("table"),head=MeterRender.el("tr");for(const label of ["Skill","Damage","Hits","Crit","Max"])head.append(MeterRender.el("th","",label));table.append(head);
+ for(const s of (Array.isArray(r.skills)?r.skills:[]).slice(0,96)){const tr=MeterRender.el("tr");for(const t of [(s.name||String(s.code))+(s.dot?" · DoT":""),MeterLogic.fmt(s.damage),String(s.hits),s.hits?(s.crits/s.hits*100).toFixed(1)+"%":"—",MeterLogic.fmt(s.max)])tr.append(MeterRender.el("td","",t));table.append(tr);}
  if(r.omitted){const tr=MeterRender.el("tr");tr.append(MeterRender.el("td","","Other skills"),MeterRender.el("td","",MeterLogic.fmt(r.omitted)));table.append(tr);}
  $("skills").replaceChildren(table);}
 function paint(force=false){if(!ready)return;const v=selected||live;

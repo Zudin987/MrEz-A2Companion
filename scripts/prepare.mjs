@@ -728,6 +728,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    companion_meter: Option<companion_meter::Meter>,','meter allocation gate');
  data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_meter: None,','meter starts without storage');
  data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {',`    pub fn set_companion_meter(&self, enabled:bool) {
+        if self.inner.read().companion_meter.is_some()==enabled{return;}
         let mut inner=self.inner.write();
         if enabled && inner.companion_meter.is_none(){inner.companion_meter=Some(Default::default());}
         else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
@@ -743,10 +744,10 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id) {
             let own=inner.local_player_id==Some(i64::from(resolved));
             if own || in_party(&inner,resolved) {
-                let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{Some("You".to_string())}else{None});
+                let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else{None});
                 if let Some(name)=name {
                     let member=inner.party_members.get(&name);
-                    let cp=member.map(|m|m.combat_power).filter(|v|*v>0);
+                    let cp=member.map(|m|m.combat_power).filter(|v|*v>0).or_else(||if own{stated_for(&inner.self_combat_power,inner.local_character_name.as_deref().map(str::trim)).filter(|v|*v>0)}else{None});
                     let job=member.and_then(|m|m.job).or_else(||inner.actor_jobs.get(&resolved).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
                     let npc=inner.mob_storage[&target_id];
                     let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit()};
@@ -779,10 +780,35 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                             state.data_storage.set_companion_meter(enabled);
                             if enabled {
                                 let mut snapshot=state.data_storage.companion_meter_snapshot();
-                                if let Some(ref mut v)=snapshot{if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}}
+                                if let Some(ref mut v)=snapshot{
+                                    if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
+                                    if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}
+                                }
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));
                             }
                         }`,'one second bounded meter snapshots');
+ prepared.set(pluginPath,plugins);
+
+
+ // The Objective Overlay's own HP cache is now opt-in too. Shared HP and
+ // entity identity remain available to the other enabled assistants.
+ data=prepared.get(dataPath);
+ data=replaceOnce(data,'    companion_meter: Option<companion_meter::Meter>,','    companion_meter: Option<companion_meter::Meter>,\n    companion_objectives_enabled: bool,','objective native gate');
+ data=replaceOnce(data,'                companion_meter: None,','                companion_meter: None,\n                companion_objectives_enabled: false,','objective allocation default');
+ data=replaceOnce(data,'    pub fn set_companion_meter(&self, enabled:bool) {',`    pub fn set_companion_objectives_enabled(&self,enabled:bool){
+        if self.inner.read().companion_objectives_enabled==enabled{return;}
+        let mut inner=self.inner.write();
+        inner.companion_objectives_enabled=enabled;
+        if !enabled{inner.companion_objectives=HashMap::new();}
+    }
+    pub fn set_companion_meter(&self, enabled:bool) {`,'drop objective cache immediately');
+ data=replaceOnce(data,'inner.companion_mode && inner.current_map_id.is_some_and','inner.companion_mode && inner.companion_objectives_enabled && inner.current_map_id.is_some_and','objective spawn gate');
+ data=replaceOnce(data,'if inner.companion_mode && inner.spawn_hp_ids.contains(&id)','if inner.companion_mode && inner.companion_objectives_enabled && inner.spawn_hp_ids.contains(&id)','objective HP gate');
+ data=replaceOnce(data,'let s=DataStorage::new();s.enable_companion_mode();s.note_map_load(20);','let s=DataStorage::new();s.enable_companion_mode();s.set_companion_objectives_enabled(true);s.note_map_load(20);','objective test opts in');
+ prepared.set(dataPath,data);
+ plugins=prepared.get(pluginPath);
+ plugins=replaceOnce(plugins,'    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}','    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}\n    if id=="objective-tracker"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_objectives_enabled(enabled);}}','immediate objective shutdown');
+ plugins=replaceOnce(plugins,'                            let enabled=plugin_on(&app,"dps-meter");','                            state.data_storage.set_companion_objectives_enabled(plugin_on(&app,"objective-tracker"));\n                            let enabled=plugin_on(&app,"dps-meter");','startup objective gate');
  prepared.set(pluginPath,plugins);
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
