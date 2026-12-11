@@ -41,6 +41,7 @@ console.log('PASS five separate runtimes, no party health decoder, local HP acro
 
 // Test the actual generated local HP handler, not a second implementation.
 const localCode=read('objective-tracker','plugin.js');
+assert(localCode.includes('feed: false, primary:'));assert(localCode.includes('!settings.feed || !tracker.items.size || feedActive'));assert(localCode.includes('const discover = false;'));
 const start=localCode.indexOf('  const seenLocal = new Map();'),end=localCode.indexOf('  a2.on("second",',start);
 assert(start>=0&&end>start);
 const local=new Tracker(),settings={types:['abyss','corridor','dungeon'],limit:1,autoBoss:false,primary:'',registry:[],short:10,medium:30};

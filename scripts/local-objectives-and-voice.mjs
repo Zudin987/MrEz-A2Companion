@@ -83,8 +83,8 @@ s=rep(s,'const scope = inAbyss ? "Abyss" : [600081,600082,600083,620021,620022].
         : !tracker.map ? "Enter a map to start tracking."
         : !inAbyss && !raid && !sanctuary ? "Enter Abyss, Ludra or a supported Sanctuary raid."
         : !settings.autoBoss ? "Enable auto-discovery or open Manual tracking to pin an Abyss objective."
-        : "Waiting for HP updates from nearby objectives.";`);
-s=rep(s,'tracker.map ? `${scope} · Map ${tracker.map}` : "Waiting for a map load"', 'scope ? `${scope} · Map ${tracker.map}` : ""');
+        : "Waiting for local HP updates from nearby objectives.";`);
+s=rep(s,'tracker.map ? `${scope} · Map ${tracker.map}` : "Waiting for a map load"', 'scope ? `${scope} · Local HP · Map ${tracker.map}` : ""');
 s=rep(s,'$("session-status").textContent = info;', 'if ($("session-status").textContent !== info) $("session-status").textContent = info;');
 s=rep(s,'JSON.stringify([settings.primary, rows.map(presentation)])','JSON.stringify([settings.primary, rows.length ? null : emptyHint, rows.map(presentation)])');
 s=rep(s,'        const content = document.createDocumentFragment();',`        const container = $("rows");
@@ -100,7 +100,6 @@ s=rep(s,'          tools.append(pinned, primary, dismiss);',`          for (cons
 s=rep(s,'settings.autoBoss ? "Waiting for live boss HP. Enter the objective area and engage the boss." : "Pin an Abyss boss or Corridor Core above."', 'emptyHint');
 s=rep(s,'        $("rows").replaceChildren(content);',`        container.replaceChildren(content);
         if (focused) (replacement || container).focus({ preventScroll: true });`);
-s=s.replace('"overlay", "age", "locked", "autoBoss", "feed"]; ','"overlay", "age", "locked", "autoBoss", "feed"]; ');
 write(objective,'plugin.js',s);
 s=read(objective,'logic.js');
 s=rep(s,'    track(key, def, at, pinned = false) {','    findMatchingPin(def) {\n      return [...this.items.values()].find(other=>typeof other.key === "string" && !other.diedAt && sameReportedObjective(other.def,def));\n    }\n\n    track(key, def, at, pinned = false) {');
