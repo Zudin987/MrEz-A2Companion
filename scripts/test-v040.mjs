@@ -61,3 +61,24 @@ dismissed.add(7);local.items.delete(7);settings.autoBoss=true;
 handler({map:20,rows:[{...reading,at:T+1}]});assert(!local.items.has(7));
 dismissed.clear();handler({map:20,rows:[{...reading,at:T+1}]});assert.equal(local.items.get(7).hp,700);
 console.log('PASS actual local HP handler: pinned updates without discovery, capacity, duplicate/stale identity rejection and dismiss/resume.');
+
+const radarSource=read('hidden-cube-radar','panel.js');
+const ra=radarSource.indexOf('  async function syncWidget(state) {'),rb=radarSource.indexOf('  function update() {',ra);
+assert(ra>=0&&rb>ra);
+let closes=0,opens=0,sends=0,lastNotice;
+const radarTest=new Function('a2','render','sent',[
+ 'let widgetOpen=true,widgetReady=true,activeSize=100,activeCompact=false;',
+ 'let pendingDelivery={id:1,sentAt:Date.now()-2000},missedAckRetry=true,ackPaused=false,lastPayload="old",updateQueued=false,note="";',
+ 'const ackFailure="Radar stopped responding",widgetName="radar";',
+ 'const widgetSize=()=>({width:230,height:312}),widgetPayload=s=>s;',
+ 'const model={snapshot:()=>({size:100,compact:false})};',
+ 'const sendWidget=async()=>sent();',
+ radarSource.slice(ra,rb),
+ 'return {syncWidget,retry(){ackPaused=false},state(){return {widgetOpen,pendingDelivery,ackPaused,note}}};'
+].join('\n'))({widgets:{close:async()=>{closes++},open:async()=>{opens++}}},()=>{lastNotice=true},()=>sends++);
+await radarTest.syncWidget({size:100,compact:false});
+assert.equal(closes,1);assert.equal(radarTest.state().widgetOpen,false);assert.equal(radarTest.state().pendingDelivery,null);assert(radarTest.state().ackPaused);assert(lastNotice);
+await radarTest.syncWidget({size:100,compact:false});assert.equal(opens,0);assert.equal(sends,0);
+radarTest.retry();await radarTest.syncWidget({size:100,compact:false});
+assert.equal(opens,1);assert.equal(sends,1);
+console.log('PASS actual radar sync: missing acknowledgement closes the stale widget, stays paused and permits explicit recovery.');
