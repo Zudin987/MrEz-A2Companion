@@ -23,6 +23,7 @@ struct Release {tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
 struct Asset {id:u64,name:String,size:u64,digest:Option<String>,state:String}
 #[derive(Clone)]
 struct Candidate {version:String,id:u64,size:u64,digest:String}
+enum Latest { Unpublished, Current, NewerInstalled, Available(Candidate) }
 struct State {status:Status, candidate:Option<Candidate>, last_check:Option<Instant>, busy:bool}
 static STATE:OnceLock<Mutex<State>>=OnceLock::new();
 fn state()->&'static Mutex<State>{STATE.get_or_init(||Mutex::new(State{status:Status::default(),candidate:None,last_check:None,busy:false}))}
@@ -73,34 +74,38 @@ async fn limited(mut r:reqwest::Response,cap:usize)->Result<Vec<u8>,String>{
  }
  Ok(out)
 }
-async fn latest(app:&tauri::AppHandle)->Result<Option<Candidate>,String>{
+async fn latest(app:&tauri::AppHandle)->Result<Latest,String>{
  let http=client()?;
  let res=request(&http,format!("{API}/releases/latest"),"application/vnd.github+json").send().await.map_err(|_|"Could not contact GitHub releases.")?;
  match res.status().as_u16(){
   200=>{},
   403|429=>return Err("GitHub update check rate-limited. Try again later.".into()),
-  404=>return Err("No published release found. Check the GitHub release page.".into()),
+  404=>return Ok(Latest::Unpublished),
   _=>return Err("GitHub releases temporarily unavailable.".into())
  }
  let rel:Release=serde_json::from_slice(&limited(res,1024*1024).await?).map_err(|_|"Invalid release metadata.")?;
- if rel.draft||rel.prerelease{return Err("No stable published release is available.".into())}
+ if rel.draft||rel.prerelease{return Ok(Latest::Unpublished)}
  let current=app.package_info().version.to_string();
  let next=release_version(&rel.tag_name).ok_or("Release tag must use vMAJOR.MINOR.PATCH.")?;
- if next<=version(&current).ok_or("Invalid installed version.")?{return Ok(None)}
+ let installed=version(&current).ok_or("Invalid installed version.")?;
+ if next<installed{return Ok(Latest::NewerInstalled)}
+ if next==installed{return Ok(Latest::Current)}
  let mut assets=rel.assets.into_iter().filter(|a|a.name==ASSET&&a.state=="uploaded");
  let a=assets.next().ok_or("Release does not contain the full Windows installer.")?;
  if assets.next().is_some(){return Err("Ambiguous release installer.".into())}
  let digest=a.digest.as_deref().and_then(|d|d.strip_prefix("sha256:")).filter(|d|d.len()==64&&d.bytes().all(|b|b.is_ascii_hexdigit())).ok_or("Release installer has no GitHub SHA-256 digest.")?.to_ascii_lowercase();
  if a.size<1024*1024||a.size>MAX{return Err("Release installer size is outside the allowed range.".into())}
- Ok(Some(Candidate{version:format!("{}.{}.{}",next[0],next[1],next[2]),id:a.id,size:a.size,digest}))
+ Ok(Latest::Available(Candidate{version:format!("{}.{}.{}",next[0],next[1],next[2]),id:a.id,size:a.size,digest}))
 }
 async fn check(app:&tauri::AppHandle)->Result<(),String>{
  let _busy=Busy::claim()?;
  {let mut s=lock();s.last_check=Some(Instant::now());s.candidate=None;s.status.available=None;}
  message("checking","Checking public GitHub releases…");
  match latest(app).await{
-  Ok(Some(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
-  Ok(None)=>{message("current","You are running the latest published version.");Ok(())},
+  Ok(Latest::Available(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
+  Ok(Latest::Current)=>{message("current","You are running the latest published version.");Ok(())},
+  Ok(Latest::NewerInstalled)=>{message("current","This development build is newer than the latest published release.");Ok(())},
+  Ok(Latest::Unpublished)=>{message("unpublished","No public release has been published yet. Automatic updates will be available after publication.");Ok(())},
   Err(e)=>{message("error",&e);Err(e)}
  }
 }
@@ -169,8 +174,8 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let result=async{
   // Re-read current release metadata to prevent installing a removed/replaced
   // asset from a stale check.
-  let c=latest(app).await?.ok_or("The available release has changed.")?;
-  if c.id!=candidate.id||c.digest!=candidate.digest{return Err("Release changed. Check again before installing.".into())}
+  let Latest::Available(c)=latest(app).await? else{return Err("The available release has changed.".into())};
+  if c.id!=candidate.id||c.digest!=candidate.digest||c.size!=candidate.size||c.version!=candidate.version{return Err("Release changed. Check again before installing.".into())}
   if game_running()||(automatic&&!auto(app)){message("available","Installation deferred. The game is open or automatic installation was disabled.");return Ok(())}
   let path=download(app,&c).await?;
   if game_running()||(automatic&&!auto(app)){let _=tokio::fs::remove_file(&path).await;message("available","Installation deferred. The game is open or automatic installation was disabled.");return Ok(())}
@@ -192,7 +197,10 @@ pub fn companion_update_status(app:tauri::AppHandle,window:tauri::WebviewWindow)
 #[tauri::command]
 pub fn companion_update_auto(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:bool)->Result<(),String>{
  settings_only(&window)?;let s=app.try_state::<AppState>().ok_or("Application is not ready.")?;
- s.settings.set(AUTO,if enabled{"true"}else{"false"});s.settings.flush().map_err(|_|"Could not save update preference.".into())
+ let previous=auto(&app);
+ s.settings.set(AUTO,if enabled{"true"}else{"false"});
+ if s.settings.flush().is_err(){s.settings.set(AUTO,if previous{"true"}else{"false"});return Err("Could not save update preference; previous setting restored.".into())}
+ Ok(())
 }
 #[tauri::command]
 pub async fn companion_update_check(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{settings_only(&window)?;check(&app).await}
@@ -206,7 +214,7 @@ pub fn start(app:tauri::AppHandle){
  // Only clean the specific updater-generated installer names from earlier
  // launches. Never touch settings, voice packs or any other directory.
  if let Ok(path)=credential(&app){if let Some(parent)=path.parent(){if let Ok(files)=std::fs::read_dir(parent.join("updates")){
-  for f in files.flatten(){let name=f.file_name().to_string_lossy().into_owned();if name.starts_with("companion-update-")&&name.ends_with(".exe")&&name.len()==53{let _=std::fs::remove_file(f.path());}}
+  for f in files.flatten(){let name=f.file_name().to_string_lossy().into_owned();if name.strip_prefix("companion-update-").and_then(|n|n.strip_suffix(".exe")).is_some_and(|n|n.len()==32&&n.bytes().all(|b|b.is_ascii_hexdigit())){let _=std::fs::remove_file(f.path());}}
  }}}
  tauri::async_runtime::spawn(async move{
   tokio::time::sleep(Duration::from_secs(12)).await;
