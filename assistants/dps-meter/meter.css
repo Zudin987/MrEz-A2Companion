@@ -49,3 +49,14 @@ html.meter-overlay-document,html.meter-overlay-document body{margin:0;overflow:h
 /* Stronger HP contrast and quiet, aligned performance strip. */
 .target-hp{height:17px;background:#26191fc4;border:1px solid #e96c6545;border-radius:2px}.target-hp-fill{background:linear-gradient(90deg,#8e202a,#e13d46);opacity:1}.target-hp-label{line-height:15px;font-size:11px;font-weight:700;text-shadow:0 1px 2px #000,0 0 3px #000}.target-hp.unknown{background:#14212b55;border-color:#8895a52c}.target-hp.unknown .target-hp-label{font-weight:500;color:#e0e5ea}.meter-track{background:color-mix(in srgb,var(--job) calc(var(--alpha)*17%),transparent)}.meter-bar{background:linear-gradient(90deg,color-mix(in srgb,var(--job) 48%,#131b24),color-mix(in srgb,var(--job) 77%,#18212b));opacity:var(--alpha)}.meter-row.dead .meter-track{background:#626a7133}.meter-row.dead .meter-bar{background:linear-gradient(90deg,#343b43,#737b83)}
 .meter-footer{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;margin-top:3px;padding:4px 10px 3px;background:rgba(13,21,29,calc(var(--alpha)*.30));border-top:1px solid #a9c1d13b;font-size:10px}.meter-footer>span{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;line-height:1.25}.meter-footer>span:nth-child(even){border-left:1px solid #a9c1d12b;padding-left:9px}.meter-footer strong{font-size:11px;font-weight:600}.meter-footer .avg-fps strong,.meter-footer .avg-ping strong{color:#b5c8d5}.meter-footer .ping strong{color:#b3dda7}.meter-footer .fps strong{color:#fff}
+
+/* Compact twelve-skill detail page. Keep all metrics without a scrolling viewport. */
+body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:1.25}
+.detail-window .analysis-title{margin:0 0 6px}.detail-window .analysis-title strong{font-size:16px}
+.detail-window .analysis-stat{padding:5px 7px}.detail-window .analysis-stat strong{font-size:14px}
+.detail-window .analysis-perf{padding:5px 0;gap:3px 10px}
+.detail-window .analysis-tools{margin:5px 0;gap:4px}.detail-window .skill-search{width:145px;margin-left:auto}.detail-window .analysis-tools select{max-width:132px}
+.detail-window .analysis-skill{padding:3px 1px}.detail-window .skill-line{gap:5px;grid-template-columns:minmax(0,1fr) auto 43px;font-size:11px}
+.detail-window .skill-rail{height:3px;margin:2px 0}.detail-window .skill-meta{font-size:10px;line-height:1.1}
+.detail-window .analysis-note{font-size:9px;line-height:1.25;margin:5px 0 0}.detail-window .skill-pages{margin:4px 0}
+.meter-footer>span>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meter-footer .avg-fps,.meter-footer .avg-ping{font-size:10px}

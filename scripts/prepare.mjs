@@ -790,7 +790,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 let mut snapshot=state.data_storage.companion_meter_snapshot();
                                 if let Some(ref mut v)=snapshot{
                                     if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
-                                    if plugin_on(&app,"performance-monitor"){if let Some((ping,fps))=companion_performance::meter_reading(){v["ping"]=ping;v["fps"]=fps;}}
+                                    if plugin_on(&app,"performance-monitor"){if let Some((ping,fps,rolling))=companion_performance::meter_reading(){v["ping"]=ping;v["fps"]=fps;v["rollingPerformance"]=rolling;}}
                                     let sheet=state.data_storage.own_stat_sheet();if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
                                     if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}
                                 }

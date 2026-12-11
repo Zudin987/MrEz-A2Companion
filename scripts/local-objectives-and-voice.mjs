@@ -13,7 +13,7 @@ write(objective,'catalog.js',catalog.slice(0,from)+JSON.stringify(defs,null,2)+c
 let s=read(objective,'plugin.js');
 s=rep(s,'const types = ["corridor", "abyss"];','const types = ["corridor", "abyss", "dungeon"];');
 s=rep(s,'types: Array.isArray(src.types) ? types.filter((type) => src.types.includes(type)) : types,','types: Array.isArray(src.types) ? types.filter(type => src.types.includes(type) || type === "dungeon" && src.localScopeVersion !== 1) : types,\n      localScopeVersion:1,');
-s=rep(s,'feed: true, primary:', 'feed: bool(src.feed, false) && src.localScopeVersion === 1, primary:');
+s=rep(s,'feed: true, primary:', 'feed: false, primary:');
 s=rep(s,'"overlay", "age", "locked", "autoBoss"];','"overlay", "age", "locked", "autoBoss", "feed"];');
 s=rep(s,'const scope = inAbyss ? "Abyss" : "Paused outside Abyss";','const scope = inAbyss ? "Abyss" : [600081,600082,600083,620021,620022].includes(tracker.map) ? "Sanctuary" : "Outside supported zones";');
 s=rep(s,'Waiting for active boss reports. You can also pin any objective.','Waiting for live boss HP. Enter the objective area and engage the boss.');
@@ -100,6 +100,7 @@ s=rep(s,'          tools.append(pinned, primary, dismiss);',`          for (cons
 s=rep(s,'settings.autoBoss ? "Waiting for live boss HP. Enter the objective area and engage the boss." : "Pin an Abyss boss or Corridor Core above."', 'emptyHint');
 s=rep(s,'        $("rows").replaceChildren(content);',`        container.replaceChildren(content);
         if (focused) (replacement || container).focus({ preventScroll: true });`);
+s=s.replace('"overlay", "age", "locked", "autoBoss", "feed"]; ','"overlay", "age", "locked", "autoBoss", "feed"]; ');
 write(objective,'plugin.js',s);
 s=read(objective,'logic.js');
 s=rep(s,'    track(key, def, at, pinned = false) {','    findMatchingPin(def) {\n      return [...this.items.values()].find(other=>typeof other.key === "string" && !other.diedAt && sameReportedObjective(other.def,def));\n    }\n\n    track(key, def, at, pinned = false) {');

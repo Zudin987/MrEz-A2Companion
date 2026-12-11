@@ -1,5 +1,5 @@
 //! A bounded daily journal of the game's measured ping and FPS.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::Read;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -60,6 +60,25 @@ struct Day {
 
 type History = BTreeMap<NaiveDate, Day>;
 
+// At most one observation per second per metric, with a fixed ten-minute horizon.
+const WINDOW_MS:i64=600_000;
+const WINDOW_CAP:usize=600;
+#[derive(Default)]
+struct Rolling { samples:VecDeque<(i64,u32)>,sum:u64 }
+impl Rolling {
+    fn expire(&mut self,now:i64){
+        while self.samples.front().is_some_and(|(at,_)|now.saturating_sub(*at)>=WINDOW_MS||*at>now){
+            if let Some((_,value))=self.samples.pop_front(){self.sum-=u64::from(value);}
+        }
+    }
+    fn record(&mut self,at:i64,value:u32,now:i64){
+        self.expire(now);
+        if value==0||at>now||now.saturating_sub(at)>=WINDOW_MS||self.samples.back().is_some_and(|(last,_)|at<=*last){return;}
+        if self.samples.len()>=WINDOW_CAP{if let Some((_,old))=self.samples.pop_front(){self.sum-=u64::from(old);}}
+        self.samples.push_back((at,value));self.sum+=u64::from(value);
+    }
+    fn average(&self)->Option<f64>{(!self.samples.is_empty()).then(||self.sum as f64/self.samples.len() as f64)}
+}
 #[derive(Default)]
 struct Journal {
     history: History,
@@ -68,6 +87,9 @@ struct Journal {
     last_write: Option<Instant>,
     last_ping_at: Option<i64>,
     live: Value,
+    rolling_ping: Rolling,
+    rolling_fps: Rolling,
+    rolling_ping_at: Option<i64>,
 }
 
 static JOURNAL: OnceLock<Mutex<Journal>> = OnceLock::new();
@@ -162,6 +184,7 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     let enabled = super::plugin_on(app, ID);
     let path = state.app_data_dir.join(FILE);
     if !enabled {
+        if let Some(lock)=JOURNAL.get(){let mut j=lock.lock().unwrap_or_else(|p|p.into_inner());j.rolling_ping=Rolling::default();j.rolling_fps=Rolling::default();j.rolling_ping_at=None;j.live=Value::Null;}
         return;
     }
     let today = Local::now().date_naive();
@@ -187,6 +210,13 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     let mut journal = journal();
     journal.load(&path, today);
     journal.prune(today);
+    if !game {journal.rolling_ping=Rolling::default();journal.rolling_fps=Rolling::default();journal.rolling_ping_at=None;}
+    journal.rolling_ping.expire(now);journal.rolling_fps.expire(now);
+    if let Some((value,at))=ping {
+        if journal.rolling_ping_at.is_none_or(|previous|at>previous){journal.rolling_ping.record(at,value,now);journal.rolling_ping_at=Some(at);}
+    }
+    if !capture_fps {journal.rolling_fps=Rolling::default();}
+    if let Some(value)=fps {journal.rolling_fps.record(now,value,now);}
     let mut extra = None;
     if let Some((value, at)) = ping {
         if journal.record_ping(value, at, today) {
@@ -214,10 +244,10 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
 }
 
 // Reuse the current reading without loading history or starting a sampler.
-pub(super) fn meter_reading()->Option<(Value,Value)> {
+pub(super) fn meter_reading()->Option<(Value,Value,Value)> {
  let lock=JOURNAL.get()?;
  let j=lock.lock().unwrap_or_else(|p|p.into_inner());
- Some((j.live["ping"].clone(),j.live["fps"].clone()))
+ Some((j.live["ping"].clone(),j.live["fps"].clone(),json!({"ping":j.rolling_ping.average(),"fps":j.rolling_fps.average()})))
 }
 pub(super) fn snapshot(app: &tauri::AppHandle) -> Option<Value> {
     let state = app.try_state::<AppState>()?;
@@ -290,3 +320,5 @@ mod tests {
         assert_eq!(journal.history.first_key_value().unwrap().0, &cutoff(today));
     }
 }
+
+#[cfg(test)] #[test] fn companion_performance_rolling_window(){let mut r=Rolling::default();r.record(1000,40,1000);r.record(1000,100,1000);r.record(2000,80,2000);assert_eq!(r.average(),Some(60.0));r.expire(601000);assert_eq!(r.average(),Some(80.0));r.expire(602000);assert_eq!(r.average(),None);for i in 0..2000{r.record(i*1000,60,i*1000);}assert_eq!(r.samples.len(),600);assert_eq!(r.average(),Some(60.0));}
