@@ -33,3 +33,13 @@ assert.equal(control.checked,false);
 assert.equal(control.disabled,false);
 assert.equal(logging.notices.length,1);
 console.log('PASS workspace: stale updater response rejected, fresh status restored, failed logging save rolled back.');
+
+const readiness=new Function(section('const raidMaps=','function updateConnectionGuide(){')+'return readiness')();
+assert.equal(readiness('boss-telegraph',20)[1],'neutral');
+assert.equal(readiness('boss-telegraph',600083)[1],'good');
+assert.equal(readiness('objective-tracker',20)[1],'good');
+assert.equal(readiness('objective-tracker',1010)[1],'neutral');
+assert.match(readiness('hidden-cube-radar',23)[0],/paused in Abyss/);
+assert.match(readiness('black-cloud-cards',21)[0],/collection active/);
+assert.match(readiness('hidden-cube-radar',null)[0],/Waiting for map/);
+console.log('PASS workspace: zone eligibility is distinct from enable preference.');
