@@ -860,6 +860,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             let factor=window.scale_factor().unwrap_or(1.0);
             if window.inner_size().map(|s|(s.width as f64/factor-w).abs()>1.1||(s.height as f64/factor-h).abs()>1.1).unwrap_or(true) {
                 crate::platform::window::set_size(&window,tauri::LogicalSize::new(w,h).into());
+                if let Ok(at)=window.outer_position(){let (x,y)=keep_on_screen(&app,&window,(at.x,at.y));if (x,y)!=(at.x,at.y){let _=window.set_position(tauri::PhysicalPosition::new(x,y));}}
             }
         }
     }`,'fit actual overlay bounds');

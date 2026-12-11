@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, sound:false, community:true, communityVersion:1, visualVersion:1, manualServer:0, motion:true, pins:[]};
+const defaults = {overlay:true, lock:false, alerts:true, sound:false, community:true, communityVersion:1, visualVersion:1, manualServer:0, motion:true, size:"normal", pins:[]};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -23,7 +23,7 @@ function restore(raw) {
   if (!raw || typeof raw !== "object") return {...defaults};
   return {
     overlay:raw.visualVersion===1?raw.overlay!==false:true, visualVersion:1, lock:raw.lock === true, alerts:raw.alerts !== false,
-    sound:raw.sound === true, community:raw.communityVersion===1?raw.community!==false:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false,
+    sound:raw.sound === true, community:raw.communityVersion===1?raw.community!==false:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false, size:["small","normal","large"].includes(raw.size)?raw.size:"normal",
     pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.filter(id => byId.has(id)) : [])].slice(0, items.length)
   };
 }
@@ -231,7 +231,7 @@ function tick() {
   const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {
     rows: testing?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
-    notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion
+    notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion,size:prefs.size
   } : null);
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
   void fetchCommunity();
@@ -279,7 +279,7 @@ $("options").addEventListener("click", event => {
   event.target.setAttribute("aria-expanded", String(!settings.hidden));
   if (!settings.hidden) $("show-overlay").focus();
 });
-const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound", community:"community",motion:"motion"};
+const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound", community:"community",motion:"motion",size:"size"};
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
     const control = event.target;
@@ -287,7 +287,7 @@ for (const [id, key] of Object.entries(fields)) {
       try { await a2.widgets.lock(control.checked); }
       catch (error) { control.checked = prefs.lock; feedback(String(error.message || error)); return; }
     }
-    prefs[key] = control.type === "checkbox" ? control.checked : Number(control.value);
+    prefs[key] = control.type === "checkbox" ? control.checked : key==="size"?control.value:Number(control.value);
     if (key === "sound") void enableSound();
     if (key === "community") { feedEpoch++; retryAt = 0; fetchError = false; if (!prefs.community) shared.clear(); }
     void savePrefs(prefs);
