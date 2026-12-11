@@ -16,7 +16,7 @@ const savePrefs = Companion.latest(value => a2.storage.set("preferences", value)
 const saveMaps = Companion.latest(value => a2.storage.set("maps", value), message => {
   if (message) { cacheDirty = true; feedback(message); }
 });
-const overlay = Companion.overlay("event-timers", {width: 112, height: 116}, feedback);
+const overlay = Companion.overlay("event-timers", {width: 440, height: 156}, feedback);
 const when = new Intl.DateTimeFormat(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
 
 function restore(raw) {
@@ -230,7 +230,7 @@ function tick() {
   const due=pinned.filter(({item,state})=>TimerLogic.showReminder(state,now)||notices.has(item.id)).sort((a,b)=>Number(!!b.state.active)-Number(!!a.state.active)||(a.state.at??Infinity)-(b.state.at??Infinity));
   const notice = alert && alert.end > now && !due.length ? alert.message : "";
   void overlay((game && prefs.overlay && due.length || notice) ? {
-    rows: prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
+    rows: alert?.test&&alert.end>now?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:state.label ?? TimerLogic.countdown(state.at, now),active:state.active===true})) : [],
     notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion
   } : null);
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
@@ -296,8 +296,7 @@ for (const [id, key] of Object.entries(fields)) {
 }
 $("test").addEventListener("click", async () => {
   await enableSound();
-  remind("Event Timers · test reminder", clock());
-  tick();
+  const now=clock();remind("Event Timers · test reminder",now);alert.test=true;alert.end=now+10000;tick();
 });
 async function start() {
   await a2.ready();

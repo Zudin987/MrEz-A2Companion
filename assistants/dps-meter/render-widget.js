@@ -2,10 +2,11 @@ let previous="",collapsed=false,current=null,grip=null,drag=null,meterLocked=fal
 const root=document.getElementById("meter");
 function paint(){if(!current)return;root.hidden=false;root.classList.toggle("collapsed",collapsed);
  const prefs={...current.prefs,...(drag?{width:drag.width}:{})};
- MeterRender.render(root,current.view,prefs,null,action=>{
+ MeterRender.render(root,current.view,prefs,r=>{if(!meterLocked&&!prefs.lock)a2.widget.post({action:"details",id:r.id}).catch(()=>{});},action=>{
   if(action==="collapse"){collapsed=!collapsed;MeterRender.collapse(root,collapsed);return;}
   a2.widget.post({action}).catch(()=>{});
  });
+ let panel=root.querySelector(".overlay-analysis");if(current.detail){if(!panel){panel=document.createElement("div");panel.className="overlay-analysis analysis";panel.addEventListener("pointerdown",e=>e.stopPropagation());panel.addEventListener("dblclick",e=>e.stopPropagation());root.append(panel);}if(!panel.contains(document.activeElement)){const scroll=panel.scrollTop;MeterDetails.render(panel,current.detail,current.view,()=>a2.widget.post({action:"close-details"}).catch(()=>{}));panel.scrollTop=scroll;}}else panel?.remove();
  if(!grip){grip=document.createElement("span");grip.className="meter-resize";grip.title="Drag to resize overlay";root.append(grip);
   grip.addEventListener("pointerdown",e=>{if(e.button!==0||meterLocked||current.prefs?.lock)return;e.stopPropagation();e.preventDefault();const width=Math.max(320,Math.min(640,Number(current.prefs?.width)||420));drag={x:e.screenX,start:width,width,id:e.pointerId};grip.setPointerCapture(e.pointerId);});
   grip.addEventListener("pointermove",e=>{if(!drag||e.pointerId!==drag.id)return;e.stopPropagation();const scale=(Number(current.prefs?.scale)||100)/100;drag.width=Math.max(320,Math.min(640,Math.round(drag.start+(e.screenX-drag.x)/scale)));root.style.setProperty("--width",drag.width+"px");root.classList.toggle("narrow",drag.width<385);});

@@ -40,7 +40,7 @@ const patches={
     ],
     [
       "        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {",
-      "        if inner.companion_mode { return false; } // no DPS-only miss/resist rows\n        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {"
+      "        if inner.companion_mode { let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);return inner.companion_meter.as_mut().is_some_and(|m|m.no_damage(target_id,actor,skill_code,matches!(kind,NoDamageHit::Resist))); }\n        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {"
     ],
     [
       "        let from = inner.current_map_id.replace(map_id);",
@@ -791,6 +791,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 if let Some(ref mut v)=snapshot{
                                     if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
                                     if plugin_on(&app,"performance-monitor"){if let Some((ping,fps))=companion_performance::meter_reading(){v["ping"]=ping;v["fps"]=fps;}}
+                                    let sheet=state.data_storage.own_stat_sheet();if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
                                     if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}
                                 }
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));
