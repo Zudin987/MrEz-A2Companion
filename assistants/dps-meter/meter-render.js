@@ -7,26 +7,60 @@ const MeterRender=(()=>{
  function motion(p){return p.motion!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches;}
  const put=(n,v)=>{v=String(v);if(n.textContent!==v)n.textContent=v;};
  function action(symbol,title,fn){const b=el("button","");b.append(glyph(symbol));b.type="button";b.title=title;b.setAttribute("aria-label",title);b.addEventListener("pointerdown",e=>e.stopPropagation());b.addEventListener("dblclick",e=>e.stopPropagation());b.addEventListener("click",fn);return b;}
- function labeled(cls,label){const n=el("span",cls),value=el("strong","","—");n.append(el("span","",label),value);return {n,value};}
  function init(root,onPlayer,onAction){
   const header=el("div","meter-header");
   const state={rows:new Map(),onPlayer,onAction,order:"",ghosts:new Set(),locked:null,metric:null,sortKey:null,descending:true,lastView:null,lastPrefs:null,hpKey:null,lastHp:null};
   if(onAction){const controls=el("div","meter-actions");state.lock=action("lock","Lock position",()=>state.onAction("lock"));state.collapse=action("collapse","Collapse or expand meter",()=>state.onAction("collapse"));controls.append(action("reset","Reset encounter",()=>state.onAction("reset")),action("metric","Switch DPS / damage",()=>state.onAction("metric")),state.lock,action("settings","Open DPS Meter settings",()=>state.onAction("settings")),state.collapse,action("hide","Hide overlay",()=>state.onAction("hide")));header.append(controls);}
-  const summary=el("div","meter-summary"),partyCount=el("span","party-size"),target=el("span","target"),identity=el("div","encounter-identity");identity.append(target,partyCount);
-  const clock=el("strong","clock"),total=el("strong","total"),elapsed=el("div","encounter-stat"),damage=el("div","encounter-stat");elapsed.append(el("span","stat-label","Elapsed"),clock);damage.append(el("span","stat-label","Total damage"),total);const attempt=el("span","attempt"),history=el("select","quick-history");history.setAttribute("aria-label","Quick encounter history");history.addEventListener("pointerdown",e=>e.stopPropagation());history.addEventListener("change",()=>state.onAction?.("history",history.value));summary.append(identity,attempt,elapsed,damage);header.prepend(summary);if(onAction)header.append(history);
-  const hp=el("div","target-hp"),hpTrack=el("div","hp-track"),hpFill=el("span","target-hp-fill"),hpText=el("span","target-hp-label"),hpLabels=el("div","hp-labels");const hpNumbers=el("span","hp-numbers","HP");hpLabels.append(hpNumbers,hpText);hpTrack.append(hpFill);hp.append(hpLabels,hpTrack);
-  const prediction=el("div","meter-prediction"),enrage=el("span","enrage"),eta=el("span","kill-eta"),margin=el("span","enrage-margin");prediction.append(enrage,eta,margin);const party=el("div","party-summary"),partyNow=el("strong","party-now"),partyAvg=el("strong","party-avg");party.append(el("span","","Party now"),partyNow,el("span","","Avg"),partyAvg);const head=el("div","meter-head"),metricHead=el("button","metric sort-button","Avg DPS"),shareHead=el("button","share sort-button","Share"),nowHead=el("button","now-dps sort-button","Now"),damageHead=el("button","damage-col sort-button","Dmg");for(const b of [metricHead,shareHead,nowHead,damageHead])b.type="button";head.append(el("span","rank","#"),el("span","name-head","Player"),damageHead,nowHead,metricHead,shareHead);
+  const summary=el("div","meter-summary"),target=el("span","target"),attempt=el("span","attempt");
+  const clock=el("strong","clock"),total=el("strong","total");
+  const historyControl=el("label","history-control"),historyLabel=el("span","history-mode","Live"),history=el("select","quick-history");
+  historyLabel.setAttribute("aria-hidden","true");
+  history.setAttribute("aria-label","Quick encounter history");
+  history.addEventListener("pointerdown",e=>e.stopPropagation());
+  history.addEventListener("dblclick",e=>e.stopPropagation());
+  history.addEventListener("change",()=>state.onAction?.("history",history.value));
+  historyControl.append(historyLabel,history);
+  summary.append(target,attempt,clock,total,historyControl);
+  header.prepend(summary);
+
+  const hp=el("div","target-hp"),hpTrack=el("div","hp-track"),hpFill=el("span","target-hp-fill");
+  const hpLabels=el("div","hp-labels"),hpNumbers=el("span","hp-numbers"),hpText=el("span","target-hp-label");
+  const eta=el("span","kill-eta"),status=el("span","encounter-status");
+  hpLabels.append(hpNumbers,eta,status,hpText);
+  hpTrack.append(hpFill);
+  hp.append(hpLabels,hpTrack);
+
+  const prediction=el("div","meter-prediction"),enrage=el("span","enrage"),margin=el("span","enrage-margin");
+  prediction.append(enrage,margin);
+  const party=el("div","party-summary"),partyValues=el("div","party-values");
+  const partyCurrent=el("span","party-current","Now "),partyAverage=el("span","","Avg ");
+  const partyNow=el("strong","party-now"),partyAvg=el("strong","party-avg");
+  partyCurrent.append(partyNow);
+  partyAverage.append(partyAvg);
+  partyValues.append(partyCurrent,partyAverage);
+  party.append(el("span","","Party DPS"),partyValues);
+
+  const head=el("div","meter-head"),metricHead=el("button","metric sort-button","Avg DPS"),shareHead=el("button","share sort-button","Share"),nowHead=el("button","now-dps sort-button","Now"),damageHead=el("button","damage-col sort-button","Dmg");for(const b of [metricHead,shareHead,nowHead,damageHead])b.type="button";head.append(el("span","rank","#"),el("span","name-head","Player"),damageHead,nowHead,metricHead,shareHead);
   for(const [button,key] of [[metricHead,"metric"],[shareHead,"share"],[nowHead,"currentDps"],[damageHead,"damage"]]){button.addEventListener("click",()=>{if(state.sortKey===key)state.descending=!state.descending;else{state.sortKey=key;state.descending=true;}render(root,state.lastView,state.lastPrefs,state.onPlayer,state.onAction);});}
   const list=el("div","meter-list"),empty=el("div","meter-empty","No confirmed party damage yet");list.append(empty);
-  const foot=el("div","meter-footer"),avgHeading=el("span","telemetry-heading","10 min avg"),fps=el("strong","fps","—"),ping=el("strong","ping","—"),avgFps=el("strong","avg-fps","—"),avgPing=el("strong","avg-ping","—");foot.append(el("span","telemetry-label","Ping"),ping,el("span","telemetry-slash","/"),avgPing,el("span","telemetry-label fps-label","FPS"),fps,el("span","telemetry-slash","/"),avgFps,avgHeading);
-  const content=el("div","meter-content"),inner=el("div","meter-content-inner");inner.append(hp,prediction,party,head,list,foot);content.append(inner);Object.assign(state,{partyCount,target,clock,total,attempt,history,hp,hpFill,hpText,hpNumbers,prediction,enrage,eta,margin,party,partyNow,partyAvg,nowHead,damageHead,avgFps,avgPing,avgHeading,metricHead,shareHead,list,empty,foot,content,fps,ping});root.replaceChildren(header,content);states.set(root,state);return state;
+  const foot=el("div","meter-footer"),avgHeading=el("span","telemetry-heading");
+  const fps=el("strong","fps"),ping=el("strong","ping"),avgFps=el("strong","avg-fps"),avgPing=el("strong","avg-ping");
+  for(const [label,current,average] of [["Ping",ping,avgPing],["FPS",fps,avgFps]]){
+   const item=el("span","telemetry-item");
+   item.append(el("span","telemetry-label",label),current,el("span","telemetry-slash","/"),average);
+   foot.append(item);
+  }
+  foot.append(avgHeading);
+  const content=el("div","meter-content"),inner=el("div","meter-content-inner");inner.append(hp,prediction,party,head,list,foot);content.append(inner);
+  Object.assign(state,{target,clock,total,attempt,history,historyControl,historyLabel,hp,hpTrack,hpFill,hpText,hpNumbers,prediction,enrage,eta,status,margin,partyNow,partyAvg,nowHead,damageHead,avgFps,avgPing,avgHeading,metricHead,shareHead,list,empty,foot,content,fps,ping});
+  root.replaceChildren(header,content);states.set(root,state);return state;
  }
  function createRow(state,r){
   const line=el(state.onPlayer?"button":"div","meter-row");if(state.onPlayer){line.type="button";line.addEventListener("pointerdown",e=>e.stopPropagation());line.addEventListener("dblclick",e=>e.stopPropagation());line.addEventListener("click",()=>state.onPlayer(entry.data));}
-  const track=el("span","meter-track"),bar=el("span","meter-bar");track.append(bar);const rank=el("span","rank"),badge=el("span","rank-badge"),player=el("span","player"),icon=el("span","class-icon"),name=el("span","name"),power=el("span","power"),metric=el("span","metric"),share=el("span","share");const death=el("span","player-deaths");rank.append(badge);player.append(icon,name,power,death);const now=el("span","now-dps"),damage=el("span","damage-col");line.append(track,rank,player,damage,now,metric,share);
-  const entry={line,bar,rank:badge,icon,name,power,death,metric,share,now,damage,job:null,data:r};return entry;
+  const track=el("span","meter-track"),bar=el("span","meter-bar");track.append(bar);const rank=el("span","rank"),player=el("span","player"),icon=el("span","class-icon"),name=el("span","name"),power=el("span","power"),metric=el("span","metric"),share=el("span","share");const death=el("span","player-deaths");player.append(icon,name,power,death);const now=el("span","now-dps"),damage=el("span","damage-col");line.append(track,rank,player,damage,now,metric,share);
+  const entry={line,bar,rank,icon,name,power,death,metric,share,now,damage,job:null,data:r};return entry;
  }
- function updateRow(entry,r,i,max,metric){
+ function updateRow(entry,r,i,metric){
   entry.data=r;entry.line.classList.toggle("own",r.own===true);entry.line.classList.toggle("dead",r.dead===true);entry.line.title=r.dead?"Dead · "+(r.deaths||0)+" deaths":(r.deaths||0)+" deaths";
   const job=MeterLogic.job(r.job);if(job!==entry.job){entry.job=job;entry.line.style.setProperty("--job",MeterLogic.color(r.job));entry.icon.title=job||"Unknown class";entry.icon.textContent=job.slice(0,1).toUpperCase()||"?";
    if(iconFiles[job]&&!missing.has(job)){const img=el("img");img.alt=job;img.decoding="async";img.onload=()=>{if(entry.job===job)entry.icon.replaceChildren(img)};img.onerror=()=>missing.add(job);img.src="assets/classes/"+iconFiles[job]+".png";}}
@@ -39,13 +73,77 @@ const MeterRender=(()=>{
   const opacity=Number(prefs.opacity),overall=Number(prefs.overall),scale=Number(prefs.scale);root.style.setProperty("--alpha",String(Math.max(.1,Math.min(1,(Number.isFinite(opacity)?opacity:72)/100))));root.style.setProperty("--overall",String(Math.max(.2,Math.min(1,(Number.isFinite(overall)?overall:100)/100))));root.style.setProperty("--scale",String(Math.max(.65,Math.min(1.25,(Number.isFinite(scale)?scale:100)/100))));
   const width=Math.max(320,Math.min(640,Number(prefs.width)||398));root.style.setProperty("--width",width+"px");root.classList.toggle("narrow",width<=352);root.classList.toggle("is-locked",prefs.lock===true);root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",prefs.motion===false);
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
-  root.classList.toggle("hide-now",prefs.showNow===false||width<365);root.classList.toggle("hide-damage",prefs.showDamage!==true||width<470||prefs.metric==="damage");root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"?metric:state.sortKey;
-  const ranked=MeterLogic.rows(view).sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));const max=1;root.classList.toggle("dense-raid",rows.length>10);
-  put(state.partyCount,(view?.partySize?ranked.length+"/"+view.partySize:ranked.length)+" players");put(state.target,view?.targetName||"Waiting for combat");state.target.title=view?.targetName||"Waiting for combat";
-  const hpKey=view?.id!=null?String(view.id)+":"+String(view.target??""):(view?.target!=null?String(view.target):null);if(state.hpKey!==hpKey){state.hpKey=hpKey;state.lastHp=null;}
-  const valid=Number.isFinite(view?.hpPercent)&&view.hpPercent>=0&&view.hpPercent<=100;const hpValue=valid?view.hpPercent:hpKey!==null?state.lastHp:null;if(valid)state.lastHp=hpValue;const stale=hpValue!==null&&(!valid||view?.hpStale===true);
-  state.hp.hidden=hpValue===null;state.hp.toggleAttribute("data-stale",stale);state.hpFill.style.transform="scaleX("+((hpValue??0)/100)+")";put(state.hpText,hpValue===null?"":(stale?"Last seen · ":"")+hpValue.toFixed(1)+"%");
-  root.classList.toggle("historical",prefs.historyView===true);put(state.attempt,Number.isFinite(view?.attempt)&&!view.dummy?"Try "+view.attempt+(view.outcome==="wipe"?" · Wipe":view.outcome==="kill"?" · Clear":""):"");state.attempt.hidden=!state.attempt.textContent;put(state.hpNumbers,Number.isFinite(view?.hpCurrent)&&Number.isFinite(view?.hpMax)?"HP "+MeterLogic.fmt(view.hpCurrent)+" / "+MeterLogic.fmt(view.hpMax):"HP");const prediction=prefs.historyView?null:MeterLogic.enrage(view,prefs.enrageDurations),eta=(!stale&&!view?.ended&&!view?.idle&&!prefs.historyView&&Number.isFinite(view?.killEta))?view.killEta:null;state.prediction.hidden=prefs.showPrediction===false||(!prediction&&eta===null);put(state.enrage,prediction?"Enrage "+MeterLogic.elapsed(prediction.remaining):"");put(state.eta,eta===null?"":"ETA "+MeterLogic.elapsed(eta));const margin=eta!==null?prediction?.margin:null;put(state.margin,Number.isFinite(margin)?(margin>=0?"+":"−")+MeterLogic.elapsed(Math.abs(margin))+" margin":"");state.margin.dataset.quality=Number.isFinite(margin)?margin>=0?"good":"bad":"unknown";put(state.partyNow,prefs.historyView?"—":MeterLogic.fmt(view?.partyCurrentDps));put(state.partyAvg,MeterLogic.fmt(view?.partyAverageDps??(Number.isFinite(view?.total)&&view?.duration>0?view.total*1000/view.duration:null)));const choices=Array.isArray(prefs.quickHistory)?prefs.quickHistory:[];const hs=JSON.stringify(choices.map(x=>[x.id,x.targetName,x.ownDps]));if(state.historySig!==hs){state.historySig=hs;const options=[el("option","","LIVE")];options[0].value="";for(const item of choices){const o=el("option","",(item.targetName||"Fight")+" · "+MeterLogic.fmt(item.ownDps));o.value=item.id;options.push(o);}state.history.replaceChildren(...options);}state.history.value=prefs.historyId||"";state.history.title=prefs.historyView?"Viewing a saved fight — select LIVE to return":"Quick encounter history (last ten)";state.history.hidden=!state.onAction||!choices.length;put(state.clock,MeterLogic.elapsed(view?.elapsed??view?.duration));put(state.total,Number.isFinite(view?.total)?MeterLogic.fmt(view.total):"—");state.total.title=Number.isFinite(view?.total)?Math.round(view.total).toLocaleString("en-US")+" total damage":"";
+  const historical=prefs.historyView===true;
+  root.classList.toggle("hide-now",historical||prefs.showNow===false||width<365);root.classList.toggle("hide-damage",prefs.showDamage!==true||width<470||prefs.metric==="damage");root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"?metric:state.sortKey;
+  const ranked=MeterLogic.rows(view).sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));
+  root.classList.toggle("historical",historical);
+  const target=view?.targetName||"Waiting for combat";
+  const partyCount=view?.partySize?ranked.length+"/"+view.partySize:ranked.length;
+  put(state.target,target);
+  state.target.title=view?target+" · "+partyCount+" players":target;
+  put(state.attempt,Number.isFinite(view?.attempt)&&!view.dummy?"Try "+view.attempt:"");
+  state.attempt.hidden=!state.attempt.textContent;
+  put(state.clock,MeterLogic.elapsed(view?.elapsed??view?.duration));
+  state.clock.title="Encounter duration";
+  put(state.total,MeterLogic.fmt(view?.total));
+  state.total.title=Number.isFinite(view?.total)?Math.round(view.total).toLocaleString("en-US")+" total damage":"";
+
+  const choices=Array.isArray(prefs.quickHistory)?prefs.quickHistory:[];
+  const selectedHistory=prefs.historyId||"";
+  const historySig=JSON.stringify([selectedHistory,choices.map(x=>[x.id,x.targetName,x.ownDps])]);
+  if(state.historySig!==historySig){
+   state.historySig=historySig;
+   const options=[el("option","","Live")];
+   options[0].value="";
+   for(const item of choices){
+    const option=el("option","",(item.targetName||"Fight")+" · "+MeterLogic.fmt(item.ownDps));
+    option.value=item.id;
+    options.push(option);
+   }
+   if(selectedHistory&&!choices.some(item=>item.id===selectedHistory)){
+    const option=el("option","",target);
+    option.value=selectedHistory;
+    options.push(option);
+   }
+   state.history.replaceChildren(...options);
+  }
+  if(state.history.value!==selectedHistory)state.history.value=selectedHistory;
+  put(state.historyLabel,historical?"History":"Live");
+  state.history.title=historical?"Viewing a saved fight. Select Live to return.":"Quick encounter history (last ten)";
+  state.historyControl.hidden=!state.onAction||(!choices.length&&!selectedHistory);
+
+  const hpKey=view?.id!=null?String(view.id)+":"+String(view.target??""):(view?.target!=null?String(view.target):null);
+  if(state.hpKey!==hpKey){state.hpKey=hpKey;state.lastHp=null;}
+  const validHp=Number.isFinite(view?.hpPercent)&&view.hpPercent>=0&&view.hpPercent<=100;
+  if(validHp){
+   const knownAmounts=Number.isFinite(view.hpCurrent)&&Number.isFinite(view.hpMax)&&view.hpMax>0&&view.hpCurrent>=0&&view.hpCurrent<=view.hpMax;
+   state.lastHp={percent:view.hpPercent,numbers:knownAmounts?"HP "+MeterLogic.fmt(view.hpCurrent)+" / "+MeterLogic.fmt(view.hpMax):"HP"};
+  }
+  const hp=validHp||hpKey!==null?state.lastHp:null;
+  const stale=hp!==null&&(!validHp||view?.hpStale===true);
+  const outcome=view?.outcome==="kill"?"Cleared":view?.outcome==="wipe"?"Wipe":"";
+  const showPrediction=prefs.showPrediction!==false&&!historical&&!outcome&&!view?.ended&&!view?.idle;
+  const prediction=showPrediction?MeterLogic.enrage(view,prefs.enrageDurations):null;
+  const eta=showPrediction&&hp&&!stale&&Number.isFinite(view?.killEta)?view.killEta:null;
+  const margin=eta!==null?prediction?.margin:null;
+
+  state.hp.hidden=hp===null&&!outcome;
+  state.hpTrack.hidden=state.hpNumbers.hidden=state.hpText.hidden=hp===null;
+  state.hp.toggleAttribute("data-stale",stale);
+  state.hpFill.style.transform="scaleX("+((hp?.percent??0)/100)+")";
+  put(state.hpNumbers,hp?.numbers??"");
+  put(state.hpText,hp===null?"":(stale?"Last seen · ":"")+hp.percent.toFixed(1)+"%");
+  state.eta.hidden=eta===null;
+  put(state.eta,eta===null?"":"ETA "+MeterLogic.elapsed(eta));
+  state.status.hidden=!outcome;
+  state.status.dataset.outcome=view?.outcome||"";
+  put(state.status,outcome);
+  state.prediction.hidden=!prediction;
+  put(state.enrage,prediction?"Enrage "+MeterLogic.elapsed(prediction.remaining):"");
+  put(state.margin,Number.isFinite(margin)?(margin>=0?"+":"−")+MeterLogic.elapsed(Math.abs(margin))+" margin":"");
+  state.margin.dataset.quality=Number.isFinite(margin)?margin>=0?"good":"bad":"unknown";
+  put(state.partyNow,historical?"—":MeterLogic.fmt(view?.partyCurrentDps));
+  put(state.partyAvg,MeterLogic.fmt(view?.partyAverageDps??(Number.isFinite(view?.total)&&view?.duration>0?view.total*1000/view.duration:null)));
   for(const [btn,k,label] of [[state.metricHead,"metric",metric==="damage"?"Damage":"Avg DPS"],[state.shareHead,"share","Share"],[state.nowHead,"currentDps","Now"],[state.damageHead,"damage","Dmg"]]){put(btn,label);btn.dataset.sort=state.sortKey===k?(state.descending?"descending":"ascending"):"none";btn.setAttribute("aria-label","Sort by "+label+(state.sortKey===k?(state.descending?", descending":", ascending"):""));}
   const order=rows.map(r=>r.id).join(","),changed=order!==state.order,animate=motion(prefs)&&!root.classList.contains("collapsed");
  const old=new Map();if(changed&&animate)for(const [id,e] of state.rows)old.set(id,e.line.getBoundingClientRect().top);
@@ -53,11 +151,11 @@ const MeterRender=(()=>{
  const ids=new Set(rows.map(r=>r.id));for(const [id,e] of state.rows)if(!ids.has(id)){
   if(e.anim)e.anim.cancel();
   if(animate&&state.ghosts.size<16){const y=e.line.offsetTop;e.line.classList.add("is-exiting");e.line.style.top=y+"px";e.line.setAttribute("aria-hidden","true");e.line.tabIndex=-1;state.ghosts.add(e.line);const a=e.line.animate([{opacity:1},{opacity:0,transform:"translateX(5px)"}],{duration:150,easing:"ease-out",fill:"forwards"});a.onfinish=()=>{e.line.remove();state.ghosts.delete(e.line);};}else e.line.remove();state.rows.delete(id);}
- rows.forEach((r,i)=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(animate)e.anim=e.line.animate([{opacity:0,transform:"translateY(3px)"},{opacity:1,transform:"none"}],{duration:190,easing:"ease-out"});}updateRow(e,r,places.get(r.id),max,metric);});
+ rows.forEach(r=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(animate)e.anim=e.line.animate([{opacity:0,transform:"translateY(3px)"},{opacity:1,transform:"none"}],{duration:190,easing:"ease-out"});}updateRow(e,r,places.get(r.id),metric);});
  if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);state.list.append(...nodes);state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate([{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:280,easing:"cubic-bezier(.2,.7,.2,1)"});}}}
  if(!animate)for(const e of state.rows.values())if(e.anim)e.anim.cancel();state.empty.hidden=rows.length>0;
  if(state.metric!==null&&state.metric!==metric&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:180,easing:"ease-out"});}if(!animate)state.metricAnim?.cancel();state.metric=metric;
-  const historical=prefs.historyView===true,avg=historical?view?.performance:view?.rollingPerformance;for(const [node,metric,value] of [[state.ping,"ping",historical?null:view?.ping],[state.fps,"fps",historical?null:view?.fps],[state.avgPing,"ping",avg?.ping],[state.avgFps,"fps",avg?.fps]]){const tone=MeterLogic.telemetryTone(metric,value);node.dataset.quality=tone;node.title=tone==="good"?"Good":tone==="warn"?"Moderate":tone==="bad"?"Poor":"Unavailable";}put(state.avgHeading,historical?"fight avg":"10m avg");state.avgHeading.title=historical?"Recorded encounter averages":"Current / rolling 10-minute average";put(state.avgFps,Number.isFinite(avg?.fps)?Math.round(avg.fps):"—");put(state.avgPing,Number.isFinite(avg?.ping)?Math.round(avg.ping)+" ms":"—");put(state.fps,!historical&&Number.isFinite(view?.fps)?Math.round(view.fps):"—");put(state.ping,!historical&&Number.isFinite(view?.ping)?Math.round(view.ping)+" ms":"—");state.foot.title=view?.truncated?"Partial data: actor limit reached":"";
+  const avg=historical?view?.performance:view?.rollingPerformance;for(const [node,metric,value] of [[state.ping,"ping",historical?null:view?.ping],[state.fps,"fps",historical?null:view?.fps],[state.avgPing,"ping",avg?.ping],[state.avgFps,"fps",avg?.fps]]){const tone=MeterLogic.telemetryTone(metric,value);node.dataset.quality=tone;node.title=tone==="good"?"Good":tone==="warn"?"Moderate":tone==="bad"?"Poor":"Unavailable";}put(state.avgHeading,historical?"Fight avg":"Now / 10 min avg");state.avgHeading.title=historical?"Recorded encounter averages":"Current / rolling 10-minute average";put(state.avgFps,Number.isFinite(avg?.fps)?Math.round(avg.fps):"—");put(state.avgPing,Number.isFinite(avg?.ping)?Math.round(avg.ping)+" ms":"—");put(state.fps,!historical&&Number.isFinite(view?.fps)?Math.round(view.fps):"—");put(state.ping,!historical&&Number.isFinite(view?.ping)?Math.round(view.ping)+(Number.isFinite(avg?.ping)?"":" ms"):"—");state.foot.title=view?.truncated?"Partial data: actor limit reached":"";
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
  return {render,el,collapse};

@@ -300,8 +300,8 @@ try{
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'];const d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rollingPerformance:{ping:90,fps:75},performance:{ping:55,fps:120},rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});
   await page.getByText('Krynel',{exact:true}).waitFor();await page.getByText('323.0K',{exact:true}).waitFor();
   await page.getByText('Krynel',{exact:true}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='details'&&e.id===0));
-  assert.equal(await page.locator('.overlay-analysis').count(),0);assert.deepEqual(await page.locator('.telemetry-heading').allTextContents(),['10m avg']);assert.equal(await page.locator('.avg-ping').textContent(),'90 ms');assert.equal(await page.locator('.avg-fps').textContent(),'75');assert.equal(await page.locator('.avg-fps').getAttribute('data-quality'),'good');assert.equal(await page.locator('.avg-ping').getAttribute('data-quality'),'good');assert.equal(await page.locator('.meter-row').first().evaluate(e=>getComputedStyle(e).height),'25px');
-  assert.equal(await page.locator('.meter-head .power').count(),0);await page.getByRole('button',{name:'Sort by Avg DPS, descending'}).click();assert.equal(await page.locator('.meter-row .rank-badge').last().textContent(),'1');await page.getByRole('button',{name:'Sort by Avg DPS, ascending'}).click();assert.equal(await page.locator('.meter-row .rank-badge').first().textContent(),'1');assert.equal(await page.locator('.player .power').count(),8);
+  assert.equal(await page.locator('.overlay-analysis').count(),0);assert.deepEqual(await page.locator('.telemetry-heading').allTextContents(),['Now / 10 min avg']);assert.equal(await page.locator('.avg-ping').textContent(),'90 ms');assert.equal(await page.locator('.avg-fps').textContent(),'75');assert.equal(await page.locator('.avg-fps').getAttribute('data-quality'),'good');assert.equal(await page.locator('.avg-ping').getAttribute('data-quality'),'good');assert.equal(await page.locator('.meter-row').first().evaluate(e=>getComputedStyle(e).height),'25px');
+  assert.equal(await page.locator('.meter-head .power').count(),0);await page.getByRole('button',{name:'Sort by Avg DPS, descending'}).click();assert.equal(await page.locator('.meter-row .rank').last().textContent(),'1');await page.getByRole('button',{name:'Sort by Avg DPS, ascending'}).click();assert.equal(await page.locator('.meter-row .rank').first().textContent(),'1');assert.equal(await page.locator('.player .power').count(),8);
   await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);
   assert.equal(await page.locator('.meter-row').count(),8);await fits(page.locator('.hud'),page,'DPS meter');assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   const firstRow=await page.locator('.meter-row').first().elementHandle();await page.evaluate(()=>{const row=document.querySelector('.meter-row');row.dataset.retained='true';});
@@ -309,8 +309,10 @@ try{
   await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await firstRow.evaluate(e=>e.isConnected),true);
   await page.evaluate(()=>emitWidget({view:{id:'fight',targetName:'Test target',hpPercent:42.5,duration:273000,total:1200000,rows:[{id:0,name:'Krynel',job:'templar',cp:323000,dps:10e6,damage:1200000,share:100,dead:true,deaths:1}]},prefs:{opacity:82,compact:true,motion:false}}));await page.locator('.meter-row.dead').waitFor();await page.getByText('42.5%',{exact:true}).waitFor();assert.equal(await page.locator('.target-hp-fill').evaluate(e=>e.style.transform),'scaleX(0.425)');assert.equal(await page.locator('.player-deaths').first().textContent(),'· D-1');
   await page.evaluate(()=>emitWidget({view:{id:'fight',targetName:'Test target',hpPercent:39,duration:274000,total:1200000,rows:[{id:0,name:'Krynel',job:'templar',cp:323000,dps:10e6,damage:1200000,share:100,dead:false,deaths:1}]},prefs:{opacity:82,compact:true,motion:false}}));await page.locator('.meter-row.dead').waitFor({state:'detached'});assert.equal(await page.locator('.player-deaths').first().textContent(),'· D-1');assert.equal(await page.locator('.meter-row').first().getAttribute('data-retained'),'true');
-  await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'hidden'});
-  await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'visible'});
+  await page.locator('.meter-header').hover();await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'hidden'});
+  await page.locator('.meter-header').hover();await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'visible'});
+  await page.locator('.meter-footer').hover();
+  assert.equal(await page.locator('.meter-actions').evaluate(e=>getComputedStyle(e).pointerEvents),'none');
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'],d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);await page.waitForTimeout(450);
   await page.screenshot({path:path.join(output,'overlay-meter-minimal-8.png'),omitBackground:true});
   await page.setViewportSize({width:630,height:800});
@@ -325,15 +327,34 @@ try{
   await page.evaluate(()=>document.body.style.background='transparent');await page.setViewportSize({width:520,height:560});await page.evaluate(v=>emitWidget(v),fixture(8,false,100,72,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===8);await fits(page.locator('.hud'),page,'standard eight players');
   const compact=fixture(10,false,100,80,false,'dps');compact.prefs={...compact.prefs,compact:true,width:520,playerFilter:'top5',showNow:true,showDamage:true,quickHistory:[{id:'saved:1',targetName:'Old boss',ownDps:30000}],enrageDurations:{'600002:7':300}};compact.view.mapId=600002;compact.view.npc=7;compact.view.duration=83000;compact.view.killEta=60000;compact.view.hpPercent=50;compact.view.hpCurrent=3400000;compact.view.hpMax=6800000;compact.view.attempt=2;compact.view.partyCurrentDps=123000;compact.view.partyAverageDps=110000;compact.view.rows.forEach((r,i)=>{r.own=i===9;r.currentDps=10000-i*100;r.deaths=0;});
   await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===5);assert.equal(await page.locator('.meter-row.own').count(),1);assert.equal(await page.locator('.player-deaths').first().textContent(),'');await page.getByText('HP 3.40M / 6.80M',{exact:true}).waitFor();await page.getByText('Try 2',{exact:true}).waitFor();await page.getByText('ETA 01:00',{exact:true}).waitFor();await page.getByText('Enrage 03:37',{exact:true}).waitFor();assert.equal(await page.locator('.meter-head .damage-col').isVisible(),true);await page.getByRole('combobox',{name:'Quick encounter history'}).selectOption('saved:1');await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='history'&&e.value==='saved:1'));
+  assert(await page.locator('.meter-header').evaluate(e=>e.getBoundingClientRect().height<=32));
+  assert.equal(await page.locator('.meter-summary .history-mode').textContent(),'Live');
+  assert.equal(await page.locator('.hp-labels .kill-eta').textContent(),'ETA 01:00');
+  const history={view:{...compact.view,outcome:'kill',ended:true,hpPercent:0,hpCurrent:0},prefs:{...compact.prefs,historyView:true,historyId:'saved:1'}};
+  await page.evaluate(v=>emitWidget(v),history);
+  await page.getByText('Cleared',{exact:true}).waitFor();
+  assert.equal(await page.locator('.hp-labels .encounter-status').textContent(),'Cleared');
+  assert.equal(await page.locator('.history-mode').textContent(),'History');
+  assert.equal(await page.locator('.meter-head .now-dps').isVisible(),false);
+  assert.equal(await page.locator('.hp-labels .kill-eta').isVisible(),false);
+  assert.equal(await page.locator('.target-hp-label').textContent(),'0.0%');
+  assert.equal(await page.locator('.telemetry-heading').textContent(),'Fight avg');
   compact.prefs.playerFilter='mine';await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await page.locator('.meter-row.own').count(),1);
   for(const width of [320,398,520]){
-    const data=fixture(5,false,100,80,false,'dps');data.prefs.width=width;data.view.id='design-'+width;data.view.targetName='Ultimate Berk';data.view.duration=83000;data.view.total=6820000;data.view.hpPercent=64.2;data.view.rows[0].name='非常に長い名前찐빵LongLatinName';data.view.rows[0].share=50.3;data.view.rows[0].deaths=1;
+    const data=fixture(5,false,100,80,false,'dps');data.prefs={...data.prefs,width,compact:true,showNow:false,quickHistory:compact.prefs.quickHistory};data.view.id='design-'+width;data.view.targetName='Ultimate Berk';data.view.duration=83000;data.view.total=6820000;data.view.hpPercent=64.2;data.view.killEta=63000;data.view.rows[0].name='非常に長い名前찐빵LongLatinName';data.view.rows[0].share=50.3;data.view.rows[0].deaths=1;
     await page.evaluate(v=>emitWidget(v),data);await page.locator('.meter-row').first().getByText('50.3%',{exact:true}).waitFor();await fits(page.locator('.hud'),page,'guide width '+width);
     assert.equal(await page.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),.503);
     assert.equal(await page.locator('.target-hp-label').textContent(),'64.2%');
-    assert(await page.locator('.meter-row .rank-badge').first().evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return Math.abs((r.left+r.right-p.left-p.right)/2)<1;}));
+    assert(await page.locator('.meter-row .rank').first().evaluate(node=>{
+      const range=document.createRange();range.selectNodeContents(node);
+      const text=range.getBoundingClientRect(),cell=node.getBoundingClientRect();
+      return Math.abs((text.left+text.right-cell.left-cell.right)/2)<1;
+    }));
+    assert.equal(await page.locator('.hp-track').evaluate(e=>getComputedStyle(e).height),'6px');
+    assert(await page.locator('.hp-track').evaluate(e=>['::before','::after'].every(p=>getComputedStyle(e,p).content!=='none')));
+    assert.equal(await page.locator('.hp-labels .kill-eta').textContent(),'ETA 01:03');
     await page.screenshot({path:path.join(output,'overlay-meter-guide-'+width+'.png'),omitBackground:true});
-    data.view.hpStale=true;await page.evaluate(v=>emitWidget(v),data);await page.getByText('Last seen · 64.2%',{exact:true}).waitFor();
+    data.view.hpStale=true;await page.evaluate(v=>emitWidget(v),data);await page.getByText('Last seen · 64.2%',{exact:true}).waitFor();assert.equal(await page.locator('.hp-labels .kill-eta').isVisible(),false);
     data.view.hpStale=false;data.view.hpPercent=0;await page.evaluate(v=>emitWidget(v),data);await page.getByText('0.0%',{exact:true}).waitFor();
     data.view.id+='-next';delete data.view.hpPercent;await page.evaluate(v=>emitWidget(v),data);await page.locator('.target-hp').waitFor({state:'hidden'});
   }
