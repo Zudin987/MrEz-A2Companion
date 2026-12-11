@@ -74,6 +74,32 @@ s=rep(s,'lastManualRefresh = Date.now(); dismissed.clear();','lastManualRefresh 
 s=rep(s,'$("refresh-feed").addEventListener("click",','$("resume-discovery").addEventListener("click",()=>{dismissed.clear();lastDiscovery="";changed();});\n  $("refresh-feed").addEventListener("click",');
 s=rep(s,'$("clear-all").disabled = !tracker.items.size;','$("clear-all").disabled = !tracker.items.size;\n      $("resume-discovery").disabled = !dismissed.size;');
 s=rep(s,'if (tracker.items.size || previewUntil || viewSignature || settings.autoBoss && Objective.isAbyss(tracker.map))','if (tracker.items.size || previewUntil || viewSignature || settings.autoBoss && (Objective.isAbyss(tracker.map)||[600081,600082,600083,620021,620022].includes(tracker.map)))');
+// The status and empty state describe the same location and discovery setting.
+s=rep(s,'const scope = inAbyss ? "Abyss" : [600081,600082,600083,620021,620022].includes(tracker.map) ? "Sanctuary" : "Outside supported zones";',
+ `const raid = [600081, 600082, 600083].includes(tracker.map);
+      const sanctuary = [620021, 620022].includes(tracker.map);
+      const scope = inAbyss ? "Abyss" : raid ? "Ludra" : sanctuary ? "Sanctuary" : "";
+      const emptyHint = running === false ? "Start AION 2 to track objectives."
+        : !tracker.map ? "Enter a map to start tracking."
+        : !inAbyss && !raid && !sanctuary ? "Enter Abyss, Ludra or a supported Sanctuary raid."
+        : !settings.autoBoss ? "Enable auto-discovery or open Manual tracking to pin an Abyss objective."
+        : "Waiting for HP updates from nearby objectives.";`);
+s=rep(s,'tracker.map ? `${scope} · Map ${tracker.map}` : "Waiting for a map load"', 'scope ? `${scope} · Map ${tracker.map}` : ""');
+s=rep(s,'$("session-status").textContent = info;', 'if ($("session-status").textContent !== info) $("session-status").textContent = info;');
+s=rep(s,'JSON.stringify([settings.primary, rows.map(presentation)])','JSON.stringify([settings.primary, rows.length ? null : emptyHint, rows.map(presentation)])');
+s=rep(s,'        const content = document.createDocumentFragment();',`        const container = $("rows");
+        const focused = container.contains(document.activeElement) ? document.activeElement : null;
+        let replacement = null;
+        const content = document.createDocumentFragment();`);
+s=rep(s,'          tools.append(pinned, primary, dismiss);',`          for (const [button, action] of [[pinned, "pin"], [primary, "primary"], [dismiss, "dismiss"]]) {
+            button.dataset.key = String(row.key);
+            button.dataset.action = action;
+            if (focused?.dataset.key === button.dataset.key && focused.dataset.action === action && !button.disabled) replacement = button;
+          }
+          tools.append(pinned, primary, dismiss);`);
+s=rep(s,'settings.autoBoss ? "Waiting for live boss HP. Enter the objective area and engage the boss." : "Pin an Abyss boss or Corridor Core above."', 'emptyHint');
+s=rep(s,'        $("rows").replaceChildren(content);',`        container.replaceChildren(content);
+        if (focused) (replacement || container).focus({ preventScroll: true });`);
 write(objective,'plugin.js',s);
 s=read(objective,'logic.js');
 s=rep(s,'    track(key, def, at, pinned = false) {','    findMatchingPin(def) {\n      return [...this.items.values()].find(other=>typeof other.key === "string" && !other.diedAt && sameReportedObjective(other.def,def));\n    }\n\n    track(key, def, at, pinned = false) {');
@@ -84,7 +110,7 @@ write(objective,'logic.js',s);
 s=read(raid,'logic.js');
 s=rep(s,'w.say.forEach(s => s && hooks.say(s, "low"));\n      show({ key: "test", kind: "call", text: w.big, sub: w.sub, end: at + 1800, until: at + 1800, preview: true });\n      if (c.phase) previewPhase(c, 1800);',
 'show({ key: "test", kind: "call", text: w.big, sub: w.sub, end: 0, until: at + 2500, preview: true });\n      w.say.forEach(s => s && hooks.say(s, "low", undefined, true));');
-s=rep(s,'    return {\n      preview,','    function testLease(until) {\n      const item=items.find(x=>x.key==="test"&&x.preview);\n      if(!item)return;\n      item.until=Math.max(now()+100,until);hooks.show(items);\n    }\n    return {\n      testLease,\n      preview,');
+s=rep(s,'    return {\n      preview,','    function testLease(until) {\n      const item=items.find(x=>x.key==="test"&&x.preview);\n      if(!item)return;\n      item.until=Math.max(now()+100,until);hooks.show(items);\n    }\n    return {\n      canPreview,\n      testLease,\n      preview,');
 write(raid,'logic.js',s);
 s=read(raid,'plugin.js');
 s=rep(s,'function say(text, prio = "high", valid) {','function say(text, prio = "high", valid, test = false) {');
@@ -94,6 +120,21 @@ s=rep(s,'  playing = slot;\n  scheduleTick();','  playing = slot;\n  if(slot.tes
 s=rep(s,'  slot.until = Date.now() + 15_000;','  slot.until = Date.now() + 15_000;\n  if(slot.test)engine.testLease(slot.until+650);');
 s=rep(s,'    slot.until = Date.now() + buffer.duration * 1000 + 1000;','    slot.until = Date.now() + buffer.duration * 1000 + 1000;\n    if(slot.test)engine.testLease(slot.until+650);');
 s=rep(s,'  detachPlayback(slot);\n  playNext();','  detachPlayback(slot);\n  if(slot.test&&!waiting?.test)engine.testLease(Date.now()+650);\n  playNext();');
-s=rep(s,'resetOverlayRetries();engine.test();scheduleTick();','resetOverlayRetries();stopVoice();engine.test();scheduleTick();');
+s=rep(s,'resetOverlayRetries();engine.test();scheduleTick();',`const status = $(".testStatus");
+  if (!engine.canPreview()) {
+    status.textContent = "A live mechanic is active. Try again when it ends.";
+    return;
+  }
+  if (!prefs.enabled || (!prefs.tts && (!prefs.widget || !gameOpen))) {
+    status.textContent = !prefs.enabled ? "Turn on live mechanic detection to run this test."
+      : !gameOpen ? "Open AION 2 to see the callout overlay, or enable spoken callouts."
+      : "Enable on-screen text or spoken callouts to run this test.";
+    return;
+  }
+  status.textContent = gameOpen && prefs.widget ? "Playing a test callout." : "Playing a voice sample.";
+  resetOverlayRetries();
+  stopVoice();
+  engine.test();
+  scheduleTick();`);
 write(raid,'plugin.js',s);
 console.log('Objective live local samples and raid quick-test audio lifetime upgraded.');

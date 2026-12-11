@@ -542,6 +542,8 @@ plugins=replaceOnce(plugins,'fn plugin_target(_app: &tauri::AppHandle, _id: &str
 prepared.set(pluginPath,plugins);
 frame=prepared.get(framePath);
 frame=replaceOnce(frame,'"black-cloud-cards":"shop-map-loaded"}[id]','"black-cloud-cards":"shop-map-loaded","hidden-cube-radar":"shop-map-loaded"}[id]','radar startup map');
+frame=replaceOnce(frame,'onFailure = () => {}','onFailure = () => {}, onReady = () => {}','frame readiness callback');
+frame=replaceOnce(frame,'        ready = true;\n        for (const m of queue.splice(0)) send(m);','        ready = true;\n        for (const m of queue.splice(0)) send(m);\n        onReady();','show controls after SDK handshake');
 prepared.set(framePath,frame);
 
 const dataPath='src-tauri/src/combat/data_storage.rs';
