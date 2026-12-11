@@ -43,3 +43,12 @@ assert.match(readiness('hidden-cube-radar',23)[0],/paused in Abyss/);
 assert.match(readiness('black-cloud-cards',21)[0],/collection active/);
 assert.match(readiness('hidden-cube-radar',null)[0],/Waiting for map/);
 console.log('PASS workspace: zone eligibility is distinct from enable preference.');
+
+let dispose=0,deliveries=0,finishSubscription;
+const deferred=new Promise(resolve=>finishSubscription=resolve);
+const subscription=new Function('say', 'let closed=false;const unsubscribers=[];'+section('async function subscribe(','async function start()')+'\nreturn {subscribe,close(){closed=true;for(const fn of unsubscribers.splice(0))fn()}}')(()=>{});
+let deliver;
+const subscribing=subscription.subscribe((name,handler)=>{deliver=handler;return deferred},'test',()=>deliveries++);
+subscription.close();finishSubscription(()=>dispose++);await subscribing;deliver({});
+assert.equal(dispose,1);assert.equal(deliveries,0);
+console.log('PASS workspace: late listener registration is disposed and cannot deliver after shutdown.');
