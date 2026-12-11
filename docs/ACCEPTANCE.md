@@ -59,3 +59,11 @@ All four settings index pages are newly authored desktop layouts, with a shared 
 - Run workspace async state regressions before dependency installation: a stale update status response must not undo a changed automatic-update preference; failed logging writes must roll back the switch. Native probe tests must preserve an in-progress sample when another start request arrives. Canonical version tags must be exact.
 - Verify Preferences clearly explains that only published releases trigger automatic updates. Verify Reconnect to game, Configure, overlay hiding descriptions and disabled logging controls before settings load.
 - Check Windows build, updater end-to-end, actual Abyss RAM and live notification behavior separately. Do not confuse inactive inherited-code compiler warnings with active runtime work. No release publication requested in this audit.
+
+## v0.4.4 desktop and widget audit
+- Overview status is a map eligibility hint, not a report of assistant-specific live detection. Verify all five states in Abyss, supported raids, unsupported field maps and game disconnected. Preserve the enable switches independently of paused state.
+- One tray action on Overview; compact raid quick tests and callout controls; preserve all existing voice selections, colors and sizing. New/reset raid text size is Medium (44); previous saved size remains unchanged.
+- Run real widget page tests with synthetic payloads for raid callouts, 36-cell Bingo, objective health and stale status, invitation notification, shop badge and cube radar. Check full radar and compact at 75%, 100%, 175%, including distance and key cost/count bounds. Verify the preview is visibly identified where supported.
+- Radar test is disabled when detection is disabled, game is closed or Abyss policy pauses detection. Radar compact mode must not reserve the 172px canvas row. Keep map/event restrictions, per-cube key eligibility and original colors. Check live detection, drag/lock, native DPI, opacity and actual memory usage on Windows separately.
+- Remove unused duplicated shop/radar templates and CSS only after confirming no references in each generated runtime. Preserve third-party notices and the original asset bundle checksum. 
+- v0.4.3 build #25 passed; release skipped by design. v0.4.4 requires fresh Windows build validation before any release.
