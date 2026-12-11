@@ -15,6 +15,12 @@ const parent=(name)=>'<!doctype html><html><head><style>html,body{margin:0;backg
 const server=http.createServer((req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/transparency-host'){
+   const name=url.searchParams.get('assistant');if(!['dps-meter','event-timers'].includes(name))throw Error('invalid assistant');
+   const host=fs.readFileSync(path.join(upstream,'public/plugin-widget.html'),'utf8');
+   res.setHeader('Content-Type','text/html');
+   res.end(host.replace('<script src="/src/js/pluginWidget.js"></script>', '<iframe sandbox="allow-scripts" src="/'+name+'/widget.html"></iframe>'));return;
+  }
   if(url.pathname==='/workspace'){res.setHeader('Content-Type','text/html');res.end(fs.readFileSync(path.join(upstream,'public/companion.html'),'utf8'));return}
   if(url.pathname==='/companion-icon.png'||url.pathname==='/companion.css'||url.pathname==='/companion.js'||url.pathname==='/src/js/pluginFrame.js'){
    res.setHeader('Content-Type',mime[path.extname(url.pathname)]);
@@ -295,17 +301,30 @@ try{
   await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'visible'});
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'],d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);await page.waitForTimeout(450);
-  await page.screenshot({path:path.join(output,'overlay-meter-aetherwing-8.png'),omitBackground:true});
+  await page.screenshot({path:path.join(output,'overlay-meter-minimal-8.png'),omitBackground:true});
   await page.setViewportSize({width:630,height:800});
   const fixture=(count,reverse,scale,opacity,motion,metric)=>({view:{targetName:'Ancient Abyss encounter with a very long title',duration:378000,partySize:count,total:9.5e14,peak:4.4e12,ping:84,fps:72,rows:Array.from({length:count},(_,i)=>({id:i,name:i===0?'APlayerWithAnExceptionallyLongCharacterName':('Player '+(i+1)),job:['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'][i%8],own:i===3,cp:323000+i*1000,dps:(reverse?i+1:count-i)*1e10,damage:(reverse?i+1:count-i)*1e13,share:100/count}))},prefs:{scale,opacity,overall:100,compact:false,motion,metric}});
   await page.evaluate(v=>emitWidget(v),fixture(16,false,120,20,false,'damage'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===16);await fits(page.locator('.hud'),page,'16 players at 120% scale');
   assert.equal(await page.locator('.meter-bar').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
-  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#c9d3ca,#e7d3a0,#86a7a0)');await page.screenshot({path:path.join(output,'overlay-meter-aetherwing-bright-16.png')});
+  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#c9d3ca,#e7d3a0,#86a7a0)');await page.screenshot({path:path.join(output,'overlay-meter-minimal-bright-16.png')});
   await page.evaluate(v=>emitWidget(v),fixture(16,true,100,70,true,'dps'));await page.waitForFunction(()=>document.querySelector('.meter-row .name').textContent==='Player 16');await page.waitForTimeout(450);await fits(page.locator('.hud'),page,'reordered raid');
-  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#121e2a,#242b40,#0b151d)');await page.screenshot({path:path.join(output,'overlay-meter-aetherwing-dark-16.png')});
+  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#121e2a,#242b40,#0b151d)');await page.screenshot({path:path.join(output,'overlay-meter-minimal-dark-16.png')});
   await page.evaluate(v=>emitWidget(v),fixture(1,false,75,50,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);await fits(page.locator('.hud'),page,'solo at 75%');
-  await page.screenshot({path:path.join(output,'overlay-meter-aetherwing-solo.png')});
+  await page.screenshot({path:path.join(output,'overlay-meter-minimal-solo.png')});
   await page.evaluate(()=>document.body.style.background='transparent');await page.setViewportSize({width:520,height:410});await page.evaluate(v=>emitWidget(v),fixture(8,false,100,72,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===8);await fits(page.locator('.hud'),page,'standard eight players');
  });
+ // Test the real host CSS and sandboxed child composition, not just a
+ // transparent CSS declaration on the widget itself.
+ for(const id of ['dps-meter','event-timers']){
+  const page=await browser.newPage({viewport:{width:630,height:400},colorScheme:'dark'});
+  await page.route('**/_sdk/a2.js',route=>route.fulfill({contentType:'application/javascript',body:'window.a2={on:()=>{},ready:async()=>true,widget:{post:async()=>{},area:async()=>{}}};'}));
+  await page.goto('http://127.0.0.1:'+server.address().port+'/transparency-host?assistant='+id);
+  await page.locator('iframe').waitFor();
+  await page.frameLocator('iframe').locator('.hud').waitFor({state:'attached'});
+  await page.evaluate(()=>document.body.style.setProperty('background','rgb(19,141,89)','important'));
+  const shot=await page.screenshot();
+  const rgb=await page.evaluate(async b64=>{const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);return [...ctx.getImageData(600,370,1,1).data];},shot.toString('base64'));
+  assert.deepEqual(rgb,[19,141,89,255],id+' sandbox iframe must not paint opaque canvas');await page.close();
+ }
  console.log('PASS actual widget previews: raid, Bingo, objective HP, invitation, shop badge, full and compact radar, DPS meter.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}

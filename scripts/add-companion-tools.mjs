@@ -26,12 +26,12 @@ console.log('Staged Companion Event Timers, Performance and DPS Meter tools.');
 function fingerprint(dir){
  const hash=createHash('sha256');
  function walk(rel=''){for(const name of fs.readdirSync(path.join(dir,rel)).sort()){
-  if(name==='.companion-build')continue;
+  if(name==='companion-build.sha256')continue;
   const child=path.join(rel,name),file=path.join(dir,child),stat=fs.lstatSync(file);
   if(stat.isDirectory())walk(child);else if(stat.isFile()){const bytes=fs.readFileSync(file);hash.update(JSON.stringify([child.split(path.sep).join('/'),bytes.length]));hash.update(bytes);}
   else throw Error('Unexpected assistant resource '+file);
  }}walk();return hash.digest('hex');
 }
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter']){
- const dir=path.join(bundle,id);fs.writeFileSync(path.join(dir,'.companion-build'),fingerprint(dir)+'\n');
+ const dir=path.join(bundle,id);fs.writeFileSync(path.join(dir,'companion-build.sha256'),fingerprint(dir)+'\n');
 }

@@ -9,7 +9,7 @@ const MeterRender=(()=>{
  function action(symbol,title,fn){const b=el("button","");b.append(glyph(symbol));b.type="button";b.title=title;b.setAttribute("aria-label",title);b.addEventListener("pointerdown",e=>e.stopPropagation());b.addEventListener("dblclick",e=>e.stopPropagation());b.addEventListener("click",fn);return b;}
  function labeled(cls,label){const n=el("span",cls),value=el("strong","","—");n.append(el("span","",label),value);return {n,value};}
  function init(root,onPlayer,onAction){
-  const header=el("div","meter-header"),brand=el("div","meter-brand"),logo=el("strong","","DPS Meter");brand.append(logo,el("span","brand-mark","Aetherwing"));header.append(brand);
+  const header=el("div","meter-header"),brand=el("div","meter-brand"),logo=el("strong","","DPS Meter");brand.append(logo);header.append(brand);
   const state={rows:new Map(),onPlayer,onAction,order:"",ghosts:new Set(),locked:null,metric:null};
   if(onAction){const controls=el("div","meter-actions");state.lock=action("lock","Lock position",()=>state.onAction("lock"));state.collapse=action("collapse","Collapse or expand meter",()=>state.onAction("collapse"));controls.append(action("metric","Switch DPS / damage",()=>state.onAction("metric")),state.lock,action("settings","Open DPS Meter settings",()=>state.onAction("settings")),state.collapse,action("hide","Hide overlay",()=>state.onAction("hide")));header.append(controls);}
   const summary=el("div","meter-summary"),party=el("span",""),partyCount=el("span","","0");party.append(el("span","summary-icon","♟"),partyCount);

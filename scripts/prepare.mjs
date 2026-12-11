@@ -493,14 +493,14 @@ mainApp=replaceFunction(mainApp,'fn seed_companion_plugins(resources:', 'pub fn 
 '            if !target.exists() && backup.exists(){fs::rename(&backup,&target)?;}',
 '            let expected=version(&src,id).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"missing or invalid bundled manifest"))?;',
 
-'            let stamp=fs::read_to_string(src.join(".companion-build"))?;',
+'            let stamp=fs::read_to_string(src.join("companion-build.sha256"))?;',
 '            if stamp.trim().len()!=64 || !stamp.trim().bytes().all(|b|b.is_ascii_hexdigit()){return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid bundle fingerprint"));}',
-'            if version(&target,id).as_deref()==Some(expected.as_str()) && fs::read_to_string(target.join(".companion-build")).ok().as_deref()==Some(stamp.as_str()){return Ok(());}',
+'            if version(&target,id).as_deref()==Some(expected.as_str()) && fs::read_to_string(target.join("companion-build.sha256")).ok().as_deref()==Some(stamp.as_str()){return Ok(());}',
 '            let nonce=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();',
 '            let stage=dest.join(format!(".seed-{id}-{}-{nonce}",std::process::id()));',
 '            if let Err(e)=copy_tree(&src,&stage){let _=fs::remove_dir_all(&stage);return Err(e);}',
 
-'            if version(&stage,id).as_deref()!=Some(expected.as_str()) || fs::read_to_string(stage.join(".companion-build")).ok().as_deref()!=Some(stamp.as_str()){let _=fs::remove_dir_all(&stage);return Err(io::Error::new(io::ErrorKind::InvalidData,"staged bundle mismatch"));}',
+'            if version(&stage,id).as_deref()!=Some(expected.as_str()) || fs::read_to_string(stage.join("companion-build.sha256")).ok().as_deref()!=Some(stamp.as_str()){let _=fs::remove_dir_all(&stage);return Err(io::Error::new(io::ErrorKind::InvalidData,"staged bundle mismatch"));}',
 '            let swap=(|| -> io::Result<()> {',
 '                if backup.exists(){fs::remove_dir_all(&backup)?;}',
 '                if target.exists(){fs::rename(&target,&backup)?;}',
@@ -858,6 +858,10 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             }
         }
     }`,'fit actual overlay bounds');
+ meterWidgets=replaceOnce(meterWidgets,'        crate::platform::window::set_size(&widget, tauri::LogicalSize::new(width, height).into());\n        // Grown past',`        if !matches!(id.as_str(),"dps-meter"|"event-timers") || !areas().lock().unwrap_or_else(|p|p.into_inner()).contains_key(widget.label()){
+            crate::platform::window::set_size(&widget, tauri::LogicalSize::new(width, height).into());
+        }
+        // Grown past`,'keep measured overlay size on reopen');
  prepared.set(meterWidgetsPath,meterWidgets);
  plugins=prepared.get(pluginPath);
  plugins=replaceOnce(plugins,'            .header("Content-Type", kind)','            .header("Content-Type", kind)\\n            .header("Cache-Control", "no-store")','avoid stale assistant webview assets');

@@ -25,5 +25,7 @@ box.addEventListener("pointerup", () => { pointer = null; });
 box.addEventListener("pointercancel", () => { pointer = null; });
 box.addEventListener("dblclick", () => { if (!locked) a2.widget.post({open: true}).catch(() => {}); });
 a2.on("locked", value => { locked = value === true; });
-new ResizeObserver(area).observe(box);
+let areaTimer=0;
+new ResizeObserver(()=>{if(!areaTimer)areaTimer=setTimeout(()=>{areaTimer=0;area();},40);}).observe(box);
+window.addEventListener('pagehide',()=>clearTimeout(areaTimer),{once:true});
 a2.ready().then(() => a2.widget.post({ready: true})).catch(() => {});
