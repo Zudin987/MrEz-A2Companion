@@ -51,6 +51,7 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/split-assistants.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/local-objectives-and-voice.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/redesign-assistants.mjs'),$dest)
+  Run 'node' @((Join-Path $root 'scripts/refine-overlays.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-v040.mjs'),$dest)
   Write-Host 'All five assistants and 548 offline recordings staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
