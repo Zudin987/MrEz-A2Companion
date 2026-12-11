@@ -39,6 +39,11 @@ fn version(s:&str)->Option<[u32;3]>{
  for n in &mut out{let v=p.next()?;if v.is_empty()||!v.bytes().all(|b|b.is_ascii_digit())||(v.len()>1&&v.starts_with('0')){return None}*n=v.parse().ok()?;}
  if p.next().is_some(){None}else{Some(out)}
 }
+fn release_version(tag:&str)->Option<[u32;3]>{
+ let v=version(tag.strip_prefix('v')?)?;
+ if tag!=format!("v{}.{}.{}",v[0],v[1],v[2]){return None}
+ Some(v)
+}
 fn credential(app:&tauri::AppHandle)->Result<PathBuf,String>{
  Ok(app.try_state::<AppState>().ok_or("Application is not ready.")?.app_data_dir.join("companion-update.credential"))
 }
@@ -80,7 +85,7 @@ async fn latest(app:&tauri::AppHandle)->Result<Option<Candidate>,String>{
  let rel:Release=serde_json::from_slice(&limited(res,1024*1024).await?).map_err(|_|"Invalid release metadata.")?;
  if rel.draft||rel.prerelease{return Err("No stable published release is available.".into())}
  let current=app.package_info().version.to_string();
- let next=rel.tag_name.strip_prefix('v').and_then(version).ok_or("Release tag must use vMAJOR.MINOR.PATCH.")?;
+ let next=release_version(&rel.tag_name).ok_or("Release tag must use vMAJOR.MINOR.PATCH.")?;
  if next<=version(&current).ok_or("Invalid installed version.")?{return Ok(None)}
  let mut assets=rel.assets.into_iter().filter(|a|a.name==ASSET&&a.state=="uploaded");
  let a=assets.next().ok_or("Release does not contain the full Windows installer.")?;
@@ -157,15 +162,16 @@ fn launch(_:&std::path::Path,_:&str)->Result<(),String>{Err("Windows updates onl
 
 async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let _busy=Busy::claim()?;
- if game_running(){message("available",if auto(app){"Update will install after AION 2 closes."}else{"Close AION 2, then select Install update again."});return Ok(())}
  let candidate=lock().candidate.clone().ok_or("Check for an available release first.")?;
- if automatic && app.try_state::<AppState>().and_then(|s|s.settings.get(ATTEMPT)).as_deref()==Some(candidate.version.as_str()){message("retry","An installation was already attempted. Select Check for updates to retry manually.");return Ok(())}
+ if game_running(){message("available",if auto(app){"Update will install after AION 2 closes."}else{"Close AION 2, then select Install update again."});return Ok(())}
+ if automatic && app.try_state::<AppState>().and_then(|s|s.settings.get(ATTEMPT)).as_deref()==Some(candidate.version.as_str()){message("retry","An installation was already attempted. Select Install update to retry manually.");return Ok(())}
  message("downloading",format!("Downloading version {}…",candidate.version));
  let result=async{
   // Re-read current release metadata to prevent installing a removed/replaced
   // asset from a stale check.
   let c=latest(app).await?.ok_or("The available release has changed.")?;
   if c.id!=candidate.id||c.digest!=candidate.digest{return Err("Release changed. Check again before installing.".into())}
+  if game_running()||(automatic&&!auto(app)){message("available","Installation deferred. The game is open or automatic installation was disabled.");return Ok(())}
   let path=download(app,&c).await?;
   if game_running()||(automatic&&!auto(app)){let _=tokio::fs::remove_file(&path).await;message("available","Installation deferred. The game is open or automatic installation was disabled.");return Ok(())}
   let state=app.try_state::<AppState>().ok_or("Application is not ready.")?;
@@ -219,5 +225,6 @@ pub fn start(app:tauri::AppHandle){
 mod tests{
  use super::*;
  #[test]fn companion_updater_versions(){assert!(version("v0.3.10")>version("0.3.9"));assert_eq!(version("0.3.1"),Some([0,3,1]));for s in ["0.3","0.03.1","0.3.1-alpha","0.3.1.2","../0.3.1","v-1.0.0"]{assert!(version(s).is_none());}}
+ #[test]fn companion_updater_canonical_tag(){assert_eq!(release_version("v0.4.3"),Some([0,4,3]));for s in ["0.4.3","vv0.4.3","v00.4.3","v0.4.3-alpha","v0.4.3/extra"]{assert!(release_version(s).is_none());}}
  #[test]fn companion_updater_redirects(){for s in ["https://release-assets.githubusercontent.com/a","https://objects.githubusercontent.com/a"]{assert!(asset_host(&reqwest::Url::parse(s).unwrap()));}for s in ["http://release-assets.githubusercontent.com/a","https://release-assets.githubusercontent.com.evil.test/a","https://evil.test/a","https://user@release-assets.githubusercontent.com/a","https://release-assets.githubusercontent.com:444/a"]{assert!(!asset_host(&reqwest::Url::parse(s).unwrap()));}}
 }
