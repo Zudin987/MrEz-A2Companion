@@ -67,3 +67,27 @@ All four settings index pages are newly authored desktop layouts, with a shared 
 - Radar test is disabled when detection is disabled, game is closed or Abyss policy pauses detection. Radar compact mode must not reserve the 172px canvas row. Keep map/event restrictions, per-cube key eligibility and original colors. Check live detection, drag/lock, native DPI, opacity and actual memory usage on Windows separately.
 - Remove unused duplicated shop/radar templates and CSS only after confirming no references in each generated runtime. Preserve third-party notices and the original asset bundle checksum. 
 - v0.4.3 build #25 passed; release skipped by design. v0.4.4 requires fresh Windows build validation before any release.
+
+## v0.4.5 pre-1.0 audit
+Baseline: v0.4.4 build #26 completed successfully. This review was made on a separate branch before triggering the next Windows build.
+
+### Repeated source checks
+- The checksum-matched original bundle passed its 12 hybrid tests, including 100,000 bounded objective readings and all original assistant JavaScript syntax checks.
+- All five generation stages were exercised in build order on the original archive, retaining 548 offline clips. The final integrated source run checked 42 non-voice JavaScript files (including the workspace) and passed the existing and new generated-code regression checks.
+- Regression tests exercise the actual generated local HP handler: matching manual pins work at capacity even with automatic discovery off; duplicate and older identity readings are rejected; dismissed objectives are not recreated until restored.
+- Regression tests exercise the actual radar sync function: missing both acknowledgement attempts closes the stale widget, prevents automatic reopen, and permits explicit retry.
+- Existing tests cover eight supported map/NPC cases, playback-linked raid preview text, native policy/bridge behavior, updater response ordering and preference rollback; new workspace test checks delayed listener registration after disposal.
+- These are source/logic checks with synthetic events or mocked host operations. They are not a substitute for a Windows installation or live game session.
+
+### 1.0 release gates
+1. Clean installation and upgrade from v0.4.4/v0.4.5; all five assistants and four offline voice packs load; saved preferences and overlay positions persist.
+2. Live Raid Assistant, Bingo and text/audio duration on all advertised supported raid modes; check the Season 2 game version for changes.
+3. Real party invitation; live Arena and Battlefield are not yet verified and must remain explicitly preview-only or be removed from the supported-feature list until verified.
+4. Black Cloud live stock and ownership, shop close via game menu transitions, Alt+Tab, shop tab changes, calibration at 100%/125%/150% DPI.
+5. Full and compact radar at 75%–175%, key eligibility, re-entry after Abyss, dismiss/undo, and no stale widget after game exit.
+6. Local objective HP with cloud fallback disabled, supported bosses in Abyss/Ludra/Sanctuary, manual pin, dismissal/resume, stale and defeated states. No invented HP outside the locally observable area.
+7. Collect at least two representative 60–120 minute crowded Abyss traces using Measure-Companion-Memory.ps1, including combat, map changes and idle recovery. The bounded objective table and combat aggregate tests do not prove every inherited entity/identity map is bounded. Those maps and the remaining inherited parser/third-party modules need further profiling and dependency review before broader removal.
+8. Verify installation from a published test release, correct SHA-256 verification, automatic update deferral during play and restart. Decide on Windows code signing and verify distribution rights for bundled offline voice assets before public 1.0 distribution.
+9. Confirm license notices, generated assistant source, preparation scripts, installer checksum, and corresponding source archive. Do not publish a release just because a build compiles.
+
+Release policy: keep version v0.4.5 Alpha for this validation build. A successful synthetic or CI run is not sufficient evidence to mark 1.0 stable.
