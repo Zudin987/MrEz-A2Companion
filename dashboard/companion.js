@@ -61,9 +61,18 @@ function syncFrames(){
   if(old)continue;
   const container=make("div","embedded-panel"),loading=make("p","loading","Loading assistant controls…");
   container.hidden=s.tab!==activeTab;container.append(loading);$("assistant-stage").append(container);
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,toast:msg=>say(msg),onSize:h=>{const el=container.querySelector("iframe");if(el&&Math.abs((parseInt(el.style.height)||0)-h)>2)el.style.height=h+"px"}});
-  const entry={spec:s,container,frame,visible:false};frames.set(s.id,entry);
-  frame.start().then(()=>{if(frames.get(s.id)!==entry)return;loading.remove();entry.visible=null;syncVisibility()}).catch(e=>{if(frames.get(s.id)!==entry)return;loading.textContent="Assistant could not load: "+String(e);say(loading.textContent,true)});
+  let entry;
+  const fail=message=>{
+   if(frames.get(s.id)!==entry||entry.failed)return;
+   entry.failed=true;entry.frame.destroy();
+   const recovery=make("div","panel missing-panel"),retry=make("button","","Retry loading");
+   recovery.append(make("h2","","Assistant controls could not start"),make("p","",String(message)),retry);
+   retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames()});
+   container.replaceChildren(recovery);say(s.name+": "+String(message),true);
+  };
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,toast:msg=>say(msg),onFailure:fail,onSize:h=>{const el=container.querySelector("iframe");if(el&&Math.abs((parseInt(el.style.height)||0)-h)>2)el.style.height=h+"px"}});
+  entry={spec:s,container,frame,visible:false,failed:false};frames.set(s.id,entry);
+  frame.start().then(()=>{if(frames.get(s.id)!==entry||entry.failed)return;loading.remove();entry.visible=null;syncVisibility()}).catch(e=>fail(String(e)));
  }
  syncVisibility();
 }
@@ -142,7 +151,7 @@ async function readUpdate(){
   $("update-auto").checked=!!u.auto;
   const running=["checking","downloading","installing"].includes(u.phase);
   $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";
-  $("update-install").hidden=u.phase!=="available"||!u.available;
+  $("update-install").hidden=!["available","retry"].includes(u.phase)||!u.available;
  }catch(e){setText("update-status","Update status unavailable: "+String(e))}
 }
 async function updateAction(command,args={}){
