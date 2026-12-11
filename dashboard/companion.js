@@ -12,7 +12,7 @@ const specs=[
 ];
 let view=null, busy=false,refreshing=false,closed=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map();
-let gameState="checking",probeBusy=false,probeState="idle";
+let gameState="checking",probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
  raid:["Enter a supported raid with the assistant enabled. It announces mechanics automatically.","Use Test callout to hear your selected voice before entering."],
  combat:["Leave party alerts on. Companion notifies you when it recognizes an incoming invitation.","Use simulated tests to check sound and overlay. Arena and Battlefield live detection is not verified."],
@@ -36,7 +36,7 @@ function updateConnectionGuide(){
   node.classList.toggle("statusgood",on&&!failed&&gameState==="connected");
   node.classList.toggle("statusbad",!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
  }
- const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";
+ const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";probe.title=gameState!=="connected"?"Connect to AION 2 before recording.":"";
 }
 
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
@@ -155,31 +155,34 @@ $("close").addEventListener("click",()=>invoke?.("close_settings_window"));
 $("overview-tray").addEventListener("click",()=>invoke?.("close_settings_window"));
 $("guide-action").addEventListener("click",()=>gameState==="connected"?invoke?.("close_settings_window"):nav("diagnostics"));
 $("quit").addEventListener("click",()=>{if(confirm("Exit Companion and stop all assistants?"))invoke?.("quit_app")});
-$("probe-start").addEventListener("click",async()=>{if(probeBusy||gameState!=="connected")return;probeBusy=true;updateConnectionGuide();try{await invoke("companion_probe_start");probeState="recording";$("probe-result").value="";$("probe-output").hidden=true;$("probe-state").textContent="Recording…";await readProbe()}catch(e){say(String(e),true)}finally{probeBusy=false;updateConnectionGuide()}});
-async function readProbe(){if(!invoke)return;try{const p=await invoke("companion_probe_result");probeState=p.state;$("probe-state").textContent=p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording";$("probe-output").hidden=p.state!=="finished";if(p.state==="finished")$("probe-result").value=JSON.stringify(p,null,2)}catch(e){$("probe-state").textContent="Diagnostic unavailable";probeState="idle"}finally{updateConnectionGuide()}}
+$("probe-start").addEventListener("click",async()=>{if(probeBusy||gameState!=="connected")return;probeBusy=true;probeEpoch++;updateConnectionGuide();try{await invoke("companion_probe_start");probeState="recording";$("probe-result").value="";$("probe-output").hidden=true;$("probe-state").textContent="Recording…";await readProbe()}catch(e){say(String(e),true)}finally{probeBusy=false;updateConnectionGuide()}});
+async function readProbe(){if(!invoke||probeReading)return;probeReading=true;const revision=probeEpoch;try{const p=await invoke("companion_probe_result");if(revision!==probeEpoch)return;probeState=p.state;setText("probe-state",p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording");$("probe-output").hidden=p.state!=="finished";if(p.state==="finished"){const sample=JSON.stringify(p,null,2);if($("probe-result").value!==sample)$("probe-result").value=sample}}catch(e){if(revision===probeEpoch){setText("probe-state","Diagnostic unavailable");probeState="unknown";$("probe-output").hidden=true}}finally{probeReading=false;updateConnectionGuide()}}
 async function copyDiagnostic(text){try{await navigator.clipboard.writeText(text);say("Copied to clipboard.")}catch{say("Clipboard unavailable. Select and copy the text manually.",true)}}
 $("copy-details").addEventListener("click",()=>copyDiagnostic($("details").textContent));$("copy-probe").addEventListener("click",()=>copyDiagnostic($("probe-result").value));
 setText("installed-version",document.querySelector(".version").textContent.split(" · ")[0]);
-let updateBusy=false;
+let updateBusy=false,updateReading=false,updateEpoch=0;
 async function readUpdate(){
- if(!invoke||updateBusy)return;
+ if(!invoke||updateBusy||updateReading)return;
+ updateReading=true;const revision=updateEpoch;
  try{
   const u=await invoke("companion_update_status");
+  if(updateBusy||revision!==updateEpoch)return;
   setText("update-status",u.message);
   setText("update-version",u.available?"v"+u.available:"");
   $("update-auto").checked=!!u.auto;
   const running=["checking","downloading","installing"].includes(u.phase);
-  $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";
+  $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running;
   $("update-install").hidden=!["available","retry"].includes(u.phase)||!u.available;
- }catch(e){setText("update-status","Update status unavailable: "+String(e))}
+ }catch(e){if(revision===updateEpoch&&!updateBusy){setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-check").disabled=false}}
+ finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy&&activeTab==="preferences")readUpdate()}
 }
 async function updateAction(command,args={}){
  if(!invoke||updateBusy)return;
- updateBusy=true;$("update-check").disabled=true;$("update-install").disabled=true;$("update-auto").disabled=true;
+ updateBusy=true;updateEpoch++;$("update-check").disabled=true;$("update-install").disabled=true;$("update-auto").disabled=true;
  if(command==="companion_update_check")setText("update-status","Checking GitHub releases…");
  try{await invoke(command,args)}
  catch(e){say(String(e),true)}
- finally{updateBusy=false;$("update-install").disabled=false;$("update-auto").disabled=false;await readUpdate()}
+ finally{updateBusy=false;updateEpoch++;await readUpdate()}
 }
 $("update-check").addEventListener("click",()=>updateAction("companion_update_check"));
 $("update-install").addEventListener("click",()=>{if(confirm("Install the verified release? Companion will close and restart when installation completes."))updateAction("companion_update_install")});
