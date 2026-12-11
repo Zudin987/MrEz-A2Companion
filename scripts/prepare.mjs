@@ -431,12 +431,6 @@ prepared.set('src-tauri/src/boss_report.rs',boss);
 // Limit pre-ready buffering, and use an authoritative current map at startup.
 const framePath='public/src/js/pluginFrame.js';
 let frame=fs.readFileSync(path.join(upstream,framePath),'utf8').replace(/\r\n/g,'\n');
-frame=replaceOnce(frame,'    let ready = false;','    let ready = false, destroyed = false;','frame lifetime');
-frame=replaceOnce(frame,'      else queue.push(msg);','      else { if(queue.length>=256) queue.shift(); queue.push(msg); }','bounded startup events');
-frame=replaceOnce(frame,'      else if (early) early.push(payload);','      else if (early) { if(early.length>=256) early.shift(); early.push(payload); }','bounded early events');
-frame=replaceOnce(frame,'        manifest = hello.manifest;','        if(destroyed) return hello;\n        manifest = hello.manifest;','frame start lifetime');
-frame=replaceOnce(frame,'        frame = document.createElement("iframe");','        const mapName={"boss-telegraph":"raid-map-loaded","heal-alert":"map-loaded","objective-tracker":"map","black-cloud-cards":"shop-map-loaded"}[id];\n        if(mapName && Number.isSafeInteger(hello.companionMap) && hello.companionMap>0) deliver("decoded:"+mapName,{map:hello.companionMap},{at:Date.now()});\n        frame = document.createElement("iframe");','initial map');
-frame=replaceOnce(frame,'        window.removeEventListener("message", onMessage);','        destroyed=true; queue.length=0; early=null;\n        window.removeEventListener("message", onMessage);','frame cleanup');
 frame=replaceOnce(frame,'toast = () => {}, onFit = () => {}','toast = () => {}, onFit = () => {}, onSize = () => {}','desktop sizing option');
 frame=replaceOnce(frame,'      const msg = event.data;\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','      const msg = event.data;\n      if(msg?.a2===1 && Number.isFinite(msg.companionHeight)){ onSize(Math.max(120,Math.min(16000,Math.ceil(msg.companionHeight)))); return; }\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','sandbox content sizing');
 
@@ -452,6 +446,7 @@ frame=replaceOnce(frame,'      else if (early) early.push(payload);','      else
 frame=replaceOnce(frame,'        manifest = hello.manifest;','        if(disposed || failed) return hello;\n        manifest = hello.manifest;','ignore late hello');
 frame=replaceOnce(frame,'        for (const e of logged) deliverLogged(e);\n        frame = document.createElement("iframe");','        for (const e of logged) deliverLogged(e);\n        if(disposed || failed) return hello;\n        frame = document.createElement("iframe");','avoid late frame recreation');
 frame=replaceOnce(frame,'      destroy() {\n        window.removeEventListener("message", onMessage);','      destroy() {\n        if(disposed) return;\n        disposed=true;clearTimeout(readyTimer);queue.length=0;early=null;\n        window.removeEventListener("message", onMessage);','release startup state');
+frame=replaceOnce(frame,'        frame = document.createElement("iframe");','        const mapName={"boss-telegraph":"raid-map-loaded","heal-alert":"map-loaded","objective-tracker":"map","black-cloud-cards":"shop-map-loaded"}[id];\n        if(mapName && Number.isSafeInteger(hello.companionMap) && hello.companionMap>0) deliver("decoded:"+mapName,{map:hello.companionMap},{at:Date.now()});\n        frame = document.createElement("iframe");','initial map');
 prepared.set(framePath,frame);
 
 // Five independently managed assistants. The old invitation id is retained
