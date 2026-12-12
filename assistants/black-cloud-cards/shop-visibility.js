@@ -1,17 +1,19 @@
 window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, change, expired, closeBadges}) => {
  const model=window.CompanionShopVision;
  const key="shop-appearance-samples";
- let profile=null,loaded=false,training=null,trainingBusy=false,pending=null;
+ let profile=null,loaded=false,training=null,trainingBusy=false,pending=null,trainingEpoch=0,committing=false;
  let live=false,visible=false,state="unknown",streak=0,rect=null,timer=null,epoch=0,unknownSince=null;
  const enabled=()=>profile!==null;
  const allowed=()=>!live||(loaded&&!trainingBusy&&(!enabled()||visible));
  const labels={grid:"shop grid",purchase:"purchase panel"};
  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const status=text=>{get("shop-vision-status").textContent=text;};
+ const liveStatus=text=>{const node=get("shop-live-status");if(node&&node.textContent!==text)node.textContent=text;};
  function controls(){
   get("shop-vision-grid").disabled=!loaded||trainingBusy;
   get("shop-vision-purchase").disabled=!loaded||trainingBusy||!training;
   get("shop-vision-reset").disabled=!loaded||trainingBusy||(!profile&&!training);
+  const cancel=get("shop-vision-cancel");if(cancel)cancel.hidden=!trainingBusy||committing;
    const fallback=get("shop-fallback");if(fallback)fallback.hidden=enabled();
  }
  async function read(){
@@ -30,6 +32,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   const nextVisible=next==="grid"&&streak>=2;
   const altered=nextVisible!==visible||moved;
   visible=nextVisible;
+  liveStatus(next==="purchase"?"Purchase panel · badges hidden":nextVisible?"Shop grid confirmed · badges visible":next==="grid"?"Confirming shop grid…":"Shop view not confirmed · badges hidden");
   if(altered)change(frameRect);
  }
  function restart(){
@@ -38,7 +41,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   timer=null;
   rect=null;state="unknown";streak=0;visible=false;unknownSince=null;
   change(null);
-  if(!enabled()||!live||trainingBusy||!eligible())return;
+  if(!enabled()||!live||trainingBusy||!eligible()){liveStatus(trainingBusy?"Capturing reference views…":!enabled()?"Fallback visibility active":!live?"Waiting for shop session":"Paused · game unavailable");return;}
   const poll=async()=>{
    const frame=await read();
    if(run!==epoch||!live||!eligible())return;
@@ -65,17 +68,21 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  }
  async function train(kind){
   if(trainingBusy||!eligible()){status("Open Black Cloud Merchant outside the Abyss first.");return;}
-  trainingBusy=true;
+  trainingBusy=true;const run=++trainingEpoch;committing=false;
   controls();
   closeBadges();
   restart();
   try{
    status("Switch back to AION 2 with the "+labels[kind]+" visible. Sampling in 4 seconds.");
    await sleep(4000);
+   if(run!==trainingEpoch)return;
    if(!eligible())throw new Error("Open the shop in the foreground and try again.");
    const first=await read();
+   if(run!==trainingEpoch)return;
    await sleep(180);
+   if(run!==trainingEpoch)return;
    const second=await read();
+   if(run!==trainingEpoch)return;
    if(![first,second].every(model.validFrame)||!model.sameRect(first.rect,second.rect))
     throw new Error("The game window was unavailable or moved. Keep it in front and try again.");
    if(kind==="grid"){
@@ -86,18 +93,19 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
    const blocked=model.blockedPoints(first.rect,blockedRegions(first.rect));
    const next=model.learn(training,[first,second],blocked);
    if(!next)throw new Error("The two views could not be distinguished. Keep the same game window size and capture both views again.");
-   await storage.set(key,next);
+   committing=true;controls();await storage.set(key,next);
    profile=next;
    training=null;
    status("Visual detection active. Badges show only on the confirmed shop grid.");
-  }catch(error){status(error.message||String(error));}
-  finally{trainingBusy=false;controls();restart();}
+  }catch(error){if(run===trainingEpoch)status(error.message||String(error));}
+  finally{if(run===trainingEpoch){trainingBusy=false;committing=false;controls();restart();}}
  }
+ const cancel=get("shop-vision-cancel");if(cancel)cancel.onclick=()=>{if(!trainingBusy||committing)return;trainingEpoch++;trainingBusy=false;training=null;status("Capture cancelled. Existing saved detection is unchanged.");controls();restart();};
  get("shop-vision-grid").onclick=()=>void train("grid");
  get("shop-vision-purchase").onclick=()=>{if(training)void train("purchase");};
  get("shop-vision-reset").onclick=async()=>{
   if(trainingBusy)return;
-  trainingBusy=true;
+  trainingBusy=true;committing=true;
   controls();
   try{
    await storage.set(key,null);
@@ -105,7 +113,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
    profile=null;
    status("Pixel detection cleared. The existing shop controls are active.");
   }catch(error){status(error.message||String(error));}
-  finally{trainingBusy=false;controls();restart();}
+  finally{trainingBusy=false;committing=false;controls();restart();}
  };
  async function load(){
   const saved=await storage.get(key).catch(()=>null);

@@ -44,5 +44,77 @@ export function simplifyAssistants(bundle) {
   ['  for (const g of Object.keys(DATA.groups)) {','  const current=engine.currentMap();\n  const groups=Object.keys(DATA.groups).sort((a,b)=>Number((DATA.groups[b]?.maps||[]).includes(current))-Number((DATA.groups[a]?.maps||[]).includes(current)));\n  if(current!==lastLibraryMap){lastLibraryMap=current;const group=groups.find(g=>(DATA.groups[g]?.maps||[]).includes(current));if(group)openGroups.add(group);}\n  for (const g of groups) {'],
   ['    showMapStatus();\n    void placeWidget();\n    void syncBingoWidget();','    showMapStatus();\n    renderBosses();\n    void placeWidget();\n    void syncBingoWidget();']
  ]);
- console.log("Simplified objective, cube and raid controls; preserved tracking preferences and locks.");
+ edit("boss-telegraph","plugin.js",[
+  [
+    "$(\".lock\").addEventListener(\"change\", (e) => a2.widgets.lock(e.target.checked).catch(() => {}));",
+    "$(\".lock\").addEventListener(\"change\", async e => {\n  const input=e.target, desired=input.checked;input.disabled=true;\n  try{await a2.widgets.lock(desired);locked=desired;}\n  catch(error){input.checked=locked;$(\".saveState\").textContent=\"Could not change overlay lock: \"+String(error?.message||error);}\n  finally{input.disabled=false;input.checked=locked;}\n});"
+  ],
+  [
+    "    showMapStatus();\n    renderBosses();\n    void placeWidget();",
+    "    showMapStatus();\n    if(!$(\".groups\").contains(document.activeElement))renderBosses();else libraryRefreshPending=true;\n    void placeWidget();"
+  ],
+  [
+    "let lastLibraryMap = null;",
+    "let lastLibraryMap = null;let libraryRefreshPending=false;"
+  ],
+  [
+    "function renderBosses() {",
+    "function renderBosses() {\n  libraryRefreshPending=false;"
+  ],
+  [
+    "$(\".filter\").addEventListener(\"input\", renderBosses);",
+    "$(\".filter\").addEventListener(\"input\", renderBosses);\n$(\".groups\").addEventListener(\"focusout\",()=>queueMicrotask(()=>{if(libraryRefreshPending&&!$(\".groups\").contains(document.activeElement))renderBosses()}));"
+  ]
+]);
+ edit("objective-tracker","render.js",[
+  [
+    "const hasEta = Number.isFinite(row.eta);",
+    "const hasEta = (state[1] === \"current\" || state[1] === \"preview\") && Number.isFinite(row.eta);"
+  ],
+  [
+    "vital.append(metric(\"Health\", hp, \"monitor-hp\"));",
+    "vital.append(metric(state[1] === \"old\" && (hasPercent || hasHp) ? \"Last known HP\" : \"Health\", hp, \"monitor-hp\"));"
+  ],
+  [
+    "const rate = row.rate ?",
+    "const rate = state[1] !== \"old\" && row.rate ?"
+  ],
+  [
+    "if (Number.isFinite(row.enrage)) details.append",
+    "if (state[1] !== \"old\" && Number.isFinite(row.enrage)) details.append"
+  ],
+  [
+    "if (Number.isFinite(row.required) && mode === \"dungeon\")",
+    "if (state[1] !== \"old\" && Number.isFinite(row.required) && mode === \"dungeon\")"
+  ],
+  [
+    "if (pace) details.append",
+    "if (state[1] !== \"old\" && pace) details.append"
+  ]
+]);
+ edit("hidden-cube-radar","index.html",[
+  [
+    "<button type=\"button\" id=\"test-alert\" class=\"primary\">Test alert</button>",
+    "<button type=\"button\" id=\"test-alert\" class=\"primary\">Test alert</button><button type=\"button\" id=\"retry-radar\" hidden>Restart radar</button>"
+  ]
+]);
+ edit("hidden-cube-radar","panel.js",[
+  [
+    "    setText(\"note\", note ||",
+    "    $(\"retry-radar\").hidden=!(ackPaused||widgetErrors>=3)||!preferences.enabled||!state.running||paused;\n    setText(\"note\", note ||"
+  ],
+  [
+    "  $(\"test-alert\").addEventListener(\"click\", testAlert);",
+    "  $(\"test-alert\").addEventListener(\"click\", testAlert);\n  $(\"retry-radar\").addEventListener(\"click\",()=>{ackPaused=false;widgetErrors=0;widgetRetryAt=0;pendingDelivery=null;lastPayload=\"\";note=\"\";update();});"
+  ],
+  [
+    "Radar stopped responding. Use Test alert to restart it.",
+    "Radar stopped responding. Use Restart radar to retry without a test alert."
+  ],
+  [
+    "Radar overlay paused after repeated failures. Use Test alert to retry.",
+    "Radar overlay paused after repeated failures. Use Restart radar to retry."
+  ]
+]);
+ console.log("Polished assistant recovery and stale-data presentation.");
 }
