@@ -8,6 +8,7 @@ use crate::app::AppState;
 
 const API:&str="https://api.github.com/repos/Zudin987/MrEz-A2Companion";
 const ASSET:&str="MrEz-A2Companion-x64-setup.exe";
+const MANUAL_ASSET:&str="MrEz-A2Companion-x64-unsigned-manual-setup.exe";
 const MAX:u64=128*1024*1024;
 const AUTO:&str="companion.update.auto";
 const ATTEMPT:&str="companion.update.attempt";
@@ -23,7 +24,7 @@ struct Release {tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
 struct Asset {id:u64,name:String,size:u64,digest:Option<String>,state:String}
 #[derive(Clone)]
 struct Candidate {version:String,id:u64,size:u64,digest:String}
-enum Latest { Unpublished, Current, NewerInstalled, Available(Candidate) }
+enum Latest { Unpublished, Current, NewerInstalled, ManualOnly(String), Available(Candidate) }
 struct State {status:Status, candidate:Option<Candidate>, last_check:Option<Instant>, busy:bool}
 static STATE:OnceLock<Mutex<State>>=OnceLock::new();
 fn state()->&'static Mutex<State>{STATE.get_or_init(||Mutex::new(State{status:Status::default(),candidate:None,last_check:None,busy:false}))}
@@ -111,6 +112,11 @@ async fn latest(app:&tauri::AppHandle)->Result<Latest,String>{
  let installed=version(&current).ok_or("Invalid installed version.")?;
  if next<installed{return Ok(Latest::NewerInstalled)}
  if next==installed{return Ok(Latest::Current)}
+ // Never create an install candidate for a manual-only release, even if
+ // erroneous release metadata also contains the legacy updater filename.
+ if rel.assets.iter().any(|a|a.name==MANUAL_ASSET&&a.state=="uploaded") {
+  return Ok(Latest::ManualOnly(format!("{}.{}.{}",next[0],next[1],next[2])));
+ }
  let mut assets=rel.assets.into_iter().filter(|a|a.name==ASSET&&a.state=="uploaded");
  let a=assets.next().ok_or("Release does not contain the full Windows installer.")?;
  if assets.next().is_some(){return Err("Ambiguous release installer.".into())}
@@ -124,6 +130,7 @@ async fn check(app:&tauri::AppHandle)->Result<(),String>{
  message("checking","Checking public GitHub releases…");
  match latest(app).await{
   Ok(Latest::Available(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
+  Ok(Latest::ManualOnly(v))=>{message("manual",format!("Version {v} is unsigned and requires manual download from GitHub Releases. Automatic installation is unavailable."));Ok(())},
   Ok(Latest::Current)=>{message("current","You are running the latest published version.");Ok(())},
   Ok(Latest::NewerInstalled)=>{message("current","This development build is newer than the latest published release.");Ok(())},
   Ok(Latest::Unpublished)=>{message("unpublished","No public release has been published yet. Automatic updates will be available after publication.");Ok(())},

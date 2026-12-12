@@ -1264,6 +1264,43 @@ prepared.set(framePath,replaceOnce(frame,'      "performance.fps": ([enabled]) =
       "performance.fps": ([enabled]) => {`,"daily statistics bridge"));
 cappedSdk=prepared.get(sdkPath);
 prepared.set(sdkPath,replaceOnce(cappedSdk,'    performanceFps: on => call("performance.fps", [on === true]),','    performanceFps: on => call("performance.fps", [on === true]),\n    performanceDaily: on => call("performance.daily", [on === true]),',"daily statistics SDK"));
+// The startup worker and setup thread must not race to register global hotkeys.
+// CI readiness uses explicit files rather than the lossy debug tracing layer.
+mainApp=prepared.get(appKey);
+const hotkeySetup='            app.manage(Hotkeys {\n                manager: platform::hotkeys::HotkeyManager::new(),\n                status: Arc::new(Mutex::new(HashMap::new())),\n                plugin_keys: Mutex::new(Vec::new()),\n            });';
+mainApp=replaceOnce(mainApp,hotkeySetup+'\n            apply_global_hotkeys(app.handle());','', 'remove concurrent startup hotkey registration');
+mainApp=replaceOnce(mainApp,'            app.manage(std::sync::Arc::clone(&plugin_host));','            app.manage(std::sync::Arc::clone(&plugin_host));\n'+hotkeySetup,'manage hotkeys before assistant worker');
+mainApp=replaceOnce(mainApp,'                    host.reload(&handle);','                    host.reload(&handle);\n                    apply_global_hotkeys(&handle);\n                    companion_startup_check(&handle, "host");','signal completed host initialization');
+mainApp=replaceOnce(mainApp,'/// Shown when the frontend of a tool window has painted.',`// Runner-only, one-shot startup evidence. Normal launches never write these files.
+pub(crate) fn companion_startup_check(app: &tauri::AppHandle, stage: &str) {
+    if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
+        || std::env::var("COMPANION_STARTUP_CHECK").as_deref() != Ok("1") { return; }
+    if !matches!(stage, "host" | "workspace") { return; }
+    if let Some(state) = app.try_state::<AppState>() {
+        let path = state.app_data_dir.join(format!("startup-check-{stage}.ready"));
+        if !path.is_file() {
+            if let Err(error) = std::fs::write(path, stage) {
+                tracing::warn!("Companion startup check: {error}");
+            }
+        }
+    }
+}
+
+/// Shown when the frontend of a tool window has painted.`,'runner startup readiness writer');
+prepared.set(appKey,mainApp);
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,'pub fn plugin_list(app: tauri::AppHandle) -> Result<PluginsView, String> {\n    Ok(view(&app, &*host(&app)?))\n}',`pub fn plugin_list(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<PluginsView, String> {
+    let result = view(&app, &*host(&app)?);
+    if std::env::var("COMPANION_STARTUP_CHECK").as_deref() == Ok("1")
+        && window.label() == "settings" && window.is_visible().unwrap_or(false)
+        && ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards",
+            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter"]
+            .iter().all(|id| result.plugins.iter().any(|p| p.id == *id && p.error.is_none())) {
+        crate::app::companion_startup_check(&app, "workspace");
+    }
+    Ok(result)
+}`,'verify real settings IPC and loaded assistants');
+prepared.set(pluginPath,plugins);
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

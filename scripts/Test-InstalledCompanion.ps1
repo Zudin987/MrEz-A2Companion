@@ -49,6 +49,12 @@ function Get-InstalledApp([string]$expectedVersion) {
 
 function Start-CheckedApp([string]$binary, [string]$stage) {
     $startLines=if (Test-Path -LiteralPath $debugLog) {@(Get-Content -LiteralPath $debugLog).Count}else{0}
+    $hostReady=Join-Path $appData 'startup-check-host.ready'
+    $workspaceReady=Join-Path $appData 'startup-check-workspace.ready'
+    foreach ($marker in @($hostReady,$workspaceReady)) {
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+    }
+    $env:COMPANION_STARTUP_CHECK='1'
     $env:A2TOOLS_DEBUG_LOG='1'
     $app=Start-Process -FilePath $binary -WorkingDirectory $installPath -PassThru
     try {
@@ -58,16 +64,39 @@ function Start-CheckedApp([string]$binary, [string]$stage) {
             if ($app.HasExited) { throw "Installed app exited with $($app.ExitCode) at startup." }
             if (Test-Path -LiteralPath $debugLog) {
                 $lines=@(Get-Content -LiteralPath $debugLog | Select-Object -Skip $startLines)
-                if ($lines -match 'Plugins: checked and loaded') {
+                # The old baseline cannot emit readiness files. Its log is only
+                # used for the baseline launch, never for the candidate.
+                if ($stage -eq 'baseline' -and (($lines -match 'Plugins: checked and loaded') -or
+                    (($lines -match 'Plugins: 8 loaded') -and ($lines -match 'window settings .*visible true') -and
+                    ($lines -match 'starts \(in settings\)')))) {
                     $lines | Set-Content -LiteralPath (Join-Path $report "$stage-startup.log") -Encoding UTF8
-                    Write-Host "$stage launched and loaded the assistant host."
+                    Write-Host 'Baseline launched.'
+                    return
+                }
+            }
+            if ($stage -ne 'baseline' -and (Test-Path -LiteralPath $hostReady) -and (Test-Path -LiteralPath $workspaceReady)) {
+                if ((Get-Content -LiteralPath $hostReady -Raw) -ceq 'host' -and
+                    (Get-Content -LiteralPath $workspaceReady -Raw) -ceq 'workspace') {
+                    Start-Sleep -Seconds 2
+                    $app.Refresh()
+                    if ($app.HasExited) { throw "Candidate exited after readiness: $($app.ExitCode)." }
+                    if (Test-Path -LiteralPath $debugLog) {
+                        Get-Content -LiteralPath $debugLog | Select-Object -Skip $startLines |
+                            Set-Content -LiteralPath (Join-Path $report "$stage-startup.log") -Encoding UTF8
+                    }
+                    Copy-Item -LiteralPath $hostReady,$workspaceReady -Destination $report
+                    Write-Host "$stage completed host startup and a visible settings registry read with all eight assistants."
                     return
                 }
             }
             Start-Sleep -Milliseconds 500
         } while ($timer.Elapsed.TotalSeconds -lt 45)
-        throw "$stage did not reach assistant startup within 45 seconds."
+        throw "$stage did not reach assistant startup within 45 seconds (host=$(Test-Path -LiteralPath $hostReady), workspace=$(Test-Path -LiteralPath $workspaceReady))."
     } finally {
+        foreach ($marker in @($hostReady,$workspaceReady)) {
+            if (Test-Path -LiteralPath $marker) { Copy-Item -LiteralPath $marker -Destination $report; Remove-Item -LiteralPath $marker -Force }
+        }
+        Remove-Item Env:COMPANION_STARTUP_CHECK -ErrorAction SilentlyContinue
         Remove-Item Env:A2TOOLS_DEBUG_LOG -ErrorAction SilentlyContinue
         if (!$app.HasExited) {
             Stop-Process -Id $app.Id -Force

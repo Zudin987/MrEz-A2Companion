@@ -91,7 +91,8 @@ jobs:
           } finally { $stream.Dispose() }
           $signature=Get-AuthenticodeSignature -LiteralPath $installer.FullName
           Write-Host "Installer Authenticode status: $($signature.Status)"
-          if($env:COMPANION_SIGNING_THUMBPRINT -and $signature.Status -ne 'Valid'){throw 'Configured code signing did not produce a trusted signature.'}
+          if($env:COMPANION_SIGNING_THUMBPRINT -and ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ine $env:COMPANION_SIGNING_THUMBPRINT)){throw 'Configured code signing did not produce the expected trusted signature.'}
+          if(!$env:COMPANION_SIGNING_THUMBPRINT -and $signature.Status -ne 'NotSigned'){throw 'Unexpected installer signature state without a configured publisher.'}
           $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           New-Item -ItemType Directory -Path 'installer-artifact' | Out-Null
           Copy-Item -LiteralPath $installer.FullName -Destination 'installer-artifact'
@@ -196,9 +197,9 @@ jobs:
   release:
     if: >-
       ${{ needs.build.result == 'success' && needs.ui.result == 'success' && needs.installed.result == 'success' &&
-          (startsWith(github.ref, 'refs/tags/v') ||
-           (github.event_name == 'workflow_dispatch' && inputs.publish_release) ||
-           (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          github.ref == 'refs/heads/main' &&
+          ((github.event_name == 'workflow_dispatch' && inputs.publish_release) ||
+           (github.event_name == 'push' &&
             startsWith(github.event.head_commit.message, 'Publish release v'))) }}
     needs: [build, ui, installed]
     runs-on: windows-latest
@@ -240,13 +241,17 @@ jobs:
           $installer=@(Get-ChildItem -LiteralPath release-package -File -Filter '*-setup.exe')
           if($installer.Count -ne 1){throw 'Missing complete installer'}
           $signature=Get-AuthenticodeSignature -LiteralPath $installer[0].FullName
-          if($signature.Status -ne 'Valid'){throw 'Public release requires a trusted publisher signature.'}
+          $manualUnsigned=$signature.Status -eq 'NotSigned' -and $version -ceq '1.3.1' -and $env:GITHUB_REF -ceq 'refs/heads/main'
+          if($signature.Status -ne 'Valid' -and !$manualUnsigned){throw 'Public release requires a trusted publisher signature, except explicitly authorized unsigned manual v1.3.1.'}
+          $assetName=if($manualUnsigned){'MrEz-A2Companion-x64-unsigned-manual-setup.exe'}else{'MrEz-A2Companion-x64-setup.exe'}
           $expected=(Get-Content -LiteralPath release-package/Installer-SHA256.txt -Raw).Trim().Split(' ')[0]
           $actual=(Get-FileHash -LiteralPath $installer[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           if($expected -cne $actual){throw 'Installer checksum mismatch'}
-          $stable='release-package/MrEz-A2Companion-x64-setup.exe'
-          Move-Item -LiteralPath $installer[0].FullName -Destination $stable
-          "$actual  MrEz-A2Companion-x64-setup.exe" | Set-Content -LiteralPath release-package/Installer-SHA256.txt -Encoding ascii
+          $stable=Join-Path 'release-package' $assetName
+          if ($installer[0].FullName -ine [IO.Path]::GetFullPath($stable)) {
+            Move-Item -LiteralPath $installer[0].FullName -Destination $stable
+          }
+          "$actual  $assetName" | Set-Content -LiteralPath release-package/Installer-SHA256.txt -Encoding ascii
           $releasesJson = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
           if($LASTEXITCODE -ne 0){throw 'Could not check for an existing release'}
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
@@ -378,6 +383,12 @@ jobs:
           if($version -ceq '1.2.17'){$notes='Live meter telemetry independent of daily performance recording; bounded per-server timer cache, configurable reminders, reduced idle work, indexed decoder dispatch, encounter result filters, improved tracker status, local queue diagnostics, expanded performance summaries, optional Abyss standby hiding and individual archived encounter deletion. Release authorization validated before compilation. Includes complete unsigned installer, checksum and corresponding source. Live game verification remains required.'}
           if($version -ceq '1.2.18'){$notes='Branded MrEz exit dialog with Cancel, Minimize to tray and Exit Companion; renamed local assistant protocol, package and Rust library names; cleaned up legacy desktop messages and shop labels. Preserves existing app identity, assistant IDs and storage keys, upstream service compatibility and source attribution. Includes complete unsigned installer, checksum and corresponding source.'}
           if($version -ceq '1.3.0'){$notes='Premium polish: custom SVG navigation, quick navigation and setup, persistent save and retry feedback, stable settings controls, bounded tracker voice alerts, overlay arrangement toolbar, appearance undo and seven-day performance summaries. Existing assistant IDs, preferences, history and appearance presets retained. Complete unsigned installer, checksum and corresponding source; actual Windows gameplay and sustained memory validation remain required.'}
+          if($version -ceq '1.3.1'){
+            $notes='Workspace backup and layout profiles, transactional settings recovery, history reconciliation, bounded Abyss caches and assistant reliability fixes. The installed-app check verifies host completion and a visible settings registry read containing all eight assistants. Native, browser, clean installation and upgrade checks passed on this release commit. Live AION 2 gameplay and crowded-Abyss performance remain unverified.'
+          }
+          if($manualUnsigned){
+            $notes += "`n`n**Unsigned, manual download only.** Close Companion and AION 2, download $assetName from this release, verify Installer-SHA256.txt and install over your existing installation. Windows may display an unknown-publisher warning. In-app installation and automatic updates cannot install this asset. Corresponding source: modified-upstream-source.zip."
+          }
           [IO.File]::WriteAllText((Join-Path (Get-Location).Path 'release-source/release-notes.md'), $notes)
           & gh release create $tag $stable 'release-package/Installer-SHA256.txt' 'release-source/modified-upstream-source.zip' --repo $env:GITHUB_REPOSITORY --target $env:RELEASE_TARGET --title "MrEz A2Companion $version" --notes-file release-source/release-notes.md --draft
           if($LASTEXITCODE -ne 0){throw 'Draft release creation failed'}
@@ -387,8 +398,11 @@ jobs:
             if($LASTEXITCODE -eq 0){
               $rel=@($releases | Where-Object {$_.tag_name -ceq $tag -and $_.draft})
               if($rel.Count -ne 1){Start-Sleep -Seconds 3;continue}
-              $a=@($rel[0].assets | Where-Object {$_.name -eq 'MrEz-A2Companion-x64-setup.exe'})
-              if($a.Count -eq 1 -and $a[0].digest -ceq "sha256:$actual"){$verified=$true;break}
+              $a=@($rel[0].assets | Where-Object {$_.name -ceq $assetName})
+              $legacy=@($rel[0].assets | Where-Object {$_.name -ceq 'MrEz-A2Companion-x64-setup.exe'})
+              $source=@($rel[0].assets | Where-Object {$_.name -ceq 'modified-upstream-source.zip' -and $_.state -eq 'uploaded'})
+              $checksum=@($rel[0].assets | Where-Object {$_.name -ceq 'Installer-SHA256.txt' -and $_.state -eq 'uploaded'})
+              if($a.Count -eq 1 -and $a[0].digest -ceq "sha256:$actual" -and $source.Count -eq 1 -and $checksum.Count -eq 1 -and (!$manualUnsigned -or $legacy.Count -eq 0)){$verified=$true;break}
             }
             Start-Sleep -Seconds 3
           }
