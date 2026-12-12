@@ -64,6 +64,19 @@ const MeterLogic=(()=>{
   if(mode==="always")return v;if(mode==="immediate")return null;
   return Number.isFinite(idleSince)&&now-idleSince<Number(mode)*1000?v:null;
  }
+ function groupPace(v,durations){
+  if(!v||!Number.isInteger(v.mapId)||v.mapId<600000||v.mapId>=700000||v.dummy||v.retained||!Number.isInteger(v.groupSize)||v.groupSize<2||v.captureScope==="self"||!Number.isFinite(v.groupAverageDps))return null;
+  const label=v.groupSize>4?"Force DPS":"Party DPS",active=!v.idle&&!v.ended;
+  const current=active&&Number.isFinite(v.groupCurrentDps)?v.groupCurrentDps:v.groupAverageDps;
+  const result={label,current,average:v.groupAverageDps,required:null,tone:"unknown",active,reason:active?"Enrage time or fresh boss HP unavailable":"Final average DPS"};
+  if(!active)return result;
+  const e=enrage(v,durations);
+  if(v.truncated||v.groupCoverage!==true){result.reason="Incomplete group capture";return result;}
+  if(!e||v.boss!==true||v.hpStale!==false||!Number.isFinite(v.hpCurrent)||v.hpCurrent<=0||!Number.isFinite(v.hpMax)||v.hpMax<v.hpCurrent||!Number.isFinite(v.elapsed)||v.elapsed<10000||!Number.isFinite(v.groupCurrentDps)||v.groupCurrentDps<0)return result;
+  if(e.remaining<=0){result.tone="bad";result.reason="Enrage time reached";return result;}
+  const required=v.hpCurrent*1000/e.remaining,ratio=current/required;
+  result.required=required;result.tone=ratio<.9?"bad":ratio<=1.1?"warn":"good";result.reason="Recent observed group DPS versus required remaining DPS";return result;
+ }
  function historyMetadata(v){const rs=rows(v),own=rs.find(r=>r.own);return {ownClass:own?.job?job(own.job):null,players:rs.map(r=>r.name).filter(n=>typeof n==="string").slice(0,32),partySize:Number.isFinite(v.partySize)?v.partySize:null,dummy:typeof v.dummy==="boolean"?v.dummy:null};}
 function historyFilter(items,f,now=Date.now()){
  const day=new Date(now);day.setHours(0,0,0,0);let from=null,to=null;
@@ -97,5 +110,5 @@ function effectiveness(r){
 }
 function compareFights(a,b){const own=x=>rows(x).find(r=>r.own),ar=own(a),br=own(b);if(!ar||!br)return null;const comparable=!!a.targetName&&a.targetName===b.targetName&&!!ar.job&&job(ar.job)===job(br.job)&&!!ar.name&&ar.name===br.name&&a.mapId===b.mapId&&a.npc===b.npc&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated;const ae=effectiveness(ar),be=effectiveness(br),changes={};for(const k of ['crit','double','perfect','multi','front','back','shield','parry','perfectBlock'])if(Number.isFinite(ae?.[k])&&Number.isFinite(be?.[k]))changes[k]=be[k]-ae[k];const training=a.dummy===true&&b.dummy===true;const sameDuration=Number.isFinite(a.duration)&&a.duration===b.duration;return {comparable,changes,training,sameDuration,dps:Number.isFinite(ar.dps)&&Number.isFinite(br.dps)?br.dps-ar.dps:null,damage:Number.isFinite(ar.damage)&&Number.isFinite(br.damage)?br.damage-ar.damage:null,duration:Number.isFinite(a.duration)&&Number.isFinite(b.duration)?b.duration-a.duration:null};}
 function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name||!own.job||v.npc==null||v.mapId==null||!v.captureScope)return null;return history.filter(x=>x.outcome==="kill"&&!x.truncated&&x.npc===v.npc&&x.mapId===v.mapId&&x.ownName===own.name&&x.ownClass===job(own.job)&&x.captureScope===v.captureScope&&Number.isFinite(x.ownDps)).sort((a,b)=>b.ownDps-a.ownDps)[0]||null;}
-return {visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

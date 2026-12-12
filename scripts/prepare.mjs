@@ -748,7 +748,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         map.is_some_and(|m|m>0) && !inner.companion_meter_policy.area(map,false)
     }
     pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
-        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["mapId"]=serde_json::json!(inner.current_map_id);\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1));\n        let id=view["target"].as_i64()? as i32;
+        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["mapId"]=serde_json::json!(inner.current_map_id);\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1));\n        let group_size=inner.party_members.len();\n        if inner.self_in_roster && group_size>=2 && inner.current_map_id.is_some_and(|m|(600_000..700_000).contains(&m)){\n            let(mut current,mut average,mut count)=(0.0f64,0.0f64,0usize);\n            if let Some(rows)=view["rows"].as_array(){for row in rows{if row["own"]==true||row["id"].as_i64().is_some_and(|id|in_party(&inner,id as i32)){current+=row["currentDps"].as_f64().unwrap_or(0.0);average+=row["dps"].as_f64().unwrap_or(0.0);count+=1;}}}\n            view["groupSize"]=serde_json::json!(group_size);view["groupCurrentDps"]=serde_json::json!(current);view["groupAverageDps"]=serde_json::json!(average);view["groupCoverage"]=serde_json::json!(count==group_size);\n        }\n        let id=view["target"].as_i64()? as i32;
+        view["boss"]=serde_json::json!(inner.boss_entity_ids.contains(&id));
         if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);view["hpStale"]=serde_json::json!(false);}
         Some(view)
     }

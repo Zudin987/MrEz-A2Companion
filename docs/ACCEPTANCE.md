@@ -70,3 +70,6 @@ Summary-only overlay messages omit the new counters; only selected player detail
 
 ### Ludra objective replacement (v1.4.2)
 Known Ludra Easy, Normal and Hard bosses occupy one slot per NPC and map. A newer positive HP entity replaces the old card, retaining pin/primary selection but not HP samples or encounter timers. Late retired entity readings are suppressed for the native cache horizon; full HP reuse can re-enter afterward. Different NPCs and Abyss objectives retain independent entity tracking. Browser regression covers all three difficulty maps and late old-entity HP.
+
+### DPS visibility and group pace (v1.4.3)
+One bounded in-memory final encounter may survive map transitions; no native capture lifetime extension. Manual reset and game exit clear retained results. Previous explicit hide-idle choice migrates to immediate; new defaults retain results. Group DPS uses observed current roster damage in eligible instance maps only; force label inferred from roster larger than four. Enrage target = remaining HP / configured remaining seconds; red <90%, amber 90–110%, green >110%. No color for stale/missing HP, missing timer, early encounter, incomplete roster or truncated capture. Live timing remains unverified.

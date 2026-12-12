@@ -43,7 +43,7 @@ const MeterRender=(()=>{
   history.addEventListener("change",()=>state.onAction?.("history",history.value));
   historyControl.append(historyLabel,history);
   summary.append(target,attempt,clock,total,historyControl);
-  header.prepend(summary);
+  header.prepend(summary);const pace=el("div","group-pace"),paceLabel=el("span","group-pace-label"),paceValue=el("strong","group-pace-value"),paceNeed=el("span","group-pace-need");pace.append(paceLabel,paceValue,paceNeed);header.append(pace);pace.hidden=true;Object.assign(state,{pace,paceLabel,paceValue,paceNeed});
   const savedBanner=el("div","meter-saved-banner");
   const returnLive=el("button","return-live","Return to live");
   returnLive.type="button";
@@ -140,7 +140,7 @@ const MeterRender=(()=>{
   root.style.setProperty("--bar-duration",duration+"ms");
   root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs));
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
-  const historical=prefs.historyView===true;
+  const historical=prefs.historyView===true;const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);if(group){put(state.paceLabel,group.label+(group.active?" · Now":" · Final"));put(state.paceValue,MeterLogic.fmt(group.current)+"/s");put(state.paceNeed,Number.isFinite(group.required)?"Need "+MeterLogic.fmt(group.required)+"/s":group.active?"—":"");state.paceValue.dataset.quality=group.tone;state.pace.title=group.reason+" · Average "+MeterLogic.fmt(group.average)+"/s";}
   root.classList.toggle("hide-now",!columns.now);root.classList.toggle("hide-damage",!columns.damage);root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"||state.sortKey==="share"&&style.percentBasis==="leader"?metric:state.sortKey;
   if(root.dataset.metric!==metric)root.dataset.metric=metric;
   const all=MeterLogic.rows(view),leader=all.reduce((max,r)=>Math.max(max,Number.isFinite(r[metric])?r[metric]:0),0);const ranked=all.sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));
@@ -194,7 +194,7 @@ const MeterRender=(()=>{
   }
   const hp=validHp||hpKey!==null?state.lastHp:null;
   const stale=hp!==null&&(!validHp||view?.hpStale===true);
-  const outcome=view?.outcome==="kill"?"Cleared":view?.outcome==="wipe"?"Wipe":"";
+  const outcome=view?.outcome==="kill"?"Cleared":view?.outcome==="wipe"?"Wipe":view?.retained?"Last encounter":view?.idle?"Ended":"";
   const showPrediction=prefs.showPrediction!==false&&!historical&&!outcome&&!view?.ended&&!view?.idle;
   const prediction=showPrediction?MeterLogic.enrage(view,prefs.enrageDurations):null;
   const eta=showPrediction&&hp&&!stale&&Number.isFinite(view?.killEta)?view.killEta:null;

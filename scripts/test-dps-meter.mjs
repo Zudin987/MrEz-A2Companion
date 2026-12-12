@@ -116,3 +116,9 @@ assert.equal(m.visibleEncounter(visibilityFixture,null,{visibilityMode:"30"},100
 assert.equal(m.visibleEncounter(visibilityFixture,null,{visibilityMode:"30"},1000,31000),null);
 assert.equal(m.visibilityMode(undefined,true),"immediate");
 console.log("PASS visibility retention");
+
+const paceFixture={mapId:600081,npc:7,boss:true,groupSize:4,groupCoverage:true,groupCurrentDps:100000,groupAverageDps:100000,captureScope:"party",hpCurrent:20000000,hpMax:30000000,hpStale:false,elapsed:100000};
+const paceDurations={"600081:7":300};assert.equal(m.groupPace(paceFixture,paceDurations).required,100000);assert.equal(m.groupPace(paceFixture,paceDurations).tone,"warn");
+assert.equal(m.groupPace({...paceFixture,groupCurrentDps:89000},paceDurations).tone,"bad");assert.equal(m.groupPace({...paceFixture,groupCurrentDps:111000,groupSize:8},paceDurations).tone,"good");assert.equal(m.groupPace({...paceFixture,groupSize:8},paceDurations).label,"Force DPS");
+assert.equal(m.groupPace({...paceFixture,hpStale:true},paceDurations).tone,"unknown");assert.equal(m.groupPace({...paceFixture,groupCoverage:false},paceDurations).tone,"unknown");assert.equal(m.groupPace({...paceFixture,mapId:20},paceDurations),null);assert.equal(m.groupPace({...paceFixture,mapId:100001},paceDurations),null);assert.equal(m.groupPace({...paceFixture,idle:true},paceDurations).tone,"unknown");assert.equal(m.groupPace(paceFixture,{}).tone,"unknown");assert.equal(m.groupPace({...paceFixture,retained:true},paceDurations),null);
+console.log("PASS enrage group pace");
