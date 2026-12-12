@@ -216,12 +216,12 @@ async function playChime(preview=false){
  if(!preview&&Date.now()-lastChime<800)return;
  lastChime=Date.now();
  try{audio??=new AudioContext();await audio.resume();if(audio.state!=="running")return;const at=audio.currentTime;
- for(const [frequency,delay,length] of CHIMES[prefs.chime]||CHIMES.chime){const osc=audio.createOscillator(),gain=audio.createGain();osc.type=prefs.chime==="harp"?"triangle":"sine";osc.frequency.value=frequency;const start=at+delay;gain.gain.setValueAtTime(.001,start);gain.gain.linearRampToValueAtTime(.13*prefs.volume/100,start+.015);gain.gain.exponentialRampToValueAtTime(.001,start+length);osc.connect(gain).connect(audio.destination);osc.start(start);osc.stop(start+length+.02);osc.onended=()=>{osc.disconnect();gain.disconnect();};}}catch{feedback("Use Preview sound to enable audio.");}
+ for(const [frequency,delay,length] of CHIMES[prefs.chime]||CHIMES.chime){const osc=audio.createOscillator(),gain=audio.createGain();osc.type=prefs.chime==="harp"?"triangle":"sine";osc.frequency.value=frequency;const start=at+delay;gain.gain.setValueAtTime(.001,start);gain.gain.linearRampToValueAtTime(.13*prefs.volume/100,start+.015);gain.gain.exponentialRampToValueAtTime(.001,start+length);osc.connect(gain).connect(audio.destination);osc.start(start);osc.stop(start+length+.02);osc.onended=()=>{osc.disconnect();gain.disconnect();};}return true;}catch{feedback("Use Preview sound to enable audio.");}
 }
 function remind(message, now) {
   alert = {message, end:now + 7000};
-  void a2.notify(message).catch(() => {if(alert?.message===message&&(visible||alert.test))feedback("The reminder overlay is active. The desktop notification could not be delivered.");});
-  void playChime();
+  void a2.notify(message).catch(() => {if(alert?.message===message&&(visible||alert.test))feedback("The desktop notification could not be delivered. Check Windows notification settings.");});
+  return playChime();
 
 }
 function checkAlerts(pinned, now) {
@@ -238,6 +238,16 @@ function checkAlerts(pinned, now) {
     notices.set(item.id,{end:phase==="before"?state.at:Math.max(now+7000,state.end||0),at:state.at,phase});
     remind(item.name+" · "+label,now);
   }
+}
+function confidence(state){
+ const source=state.source||"";
+ if(state.label==="Last seen alive")return "Last seen";
+ if(source.includes("awaiting"))return "Unconfirmed";
+ if(source==="Possible window")return "Possible";
+ if(source==="Game map"||source==="Game confirmed")return "Local";
+ if(source==="Community")return "Shared";
+ if(source==="Boss report")return "Reported";
+ return source==="Server schedule"?"Scheduled":"";
 }
 function tick() {
   if (!ready) return;
@@ -258,7 +268,7 @@ function tick() {
     .sort((a,b)=>deadline(a)-deadline(b)||a.item.name.localeCompare(b.item.name));
   const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {
-    rows: testing?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,icon:EventArt.icon(item,state.active===true),time:(mapBosses.has(item.id)||scheduledSpawns[item.id])&&state.active?"":state.label ?? TimerLogic.countdown(state.at, now),teleport:EventArt.teleport(item,server),active:state.active===true})) : [],
+    rows: testing?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,confidence:confidence(state),icon:EventArt.icon(item,state.active===true),time:(mapBosses.has(item.id)||scheduledSpawns[item.id])&&state.active?"":state.label ?? TimerLogic.countdown(state.at, now),teleport:EventArt.teleport(item,server),active:state.active===true})) : [],
     notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion,size:prefs.size
   } : null);
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
@@ -325,7 +335,10 @@ $("volume").addEventListener("input",()=>{prefs.volume=Number($("volume").value)
 $("preview-chime").addEventListener("click",()=>void playChime(true));
 $("test").addEventListener("click", async () => {
   await enableSound();
-  const now=clock();remind("Event Timers · test reminder",now);alert.test=true;alert.end=now+10000;tick();
+  const now=clock(),playing=remind("Event Timers · test reminder",now);
+  const test=alert;test.test=true;test.end=now+10000;tick();
+  const played=await playing;
+  if(alert===test)Companion.put($("reminder-result"),"10-second overlay requested · "+(played?"chime started":!prefs.sound?"sound off":!prefs.volume?"muted":"sound unavailable, try Preview sound"));
 });
 async function start() {
   await a2.ready();

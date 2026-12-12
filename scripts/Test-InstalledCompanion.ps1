@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$Installer,
-    [Parameter(Mandatory=$true)][ValidateSet('clean','upgrade')][string]$Scenario
+    [Parameter(Mandatory=$true)][ValidateSet('clean','upgrade','upgrade-current')][string]$Scenario
 )
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) {
@@ -106,13 +106,23 @@ function Start-CheckedApp([string]$binary, [string]$stage) {
 }
 
 try {
-    if ($Scenario -eq 'upgrade') {
-        $baseline=Join-Path $root 'baseline-v1.3.0.exe'
-        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/Zudin987/MrEz-A2Companion/releases/download/v1.3.0/MrEz-A2Companion-x64-setup.exe' -OutFile $baseline
-        $digest='16dcf09eacae1d123491520a94cf9da06a603cebfa7a51a378eaf9cc748d50ef'
+    if ($Scenario -ne 'clean') {
+        if ($Scenario -eq 'upgrade-current') {
+            $oldVersion='1.4.1'
+            $asset='MrEz-A2Companion-x64-unsigned-opt-in-setup.exe'
+            $digest='af1725f509101410111f390e0ec20be372aaa60cdf766b84ea859bfd17b50d3f'
+            $stageName='current-baseline'
+        } else {
+            $oldVersion='1.3.0'
+            $asset='MrEz-A2Companion-x64-setup.exe'
+            $digest='16dcf09eacae1d123491520a94cf9da06a603cebfa7a51a378eaf9cc748d50ef'
+            $stageName='baseline'
+        }
+        $baseline=Join-Path $root "baseline-v$oldVersion.exe"
+        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Zudin987/MrEz-A2Companion/releases/download/v$oldVersion/$asset" -OutFile $baseline
         if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ine $digest) { throw 'Upgrade baseline checksum mismatch.' }
         Install-Companion $baseline
-        Start-CheckedApp (Get-InstalledApp '1.3.0') 'baseline'
+        Start-CheckedApp (Get-InstalledApp $oldVersion) $stageName
         $fixtureDir=Join-Path $appData 'plugin-data\dps-meter'
         New-Item -Path $fixtureDir -ItemType Directory -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $fixtureDir 'meter-prefs.json') -Value '{"opacity":78,"record":true}' -Encoding ASCII
@@ -123,7 +133,10 @@ try {
     }
     Install-Companion $Installer
     Start-CheckedApp (Get-InstalledApp $version) $Scenario
-    if ($Scenario -eq 'upgrade') {
+    if ($Scenario -ne 'clean') {
+        if ($Scenario -eq 'upgrade-current') {
+            Start-CheckedApp (Get-InstalledApp $version) 'restart'
+        }
         foreach ($snapshot in $checks) {
             if ((Get-FileHash -LiteralPath $snapshot.Path -Algorithm SHA256).Hash -cne $snapshot.Hash) {
                 throw "Upgrade changed a saved fixture: $($snapshot.Path)"

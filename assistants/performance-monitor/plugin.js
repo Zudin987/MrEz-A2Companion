@@ -33,7 +33,7 @@ function dailyCsv(values){
  const header="date,ping_avg_ms,ping_min_ms,ping_max_ms,ping_samples,fps_avg,fps_min,fps_max,fps_samples";
  return [header,...[...values].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d?.day??"")).sort((a,b)=>a.day.localeCompare(b.day)).slice(-60).map(d=>[d.day,...["ping","fps"].flatMap(k=>["average","min","max","count"].map(m=>number(d[k]?.[m])))].join(","))].join("\r\n");
 }
-$("export-csv").onclick=()=>{const out=$("csv-output");out.value=dailyCsv(days.values());$("history-export").hidden=false;out.focus();out.select();};
+$("export-csv").onclick=()=>{Companion.put($("copy-status"),"");const out=$("csv-output");out.value=dailyCsv(days.values());$("history-export").hidden=false;out.focus();out.select();};
 function renderHistory() {
   const keys = [...days.keys()].sort().reverse();
   keys.slice(60).forEach(key => days.delete(key));
@@ -76,7 +76,7 @@ function render() {
       unsupported: "Game FPS tracking is unavailable on this system.",
       noGame: "Waiting for AION 2.",
       waiting: "Waiting for game frames.",
-      off: "FPS sampling is paused."
+      off: "FPS sampling is off. Enable Sample game FPS for this panel and the DPS Meter."
     }[live.fpsState] || "";
     Companion.put($("fps-note"), note);
     $("admin").hidden = live.fpsState !== "needsAdmin";
@@ -151,3 +151,18 @@ async function start() {
   render();
 }
 start().catch(error => feedback(String(error.message || error)));
+$("copy-csv").onclick=async()=>{
+ const out=$("csv-output");
+ out.focus();out.select();
+ let copied=false;
+ try{await navigator.clipboard.writeText(out.value);copied=true;}
+ catch{try{copied=document.execCommand("copy");}catch{}}
+ Companion.put($("copy-status"),copied?"CSV copied.":"Press Ctrl+C to copy the selected CSV.");
+};
+a2.on("companionTask",task=>{
+ if(task!=="csv")return;
+ const button=$("export-csv");
+ const target=button.disabled?$("empty"):button;
+ if(button.disabled)target.tabIndex=-1;
+ target.focus({preventScroll:true});target.scrollIntoView({block:"center"});
+});

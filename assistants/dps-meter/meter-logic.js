@@ -69,9 +69,15 @@ const MeterLogic=(()=>{
   const label=v.groupSize>4?"Force DPS":"Party DPS",active=!v.idle&&!v.ended;
   const current=active&&Number.isFinite(v.groupCurrentDps)?v.groupCurrentDps:v.groupAverageDps;
   const result={label,current,average:v.groupAverageDps,required:null,tone:"unknown",active,reason:active?"Enrage time or fresh boss HP unavailable":"Final average DPS"};
+  if(v.truncated||v.groupCoverage!==true){
+   result.partial=true;
+   result.coverage=Number.isInteger(v.groupObserved)&&v.groupObserved>=0&&v.groupObserved<=v.groupSize?v.groupObserved+"/"+v.groupSize:"Partial";
+   result.reason="Incomplete group capture · only observed damage is included";
+   return result;
+  }
   if(!active)return result;
   const e=enrage(v,durations);
-  if(v.truncated||v.groupCoverage!==true){result.reason="Incomplete group capture";return result;}
+  result.status=v.hpStale?"HP stale":!v.boss?"No boss":!e?"No timer":v.elapsed<10000?"Sampling":"Pace unavailable";
   if(!e||v.boss!==true||v.hpStale!==false||!Number.isFinite(v.hpCurrent)||v.hpCurrent<=0||!Number.isFinite(v.hpMax)||v.hpMax<v.hpCurrent||!Number.isFinite(v.elapsed)||v.elapsed<10000||!Number.isFinite(v.groupCurrentDps)||v.groupCurrentDps<0)return result;
   if(e.remaining<=0){result.tone="bad";result.reason="Enrage time reached";return result;}
   const required=v.hpCurrent*1000/e.remaining,ratio=current/required;

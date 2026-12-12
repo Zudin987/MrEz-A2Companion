@@ -722,3 +722,10 @@ body>.hud.detail-window{border-radius:9px;border-color:#c4aa773f;box-shadow:inse
 .meter .group-pace{flex:0 0 100%;display:flex;align-items:baseline;gap:6px;min-width:0;padding:2px var(--inset,8px) 4px;font-size:11px;box-sizing:border-box;border-bottom:1px solid #ffffff16;color:#c7ced9}.meter .group-pace[hidden]{display:none!important}.group-pace-value{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:#e0d8c5;white-space:nowrap}.group-pace-value[data-quality=bad]{color:#f28b8b}.group-pace-value[data-quality=warn]{color:#e4bd73}.group-pace-value[data-quality=good]{color:#8ed3ad}.group-pace-need{margin-left:auto;font-size:10px;white-space:nowrap;color:#aeb9c7}.meter.hide-header .group-pace{display:none}.meter.has-group-pace .party-current{display:none}
 
 #meter-general .setting>select{flex:0 1 55%;max-width:55%;min-width:0;text-overflow:ellipsis} @media(max-width:450px){#meter-general .setting:has(>select){align-items:stretch;flex-direction:column;gap:5px}#meter-general .setting>select{width:100%;max-width:100%}}
+.meter.has-group-pace .party-summary { display:none !important }
+.meter .group-pace { flex-wrap:wrap; row-gap:1px; font-variant-numeric:tabular-nums }
+.meter .group-pace-need { font-size:11px; color:#d3dcea }
+.meter.low-panel :is(.meter-summary,.meter-row,.group-pace,.meter-head,.hp-labels,.meter-footer,.party-summary,.meter-prediction,.meter-scope-note) {
+ background-color:rgba(4,11,22,.68) !important; text-shadow:0 1px 2px #000
+}
+.meter :is(button,select):focus-visible { outline:2px solid #fae3ad; outline-offset:-2px }

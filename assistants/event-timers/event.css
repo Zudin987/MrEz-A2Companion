@@ -31,3 +31,5 @@ html.event-overlay-document,html.event-overlay-document body{margin:0;overflow:h
 @keyframes event-rim-pulse{0%,100%{opacity:.25}50%{opacity:.95}}
 .event-hud.no-motion .event-icon::before{animation:none;opacity:.5}
 @media(prefers-reduced-motion:reduce){.event-hud .event-icon::before{animation:none;opacity:.5}}
+.event-hud .event-source{font:600 max(10px,var(--label))/1.2 "Segoe UI",sans-serif;color:#f4dfbb;background:#0a1324e6;padding:1px 4px;border-radius:3px;max-width:100%;overflow-wrap:anywhere}
+#reminder-result{font-size:12px;line-height:1.4;color:#d6dfe9}

@@ -78,6 +78,7 @@ try{
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
    if(command==='plugin_storage_set'){storage.set(args.plugin+'/'+args.key,args.value);return true}
+   if(command==='plugin_widget_send'&&args.plugin==='objective-tracker'&&args.data?.view?.rows?.[0]?.status==='Preview')window.setupPreviewSent=true;
    if(command==='plugin_widget_send'&&args.data?.companionDelivery){
     const delivery=args.data.companionDelivery;
     queueMicrotask(()=>window.testPluginEvent({plugin:args.plugin,event:'widget-message',data:{name:args.name,data:{companionDelivery:delivery}}}));
@@ -146,8 +147,14 @@ try{
  await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());
- await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();await shell.locator('nav button[data-tab="overview"]').click();
- await shell.locator('#setup-open').click();await shell.locator('#setup-dialog').waitFor();await shell.locator('#setup-done').click();await shell.locator('#setup-dialog').waitFor({state:'hidden'});
+ await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
+ assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
+ await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();await shell.locator('nav button[data-tab="overview"]').click();
+ await shell.locator('#setup-open').click();await shell.locator('#setup-dialog').waitFor();await shell.locator('#setup-test').click();
+ await shell.waitForFunction(()=>window.setupPreviewSent);
+ await shell.locator('#setup-confirm').click();
+ await shell.locator('#setup-result').filter({hasText:'Display confirmed'}).waitFor();
+ await shell.locator('#setup-done').click();await shell.locator('#setup-dialog').waitFor({state:'hidden'});
  await shell.locator('#arrange').click();await shell.locator('#layout-state').waitFor();assert.equal(await shell.evaluate(()=>window.layoutCalls),1);
  await shell.evaluate(()=>window.testGameState='offline');
  await shell.locator('#guide-title').filter({hasText:'Start AION 2'}).waitFor();
@@ -195,7 +202,7 @@ try{
  await shell.locator('#backup-apply').click();
  await shell.locator('#backup-status').getByText('2 changes restored.',{exact:true}).waitFor();
  assert.equal((await shell.evaluate(()=>window.testRestorePlan)).length,2);
- await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();await shell.locator('nav button[data-tab="overview"]').click();
+ await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();assert.match(await shell.locator('#profile-items').textContent(),/Saved · DPS Meter/);await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();await shell.locator('nav button[data-tab="overview"]').click();
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
   for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){
@@ -316,6 +323,8 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1507}}));
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
  await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
+ await timers.locator('#options').click();
+ await timers.locator('#test').click();await timers.locator('#reminder-result').filter({hasText:'sound off'}).waitFor();
  await shell.locator('nav button[data-tab="performance"]').click();
  const perf=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'performance-monitor',event:'companionPerformance',data:{
@@ -329,9 +338,13 @@ try{
  await perf.locator('#fps').getByText('60 FPS',{exact:true}).waitFor();
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();await perf.locator('#days').getByText('57–60 · 120 samples',{exact:true}).waitFor();
  await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();await perf.locator('#days').getByText('70–96 · 3 samples',{exact:true}).waitFor();
+ await perf.locator('#export-csv').focus();
+ await shell.keyboard.press('Control+k');await shell.locator('#quick-query').fill('CSV');await shell.locator('#quick-query').press('Enter');
+ await perf.locator('#export-csv:focus').waitFor();
  const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});
  await exportCsv.waitFor({state:'visible'});await exportCsv.click();
  await perf.locator('#csv-output').waitFor({state:'visible'});
+ await perf.locator('#copy-csv').click();await perf.locator('#copy-status').filter({hasText:/CSV copied|Ctrl\+C/}).waitFor();
  assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
  await shell.locator('nav button[data-tab="combat"]').click();
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
@@ -383,6 +396,11 @@ try{
  assert.deepEqual(shellErrors,[],'workspace runtime errors');
  await shell.locator('nav button[data-tab="meter"]').click();
  const meter=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('crop');await shell.locator('#quick-query').press('Enter');
+ await meter.locator('#meter-standby h3:focus').waitFor();
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('enrage');await shell.locator('#quick-query').press('Enter');
+ await meter.locator('#meter-history-config[open] summary:focus').waitFor();
+ await meter.locator('#meter-history-config summary').click();
  await meter.locator('#meter-tab-settings').click();await meter.locator('#capture-scope').selectOption('nearby');await meter.locator('#capture-abyss').check();await meter.locator('#capture-warning').waitFor({state:'visible'});await meter.locator('#capture-save').click();await meter.locator('#capture-status').getByText(/Tracking settings saved/).waitFor();await meter.locator('#capture-scope').selectOption('party');await meter.locator('#capture-abyss').uncheck();await meter.locator('#capture-save').click();await meter.locator('#capture-warning').waitFor({state:'hidden'});await meter.locator('#meter-tab-live').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
  const liveMeter=meter.locator('#meter-panel-live');await liveMeter.getByText('Test Cleric',{exact:true}).waitFor();await liveMeter.getByText('323.0K',{exact:true}).waitFor();await liveMeter.getByText('Test Cleric',{exact:true}).click();await liveMeter.getByText('Test Skill',{exact:true}).waitFor();await liveMeter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-search').fill('nonexistent');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-search').fill('Test boss');await meter.locator('#history-period').selectOption('all');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-pin').click();assert.match(await meter.locator('#history-comparison').textContent(),/Baseline/);await meter.locator('#history-unpin').click();await meter.locator('#history-skills').getByText('Test Skill',{exact:true}).waitFor();assert.equal(await meter.locator('#meter-panel-live').isVisible(),false);await meter.locator('#live').click();await meter.locator('#meter-panel-live').waitFor({state:'visible'});
@@ -397,7 +415,10 @@ try{
    rollingPerformance:{ping:91,fps:132,windows:{30:{ping:75,fps:138},60:{ping:82,fps:136},300:{ping:86,fps:134}}}
   }});
  });
- await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true&&window.testMeterPayload?.view?.id==='test:1');
+ // The last encounter may arrive one bridge message before outside-map telemetry.
+ await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true&&window.testMeterPayload?.view?.id==='test:1'&&window.testMeterPayload?.prefs?.canShowStandby===true);
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'standby'}}}));
+ await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  await meter.locator('#standbyAfterIdle').check();await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  await meter.locator('#standbyAfterIdle').uncheck();await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true);
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeterReset',data:null}));
@@ -500,6 +521,10 @@ try{
  });
  await shell.waitForFunction(()=>window.testMeterPayload?.view?.id==='test:2'&&!window.testMeterPayload.standby);
  await shell.locator('nav button[data-tab="overview"]').click();await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
+ await shell.reload();
+ await shell.locator('#profiles-shortcut').click();await shell.locator('#profile-select').selectOption('0');
+ await shell.locator('#profile-items').filter({hasText:'Saved · DPS Meter'}).waitFor();
+ assert.equal(await shell.locator('#profile-name').inputValue(),'Raid');
  await shell.context().tracing.stop();
  await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
@@ -529,6 +554,16 @@ try{
   if(name==='event-timers')await frame.locator('#options').click();if(name==='dps-meter')await frame.getByRole('tab',{name:'Settings',exact:true}).click();
   const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#overlay','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay'}[name]);
   if(name==='boss-telegraph'){
+   await frame.locator('.raidModes').filter({hasText:/Text .*Voice .*Bingo/}).waitFor();
+   assert.equal(await frame.locator('.groups').evaluate(e=>getComputedStyle(e).overflowY),'auto');
+   const library=frame.locator('.groups');
+   await library.evaluate(node=>node.querySelectorAll('details').forEach(d=>d.open=true));
+   await library.locator('.group:last-child .boss').first().waitFor({state:'attached'});
+   assert(await library.evaluate(node=>{
+     node.scrollTop=node.scrollHeight;
+     return node.clientHeight<=560&&node.scrollHeight>node.clientHeight&&node.scrollTop>0&&document.body.scrollHeight<16000;
+   }),'Expanded mechanics must fit inside a scrollable library');
+   await library.evaluate(node=>node.querySelectorAll('details').forEach(d=>d.open=false));
    const tabs=frame.getByRole('tablist');
    const mechanics=tabs.getByRole('tab',{name:'Mechanics'});
    await mechanics.focus();
@@ -606,6 +641,9 @@ try{
  await widget('black-cloud-cards','cloud-card-1',200,160,async page=>{
   await page.evaluate(()=>emitWidget({view:'card',preview:true,card:{kind:'Skin',status:'owned',note:'Owned',name:'Test skin'}}));
   await page.locator('.badge').waitFor();await fits(page.locator('.badge'),page,'shop badge');
+  await page.evaluate(()=>emitWidget({view:'card',preview:true,card:{name:'Test stone',pveTier:'S+',pvpTier:'S',stoneEffect:'50% Seal'}}));
+  await page.getByText('PvP S · PvE S+',{exact:true}).waitFor();
+  assert.equal(await page.getByText('50% Seal',{exact:true}).count(),1);
  });
  await widget('hidden-cube-radar','radar',230,312,async page=>{
   const send=async(compact,size,id)=>page.evaluate(({compact,size,id})=>emitWidget({id,state:{revision:id,preview:true,positioned:true,compact,size,opacity:95,spots:[],targets:[{cubeType:'large',east:40,north:30,height:6},{cubeType:'regular',east:-62,north:-34,height:0}],bagKeys:{regular:11,large:6}}}),{compact,size,id});
@@ -626,7 +664,7 @@ try{
   const timerXs=await page.locator('.event-tile').evaluateAll(tiles=>tiles.map(tile=>tile.getBoundingClientRect().x));
   assert(timerXs.every((x,i)=>i===0||x<timerXs[i-1]),'Countdown priority should read from right to left');
   for(const size of ['small','normal','large']){await page.evaluate(size=>emitWidget({size,rows:[{id:'test',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'0m 06s'}]}),size);await page.locator('.event-hud[data-size="'+size+'"]').waitFor();const rect=await page.locator('.hud').boundingBox();await page.setViewportSize({width:Math.ceil(rect.width),height:Math.ceil(rect.height)});await fits(page.locator('.hud'),page,'event '+size);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));assert(await page.locator('.event-tile output').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)===parseFloat(getComputedStyle(e.previousElementSibling).fontSize)));}
-  await page.evaluate(()=>emitWidget({size:'normal',rows:[{id:'field:101014',name:'Divine Ansas',icon:'Field_Boss.png',teleport:'42',time:'',active:true}]}));await page.locator('.teleport-badge').waitFor({state:'visible'});assert.equal(await page.locator('.teleport-badge').textContent(),'42');assert.equal(await page.locator('.event-tile output').isVisible(),false);
+  await page.evaluate(()=>emitWidget({size:'normal',rows:[{id:'field:101014',name:'Divine Ansas',icon:'Field_Boss.png',teleport:'42',time:'',active:true,confidence:'Last seen'}]}));await page.locator('.teleport-badge').waitFor({state:'visible'});await page.locator('.event-source').getByText('Last seen',{exact:true}).waitFor();assert.equal(await page.locator('.teleport-badge').textContent(),'42');assert.equal(await page.locator('.event-tile output').isVisible(),false);
  });
  await widget('performance-monitor','performance',215,48,async page=>{
   await page.evaluate(()=>emitWidget({ping:'82 ms',fps:'59 FPS',captureFps:true}));
@@ -692,7 +730,17 @@ try{
   await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,groupCurrentDps:15500}});await page.locator('.group-pace-value[data-quality=warn]').waitFor();
   await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,groupCurrentDps:20000}});await page.locator('.group-pace-value[data-quality=good]').waitFor();await fits(page.locator('.hud'),page,'group pace header');
   await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,hpStale:true}});await page.locator('.group-pace-value[data-quality=unknown]').waitFor();
+  assert.equal(await page.locator('.group-pace-need').textContent(),'HP stale');
+  await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,groupCoverage:false,groupObserved:6},prefs:{...group.prefs,width:320,opacity:20}});
+  await page.getByText('Observed · 6/8',{exact:true}).waitFor();
+  assert.equal(await page.locator('.party-summary').isVisible(),false);
+  assert.equal(await page.locator('.group-pace-need').textContent(),'Partial DPS');
+  await fits(page.locator('.group-pace'),page,'partial group header');
+  await page.screenshot({path:path.join(output,'overlay-meter-partial.png')});
   await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,mapId:20}});await page.locator('.group-pace').waitFor({state:'hidden'});
+  await page.evaluate(v=>emitWidget(v),{...compact,view:{...compact.view,retained:true,idle:true},prefs:{...compact.prefs,canShowStandby:true}});
+  await page.getByRole('button',{name:'Show standby'}).click();
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='standby'));
   const history={view:{...compact.view,outcome:'kill',ended:true,hpPercent:0,hpCurrent:0},prefs:{...compact.prefs,historyView:true,historyId:'saved:1'}};
   await page.evaluate(v=>emitWidget(v),history);
   await page.getByText('Cleared',{exact:true}).waitFor();

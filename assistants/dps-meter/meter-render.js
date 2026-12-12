@@ -48,7 +48,7 @@ const MeterRender=(()=>{
   const returnLive=el("button","return-live","Return to live");
   returnLive.type="button";
   returnLive.addEventListener("pointerdown",e=>e.stopPropagation());
-  returnLive.addEventListener("click",()=>state.onAction?.("history",""));
+  returnLive.addEventListener("click",()=>state.onAction?.(state.standbyAction?"standby":"history",""));
   savedBanner.append(el("span","","Saved fight"),returnLive);
   header.append(savedBanner);
 
@@ -140,7 +140,19 @@ const MeterRender=(()=>{
   root.style.setProperty("--bar-duration",duration+"ms");
   root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs));
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
-  const historical=prefs.historyView===true;const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);if(group){put(state.paceLabel,group.label+(group.active?" · Now":" · Final"));put(state.paceValue,MeterLogic.fmt(group.current)+"/s");put(state.paceNeed,Number.isFinite(group.required)?"Need "+MeterLogic.fmt(group.required)+"/s":group.active?"—":"");state.paceValue.dataset.quality=group.tone;state.pace.title=group.reason+" · Average "+MeterLogic.fmt(group.average)+"/s";}
+  const historical=prefs.historyView===true;const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);
+  root.classList.toggle("low-panel",prefs.opacity<45);
+  if(group){
+   const label=group.partial?"Observed · "+group.coverage:group.label;
+   const status=group.partial?(group.active?"Partial DPS":"Partial avg"):!group.active?"Final avg":
+    Number.isFinite(group.required)?({bad:"Behind",warn:"Near",good:"Ahead"})[group.tone]+" · Need "+MeterLogic.fmt(group.required)+"/s":
+    group.tone==="bad"?"Enraged":group.status;
+   put(state.paceLabel,label);
+   put(state.paceValue,MeterLogic.fmt(group.current)+"/s");
+   put(state.paceNeed,status);
+   state.paceValue.dataset.quality=group.tone;
+   state.pace.title=group.reason+" · Average "+MeterLogic.fmt(group.average)+"/s";
+  }
   root.classList.toggle("hide-now",!columns.now);root.classList.toggle("hide-damage",!columns.damage);root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"||state.sortKey==="share"&&style.percentBasis==="leader"?metric:state.sortKey;
   if(root.dataset.metric!==metric)root.dataset.metric=metric;
   const all=MeterLogic.rows(view),leader=all.reduce((max,r)=>Math.max(max,Number.isFinite(r[metric])?r[metric]:0),0);const ranked=all.sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));
@@ -177,13 +189,18 @@ const MeterRender=(()=>{
    state.history.replaceChildren(...options);
   }
   if(state.history.value!==selectedHistory)state.history.value=selectedHistory;
-  put(state.historyLabel,historical?"History":"Live");
+  put(state.historyLabel,historical?"History":view?.idle?"Final":"Live");
   state.history.title=historical?"Viewing a saved fight. Select Live to return.":"Quick encounter history (last ten)";
   state.historyControl.hidden=!state.onAction||(!choices.length&&!selectedHistory);
   const showReturn=historical&&style.showHeader===false&&!!state.onAction;
-  state.savedBanner.hidden=!showReturn;
+  state.standbyAction=!!(view?.idle&&prefs.canShowStandby&&!historical&&state.onAction&&!prefs.lock);
+  state.savedBanner.hidden=!showReturn&&!state.standbyAction;
+  if(!state.savedBanner.hidden){
+   put(state.savedBanner.firstElementChild,showReturn?"Saved fight":"Last encounter");
+   put(state.returnLive,showReturn?"Return to live":"Show standby");
+  }
   state.returnLive.disabled=prefs.lock===true;
-  root.classList.toggle("has-history-return",showReturn);
+  root.classList.toggle("has-history-return",showReturn||state.standbyAction);
 
   const hpKey=view?.id!=null?String(view.id)+":"+String(view.target??""):(view?.target!=null?String(view.target):null);
   if(state.hpKey!==hpKey){state.hpKey=hpKey;state.lastHp=null;}

@@ -136,3 +136,45 @@ change('hidden-cube-radar','widget.js',s=>once(s,'state.preview) setText("radar-
 change('hidden-cube-radar','cube-style.css',s=>once(s,
  '#radar-card.is-preview #radar-title::after{content:" · TEST";font-size:10px;color:#dec18a}',
  '#radar-card.is-preview #radar-title{color:#f4dbb0}'));
+// Keep the active encounter visible during a setup check.
+change('objective-tracker','plugin.js',s=>{
+ s=once(s,'  $("preview").addEventListener', '  a2.on("companionPreview",()=>{if(!tracker.items.size)$("preview").click();});\n  $("preview").addEventListener');
+ return once(s,'const rounded = { ...row };','const rounded = { ...row, primary: row.key === settings.primary };');
+});
+change('objective-tracker','render.js',s=>once(s,'e("span", state[0], "monitor-status")','e("span", (row.primary?"Primary · ":row.pinned?"Pinned · ":"")+state[0], "monitor-status")'));
+append('objective-tracker','design.css','.monitor-heading .monitor-status{flex-shrink:0;max-width:58%;white-space:normal;text-align:right;line-height:1.22}');
+change('boss-telegraph','index.html',s=>{
+ s=once(s,'<div class="groups"','<div class="groups" tabindex="0" role="region" aria-label="Raid mechanics, scroll to browse"');
+ return once(s,'<span class="testStatus"','<span class="raidModes"></span><span class="testStatus"');
+});
+change('boss-telegraph','plugin.js',s=>{
+ s=once(s,'  $(".mapStatus").textContent =',[
+  '  const modes=[["Text",prefs.widget],["Voice",prefs.tts && Number(prefs.volume)>0],["Bingo",prefs.bingoGrid]];',
+  '  $(".raidModes").textContent=reason+" · "+modes.map(([name,on])=>name+(prefs.enabled&&on?" on":" off")).join(" · ");',
+  '  $(".mapStatus").textContent ='
+ ].join('\n'));
+ s=once(s,'if (key === "rate") say(MC.preview);','if (key === "rate") say(MC.preview);\n    if (["enabled","widget","tts","volume","bingoGrid"].includes(key)) showMapStatus();');
+ return s;
+});
+change('hidden-cube-radar','panel.js',s=>once(s,'    setText("status", status);',[
+ '    if(preferences.enabled && state.running && !paused){',
+ '      if(!preferences.radar)status="Radar hidden in settings · "+status;',
+ '      else if(targets.length && !targets.some(t=>Number.isFinite(t.distance)))status+=" · waiting for a fresh position";',
+ '      else if(!targets.length && !blocked && keys?.regular)status="Watching · no eligible cubes nearby";',
+ '    }',
+ '    setText("status", status);'
+].join('\n')));
+change('black-cloud-cards','panel.js',s=>{
+ s=once(s,'if (pvpTier) return { pvpTier, stoneEffect: epicEffects[item.id] };','if (pvpTier || pveTier) return { pvpTier, pveTier, stoneEffect: epicEffects[item.id] };');
+ s=once(s,'if (pveTier) return { pveTier, stoneEffect: epicEffects[item.id] };','');
+ return once(s,'if (card.pvpTier && !card.soldOut)',"if (card.pvpTier && card.pveTier && !card.soldOut) info.append(node('p','note pvp-note','PvP '+card.pvpTier+' · PvE '+card.pveTier+' · '+card.stoneEffect));\n    else if (card.pvpTier && !card.soldOut)").replace('if (card.pveTier && !card.soldOut)','else if (card.pveTier && !card.soldOut)');
+});
+change('black-cloud-cards','widget.js',s=>once(s,"  if (card.pvpTier === 'S' || card.pvpTier === 'S+') {",[
+ "  if (['S','S+'].includes(card.pvpTier) && ['S','S+'].includes(card.pveTier)) {",
+ "    element.classList.add('simple','pvp-recommend');",
+ "    element.append(node('div','stone-heading','PvP '+card.pvpTier+' · PvE '+card.pveTier),node('span','stone-effect',card.stoneEffect));",
+ "    return element;",
+ "  }",
+ "  if (card.pvpTier === 'S' || card.pvpTier === 'S+') {"
+].join('\n')));
+change('objective-tracker','index.html',s=>once(s,'<section id="rows"', '<p class="muted">Primary appears first. Pin to keep an objective on the list. Last known HP may be out of date.</p><section id="rows"'));

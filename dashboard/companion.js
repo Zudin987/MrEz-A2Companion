@@ -143,18 +143,25 @@ function backupStatus(s){setText("backup-status",s);}
 $("backup-json").addEventListener("input",()=>{clearBackupReview();backupStatus("");});
 $("backup-cancel").onclick=()=>{clearBackupReview();backupStatus("Restore cancelled.");};
 $("backup-export").onclick=()=>{if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}clearBackupReview();$("backup-json").value=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);$("backup-json").focus();$("backup-json").select();backupStatus("Configuration ready. Copy the selected text to a safe place.");};
+$("backup-copy").onclick=async()=>{
+ const out=$("backup-json");
+ if(!out.value.trim()){$("backup-export").click();if(!out.value.trim())return;}
+ out.focus();out.select();
+ try{await navigator.clipboard.writeText(out.value);backupStatus("Configuration copied.");}
+ catch{backupStatus("Press Ctrl+C to copy the selected configuration.");}
+};
 $("backup-inspect").onclick=()=>{clearBackupReview();try{if(!loaded||busy)throw Error("Assistant list not ready.");const raw=$("backup-json").value,plan=backupPlan(raw,view,specs.map(s=>s.id));if(!plan.length){backupStatus("No changes needed.");return;}reviewedBackup={raw,signature:JSON.stringify(plan)};$("backup-changes").replaceChildren(...plan.map(op=>make("li","",specs.find(s=>s.id===op.id).name+" · "+({enabled:"Enabled",hideClosed:"Hide when game closed",hideUnfocused:"Hide when unfocused",hideMenus:"Hide in menus"}[op.key])+": "+(op.value?"On":"Off"))));setText("backup-summary",plan.length+" changes. Saved history is not modified.");$("backup-review").hidden=false;backupStatus("");}catch(e){backupStatus(String(e?.message||e));}};
 $("backup-apply").onclick=async()=>{
  if(!reviewedBackup||busy||!loaded)return;
  let plan;
  try{plan=backupPlan($("backup-json").value,view,specs.map(s=>s.id));if(reviewedBackup.raw!==$("backup-json").value||reviewedBackup.signature!==JSON.stringify(plan))throw Error("Settings changed. Review the restore again.");}catch(e){clearBackupReview();backupStatus(String(e?.message||e));return;}
- clearBackupReview();for(const id of ["backup-apply","backup-export","backup-inspect","backup-json"])$(id).disabled=true;
+ clearBackupReview();for(const id of ["backup-apply","backup-export","backup-copy","backup-inspect","backup-json"])$(id).disabled=true;
  try{await action(async()=>{
   try{view=await invoke("companion_workspace_restore",{changes:plan});}
   catch(error){backupStatus("Restore failed. "+String(error?.message||error));throw error;}
   backupStatus(plan.length+" changes restored.");
  },"Workspace configuration restored.");}
- finally{for(const id of ["backup-apply","backup-export","backup-inspect","backup-json"])$(id).disabled=false;}
+ finally{for(const id of ["backup-apply","backup-export","backup-copy","backup-inspect","backup-json"])$(id).disabled=false;}
 };
 function switchFor(s){const b=make("input","switch");b.type="checkbox";b.checked=enabled(s.id);b.disabled=busy||!plugin(s.id)||!!plugin(s.id)?.error;b.setAttribute("role","switch");b.setAttribute("aria-label","Enable "+s.name);if(b.disabled&&!busy)b.title=status(s.id);b.addEventListener("change",()=>{const next=b.checked;action(async()=>{view=await invoke("plugin_set_enabled",{id:s.id,enabled:next})})});return b}
 function syncVisibility(){
@@ -194,7 +201,17 @@ function render({label:focused,scope:focusScope}=controlFocus()){
  const oldCards=new Map([...cards.children].map(e=>[e.dataset.assistant,e]));
  let body=vis.querySelector("tbody");if(!body){const table=make("table","visibility-table"),head=make("thead"),headrow=make("tr");for(const label of ["Assistant","Game closed","Game unfocused","Menus open"]){const th=make("th","",label);th.scope="col";headrow.append(th)}head.append(headrow);table.append(head);body=make("tbody");table.append(body);vis.append(table)}const oldRows=new Map([...body.children].map(e=>[e.dataset.assistant,e]));
  setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of "+specs.length+" enabled":"Checking…");
-  if(loaded){const counts=[["Game closed",specs.filter(s=>view?.hideClosed?.includes(s.id)).length,specs.length],["Unfocused",specs.filter(s=>view?.hideUnfocused?.includes(s.id)).length,specs.length],["Menus open",specs.filter(s=>s.id!=="black-cloud-cards"&&!view?.showInMenus?.includes(s.id)).length,specs.length-1]];setText("visibility-summary",counts.map(([label,n,total])=>label+": "+(n===total?"hide all":n===0?"show all":"hide "+n+"/"+total)).join(" · ")+" · Shop menus: automatic");}
+  if(loaded){const counts=[["Game closed",specs.filter(s=>view?.hideClosed?.includes(s.id)).length,specs.length],["Unfocused",specs.filter(s=>view?.hideUnfocused?.includes(s.id)).length,specs.length],["Menus open",specs.filter(s=>s.id!=="black-cloud-cards"&&!view?.showInMenus?.includes(s.id)).length,specs.length-1]];setText("visibility-summary",counts.map(([label,n,total])=>label+": "+(n===total?"hide all":n===0?"show all":"hide "+n+"/"+total)).join(" · ")+" · Shop menus: automatic");
+   const exceptions=[];
+   for(const [title,key] of [["Game closed","hideClosed"],["Unfocused","hideUnfocused"],["Menus open","showInMenus"]]){
+    const eligible=specs.filter(s=>key!=="showInMenus"||s.id!=="black-cloud-cards");
+    const hidden=s=>key==="showInMenus"?!view?.[key]?.includes(s.id):view?.[key]?.includes(s.id);
+    const minority=eligible.filter(hidden).length<=eligible.length/2;
+    const names=eligible.filter(s=>hidden(s)===minority).map(s=>s.name);
+    if(names.length)exceptions.push(title+(minority?" hides ":" allows ")+names.join(", "));
+   }
+   setText("visibility-exceptions",exceptions.join(" · "));
+  }
  for(const s of specs){
   const p=plugin(s.id),previous=oldCards.get(s.id),previousRow=oldRows.get(s.id),page=$(s.tab),signature=JSON.stringify([loaded,p,enabled(s.id),view?.hideClosed?.includes(s.id),view?.hideUnfocused?.includes(s.id),view?.showInMenus?.includes(s.id)]);
   if(previous?.dataset.signature===signature&&previousRow){
@@ -299,20 +316,65 @@ $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
-const quickPages=[{tab:"overview",name:"Overview",desc:"Session and assistant status"},...specs,{tab:"preferences",name:"Preferences",desc:"Updates and overlay visibility"},{tab:"diagnostics",name:"Diagnostics",desc:"Connection and support"}];
+const quickPages=[{tab:"overview",name:"Overview",desc:"Session and assistant status"},...specs,{tab:"preferences",name:"Preferences",desc:"Updates and overlay visibility"},{tab:"diagnostics",name:"Diagnostics",desc:"Connection and support"},
+ {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
+ {tab:"meter",name:"Boss enrage timers",desc:"DPS pace",task:"meter-history-config"},
+ {tab:"meter",name:"Appearance presets",desc:"meter bars",task:"meter-appearance"},
+ {tab:"performance",name:"Export daily CSV",desc:"ping FPS history",task:"csv"},
+ {tab:"preferences",name:"Layout profiles",desc:"save overlay positions",task:"profiles"},
+ {tab:"preferences",name:"Overlay recovery",desc:"missing off-screen windows",task:"recovery"},
+ {tab:"preferences",name:"Backup and restore",desc:"configuration JSON import",task:"backup"}
+];
+function openResult(s){
+ nav(s.tab);
+ if(!s.task)return;
+ if(s.task==="backup"||s.tab==="preferences"){
+  const panel=$(s.task==="backup"?"workspace-backup":"layout-profiles");
+  panel.open=true;
+  (s.task==="recovery"?$("profile-recover"):panel.querySelector("summary")).focus({preventScroll:true});
+  panel.scrollIntoView({block:"start"});
+  return;
+ }
+ const entry=frames.get(specs.find(x=>x.tab===s.tab)?.id);
+ if(!entry||entry.failed){say("Enable or retry this assistant to use "+s.name+".",true);return;}
+ entry.frame.deliver("companionTask",s.task);
+}
 let quickIndex=0;
 function drawQuick(){
  const q=query.value.trim().toLowerCase(),items=quickPages.filter(s=>(s.name+" "+s.desc).toLowerCase().includes(q));
  const results=$("quick-results");results.replaceChildren();quickIndex=Math.max(0,Math.min(quickIndex,items.length-1));
- for(const [i,s] of items.entries()){const b=make("button","quick-result");b.type="button";b.classList.toggle("selected",i===quickIndex);b.append(iconFor(s.tab),make("span","",s.name));b.onclick=()=>{quickDialog.close();nav(s.tab)};results.append(b);}
+ for(const [i,s] of items.entries()){const b=make("button","quick-result");b.type="button";b.id="quick-option-"+i;b.tabIndex=-1;b.setAttribute("role","option");b.setAttribute("aria-selected",String(i===quickIndex));b.classList.toggle("selected",i===quickIndex);b.append(iconFor(s.tab),make("span","",s.name));b.onclick=()=>{quickDialog.close();openResult(s)};results.append(b);}
+ setText("quick-count",items.length+" results");
+ if(items.length)query.setAttribute("aria-activedescendant","quick-option-"+quickIndex);
+ else query.removeAttribute("aria-activedescendant");
  if(!items.length)results.append(make("p","muted","No matching page."));
 }
 function openQuick(){if(quickDialog.open||setupDialog.open||$("exit-dialog").open)return;quickIndex=0;query.value="";drawQuick();quickDialog.showModal();query.focus();}
+window.addEventListener("message",event=>{
+ if(event.data!=="companion:quick-navigation")return;
+ const current=document.querySelector(".embedded-panel:not([hidden]) iframe");
+ if(current&&document.activeElement===current&&event.source===current.contentWindow)openQuick();
+});
 $("quick-open").onclick=openQuick;$("quick-close").onclick=()=>quickDialog.close();
 query.addEventListener("input",()=>{quickIndex=0;drawQuick()});
 query.addEventListener("keydown",e=>{const buttons=[...$("quick-results").querySelectorAll("button")];if(!buttons.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();quickIndex=(quickIndex+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;drawQuick();$("quick-results").querySelector(".selected")?.scrollIntoView({block:"nearest"});}else if(e.key==="Enter"){e.preventDefault();buttons[quickIndex]?.click();}});
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openQuick();}});
-$("setup-open").onclick=()=>setupDialog.showModal();for(const id of ["setup-close","setup-done"])$(id).onclick=()=>setupDialog.close();
+$("setup-open").onclick=()=>{
+ $("setup-confirm").hidden=true;
+ setText("setup-result","Try a 10-second Objective preview. You can skip this check.");
+ setupDialog.showModal();
+};
+$("setup-test").onclick=()=>{
+ const entry=frames.get("objective-tracker");
+ $("setup-confirm").hidden=true;
+ if(!entry||entry.failed){setText("setup-result","Enable or retry Objective Overlay under Manage assistants, then try again.");return;}
+ entry.frame.deliver("companionPreview",true);
+ setText("setup-result","Look for the Objective preview or your existing live objectives. If missing, check visibility.");
+ $("setup-confirm").hidden=false;
+};
+$("setup-confirm").onclick=()=>{setText("setup-result","Display confirmed. Minimize to tray to keep tracking.");$("setup-confirm").hidden=true;};
+$("setup-help").onclick=()=>{setupDialog.close();$("visibility-shortcut").click();say("Check the game connection and visibility rules. Recover off-screen overlays in Layout profiles.");};
+for(const id of ["setup-close","setup-done"])$(id).onclick=()=>setupDialog.close();
 $("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("setup-assistants").onclick=()=>{setupDialog.close();nav("overview");$("cards").scrollIntoView({block:"start"})};
 $("visibility-shortcut").onclick=()=>{nav("preferences");$("visibility").closest("details").open=true;$("visibility").scrollIntoView({block:"start"})};
 const layoutProfileKey="mrez.workspace.layouts.v1";
@@ -329,8 +391,13 @@ function safeProfiles(raw){
 let profiles=[];try{profiles=safeProfiles(localStorage.getItem(layoutProfileKey))}catch{}
 let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
+const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Event timers","Performance"];
+const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
 function profileControls(selected=""){
  const select=$("profile-select");select.replaceChildren(new Option("Choose saved layout",""),...profiles.map((p,i)=>new Option(p.name+" · "+p.positions.length+" overlays",String(i))));select.value=selected;
+ const saved=selectedLayout()?.positions.map(p=>labelNames.get(p.label))||[];
+ const hidden=overlayNames.filter(name=>!saved.includes(name));
+ setText("profile-items",saved.length?"Saved · "+saved.join(", ")+(hidden.length?". Outside profile · "+hidden.join(", "):"")+". Only visible windows move.":"Shop badges follow shop calibration. Hidden windows are skipped when saving.");
  for(const id of ["profile-save","profile-recover","profile-select"])$(id).disabled=profileBusy;
  for(const id of ["profile-apply","profile-update","profile-delete"])$(id).disabled=profileBusy||!selectedLayout();
 }
@@ -364,7 +431,8 @@ $("profile-update").onclick=()=>void layoutAction(async()=>{
  profileMessage(selected.name+" updated · "+current.length+" visible overlay positions.");
 });
 $("profile-delete").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");});
-$("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});profileMessage("Applied "+r.moved+" · not visible "+r.skipped+" · failed "+r.failed+".");});
+$("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
+ profileMessage("Applied "+r.moved+" · not visible "+r.skipped+names(r.skippedLabels)+" · failed "+r.failed+names(r.failedLabels)+"."+(r.skipped?" Show those overlays and apply again.":""));});
 $("profile-recover").onclick=()=>void layoutAction(async()=>{const r=await invoke("companion_layout_recover");profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened.");});
 $("profiles-shortcut").onclick=()=>{nav("preferences");$("layout-profiles").open=true;$("layout-profiles").scrollIntoView({block:"start"});};
 profileControls();

@@ -11,7 +11,7 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(app, &[
         &MenuItem::with_id(app, "open", "Open Companion", true, None::<&str>)?,
         &PredefinedMenuItem::separator(app)?,
-        &MenuItem::with_id(app, "quit", "Exit Companion", true, None::<&str>)?,
+        &MenuItem::with_id(app, "quit", "Quit Companion immediately", true, None::<&str>)?,
     ])
 }
 fn open(app: &tauri::AppHandle) {

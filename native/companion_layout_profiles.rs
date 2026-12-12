@@ -113,19 +113,21 @@ fn apply_profiles(app: &tauri::AppHandle, window: &tauri::WebviewWindow, positio
     }).collect();
     if displays.is_empty(){return Err("No display work area is available.".into());}
     let state=app.try_state::<AppState>().ok_or("Engine not ready.")?;
-    let (mut moved,mut skipped,mut failed)=(0,0,0);
+    let mut moved=0;
+    let mut skipped=Vec::new();
+    let mut failed=Vec::new();
     let mut changed=Vec::new();
     let mut stored=Vec::new();
     for row in positions {
-        let Some(widget)=app.get_webview_window(&row.label) else {skipped+=1;continue};
-        if !profile_visible(&widget){skipped+=1;continue;}
-        let (Ok(size),Ok(previous))=(widget.outer_size(),widget.outer_position()) else {failed+=1;continue};
+        let Some(widget)=app.get_webview_window(&row.label) else {skipped.push(row.label);continue};
+        if !profile_visible(&widget){skipped.push(row.label);continue;}
+        let (Ok(size),Ok(previous))=(widget.outer_size(),widget.outer_position()) else {failed.push(row.label);continue};
         let point=(row.x,row.y);
         let size=(size.width,size.height);
-        let Some(area)=preferred_display(point,size,&displays,row.anchor.as_ref()) else {failed+=1;continue;};
+        let Some(area)=preferred_display(point,size,&displays,row.anchor.as_ref()) else {failed.push(row.label);continue;};
         let (x,y)=fit_on_display(point,size,area,row.anchor.as_ref());
         if (previous.x,previous.y)!=(x,y) {
-            if widget.set_position(tauri::PhysicalPosition::new(x,y)).is_err(){failed+=1;continue;}
+            if widget.set_position(tauri::PhysicalPosition::new(x,y)).is_err(){failed.push(row.label);continue;}
             changed.push((widget,previous));
         }
         if let Some((id,name))=parse_label(&row.label){stored.push((place_key(&id,&name),format!("{x},{y}")));}
@@ -138,7 +140,7 @@ fn apply_profiles(app: &tauri::AppHandle, window: &tauri::WebviewWindow, positio
             return Err(format!("Could not save overlay positions: {error}"));
         }
     }
-    Ok(serde_json::json!({"moved":moved,"skipped":skipped,"failed":failed}))
+    Ok(serde_json::json!({"moved":moved,"skipped":skipped.len(),"failed":failed.len(),"skippedLabels":skipped,"failedLabels":failed}))
 }
 
 #[tauri::command]

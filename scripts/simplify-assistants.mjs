@@ -36,8 +36,9 @@ export function simplifyAssistants(bundle) {
   ['>Enable all</button>','>Enable standard callouts</button>']
  ]);
  edit("boss-telegraph","plugin.js",[
+  ['$(".groups").replaceChildren(...out);','$(".groups").replaceChildren(...out);\n  if(q||mapChanged)$(".groups").scrollTop=0;'],
   ['const openGroups = new Set();','const openGroups = new Set();\nlet lastLibraryMap = null;'],
-  ['  for (const g of Object.keys(DATA.groups)) {','  const current=engine.currentMap();\n  const groups=Object.keys(DATA.groups).sort((a,b)=>Number((DATA.groups[b]?.maps||[]).includes(current))-Number((DATA.groups[a]?.maps||[]).includes(current)));\n  if(current!==lastLibraryMap){lastLibraryMap=current;const group=groups.find(g=>(DATA.groups[g]?.maps||[]).includes(current));if(group)openGroups.add(group);}\n  for (const g of groups) {'],
+  ['  for (const g of Object.keys(DATA.groups)) {','  const current=engine.currentMap();\n  const groups=Object.keys(DATA.groups).sort((a,b)=>Number((DATA.groups[b]?.maps||[]).includes(current))-Number((DATA.groups[a]?.maps||[]).includes(current)));\n  const mapChanged=current!==lastLibraryMap;\n  if(mapChanged){lastLibraryMap=current;const group=groups.find(g=>(DATA.groups[g]?.maps||[]).includes(current));if(group)openGroups.add(group);}\n  for (const g of groups) {'],
   ['    showMapStatus();\n    void placeWidget();\n    void syncBingoWidget();','    showMapStatus();\n    renderBosses();\n    void placeWidget();\n    void syncBingoWidget();']
  ]);
  edit("boss-telegraph","plugin.js",[

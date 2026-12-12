@@ -47,3 +47,9 @@
  addEventListener("pagehide",()=>{stopped=true;clearInterval(timer);if(frame!==null)cancelAnimationFrame(frame);observer.disconnect();tabObserver.disconnect()},{once:true});
  request();
 })();
+// Keyboard events cannot bubble out of a sandboxed assistant.
+document.addEventListener("keydown",event=>{
+ if(!event.isTrusted||event.defaultPrevented||event.altKey||event.shiftKey||!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=="k")return;
+ event.preventDefault();
+ window.parent.postMessage("companion:quick-navigation","*");
+});

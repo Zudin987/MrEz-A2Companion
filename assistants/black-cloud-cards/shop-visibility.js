@@ -10,6 +10,8 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  const status=text=>{get("shop-vision-status").textContent=text;};
  const liveStatus=text=>{const node=get("shop-live-status");if(node&&node.textContent!==text)node.textContent=text;};
  function controls(){
+  const progress=get("shop-progress");
+  if(progress)progress.textContent=!loaded?"Loading calibration…":training?"1/2 · Capture the purchase panel next":enabled()?"2/2 · Verify badges on the grid and purchase panel":"0/2 · Align cards, then capture the shop grid";
   get("shop-vision-grid").disabled=!loaded||trainingBusy;
   get("shop-vision-purchase").disabled=!loaded||trainingBusy||!training;
   get("shop-vision-reset").disabled=!loaded||trainingBusy||(!profile&&!training);
@@ -32,7 +34,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   const nextVisible=next==="grid"&&streak>=2;
   const altered=nextVisible!==visible||moved;
   visible=nextVisible;
-  liveStatus(next==="purchase"?"Purchase panel · badges hidden":nextVisible?"Shop grid confirmed · badges visible":next==="grid"?"Confirming shop grid…":"Shop view not confirmed · badges hidden");
+  liveStatus(next==="purchase"?"Purchase panel · badges hidden":nextVisible?"Shop grid confirmed · badges visible":next==="grid"?"Confirming shop grid…":"Unknown view · badges hidden");
   if(altered)change(frameRect);
  }
  function restart(){
