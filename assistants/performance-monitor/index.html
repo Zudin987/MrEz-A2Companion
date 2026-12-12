@@ -30,7 +30,7 @@
   </section>
   <section class="surface">
     <div class="section-head"><h2>Daily history</h2><p>Up to 60 days, grouped by your PC’s local date.</p></div><details class="advanced" id="weekly-trend"><summary>Last seven calendar days</summary><div id="trend-grid" class="trend-grid" aria-label="Daily average ping and FPS"></div></details>
-    <p class="empty" id="empty">No measurements yet. Start AION 2 to collect ping and FPS samples.</p>
+    <details class="advanced" id="history-export"><summary>Export measurements</summary><p>CSV contains recorded daily statistics only. No character or account details.</p><button type="button" id="export-csv">Prepare CSV</button><textarea id="csv-output" aria-label="Performance CSV" readonly rows="5" hidden></textarea></details><p class="empty" id="empty">No measurements yet. Start AION 2 to collect ping and FPS samples.</p>
     <table class="tool-table" id="history" hidden>
       <thead><tr><th scope="col">Day</th><th scope="col">Ping</th><th scope="col">FPS</th></tr></thead>
       <tbody id="days"></tbody>

@@ -27,6 +27,12 @@ function renderTrend(){
  const nodes=keys.map(day=>{const el=document.createElement("div");el.className="trend-day";const data=days.get(day);for(const [tag,cls,value] of [["small","",day.slice(5)],["strong","ping-value",label(data?.ping?.average,"ms")],["strong","fps-value",label(data?.fps?.average,"FPS")]]){const n=document.createElement(tag);n.className=cls;n.textContent=value;el.append(n);}el.title=day;return el;});$("trend-grid").replaceChildren(...nodes);
 }
 $("weekly-trend").addEventListener("toggle",renderTrend);
+function dailyCsv(values){
+ const number=v=>Number.isFinite(v)?String(v):"";
+ const header="date,ping_avg_ms,ping_min_ms,ping_max_ms,ping_samples,fps_avg,fps_min,fps_max,fps_samples";
+ return [header,...[...values].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d?.day??"")).sort((a,b)=>a.day.localeCompare(b.day)).slice(-60).map(d=>[d.day,...["ping","fps"].flatMap(k=>["average","min","max","count"].map(m=>number(d[k]?.[m])))].join(","))].join("\r\n");
+}
+$("export-csv").onclick=()=>{const out=$("csv-output");out.value=dailyCsv(days.values());out.hidden=false;out.focus();out.select();};
 function renderHistory() {
   const keys = [...days.keys()].sort().reverse();
   keys.slice(60).forEach(key => days.delete(key));
@@ -55,7 +61,7 @@ function renderHistory() {
     }
   }
   $("empty").hidden = days.size > 0;
-  $("history").hidden = days.size === 0;
+  $("history").hidden = days.size === 0;$("export-csv").disabled=days.size===0;
   renderTrend();
 }
 

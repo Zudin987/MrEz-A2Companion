@@ -49,8 +49,8 @@ function announce(g,message,c){
 }
 function settings(g,force=false){
  if(!visible&&!force)return;
- const query=$(g.search).value.toLowerCase(),c=config(g),rows=active(g);
- const ids=[...new Set([...Object.keys(c),...g.known.keys()])].slice(0,128).filter(id=>(g.known.get(id)||c[id]?.name||id).toLowerCase().includes(query)).sort((a,b)=>Number(!!c[b]?.selected)-Number(!!c[a]?.selected));
+ const query=$(g.search).value.toLowerCase(),c=config(g),rows=active(g),only=$(g.list+"-selected-only").checked;Companion.put($(g.list+"-count"),selected(g).length+" / 8 selected");
+ const ids=[...new Set([...Object.keys(c),...g.known.keys()])].slice(0,128).filter(id=>(!only||c[id]?.selected)&&(g.known.get(id)||c[id]?.name||id).toLowerCase().includes(query)).sort((a,b)=>Number(!!c[b]?.selected)-Number(!!c[a]?.selected));
  const signature=live.identity+"|"+ids.join(",");
  const list=$(g.list),editing=list.contains(document.activeElement)&&document.activeElement.matches("input[type=text],input[type=number]");
  if(!force&&editing&&list.dataset.identity===live.identity&&list.dataset.ids!==signature){g.deferred=true;for(const [id,ui] of g.controls)Companion.put(ui.status,label(g,rows.get(id)));return;}
@@ -62,11 +62,11 @@ function settings(g,force=false){
    const options=document.createElement("div"),alertFields=document.createElement("div");
    for(const [key,label] of [["popup","Popup alert"],["tts","Read alert aloud"]]){const l=document.createElement("label"),input=document.createElement("input");l.className="setting";input.type="checkbox";input.checked=!!v[key];input.addEventListener("change",()=>change(g,id,key,input.checked));l.append(label,input);options.append(l)}
    const lead=document.createElement("input"),ll=document.createElement("label");lead.type="number";lead.min="0";lead.max="60";lead.value=v.lead||0;lead.setAttribute("aria-label",g.key==="buffs"?"Seconds before expiration":"Seconds before ready");lead.addEventListener("change",()=>change(g,id,"lead",Math.min(60,Math.max(0,Number(lead.value)||0))));ll.className="setting";ll.append("Alert seconds early",lead);alertFields.append(ll);
-   const msg=document.createElement("input");msg.type="text";msg.setAttribute("aria-label","Custom alert message for "+name);msg.maxLength=120;msg.placeholder="Custom alert message";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));alertFields.append(msg);options.append(alertFields);section.append(options);$(g.list).append(section);g.controls.set(id,{status,cb,options,alertFields});
+   const msg=document.createElement("input");msg.type="text";msg.setAttribute("aria-label","Custom alert message for "+name);msg.maxLength=120;msg.placeholder="Custom alert message";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));alertFields.append(msg);const preview=document.createElement("button");preview.type="button";preview.textContent="Test alert";preview.addEventListener("click",()=>{const current=config(g)[id];if(!current?.selected||!modes[g.key]||!live.game||!live.identity){feedback("Connect to your character and select this entry before testing.");return;}if(!current.popup&&!current.tts){feedback("Enable a popup or voice alert first.");return;}announce(g,"Test · "+(current.message||(g.known.get(id)||current.name||id)+(g.key==="buffs"?" ended":" ready")),current);render();});alertFields.append(preview);options.append(alertFields);section.append(options);$(g.list).append(section);g.controls.set(id,{status,cb,options,alertFields});
   }
  }
  for(const [id,ui] of g.controls){Companion.put(ui.status,label(g,rows.get(id)));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts)}
- $(g.empty).hidden=ids.length>0;
+ $(g.empty).hidden=ids.length>0;Companion.put($(g.empty),only?"No selected entries match.":query?"No matching entries.":g.key==="buffs"?"Waiting for a named timed effect on your character…":"Waiting for your first skill record…");
 }
 function render(){if(!ready)return;if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode below":!live.game?"Waiting for AION 2":!live.identity?"Waiting for your character":"Tracking your selected skills and buffs");for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>({name:g.known.get(id)||c.name||id,time:label(g,map.get(id))}));const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],opacity:prefs.opacity,notice}:null)}}
 function clear(g){clearTimeout(g.noticeTimer);g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
@@ -101,7 +101,7 @@ function sample(data){
 }
 a2.on("companionCooldowns",sample);a2.on("game",data=>{if(data?.running===false&&live.game)sample({game:false,identity:"",rows:[],buffs:[]})});window.addEventListener("pagehide",clearSpeech,{once:true});a2.on("visible",v=>{visible=v!==false;if(visible){for(const g of groups)settings(g,true);render()}});
 for(const g of groups){
- $(g.search).addEventListener("input",()=>settings(g,true));
+ $(g.search).addEventListener("input",()=>settings(g,true));$(g.list+"-selected-only").addEventListener("change",()=>settings(g,true));
  $(g.list).addEventListener("focusout",()=>queueMicrotask(()=>{if(g.deferred&&!$(g.list).contains(document.activeElement))settings(g,true)}));
 }
 let modeBusy=false;

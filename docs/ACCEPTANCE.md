@@ -29,3 +29,5 @@ Retain results locally and compare against the preceding version. Do not claim p
 ## Premium workspace
 
 - Verify Ctrl+K navigation, optional quick setup, last-page restore, deduplicated errors, unchanged control focus, settings retry, appearance undo and responsive settings jumps. In layout mode, test native drag, grid snapping and cancel/restore with previously opened overlays. Verify that per-assistant locks and positions survive restarts. New overlay previews and multiple saved arrangements are not assumed.
+
+- Workspace backup: export and review on/off and visibility choices; reject invalid or duplicate IDs; simulate a failed native write and confirm unchanged controls roll back. Restore does not copy history, calibration or appearance. Verify selected-only tracker filtering and explicit test alerts; export performance CSV with missing measurements left blank.

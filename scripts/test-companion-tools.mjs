@@ -91,3 +91,9 @@ const save=api.preference(async v=>{writes.push(v);if(failSave)throw Error("disk
 await save({value:1});assert.equal(saveUi.root.dataset.state,"error");assert.equal(saveUi.retry.hidden,false);failSave=false;saveUi.retry.click();await new Promise(r=>setTimeout(r,0));assert.equal(saveUi.root.dataset.state,"saved");assert.equal(writes.length,2);
 let unblock;const deferredUi=makeSave(),deferredWrites=[];const queued=api.preference(async v=>{deferredWrites.push(v.value);if(v.value===1)await new Promise(r=>unblock=r)},deferredUi.root);const initial=queued({value:1});const later={value:2};await queued(later);later.value=99;await queued({value:3});unblock();await initial;assert.deepEqual(deferredWrites,[1,3]);assert.equal(deferredUi.root.dataset.state,"saved");
 console.log("PASS premium preference failure, retry and coalescing");
+
+const perfSource=read("performance-monitor","plugin.js");
+const dailyCsv=new Function(perfSource.slice(perfSource.indexOf("function dailyCsv"),perfSource.indexOf('$("export-csv").onclick'))+"\nreturn dailyCsv")();
+assert.equal(dailyCsv([{day:"2026-12-12",ping:{average:80,min:60,max:100,count:4}}]).split("\r\n")[1],"2026-12-12,80,60,100,4,,,,");
+assert.equal(dailyCsv([{day:"=cmd",fps:{average:100}}]).split("\r\n").length,1);
+console.log("PASS performance export preserves missing samples and rejects invalid dates");
