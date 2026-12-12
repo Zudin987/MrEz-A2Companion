@@ -511,3 +511,5 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
  .meter[data-number-format=full]:not(.hide-now) :is(.meter-head,.meter-row){--now-w:82px}
  .meter[data-number-format=full]:not(.hide-damage) :is(.meter-head,.meter-row){--damage-w:96px}
 }
+
+.standby-stats [data-quality=good]{color:#a6e2b8}.standby-stats [data-quality=warn]{color:#f0c078}.standby-stats [data-quality=bad]{color:#ff9398}.standby-stats [data-quality=unknown]{color:#a4afbe}

@@ -106,12 +106,15 @@ pub fn observe(opcode:&[u8],body:&[u8],actor:i64,identity:&str){
   if c.cooldown==0&&c.recharge.unwrap_or(0)==0{return}
   let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
   let charge=c.charges.zip(c.recharge).filter(|(_,ms)|*ms>0).map(|(count,ms)|(count,deadline(now,ms)));
+  if MODES.load(Ordering::Relaxed)&1==0{return}
   let rule=charge_rule(c.skill);
   put(&mut s,group(c.skill),Skill{at:now,deadline:deadline(now,c.cooldown),charge,rule});
  }else if opcode==[0x47,0x38]{
   let Some(rows)=updates(body)else{return};
   let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
+  if MODES.load(Ordering::Relaxed)&1==0{return}
   for (id,ms) in rows{
+   let id=group(id);
    let old=s.rows.get(&id);
    // Update records carry no charge count. Preserve the last observed count;
    // a zero or changed timer is not proof of the full charge capacity.
@@ -124,10 +127,20 @@ pub fn observe(opcode:&[u8],body:&[u8],actor:i64,identity:&str){
 #[derive(Debug)]
 pub struct Row{pub id:u32,pub remaining:u64,pub charges:Option<u8>,pub max:Option<u8>,pub next:u64,pub estimated:bool}
 pub fn snapshot(actor:Option<i64>,identity:&str)->Vec<Row>{
+ if MODES.load(Ordering::Relaxed)&1==0{return Vec::new()}
  let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,actor,identity);
  let now=Instant::now();let remaining=|d:Instant|d.saturating_duration_since(now).as_millis() as u64;
  s.rows.iter().map(|(&id,v)|{
-  let (charges,next,estimated)=match v.charge{Some((n,d))=>(Some(n),remaining(d),d<=now),None=>(None,0,false)};
+  let (charges,next,estimated)=match (v.charge,v.rule){
+   (Some((count,d)),Some((max,per))) if count<=max=>{
+    let elapsed=now.saturating_duration_since(d).as_millis() as u64;
+    let recovered=if now>=d{(1+elapsed/u64::from(per)).min(u64::from(max-count)) as u8}else{0};
+    let current=count+recovered;
+    let next=if current==max{0}else{remaining(d+Duration::from_millis(u64::from(recovered)*u64::from(per)))};
+    (Some(current),next,recovered>0)
+   },
+   (Some((count,d)),_)=>(Some(count),remaining(d),d<=now),_ =>(None,0,false)
+  };
   Row{id,remaining:remaining(v.deadline),charges,max:v.rule.map(|r|r.0),next,estimated}
  }).collect()
 }
@@ -166,7 +179,7 @@ pub fn buff_snapshot(actor:Option<i64>,identity:&str)->Vec<serde_json::Value>{
  let names=BUFF_NAMES.get_or_init(||serde_json::from_str(include_str!("../../../src/data/i18n/abnormals/en.json")).unwrap_or_default());
  let mut rows:BTreeMap<u32,(u64,u32)>=BTreeMap::new();
  for b in s.buffs.values(){let left=b.deadline.saturating_duration_since(now).as_millis() as u64;let v=rows.entry(b.abnormal).or_insert((0,0));v.0=v.0.max(left);v.1+=1;}
- rows.into_iter().filter_map(|(id,(remaining,stacks))|{let name=names[id.to_string()].as_str()?;Some(serde_json::json!({"id":id,"name":name,"remaining":remaining,"stacks":stacks}))}).collect()
+ rows.into_iter().filter_map(|(id,(remaining,stacks))|{let name=names.get(id.to_string())?.as_str()?;Some(serde_json::json!({"id":id,"name":name,"remaining":remaining,"stacks":stacks}))}).collect()
 }
 #[cfg(test)]
 mod tests{

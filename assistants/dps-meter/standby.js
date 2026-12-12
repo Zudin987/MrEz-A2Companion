@@ -57,6 +57,8 @@ const StandbyCard = (() => {
     const energy = stat("Odyle Energy", "standby-energy-value");
     const ping = stat("Ping / FPS");
     const average = stat("10 min avg");
+    const currentPing=el("span","standby-ping"),currentFps=el("span","standby-fps"),avgPing=el("span","standby-ping"),avgFps=el("span","standby-fps");
+    ping.value.append(currentPing,document.createTextNode(" / "),currentFps);average.value.append(avgPing,document.createTextNode(" / "),avgFps);
     const basic = el("span", "");
     const cap = el("span", "standby-unit");
     const charged = el("span", "standby-unit standby-charge");
@@ -68,7 +70,7 @@ const StandbyCard = (() => {
     stats.append(energy.group, ping.group, average.group);
     card.append(portrait, stats);
     root.append(card);
-    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value, average:average.value, averageHeading:average.heading };
+    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value, average:average.value, currentPing,currentFps,avgPing,avgFps,averageHeading:average.heading };
     cards.set(root, nodes);
     return nodes;
   }
@@ -115,9 +117,8 @@ const StandbyCard = (() => {
     nodes.track.hidden = !hasCap;
     nodes.fill.style.width = hasCap ? Math.min(100, data.basic * 100 / data.cap) + "%" : "0%";
     const fmt=(v,unit)=>Number.isFinite(v)?v+" "+unit:"—";
-    put(nodes.ping,fmt(data.ping,"ms")+" / "+fmt(data.fps,"FPS"));
+    for(const [node,metric,value,unit] of [[nodes.currentPing,"ping",data.ping,"ms"],[nodes.currentFps,"fps",data.fps,"FPS"],[nodes.avgPing,"ping",data.averagePing,"ms"],[nodes.avgFps,"fps",data.averageFps,"FPS"]]){put(node,fmt(value,unit));node.dataset.quality=MeterLogic.telemetryTone(metric,value);}
     put(nodes.averageHeading,MeterLogic.performanceLabel(data.window)+" avg");
-    put(nodes.average,fmt(data.averagePing,"ms")+" / "+fmt(data.averageFps,"FPS"));
   }
 
   function validWallpaper(value) {
@@ -132,8 +133,9 @@ const StandbyCard = (() => {
   }
 
   async function readWallpaper(file, width=398) {
-    if (file.size > 12 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error("Choose a PNG, JPG, or WebP image up to 12 MB.");
-    const url=URL.createObjectURL(file);
+    if (file.size > 12 * 1024 * 1024 || !( /^image\/(png|jpeg|webp)$/.test(file.type) || (!file.type && /\.(png|jpe?g|webp)$/i.test(file.name)))) throw new Error("Choose a PNG, JPG, or WebP image up to 12 MB.");
+    // The production plugin CSP permits data: images, but not blob: URLs.
+    const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error("Could not read the selected image."));reader.onabort=()=>reject(new Error("Image selection was cancelled."));reader.readAsDataURL(file);});
     const image=new Image();
     try {
       image.src=url;
@@ -179,9 +181,9 @@ const StandbyCard = (() => {
         listen(canvas,"pointerdown",e=>{if(e.button!==0)return;const rect=canvas.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:Number(x.value),sy:Number(y.value),factor:canvas.width/rect.width};canvas.setPointerCapture(e.pointerId);});
         listen(canvas,"pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const {dx,dy}=geometry(canvas.width,canvas.height);if(dx>0)x.value=String(Math.max(-100,Math.min(100,drag.sx+(e.clientX-drag.x)*drag.factor/dx*100)));if(dy>0)y.value=String(Math.max(-100,Math.min(100,drag.sy+(e.clientY-drag.y)*drag.factor/dy*100)));paint();});
         for(const event of ["pointerup","pointercancel","lostpointercapture"])listen(canvas,event,()=>{drag=null;});
-        panel.hidden=false;error.textContent="";resetValues();cancel.focus({preventScroll:true});panel.scrollIntoView({block:"nearest"});
+        panel.hidden=false;error.textContent="";resetValues();cancel.focus({preventScroll:true});panel.scrollIntoView({block:"center",behavior:"instant"});
       });
-    }finally{URL.revokeObjectURL(url);}
+    }finally{image.removeAttribute("src");}
   }
 
   return { profile, render, validWallpaper, setWallpaper, readWallpaper };

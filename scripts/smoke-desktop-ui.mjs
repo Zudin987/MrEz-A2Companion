@@ -31,6 +31,8 @@ const server=http.createServer((req,res)=>{
   const file=url.pathname==='/_sdk/a2.js'?sdk:path.resolve(bundle,'.'+decodeURIComponent(url.pathname));
   if(file!==sdk&&!file.startsWith(bundle+path.sep))throw Error('invalid path');
   res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');
+  // Match production image policy, including the absence of blob: permission.
+  if(url.pathname==='/dps-meter/index.html')res.setHeader('Content-Security-Policy',"img-src 'self' data:");
   res.end(fs.readFileSync(file));
  }catch{res.statusCode=404;res.end('Not found')}
 });
@@ -176,6 +178,7 @@ try{
  await standby.getByText('Test Cleric',{exact:true}).waitFor();
  await standby.getByText('90 ms / 144 FPS',{exact:true}).waitFor();
  await standby.getByText('91 ms / 132 FPS',{exact:true}).waitFor();
+ assert.equal(await standby.locator('.standby-ping').last().getAttribute('data-quality'),'good');
  for(const [period,heading,reading] of [['30','30 sec avg','75 ms / 138 FPS'],['60','1 min avg','82 ms / 136 FPS'],['300','5 min avg','86 ms / 134 FPS'],['600','10 min avg','91 ms / 132 FPS']]){
   await meter.locator('#performanceWindow').selectOption(period);
   await standby.getByText(heading,{exact:true}).waitFor();

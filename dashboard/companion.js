@@ -5,7 +5,7 @@ const listen=window.__TAURI__?.event?.listen;
 const $=id=>document.getElementById(id);
 const specs=[
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
- {id:"heal-alert",tab:"combat",name:"Cooldown Tracker",icon:"◉",desc:"Track your own skill cooldowns and recharge times."},
+ {id:"heal-alert",tab:"combat",name:"Cooldown & Buff Tracker",icon:"◉",desc:"Track your own skill cooldowns, charges and timed buffs."},
  {id:"objective-tracker",tab:"objective",name:"Objective Overlay",icon:"◎",desc:"Track boss and Corridor Core HP."},
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"See item recommendations and skin ownership."},
  {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
@@ -19,7 +19,7 @@ let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probe
 const guidance={
  meter:"Turn on the meter to collect confirmed party PvE damage. Disable it to discard live meter state. History is local.",
  raid:"Enter a supported raid to receive mechanic callouts automatically. Use Test callout to check your voice and overlay before the fight.",
- combat:"Use skills in game, then select the discovered skills to track.",
+ combat:"Enable cooldowns or buffs independently, then select discovered skills or effects.",
  objective:"Nearby bosses and Corridor Cores appear when Companion receives their HP in Abyss, Ludra or a supported Sanctuary raid. You can also pin a known Abyss objective.",
  utility:"Open Black Cloud Merchant and select Special, Pets or Skins. Align badges for your shop layout on first use.",
  cube:"Carry enough keys and explore supported field maps. Radar distance and direction are estimates from position updates."
