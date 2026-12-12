@@ -100,3 +100,10 @@ const pbRecord={id:"good",npc:7,mapId:600001,captureScope:"party",ownClass:"cler
 assert.equal(m.personalBest([pbRecord,{...pbRecord,id:"different",captureScope:"nearby",ownDps:999},{...pbRecord,id:"truncated",truncated:true,ownDps:999}],pbView).id,"good");
 assert.equal(m.personalBest([{...pbRecord,truncated:true}],pbView),null);
 console.log("PASS extended actor bounds and matching-record personal bests");
+
+const effectRow={hits:3,damage:255,effectsV1:[3,2,1,1,1,1,1,1,1,1,1,180,50,25,100,80,0]};
+const eff=m.effectiveness(effectRow);assert.equal(eff.double,50);assert.equal(eff.multi,50);assert.equal(eff.criticalAverage,100);assert.equal(eff.noncriticalAverage,80);assert.deepEqual(eff.composition,{primary:180,extra:50,dot:25});assert.equal(m.effectiveness({hits:3,damage:255}),null);assert.equal(m.effectiveness({...effectRow,hits:4}),null);assert.equal(m.effectiveness({...effectRow,effectsV1:[...effectRow.effectsV1.slice(0,16),1]}).composition,null);
+const dummy={targetName:"Dummy",npc:7,mapId:100001,dummy:true,duration:60000,captureScope:"self",rows:[{...effectRow,name:"Me",job:"cleric",own:true,dps:100}]};
+const dummy2={...dummy,rows:[{...dummy.rows[0],effectsV1:[3,2,1,2,1,1,1,1,1,1,1,180,50,25,100,80,0]}]};
+const diff=m.compareFights(dummy,dummy2);assert.equal(diff.changes.double,50);assert.equal(diff.training,true);assert.equal(diff.sameDuration,true);assert.equal(diff.comparable,true);assert.equal(m.compareFights(dummy,{...dummy2,truncated:true}).comparable,false);
+console.log("PASS decoded effectiveness, composition, legacy compatibility and dummy comparison");

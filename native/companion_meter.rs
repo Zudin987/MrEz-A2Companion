@@ -48,17 +48,17 @@ impl DecodedHit{
 #[derive(Default)]
 struct Effects([u64;17]);
 impl Effects{
- fn add(&mut self,hit:&Hit,multi:u32,decoded:Option<DecodedHit>){
+ fn add(&mut self,amount:i32,dot:bool,multi:u32,decoded:Option<DecodedHit>){
   let Some(d)=decoded else{return};
   let e=&mut self.0;e[0]=e[0].saturating_add(1);
-  let total=hit.amount as u64;
-  if hit.dot{e[13]=e[13].saturating_add(total);return;}
+  let total=amount as u64;
+  if dot{e[13]=e[13].saturating_add(total);return;}
   e[1]=e[1].saturating_add(1);
   for (bit,index) in [(0,2),(1,3),(2,4),(3,6),(4,7),(5,8),(6,9),(7,10)]{
    if d.flags&(1<<bit)!=0{e[index]=e[index].saturating_add(1);}
   }
   if multi>0{e[5]=e[5].saturating_add(1);}
-  if d.extra<0||d.extra>hit.amount{e[16]=e[16].saturating_add(1);return;}
+  if d.extra<0||d.extra>amount{e[16]=e[16].saturating_add(1);return;}
   let extra=d.extra as u64;let primary=total-extra;
   e[11]=e[11].saturating_add(primary);e[12]=e[12].saturating_add(extra);
   let i=if d.flags&1!=0{14}else{15};e[i]=e[i].saturating_add(primary);
@@ -126,13 +126,13 @@ impl Meter {
   if !f.actors.contains_key(&h.actor)&&f.actors.len()>=cap{f.truncated=true;let evict=f.actors.iter().filter(|(_,a)|a.priority<priority).min_by_key(|(id,a)|(a.priority,a.damage,**id)).map(|(&id,_)|id);if let Some(id)=evict{if let Some(a)=f.actors.remove(&id){f.observed_omitted=f.observed_omitted.saturating_add(a.damage);}}else{f.observed_omitted=f.observed_omitted.saturating_add(i64::from(h.amount));return;}}
   if !h.dot{f.direct=h.at;}
   f.start=f.start.min(h.at);f.last=f.last.max(h.at);
-  let a=f.actors.entry(h.actor).or_default();a.effects.add(&h,multi,decoded);
+  let a=f.actors.entry(h.actor).or_default();a.effects.add(h.amount,h.dot,multi,decoded);
   a.priority=a.priority.max(priority);a.name=h.name;if !h.job.is_empty(){a.job=h.job;}if h.cp.is_some(){a.cp=h.cp;}a.own=h.own;
   a.damage=a.damage.saturating_add(i64::from(h.amount));a.recent.add(h.at,i64::from(h.amount));
   a.multi_hits=a.multi_hits.saturating_add(u64::from(multi));a.hits=a.hits.saturating_add(1);a.crits=a.crits.saturating_add(u64::from(h.crit));
   let key=(h.skill,h.dot);
   if a.skills.contains_key(&key)||a.skills.len()<(if priority==0{24}else{SKILLS}) {
-   let s=a.skills.entry(key).or_default();s.effects.add(&h,multi,decoded);s.damage=s.damage.saturating_add(i64::from(h.amount));s.multi_hits=s.multi_hits.saturating_add(u64::from(multi));s.hits=s.hits.saturating_add(1);s.crits=s.crits.saturating_add(u64::from(h.crit));s.max=s.max.max(h.amount);
+   let s=a.skills.entry(key).or_default();s.effects.add(h.amount,h.dot,multi,decoded);s.damage=s.damage.saturating_add(i64::from(h.amount));s.multi_hits=s.multi_hits.saturating_add(u64::from(multi));s.hits=s.hits.saturating_add(1);s.crits=s.crits.saturating_add(u64::from(h.crit));s.max=s.max.max(h.amount);
   }else{a.omitted=a.omitted.saturating_add(i64::from(h.amount));}
   self.pending_misses.retain(|&(target,actor,skill), (at,miss,resist)|{if h.at.saturating_sub(*at)>PENDING_MS{return false;}if target==h.target&&actor==h.actor&&h.at>=*at{a.misses=a.misses.saturating_add(*miss);a.resists=a.resists.saturating_add(*resist);if a.skills.contains_key(&(skill,false))||a.skills.len()<(if priority==0{24}else{SKILLS}){let s=a.skills.entry((skill,false)).or_default();s.misses=s.misses.saturating_add(*miss);s.resists=s.resists.saturating_add(*resist);}return false;}true});
   let bucket=h.at.div_euclid(5000)*5000;if f.timeline.back().is_some_and(|(t,_)|*t==bucket){if let Some((_,d))=f.timeline.back_mut(){*d=d.saturating_add(i64::from(h.amount));}}else if f.timeline.back().is_none_or(|(t,_)|*t<bucket){let first=f.timeline.back().map(|(t,_)|t.saturating_add(5000)).unwrap_or(bucket).max(bucket.saturating_sub(595000));for t in (first..bucket).step_by(5000){if f.timeline.len()>=120{f.timeline.pop_front();}f.timeline.push_back((t,0));}if f.timeline.len()>=120{f.timeline.pop_front();}f.timeline.push_back((bucket,i64::from(h.amount)));}else if let Some((_,d))=f.timeline.iter_mut().rev().find(|(t,_)|*t==bucket){*d=d.saturating_add(i64::from(h.amount));}

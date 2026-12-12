@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/compact-combat-analysis, feature/shop-tracker-performance, feature/premium-polish-followup, feature/extended-combat-engine]
+    branches: [main, feature/compact-combat-analysis, feature/shop-tracker-performance, feature/premium-polish-followup, feature/extended-combat-engine, feature/combat-effectiveness]
     tags: ['v*']
     paths:
       - 'VERSION'
@@ -392,6 +392,7 @@ jobs:
           if($version -ceq '1.3.3'){$notes='Migration release: restores optional checksum-verified unsigned updates. Manually install this release once, then enable Allow unsigned GitHub updates and Automatically install while AION 2 is closed in Preferences. Signed installations keep publisher verification. Includes the v1.3.2 combat and overlay improvements.'}
           if($version -ceq '1.3.4'){$notes='Event timer correction for Asia: Artifact Siege and Executor Tamasa, Argo and Kaira now start five minutes later than the previous schedule, based on a live player report. Other regions, event duration and reminder lead settings are unchanged. This is the first release eligible for v1.3.3 opt-in unsigned automatic updates.'}
           if($version -ceq '1.4.0'){$notes='Optional extended PvE capture modes, bounded open-world and Abyss tracking, observed-only nearby results, target selection, timed training, observed support and local skill-start statistics, personal bests, and bounded TCP/identity processing. Existing appearance and encounter storage retained. Live cross-meter accuracy and crowded-Abyss resource usage remain unverified.'}
+          if($version -ceq '1.4.1'){$notes='Observed combat effectiveness: direct critical, Double, Perfect, multi-hit and positional rates, positive-damage block flags, non-overlapping damage composition, per-skill analysis and training/encounter comparison. Existing appearance and history retained; older logs show no invented new statistics. No unverified damage formula or gear optimizer. Live capture accuracy remains unverified.'}
           if($optInUnsigned){$notes += "`n`n**Unsigned, opt-in updates.** Compatible unsigned Companion v1.3.3 or later can install this checksum-verified release only with explicit unsigned-update permission. Automatic installation additionally requires the auto-update switch and AION 2 closed. Earlier versions must download $assetName manually. There is no trusted Windows publisher signature. Verify Installer-SHA256.txt before manual installation."}
           if($manualUnsigned){
             $notes += "`n`n**Unsigned, manual download only.** Close Companion and AION 2, download $assetName from this release, verify Installer-SHA256.txt and install over your existing installation. Windows may display an unknown-publisher warning. In-app installation and automatic updates cannot install this asset. Corresponding source: modified-upstream-source.zip."

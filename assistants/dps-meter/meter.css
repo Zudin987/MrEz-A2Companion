@@ -703,3 +703,18 @@ body>.hud.detail-window{border-radius:9px;border-color:#c4aa773f;box-shadow:inse
 .analysis-support{margin:5px 0;grid-template-columns:repeat(2,minmax(0,1fr))}.analysis-timeline{margin:8px 0}.analysis-timeline small{color:#b8c1ce;font-size:10px}.timeline-bars{display:flex;align-items:end;gap:1px;height:35px;padding:3px 0;border-bottom:1px solid #ffffff20}.timeline-bars span{background:var(--analysis-accent);opacity:.8;flex:1;min-width:1px}.analysis-timeline[hidden],.analysis-support[hidden]{display:none!important}
 
 .meter-target-select{position:static;transform:none;opacity:1;pointer-events:auto}.analysis-timeline{min-width:0;max-width:100%;overflow:hidden}
+
+/* Compact effectiveness section, detail only. */
+.analysis-effect{margin:7px 0;border:1px solid #d5b47729;border-radius:7px;padding:7px 8px;min-width:0}
+.analysis-effect>summary{color:#e5d1aa;font-size:12px;font-weight:600;cursor:pointer}
+.effect-note{display:block;font-size:10px;color:#aeb8c6;line-height:1.4;margin:5px 0}
+.effect-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px}
+.effect-line{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:11px;min-width:0}
+.effect-line strong{font-size:11px;color:#e1c994;font-variant-numeric:tabular-nums;white-space:nowrap}
+.effect-line>span{min-width:0;overflow-wrap:anywhere}
+.effect-rail{height:3px;background:#ffffff12;border-radius:3px;margin-top:4px;overflow:hidden}.effect-rail span{display:block;height:100%;background:var(--analysis-accent,#d5b477);border-radius:3px}
+.effect-avg{margin-top:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.effect-composition{margin-top:8px;display:grid;gap:4px}.effect-composition>strong{font-size:11px;color:#e5d1aa}.effect-key::before{content:"";display:inline-block;width:7px;height:7px;background:var(--effect-color);border-radius:2px;margin-right:5px}
+.skill-expanded>.analysis-effect{grid-column:1/-1;margin:3px 0 0;background:#12172240}
+.analysis-effect[hidden],.effect-avg[hidden],.effect-composition[hidden]{display:none!important}
+.history-comparison .effect-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;margin-top:6px}.effect-compare span{font-size:11px;color:#cbd2dc}.history-comparison small{display:block;color:#b7bcc7;margin-top:5px}
