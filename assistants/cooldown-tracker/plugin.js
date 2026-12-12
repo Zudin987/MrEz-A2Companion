@@ -1,0 +1,92 @@
+const $=id=>document.getElementById(id);
+let live={game:false,identity:"",rows:[],buffs:[]},ready=false,visible=false;
+let modes={cooldowns:false,buffs:false},prefs={overlay:false,lock:false,opacity:90,characters:{}},buffPrefs={};
+const feedback=t=>Companion.put($("feedback"),t);
+const save=Companion.latest(v=>a2.storage.set("cooldowns-v2",v),feedback),saveBuff=Companion.latest(v=>a2.storage.set("buffs-v1",v),feedback);
+const groups=[
+ {key:"cooldowns",list:"skills",search:"search",empty:"empty",option:"cooldown-options",toggle:"cooldown-enabled",title:"Skill cooldowns",known:new Map(),previous:new Map(),controls:new Map(),notice:null,until:0,overlay:Companion.overlay("cooldowns",{width:330,height:285},feedback)},
+ {key:"buffs",list:"buffs",search:"buff-search",empty:"buff-empty",option:"buff-options",toggle:"buff-enabled",title:"Buffs",known:new Map(),previous:new Map(),controls:new Map(),notice:null,until:0,overlay:Companion.overlay("buffs",{width:330,height:285},feedback)}
+];
+const allConfig=g=>g.key==="cooldowns"?prefs.characters:buffPrefs;
+function config(g){const c=allConfig(g);return live.identity&&Object.hasOwn(c,live.identity)?c[live.identity]:{}}
+const selected=g=>Object.entries(config(g)).filter(([,v])=>v?.selected).slice(0,8);
+const active=g=>new Map((g.key==="cooldowns"?live.rows:live.buffs).map(r=>[String(r.id),r]));
+function change(g,id,key,value){
+ if(!live.identity)return;
+ const all=allConfig(g);
+ if(!Object.hasOwn(all,live.identity)){if(Object.keys(all).length>=32)delete all[Object.keys(all)[0]];Object.defineProperty(all,live.identity,{value:{},enumerable:true,writable:true,configurable:true})}
+ const c=all[live.identity];
+ if(!Object.hasOwn(c,id)&&Object.keys(c).length>=128)return;
+ if(key==="selected"&&value&&selected(g).length>=8&&!c[id]?.selected){feedback("Select up to eight entries.");settings(g,true);return}
+ c[id]={...c[id],[key]:value};if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));render();
+}
+function label(g,r){
+ if(!r)return g.key==="buffs"?"Inactive":"Unknown";
+ if(g.key==="buffs")return Math.ceil(r.remaining/1000)+"s"+(r.stacks>1?" · ×"+r.stacks:"");
+ if(Number.isSafeInteger(r.charges))return r.charges+(Number.isSafeInteger(r.max)?"/"+r.max:"")+" charges"+(r.next>0?" · "+Math.ceil(r.next/1000)+"s":"")+(r.estimated?" ~":"");
+ return r.remaining>0?Math.ceil(r.remaining/1000)+"s":"Ready";
+}
+function announce(g,message,c){if(c.popup){g.notice=message;g.until=Date.now()+3500}if(c.tts&&typeof speechSynthesis!=="undefined"&&typeof SpeechSynthesisUtterance!=="undefined"){try{if(!speechSynthesis.speaking){const u=new SpeechSynthesisUtterance(message);u.lang="en-US";speechSynthesis.speak(u)}}catch{}}}
+function settings(g,force=false){
+ if(!visible&&!force)return;
+ const query=$(g.search).value.toLowerCase(),c=config(g),rows=active(g);
+ const ids=[...new Set([...Object.keys(c),...g.known.keys()])].slice(0,128).filter(id=>(g.known.get(id)||c[id]?.name||id).toLowerCase().includes(query));
+ const signature=live.identity+"|"+ids.join(",");
+ if(force||$(g.list).dataset.ids!==signature){$(g.list).dataset.ids=signature;g.controls.clear();$(g.list).replaceChildren();
+  for(const id of ids){const v=c[id]||{},name=g.known.get(id)||v.name||id;const section=document.createElement("section");section.className="surface";
+   const line=document.createElement("label");line.className="setting";const info=document.createElement("span"),title=document.createElement("b"),status=document.createElement("small"),cb=document.createElement("input");
+   title.textContent=name;info.append(title,status);cb.type="checkbox";cb.checked=!!v.selected;cb.addEventListener("change",()=>{change(g,id,"name",name);change(g,id,"selected",cb.checked)});line.append(info,cb);section.append(line);
+   const options=document.createElement("div");
+   for(const [key,label] of [["popup","Popup alert"],["tts","Read alert aloud"]]){const l=document.createElement("label"),input=document.createElement("input");l.className="setting";input.type="checkbox";input.checked=!!v[key];input.addEventListener("change",()=>change(g,id,key,input.checked));l.append(label,input);options.append(l)}
+   const lead=document.createElement("input"),ll=document.createElement("label");lead.type="number";lead.min="0";lead.max="60";lead.value=v.lead||0;lead.setAttribute("aria-label",g.key==="buffs"?"Seconds before expiration":"Seconds before ready");lead.addEventListener("change",()=>change(g,id,"lead",Math.min(60,Math.max(0,Number(lead.value)||0))));ll.className="setting";ll.append("Alert seconds early",lead);options.append(ll);
+   const msg=document.createElement("input");msg.type="text";msg.maxLength=120;msg.placeholder="Custom alert message";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));options.append(msg);section.append(options);$(g.list).append(section);g.controls.set(id,{status,cb,options});
+  }
+ }
+ for(const [id,ui] of g.controls){Companion.put(ui.status,label(g,rows.get(id)));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked}
+ $(g.empty).hidden=ids.length>0;
+}
+function render(){if(!ready)return;for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>({name:g.known.get(id)||c.name||id,time:label(g,map.get(id))}));void g.overlay(modes[g.key]&&prefs.overlay&&live.game&&live.identity&&rows.length?{title:g.title,rows,opacity:prefs.opacity,notice:g.until>Date.now()?g.notice:null}:null)}}
+function clear(g){g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
+function sample(data){
+ if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
+ if(data.identity!==live.identity||!data.game){for(const g of groups)clear(g);if(typeof speechSynthesis!=="undefined")try{speechSynthesis.cancel()}catch{}}
+ const valid=r=>Number.isSafeInteger(r.id)&&r.id>0&&typeof r.name==="string"&&Number.isFinite(r.remaining)&&r.remaining>=0;
+ live={...data,rows:modes.cooldowns?data.rows.filter(valid).slice(0,128):[],buffs:modes.buffs&&Array.isArray(data.buffs)?data.buffs.filter(valid).slice(0,128):[]};
+ if(live.game&&live.identity)for(const g of groups){
+  if(!modes[g.key])continue;
+  const rows=active(g);
+  for(const [id,r] of rows){if(!g.known.has(id)&&g.known.size>=128)g.known.delete(g.known.keys().next().value);g.known.set(id,r.name)}
+  for(const [id,c] of selected(g)){const r=rows.get(id),old=g.previous.get(id),buff=g.key==="buffs",time=r?(Number.isSafeInteger(r.charges)?r.next:r.remaining):null,oldTime=old?(Number.isSafeInteger(old.charges)?old.next:old.remaining):null;
+   const soon=old&&r&&c.lead>0&&oldTime>c.lead*1000&&time>0&&time<=c.lead*1000;
+   const done=old&&(buff?!r:r&&(Number.isSafeInteger(r.charges)?r.charges>old.charges:oldTime>0&&time===0));
+   if(done||soon)announce(g,c.message||(r?.name||c.name||id)+(buff?(soon?" ending soon":" ended"):(soon?" almost ready":r?.estimated?" charge recovered (estimated)":" ready")),c);
+   if(r)g.previous.set(id,r);else g.previous.delete(id);
+  }
+  for(const id of g.previous.keys())if(!config(g)[id]?.selected)g.previous.delete(id);
+ }
+ render();
+}
+a2.on("companionCooldowns",sample);a2.on("visible",v=>{visible=v!==false;if(visible)for(const g of groups)settings(g,true)});
+for(const g of groups)$(g.search).addEventListener("input",()=>settings(g,true));
+let modeBusy=false;
+for(const g of groups)$(g.toggle).addEventListener("change",async e=>{
+ if(modeBusy){e.target.checked=modes[g.key];return}
+ modeBusy=true;for(const x of groups)$(x.toggle).disabled=true;
+ const next={...modes,[g.key]:e.target.checked};
+ try{await a2.storage.set("tracking-modes",next);modes=next;if(!modes[g.key]){clear(g);if(g.key==="cooldowns")live.rows=[];else live.buffs=[]}settings(g,true);render()}
+ catch(error){feedback(String(error))}finally{modeBusy=false;for(const x of groups){$(x.toggle).checked=modes[x.key];$(x.toggle).disabled=false}}
+});
+for(const id of ["overlay","lock","opacity"])$(id).addEventListener("change",async e=>{
+ const value=id==="opacity"?Number(e.target.value):e.target.checked;
+ if(id==="lock")try{await a2.widgets.lock(value)}catch(error){feedback(String(error));e.target.checked=prefs.lock;return}
+ prefs[id]=value;void save(structuredClone(prefs));render();
+});
+async function start(){await a2.ready();const saved=await a2.storage.get("cooldowns-v2").catch(()=>null);
+ if(saved&&typeof saved==="object")prefs={overlay:saved.overlay===true,lock:saved.lock===true,opacity:Math.min(100,Math.max(30,Number(saved.opacity)||90)),characters:saved.characters&&typeof saved.characters==="object"&&!Array.isArray(saved.characters)?Object.fromEntries(Object.entries(saved.characters).slice(0,32)): {}};
+ const sm=await a2.storage.get("tracking-modes").catch(()=>null);modes={cooldowns:sm?.cooldowns===true,buffs:sm?.buffs===true};const bp=await a2.storage.get("buffs-v1").catch(()=>null);if(bp&&typeof bp==="object"&&!Array.isArray(bp))buffPrefs=Object.fromEntries(Object.entries(bp).slice(0,32));
+ for(const g of groups)$(g.toggle).checked=modes[g.key];
+ $("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;
+ if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});
+ ready=true;for(const g of groups)settings(g,true);render();
+}
+start().catch(e=>feedback(String(e)));

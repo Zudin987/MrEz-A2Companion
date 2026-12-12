@@ -82,6 +82,7 @@ try{
  Run 'npm.cmd' @('run','build')
  Run 'node' @((Join-Path $root 'scripts/verify-ui.mjs'),$src)
  Run 'node' @('--check','public/companion.js')
+ Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_cooldowns')
  Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_policy')
  Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_updater')
  Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_performance')

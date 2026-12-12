@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 const src=path.resolve('.upstream'),out=path.resolve('source-export');
 if(fs.existsSync(out))throw new Error('source-export already exists');
 const files=execFileSync('git',['-C',src,'ls-files','-z'],{maxBuffer:32*1024*1024}).toString('utf8').split('\0').filter(Boolean);
-files.push('src-tauri/src/plugins/companion_policy.rs','src-tauri/src/companion_updates.rs','src-tauri/src/plugins/companion_performance.rs','src-tauri/src/combat/companion_meter.rs','public/plugin-widget.html','public/companion.html','public/companion.css','public/companion.js','public/companion-idle.html','public/companion-icon.png','src-tauri/companion-notices/LICENSE','src-tauri/companion-notices/THIRD-PARTY-NOTICES.md');
+files.push('src-tauri/src/plugins/companion_policy.rs','src-tauri/src/companion_updates.rs','src-tauri/src/plugins/companion_performance.rs','src-tauri/src/plugins/companion_cooldowns.rs','src-tauri/src/combat/companion_meter.rs','public/plugin-widget.html','public/companion.html','public/companion.css','public/companion.js','public/companion-idle.html','public/companion-icon.png','src-tauri/companion-notices/LICENSE','src-tauri/companion-notices/THIRD-PARTY-NOTICES.md');
 // Include the generated assistant source that actually ships, not just the
 // inherited host. Audio clip payloads remain in the pinned original bundle.
 const bundle=path.join(src,'src-tauri/companion-bundle');

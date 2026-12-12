@@ -5,7 +5,7 @@ const listen=window.__TAURI__?.event?.listen;
 const $=id=>document.getElementById(id);
 const specs=[
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
- {id:"heal-alert",tab:"combat",name:"Invitation Notifications",icon:"◉",desc:"Play a sound or show an overlay for party invites."},
+ {id:"heal-alert",tab:"combat",name:"Cooldown & Buff Tracker",icon:"◉",desc:"Track your own skill cooldowns, charges and timed buffs."},
  {id:"objective-tracker",tab:"objective",name:"Objective Overlay",icon:"◎",desc:"Track boss and Corridor Core HP."},
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"See item recommendations and skin ownership."},
  {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
@@ -19,7 +19,7 @@ let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probe
 const guidance={
  meter:"Turn on the meter to collect confirmed party PvE damage. Disable it to discard live meter state. History is local.",
  raid:"Enter a supported raid to receive mechanic callouts automatically. Use Test callout to check your voice and overlay before the fight.",
- combat:"Companion alerts you when it detects an incoming party invitation. Use Preview alerts to test sound and display.",
+ combat:"Enable cooldowns or buffs independently, then select discovered skills or effects.",
  objective:"Nearby bosses and Corridor Cores appear when Companion receives their HP in Abyss, Ludra or a supported Sanctuary raid. You can also pin a known Abyss objective.",
  utility:"Open Black Cloud Merchant and select Special, Pets or Skins. Align badges for your shop layout on first use.",
  cube:"Carry enough keys and explore supported field maps. Radar distance and direction are estimates from position updates."
@@ -38,7 +38,7 @@ function readiness(id,map){
  if(id==="objective-tracker")return objectiveMaps.has(map)?["Supported area · waiting for HP data","good"]:["Paused · outside supported areas","neutral"];
  if(id==="black-cloud-cards")return abyss?["Badges paused in Abyss · collection active","neutral"]:["Waiting for shop","neutral"];
  if(id==="hidden-cube-radar")return abyss?["Radar paused in Abyss","neutral"]:["Waiting for eligible cubes","neutral"];
- return ["Waiting for party invitations","good"];
+ return ["Waiting for local skill records","good"];
 }
 function updateConnectionGuide(){
  const copy={

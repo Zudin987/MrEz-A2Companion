@@ -31,6 +31,8 @@ const server=http.createServer((req,res)=>{
   const file=url.pathname==='/_sdk/a2.js'?sdk:path.resolve(bundle,'.'+decodeURIComponent(url.pathname));
   if(file!==sdk&&!file.startsWith(bundle+path.sep))throw Error('invalid path');
   res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');
+  // Match production image policy, including the absence of blob: permission.
+  if(url.pathname==='/dps-meter/index.html')res.setHeader('Content-Security-Policy',"img-src 'self' data:");
   res.end(fs.readFileSync(file));
  }catch{res.statusCode=404;res.end('Not found')}
 });
@@ -160,6 +162,28 @@ try{
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();
  await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();
+ await shell.locator('nav button[data-tab="combat"]').click();
+ const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ const cooldownToggle=tracker.locator('#cooldown-enabled'),buffToggle=tracker.locator('#buff-enabled');
+ assert.equal(await cooldownToggle.isChecked(),false);
+ assert.equal(await buffToggle.isChecked(),false);
+ const sampleTrackedEffects=()=>testPluginEvent({plugin:'heal-alert',event:'companionCooldowns',data:{
+  game:true,identity:'1506:Test Cleric',rows:[{id:1,name:'Sample skill',remaining:4000}],
+  buffs:[{id:2,name:'Sample buff',remaining:7000,stacks:2}]
+ }});
+ await cooldownToggle.check();
+ await tracker.locator('#cooldown-options').waitFor({state:'visible'});
+ assert.equal(await tracker.locator('#buff-options').isVisible(),false);
+ await shell.evaluate(sampleTrackedEffects);
+ await tracker.getByText('Sample skill',{exact:true}).waitFor();
+ assert.equal(await tracker.getByText('Sample buff',{exact:true}).count(),0);
+ await buffToggle.check();
+ await tracker.locator('#buff-options').waitFor({state:'visible'});
+ await shell.evaluate(sampleTrackedEffects);
+ await tracker.getByText('Sample buff',{exact:true}).waitFor();
+ await cooldownToggle.uncheck();
+ await tracker.locator('#cooldown-options').waitFor({state:'hidden'});
+ assert.equal(await tracker.getByText('Sample buff',{exact:true}).isVisible(),true);
  assert.deepEqual(shellErrors,[],'workspace runtime errors');
  await shell.locator('nav button[data-tab="meter"]').click();
  const meter=shell.locator('.embedded-panel:visible').frameLocator('iframe');
@@ -170,19 +194,42 @@ try{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:null});
-  testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:true,ping:90,averagePing:91}});
+  testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{
+   outside:true,ping:160,fps:144,
+   rollingPerformance:{ping:91,fps:132,windows:{30:{ping:75,fps:138},60:{ping:82,fps:136},300:{ping:86,fps:134}}}
+  }});
  });
  const standby= meter.locator('#standby-preview');
  await standby.getByText('Test Cleric',{exact:true}).waitFor();
- await standby.getByText('91 ms',{exact:true}).waitFor();
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  assert.equal(await standby.locator('.standby-charge').textContent(),' +90');
- await meter.locator('#standby-image').setInputFiles(path.join(bundle,'dps-meter','assets','standby.webp'));
+ assert.equal(await standby.getByText('160',{exact:true}).getAttribute('data-quality'),'bad');
+ assert.equal(await standby.getByText('91 ms',{exact:true}).getAttribute('data-quality'),'good');
+ for(const [period,label,ping,fps] of [['30','30 s',75,138],['60','1 min',82,136],['300','5 min',86,134],['600','10 min',91,132]]){
+  await meter.locator('#performanceWindow').selectOption(period);
+  await standby.getByText('Now / '+label+' avg',{exact:true}).waitFor();
+  await standby.getByText(ping+' ms',{exact:true}).waitFor();
+  await standby.getByText(String(fps),{exact:true}).waitFor();
+  await shell.waitForFunction(seconds=>window.testMeterPayload?.standby?.performanceWindow===seconds,Number(period));
+  await meter.locator('#appearance-live-preview .telemetry-heading').getByText('Now / '+label+' avg',{exact:true}).waitFor();
+ }
+ const imagePath=path.join(bundle,'dps-meter','assets','standby.webp');
+ const choosePhoto=async key=>{
+  const input=meter.locator('#standby-image');
+  const [chooser]=await Promise.all([shell.waitForEvent('filechooser'),key?input.press(key):input.click()]);
+  assert.equal(chooser.isMultiple(),false);
+  await chooser.setFiles(imagePath);
+ };
+ await choosePhoto();
  await meter.locator('#standby-crop').waitFor({state:'visible'});
- await meter.getByRole('button',{name:'Cancel',exact:true}).click();
+ assert(await meter.locator('#crop-canvas').evaluate(canvas=>canvas.width>1&&canvas.height>1),'crop frame unavailable');
+ await meter.locator('#crop-zoom').press('Escape');
  await meter.locator('#standby-crop').waitFor({state:'hidden'});
+ assert(await meter.locator('#standby-image').evaluate(e=>e===document.activeElement),'cropper did not restore focus');
+ await meter.locator('#standby-image').setInputFiles({name:'broken.webp',mimeType:'image/webp',buffer:Buffer.from('invalid image')});
+ await meter.locator('#standby-feedback').getByText('The image could not be decoded.').waitFor();
  assert.equal(await standby.locator('.standby-wallpaper').getAttribute('src'),'assets/standby.webp');
- await meter.locator('#standby-image').setInputFiles(path.join(bundle,'dps-meter','assets','standby.webp'));
+ await choosePhoto('Space');
  await meter.locator('#standby-crop').waitFor({state:'visible'});
  await meter.getByRole('button',{name:'Rotate 90°',exact:true}).click();
  await meter.getByRole('button',{name:'Apply crop',exact:true}).click();
@@ -194,9 +241,23 @@ try{
  await meter.locator('#appearance-preset').selectOption('rounded');
  const appearance=meter.locator('#appearance-live-preview');
  assert.equal(await appearance.getAttribute('data-bar-shape'),'rounded');
+ assert.equal(await meter.locator('#appearance-preset').inputValue(),'rounded');
+ assert(await appearance.evaluate(root=>{
+  const label=root.querySelector('.meter-head .metric').getBoundingClientRect();
+  const row=root.querySelector('.meter-row .metric').getBoundingClientRect();
+  return label.bottom<=row.top&&Math.abs(label.right-row.right)<1;
+ }), 'meter preview column header overlaps or misaligns with the first row');
  assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
  await meter.locator('#percentBasis').selectOption('leader');
  assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Rounded Compact (Modified)');
+ await meter.locator('#preset-reapply').click();
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Rounded Compact');
+ await meter.locator('#playerFilter').selectOption('mine');
+ assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),1);
+ await meter.locator('#playerFilter').selectOption('all');
+ await meter.getByRole('button',{name:'Replay sample changes'}).click();
+ await appearance.locator('.meter-row:not(.is-exiting)').first().getByText('Sielva',{exact:true}).waitFor();
  await meter.getByRole('button',{name:'Restore default appearance',exact:true}).click();
  assert.equal(await appearance.getAttribute('data-bar-shape'),'original');
  await shell.evaluate(()=>{
@@ -231,7 +292,7 @@ try{
   await page.setViewportSize({width:1200,height:950});
 
   if(name==='event-timers')await frame.locator('#options').click();if(name==='dps-meter')await frame.getByRole('tab',{name:'Settings',exact:true}).click();
-  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#partyLive','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay'}[name]);
+  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#overlay','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay'}[name]);
   if(name==='boss-telegraph'){
    const tabs=frame.getByRole('tablist');
    const mechanics=tabs.getByRole('tab',{name:'Mechanics'});
@@ -240,12 +301,6 @@ try{
    assert.equal(await tabs.getByRole('tab',{name:'Overlay'}).getAttribute('aria-selected'),'true');
    await tabs.getByRole('tab',{name:'Overlay'}).press('Home');
    await frame.locator('.callout-options summary').click();
-  }
-  if(name==='heal-alert'){
-   await frame.getByRole('button',{name:'Preview alerts'}).click();
-   await frame.getByRole('button',{name:'Arena',exact:true}).waitFor();
-   await frame.getByRole('button',{name:'Hide previews'}).click();
-   assert(!await frame.locator('#preview-settings').isVisible());
   }
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
   await toggle.click();assert.equal(await toggle.isChecked(),!before,name+' toggle click');
@@ -301,9 +356,9 @@ try{
   await page.evaluate(()=>emitWidget({revision:1,view:{mode:'compact',scale:1,opacity:.95,accent:'#dec18a',age:true,rows:[{name:'Corridor Core',status:'Preview',percent:18.4,eta:23000,age:1000,trend:'HP falling'},{name:'Guardian Lord Nahma',status:'Stale',percent:63.7,age:12000,source:'Local',trend:'HP stable'}]}}));
   await page.locator('.monitor-card').nth(1).waitFor();await fits(page.locator('.monitor-card').nth(1),page,'second objective');
  });
- await widget('heal-alert','pending-alerts',360,150,async page=>{
-  await page.evaluate(()=>emitWidget({revision:1,view:{scale:1,opacity:.95,countdown:true,rows:[{type:'party',preview:true,inviter:'Test player',seconds:12,at:Date.now(),endsAt:Date.now()+12000}]}}));
-  await page.locator('.notice').waitFor();await fits(page.locator('.notice'),page,'invitation');
+ await widget('heal-alert','cooldowns',330,285,async page=>{
+  await page.evaluate(()=>emitWidget({rows:[{name:'Voice of Doom',time:'24s'},{name:'Charge skill',time:'2 charges · next 6s'}],opacity:90,notice:'Skill ready'}));
+  await page.locator('.skill').nth(1).waitFor();await fits(page.locator('.hud'),page,'cooldowns');
  });
  await widget('black-cloud-cards','cloud-card-1',200,160,async page=>{
   await page.evaluate(()=>emitWidget({view:'card',preview:true,card:{kind:'Skin',status:'owned',note:'Owned',name:'Test skin'}}));
@@ -397,6 +452,28 @@ try{
   assert.equal(await page.locator('.hp-labels .kill-eta').isVisible(),false);
   assert.equal(await page.locator('.target-hp-label').textContent(),'0.0%');
   assert.equal(await page.locator('.telemetry-heading').textContent(),'Fight avg');
+  history.prefs.showHeader=false;
+  await page.evaluate(v=>emitWidget(v),history);
+  await page.getByRole('button',{name:'Return to live'}).click();
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='history'&&e.value===''));
+  const full=fixture(5,false,100,80,false,'dps');
+  full.prefs={...full.prefs,width:470,numberFormat:'full',showNow:true,showDamage:true};
+  full.view.rows[0].deaths=12;
+  full.view.rows[0].currentDps=8123456789;
+  await page.evaluate(v=>emitWidget(v),full);
+  const fullRow=page.locator('.meter-row').first();
+  await fullRow.getByText('8.12B',{exact:true}).waitFor();
+  assert.equal(await fullRow.locator('.now-dps').getAttribute('title'),'8,123,456,789');
+  assert((await fullRow.locator('.name').boundingBox()).width>=42,'full numbers squeezed the player name');
+  const grip=await page.locator('.meter-resize').boundingBox();
+  const x=grip.x+grip.width/2,y=grip.y+grip.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x-118,y,{steps:4});
+  await page.locator('.meter-head .now-dps').waitFor({state:'hidden'});
+  await page.mouse.up();
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='resize'&&e.width===352));
+  assert.equal(await page.locator('.hud').evaluate(e=>e.style.getPropertyValue('--width')),'352px');
   compact.prefs.playerFilter='mine';await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await page.locator('.meter-row.own').count(),1);
   for(const width of [320,398,520]){
     const data=fixture(5,false,100,80,false,'dps');data.prefs={...data.prefs,width,compact:true,showNow:false,quickHistory:compact.prefs.quickHistory};data.view.id='design-'+width;data.view.targetName='Ultimate Berk';data.view.duration=83000;data.view.total=6820000;data.view.hpPercent=64.2;data.view.killEta=63000;data.view.rows[0].name='非常に長い名前찐빵LongLatinName';data.view.rows[0].share=50.3;data.view.rows[0].deaths=1;
@@ -431,5 +508,5 @@ try{
   const rgb=await page.evaluate(async b64=>{const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);return [...ctx.getImageData(600,370,1,1).data];},shot.toString('base64'));
   assert.deepEqual(rgb,[19,141,89,255],id+' sandbox iframe must not paint opaque canvas');await page.close();
  }
- console.log('PASS actual widget previews: raid, Bingo, objective HP, invitation, shop badge, full and compact radar, DPS meter.');
+ console.log('PASS actual widget previews: raid, Bingo, objective HP, cooldowns, shop badge, full and compact radar, DPS meter.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}

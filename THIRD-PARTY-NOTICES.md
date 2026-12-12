@@ -6,3 +6,7 @@ The upstream project is licensed under GPL-3.0; the corresponding modified sourc
 MrEz A2Companion is a modified personal application, not an official build and not affiliated with the upstream author or the game publisher. Where community data is used, its actual source remains identifiable. Private voice recordings are not published in this repository. Distribution of the modified application must comply with the applicable licenses.
 
 The v1.1 timer catalog uses English names and schedule data from the supplied A2Tools Event Timers v0.9.9 bundle. The server-time calculations and daily performance summaries follow the behavior of the supplied timer and Ping plugins. Companion provides its own pages, controls and overlays.
+
+## Cooldown protocol references
+
+The new independent Rust decoder uses protocol layout facts from [RATmeter (GPL-3.0)](https://github.com/Kuroukihime/AIon2-Dps-Meter/blob/master/AionDpsMeter.Services/PacketProcessing/Processors/SkillCdUpdateProcessor.cs) and [Wingbeat SkillStartWire](https://github.com/Klauensprung/Wingbeat-Aion-Dps-Meter/blob/main/AionDpsMeter/SkillStartWire.cs). No external executable, artwork or voice assets are included.

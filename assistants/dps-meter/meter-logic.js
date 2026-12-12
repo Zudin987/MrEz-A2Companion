@@ -5,17 +5,45 @@ const MeterLogic=(()=>{
  const iconPalette=/* ICON_PALETTE */ null;
  function color(v){return iconPalette?.[job(v)]||jobs[job(v)]||"#a5afbf";}
  function fmt(n){if(!Number.isFinite(n))return "—";return n>=1e15?(n/1e15).toFixed(2)+"Q":n>=1e12?(n/1e12).toFixed(2)+"T":n>=1e9?(n/1e9).toFixed(2)+"B":n>=1e6?(n/1e6).toFixed(2)+"M":n>=1e3?(n/1e3).toFixed(n>=1e5?0:1)+"K":String(Math.round(n));}
- const appearanceDefaults={barShape:"original",barBasis:"share",percentBasis:"share",barDirection:"left",barOpacity:-1,rowHeight:0,barFill:"original",numberFormat:"original",ownHighlight:"original",animation:"legacy",showHeader:true,showPerformance:true,compact:true,motion:true};
+ const appearanceDefaults={barShape:"original",barBasis:"share",percentBasis:"share",barDirection:"left",barOpacity:-1,rowHeight:0,barFill:"original",numberFormat:"original",ownHighlight:"original",animation:"legacy",showHeader:true,showColumnLabels:true,showPerformance:true,compact:true,motion:true};
  const appearanceKeys=[...Object.keys(appearanceDefaults),"opacity","overall","scale"];
  const enums={barShape:["original","soft","rounded"],barBasis:["share","leader"],percentBasis:["share","leader"],barDirection:["left","right"],barFill:["original","solid","gradient","outline"],numberFormat:["original","full","compact","millions"],ownHighlight:["original","border","bright","name","off"],animation:["legacy","instant","smooth","slow"]};
- function appearance(input={}){const out={};for(const k of appearanceKeys){const v=input[k];if(enums[k]){if(enums[k].includes(v))out[k]=v;}else if(["showHeader","showPerformance","compact","motion"].includes(k)){if(typeof v==="boolean")out[k]=v;}else if(Number.isFinite(v)){const ranges={barOpacity:[-1,100],rowHeight:[20,36],opacity:[10,100],overall:[20,100],scale:[65,125]};const [min,max]=ranges[k];out[k]=k==="rowHeight"&&v===0?0:Math.round(Math.max(min,Math.min(max,v)));}}return out;}
+ function appearance(input={}){const out={};for(const k of appearanceKeys){const v=input[k];if(enums[k]){if(enums[k].includes(v))out[k]=v;}else if(["showHeader","showColumnLabels","showPerformance","compact","motion"].includes(k)){if(typeof v==="boolean")out[k]=v;}else if(Number.isFinite(v)){const ranges={barOpacity:[-1,100],rowHeight:[20,36],opacity:[10,100],overall:[20,100],scale:[65,125]};const [min,max]=ranges[k];out[k]=k==="rowHeight"&&v===0?0:Math.round(Math.max(min,Math.min(max,v)));}}return out;}
  function ratio(row,metric,leader,basis){if(basis==="leader")return leader>0&&Number.isFinite(row[metric])?Math.max(0,Math.min(1,row[metric]/leader)):0;return Number.isFinite(row.share)?Math.max(0,Math.min(1,row.share/100)):0;}
  function percentage(row,metric,leader,basis){return basis==="leader"?(leader>0&&Number.isFinite(row[metric])?(ratio(row,metric,leader,basis)*100).toFixed(1)+"%":"—"):Number.isFinite(row.share)?row.share.toFixed(1)+"%":"—";}
  function format(n,mode){if(!Number.isFinite(n))return "—";if(mode==="full")return Math.round(n).toLocaleString("en-US");if(mode==="millions"&&n>=1e3&&n<1e9)return (n/1e6).toFixed(2)+"M";if(mode==="compact"&&n>=1e3&&n<1e6)return (n/1e3).toFixed(1)+"K";return fmt(n);}
  function elapsed(ms){const sec=Math.floor(Math.max(0,ms||0)/1000);return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");}
  function rows(view){return Array.isArray(view?.rows)?view.rows.slice(0,16).filter(r=>Number.isFinite(r.damage)&&r.damage>=0):[];}
  function archive(history,view){if(!view?.id||!rows(view).length)return history;const next=[view,...history.filter(x=>x.id!==view.id)].slice(0,30);while(next.length>1&&JSON.stringify(next).length>225000)next.pop();return next;}
- function demo(){const names=["Krynel","Sielva","Ravien","Elyth","Calion","Nephra","Vareth","Luniel"],classes=["templar","sorcerer","gladiator","cleric","assassin","ranger","elementalist","chanter"],cp=[323,317,313,310,308,307,302,300],dps=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49];const sum=dps.reduce((a,b)=>a+b,0);return {id:"appearance-preview",targetName:"Appearance preview",duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,fps:144,ping:38,rollingPerformance:{fps:132,ping:42},rows:names.map((name,i)=>({id:i+1,name,job:classes[i],cp:cp[i]*1000,dps:dps[i]*1e6,damage:Math.round(dps[i]*272e6),share:dps[i]/sum*100,own:i===3,skills:[]}))};}
+ const performanceWindows={30:"30 s",60:"1 min",300:"5 min",600:"10 min"};
+ function performanceWindow(value){const seconds=Number(value);return Object.hasOwn(performanceWindows,seconds)?seconds:600;}
+ function performanceLabel(value){return performanceWindows[performanceWindow(value)];}
+ function rollingPerformance(view,value){
+  const seconds=performanceWindow(value);
+  const rolling=view?.rollingPerformance;
+  return seconds===600?(rolling??{}):(rolling?.windows?.[seconds]??{});
+ }
+ function visibleColumns(width,prefs){
+  return {
+   now:prefs.historyView!==true&&prefs.showNow!==false&&width>=365,
+   damage:prefs.showDamage===true&&width>=470&&prefs.metric!=="damage",
+  };
+ }
+ function demo(alternate=false){
+  const names=["Krynel","Sielva","Ravien","Elyth","Calion","Nephra","Vareth","Luniel"];
+  const classes=["templar","sorcerer","gladiator","cleric","assassin","ranger","elementalist","chanter"];
+  const average=alternate?[8.91,9.53,7.16,5.76,3.69,3.27,1.77,1.65]:[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49];
+  const elapsed=alternate?286000:272000;
+  const sum=average.reduce((a,b)=>a+b,0);
+  const rows=names.map((name,i)=>{
+   const dps=average[i]*1e6,currentDps=Math.round(dps*(1.25-i*.06));
+   return {id:i+1,name,job:classes[i],cp:(323-i*3)*1000,dps,currentDps,damage:Math.round(dps*elapsed/1000),share:average[i]/sum*100,own:i===3,deaths:i===5?1:0,skills:[]};
+  });
+  return {id:"appearance-preview",targetName:"Sample encounter",duration:elapsed,partySize:8,total:Math.round(sum*elapsed*1000),
+   partyCurrentDps:rows.reduce((total,row)=>total+row.currentDps,0),partyAverageDps:sum*1e6,
+   hpPercent:alternate?41.8:47.5,hpCurrent:alternate?418e6:475e6,hpMax:1e9,killEta:alternate?91000:104000,attempt:2,npc:42,mapId:1,
+   fps:144,ping:38,rollingPerformance:{fps:132,ping:42,windows:{30:{fps:140,ping:39},60:{fps:138,ping:40},300:{fps:135,ping:41}}},rows};
+ }
  function rates(r){const skills=Array.isArray(r.skills)?r.skills:[],sum=k=>skills.reduce((a,s)=>a+(Number(s[k])||0),0),hits=Number.isFinite(r.hits)?r.hits:sum("hits"),crits=Number.isFinite(r.crits)?r.crits:sum("crits"),known=Number.isFinite(r.misses)&&Number.isFinite(r.resists),misses=known?r.misses:0,resists=known?r.resists:0;return {hits,crits,misses,resists,crit:hits?100*crits/hits:null,hit:known&&hits+misses+resists>0?100*hits/(hits+misses+resists):null};}
  function retentionStart(mode,now=Date.now()){const d=new Date(now);d.setHours(0,0,0,0);if(mode==="week")d.setDate(d.getDate()-(d.getDay()+6)%7);return mode==="never"?0:+d;}
  function sample(acc,v){if(!acc||acc.id!==v.id)acc={id:v.id,last:null,samples:{}};if(v.idle||acc.last===v.last)return acc;acc.last=v.last;for(const k of ["ping","fps","accuracyStat","criticalStat"]){const x=v[k];if(!Number.isFinite(x)||x<0||(k==="fps"&&x===0))continue;const s=acc.samples[k]??={sum:0,n:0};s.sum+=x;s.n++;}return acc;}
@@ -23,5 +51,5 @@ const MeterLogic=(()=>{
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:16;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
  function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!view||view.dummy||view.ended||view.idle||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
- return {appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+ return {appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

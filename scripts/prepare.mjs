@@ -796,7 +796,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
                                     "outside":outside,
                                     "ping":performance.as_ref().map(|(ping,_,_)|ping),
-                                    "averagePing":performance.as_ref().map(|(_,_,rolling)|&rolling["ping"])
+                                    "fps":performance.as_ref().map(|(_,fps,_)|fps),
+                                    "rollingPerformance":performance.as_ref().map(|(_,_,rolling)|rolling)
                                 }}));
                                 let mut snapshot=state.data_storage.companion_meter_snapshot();
                                 if let Some(ref mut v)=snapshot{
@@ -995,6 +996,41 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  mainApp=prepared.get(appKey);
  mainApp=replaceOnce(mainApp,'            if crate::plugins::hold_for_hotkey(&window) {\n                continue;\n            }','            if crate::plugins::hold_for_hotkey(&window) {\n                continue;\n            }\n            if crate::game_menus::menu_hides(app,&label){crate::game_menus::hold_for_menu(&window);continue;}','focus restore respects menu');
  prepared.set(appKey,mainApp);
+
+// Native local-only cooldown stream. The historical heal-alert ID is a
+// compatibility slot only; the staged invitation manifest and decoder are removed.
+prepared.set('src-tauri/src/plugins/companion_cooldowns.rs',fs.readFileSync(path.join(root,'native/companion_cooldowns.rs'),'utf8'));
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\nmod companion_cooldowns;','cooldown native module');
+plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body.len());',[
+ '        companion_policy::observe_probe(opcode,body.len());',
+ '        if companion_cooldowns::wanted(opcode) && plugin_on(app,"heal-alert") {',
+ '            if let Some(state)=app.try_state::<AppState>() {',
+ '                if let (Some(actor),Some(name))=(state.data_storage.local_player_id(),state.data_storage.local_character_name()) {',
+ '                    let identity=format!("{}:{}",state.data_storage.own_server(),name);',
+ '                    if opcode == [2,0x38] || opcode == [0x47,0x38] {companion_cooldowns::observe(opcode,body,actor,&identity);} else {companion_cooldowns::observe_buff(packet,actor,&identity);}',
+ '                }',
+ '            }',
+ '        }'
+].join('\n'),'local cooldown frames');
+plugins=replaceOnce(plugins,'                        let frames = fps::poll(companion_performance::watch(&app, game));',[
+ '                        static TRACKER_INIT:std::sync::Once=std::sync::Once::new();',
+ '                        TRACKER_INIT.call_once(||{if let Ok(file)=data_file(&app,"heal-alert","tracking-modes"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}}});',
+ '                        if game && plugin_on(&app,"heal-alert") {',
+ '                            if let Some(state)=app.try_state::<AppState>() {',
+ '                                let actor=state.data_storage.local_player_id();',
+ '                                let identity=state.data_storage.local_character_name().map(|name|format!("{}:{}",state.data_storage.own_server(),name)).unwrap_or_default();',
+ '                                let rows:Vec<_>=companion_cooldowns::snapshot(actor,&identity).into_iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"remaining":r.remaining,"charges":r.charges,"max":r.max,"next":r.next,"estimated":r.estimated})).collect();',
+ '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"identity":identity,"rows":rows,"buffs":companion_cooldowns::buff_snapshot(actor,&identity)}}));',
+ '                            }',
+ '                        } else {',
+ '                            companion_cooldowns::clear();',
+ '                            if plugin_on(&app,"heal-alert"){emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":false,"identity":"","rows":[]}}));}',
+ '                        }',
+ '                        let frames = fps::poll(companion_performance::watch(&app, game));'
+].join('\n'),'one second cooldown snapshots');
+plugins=replaceOnce(plugins,'    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())','    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())?;\n    if id=="heal-alert" && key=="tracking-modes" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}\n    Ok(())','tracker mode switches');
+prepared.set(pluginPath,plugins);
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

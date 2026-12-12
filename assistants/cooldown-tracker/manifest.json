@@ -1,0 +1,19 @@
+{
+  "id": "heal-alert",
+  "version": "2.1.0",
+  "apiVersion": 2,
+  "author": "MrEz Companion",
+  "name": "Cooldown & Buff Tracker",
+  "description": "Independent local skill cooldown, charge and timed buff tracking.",
+  "permissions": [
+    "storage",
+    "widgets"
+  ],
+  "decoders": [],
+  "ui": {
+    "panel": {
+      "width": 680,
+      "height": 640
+    }
+  }
+}
