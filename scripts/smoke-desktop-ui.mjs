@@ -69,6 +69,9 @@ try{
   window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:(_path,scheme)=>{if(scheme!==undefined&&scheme!=='mrezplugin')throw Error('Wrong assistant protocol: '+scheme);return location.origin+'/'},invoke:async(command,args)=>{
    if(command==='quit_app'||command==='close_settings_window'){window.exitCalls.push(command);if(window.exitFailure)throw Error('Simulated exit failure');return null;}
    if(command==='layout_edit_start'){window.layoutCalls++;return null;}
+   if(command==='companion_layout_snapshot')return [{label:'pw_dps-meter_meter',x:30,y:50}];
+   if(command==='companion_layout_apply'){window.appliedPositions=args.positions;return {moved:args.positions.length,skipped:0,failed:0};}
+   if(command==='companion_layout_recover')return {moved:1,skipped:0,failed:0};
    if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',character:{serverId:1506},companionMap:1010,
      companionPerformance:{captureFps:true,live:{game:true,day:'2026-12-11',ping:87,fps:61,fpsState:'ok',captureFps:true,jitter:2.1},
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
@@ -152,7 +155,8 @@ try{
  await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.evaluate(()=>window.failEnable=true);await cubeToggle.click();await shell.locator('#notice-text').getByText('Simulated settings failure',{exact:true}).waitFor();assert(await cubeToggle.isChecked(),'Failed switch must roll back');await shell.evaluate(()=>window.failEnable=false);await shell.locator('#notice-dismiss').click();
  await shell.locator('#notice').waitFor({state:'hidden'});
- await shell.locator('nav button[data-tab="preferences"]').click();await shell.locator('#workspace-backup summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();await shell.locator('nav button[data-tab="overview"]').click();
+ await shell.locator('nav button[data-tab="preferences"]').click();await shell.locator('#workspace-backup summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();
+ await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();await shell.locator('nav button[data-tab="overview"]').click();
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
   for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){

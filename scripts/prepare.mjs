@@ -1076,6 +1076,11 @@ prepared.set(pluginPath,plugins);
 const layoutPath="src-tauri/src/layout.rs";
 prepared.set(layoutPath,replaceOnce(prepared.get(layoutPath)||fs.readFileSync(path.join(upstream,layoutPath),"utf8"),'.title("A2Tools Layout")','.title("MrEz Overlay Arrangement")',layoutPath));
 prepared.set("public/layout-bar.html",fs.readFileSync(path.join(root,"dashboard/layout-bar.html"),"utf8"));
+// Native position profiles, deliberately scoped to visible freely positioned widgets.
+const profilePath="src-tauri/src/plugins/widgets.rs";
+prepared.set(profilePath,prepared.get(profilePath)+"\n"+fs.readFileSync(path.join(root,"native/companion_layout_profiles.rs"),"utf8"));
+mainApp=prepared.get(appKey);
+prepared.set(appKey,replaceOnce(mainApp,'            crate::layout::layout_edit_start,','            crate::layout::layout_edit_start,\n            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::widgets::companion_layout_apply,\n            crate::plugins::widgets::companion_layout_recover,','register scoped layout profile commands'));
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

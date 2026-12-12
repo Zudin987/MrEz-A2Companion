@@ -74,3 +74,13 @@ assert.throws(()=>backup.backupPlan(JSON.stringify({...config,version:2}),regist
 assert.throws(()=>backup.backupPlan(JSON.stringify({...config,assistants:[config.assistants[0],config.assistants[0]]}),registry,backupIds));
 assert.throws(()=>backup.backupPlan(JSON.stringify({...config,assistants:[{...config.assistants[1],hideMenus:true}]}),registry,backupIds));
 console.log("PASS workspace backup validation and scoped restore plan");
+
+const profilesApi=new Function(section("const layoutProfileKey=","let profiles=[];")+"\nreturn {validPositions,safeProfiles}")();
+const layoutPosition={label:"pw_dps-meter_meter",x:-1920,y:25};
+assert(profilesApi.validPositions([layoutPosition]));
+assert(!profilesApi.validPositions([layoutPosition,layoutPosition]));
+assert(!profilesApi.validPositions([{...layoutPosition,label:"pw_black-cloud-cards_cloud-card-1"}]));
+assert(!profilesApi.validPositions([{...layoutPosition,x:1000000}]));
+assert.equal(profilesApi.safeProfiles(JSON.stringify([{name:"Raid",positions:[layoutPosition]},{name:"Raid",positions:[layoutPosition]}])).length,1);
+assert.deepEqual(profilesApi.safeProfiles("{corrupt"),[]);
+console.log("PASS layout profile validation, bounds and corrupted local storage recovery");

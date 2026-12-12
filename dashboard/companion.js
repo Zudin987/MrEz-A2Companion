@@ -293,6 +293,42 @@ document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 $("setup-open").onclick=()=>setupDialog.showModal();for(const id of ["setup-close","setup-done"])$(id).onclick=()=>setupDialog.close();
 $("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("setup-assistants").onclick=()=>{setupDialog.close();nav("overview");$("cards").scrollIntoView({block:"start"})};
 $("visibility-shortcut").onclick=()=>{nav("preferences");$("visibility").closest("details").open=true;$("visibility").scrollIntoView({block:"start"})};
+const layoutProfileKey="mrez.workspace.layouts.v1";
+const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_event-timers_event-timers","pw_performance-monitor_performance"]);
+function validPositions(rows){
+ return Array.isArray(rows)&&rows.length>=1&&rows.length<=9&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000);
+}
+function safeProfiles(raw){
+ try{const data=JSON.parse(raw||"[]");if(!Array.isArray(data))return [];const names=new Set();return data.filter(p=>{if(typeof p?.name!=="string"||!p.name.trim()||p.name.length>32||names.has(p.name)||!validPositions(p.positions))return false;names.add(p.name);return true;}).slice(0,8);}catch{return [];}
+}
+let profiles=[];try{profiles=safeProfiles(localStorage.getItem(layoutProfileKey))}catch{}
+let profileBusy=false;
+function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
+function profileControls(selected=""){
+ const select=$("profile-select");select.replaceChildren(new Option("Choose saved layout",""),...profiles.map((p,i)=>new Option(p.name+" · "+p.positions.length+" overlays",String(i))));select.value=selected;
+ for(const id of ["profile-save","profile-recover","profile-select"])$(id).disabled=profileBusy;
+ for(const id of ["profile-apply","profile-delete"])$(id).disabled=profileBusy||!selectedLayout();
+}
+function persistProfiles(next){localStorage.setItem(layoutProfileKey,JSON.stringify(next));profiles=next;}
+function profileMessage(s){setText("profile-status",s);}
+async function layoutAction(fn){
+ if(profileBusy)return;profileBusy=true;const old=$("profile-select").value;profileControls(old);
+ try{await fn();}catch(e){profileMessage(String(e?.message||e));}
+ finally{profileBusy=false;profileControls($("profile-select").value);}
+}
+$("profile-select").onchange=()=>{const p=selectedLayout();if(p)$("profile-name").value=p.name;profileControls($("profile-select").value);};
+$("profile-save").onclick=()=>void layoutAction(async()=>{
+ const name=$("profile-name").value.trim();if(!name)throw Error("Enter a profile name.");
+ const i=profiles.findIndex(p=>p.name===name);if(i<0&&profiles.length>=8)throw Error("Maximum eight profiles. Delete one first.");
+ if(i>=0)throw Error("This name is already saved. Choose a new name or delete the old profile first.");
+ const positions=await invoke("companion_layout_snapshot");if(!validPositions(positions))throw Error("No eligible overlays are visible. Show the overlays you want and try again.");
+ persistProfiles([...profiles,{name,positions}]);profileControls(String(profiles.length-1));profileMessage(name+" saved · "+positions.length+" overlay positions.");
+});
+$("profile-delete").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");});
+$("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});profileMessage("Applied "+r.moved+" · not visible "+r.skipped+" · failed "+r.failed+".");});
+$("profile-recover").onclick=()=>void layoutAction(async()=>{const r=await invoke("companion_layout_recover");profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened.");});
+$("profiles-shortcut").onclick=()=>{nav("preferences");$("layout-profiles").open=true;$("layout-profiles").scrollIntoView({block:"start"});};
+profileControls();
 let arranging=false,layoutEpoch=0;
 async function arrange(){if(arranging)return;arranging=true;$("arrange").disabled=true;$("setup-arrange").disabled=true;const stamp=++layoutEpoch;
  try{if(!invoke)throw Error("Companion engine is unavailable.");await invoke("layout_edit_start");if(stamp===layoutEpoch){setText("layout-state","Move your recently used overlays, then choose Done or Cancel on the floating toolbar.");$("layout-state").hidden=false;}}
