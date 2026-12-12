@@ -8,6 +8,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) {
 }
 $Installer=(Resolve-Path -LiteralPath $Installer).Path
 $version=(Get-Content -LiteralPath VERSION -Raw).Trim()
+$script:setupSignature=Get-AuthenticodeSignature -LiteralPath $Installer
 $root=Join-Path $env:RUNNER_TEMP 'companion-install-check'
 $installPath=Join-Path $root 'app'
 $appData=Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'com.mrez.a2companion'
@@ -29,6 +30,12 @@ function Get-InstalledApp([string]$expectedVersion) {
     $versionPattern='^'+[Regex]::Escape($expectedVersion)+'(?:\.0)?$'
     if ($reported -notmatch $versionPattern) {
         throw "Installed version mismatch. Expected $expectedVersion, found $reported."
+    }
+    if ($expectedVersion -eq $version -and $script:setupSignature.Status -eq 'Valid') {
+        $appSignature=Get-AuthenticodeSignature -LiteralPath $binary.FullName
+        if ($appSignature.Status -ne 'Valid' -or $appSignature.SignerCertificate.Thumbprint -ne $script:setupSignature.SignerCertificate.Thumbprint) {
+            throw 'The installed binary and installer must share a trusted publisher signature.'
+        }
     }
     $manifests=@(Get-ChildItem -LiteralPath $installPath -Recurse -Filter manifest.json |
       Where-Object {$_.FullName -like '*companion-bundle*'} |

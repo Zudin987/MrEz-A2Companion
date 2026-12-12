@@ -78,6 +78,10 @@ try{
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
    if(command==='plugin_storage_set'){storage.set(args.plugin+'/'+args.key,args.value);return true}
+   if(command==='plugin_widget_send'&&args.data?.companionDelivery){
+    const delivery=args.data.companionDelivery;
+    queueMicrotask(()=>window.testPluginEvent({plugin:args.plugin,event:'widget-message',data:{name:args.name,data:{companionDelivery:delivery}}}));
+   }
    if(command==='plugin_widget_send'&&args.plugin==='heal-alert'&&args.name==='buffs'&&args.data?.notice)window.buffNotices.push(args.data.notice);
    if(command==='plugin_widget_send'&&args.plugin==='dps-meter'&&args.name==='meter'){window.testMeterPayload=args.data;return true}
    if(args?.plugin==='heal-alert'&&args.name==='cooldowns'){if(command==='plugin_widget_send'){window.testTrackerPayload=args.data;window.testTrackerClosed=false;return true}if(command==='plugin_widget_close')window.testTrackerClosed=true;}
@@ -98,6 +102,7 @@ try{
    }
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_close')window.shopWindows.delete(args.name);
    if(command==='plugin_companion_performance_fps')return true;
+   if(command==='plugin_companion_performance_daily'){window.testDaily=args.enabled;return true;}
    if(command==='plugin_list')return structuredClone(view);
    if(command==='companion_workspace_restore'){
     window.testRestorePlan=args.changes;
@@ -286,6 +291,10 @@ try{
   today:{day:'2026-12-11',ping:{average:82,min:70,max:96,count:3},fps:{average:59,min:57,max:60,count:120}}
  }}));
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
+ await perf.locator('#record-daily').uncheck();
+ await shell.waitForFunction(()=>window.testDaily===false);
+ assert.equal(await perf.locator('#record-fps').isChecked(),true);
+ await perf.locator('#fps').getByText('60 FPS',{exact:true}).waitFor();
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();await perf.locator('#days').getByText('57–60 · 120 samples',{exact:true}).waitFor();
  await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();await perf.locator('#days').getByText('70–96 · 3 samples',{exact:true}).waitFor();
  const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});

@@ -3,6 +3,7 @@
 param(
     [ValidateRange(1,240)][int]$Minutes=60,
     [ValidateRange(5,120)][int]$IntervalSeconds=15,
+    [ValidateSet("mixed","idle","abyss","recovery")][string]$Scenario="mixed",
     [string]$OutputPath=(Join-Path ([Environment]::GetFolderPath('Desktop')) ("Companion-memory-"+(Get-Date -Format 'yyyyMMdd-HHmmss')+".csv"))
 )
 $ErrorActionPreference='Stop'
@@ -12,6 +13,8 @@ if(!(Test-Path -LiteralPath $parent -PathType Container)){throw "Output folder d
 $end=(Get-Date).AddMinutes($Minutes)
 $previousCpu=@{}
 $previousTime=$null
+$version=$null
+$samples=[Collections.Generic.List[object]]::new()
 Write-Host "Sampling Companion every $IntervalSeconds seconds for $Minutes minutes. Ctrl+C stops sampling. Output: $OutputPath"
 do {
     $snapshot=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name)
@@ -38,10 +41,22 @@ do {
         try{if($null -ne $proc.CPU){$key=([string]$proc.Id)+":"+$proc.StartTime.ToFileTimeUtc();$currentCpu[$key]=[double]$proc.CPU;if($previousCpu.ContainsKey($key)){$cpuDelta += [math]::Max(0,($currentCpu[$key]-$previousCpu[$key]))}}}catch{}
     }
     $cpuPercent=$null
-    if($previousTime -and $currentCpu.Count -gt 0){$elapsed=($sampleTime-$previousTime).TotalSeconds;if($elapsed -gt 0){$cpuPercent=[math]::Round(100*$cpuDelta/($elapsed*[Environment]::ProcessorCount),2)}}
+    $oneCorePercent=$null
+    if($previousTime -and $currentCpu.Count -gt 0 -and $previousCpu.Count -gt 0){
+        $elapsed=($sampleTime-$previousTime).TotalSeconds
+        if($elapsed -gt 0){
+            $oneCorePercent=[math]::Round(100*$cpuDelta/$elapsed,2)
+            $cpuPercent=[math]::Round($oneCorePercent/[Environment]::ProcessorCount,2)
+        }
+    }
+    if(!$version -and $hostProcesses.Count -eq 1) {
+        try { $version=$hostProcesses[0].MainModule.FileVersionInfo.ProductVersion } catch {}
+    }
     $previousCpu=$currentCpu;$previousTime=$sampleTime
     $row=[pscustomobject]@{
         Timestamp=(Get-Date).ToString('o')
+        Scenario=$Scenario
+        CompanionVersion=$version
         HostCount=$hostProcesses.Count
         ChildCount=$childProcesses.Count
         HostPrivateMB=(SumMB $hostProcesses 'PrivateMemorySize64')
@@ -51,10 +66,20 @@ do {
         ChildWorkingSetMB=(SumMB $childProcesses 'WorkingSet64')
         TotalWorkingSetMB=(SumMB $processes 'WorkingSet64')
         TotalCPUPercent=$cpuPercent
+        OneCoreCPUPercent=$oneCorePercent
         HandleCount=($processes | Measure-Object -Property HandleCount -Sum).Sum
     }
     $row | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Append
+    if($row.HostCount -gt 0){$samples.Add($row)}
     Write-Host ("{0} | Host {1} MB | Children {2} MB | Total private {3} MB | Processes {4}" -f $row.Timestamp,$row.HostPrivateMB,$row.ChildPrivateMB,$row.TotalPrivateMB,$processes.Count)
     if((Get-Date) -lt $end){Start-Sleep -Seconds $IntervalSeconds}
 } while((Get-Date) -lt $end)
 Write-Host "Finished. CSV: $OutputPath"
+
+if($samples.Count -gt 0){
+    $private=@($samples | ForEach-Object {$_.TotalPrivateMB} | Sort-Object)
+    $p95=$private[[Math]::Max(0,[Math]::Ceiling($private.Count*.95)-1)]
+    $cpu=@($samples | ForEach-Object {$_.OneCoreCPUPercent} | Where-Object {$null -ne $_})
+    $cpuMean=if($cpu.Count -gt 0){[Math]::Round(($cpu | Measure-Object -Average).Average,2)}else{"unavailable"}
+    Write-Host ("Scenario {0} · {1} samples · private memory p95 {2} MiB · average CPU {3}% of one logical core" -f $Scenario,$samples.Count,$p95,$cpuMean)
+}

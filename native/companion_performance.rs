@@ -16,6 +16,7 @@ use crate::platform::FpsReading;
 const ID: &str = "performance-monitor";
 const FILE: &str = "companion-performance.json";
 const FPS_KEY: &str = "companion.performance.fps";
+const DAILY_KEY: &str = "companion.performance.daily";
 const DAYS: u64 = 60;
 const SAVE_EVERY: Duration = Duration::from_secs(20);
 const PING_FRESH_MS: i64 = 30_000;
@@ -186,7 +187,11 @@ fn captures_fps(state: &AppState) -> bool {
     state.settings.get(FPS_KEY).as_deref() != Some("false")
 }
 
-/// Read the inherited frame-rate sampler only when game FPS recording is enabled.
+fn records_daily(state: &AppState) -> bool {
+    state.settings.get(DAILY_KEY).as_deref() != Some("false")
+}
+
+/// Read the inherited frame-rate sampler only when game FPS sampling is enabled.
 pub(super) fn watch(app: &tauri::AppHandle, game: bool) -> bool {
     game && (super::plugin_on(app, ID) || super::plugin_on(app, "dps-meter"))
         && app.try_state::<AppState>().is_some_and(|state| captures_fps(&state))
@@ -208,6 +213,7 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
         (value > 0 && (0..=PING_FRESH_MS).contains(&(now.saturating_sub(at)))).then_some((value, at))
     }).flatten();
     let capture_fps = captures_fps(&state);
+    let record_daily = records_daily(&state);
     let fps = match reading {
         Some(FpsReading::Fps(value)) if game && capture_fps && value > 0 => Some(value),
         _ => None,
@@ -230,19 +236,23 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     if !capture_fps {journal.rolling_fps=Rolling::default();}
     if let Some(value)=fps {journal.rolling_fps.record(now,value,now);}
     let mut extra = None;
-    if enabled {if let Some((value, at)) = ping {
-        if journal.record_ping(value, at, today) {
-            extra = local_day(at).and_then(|day| journal.history.get(&day).map(|data| view(day, data)));
+    if enabled && record_daily {
+        if let Some((value, at)) = ping {
+            if journal.record_ping(value, at, today) {
+                extra = local_day(at).and_then(|day| journal.history.get(&day).map(|data| view(day, data)));
+            }
+        }
+        if let Some(value) = fps {
+            journal.record_fps(value, today);
         }
     }
-    if let Some(value) = fps {
-        journal.record_fps(value, today);
+    if enabled {
+        journal.save(&path, false);
     }
-    journal.save(&path, false);}
     let jitter = ping.and_then(|_| state.ping_tracker.current_jitter_ms());
     let data = json!({
         "game": game, "day": today, "ping": ping.map(|(value, _)| value), "jitter": jitter,
-        "fps": fps, "fpsState": fps_state, "captureFps": capture_fps,
+        "fps": fps, "fpsState": fps_state, "captureFps": capture_fps, "recordDaily": record_daily,
         "today": journal.history.get(&today).map(|data| view(today, data)), "extra": extra
     });
     if journal.live == data {
@@ -274,7 +284,7 @@ pub(super) fn snapshot(app: &tauri::AppHandle) -> Option<Value> {
     journal.load(&state.app_data_dir.join(FILE), today);
     journal.prune(today);
     Some(json!({
-        "live": journal.live, "captureFps": captures_fps(&state),
+        "live": journal.live, "captureFps": captures_fps(&state), "recordDaily": records_daily(&state),
         "history": journal.history.iter().rev().map(|(&day, data)| view(day, data)).collect::<Vec<_>>()
     }))
 }
@@ -301,6 +311,19 @@ pub fn plugin_companion_performance_fps(
         return Err(err.to_string());
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn plugin_companion_performance_daily(
+    app: tauri::AppHandle, window: tauri::WebviewWindow, plugin: Option<String>, enabled: bool
+) -> Result<(), String> {
+    if super::window_plugin(&window, plugin.as_deref())? != ID {
+        return Err("Only Performance can change daily history collection".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.try_state::<AppState>().ok_or("Companion is starting")?;
+        state.settings.set_batch_durable(&[(DAILY_KEY, enabled.to_string())]).map_err(|err| err.to_string())
+    }).await.map_err(|err| err.to_string())?
 }
 
 #[cfg(test)]

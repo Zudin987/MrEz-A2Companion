@@ -5,6 +5,7 @@ let visible = false;
 let prefs = {overlay: false, lock: false};
 let live = {};
 let captureFps = true;
+let recordDaily = true;
 let ready = false;
 let rows = new Map();
 let lastVisible = [];
@@ -75,11 +76,11 @@ function render() {
       unsupported: "Game FPS tracking is unavailable on this system.",
       noGame: "Waiting for AION 2.",
       waiting: "Waiting for game frames.",
-      off: "FPS recording is paused."
+      off: "FPS sampling is paused."
     }[live.fpsState] || "";
     Companion.put($("fps-note"), note);
     $("admin").hidden = live.fpsState !== "needsAdmin";
-    if (!configBusy) $("record-fps").checked = captureFps;
+    if (!configBusy) { $("record-fps").checked = captureFps; $("record-daily").checked = recordDaily; }
     renderHistory();
   }
   if (ready) void overlay(prefs.overlay && live.game ? {ping: label(live.ping, "ms"), fps: label(live.fps, "FPS"), captureFps} : null);
@@ -88,7 +89,10 @@ function render() {
 function sample(data) {
   if (!data || typeof data.game !== "boolean") return;
   live = data;
-  if (!configBusy) captureFps = data.captureFps !== false;
+  if (!configBusy) {
+    captureFps = data.captureFps !== false;
+    if(typeof data.recordDaily==="boolean")recordDaily=data.recordDaily;
+  }
   setDay(data.today);
   setDay(data.extra);
   render();
@@ -97,25 +101,34 @@ a2.on("companionPerformance", sample);
 a2.on("performanceInitial", data => {
   for (const item of (Array.isArray(data?.history) ? data.history : []).slice(0, 60)) setDay(item);
   captureFps = data?.captureFps !== false;
+  recordDaily = data?.recordDaily !== false;
   sample(data?.live);
   render();
 });
 a2.on("visible", value => { visible = value !== false; if (visible) render(); });
-$("record-fps").addEventListener("change", async event => {
-  const input = event.target;
-  configBusy = true;
-  input.disabled = true;
-  try {
-    await a2.performanceFps(input.checked);
-    captureFps = input.checked;
-    if (!captureFps) live = {...live, fps: null, fpsState: "off"};
-  } catch (error) { feedback(String(error.message || error)); }
-  finally {
-    configBusy = false;
-    input.disabled = false;
-    render();
-  }
-});
+for(const id of ["record-fps","record-daily"]){
+  $(id).addEventListener("change", async event => {
+    if(configBusy)return;
+    const desired=event.target.checked;
+    configBusy=true;
+    $("record-fps").disabled=$("record-daily").disabled=true;
+    try {
+      if(id==="record-fps"){
+        await a2.performanceFps(desired);
+        captureFps=desired;
+        if(!desired)live={...live,fps:null,fpsState:"off"};
+      }else{
+        await a2.performanceDaily(desired);
+        recordDaily=desired;
+      }
+    }catch(error){feedback(String(error.message||error));}
+    finally{
+      configBusy=false;
+      $("record-fps").disabled=$("record-daily").disabled=false;
+      render();
+    }
+  });
+}
 $("admin").addEventListener("click", () => a2.fpsAdmin().catch(error => feedback(String(error.message || error))));
 $("overlay").addEventListener("change", event => {
   prefs.overlay = event.target.checked;

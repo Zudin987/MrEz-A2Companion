@@ -23,7 +23,8 @@
   </section>
   <section class="surface">
     <div class="section-head"><h2>Recording &amp; overlay</h2></div>
-    <label class="setting"><span><b>Record game FPS</b><small>Uses Windows frame tracking. Sampling continues while Companion is in the tray.</small></span><input id="record-fps" type="checkbox" role="switch" checked></label>
+    <label class="setting"><span><b>Sample game FPS</b><small>Also provides live FPS to the DPS Meter. Sampling continues in the tray.</small></span><input id="record-fps" type="checkbox" role="switch" checked></label>
+    <label class="setting"><span><b>Save daily statistics</b><small>Save daily ping and available FPS on this PC. Live readings continue when recording is paused.</small></span><input id="record-daily" type="checkbox" role="switch" checked></label>
     <label class="setting"><span><b>Show standalone performance overlay</b><small>Display current ping and FPS next to the game.</small></span><input id="overlay" type="checkbox" role="switch"></label>
     <label class="setting"><span><b>Lock overlay</b><small>Unlock to drag the overlay.</small></span><input id="lock" type="checkbox" role="switch"></label>
     <p class="status-line" id="feedback" role="status"></p><div class="save-state" id="save-state" data-state="idle"><span data-save-status role="status"></span><button type="button" data-save-retry hidden>Retry save</button></div>

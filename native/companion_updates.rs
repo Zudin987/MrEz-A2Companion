@@ -178,6 +178,15 @@ fn launch(path:&std::path::Path,digest:&str, can_launch: impl Fn()->bool)->Resul
  loop{let n=file.read(&mut buf).map_err(|_|"Cannot verify installer.")?;if n==0{break}if first{if n<2||&buf[..2]!=b"MZ"{return Err("Installer is not a Windows executable.".into())}first=false;}h.update(&buf[..n]);}
  let actual:String=h.finalize().iter().map(|b|format!("{b:02x}")).collect();
  if actual!=digest{return Err("Installer changed after verification.".into())}
+ let installed_path=std::env::current_exe().map_err(|_|"Could not identify the installed Companion publisher.")?;
+ let installed=std::fs::File::open(&installed_path).map_err(|_|"Could not read the installed Companion publisher.")?;
+ let installed_signer=crate::platform::pcap::authenticode_signer(&installed_path,&installed)
+  .map_err(|_|"This Companion build has no trusted publisher signature. Install the signed release from GitHub first.")?;
+ let update_signer=crate::platform::pcap::authenticode_signer(path,&file)
+  .map_err(|error|format!("Windows could not verify the update publisher. {error}"))?;
+ if !installed_signer.eq_ignore_ascii_case(&update_signer) {
+  return Err("The update publisher differs from this installation. Use the verified release installer if the publisher has changed.".into());
+ }
  if !can_launch() { return Ok(false); }
  match std::process::Command::new(path).args(["/P","/UPDATE","/R"]).spawn(){
   Ok(_)=>{},

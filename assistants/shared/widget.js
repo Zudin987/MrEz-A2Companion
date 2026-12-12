@@ -28,4 +28,9 @@ a2.on("locked", value => { locked = value === true; });
 let areaTimer=0;
 new ResizeObserver(()=>{if(!areaTimer)areaTimer=setTimeout(()=>{areaTimer=0;area();},40);}).observe(box);
 window.addEventListener('pagehide',()=>clearTimeout(areaTimer),{once:true});
+a2.on("widget", payload => {
+  if (Number.isSafeInteger(payload?.companionDelivery)) {
+    a2.widget.post({companionDelivery:payload.companionDelivery}).catch(() => {});
+  }
+});
 a2.ready().then(() => a2.widget.post({ready: true})).catch(() => {});

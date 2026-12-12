@@ -1209,6 +1209,61 @@ premiumData=replaceOnce(premiumData,"        inner.summon_spawn_ids.insert(id);"
 premiumData=replaceOnce(premiumData,'            "powerActors":inner.actor_power_scalars.len(),','            "powerActors":inner.actor_power_scalars.len(),\n            "abyssEntities":inner.companion_abyss_seen.len(),\n            "abyssEvictions":inner.companion_abyss_evicted,','Abyss diagnostics');
 premiumData+="\n"+fs.readFileSync(path.join(root,"native/companion_abyss.rs"),"utf8");
 prepared.set(dataPath,premiumData);
+// Widget calls are time-bounded. Recreate only a bundled assistant's own
+// simple overlay when its renderer fails to acknowledge two deliveries.
+const preparedWidgets=prepared.get(profilePath);
+const widgetRecover=`
+#[tauri::command]
+pub(crate) async fn plugin_widget_recover(app: tauri::AppHandle, window: tauri::WebviewWindow, plugin: Option<String>, name: String) -> Result<(), String> {
+    let id=window_plugin(&window, plugin.as_deref())?;
+    require(&app,&id,"widgets")?;
+    if !matches!((id.as_str(),name.as_str()),
+        ("dps-meter","meter"|"player-details") | ("heal-alert","cooldowns"|"buffs") |
+        ("performance-monitor","performance") | ("event-timers","event-timers")) {
+        return Err("This overlay does not support renderer recovery.".into());
+    }
+    let widget_label=label(&id,&name);
+    if let Some(widget)=app.get_webview_window(&widget_label) {
+        widget.destroy().map_err(|err|err.to_string())?;
+    }
+    Ok(())
+}
+
+`;
+prepared.set(profilePath,replaceOnce(preparedWidgets,'/// Hand widget `name` data from its plugin:',widgetRecover+'/// Hand widget `name` data from its plugin:',"register recovery implementation"));
+mainApp=prepared.get(appKey);
+prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::plugin_widget_send,","            crate::plugins::widgets::plugin_widget_send,\n            crate::plugins::widgets::plugin_widget_recover,","register overlay recovery"));
+frame=prepared.get(framePath);
+prepared.set(framePath,replaceOnce(frame,'      "widgets.send": ([name, data]) => {',`      "widgets.recover": ([name]) => {
+        if (!docked || !allowed("widgets")) throw Error("Overlay recovery is unavailable");
+        return call("plugin_widget_recover", {name});
+      },
+      "widgets.send": ([name, data]) => {`,"overlay recovery bridge"));
+let cappedSdk=prepared.get(sdkPath);
+cappedSdk=replaceOnce(cappedSdk,'      pending.set(id, { resolve, reject });',`      if (pending.size>=128) {reject(new Error("Too many assistant requests are outstanding"));return;}
+      const timeout=name.startsWith("widgets.")||name.startsWith("widget.")||name==="alive";
+      const deadline=timeout?setTimeout(()=>{
+        if(pending.delete(id))reject(new Error("Overlay command timed out"));
+      },6000):null;
+      pending.set(id, { resolve, reject, deadline });`,"bound pending assistant IPC");
+cappedSdk=replaceOnce(cappedSdk,'      const { resolve, reject } = pending.get(msg.id);','      const { resolve, reject, deadline } = pending.get(msg.id);\n      clearTimeout(deadline);',"clear assistant IPC deadline");
+cappedSdk=replaceOnce(cappedSdk,'    widgets: Object.freeze({','    widgets: Object.freeze({\n      recover: name => call("widgets.recover",[name]),',"overlay recovery SDK");
+prepared.set(sdkPath,cappedSdk);
+// Share the existing WinVerifyTrust implementation with the Windows updater.
+const pcapWindows="src-tauri/src/platform/win32/pcap.rs";
+const windowsCapture=prepared.get(pcapWindows)||fs.readFileSync(path.join(upstream,pcapWindows),"utf8");
+prepared.set(pcapWindows,replaceOnce(windowsCapture,"fn authenticode_signer(","pub(crate) fn authenticode_signer(","share Windows publisher verification"));
+// Daily history is independent of live ping and FPS sampling.
+mainApp=prepared.get(appKey);
+prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::companion_performance::plugin_companion_performance_fps,","            crate::plugins::companion_performance::plugin_companion_performance_fps,\n            crate::plugins::companion_performance::plugin_companion_performance_daily,","register daily statistics preference"));
+frame=prepared.get(framePath);
+prepared.set(framePath,replaceOnce(frame,'      "performance.fps": ([enabled]) => {',`      "performance.daily": ([enabled]) => {
+        if (id!=="performance-monitor" || !docked) throw Error("Only Performance can change daily statistics");
+        return call("plugin_companion_performance_daily",{enabled:enabled===true});
+      },
+      "performance.fps": ([enabled]) => {`,"daily statistics bridge"));
+cappedSdk=prepared.get(sdkPath);
+prepared.set(sdkPath,replaceOnce(cappedSdk,'    performanceFps: on => call("performance.fps", [on === true]),','    performanceFps: on => call("performance.fps", [on === true]),\n    performanceDaily: on => call("performance.daily", [on === true]),',"daily statistics SDK"));
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

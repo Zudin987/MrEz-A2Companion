@@ -54,8 +54,44 @@ assert.equal(logic.reminderPhase(now+300000,now),'before');assert.equal(logic.re
 
 const start=Date.parse('2026-12-11T02:00:00Z');assert.equal(logic.nextOf(shugo,zone,start+179000).end,start+180000);assert(logic.nextOf(shugo,zone,start+180000).at>start);assert.equal(logic.reminderPhase(start,start+8001),null);assert.equal(logic.showReminder({at:start,end:start+180000},start+180000),false);
 
-// Native last-sent replay makes a ready acknowledgement optional for the initial widget payload.
-const sent=[];const handlers={};const runtime=vm.runInNewContext(read("event-timers","runtime.js")+"\nCompanion",{a2:{on:(e,f)=>handlers[e]=f,widgets:{open:async(name)=>sent.push(["open",name]),send:async(name,data)=>sent.push(["send",name,data]),close:async(name)=>sent.push(["close",name])}}});const send=runtime.overlay("event-timers",{width:440,height:156});await send({rows:[{name:"Shugo Festival",time:"5m 00s"}]});assert.equal(sent[1][0],"send");await send(null);assert.equal(sent[2][0],"close");
+// Delivery acknowledgements do not delay the first paint, and a stuck
+// renderer is recreated twice before polling stops.
+const sent=[], handlers={}, timers=new Map(), overlayStatus=[];
+let timerId=0;
+const runtime=vm.runInNewContext(read("event-timers","runtime.js")+"\nCompanion",{
+ a2:{on:(event,fn)=>handlers[event]=fn,widgets:{
+  open:async(name)=>sent.push(["open",name]),
+  send:async(name,data)=>sent.push(["send",name,data]),
+  close:async(name)=>sent.push(["close",name]),
+  recover:async(name)=>sent.push(["recover",name])
+ }},
+ window:{addEventListener(){}},
+ setTimeout:(fn,delay)=>{timers.set(++timerId,{fn,delay});return timerId;},
+ clearTimeout:id=>timers.delete(id)
+});
+const runTimer=async delay=>{
+ const entry=[...timers].find(([,timer])=>timer.delay===delay);
+ assert(entry,"expected timer "+delay);
+ timers.delete(entry[0]);
+ entry[1].fn();
+ for(let i=0;i<8;i++)await Promise.resolve();
+};
+const send=runtime.overlay("event-timers",{width:440,height:156},message=>overlayStatus.push(message));
+const payload={rows:[{name:"Shugo Festival",time:"5m 00s"}]};
+await send(payload);
+assert.equal(sent[1][0],"send");
+handlers["widget-message"]({name:"event-timers",data:{companionDelivery:sent[1][2].companionDelivery}});
+assert.equal(timers.size,0);
+await send(null);
+assert.equal(sent[2][0],"close");
+await send(payload);
+await runTimer(7000);await runTimer(300);
+await runTimer(7000);await runTimer(600);
+await runTimer(7000);
+assert.equal(sent.filter(operation=>operation[0]==="recover").length,2);
+assert.match(overlayStatus.at(-1),/Overlay paused/);
+assert.equal(timers.size,0);
+await send(null);
 
 assert.equal(art.teleport({id:"field:101014",side:"elyos"},1506),"42");assert.equal(art.teleport({id:"field:101013",side:"elyos"},1506),"43");assert.equal(art.teleport({id:"field:111001",side:"asmodian"},2506),"5");assert.equal(art.teleport({id:"field:2001",side:null},1506),"");assert.equal(logic.bossVisible(logic.worldBoss(local,null,now+600000,true),now+600000),true);const killed=logic.observation({state:"up",reportedAt:now/1000,hp:0,hpAt:now/1000+1},now);assert.equal(killed.state,"dead");assert.equal(logic.bossVisible(logic.worldBoss(null,killed,now+1000,true),now+1000),false);
 
@@ -91,6 +127,18 @@ const save=api.preference(async v=>{writes.push(v);if(failSave)throw Error("disk
 await save({value:1});assert.equal(saveUi.root.dataset.state,"error");assert.equal(saveUi.retry.hidden,false);failSave=false;saveUi.retry.click();await new Promise(r=>setTimeout(r,0));assert.equal(saveUi.root.dataset.state,"saved");assert.equal(writes.length,2);
 let unblock;const deferredUi=makeSave(),deferredWrites=[];const queued=api.preference(async v=>{deferredWrites.push(v.value);if(v.value===1)await new Promise(r=>unblock=r)},deferredUi.root);const initial=queued({value:1});const later={value:2};await queued(later);later.value=99;await queued({value:3});unblock();await initial;assert.deepEqual(deferredWrites,[1,3]);assert.equal(deferredUi.root.dataset.state,"saved");
 console.log("PASS premium preference failure, retry and coalescing");
+
+const timerSource=read("event-timers","plugin.js");
+const restoreTimers=new Function("CHIMES","byId","items",
+ timerSource.slice(timerSource.indexOf("const defaults"),timerSource.indexOf("const items"))+
+ timerSource.slice(timerSource.indexOf("function restore(raw)"),timerSource.indexOf("function rememberCache()"))+
+ timerSource.slice(timerSource.indexOf("function validServer"),timerSource.indexOf("function switchServer"))+
+ "\nreturn restore")({},new Map(),[]);
+assert.equal(restoreTimers(null).community,false);
+assert.equal(restoreTimers({visualVersion:1}).community,true);
+assert.equal(restoreTimers({communityVersion:1,community:true}).community,true);
+assert.equal(restoreTimers({community:false}).community,false);
+console.log("PASS community reports are opt-in for new users and existing choices are preserved");
 
 const perfSource=read("performance-monitor","plugin.js");
 const dailyCsv=new Function(perfSource.slice(perfSource.indexOf("function dailyCsv"),perfSource.indexOf('$("export-csv").onclick'))+"\nreturn dailyCsv")();

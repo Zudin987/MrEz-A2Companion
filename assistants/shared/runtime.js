@@ -45,33 +45,77 @@ const Companion = (() => {
   }
 
   function overlay(name, size, status) {
-    let opened = false, ready = false, wanted = null, sent = "";
+    let opened = false, wanted = null, sent = "";
+    let sequence = 0, waiting = 0, deadline = 0, nextProbe = 0;
+    let failures = 0, paused = false, recovery = false, scheduled = 0;
+    function cancelProbe() {
+      clearTimeout(deadline);
+      waiting = 0;
+    }
+    function reportFailure() {
+      cancelProbe();
+      if (++failures > 2) {
+        paused = true;
+        status?.("Overlay paused. Turn it off and on to try again.");
+        return;
+      }
+      recovery = true;
+      status?.("Reconnecting overlay…");
+      scheduled = setTimeout(() => {
+        scheduled = 0;
+        void update(wanted);
+      }, failures * 300);
+    }
     const update = latest(async view => {
       if (!view) {
+        clearTimeout(scheduled);
+        scheduled = 0;
+        cancelProbe();
         if (opened) await a2.widgets.close(name);
-        opened = ready = false;
+        if (paused || failures) status?.("");
+        opened = paused = recovery = false;
+        failures = nextProbe = 0;
         sent = "";
         return;
       }
+      if (paused || scheduled) return;
+      if (recovery) {
+        recovery = false;
+        await a2.widgets.recover(name);
+        opened = false;
+        nextProbe = 0;
+        sent = "";
+      }
       if (!opened) {
-        ready = false;
         await a2.widgets.open(name, size);
         opened = true;
       }
       const signature = JSON.stringify(view);
-      // The native host caches the last payload and replays it during hello.
-      // Do not wait for the widget's ready event; it can arrive late or be lost.
-      if (signature !== sent) {
-        try { await a2.widgets.send(name, view); sent = signature; }
-        catch (error) { opened = ready = false; sent = ""; throw error; }
+      if (signature === sent) return;
+      const probe = !waiting && Date.now() >= nextProbe ? ++sequence : 0;
+      if (probe) {
+        waiting = probe;
+        deadline = setTimeout(() => {
+          if (waiting === probe) reportFailure();
+        }, 7000);
       }
-    }, status);
-    a2.on("widget-message", ({ name: sender, data }) => {
-      if (sender !== name || !data?.ready) return;
-      ready = true;
-      sent = "";
-      void update(wanted);
+      await a2.widgets.send(name, probe ? {...view, companionDelivery:probe} : view);
+      sent = signature;
+    }, error => {
+      if (error && wanted && !paused && !scheduled) reportFailure();
+      else if (error && !wanted) status?.(error);
     });
+    a2.on("widget-message", ({name: sender, data}) => {
+      if (sender !== name || !data?.companionDelivery || data.companionDelivery !== waiting) return;
+      cancelProbe();
+      if (failures) status?.("");
+      failures = 0;
+      nextProbe = Date.now() + 5000;
+    });
+    window.addEventListener("pagehide", () => {
+      clearTimeout(scheduled);
+      cancelProbe();
+    }, {once:true});
     return view => {
       wanted = view;
       return update(view);
