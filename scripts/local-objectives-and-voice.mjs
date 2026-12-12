@@ -28,7 +28,10 @@ s=s.slice(0,a)+[
 '    if (running === false || !Number.isSafeInteger(data?.map) || data.map !== tracker.map || !Array.isArray(data.rows) || data.rows.length > 32) return;',
 '    const now=Date.now();let dirty=false;',
 '    if (seenLocal.size && [...seenLocal.values()].some(x=>x.generation!==tracker.generation)) seenLocal.clear();',
-'    for(const row of data.rows){',
+'    // Process valid timestamps oldest-first so snapshots containing old and new attempts converge.',
+'    const rows=[600081,600082,600083].includes(tracker.map)?data.rows.slice().sort((a,b)=>(Number.isSafeInteger(a?.at)?a.at:0)-(Number.isSafeInteger(b?.at)?b.at:0)||((a?.entity||0)-(b?.entity||0))):data.rows;',
+'    for(const row of rows){',
+'      if(!row||typeof row!=="object")continue;',
 '      const {entity,npc,hp,max,at}=row;',
 '      if(!Number.isSafeInteger(entity)||entity<=0||!Number.isSafeInteger(npc)||!Number.isSafeInteger(at)||at<tracker.since||at>now+3000||now-at>15000||',
 '         !Number.isSafeInteger(hp)||hp<0||!Number.isSafeInteger(max)||max<=0||hp>max)continue;',
@@ -45,7 +48,18 @@ s=s.slice(0,a)+[
 '      const prev=seenLocal.get(key);',
 '      if(prev&&(at<prev.at||at===prev.at&&(prev.npc!==npc||tracker.items.has(key))))continue;',
 '      if(prev&&prev.npc!==npc){dirty=tracker.items.delete(key)||dirty;tracker.candidates.delete(key);}',
+'      const replacement=tracker.ludraReplacement(npc,key,hp,at,max);',
+'      if(!replacement.accepted)continue;',
 '      let item=tracker.items.get(key);',
+'      if(replacement.previous!==null){',
+'        const old=tracker.items.get(replacement.previous);',
+'        if(old){',
+'          tracker.items.delete(old.key);tracker.candidates.delete(old.key);',
+'          item=tracker.track(key,{...def,approxMax:false},at,old.pinned);',
+'          if(settings.primary===old.key){settings.primary=key;tracker.settings.primary=key;}',
+'          dirty=true;',
+'        }',
+'      }',
 '      // A manual pin receives local HP even when auto discovery is off.',
 '      const matchingPin=!item&&tracker.findMatchingPin(def);',
 '      if(!item&&(settings.autoBoss||matchingPin)&&hp>0){',
@@ -104,6 +118,7 @@ write(objective,'plugin.js',s);
 s=read(objective,'logic.js');
 s=rep(s,'    track(key, def, at, pinned = false) {','    findMatchingPin(def) {\n      return [...this.items.values()].find(other=>typeof other.key === "string" && !other.diedAt && sameReportedObjective(other.def,def));\n    }\n\n    track(key, def, at, pinned = false) {');
 s=rep(s,'if (local?.hpAt && !item.diedAt && (isLocalFresh(item, now) || !item.hpAt || local.hpAt >= item.hpAt)) return local;','if (isLocalFresh(item,now)) return local || item;\n    if (local?.hpAt && !item.diedAt && (!item.hpAt || local.hpAt >= item.hpAt)) return local;');
+s=rep(s,'    findMatchingPin(def) {',"    // Each catalogued Ludra boss is a single encounter slot per instance.\n    // Native snapshots may contain both the old and replacement entity for\n    // up to 15 seconds. Keep a bounded retirement barrier across snapshots.\n    ludraReplacement(npc,key,hp,at,max) {\n      const def=CATALOG[npc];\n      if(![600081,600082,600083].includes(this.map)||def?.map!==this.map||def.type!==\"dungeon\")return {accepted:true,previous:null};\n      if(!this.ludraSlots||this.ludraGeneration!==this.generation){\n        this.ludraSlots=new Map();this.ludraRetired=new Map();this.ludraGeneration=this.generation;\n      }\n      const active=this.ludraSlots.get(npc);\n      const retired=this.ludraRetired.get(key);\n      if(retired&&retired.npc===npc){\n        // An old cached sample cannot revive a retired card. A genuinely\n        // reused entity ID can begin a new full-HP attempt after the cache horizon.\n        if(at<=retired.at+15000||hp<=0||hp!==max)return {accepted:false,previous:null};\n        this.ludraRetired.delete(key);\n      }\n      if(!active){\n        if(hp>0)this.ludraSlots.set(npc,{key,at});\n        return {accepted:true,previous:null};\n      }\n      if(active.key===key){\n        if(at<active.at)return {accepted:false,previous:null};\n        active.at=at;return {accepted:true,previous:null};\n      }\n      if(hp<=0||at<active.at)return {accepted:false,previous:null};\n      if(this.ludraRetired.size>=64)this.ludraRetired.delete(this.ludraRetired.keys().next().value);\n      this.ludraRetired.set(active.key,{npc,at});\n      this.ludraSlots.set(npc,{key,at});\n      return {accepted:true,previous:active.key};\n    }\n\n    findMatchingPin(def) {");
 write(objective,'logic.js',s);
 // Lease the test text to actual audio playback. Live mechanic timings and
 // priority rules are intentionally unchanged.
