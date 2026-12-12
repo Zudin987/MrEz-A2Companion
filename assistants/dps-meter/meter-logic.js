@@ -55,5 +55,28 @@ const MeterLogic=(()=>{
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:16;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
  function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!view||view.dummy||view.ended||view.idle||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
- return {appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+ function historyMetadata(v){const rs=rows(v),own=rs.find(r=>r.own);return {ownClass:own?.job?job(own.job):null,players:rs.map(r=>r.name).filter(n=>typeof n==="string").slice(0,16),partySize:Number.isFinite(v.partySize)?v.partySize:null,dummy:typeof v.dummy==="boolean"?v.dummy:null};}
+function historyFilter(items,f,now=Date.now()){
+ const day=new Date(now);day.setHours(0,0,0,0);let from=null,to=null;
+ if(f.period==="today")from=+day;
+ else if(f.period==="7"||f.period==="30"){day.setDate(day.getDate()-Number(f.period)+1);from=+day;}
+ else if(f.period==="custom"){if(f.from)from=Date.parse(f.from+"T00:00:00");if(f.to){const end=new Date(f.to+"T00:00:00");end.setDate(end.getDate()+1);to=+end;}}
+ const q=String(f.search||"").trim().toLowerCase(),player=String(f.player||"").trim().toLowerCase();
+ const result=items.filter(x=>{
+ const at=x.last??x.start,target=String(x.targetName||"Encounter");
+ if(q&&!target.toLowerCase().includes(q)&&!String(x.id||"").toLowerCase().includes(q))return false;
+ if(f.boss&&target!==f.boss)return false;
+ if(f.outcome&&f.outcome!=="all"&&(f.outcome==="other"?["kill","wipe"].includes(x.outcome):x.outcome!==f.outcome))return false;
+ if(from!==null&&(!Number.isFinite(at)||at<from)||to!==null&&(!Number.isFinite(at)||at>=to))return false;
+ if(player&&!x.players?.some(n=>String(n).toLowerCase().includes(player)))return false;
+ if(f.job&&x.ownClass!==f.job)return false;
+ if(Number(f.minDps)>0&&(!Number.isFinite(x.ownDps)||x.ownDps<Number(f.minDps)))return false;
+ if(Number(f.maxDuration)>0&&(!Number.isFinite(x.duration)||x.duration>Number(f.maxDuration)*60000))return false;
+ if(f.type&&(f.type==="dummy"?x.dummy!==true:x.dummy!==false))return false;
+ if(f.party&&(!Number.isFinite(x.partySize)||(f.party==="solo"?x.partySize!==1:x.partySize<2)))return false;
+ return true;});
+ const recent=(a,b)=>(b.last||0)-(a.last||0);const fields={dps:"ownDps",damage:"ownDamage",party:"total",shortest:"duration",longest:"duration",ping:"ping"};
+ return result.sort((a,b)=>{if(f.sort==="oldest")return -recent(a,b);const field=fields[f.sort];if(!field)return recent(a,b);const get=x=>field==="ping"?x.performance?.ping:x[field],av=get(a),bv=get(b);if(!Number.isFinite(av)||!Number.isFinite(bv))return Number.isFinite(av)?-1:Number.isFinite(bv)?1:recent(a,b);return ((f.sort==="shortest"||f.sort==="ping")?av-bv:bv-av)||recent(a,b);});}
+function compareFights(a,b){const own=x=>rows(x).find(r=>r.own),ar=own(a),br=own(b);if(!ar||!br)return null;const comparable=!!a.targetName&&a.targetName===b.targetName&&!!ar.job&&job(ar.job)===job(br.job)&&!!ar.name&&ar.name===br.name&&a.mapId===b.mapId;return {comparable,dps:Number.isFinite(ar.dps)&&Number.isFinite(br.dps)?br.dps-ar.dps:null,damage:Number.isFinite(ar.damage)&&Number.isFinite(br.damage)?br.damage-ar.damage:null,duration:Number.isFinite(a.duration)&&Number.isFinite(b.duration)?b.duration-a.duration:null};}
+return {historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
