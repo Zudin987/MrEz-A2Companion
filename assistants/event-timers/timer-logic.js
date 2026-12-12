@@ -29,7 +29,9 @@ const TimerLogic = (() => {
       const day = today + offset * DAY;
       if (!event.days.includes(new Date(day).getUTCDay())) continue;
       for (const minutes of event.starts) {
-        const at = fromWall(zone, day + minutes * 60_000);
+        // Region-specific observed schedule corrections shift start and end together.
+        const correction = event.regionalStartOffsetMinutes?.[zone] ?? 0;
+        const at = fromWall(zone, day + (minutes + correction) * 60_000);
         const end = at + Math.max(duration, 8000);
         if (end <= now) continue;
         const next = {at, end};

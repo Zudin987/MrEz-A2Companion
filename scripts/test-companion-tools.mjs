@@ -99,6 +99,24 @@ const colored=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogi
 
 assert.equal(events.filter(x=>x.id.startsWith("boss-executor-")).length,3);assert.equal(bosses.find(x=>x.id==="field:2001").starts.join(","),"630,1350");
 
+
+// Asia live report: Artifact Siege and all three Executors start five minutes
+// after the previous schedule. Do not shift other regions or reminder lead times.
+for(const day of ["2026-12-10","2026-12-12"]){
+ for(const [id,oldMinute,newMinute] of [["artifact","00","05"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"30","35"])]){
+  const e=events.find(x=>x.id===id),old=Date.parse(day+"T12:"+oldMinute+":00Z"),expected=Date.parse(day+"T12:"+newMinute+":00Z");
+  const next=logic.nextOf(e,zone,old);
+  assert.equal(next.at,expected,id+" Asia start");assert.equal(next.end,expected+900000,id+" duration");
+  assert.equal(logic.reminderPhase(next.at,old),"before");assert.equal(logic.reminderPhase(next.at,expected),"start");
+  assert.equal(logic.reminderPhase(next.at,old-1000),null);
+  assert.equal(logic.nextOf(e,zone,expected).at,expected);
+  assert(logic.nextOf(e,zone,next.end).at>expected);
+  const berlin=Date.parse(day+"T20:"+oldMinute+":00Z");
+  assert.equal(logic.nextOf(e,"Europe/Berlin",berlin-60000).at,berlin,id+" other region unchanged");
+ }
+}
+console.log("PASS Asia Artifact Siege and all three Executors +5 minutes; unchanged duration, reminder and EU schedule.");
+
 const nahma=events.find(e=>e.id==="boss-nahma");assert.equal(nahma.starts[0],1265);const inv=events.find(e=>e.id==="invasion-elyos");const chance=logic.nextOf(inv,zone,now);const unconfirmed=logic.invasionState(inv,zone,chance.at+1000,null);assert.equal(unconfirmed.active,false);assert(unconfirmed.at>chance.at);const confirmed=logic.invasionState(inv,zone,chance.at+1000,{id:inv.id,at:chance.at,end:chance.at+180000});assert.equal(confirmed.active,true);assert.equal(confirmed.source,"Game confirmed");assert.equal(logic.invasionState(inv,zone,chance.at+180001,{id:inv.id,at:chance.at,end:chance.at+180000}).active,false);
 
 assert.equal(logic.reminderPhase(now+600000,now,600000),"before");
