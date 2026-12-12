@@ -278,8 +278,8 @@ try{
  // Reproduce a Ludra wipe: the old entity remains in native HP snapshots
  // while the same catalogued boss respawns under a new entity ID.
  for(const [map,npc,other] of [[600081,2301038,2301032],[600082,2301014,2301008],[600083,2300290,2300284]]){
-  await shell.evaluate(map=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map},seq:2,at:Date.now()}),map);
-  await objective.locator('#session-status').filter({hasText:'Ludra'}).waitFor();
+  await shell.evaluate(map=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map},seq:map,at:Date.now()}),map);
+  await objective.locator('#session-status').filter({hasText:'Map '+map}).waitFor();
   const at=Date.now();
   const send=async rows=>shell.evaluate(({map,rows})=>testPluginEvent({plugin:'objective-tracker',event:'companionObjectiveHp',data:{map,rows}}),{map,rows});
   const row=(entity,hp,t,id=npc)=>({entity,npc:id,hp,max:1000,at:t});
