@@ -1,11 +1,11 @@
 const $=id=>document.getElementById(id);
 const defaults={...MeterLogic.appearanceDefaults,overlay:true,lock:false,idle:false,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standby:true,scale:100,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all",performanceWindow:600};
-let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,detailId=null,overlayId=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pendingArchives=0,pruneCutoff=null,clearArmedUntil=0,activeMeterTab="live",historyDetailId=null,historyReportSig="",quickFight=null,quickToken=0,enrageDurations={};
+let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,detailId=null,overlayId=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pendingArchives=0,pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",quickFight=null,quickToken=0,enrageDurations={};
 const feedback=m=>Companion.put($("feedback"),m);
 const appearanceFeedback=m=>Companion.put($("appearance-feedback"),m);
 const previewDemos=[MeterLogic.demo(),MeterLogic.demo(true)];
 let previewFrame=0,appearanceBase="";
-for(let height=20;height<=36;height++)$("rowHeight").add(new Option(height+" px",String(height)));
+for(const [height,label] of [[22,"Compact"],[25,"Standard"],[28,"Roomy"]])$("rowHeight").add(new Option(label+" ("+height+" px)",String(height)));
 const WALLPAPER_KEY="meter-standby-wallpaper";
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[];
 const savePrefs=Companion.latest(v=>a2.storage.set("meter-prefs",v),feedback);
@@ -36,7 +36,7 @@ function renderHistoryReport(force=false){
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,selected);else $("history-skills").replaceChildren();
 }
-function selectMeterTab(tab){if(!["live","history","settings"].includes(tab))return;activeMeterTab=tab;for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){showHistory();renderHistoryReport(true);}paint(true);}
+function selectMeterTab(tab){if(!["live","history","settings"].includes(tab))return;if(tab!=="history")cancelClear();activeMeterTab=tab;for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){showHistory();renderHistoryReport(true);}paint(true);}
 for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selectMeterTab(b.dataset.meterTab);
 $("history-back").onclick=()=>{historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-search").focus({preventScroll:true});};
 function paint(force=false){if(!ready)return;const v=previewMode?MeterLogic.demo():live;
@@ -60,8 +60,8 @@ function paint(force=false){if(!ready)return;const v=previewMode?MeterLogic.demo
   }
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
- if(!prefs.overlay||!live){quickFight=null;quickToken++;void overlay(null);void detailOverlay(null);return;}
- const displayed=quickFight||live,view={...displayed,rows:MeterLogic.rows(displayed).map(({skills,omitted,...r})=>r)},detail=overlayId===null?null:MeterLogic.rows(displayed).find(r=>r.id===overlayId)||null;void overlay(!quickFight&&prefs.idle&&live.idle?null:{view,prefs:{...prefs,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});void detailOverlay(detail?{view:{id:displayed.id,targetName:displayed.targetName,duration:displayed.duration,performance:displayed.performance},detail}:null);
+ if(!prefs.overlay||!live||(!quickFight&&prefs.idle&&live.idle)){quickFight=null;quickToken++;void overlay(null);void detailOverlay(null);return;}
+ const displayed=quickFight||live,view={...displayed,rows:MeterLogic.rows(displayed).map(({skills,omitted,...r})=>r)},detail=overlayId===null?null:MeterLogic.rows(displayed).find(r=>r.id===overlayId)||null;void overlay({view,prefs:{...prefs,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});void detailOverlay(detail?{view:{id:displayed.id,targetName:displayed.targetName,duration:displayed.duration,performance:displayed.performance},detail}:null);
 }
 a2.on("companionMeter",v=>{if(!ready)return;if(live?.id&&live.id!==v?.id)remember(live,true);if(live?.id!==v?.id)peak=0;if(live?.id!==v?.id){overlayId=null;quickFight=null;quickToken++;acc=null;const key=v?.mapId+":"+v?.npc;$("enrage-seconds").value=String(enrageDurations[key]||0);}live=v&&typeof v==="object"?v:null;prune();if(live){acc=MeterLogic.sample(acc,live);live={...live,performance:MeterLogic.averages(acc)};const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);}paint();});
 a2.on("companionOpenSettings",()=>selectMeterTab("settings"));
@@ -175,7 +175,10 @@ a2.on("widget-message",({name,data})=>{
   void a2.widgets.send("meter",{standbyWallpaper:wallpaper,revision:wallpaperRevision}).catch(error=>feedback(String(error)));
  }
 });
-$("clear").onclick=()=>{if(Date.now()>clearArmedUntil){clearArmedUntil=Date.now()+5000;$("clear").textContent="Click again to clear all history";return;}clearArmedUntil=0;$("clear").textContent="Clear history";historyEpoch++;historyLoad++;quickToken++;quickFight=null;overlayId=null;selected=null;historyDetailId=null;renderHistoryReport(true);lastSaved=live?live.id+":"+live.last+":"+JSON.stringify([MeterLogic.rows(live).map(r=>[r.id,r.dead,r.deaths,r.misses,r.resists]),live.performance,live.ended]):"";void queueHistory(async()=>{await removeHistory([...history]);paint(true);}).catch(()=>{});};
+function cancelClear(){clearEntries=null;$("clear-confirm").hidden=true;$("clear").hidden=false;}
+ $("clear").onclick=()=>{if(!history.length){feedback("No saved encounters to clear.");return;}clearEntries=[...history];$("clear-question").textContent="Delete "+clearEntries.length+" saved encounter"+(clearEntries.length===1?"":"s")+"? This cannot be undone.";$("clear-confirm").hidden=false;$("clear").hidden=true;$("clear-cancel").focus();};
+ $("clear-cancel").onclick=()=>{cancelClear();$("clear").focus();};
+ $("clear-accept").onclick=()=>{if(!clearEntries)return;const entries=clearEntries;cancelClear();$("clear").focus();historyEpoch++;historyLoad++;quickToken++;quickFight=null;overlayId=null;selected=null;historyDetailId=null;renderHistoryReport(true);lastSaved=live?live.id+":"+live.last+":"+JSON.stringify([MeterLogic.rows(live).map(r=>[r.id,r.dead,r.deaths,r.misses,r.resists]),live.performance,live.ended]):"";void queueHistory(async()=>{await removeHistory(entries);paint(true);}).catch(()=>{});};
 $("live").onclick=()=>{historyLoad++;previewMode=false;selectMeterTab("live");$("meter-tab-live").focus({preventScroll:true});};
 $("history-search").oninput=$("history-sort").onchange=()=>{historyPage=0;showHistory();};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
 $("appearance-preview").onclick=()=>{previewMode=!previewMode;$("appearance-preview").textContent=previewMode?"Return to live data":"Preview appearance";paint(true);};
@@ -205,6 +208,8 @@ function syncAppearancePreset(){
  $("preset-modified").hidden=!modified;
 }
 function syncControls(){
+  const row=$("rowHeight");for(const option of [...row.options])if(option.dataset.legacy)option.remove();if(![...row.options].some(o=>o.value===String(prefs.rowHeight))){const option=new Option("Saved custom ("+prefs.rowHeight+" px)",String(prefs.rowHeight));option.dataset.legacy="true";row.add(option);}
+  for(const [key,values] of [["numberFormat",["millions"]],["barDirection",["right"]]]){const node=$(key);for(const option of [...node.options])if(option.dataset.legacy)option.remove();if(values.includes(prefs[key])&&![...node.options].some(o=>o.value===prefs[key])){const option=new Option(key==="numberFormat"?"Saved: Millions":"Saved: Right to left",prefs[key]);option.dataset.legacy="true";node.add(option);}}
  for(const [key,initial] of Object.entries(defaults)){
   const node=$(key);if(!node||key==="barOpacity")continue;
   if(typeof initial==="boolean")node.checked=prefs[key]===true;else node.value=String(prefs[key]);

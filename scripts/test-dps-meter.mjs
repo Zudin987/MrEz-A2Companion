@@ -27,6 +27,10 @@ assert.equal(m.format(833333,"millions"),"0.83M");
 const sanitized=m.appearance({barShape:"rounded",barOpacity:200,rowHeight:15,record:false,lock:true,width:640,animation:"nope"});
 assert.deepEqual(JSON.parse(JSON.stringify(sanitized)),{barShape:"rounded",barOpacity:100,rowHeight:20});
 assert.equal(m.appearance({rowHeight:0}).rowHeight,0);
+ assert.equal(m.appearance({animation:"legacy",motion:false}).animation,"instant");
+ assert.equal(m.appearance({animation:"slow"}).animation,"smooth");
+ assert.equal(m.appearance({numberFormat:"compact"}).numberFormat,"original");
+ assert.equal(m.appearance({numberFormat:"millions",barDirection:"right"}).numberFormat,"millions");
 assert.equal(m.appearance({barOpacity:-1}).barOpacity,-1);
 console.log("Appearance calculations, formats and preset bounds passed");
 

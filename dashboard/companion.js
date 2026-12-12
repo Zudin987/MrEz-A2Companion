@@ -209,7 +209,7 @@ async function refresh(){
  }finally{refreshing=false}
 }
 for(const b of document.querySelectorAll(".rail nav button"))b.addEventListener("click",()=>nav(b.dataset.tab));
-$("close").addEventListener("click",minimize);
+
 $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));

@@ -12,6 +12,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   get("shop-vision-grid").disabled=!loaded||trainingBusy;
   get("shop-vision-purchase").disabled=!loaded||trainingBusy||!training;
   get("shop-vision-reset").disabled=!loaded||trainingBusy||(!profile&&!training);
+   const fallback=get("shop-fallback");if(fallback)fallback.hidden=enabled();
  }
  async function read(){
   pending??=Promise.resolve().then(sample).catch(()=>null).finally(()=>{pending=null;});

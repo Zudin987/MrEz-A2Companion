@@ -31,27 +31,27 @@ function label(g,r){
  }
  return r.remaining>0?Math.ceil(r.remaining/1000)+"s":"Ready";
 }
-function announce(g,message,c){if(c.popup){g.notice=message;g.until=Date.now()+3500}if(c.tts&&typeof speechSynthesis!=="undefined"&&typeof SpeechSynthesisUtterance!=="undefined"){try{if(!speechSynthesis.speaking){const u=new SpeechSynthesisUtterance(message);u.lang="en-US";speechSynthesis.speak(u)}}catch{}}}
+function announce(g,message,c){if(c.popup){g.notice=message;g.until=Date.now()+3500;clearTimeout(g.noticeTimer);g.noticeTimer=setTimeout(()=>{g.notice=null;g.until=0;render()},3500)}if(c.tts&&typeof speechSynthesis!=="undefined"&&typeof SpeechSynthesisUtterance!=="undefined"){try{if(!speechSynthesis.speaking){const u=new SpeechSynthesisUtterance(message);u.lang="en-US";speechSynthesis.speak(u)}}catch{}}}
 function settings(g,force=false){
  if(!visible&&!force)return;
  const query=$(g.search).value.toLowerCase(),c=config(g),rows=active(g);
- const ids=[...new Set([...Object.keys(c),...g.known.keys()])].slice(0,128).filter(id=>(g.known.get(id)||c[id]?.name||id).toLowerCase().includes(query));
+ const ids=[...new Set([...Object.keys(c),...g.known.keys()])].slice(0,128).filter(id=>(g.known.get(id)||c[id]?.name||id).toLowerCase().includes(query)).sort((a,b)=>Number(!!c[b]?.selected)-Number(!!c[a]?.selected));
  const signature=live.identity+"|"+ids.join(",");
  if(force||$(g.list).dataset.ids!==signature){$(g.list).dataset.ids=signature;g.controls.clear();$(g.list).replaceChildren();
   for(const id of ids){const v=c[id]||{},name=g.known.get(id)||v.name||id;const section=document.createElement("section");section.className="surface";
    const line=document.createElement("label");line.className="setting";const info=document.createElement("span"),title=document.createElement("b"),status=document.createElement("small"),cb=document.createElement("input");
    title.textContent=name;info.append(title,status);cb.type="checkbox";cb.checked=!!v.selected;cb.addEventListener("change",()=>{change(g,id,"name",name);change(g,id,"selected",cb.checked)});line.append(info,cb);section.append(line);
-   const options=document.createElement("div");
+   const options=document.createElement("div"),alertFields=document.createElement("div");
    for(const [key,label] of [["popup","Popup alert"],["tts","Read alert aloud"]]){const l=document.createElement("label"),input=document.createElement("input");l.className="setting";input.type="checkbox";input.checked=!!v[key];input.addEventListener("change",()=>change(g,id,key,input.checked));l.append(label,input);options.append(l)}
-   const lead=document.createElement("input"),ll=document.createElement("label");lead.type="number";lead.min="0";lead.max="60";lead.value=v.lead||0;lead.setAttribute("aria-label",g.key==="buffs"?"Seconds before expiration":"Seconds before ready");lead.addEventListener("change",()=>change(g,id,"lead",Math.min(60,Math.max(0,Number(lead.value)||0))));ll.className="setting";ll.append("Alert seconds early",lead);options.append(ll);
-   const msg=document.createElement("input");msg.type="text";msg.maxLength=120;msg.placeholder="Custom alert message";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));options.append(msg);section.append(options);$(g.list).append(section);g.controls.set(id,{status,cb,options});
+   const lead=document.createElement("input"),ll=document.createElement("label");lead.type="number";lead.min="0";lead.max="60";lead.value=v.lead||0;lead.setAttribute("aria-label",g.key==="buffs"?"Seconds before expiration":"Seconds before ready");lead.addEventListener("change",()=>change(g,id,"lead",Math.min(60,Math.max(0,Number(lead.value)||0))));ll.className="setting";ll.append("Alert seconds early",lead);alertFields.append(ll);
+   const msg=document.createElement("input");msg.type="text";msg.maxLength=120;msg.placeholder="Custom alert message";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));alertFields.append(msg);options.append(alertFields);section.append(options);$(g.list).append(section);g.controls.set(id,{status,cb,options,alertFields});
   }
  }
- for(const [id,ui] of g.controls){Companion.put(ui.status,label(g,rows.get(id)));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked}
+ for(const [id,ui] of g.controls){Companion.put(ui.status,label(g,rows.get(id)));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts)}
  $(g.empty).hidden=ids.length>0;
 }
-function render(){if(!ready)return;for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>({name:g.known.get(id)||c.name||id,time:label(g,map.get(id))}));void g.overlay(modes[g.key]&&prefs.overlay&&live.game&&live.identity&&rows.length?{title:g.title,rows,opacity:prefs.opacity,notice:g.until>Date.now()?g.notice:null}:null)}}
-function clear(g){g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
+function render(){if(!ready)return;for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>({name:g.known.get(id)||c.name||id,time:label(g,map.get(id))}));const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],opacity:prefs.opacity,notice}:null)}}
+function clear(g){clearTimeout(g.noticeTimer);g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
  if(data.identity!==live.identity||!data.game){for(const g of groups)clear(g);if(typeof speechSynthesis!=="undefined")try{speechSynthesis.cancel()}catch{}}
