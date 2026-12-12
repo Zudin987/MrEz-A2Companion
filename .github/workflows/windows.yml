@@ -56,16 +56,9 @@ jobs:
             "kind=host-only" >> $env:GITHUB_OUTPUT
             Write-Warning 'Host-only build; private assets not present'
           }
-      - name: Build and test
+      - name: Build and native tests
         shell: powershell
-        run: .\Build-Windows.ps1
-      - name: Upload desktop UI previews
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: companion-ui-previews
-          path: ui-preview/
-          if-no-files-found: ignore
+        run: .\Build-Windows.ps1 -SkipBrowserCheck
       - name: Verify installer and write checksums
         shell: powershell
         run: |
@@ -103,7 +96,7 @@ jobs:
           $zip = [IO.Compression.ZipFile]::OpenRead($archive)
           try {
             $names = @($zip.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
-            foreach ($required in @('src-tauri/Cargo.toml','src-tauri/src/plugins/companion_policy.rs','src-tauri/src/plugins/companion_cooldowns.rs','src-tauri/src/plugins/companion_standby_photo.rs','src-tauri/src/plugins/companion_shop_vision.rs','public/companion.js','src-tauri/companion-notices/LICENSE')) {
+            foreach ($required in @('src-tauri/Cargo.toml','src-tauri/src/plugins/companion_policy.rs','src-tauri/src/plugins/companion_workspace.rs','src-tauri/src/plugins/companion_dispatch.rs','src-tauri/src/plugins/companion_cooldowns.rs','src-tauri/src/plugins/companion_standby_photo.rs','src-tauri/src/plugins/companion_shop_vision.rs','public/companion.js','src-tauri/companion-notices/LICENSE')) {
               if ($names -cnotcontains $required) { throw "Missing source file: $required" }
             }
             foreach ($required in @('companion-build/Build-Windows.ps1','companion-build/scripts/prepare.mjs','companion-build/native/companion_updates.rs')) {
@@ -128,12 +121,32 @@ jobs:
           path: modified-upstream-source.zip
           if-no-files-found: error
 
+  ui:
+    name: Windows browser regression
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Render and test desktop UI
+        shell: powershell
+        run: .\Build-Windows.ps1 -BrowserOnly
+      - name: Upload desktop UI previews and failure trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: companion-ui-previews
+          path: ui-preview/
+          if-no-files-found: ignore
+
   release:
     # The first publication stopped at its preflight. Reuse that successful
     # build only for the recovery merge, then use normal tag/manual releases.
     if: >-
       always() &&
-      ((needs.build.result == 'success' &&
+      ((needs.build.result == 'success' && needs.ui.result == 'success' &&
         (startsWith(github.ref, 'refs/tags/v') ||
          (github.event_name == 'workflow_dispatch' && inputs.publish_release) ||
          (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -141,7 +154,7 @@ jobs:
        (needs.build.result == 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
        github.event.before == '37510ccd211a9800b70c2ee70a15a41cb18a56a2' &&
        startsWith(github.event.head_commit.message, 'Publish verified v1.0.0 artifacts')))
-    needs: build
+    needs: [build, ui]
     runs-on: windows-latest
     permissions:
       actions: read

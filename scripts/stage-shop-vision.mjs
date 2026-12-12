@@ -13,8 +13,12 @@ export function stageShopVision(bundle){
  }
  let page=fs.readFileSync(html,'utf8');
  page=replace(page,'<script src="panel.js"></script>','<script src="shop-vision.js"></script><script src="shop-visibility.js"></script><script src="panel.js"></script>');
- const controls='<details><summary>Pixel detection</summary><p>Align your cards first. Capture the open shop grid and a purchase panel once at the same game window size. Each capture gives you four seconds to return to AION 2.</p><div class="toolbar"><button id="shop-vision-grid" type="button" disabled>Capture shop grid</button><button id="shop-vision-purchase" type="button" disabled>Capture purchase panel</button><button id="shop-vision-reset" type="button" disabled>Clear detection</button></div><p id="shop-vision-status" class="status-line" role="status"></p><p id="shop-live-status" class="status-line" role="status"></p><button id="shop-vision-cancel" type="button" hidden>Cancel capture</button></details>';
- page=replace(page,'<details><summary>Advanced badge visibility</summary>',controls+'<details id="shop-fallback"><summary>Fallback badge visibility</summary>');
+ const controls='<div class="shop-calibration"><h3>2. Capture the shop views</h3><p>Capture the grid and a purchase panel at the same game-window size. Each capture gives you four seconds to return to AION 2.</p><div class="toolbar"><button id="shop-vision-grid" type="button" disabled>Capture shop grid</button><button id="shop-vision-purchase" type="button" disabled>Capture purchase panel</button></div><p id="shop-vision-status" class="status-line" role="status"></p><p id="shop-live-status" class="status-line" role="status"></p><button id="shop-vision-cancel" type="button" hidden>Cancel capture</button><details><summary>Reset visual detection</summary><p>Clearing calibration switches badges to compatibility mode.</p><button id="shop-vision-reset" type="button" disabled>Clear detection</button></details></div>';
+ page=replace(page,'<details><summary>Advanced badge visibility</summary>','<details id="shop-fallback"><summary>Compatibility mode</summary>');
+ page=replace(page,'<h2>Overlay setup</h2><p>Align badges to your shop layout and run a preview.</p>','<h2>Badge setup</h2><h3>1. Align the cards</h3><p>Open the Black Cloud shop and align the badges to the grid.</p>');
+ const preview='<button type="button" id="preview">Test badge layout</button>';
+ page=replace(page,preview,'');
+ page=replace(page,'<details><summary>Live badge controls</summary>',controls+'<h3>3. Verify placement</h3><div class="toolbar">'+preview+'</div><details><summary>Live badge controls</summary>');
  fs.writeFileSync(html,page);
  let source=fs.readFileSync(panel,'utf8');
  source=replace(source,'  const mappingFor = (view)',`  const vision = window.createShopVisibility({

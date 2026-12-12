@@ -199,9 +199,10 @@ const builtins={
   animation:"smooth",motion:true,showHeader:true,showColumnLabels:false
  },
  minimal:{...originalLook,barShape:"soft",barOpacity:25,rowHeight:22,barFill:"solid",showHeader:false,showColumnLabels:true,showPerformance:false,ownHighlight:"off",animation:"instant",motion:false},
- competitive:{...originalLook,barShape:"soft",barBasis:"leader",barOpacity:85,rowHeight:28,barFill:"gradient",ownHighlight:"border",animation:"smooth"}
+ competitive:{...originalLook,barShape:"soft",barBasis:"leader",barOpacity:85,rowHeight:28,barFill:"gradient",ownHighlight:"border",animation:"smooth"},
+ "high-contrast":{...originalLook,opacity:100,overall:100,rowHeight:28,barOpacity:50,barFill:"solid",ownHighlight:"border",animation:"instant"}
 };
-const presetLabels={original:"Companion Original",rounded:"Rounded Compact",combat:"Rounded Combat",minimal:"Minimalist",competitive:"Competitive"};
+const presetLabels={original:"Companion Original",rounded:"Rounded Compact",combat:"Rounded Combat",minimal:"Minimalist",competitive:"Competitive","high-contrast":"High contrast"};
 function matchesLook(look){return Object.entries(look).every(([key,value])=>prefs[key]===value);}
 function syncAppearancePreset(){
  const select=$("appearance-preset");

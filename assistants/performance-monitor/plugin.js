@@ -32,7 +32,7 @@ function dailyCsv(values){
  const header="date,ping_avg_ms,ping_min_ms,ping_max_ms,ping_samples,fps_avg,fps_min,fps_max,fps_samples";
  return [header,...[...values].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d?.day??"")).sort((a,b)=>a.day.localeCompare(b.day)).slice(-60).map(d=>[d.day,...["ping","fps"].flatMap(k=>["average","min","max","count"].map(m=>number(d[k]?.[m])))].join(","))].join("\r\n");
 }
-$("export-csv").onclick=()=>{const out=$("csv-output");out.value=dailyCsv(days.values());out.hidden=false;out.focus();out.select();};
+$("export-csv").onclick=()=>{const out=$("csv-output");out.value=dailyCsv(days.values());$("history-export").hidden=false;out.focus();out.select();};
 function renderHistory() {
   const keys = [...days.keys()].sort().reverse();
   keys.slice(60).forEach(key => days.delete(key));

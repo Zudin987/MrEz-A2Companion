@@ -6,7 +6,7 @@ const section=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert(i>=
 const makeHarness=(code,expose,invoke)=>{
  const fields=new Map(),notices=[];
  const $=id=>{if(!fields.has(id))fields.set(id,{checked:false,disabled:false,hidden:false,textContent:""});return fields.get(id)};
- const api=new Function('$','setText','say','invoke','updateConnectionGuide','activeTab',code+'\nreturn '+expose)($,(id,v)=>{$(id).textContent=v},(m,e)=>notices.push([m,e]),invoke,()=>{},'preferences');
+ const api=new Function('$','setText','say','invoke','readNative','updateConnectionGuide','activeTab',code+'\nreturn '+expose)($,(id,v)=>{$(id).textContent=v},(m,e)=>notices.push([m,e]),invoke,invoke,()=>{},'preferences');
  return {api,$,notices};
 };
 let releaseOld,reads=0;
@@ -33,6 +33,17 @@ assert.equal(control.checked,false);
 assert.equal(control.disabled,false);
 assert.equal(logging.notices.length,1);
 console.log('PASS workspace: stale updater response rejected, fresh status restored, failed logging save rolled back.');
+
+let captureCalls=0,releaseCapture;
+const readNative=new Function('invoke',section('const nativeReads=','async function refresh(){')+'return readNative')(async()=>{
+ if(++captureCalls===1)return new Promise(resolve=>{releaseCapture=resolve;});
+ return "fresh state";
+});
+await assert.rejects(readNative("get_capture_status",5),/taking too long/);
+assert.equal(await readNative("get_capture_status",50),"fresh state");
+releaseCapture("obsolete state");
+assert.equal(captureCalls,2);
+console.log("PASS a stalled native read expires and the next read recovers.");
 
 const readiness=new Function(section('const raidMaps=','function updateConnectionGuide(){')+'return readiness')();
 assert.equal(readiness('boss-telegraph',20)[1],'neutral');
@@ -69,7 +80,10 @@ const config=backup.workspaceBackup(registry,backupIds);
 assert.equal(config.assistants[1].hideMenus,undefined);
 assert.deepEqual(backup.backupPlan(JSON.stringify(config),registry,backupIds),[]);
 config.assistants[0].enabled=true;config.assistants[0].hideUnfocused=true;
-assert.deepEqual(backup.backupPlan(JSON.stringify(config),registry,backupIds).map(x=>x.command),["plugin_set_enabled","plugin_set_hide"]);
+assert.deepEqual(backup.backupPlan(JSON.stringify(config),registry,backupIds),[
+ {id:"dps-meter",key:"enabled",previous:false,value:true},
+ {id:"dps-meter",key:"hideUnfocused",previous:false,value:true}
+]);
 assert.throws(()=>backup.backupPlan(JSON.stringify({...config,version:2}),registry,backupIds));
 assert.throws(()=>backup.backupPlan(JSON.stringify({...config,assistants:[config.assistants[0],config.assistants[0]]}),registry,backupIds));
 assert.throws(()=>backup.backupPlan(JSON.stringify({...config,assistants:[{...config.assistants[1],hideMenus:true}]}),registry,backupIds));

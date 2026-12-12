@@ -35,10 +35,6 @@ export function simplifyAssistants(bundle) {
  edit("boss-telegraph","index.html",[
   ['>Enable all</button>','>Enable standard callouts</button>']
  ]);
- edit("black-cloud-cards","index.html",[
-  ['<h2>Overlay setup</h2><p>Align badges to your shop layout and run a preview.</p>','<h2>Step 1 · Align your badges</h2><p>Open the game shop, align the cards, then complete Step 2 in Pixel detection.</p>'],
-  ['<summary>Pixel detection</summary>','<summary>Pixel detection · Step 2</summary>']
- ]);
  edit("boss-telegraph","plugin.js",[
   ['const openGroups = new Set();','const openGroups = new Set();\nlet lastLibraryMap = null;'],
   ['  for (const g of Object.keys(DATA.groups)) {','  const current=engine.currentMap();\n  const groups=Object.keys(DATA.groups).sort((a,b)=>Number((DATA.groups[b]?.maps||[]).includes(current))-Number((DATA.groups[a]?.maps||[]).includes(current)));\n  if(current!==lastLibraryMap){lastLibraryMap=current;const group=groups.find(g=>(DATA.groups[g]?.maps||[]).includes(current));if(group)openGroups.add(group);}\n  for (const g of groups) {'],

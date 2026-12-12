@@ -13,9 +13,9 @@ const AUTO:&str="companion.update.auto";
 const ATTEMPT:&str="companion.update.attempt";
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-struct Status { phase:String, message:String, available:Option<String>, connected:bool, auto:bool }
+struct Status { phase:String, message:String, available:Option<String>, connected:bool, auto:bool, game_open:bool }
 impl Default for Status {
-    fn default()->Self {Self{phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:true}}
+    fn default()->Self {Self{phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:false,game_open:false}}
 }
 #[derive(Deserialize)]
 struct Release {tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
@@ -48,14 +48,33 @@ fn release_version(tag:&str)->Option<[u32;3]>{
 fn credential(app:&tauri::AppHandle)->Result<PathBuf,String>{
  Ok(app.try_state::<AppState>().ok_or("Application is not ready.")?.app_data_dir.join("companion-update.credential"))
 }
-fn auto(app:&tauri::AppHandle)->bool{app.try_state::<AppState>().and_then(|s|s.settings.get(AUTO)).as_deref()!=Some("false")}
+fn auto(app:&tauri::AppHandle)->bool {
+ app.try_state::<AppState>().and_then(|s|s.settings.get(AUTO)).as_deref()==Some("true")
+}
+fn game_open() -> bool {
+ crate::platform::window_detector::find_aion2_window()
+}
+const WAIT_FOR_GAME: &str = "Close AION 2 to install this update.";
+const AUTO_DISABLED: &str = "Automatic installation is off. Select Install update when ready.";
+
+fn launch_allowed(game_open: bool, automatic: bool, auto_enabled: bool) -> bool {
+ !game_open && (!automatic || auto_enabled)
+}
+
+fn set_attempt(settings: &crate::config::settings::Settings, version: Option<&str>) {
+ if let Some(version)=version {settings.set(ATTEMPT,version);}
+ else {settings.remove(ATTEMPT);}
+}
 fn message(phase:&str,text:impl Into<String>){
  let text=text.into();
  if phase=="error"{tracing::warn!(target:"companion_updater","{text}");}else{tracing::info!(target:"companion_updater","{phase}: {text}");}
  let mut s=lock();s.status.phase=phase.into();s.status.message=text;
 }
 fn snapshot(app:&tauri::AppHandle)->Status{
- let mut s=lock().status.clone();s.connected=true;s.auto=auto(app);s
+ let mut s=lock().status.clone();
+ s.auto=auto(app);
+ s.game_open=s.available.is_some() && game_open();
+ s
 }
 fn settings_only(window:&tauri::WebviewWindow)->Result<(),String>{
  if window.label()=="settings"{Ok(())}else{Err("Only Companion Preferences may request updates.".into())}
@@ -151,7 +170,7 @@ async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
  Ok(path)
 }
 #[cfg(windows)]
-fn launch(path:&std::path::Path,digest:&str)->Result<(),String>{
+fn launch(path:&std::path::Path,digest:&str, can_launch: impl Fn()->bool)->Result<bool,String>{
  use std::io::Read;
  use std::os::windows::fs::OpenOptionsExt;
  let mut file=std::fs::OpenOptions::new().read(true).share_mode(1).open(path).map_err(|_|"Cannot lock the verified installer.")?;
@@ -159,6 +178,7 @@ fn launch(path:&std::path::Path,digest:&str)->Result<(),String>{
  loop{let n=file.read(&mut buf).map_err(|_|"Cannot verify installer.")?;if n==0{break}if first{if n<2||&buf[..2]!=b"MZ"{return Err("Installer is not a Windows executable.".into())}first=false;}h.update(&buf[..n]);}
  let actual:String=h.finalize().iter().map(|b|format!("{b:02x}")).collect();
  if actual!=digest{return Err("Installer changed after verification.".into())}
+ if !can_launch() { return Ok(false); }
  match std::process::Command::new(path).args(["/P","/UPDATE","/R"]).spawn(){
   Ok(_)=>{},
   Err(e) if e.raw_os_error()==Some(740)=>{
@@ -170,6 +190,7 @@ fn launch(path:&std::path::Path,digest:&str)->Result<(),String>{
    let exe:Vec<u16>=path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
    let params:Vec<u16>="/P /UPDATE /R".encode_utf16().chain(std::iter::once(0)).collect();
    let mut info=SHELLEXECUTEINFOW{cbSize:std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,lpVerb:w!("runas"),lpFile:PCWSTR(exe.as_ptr()),lpParameters:PCWSTR(params.as_ptr()),nShow:SW_SHOWNORMAL.0,..Default::default()};
+   if !can_launch() { return Ok(false); }
    match unsafe{ShellExecuteExW(&mut info)}{
     Ok(())=>{},
     Err(e) if e.code()==ERROR_CANCELLED.to_hresult()=>return Err("Windows administrator permission was declined. Select Install update to retry.".into()),
@@ -180,30 +201,61 @@ fn launch(path:&std::path::Path,digest:&str)->Result<(),String>{
  }
  // Hold read-only sharing until the process exits so the verified installer
  // cannot be replaced while it is being launched.
- std::mem::forget(file);Ok(())
+ std::mem::forget(file);Ok(true)
 }
 #[cfg(not(windows))]
-fn launch(_:&std::path::Path,_:&str)->Result<(),String>{Err("Windows updates only.".into())}
+fn launch(_:&std::path::Path,_:&str,_:impl Fn()->bool)->Result<bool,String>{Err("Windows updates only.".into())}
 
 async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let _busy=Busy::claim()?;
  let candidate=lock().candidate.clone().ok_or("Check for an available release first.")?;
- if automatic && app.try_state::<AppState>().and_then(|s|s.settings.get(ATTEMPT)).as_deref()==Some(candidate.version.as_str()){message("retry","An installation was already attempted. Select Install update to retry manually.");return Ok(())}
- message("downloading",format!("Downloading version {}…",candidate.version));
- let result=async{
-  // Re-read current release metadata to prevent installing a removed/replaced
-  // asset from a stale check.
+ if game_open() {
+  if automatic { return Ok(()); }
+  message("available", WAIT_FOR_GAME);
+  return Err(WAIT_FOR_GAME.into());
+ }
+ let state=app.try_state::<AppState>().ok_or("Application is not ready.")?;
+ let prior_attempt=state.settings.get(ATTEMPT);
+ if automatic && prior_attempt.as_deref()==Some(candidate.version.as_str()) {
+  message("retry","An installation was already attempted. Select Install update to retry manually.");
+  return Ok(());
+ }
+ let can_launch = || launch_allowed(game_open(),automatic,auto(app));
+ let deferred = || message("available", if game_open() { WAIT_FOR_GAME } else { AUTO_DISABLED });
+ let result=async {
+  // Re-read release metadata so a changed asset cannot replace the checked candidate.
   let Latest::Available(c)=latest(app).await? else{return Err("The available release has changed.".into())};
   if c.id!=candidate.id||c.digest!=candidate.digest||c.size!=candidate.size||c.version!=candidate.version{return Err("Release changed. Check again before installing.".into())}
-  if automatic&&!auto(app){message("available","Installation deferred because automatic installation was disabled.");return Ok(())}
+  if !can_launch() { deferred(); return Ok(()); }
+  message("downloading",format!("Downloading version {}…",candidate.version));
   let path=download(app,&c).await?;
-  if automatic&&!auto(app){let _=tokio::fs::remove_file(&path).await;message("available","Installation deferred because automatic installation was disabled.");return Ok(())}
-  let state=app.try_state::<AppState>().ok_or("Application is not ready.")?;
-  state.settings.set(ATTEMPT,&c.version);
-  if state.settings.flush().is_err(){let _=tokio::fs::remove_file(&path).await;return Err("Could not save settings before updating.".into())}
-  if let Err(e)=launch(&path,&c.digest){let _=tokio::fs::remove_file(&path).await;return Err(e)}
-  message("installing","Installing update. Companion will restart.");
-  app.exit(0);
+  if !can_launch() {
+   let _=tokio::fs::remove_file(&path).await;
+   deferred();
+   return Ok(());
+  }
+  set_attempt(&state.settings,Some(&c.version));
+  if state.settings.flush().is_err() {
+   set_attempt(&state.settings,prior_attempt.as_deref());
+   let _=tokio::fs::remove_file(&path).await;
+   return Err("Could not save settings before updating.".into());
+  }
+  match launch(&path,&c.digest,can_launch) {
+   Ok(true) => {
+    message("installing","Installing update. Companion will restart.");
+    app.exit(0);
+   }
+   Ok(false) => {
+    set_attempt(&state.settings,prior_attempt.as_deref());
+    let _=tokio::fs::remove_file(&path).await;
+    state.settings.flush().map_err(|_|"Could not save the deferred update state.")?;
+    deferred();
+   }
+   Err(error) => {
+    let _=tokio::fs::remove_file(&path).await;
+    return Err(error);
+   }
+  }
   Ok::<(),String>(())
  }.await;
  if let Err(e)=&result{message("error",e);}
@@ -242,7 +294,7 @@ pub fn start(app:tauri::AppHandle){
     let due={let s=lock();let interval=if s.status.phase=="error"{15*60}else{6*3600};!s.busy&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(interval))};
     if due{let _=check(&app).await;}
     let ready={let s=lock();!s.busy&&s.status.phase=="available"&&s.candidate.is_some()};
-    if ready&&auto(&app){let _=install(&app,true).await;}
+    if ready&&auto(&app)&&!game_open(){let _=install(&app,true).await;}
    }
    tokio::time::sleep(Duration::from_secs(60)).await;
   }
@@ -251,6 +303,15 @@ pub fn start(app:tauri::AppHandle){
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]
+ fn companion_updater_install_requires_closed_game_and_auto_permission() {
+  assert!(!Status::default().auto);
+  assert!(!launch_allowed(true,false,true));
+  assert!(!launch_allowed(true,true,true));
+  assert!(!launch_allowed(false,true,false));
+  assert!(launch_allowed(false,false,false));
+  assert!(launch_allowed(false,true,true));
+ }
  #[test]fn companion_updater_versions(){assert!(version("v0.3.10")>version("0.3.9"));assert_eq!(version("0.3.1"),Some([0,3,1]));for s in ["0.3","0.03.1","0.3.1-alpha","0.3.1.2","../0.3.1","v-1.0.0"]{assert!(version(s).is_none());}}
  #[test]fn companion_updater_canonical_tag(){assert_eq!(release_version("v0.4.3"),Some([0,4,3]));for s in ["0.4.3","vv0.4.3","v00.4.3","v0.4.3-alpha","v0.4.3/extra"]{assert!(release_version(s).is_none());}}
  #[test]fn companion_updater_redirects(){for s in ["https://release-assets.githubusercontent.com/a","https://objects.githubusercontent.com/a"]{assert!(asset_host(&reqwest::Url::parse(s).unwrap()));}for s in ["http://release-assets.githubusercontent.com/a","https://release-assets.githubusercontent.com.evil.test/a","https://evil.test/a","https://user@release-assets.githubusercontent.com/a","https://release-assets.githubusercontent.com:444/a"]{assert!(!asset_host(&reqwest::Url::parse(s).unwrap()));}}

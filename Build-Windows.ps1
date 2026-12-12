@@ -1,4 +1,4 @@
-param([switch]$PrepareOnly,[string]$Bundle)
+param([switch]$PrepareOnly,[switch]$BrowserOnly,[switch]$SkipBrowserCheck,[string]$Bundle)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $src=Join-Path $root '.upstream'
@@ -64,29 +64,27 @@ Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)
 Run 'node' @((Join-Path $root 'scripts/test-prepared-bridge.mjs'),$src)
 Run 'node' @((Join-Path $root 'scripts/test-workspace-state.mjs'),$src)
 if($PrepareOnly){return}
+if($Bundle -and !$SkipBrowserCheck){
+  $uiTools=Join-Path ([IO.Path]::GetTempPath()) ('companion-ui-tools-'+[guid]::NewGuid())
+  try {
+    New-Item -ItemType Directory -Path $uiTools | Out-Null
+    Run 'npm.cmd' @('install','--prefix',$uiTools,'--no-save','--package-lock=false','playwright@1.56.1')
+    $env:COMPANION_UI_TOOLS=$uiTools
+    Run 'node' @((Join-Path $root 'scripts/smoke-desktop-ui.mjs'),$src,(Join-Path $root 'ui-preview'))
+  } finally {
+    Remove-Item Env:COMPANION_UI_TOOLS -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $uiTools -Recurse -Force
+  }
+}
+if($BrowserOnly){return}
 Push-Location $src
 try{
  Run 'npm.cmd' @('ci')
- if($Bundle){
-   $uiTools=Join-Path ([IO.Path]::GetTempPath()) ('companion-ui-tools-'+[guid]::NewGuid())
-   try {
-     New-Item -ItemType Directory -Path $uiTools | Out-Null
-     Run 'npm.cmd' @('install','--prefix',$uiTools,'--no-save','--package-lock=false','playwright@1.56.1')
-     $env:COMPANION_UI_TOOLS=$uiTools
-     Run 'node' @((Join-Path $root 'scripts/smoke-desktop-ui.mjs'),$src,(Join-Path $root 'ui-preview'))
-   } finally {
-     Remove-Item Env:COMPANION_UI_TOOLS -ErrorAction SilentlyContinue
-     Remove-Item -LiteralPath $uiTools -Recurse -Force
-   }
- }
  Run 'npm.cmd' @('run','tauri','--','icon',(Join-Path $src 'public/companion-icon.png'))
  Run 'npm.cmd' @('run','build')
  Run 'node' @((Join-Path $root 'scripts/verify-ui.mjs'),$src)
  Run 'node' @('--check','public/companion.js')
- Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_cooldowns')
- Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_policy')
- Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_updater')
- Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_performance')
+ Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_')
  Run 'npm.cmd' @('run','tauri','build','--','--bundles','nsis')
 }finally{Pop-Location}
 Write-Host "Installer output: $src/src-tauri/target/release/bundle/nsis"

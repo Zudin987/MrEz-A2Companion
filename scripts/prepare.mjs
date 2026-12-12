@@ -1016,16 +1016,18 @@ plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body
 plugins=replaceOnce(plugins,'                        let frames = fps::poll(companion_performance::watch(&app, game));',[
  '                        static TRACKER_INIT:std::sync::Once=std::sync::Once::new();',
  '                        TRACKER_INIT.call_once(||{if let Ok(file)=data_file(&app,"heal-alert","tracking-modes"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}}});',
- '                        if game && plugin_on(&app,"heal-alert") && companion_cooldowns::tracking_enabled() {',
+ '                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());',
+ '                        if tracker_connected && plugin_on(&app,"heal-alert") && companion_cooldowns::tracking_enabled() {',
  '                            if let Some(state)=app.try_state::<AppState>() {',
  '                                let actor=state.data_storage.local_player_id();',
  '                                let identity=state.data_storage.local_character_name().map(|name|format!("{}:{}",state.data_storage.own_server(),name)).unwrap_or_default();',
  '                                let rows:Vec<_>=companion_cooldowns::snapshot(actor,&identity).into_iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"remaining":r.remaining,"chargeTracked":r.charge_tracked,"charges":r.charges,"max":r.max,"next":r.next,"estimated":r.estimated})).collect();',
- '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"identity":identity,"rows":rows,"buffs":companion_cooldowns::buff_snapshot(actor,&identity)}}));',
+ '                                let (buffs,ended_buffs)=companion_cooldowns::buff_snapshot(actor,&identity);',
+ '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"identity":identity,"rows":rows,"buffs":buffs,"endedBuffs":ended_buffs}}));',
  '                            }',
- '                        } else if !game || !plugin_on(&app,"heal-alert") {',
+ '                        } else if !tracker_connected || !plugin_on(&app,"heal-alert") {',
  '                            companion_cooldowns::clear();',
- '                            if plugin_on(&app,"heal-alert"){emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":false,"identity":"","rows":[]}}));}',
+ '                            if plugin_on(&app,"heal-alert"){emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":game,"identity":"","rows":[]}}));}',
  '                        }',
  '                        let frames = fps::poll(companion_performance::watch(&app, game));'
 ].join('\n'),'one second cooldown snapshots');
@@ -1126,6 +1128,53 @@ const profilePath="src-tauri/src/plugins/widgets.rs";
 prepared.set(profilePath,prepared.get(profilePath)+"\n"+fs.readFileSync(path.join(root,"native/companion_layout_profiles.rs"),"utf8"));
 mainApp=prepared.get(appKey);
 prepared.set(appKey,replaceOnce(mainApp,'            crate::layout::layout_edit_start,','            crate::layout::layout_edit_start,\n            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::widgets::companion_layout_apply,\n            crate::plugins::widgets::companion_layout_recover,','register scoped layout profile commands'));
+// Count queue bytes once per event without allocating a serialized payload.
+prepared.set("src-tauri/src/plugins/companion_dispatch.rs",fs.readFileSync(path.join(root,"native/companion_dispatch.rs"),"utf8"));
+plugins=prepared.get(pluginPath);
+plugins=replaceFunction(plugins,"static DROPPED: std::sync::atomic::AtomicU64", "/// Decoded events reach",
+ "mod companion_dispatch;\nuse companion_dispatch::{DROPPED, PendingQueue, wire_size};");
+plugins=replaceOnce(plugins,"pending: Mutex<Vec<Pending>>","pending: Mutex<PendingQueue>","incremental queue accounting");
+plugins=plugins.replaceAll("take_ready(&mut pending, Instant::now())","pending.drain_ready(Instant::now())");
+plugins=replaceOnce(plugins,"take_ready(&mut host.pending.lock().unwrap_or_else(|p| p.into_inner()), Instant::now())","host.pending.lock().unwrap_or_else(|p| p.into_inner()).drain_ready(Instant::now())","drain accounted queue");
+plugins=replaceOnce(plugins,"self.pending.lock().unwrap_or_else(|p| p.into_inner()).retain(|p| p.plugin != id)","self.pending.lock().unwrap_or_else(|p| p.into_inner()).remove_plugin(id)","release disabled plugin queue bytes");
+plugins=plugins.replaceAll("serde_json::to_vec(&data).map(|v| v.len()).unwrap_or(usize::MAX)","wire_size(&data)");
+plugins=replaceOnce(plugins,"companion_enqueue(&mut self.pending.lock().unwrap_or_else(|p| p.into_inner()), Pending {","self.pending.lock().unwrap_or_else(|p| p.into_inner()).enqueue(Pending {","account decoded events");
+plugins=replaceOnce(plugins,"companion_enqueue(&mut pending, Pending {","pending.enqueue(Pending {","account permission events");
+plugins=replaceOnce(plugins,"pending.iter().map(|p|p.wire_bytes).sum::<usize>()","pending.bytes()","report accounted bytes");
+prepared.set(pluginPath,plugins);
+
+// Restore the reviewed enable/visibility changes in one durable settings write.
+const settingsPath="src-tauri/src/config/settings.rs";
+const settingsSource=prepared.get(settingsPath)||fs.readFileSync(path.join(upstream,settingsPath),"utf8");
+prepared.set(settingsPath, settingsSource+"\n"+fs.readFileSync(path.join(root,"native/companion_settings.rs"),"utf8"));
+prepared.set("src-tauri/src/plugins/companion_workspace.rs",fs.readFileSync(path.join(root,"native/companion_workspace.rs"),"utf8"));
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,"mod companion_policy;","mod companion_policy;\npub(crate) mod companion_workspace;","workspace restore module");
+plugins=replaceFunction(plugins,"pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {","/// Hide a plugin",`pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {
+    if !companion_workspace::known(&id) { return Err("unknown assistant".into()); }
+    let _mutation = companion_workspace::mutation()?;
+    let host=host(&app)?;
+    set_disabled(&app,&id,!enabled);
+    apply_companion_enabled(&app,&id,enabled);
+    Ok(view(&app,&host))
+}
+
+fn apply_companion_enabled(app: &tauri::AppHandle, id: &str, enabled: bool) {
+    if let Some(state)=app.try_state::<AppState>() {
+        if id=="dps-meter" {state.data_storage.set_companion_meter(enabled);}
+        if id=="objective-tracker" {state.data_storage.set_companion_objectives_enabled(enabled);}
+    }
+    if !enabled {
+        widgets::close_all(app,id);
+        if id=="performance-monitor" {companion_performance::flush(app);}
+    }
+}
+
+`,"workspace enable effects");
+plugins=replaceOnce(plugins,"pub fn plugin_set_hide(app: tauri::AppHandle, id: String, when: String, hide: bool) -> Result<PluginsView, String> {","pub fn plugin_set_hide(app: tauri::AppHandle, id: String, when: String, hide: bool) -> Result<PluginsView, String> {\n    let _mutation = companion_workspace::mutation()?;","serialize workspace visibility updates");
+prepared.set(pluginPath,plugins);
+mainApp=prepared.get(appKey);
+prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::companion_layout_snapshot,","            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::companion_workspace::companion_workspace_restore,","register transactional restore"));
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

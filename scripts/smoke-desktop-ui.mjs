@@ -44,13 +44,14 @@ try{
  // state handling, navigation, controls and responsive layout.
  const shell=await browser.newPage({viewport:{width:1107,height:999}});
  const shellErrors=[];shell.on('pageerror',e=>shellErrors.push(String(e)));
+ await shell.context().tracing.start({screenshots:true,snapshots:true});
  const manifests=Object.fromEntries(names.map(id=>[id,JSON.parse(fs.readFileSync(path.join(bundle,id,'manifest.json'),'utf8'))]));
  await shell.addInitScript(({ids,manifests})=>{
   const view={plugins:ids.map(id=>({id,version:'test'})),disabled:['dps-meter'],hideClosed:[],hideUnfocused:[],showInMenus:['black-cloud-cards']};
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
   window.testMeterPayload=null;
-   window.testTrackerPayload=null;window.testTrackerClosed=false;
+   window.testTrackerPayload=null;window.testTrackerClosed=false;window.buffNotices=[];
   window.shopVisualMode='grid';
   window.shopVisualFrame={x:0,y:0,width:2560,height:1440};
   window.shopCaptures=0;
@@ -77,6 +78,7 @@ try{
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
    if(command==='plugin_storage_set'){storage.set(args.plugin+'/'+args.key,args.value);return true}
+   if(command==='plugin_widget_send'&&args.plugin==='heal-alert'&&args.name==='buffs'&&args.data?.notice)window.buffNotices.push(args.data.notice);
    if(command==='plugin_widget_send'&&args.plugin==='dps-meter'&&args.name==='meter'){window.testMeterPayload=args.data;return true}
    if(args?.plugin==='heal-alert'&&args.name==='cooldowns'){if(command==='plugin_widget_send'){window.testTrackerPayload=args.data;window.testTrackerClosed=false;return true}if(command==='plugin_widget_close')window.testTrackerClosed=true;}
    if(command==='plugin_companion_standby_photo'){
@@ -97,6 +99,17 @@ try{
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_close')window.shopWindows.delete(args.name);
    if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_list')return structuredClone(view);
+   if(command==='companion_workspace_restore'){
+    window.testRestorePlan=args.changes;
+    if(window.failRestore)throw Error('Simulated durable save failure');
+    const lists={enabled:'disabled',hideClosed:'hideClosed',hideUnfocused:'hideUnfocused',hideMenus:'showInMenus'};
+    for(const {id,key,value} of args.changes){
+     const list=lists[key],inverted=key==='enabled'||key==='hideMenus';
+     view[list]=view[list].filter(other=>other!==id);
+     if(value!==inverted)view[list].push(id);
+    }
+    return structuredClone(view);
+   }
    if(command==='plugin_set_enabled'){if(window.failEnable)throw Error('Simulated settings failure');view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
    if(command==='get_capture_status'){if(window.testGameState==='error')throw Error('Simulated capture failure');return {locked:window.testGameState==='connected',characterName:'Test character',companionMap:1010,serverId:1506}}
    if(command==='debug_status')return {aion2Window:window.testGameState!=='offline',isAdmin:true,ping:87,device:'Test network adapter'};
@@ -156,7 +169,21 @@ try{
  await shell.evaluate(()=>window.failEnable=true);await cubeToggle.click();await shell.locator('#notice-text').getByText('Simulated settings failure',{exact:true}).waitFor();assert(await cubeToggle.isChecked(),'Failed switch must roll back');await shell.evaluate(()=>window.failEnable=false);await shell.locator('#notice-dismiss').click();
  await shell.locator('#notice').waitFor({state:'hidden'});
  await shell.locator('nav button[data-tab="preferences"]').click();await shell.locator('#workspace-backup summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();
- await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();await shell.locator('nav button[data-tab="overview"]').click();
+ const changedBackup=JSON.parse(backupText);
+ changedBackup.assistants.find(a=>a.id==='hidden-cube-radar').hideUnfocused=true;
+ changedBackup.assistants.find(a=>a.id==='performance-monitor').hideClosed=true;
+ await shell.locator('#backup-json').fill(JSON.stringify(changedBackup));
+ await shell.locator('#backup-inspect').click();
+ await shell.evaluate(()=>window.failRestore=true);
+ await shell.locator('#backup-apply').click();
+ await shell.locator('#backup-status').getByText(/Restore failed/).waitFor();
+ assert.equal((await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'))).hideUnfocused.length,0);
+ await shell.evaluate(()=>window.failRestore=false);
+ await shell.locator('#backup-inspect').click();
+ await shell.locator('#backup-apply').click();
+ await shell.locator('#backup-status').getByText('2 changes restored.',{exact:true}).waitFor();
+ assert.equal((await shell.evaluate(()=>window.testRestorePlan)).length,2);
+ await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();await shell.locator('nav button[data-tab="overview"]').click();
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
   for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){
@@ -182,6 +209,8 @@ try{
  await shell.locator('nav button[data-tab="utility"]').click();
  const cloud=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await cloud.getByText('Visual detection active.',{exact:false}).waitFor({state:'attached'});
+ await cloud.getByRole('button',{name:'Capture shop grid'}).waitFor({state:'visible'});
+ await cloud.getByRole('button',{name:'Test badge layout'}).waitFor({state:'visible'});
  const shopIdle=await shell.evaluate(()=>window.shopCaptures);
  await shell.waitForTimeout(250);
  assert.equal(await shell.evaluate(()=>window.shopCaptures),shopIdle,'Shop visual capture ran without a live shop');
@@ -259,7 +288,10 @@ try{
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();await perf.locator('#days').getByText('57–60 · 120 samples',{exact:true}).waitFor();
  await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();await perf.locator('#days').getByText('70–96 · 3 samples',{exact:true}).waitFor();
- await perf.locator('#history-export summary').click();await perf.locator('#export-csv').click();assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
+ const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});
+ await exportCsv.waitFor({state:'visible'});await exportCsv.click();
+ await perf.locator('#csv-output').waitFor({state:'visible'});
+ assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
  await shell.locator('nav button[data-tab="combat"]').click();
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  const cooldownToggle=tracker.locator('#cooldown-enabled'),buffToggle=tracker.locator('#buff-enabled');
@@ -293,6 +325,17 @@ try{
  await shell.evaluate(sampleTrackedEffects);
  await tracker.getByText('Sample buff',{exact:true}).waitFor();
  const buffRow=tracker.locator('#buffs section').filter({hasText:'Sample buff'});await buffRow.locator('input[type=checkbox]').first().check();assert(await buffRow.locator('input[type=checkbox]').first().isChecked(),'Selected buff must remain checked after rendering');
+ await buffRow.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
+ const buffState=(data)=>testPluginEvent({plugin:'heal-alert',event:'companionCooldowns',data:{game:true,identity:'1506:Test Cleric',rows:[],...data}});
+ await shell.evaluate(buffState,{buffs:[]});
+ await buffRow.getByText('Inactive',{exact:true}).waitFor();
+ assert.deepEqual(await shell.evaluate(()=>window.buffNotices),[]);
+ await shell.evaluate(buffState,{buffs:[{id:2,name:'Sample buff',remaining:6500},{id:3,name:'Second buff',remaining:9000}]});
+ const secondBuff=tracker.locator('#buffs section').filter({hasText:'Second buff'});
+ await secondBuff.locator('input[type=checkbox]').first().check();
+ await secondBuff.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
+ await shell.evaluate(buffState,{buffs:[],endedBuffs:[2,3]});
+ await shell.waitForFunction(()=>window.buffNotices.at(-1)==='Sample buff ended · Second buff ended');
  await cooldownToggle.uncheck();
  await tracker.locator('#cooldown-options').waitFor({state:'hidden'});
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).isVisible(),true);
@@ -311,6 +354,11 @@ try{
    rollingPerformance:{ping:91,fps:132,windows:{30:{ping:75,fps:138},60:{ping:82,fps:136},300:{ping:86,fps:134}}}
   }});
  });
+ const appearancePreset=meter.locator('#appearance-preset');
+ await appearancePreset.selectOption('high-contrast');
+ await meter.getByText('High contrast applied.',{exact:true}).waitFor();
+ assert.equal(await meter.locator('#opacity').inputValue(),'100');
+ await appearancePreset.selectOption('original');
  const standby= meter.locator('#standby-preview');
  await standby.getByText('Test Cleric',{exact:true}).waitFor();
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
@@ -404,6 +452,7 @@ try{
  });
  await shell.waitForFunction(()=>window.testMeterPayload?.view?.id==='test:2'&&!window.testMeterPayload.standby);
  await shell.locator('nav button[data-tab="overview"]').click();await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
+ await shell.context().tracing.stop();
  await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
   const page=await browser.newPage({viewport:{width:1200,height:950}});
@@ -673,4 +722,9 @@ try{
   assert.deepEqual(rgb,[19,141,89,255],id+' sandbox iframe must not paint opaque canvas');await page.close();
  }
  console.log('PASS actual widget previews: raid, Bingo, objective HP, cooldowns, shop badge, full and compact radar, DPS meter.');
+}catch(error){
+ for(const context of browser.contexts()){
+  await context.tracing.stop({path:path.join(output,'workspace-failure-trace.zip')}).catch(()=>{});
+ }
+ throw error;
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}

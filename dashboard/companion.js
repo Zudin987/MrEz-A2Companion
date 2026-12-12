@@ -21,7 +21,7 @@ const guidance={
  raid:"Enter a supported raid to receive mechanic callouts automatically. Use Test callout to check your voice and overlay before the fight.",
  combat:"Enable cooldowns or buffs independently, then select discovered skills or effects.",
  objective:"Nearby bosses and Corridor Cores appear when Companion receives their HP in Abyss, Ludra or a supported Sanctuary raid. You can also pin a known Abyss objective.",
- utility:"Open Black Cloud Merchant and select Special, Pets or Skins. Align badges, then capture the shop grid and purchase panel under Pixel detection.",
+ utility:"Open Black Cloud Merchant and select Special, Pets or Skins. Follow Badge setup to align the cards, capture both shop views and verify placement.",
  cube:"Carry enough keys and explore supported field maps. Radar distance and direction are estimates from position updates."
 };
 // Keep zone readiness distinct from the user's enable preference.
@@ -116,8 +116,7 @@ function backupPlan(raw,state,ids){
   if(keys.some(k=>typeof item[k]!=="boolean")||Object.keys(item).some(k=>k!=="id"&&!keys.includes(k)))throw Error("Invalid configuration for "+item.id);
   for(const k of keys){
    if(existing[k]===item[k])continue;
-   if(k==="enabled")plan.push({command:"plugin_set_enabled",args:{id:item.id,enabled:item[k]},key:k,value:item[k]});
-   else plan.push({command:"plugin_set_hide",args:{id:item.id,when:{hideClosed:"closed",hideUnfocused:"unfocused",hideMenus:"menus"}[k],hide:item[k]},key:k,value:item[k]});
+   plan.push({id:item.id,key:k,previous:existing[k],value:item[k]});
   }
  }
  return plan;
@@ -144,14 +143,17 @@ function backupStatus(s){setText("backup-status",s);}
 $("backup-json").addEventListener("input",()=>{clearBackupReview();backupStatus("");});
 $("backup-cancel").onclick=()=>{clearBackupReview();backupStatus("Restore cancelled.");};
 $("backup-export").onclick=()=>{if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}clearBackupReview();$("backup-json").value=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);$("backup-json").focus();$("backup-json").select();backupStatus("Configuration ready. Copy the selected text to a safe place.");};
-$("backup-inspect").onclick=()=>{clearBackupReview();try{if(!loaded||busy)throw Error("Assistant list not ready.");const raw=$("backup-json").value,plan=backupPlan(raw,view,specs.map(s=>s.id));if(!plan.length){backupStatus("No changes needed.");return;}reviewedBackup={raw,signature:JSON.stringify(plan)};$("backup-changes").replaceChildren(...plan.map(op=>make("li","",specs.find(s=>s.id===op.args.id).name+" · "+({enabled:"Enabled",hideClosed:"Hide when game closed",hideUnfocused:"Hide when unfocused",hideMenus:"Hide in menus"}[op.key])+": "+(op.value?"On":"Off"))));setText("backup-summary",plan.length+" changes. Saved history is not modified.");$("backup-review").hidden=false;backupStatus("");}catch(e){backupStatus(String(e?.message||e));}};
+$("backup-inspect").onclick=()=>{clearBackupReview();try{if(!loaded||busy)throw Error("Assistant list not ready.");const raw=$("backup-json").value,plan=backupPlan(raw,view,specs.map(s=>s.id));if(!plan.length){backupStatus("No changes needed.");return;}reviewedBackup={raw,signature:JSON.stringify(plan)};$("backup-changes").replaceChildren(...plan.map(op=>make("li","",specs.find(s=>s.id===op.id).name+" · "+({enabled:"Enabled",hideClosed:"Hide when game closed",hideUnfocused:"Hide when unfocused",hideMenus:"Hide in menus"}[op.key])+": "+(op.value?"On":"Off"))));setText("backup-summary",plan.length+" changes. Saved history is not modified.");$("backup-review").hidden=false;backupStatus("");}catch(e){backupStatus(String(e?.message||e));}};
 $("backup-apply").onclick=async()=>{
  if(!reviewedBackup||busy||!loaded)return;
  let plan;
  try{plan=backupPlan($("backup-json").value,view,specs.map(s=>s.id));if(reviewedBackup.raw!==$("backup-json").value||reviewedBackup.signature!==JSON.stringify(plan))throw Error("Settings changed. Review the restore again.");}catch(e){clearBackupReview();backupStatus(String(e?.message||e));return;}
  clearBackupReview();for(const id of ["backup-apply","backup-export","backup-inspect","backup-json"])$(id).disabled=true;
- let completed=0;
- try{await action(async()=>{for(const op of plan){view=await invoke(op.command,op.args);completed++;}backupStatus(completed+" changes restored.");},"Workspace configuration restored.");if(completed!==plan.length)backupStatus("Stopped after "+completed+" of "+plan.length+" changes. Review again to retry remaining changes.");}
+ try{await action(async()=>{
+  try{view=await invoke("companion_workspace_restore",{changes:plan});}
+  catch(error){backupStatus("Restore failed. "+String(error?.message||error));throw error;}
+  backupStatus(plan.length+" changes restored.");
+ },"Workspace configuration restored.");}
  finally{for(const id of ["backup-apply","backup-export","backup-inspect","backup-json"])$(id).disabled=false;}
 };
 function switchFor(s){const b=make("input","switch");b.type="checkbox";b.checked=enabled(s.id);b.disabled=busy||!plugin(s.id)||!!plugin(s.id)?.error;b.setAttribute("role","switch");b.setAttribute("aria-label","Enable "+s.name);if(b.disabled&&!busy)b.title=status(s.id);b.addEventListener("change",()=>{const next=b.checked;action(async()=>{view=await invoke("plugin_set_enabled",{id:s.id,enabled:next})})});return b}
@@ -235,6 +237,26 @@ function render({label:focused,scope:focusScope}=controlFocus()){
  syncFrames();updateConnectionGuide();
  if(focused&&focusScope===activeTab){const scope=$(focusScope);const next=Array.from(scope.querySelectorAll("[aria-label]")).find(e=>e.getAttribute("aria-label")===focused);if(next&&!next.disabled)next.focus({preventScroll:true})}
 }
+const nativeReads=new Map();
+async function readNative(command,timeout=2000){
+ const pending=nativeReads.get(command)||0;
+ // An IPC read cannot be cancelled. Allow one retry past a stalled request
+ // without accumulating unresolved requests every time the dashboard polls.
+ if(pending>=2)throw Error("Companion engine is taking too long to respond.");
+ nativeReads.set(command,pending+1);
+ let deadline;
+ const clearRead=()=>{
+  const remaining=nativeReads.get(command)-1;
+  if(remaining)nativeReads.set(command,remaining);
+  else nativeReads.delete(command);
+ };
+ try {
+  return await Promise.race([
+   Promise.resolve().then(()=>invoke(command)).finally(clearRead),
+   new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error("Companion engine is taking too long to respond.")),timeout);})
+  ]);
+ }finally{clearTimeout(deadline);}
+}
 async function refresh(){
  if(refreshing||closed||!bootReady||!invoke||document.hidden||workspaceHidden)return;
  refreshing=true;const stamp=epoch;
@@ -243,12 +265,12 @@ async function refresh(){
   // not stop users from configuring or testing their installed assistants.
   if(!busy&&stamp===epoch&&(!loaded||Date.now()-lastList>15000)){
    try{
-    const next=await invoke("plugin_list");
+    const next=await readNative("plugin_list");
     if(!closed&&!busy&&stamp===epoch){lastList=Date.now();if(!loaded||JSON.stringify(view)!==JSON.stringify(next)){view=next;loaded=true;render()}}
    }catch(e){say("Assistant list unavailable: "+String(e?.message||e),true)}
   }
   try{
-   const [capture,debug]=await Promise.all([invoke("get_capture_status"),invoke("debug_status")]);
+   const [capture,debug]=await Promise.all([readNative("get_capture_status"),readNative("debug_status")]);
    if(closed||workspaceHidden||document.hidden)return;
    const conn=$("connection"),locked=!!capture.locked&&!!debug.aion2Window;
    const connectionText=locked?"Connected":debug.aion2Window?"Waiting for game data":"Game not detected";if(conn.querySelector("span").textContent!==connectionText)conn.querySelector("span").textContent=connectionText;
@@ -307,7 +329,7 @@ function selectedLayout(){const index=$("profile-select").value;return index==="
 function profileControls(selected=""){
  const select=$("profile-select");select.replaceChildren(new Option("Choose saved layout",""),...profiles.map((p,i)=>new Option(p.name+" · "+p.positions.length+" overlays",String(i))));select.value=selected;
  for(const id of ["profile-save","profile-recover","profile-select"])$(id).disabled=profileBusy;
- for(const id of ["profile-apply","profile-delete"])$(id).disabled=profileBusy||!selectedLayout();
+ for(const id of ["profile-apply","profile-update","profile-delete"])$(id).disabled=profileBusy||!selectedLayout();
 }
 function persistProfiles(next){localStorage.setItem(layoutProfileKey,JSON.stringify(next));profiles=next;}
 function profileMessage(s){setText("profile-status",s);}
@@ -317,12 +339,26 @@ async function layoutAction(fn){
  finally{profileBusy=false;profileControls($("profile-select").value);}
 }
 $("profile-select").onchange=()=>{const p=selectedLayout();if(p)$("profile-name").value=p.name;profileControls($("profile-select").value);};
+async function visiblePositions(){
+ const rows=await invoke("companion_layout_snapshot");
+ if(!validPositions(rows))throw Error("No eligible overlays are visible. Show the overlays you want and try again.");
+ return rows;
+}
 $("profile-save").onclick=()=>void layoutAction(async()=>{
  const name=$("profile-name").value.trim();if(!name)throw Error("Enter a profile name.");
  const i=profiles.findIndex(p=>p.name===name);if(i<0&&profiles.length>=8)throw Error("Maximum eight profiles. Delete one first.");
  if(i>=0)throw Error("This name is already saved. Choose a new name or delete the old profile first.");
- const positions=await invoke("companion_layout_snapshot");if(!validPositions(positions))throw Error("No eligible overlays are visible. Show the overlays you want and try again.");
+ const positions=await visiblePositions();
  persistProfiles([...profiles,{name,positions}]);profileControls(String(profiles.length-1));profileMessage(name+" saved · "+positions.length+" overlay positions.");
+});
+$("profile-update").onclick=()=>void layoutAction(async()=>{
+ const selected=selectedLayout();
+ if(!selected)return;
+ const current=await visiblePositions();
+ const positions=new Map(selected.positions.map(pos=>[pos.label,pos]));
+ for(const pos of current)positions.set(pos.label,pos);
+ persistProfiles(profiles.map(profile=>profile===selected?{...profile,positions:[...positions.values()]}:profile));
+ profileMessage(selected.name+" updated · "+current.length+" visible overlay positions.");
 });
 $("profile-delete").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");});
 $("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});profileMessage("Applied "+r.moved+" · not visible "+r.skipped+" · failed "+r.failed+".");});
@@ -358,7 +394,7 @@ exitDialog.addEventListener("cancel",e=>{e.preventDefault();closeExit();});
 exitDialog.addEventListener("close",()=>{if(!workspaceHidden)$("quit").focus({preventScroll:true});});
 $("probe-start").addEventListener("click",async()=>{if(probeBusy||gameState!=="connected")return;probeBusy=true;probeEpoch++;updateConnectionGuide();try{await invoke("companion_probe_start");probeState="recording";$("probe-result").value="";$("probe-output").hidden=true;$("probe-state").textContent="Recording…";await readProbe()}catch(e){say(String(e),true)}finally{probeBusy=false;updateConnectionGuide()}});
 let lastDiagnosticCounts=null;
-async function readProbe(){if(!invoke||probeReading)return;probeReading=true;const revision=probeEpoch;try{const p=await invoke("companion_probe_result");if(revision!==probeEpoch)return;probeState=p.state;setText("diag-queue",Number.isFinite(p.queueEvents)?`${p.queueEvents} events · ${Math.round((p.queueBytes||0)/1024)} KiB · ${p.queueDrops||0} dropped this session`:"Unavailable");lastDiagnosticCounts={queueEvents:p.queueEvents??null,queueBytes:p.queueBytes??null,queueDrops:p.queueDrops??null,cacheCounts:p.cacheCounts??null};const counts=p.cacheCounts;setText("diag-caches",counts?Object.entries(counts).filter(([,v])=>Number.isSafeInteger(v)&&v>=0).map(([k,v])=>({names:"Names",pendingNames:"Pending",authoritativeNames:"Verified names",jobs:"Jobs",summons:"Summons",mobs:"Mobs",maxHp:"Max HP",currentHp:"Current HP",powerActors:"Legacy power",combatTargets:"Targets",healActors:"Heal actors"}[k]||k)+": "+v).join(" · "):"Unavailable");setText("probe-state",p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording");$("probe-output").hidden=p.state!=="finished";if(p.state==="finished"){const sample=JSON.stringify(p,null,2);if($("probe-result").value!==sample)$("probe-result").value=sample}}catch(e){if(revision===probeEpoch){setText("probe-state","Diagnostic unavailable");probeState="unknown";$("probe-output").hidden=true}}finally{probeReading=false;updateConnectionGuide()}}
+async function readProbe(){if(!invoke||probeReading)return;probeReading=true;const revision=probeEpoch;try{const p=await readNative("companion_probe_result");if(revision!==probeEpoch)return;probeState=p.state;setText("diag-queue",Number.isFinite(p.queueEvents)?`${p.queueEvents} events · ${Math.round((p.queueBytes||0)/1024)} KiB · ${p.queueDrops||0} dropped this session`:"Unavailable");lastDiagnosticCounts={queueEvents:p.queueEvents??null,queueBytes:p.queueBytes??null,queueDrops:p.queueDrops??null,cacheCounts:p.cacheCounts??null};const counts=p.cacheCounts;setText("diag-caches",counts?Object.entries(counts).filter(([,v])=>Number.isSafeInteger(v)&&v>=0).map(([k,v])=>({names:"Names",pendingNames:"Pending",authoritativeNames:"Verified names",jobs:"Jobs",summons:"Summons",mobs:"Mobs",maxHp:"Max HP",currentHp:"Current HP",powerActors:"Legacy power",combatTargets:"Targets",healActors:"Heal actors"}[k]||k)+": "+v).join(" · "):"Unavailable");setText("probe-state",p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording");$("probe-output").hidden=p.state!=="finished";if(p.state==="finished"){const sample=JSON.stringify(p,null,2);if($("probe-result").value!==sample)$("probe-result").value=sample}}catch(e){if(revision===probeEpoch){setText("probe-state","Diagnostic unavailable");probeState="unknown";$("probe-output").hidden=true}}finally{probeReading=false;updateConnectionGuide()}}
 async function copyDiagnostic(text){try{await navigator.clipboard.writeText(text);say("Copied to clipboard.")}catch{say("Clipboard unavailable. Select and copy the text manually.",true)}}
 $("copy-details").addEventListener("click",()=>{let summary;try{summary=JSON.parse($("details").textContent)}catch{summary={status:$("details").textContent}}if(lastDiagnosticCounts)summary.captureDiagnostics=lastDiagnosticCounts;copyDiagnostic(JSON.stringify(summary,null,2))});$("copy-probe").addEventListener("click",()=>copyDiagnostic($("probe-result").value));
 setText("installed-version",document.querySelector(".version").textContent.trim());
@@ -367,13 +403,13 @@ async function readUpdate(){
  if(!invoke||updateBusy||updateReading)return;
  updateReading=true;const revision=updateEpoch;
  try{
-  const u=await invoke("companion_update_status");
+  const u=await readNative("companion_update_status");
   if(updateBusy||revision!==updateEpoch)return;
-  setText("update-status",u.message);
+  setText("update-status",u.gameOpen&&u.available&&["available","retry"].includes(u.phase)?"Close AION 2 to install version "+u.available+".":u.message);
   setText("update-version",u.available?"v"+u.available:"");
   $("update-auto").checked=!!u.auto;
   const running=["checking","downloading","installing"].includes(u.phase);
-  $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running;
+  $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running||u.gameOpen===true;
   $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available;
  }catch(e){if(revision===updateEpoch&&!updateBusy){setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-check").disabled=false}}
  finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy&&activeTab==="preferences")readUpdate()}
@@ -382,7 +418,7 @@ async function updateAction(command,args={}){
  if(!invoke||updateBusy)return;
  updateBusy=true;updateEpoch++;$("update-check").disabled=true;$("update-install").disabled=true;$("update-auto").disabled=true;
  if(command==="companion_update_check")setText("update-status","Checking GitHub releases…");
- if(command==="companion_update_install")setText("update-status","Preparing verified installer. AION 2 may remain open.");
+ if(command==="companion_update_install")setText("update-status","Preparing verified installer…");
  try{await invoke(command,args)}
  catch(e){say(String(e),true)}
  finally{updateBusy=false;updateEpoch++;await readUpdate()}

@@ -1,7 +1,7 @@
 //! Passive server skill-start and cooldown-update records.
 //! Protocol layout references: RATmeter (GPL-3.0), Wingbeat SkillStartWire.
 //! Retains the local character’s bounded cooldown and timed buff state.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex,OnceLock,atomic::{AtomicU8,Ordering}};
 use crate::capture::abnormal::{self,Record,Applied};
 use std::time::{Instant,Duration,SystemTime,UNIX_EPOCH};
@@ -11,7 +11,7 @@ static MODES:AtomicU8=AtomicU8::new(0);
 pub fn modes(cooldowns:bool,buffs:bool){
  let next=u8::from(cooldowns)|(u8::from(buffs)<<1);
  let old=MODES.swap(next,Ordering::AcqRel);
- if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();}if next&2==0{s.buffs.clear();s.clock=None;}}
+ if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();}if next&2==0{s.buffs.clear();s.ended_buffs.clear();s.clock=None;}}
 }
 pub fn tracking_enabled()->bool{MODES.load(Ordering::Acquire)!=0}
 pub fn wanted(op:&[u8])->bool{
@@ -210,12 +210,12 @@ fn record_update(s: &mut State, skill: u32, ms: u32, now: Instant) {
 struct Buff{abnormal:u32,deadline:Instant}
 
 #[derive(Default)]
-struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,buffs:BTreeMap<i32,Buff>,clock:Option<i64>}
+struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,buffs:BTreeMap<i32,Buff>,ended_buffs:BTreeSet<u32>,clock:Option<i64>}
 static LIVE:OnceLock<Mutex<State>>=OnceLock::new();
 fn live()->&'static Mutex<State>{LIVE.get_or_init(||Mutex::new(State::default()))}
 fn reset_if(s:&mut State,actor:Option<i64>,identity:&str){
  if s.actor!=actor||s.identity!=identity||actor.is_none()||identity.is_empty(){
-  s.rows.clear();s.buffs.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
+  s.rows.clear();s.buffs.clear();s.ended_buffs.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
  }
 }
 pub fn clear(){let mut s=live().lock().unwrap_or_else(|p|p.into_inner());*s=State::default();}
@@ -292,21 +292,45 @@ pub fn observe_buff(packet:&[u8],actor:i64,identity:&str){
  match record{
  Record::Added(a) if i64::from(a.entity)==actor=>note_buff(&mut s,a,now,wall,true),
  Record::Changed(a) if i64::from(a.entity)==actor=>note_buff(&mut s,a,now,wall,false),
- Record::Removed{entity,list} if i64::from(entity)==actor=>{for r in list{s.buffs.remove(&r.instance);}},
- Record::Listed{entity,own:true,list} if i64::from(entity)==actor=>{s.buffs.clear();for a in list{note_buff(&mut s,a,now,wall,false);}},
+ Record::Removed{entity,list} if i64::from(entity)==actor=>{
+  for r in list {
+   if let Some(buff)=s.buffs.remove(&r.instance) {
+    if s.ended_buffs.len()<LIMIT {s.ended_buffs.insert(buff.abnormal);}
+   }
+  }
+ },
+ Record::Listed{entity,own:true,list} if i64::from(entity)==actor=>{s.buffs.clear();s.ended_buffs.clear();for a in list{note_buff(&mut s,a,now,wall,false);}},
  _=>{}
  }
 }
 static BUFF_NAMES:OnceLock<serde_json::Value>=OnceLock::new();
-pub fn buff_snapshot(actor:Option<i64>,identity:&str)->Vec<serde_json::Value>{
- if MODES.load(Ordering::Relaxed)&2==0{return Vec::new()}
- let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,actor,identity);
- let now=Instant::now();s.buffs.retain(|_,b|b.deadline>now);
- if s.buffs.is_empty(){return Vec::new()}
+pub fn buff_snapshot(actor:Option<i64>,identity:&str)->(Vec<serde_json::Value>,Vec<u32>){
+ if MODES.load(Ordering::Relaxed)&2==0{return (Vec::new(),Vec::new())}
+ let mut s=live().lock().unwrap_or_else(|p|p.into_inner());
+ reset_if(&mut s,actor,identity);
+ let now=Instant::now();
+ let mut ended=std::mem::take(&mut s.ended_buffs);
+ s.buffs.retain(|_,buff|{
+  if buff.deadline>now {return true;}
+  if ended.len()<LIMIT {ended.insert(buff.abnormal);}
+  false
+ });
+ if s.buffs.is_empty(){return (Vec::new(),ended.into_iter().collect())}
  let names=BUFF_NAMES.get_or_init(||serde_json::from_str(include_str!("../../../src/data/i18n/abnormals/en.json")).unwrap_or_default());
  let mut rows:BTreeMap<u32,(u64,u32)>=BTreeMap::new();
- for b in s.buffs.values(){let left=b.deadline.saturating_duration_since(now).as_millis() as u64;let v=rows.entry(b.abnormal).or_insert((0,0));v.0=v.0.max(left);v.1+=1;}
- rows.into_iter().filter_map(|(id,(remaining,stacks))|{let name=names.get(id.to_string())?.as_str()?;Some(serde_json::json!({"id":id,"name":name,"remaining":remaining,"stacks":stacks}))}).collect()
+ for buff in s.buffs.values(){
+  // A removed or expired instance does not end an effect with another active stack.
+  ended.remove(&buff.abnormal);
+  let left=buff.deadline.saturating_duration_since(now).as_millis() as u64;
+  let row=rows.entry(buff.abnormal).or_insert((0,0));
+  row.0=row.0.max(left);
+  row.1+=1;
+ }
+ let rows=rows.into_iter().filter_map(|(id,(remaining,stacks))|{
+  let name=names.get(id.to_string())?.as_str()?;
+  Some(serde_json::json!({"id":id,"name":name,"remaining":remaining,"stacks":stacks}))
+ }).collect();
+ (rows,ended.into_iter().collect())
 }
 #[cfg(test)]
 mod tests{

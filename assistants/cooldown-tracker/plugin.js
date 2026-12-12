@@ -31,20 +31,31 @@ function label(g,r){
  }
  return r.remaining>0?Math.ceil(r.remaining/1000)+"s":"Ready";
 }
-const speechQueue=[];let speaking=null;
+const speechQueue=[];let speaking=null,speechDeadline;
 function nextSpeech(){
  if(speaking||typeof speechSynthesis==="undefined"||typeof SpeechSynthesisUtterance==="undefined")return;
  while(speechQueue.length){
   const item=speechQueue.shift();if(Date.now()-item.at>5000||!modes[item.group])continue;
   const u=new SpeechSynthesisUtterance(item.text);u.lang="en-US";speaking=u;
-  const finish=()=>{if(speaking===u){speaking=null;nextSpeech()}};
+  const finish=()=>{if(speaking===u){clearTimeout(speechDeadline);speaking=null;nextSpeech()}};
   u.onend=finish;u.onerror=finish;
-  try{speechSynthesis.speak(u)}catch{speaking=null;continue;}break;
+  speechDeadline=setTimeout(()=>{
+   if(speaking!==u)return;
+   speaking=null;
+   try{speechSynthesis.cancel()}catch{}
+   nextSpeech();
+  },12000);
+  try{speechSynthesis.speak(u)}catch{clearTimeout(speechDeadline);speaking=null;continue;}break;
  }
 }
-function clearSpeech(){speechQueue.length=0;speaking=null;if(typeof speechSynthesis!=="undefined")try{speechSynthesis.cancel()}catch{}}
+function clearSpeech(){clearTimeout(speechDeadline);speechQueue.length=0;speaking=null;if(typeof speechSynthesis!=="undefined")try{speechSynthesis.cancel()}catch{}}
+function popup(g,message){
+ g.notice=message;g.until=Date.now()+3500;
+ clearTimeout(g.noticeTimer);
+ g.noticeTimer=setTimeout(()=>{g.notice=null;g.until=0;render()},3500);
+}
 function announce(g,message,c){
- if(c.popup){g.notice=message;g.until=Date.now()+3500;clearTimeout(g.noticeTimer);g.noticeTimer=setTimeout(()=>{g.notice=null;g.until=0;render()},3500)}
+ if(c.popup)popup(g,message);
  if(c.tts&&!speechQueue.some(x=>x.text===message&&x.group===g.key)){if(speechQueue.length>=4)speechQueue.shift();speechQueue.push({text:message,at:Date.now(),group:g.key});nextSpeech()}
 }
 function settings(g,force=false){
@@ -68,16 +79,17 @@ function settings(g,force=false){
  for(const [id,ui] of g.controls){Companion.put(ui.status,label(g,rows.get(id)));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts)}
  $(g.empty).hidden=ids.length>0;Companion.put($(g.empty),only?"No selected entries match.":query?"No matching entries.":g.key==="buffs"?"Waiting for a named timed effect on your character…":"Waiting for your first skill record…");
 }
-function render(){if(!ready)return;if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode below":!live.game?"Waiting for AION 2":!live.identity?"Waiting for your character":"Tracking your selected skills and buffs");for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>({name:g.known.get(id)||c.name||id,time:label(g,map.get(id))}));const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],opacity:prefs.opacity,notice}:null)}}
+function render(){if(!ready)return;if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode below":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":"Tracking your selected skills and buffs");for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>({name:g.known.get(id)||c.name||id,time:label(g,map.get(id))}));const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],opacity:prefs.opacity,notice}:null)}}
 function clear(g){clearTimeout(g.noticeTimer);g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
  if(data.identity!==live.identity||!data.game){for(const g of groups)clear(g);clearSpeech()}
  const valid=r=>Number.isSafeInteger(r.id)&&r.id>0&&typeof r.name==="string"&&Number.isFinite(r.remaining)&&r.remaining>=0;
  live={...data,rows:modes.cooldowns?data.rows.filter(valid).slice(0,128):[],buffs:modes.buffs&&Array.isArray(data.buffs)?data.buffs.filter(valid).slice(0,128):[]};
+ const ended=new Set(modes.buffs&&Array.isArray(data.endedBuffs)?data.endedBuffs.slice(0,128):[]);
  if(live.game&&live.identity)for(const g of groups){
   if(!modes[g.key])continue;
-  const rows=active(g);
+  const rows=active(g),popups=[];
   for(const [id,r] of rows){if(!g.known.has(id)&&g.known.size>=128)g.known.delete(g.known.keys().next().value);g.known.set(id,r.name)}
   for(const [id,c] of selected(g)){
    const r=rows.get(id),old=g.previous.get(id),buff=g.key==="buffs",charge=!buff&&isCharge(r);
@@ -85,15 +97,21 @@ function sample(data){
    const oldTime=old?(!buff&&isCharge(old)?old.next:old.remaining):null;
    const recovered=charge&&Number.isSafeInteger(r.charges)&&Number.isSafeInteger(old?.charges)&&r.charges>old.charges;
    const soon=old&&r&&!recovered&&c.lead>0&&oldTime>c.lead*1000&&time>0&&time<=c.lead*1000;
-   const done=old&&(buff?!r:charge?recovered:r&&!isCharge(old)&&oldTime>0&&time===0);
+   const done=buff?!r&&g.known.has(id)&&ended.has(Number(id)):old&&(charge?recovered:r&&!isCharge(old)&&oldTime>0&&time===0);
    if(done||soon){
     const status=buff?(soon?" ending soon":" ended")
      :charge?(soon?" next charge almost ready":old.charges===0?(r.estimated?" ready (estimated)":" ready")
       :(r.estimated?" charge recovered (estimated)":" charge recovered"))
      :(soon?" almost ready":" ready");
-    announce(g,c.message||(r?.name||c.name||id)+status,c);
+    const message=c.message||(r?.name||g.known.get(id)||c.name||id)+status;
+    if(c.popup)popups.push(message);
+    if(c.tts)announce(g,message,{tts:true});
    }
    if(r)g.previous.set(id,r);else g.previous.delete(id);
+  }
+  if(popups.length){
+   const messages=[...new Set(popups)];
+   popup(g,messages.slice(0,2).join(" · ")+(messages.length>2?" · +"+(messages.length-2):""));
   }
   for(const id of g.previous.keys())if(!config(g)[id]?.selected)g.previous.delete(id);
  }
