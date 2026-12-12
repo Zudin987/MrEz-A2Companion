@@ -387,6 +387,7 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
  const liveMeter=meter.locator('#meter-panel-live');await liveMeter.getByText('Test Cleric',{exact:true}).waitFor();await liveMeter.getByText('323.0K',{exact:true}).waitFor();await liveMeter.getByText('Test Cleric',{exact:true}).click();await liveMeter.getByText('Test Skill',{exact:true}).waitFor();await liveMeter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-search').fill('nonexistent');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-search').fill('Test boss');await meter.locator('#history-period').selectOption('all');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-pin').click();assert.match(await meter.locator('#history-comparison').textContent(),/Baseline/);await meter.locator('#history-unpin').click();await meter.locator('#history-skills').getByText('Test Skill',{exact:true}).waitFor();assert.equal(await meter.locator('#meter-panel-live').isVisible(),false);await meter.locator('#live').click();await meter.locator('#meter-panel-live').waitFor({state:'visible'});
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();
+ assert.equal(await meter.locator('#visibilityMode').inputValue(),'always');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
@@ -396,6 +397,11 @@ try{
    rollingPerformance:{ping:91,fps:132,windows:{30:{ping:75,fps:138},60:{ping:82,fps:136},300:{ping:86,fps:134}}}
   }});
  });
+ await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true&&window.testMeterPayload?.view?.id==='test:1');
+ await meter.locator('#standbyAfterIdle').check();await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
+ await meter.locator('#standbyAfterIdle').uncheck();await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true);
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeterReset',data:null}));
+ await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  const appearancePreset=meter.locator('#appearance-preset');
  await appearancePreset.selectOption('high-contrast');
  await meter.getByText('High contrast applied.',{exact:true}).waitFor();
@@ -678,6 +684,13 @@ try{
   assert(await page.locator('.meter-header').evaluate(e=>e.getBoundingClientRect().height<=32));
   assert.equal(await page.locator('.meter-summary .history-mode').textContent(),'Live');
   assert.equal(await page.locator('.hp-labels .kill-eta').textContent(),'ETA 01:00');
+  const group={...compact,view:{...compact.view,boss:true,captureScope:'party',groupSize:8,groupCoverage:true,groupCurrentDps:12000,groupAverageDps:12000,hpStale:false,elapsed:83000}};
+  await page.evaluate(v=>emitWidget(v),group);await page.locator('.group-pace-value[data-quality=bad]').waitFor();
+  assert.match(await page.locator('.group-pace-label').textContent(),/Force DPS/);
+  await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,groupCurrentDps:15500}});await page.locator('.group-pace-value[data-quality=warn]').waitFor();
+  await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,groupCurrentDps:20000}});await page.locator('.group-pace-value[data-quality=good]').waitFor();await fits(page.locator('.hud'),page,'group pace header');
+  await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,hpStale:true}});await page.locator('.group-pace-value[data-quality=unknown]').waitFor();
+  await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,mapId:20}});await page.locator('.group-pace').waitFor({state:'hidden'});
   const history={view:{...compact.view,outcome:'kill',ended:true,hpPercent:0,hpCurrent:0},prefs:{...compact.prefs,historyView:true,historyId:'saved:1'}};
   await page.evaluate(v=>emitWidget(v),history);
   await page.getByText('Cleared',{exact:true}).waitFor();
