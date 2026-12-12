@@ -1,0 +1,65 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+export function stageShopVision(bundle){
+ const dir=path.join(bundle,'black-cloud-cards');
+ const html=path.join(dir,'index.html'),panel=path.join(dir,'panel.js');
+ for(const name of ['shop-vision.js','shop-visibility.js']){
+  fs.copyFileSync(new URL('../assistants/black-cloud-cards/'+name,import.meta.url),path.join(dir,name));
+ }
+ function replace(text,needle,next){
+  if(text.split(needle).length!==2)throw Error('Black Cloud integration anchor is missing or repeated: '+needle.slice(0,100));
+  return text.replace(needle,next);
+ }
+ let page=fs.readFileSync(html,'utf8');
+ page=replace(page,'<script src="panel.js"></script>','<script src="shop-vision.js"></script><script src="shop-visibility.js"></script><script src="panel.js"></script>');
+ const controls='<details><summary>Pixel detection</summary><p>Align your cards first. Capture the open shop grid and a purchase panel once at the same game window size. Each capture gives you four seconds to return to AION 2.</p><div class="toolbar"><button id="shop-vision-grid" type="button" disabled>Capture shop grid</button><button id="shop-vision-purchase" type="button" disabled>Capture purchase panel</button><button id="shop-vision-reset" type="button" disabled>Clear detection</button></div><p id="shop-vision-status" class="status-line" role="status"></p></details>';
+ page=replace(page,'<details><summary>Advanced badge visibility</summary>',controls+'<details><summary>Advanced badge visibility</summary>');
+ fs.writeFileSync(html,page);
+ let source=fs.readFileSync(panel,'utf8');
+ source=replace(source,'  const mappingFor = (view)',`  const vision = window.createShopVisibility({
+    get: id => document.getElementById(id),
+    sample: () => a2.sampleBlackCloudShop(),
+    storage: a2.storage,
+    eligible: () => Boolean(calibration) && !suspended && gameRunning !== false,
+    blockedRegions: rect => {
+      const layout=shopLayout(scaleCalibration(calibration,{...rect,dpi:calibration?.dpi||1}));
+      if(!layout)return [];
+      const {points,closeFrame,dpi,ownedFrame}=layout;
+      const cards=points.map(({x,y})=>({
+        x:x-ownedFrame.offsetX,y:y-ownedFrame.offsetY,width:ownedFrame.width*dpi,height:ownedFrame.height*dpi,
+      }));
+      return [...cards,{...closeFrame,width:closeFrame.width*dpi,height:closeFrame.height*dpi}];
+    },
+    change: rect => {
+      if(rect&&!window.CompanionShopVision.sameRect(rect,gameWindow)){
+        gameWindow=rect;
+        measureDisplay=true;
+        draw();
+      }else if(!rect){
+        trackGameWindow();
+        updateHideTimer();
+      }
+      requestSync();
+    },
+    expired: () => setMode(null),
+    closeBadges: () => { if(mode)setMode(null); },
+  });
+
+  const mappingFor = (view)`);
+ source=replace(source,'    if (!mode) {\n      gameWindow = null;','    if (!mode || mode === "live" && vision.enabled()) {\n      gameWindow = null;');
+ source=replace(source,'    if (suspended) return closeOther(new Set());','    if (suspended || !vision.allowed()) return closeOther(new Set());');
+ source=replace(source,'      if (mode !== active) return;\n      const card =','      if (mode !== active || !vision.allowed()) return requestSync();\n      const card =');
+ source=replace(source,'    if (suspended) return;\n    const previous = opened.get(name);','    if (suspended || !vision.allowed()) return;\n    const previous = opened.get(name);');
+ source=replace(source,'    if (suspended) return;\n    if (resized) {','    if (suspended || !vision.allowed()) return;\n    if (resized) {');
+ source=replace(source,'    if (suspended) return;\n    if (position && (resized || moved))','    if (suspended || !vision.allowed()) return;\n    if (position && (resized || moved))');
+ source=replace(source,"    if (mode !== 'live') return;\n    timedStock","    if (mode !== 'live' || vision.enabled()) return;\n    timedStock");
+ source=replace(source,'    trackGameWindow();\n    requestSync();\n    draw();','    trackGameWindow();\n    vision.watch(mode === "live");\n    requestSync();\n    draw();');
+ source=replace(source,"    mode = 'align';\n    shopRecognized","    mode = 'align';\n    vision.watch(false);\n    shopRecognized");
+ source=replace(source,'      pendingMenuStock = null;\n      if (mode === "live" || mode === "edit")','      pendingMenuStock = null;\n      if (mode === "live" && vision.invalidate()) return;\n      if (mode === "live" || mode === "edit")');
+ source=replace(source,"      pendingMenuStock = null;\n      if (mode === 'live' || mode === 'edit') {","      pendingMenuStock = null;\n      if (mode === 'live' && vision.invalidate()) return;\n      if (mode === 'live' || mode === 'edit') {");
+ source=replace(source,'      a2.storage.get(\'card-alignment\').catch(() => null), a2.storage.get(\'slot-mappings\').catch(() => null),','      a2.storage.get(\'card-alignment\').catch(() => null), a2.storage.get(\'slot-mappings\').catch(() => null), vision.load(),');
+ // Refresh the existing game-viewport poll and timeout when visual settings change.
+
+ fs.writeFileSync(panel,source);
+}

@@ -50,6 +50,17 @@ try{
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
   window.testMeterPayload=null;
+  window.shopVisualMode='grid';
+  window.shopVisualFrame={x:0,y:0,width:2560,height:1440};
+  window.shopCaptures=0;
+  window.shopWindows=new Set();
+  window.shopCloseOpens=0;
+  const sampleColor=(i,mode)=>mode==='purchase'&&i<80?0x7c4070:(i%2?0x3d3c37:0x7a8283);
+  storage.set('black-cloud-cards/card-alignment',JSON.stringify({left:{x:362,y:504},right:{x:1932,y:915},dpi:1,
+   display:{x:0,y:0,width:2560,height:1440,dpi:1}}));
+  storage.set('black-cloud-cards/shop-appearance-samples',JSON.stringify({version:1,
+   differences:Array.from({length:24},(_,i)=>[i,sampleColor(i,'grid'),sampleColor(i,'purchase')]),shared:[]}));
+
   window.standbyPhotoCalls=0;
   window.standbyPhotoBytes=new Uint8Array();
   window.testGameState='connected';
@@ -65,6 +76,17 @@ try{
     window.standbyPhotoCalls++;
     return window.standbyPhotoBytes.slice().buffer;
    }
+   if(command==='plugin_companion_shop_sample'){
+    if(args.plugin!=='black-cloud-cards')throw Error('Wrong shop sample caller');
+    window.shopCaptures++;
+    if(window.shopVisualMode==='unfocused')return null;
+    return {rect:window.shopVisualFrame,colors:Array.from({length:960},(_,i)=>sampleColor(i,window.shopVisualMode))};
+   }
+   if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_open'){
+    window.shopWindows.add(args.name);
+    if(args.name==='cloud-shop-close')window.shopCloseOpens++;
+   }
+   if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_close')window.shopWindows.delete(args.name);
    if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_list')return structuredClone(view);
    if(command==='plugin_set_enabled'){view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
@@ -128,6 +150,39 @@ try{
    if(width===1107)await shell.screenshot({path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
  }
+ // Exercise the real shop settings frame with a mocked foreground capture.
+ await shell.locator('nav button[data-tab="utility"]').click();
+ const cloud=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await cloud.getByText('Visual detection active.',{exact:false}).waitFor({state:'attached'});
+ const shopIdle=await shell.evaluate(()=>window.shopCaptures);
+ await shell.waitForTimeout(250);
+ assert.equal(await shell.evaluate(()=>window.shopCaptures),shopIdle,'Shop visual capture ran without a live shop');
+ await shell.evaluate(()=>{
+  testPluginEvent({plugin:'black-cloud-cards',event:'game',data:{running:true}});
+  testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:true}});
+  testPluginEvent({plugin:'black-cloud-cards',event:'blackMarket',data:{kind:103,at:Date.now(),
+   goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1300+i,price:30+i,count:1}))}});
+ });
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ await shell.evaluate(()=>window.shopVisualMode='purchase');
+ await shell.waitForFunction(()=>window.shopWindows.size===0);
+ await shell.evaluate(()=>window.shopVisualMode='grid');
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ const beforeResize=await shell.evaluate(()=>window.shopCloseOpens);
+ await shell.evaluate(()=>{
+  window.shopVisualFrame={x:130,y:80,width:1920,height:1080};
+  testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:null}});
+ });
+ await shell.waitForFunction(count=>window.shopWindows.has('cloud-shop-close')&&window.shopCloseOpens>count,beforeResize);
+ await shell.evaluate(()=>window.shopVisualMode='unfocused');
+ await shell.waitForFunction(()=>window.shopWindows.size===0);
+ await shell.evaluate(()=>window.shopVisualMode='grid');
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'decoded:shop-map-loaded',data:{map:20},seq:1,at:Date.now()}));
+ await shell.waitForFunction(()=>window.shopWindows.size===0);
+ const abyssCaptureCount=await shell.evaluate(()=>window.shopCaptures);
+ await shell.waitForTimeout(300);
+ assert.equal(await shell.evaluate(()=>window.shopCaptures),abyssCaptureCount,'Shop visual capture continued in the Abyss');
  // Follow the generated bridge and objective renderer through two native-style
  // readings. An updated activity row must keep the same keyboard action.
  await shell.locator('nav button[data-tab="objective"]').click();

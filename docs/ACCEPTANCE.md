@@ -119,3 +119,9 @@ The browser test exercises the real assistant pages and sandbox bridge against a
 - Verify fixed schedules on the detected server clock, UTC reset timing, possible Invasion windows and observed openings. Test four pins plus an active reminder in the overlay.
 - Verify repeated equal ping and FPS samples are counted, missing readings are skipped, and history survives a restart and local midnight. Test FPS while running with and without administrator access, then pause FPS and verify ping history continues.
 - Check the FPS recorder with the dashboard closed, and compare game frame times and Companion memory in the Abyss with FPS recording off and on.
+
+## Black Cloud Shop visual detection
+
+- Outside the Abyss, align cards, open **Pixel detection**, and capture the shop grid and an item’s purchase panel at the same window size. Each capture gives four seconds to return to AION 2. Calibration stays local and stores selected color samples.
+- With automatic badges enabled, open Special, Pets, and Skins, select an item to open its purchase panel, then return to the grid. Badges should hide during purchase and reappear after the grid is confirmed.
+- Test window resizing, Alt+Enter, Alt+Tab, closing the shop into a different menu, and the Abyss. Unknown frames should keep badges hidden. Verify CPU and memory with actual Windows gameplay.
