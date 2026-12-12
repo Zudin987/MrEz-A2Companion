@@ -135,7 +135,8 @@ jobs:
            github.event.head_commit.message == 'Publish release v1.2.12' ||
            github.event.head_commit.message == 'Publish release v1.2.13' ||
            github.event.head_commit.message == 'Publish release v1.2.14' ||
-           github.event.head_commit.message == 'Publish release v1.2.15')))) ||
+           github.event.head_commit.message == 'Publish release v1.2.15' ||
+           github.event.head_commit.message == 'Publish release v1.2.16')))) ||
        (needs.build.result == 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
        github.event.before == '37510ccd211a9800b70c2ee70a15a41cb18a56a2' &&
        startsWith(github.event.head_commit.message, 'Publish verified v1.0.0 artifacts')))
