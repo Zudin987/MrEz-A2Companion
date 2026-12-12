@@ -62,7 +62,7 @@
 <label class="setting"><span><b>Ranking metric</b></span><select id="metric"><option value="dps">DPS</option><option value="damage">Damage</option></select></label>
 <label class="setting"><span><b>Combat power</b></span><input type="checkbox" id="cp" checked></label>
 <label class="setting"><span><b>Percentage column</b></span><input type="checkbox" id="share" checked></label>
-<label class="setting"><span><b>Current DPS column</b><small id="current-width">Visible at meter widths of 365 px or more.</small></span><input type="checkbox" id="showNow" checked></label>
+<label class="setting"><span><b>Current DPS column (5 sec)</b><small id="current-width">Visible at meter widths of 365 px or more.</small></span><input type="checkbox" id="showNow" checked></label>
 <label class="setting"><span><b>Total damage column</b><small id="damage-width">Visible at meter widths of 470 px or more with DPS ranking.</small></span><input type="checkbox" id="showDamage"></label>
 <label class="setting"><span><b>Party DPS summary</b></span><input type="checkbox" id="showParty" checked></label>
 <label class="setting"><span><b>Kill ETA and enrage</b></span><input type="checkbox" id="showPrediction" checked></label>
@@ -73,7 +73,7 @@
 <div class="section-head"><h2>Encounter history</h2><p>Choose an encounter to review rankings, fight averages and skill damage. Saved locally on this computer.</p></div>
 <div class="history-workspace" id="history-workspace">
  <div class="history-browser">
-  <div class="history-toolbar"><input type="search" id="history-search" placeholder="Search encounters" aria-label="Search encounters"><select id="history-sort" aria-label="Sort history"><option value="recent">Newest first</option><option value="dps">Highest personal DPS</option></select></div>
+  <div class="history-toolbar"><input type="search" id="history-search" placeholder="Search encounters" aria-label="Search encounters"><select id="history-sort" aria-label="Sort history"><option value="recent">Newest first</option><option value="dps">Highest personal DPS</option></select><select id="history-outcome" aria-label="Encounter result"><option value="all">All results</option><option value="kill">Clears</option><option value="wipe">Wipes</option><option value="other">Other / incomplete</option></select></div>
   <div id="history"></div><div class="history-pagination"><button id="history-prev" type="button">Previous</button><span id="history-page"></span><button id="history-next" type="button">Next</button></div>
   <div class="history-manage"><small>Up to 250 fights / 32 MB. Retention is configurable in Settings.</small><button id="clear" type="button">Clear history</button><div id="clear-confirm" hidden><p id="clear-question" role="status"></p><button id="clear-cancel" type="button">Cancel</button> <button id="clear-accept" type="button">Delete encounters</button></div></div>
  </div>

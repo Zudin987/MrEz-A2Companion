@@ -50,7 +50,7 @@ function settings(g,force=false){
  for(const [id,ui] of g.controls){Companion.put(ui.status,label(g,rows.get(id)));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts)}
  $(g.empty).hidden=ids.length>0;
 }
-function render(){if(!ready)return;for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>({name:g.known.get(id)||c.name||id,time:label(g,map.get(id))}));const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],opacity:prefs.opacity,notice}:null)}}
+function render(){if(!ready)return;if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode below":!live.game?"Waiting for AION 2":!live.identity?"Waiting for your character":"Tracking your selected skills and buffs");for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>({name:g.known.get(id)||c.name||id,time:label(g,map.get(id))}));const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],opacity:prefs.opacity,notice}:null)}}
 function clear(g){clearTimeout(g.noticeTimer);g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
@@ -81,7 +81,7 @@ function sample(data){
  }
  render();
 }
-a2.on("companionCooldowns",sample);a2.on("visible",v=>{visible=v!==false;if(visible)for(const g of groups)settings(g,true)});
+a2.on("companionCooldowns",sample);a2.on("visible",v=>{visible=v!==false;if(visible){for(const g of groups)settings(g,true);render()}});
 for(const g of groups)$(g.search).addEventListener("input",()=>settings(g,true));
 let modeBusy=false;
 for(const g of groups)$(g.toggle).addEventListener("change",async e=>{
@@ -101,7 +101,7 @@ async function start(){await a2.ready();const saved=await a2.storage.get("cooldo
  const sm=await a2.storage.get("tracking-modes").catch(()=>null);modes={cooldowns:sm?.cooldowns===true,buffs:sm?.buffs===true};const bp=await a2.storage.get("buffs-v1").catch(()=>null);if(bp&&typeof bp==="object"&&!Array.isArray(bp))buffPrefs=Object.fromEntries(Object.entries(bp).slice(0,32));
  for(const g of groups)$(g.toggle).checked=modes[g.key];
  $("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;
- if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});
+ await a2.widgets.lock(prefs.lock).catch(()=>{});
  ready=true;for(const g of groups)settings(g,true);render();
 }
 start().catch(e=>feedback(String(e)));

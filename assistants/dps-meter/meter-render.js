@@ -235,7 +235,7 @@ const MeterRender=(()=>{
   const period=MeterLogic.performanceLabel(prefs.performanceWindow);
   put(state.avgHeading,historical?"Fight avg":"Now / "+period+" avg");
   state.avgHeading.title=historical?"Recorded encounter averages":"Current / rolling "+period+" average";
-  state.foot.title=view?.truncated?"Partial data: actor limit reached":"";
+  state.foot.title=view?.truncated?"Partial data: actor limit reached":MeterLogic.rows(view).some(r=>r.omitted>0)?"Partial skill breakdown: skill limit reached":"";
  }
  function resize(root,width){
   root.style.setProperty("--width",width+"px");
