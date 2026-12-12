@@ -25,3 +25,7 @@ Automated Windows build, regression tests, installer checksum and corresponding 
 Collect at least two representative 60–120 minute crowded Abyss sessions using `Measure-Companion-Memory.ps1`. Include combat, map changes, idle recovery, FPS capture on/off and assistant enable/disable cycles. Review host and WebView private memory, CPU, handles, queue sizes and dropped events. Bounded assistant collections do not establish that every inherited capture or identity cache is bounded.
 
 Retain results locally and compare against the preceding version. Do not claim production stability or memory savings solely from CI.
+
+## Premium workspace
+
+- Verify Ctrl+K navigation, optional quick setup, last-page restore, deduplicated errors, unchanged control focus, settings retry, appearance undo and responsive settings jumps. In layout mode, test native drag, grid snapping and cancel/restore with previously opened overlays. Verify that per-assistant locks and positions survive restarts. New overlay previews and multiple saved arrangements are not assumed.

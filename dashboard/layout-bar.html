@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MrEz Overlay Arrangement</title>
+    <style>
+      /* The layout editor's bar (layout.rs): what editing does, snap and grid,
+         Cancel and Done, at the top of the meter's screen. */
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+      body {
+        font-family: "Pretendard", "Segoe UI", system-ui, sans-serif;
+        font-size: 13px;
+        color: #e8eef5;
+        user-select: none;
+      }
+      .bar {
+        box-sizing: border-box;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 10px 0 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(229, 196, 142, .55);
+        background: rgba(14, 20, 30, 0.94);
+        cursor: grab;
+      }
+      .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      .title { font-weight: 700; font-size: 14px; }
+      /* Two lines at most: it was cut off on one (Lock all took its room). */
+      .hint { color: rgba(232, 238, 245, 0.7); font-size: 11.5px; line-height: 1.3;
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      button {
+        border: none;
+        border-radius: 8px;
+        padding: 7px 12px;
+        font: inherit;
+        font-weight: 600;
+        color: #e8eef5;
+        background: rgba(255, 255, 255, 0.1);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button[hidden]{display:none!important}button:focus-visible{outline:2px solid #e5c48e;outline-offset:2px}
+      button:hover { background: rgba(255, 255, 255, 0.18); }
+      button.toggle[aria-pressed="true"] { background: rgba(229, 196, 142, .20); color: #e5c48e; }
+      button.done { background: #e5c48e; color: #211b12; }
+      button.done:hover { background: #f0d6a8; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <div class="text">
+        <span class="title" data-key="title">Arrange overlays</span>
+        <span class="hint" data-key="hint">Drag any piece into place. Dropped near an edge, it snaps to it. Done keeps the new positions.</span>
+      </div>
+      <button type="button" class="toggle snap" aria-pressed="true" data-key="snap">Snap</button>
+      <button type="button" class="toggle grid" aria-pressed="false"></button>
+      <button type="button" class="lockAll" hidden></button>
+      <button type="button" class="cancel" data-key="cancel">Cancel</button>
+      <button type="button" class="done" data-key="done">Done</button>
+    </div>
+    <script src="/src/js/layoutBar.js"></script>
+  </body>
+</html>

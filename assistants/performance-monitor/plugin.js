@@ -18,6 +18,15 @@ function setDay(day) {
   if (day.ping || day.fps) days.set(day.day, day);
 }
 
+let trendSignature="";
+function renderTrend(){
+ if(!visible||!$("weekly-trend").open)return;
+ const base=new Date(),keys=[];
+ for(let i=6;i>=0;i--){const d=new Date(base.getFullYear(),base.getMonth(),base.getDate()-i);keys.push([d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-"));}
+ const signature=JSON.stringify(keys.map(k=>[k,days.get(k)?.ping?.average,days.get(k)?.fps?.average]));if(signature===trendSignature)return;trendSignature=signature;
+ const nodes=keys.map(day=>{const el=document.createElement("div");el.className="trend-day";const data=days.get(day);for(const [tag,cls,value] of [["small","",day.slice(5)],["strong","ping-value",label(data?.ping?.average,"ms")],["strong","fps-value",label(data?.fps?.average,"FPS")]]){const n=document.createElement(tag);n.className=cls;n.textContent=value;el.append(n);}el.title=day;return el;});$("trend-grid").replaceChildren(...nodes);
+}
+$("weekly-trend").addEventListener("toggle",renderTrend);
 function renderHistory() {
   const keys = [...days.keys()].sort().reverse();
   keys.slice(60).forEach(key => days.delete(key));
@@ -47,6 +56,7 @@ function renderHistory() {
   }
   $("empty").hidden = days.size > 0;
   $("history").hidden = days.size === 0;
+  renderTrend();
 }
 
 function render() {

@@ -62,12 +62,13 @@ try{
   storage.set('black-cloud-cards/shop-appearance-samples',JSON.stringify({version:1,
    differences:Array.from({length:24},(_,i)=>[i,sampleColor(i,'grid'),sampleColor(i,'purchase')]),shared:[]}));
 
-  window.exitCalls=[];window.exitFailure=false;
+  window.exitCalls=[];window.exitFailure=false;window.layoutCalls=0;
   window.standbyPhotoCalls=0;
   window.standbyPhotoBytes=new Uint8Array();
   window.testGameState='connected';
   window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:(_path,scheme)=>{if(scheme!==undefined&&scheme!=='mrezplugin')throw Error('Wrong assistant protocol: '+scheme);return location.origin+'/'},invoke:async(command,args)=>{
    if(command==='quit_app'||command==='close_settings_window'){window.exitCalls.push(command);if(window.exitFailure)throw Error('Simulated exit failure');return null;}
+   if(command==='layout_edit_start'){window.layoutCalls++;return null;}
    if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',character:{serverId:1506},companionMap:1010,
      companionPerformance:{captureFps:true,live:{game:true,day:'2026-12-11',ping:87,fps:61,fpsState:'ok',captureFps:true,jitter:2.1},
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
@@ -125,6 +126,7 @@ try{
  assert(!await shell.locator('.connection-guide').isVisible());
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();await shell.locator('nav button[data-tab="overview"]').click();
  await shell.locator('#setup-open').click();await shell.locator('#setup-dialog').waitFor();await shell.locator('#setup-done').click();await shell.locator('#setup-dialog').waitFor({state:'hidden'});
+ await shell.locator('#arrange').click();await shell.locator('#layout-state').waitFor();assert.equal(await shell.evaluate(()=>window.layoutCalls),1);
  await shell.evaluate(()=>window.testGameState='offline');
  await shell.locator('#guide-title').filter({hasText:'Start AION 2'}).waitFor();
  await shell.locator('#cards .assistant-state').filter({hasText:'game closed'}).first().waitFor();
@@ -381,6 +383,9 @@ try{
  await meter.locator('#preset-json').fill(JSON.stringify(exported));
  await meter.locator('#preset-import').click();
  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
+ await meter.getByRole('button',{name:'Restore default appearance',exact:true}).click();
+ await meter.locator('#appearance-undo').click();
+ assert.equal(await appearance.getAttribute('data-bar-shape'),'rounded');
  await meter.getByRole('button',{name:'Restore default appearance',exact:true}).click();
  assert.equal(await appearance.getAttribute('data-bar-shape'),'original');
  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');

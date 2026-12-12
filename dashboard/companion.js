@@ -249,6 +249,12 @@ document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 $("setup-open").onclick=()=>setupDialog.showModal();for(const id of ["setup-close","setup-done"])$(id).onclick=()=>setupDialog.close();
 $("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("setup-assistants").onclick=()=>{setupDialog.close();nav("overview");$("cards").scrollIntoView({block:"start"})};
 $("visibility-shortcut").onclick=()=>{nav("preferences");$("visibility").closest("details").open=true;$("visibility").scrollIntoView({block:"start"})};
+let arranging=false,layoutEpoch=0;
+async function arrange(){if(arranging)return;arranging=true;$("arrange").disabled=true;$("setup-arrange").disabled=true;const stamp=++layoutEpoch;
+ try{if(!invoke)throw Error("Companion engine is unavailable.");await invoke("layout_edit_start");if(stamp===layoutEpoch){setText("layout-state","Move your recently used overlays, then choose Done or Cancel on the floating toolbar.");$("layout-state").hidden=false;}}
+ catch(e){say("Unable to arrange overlays: "+String(e?.message||e),true)}
+ finally{arranging=false;$("arrange").disabled=false;$("setup-arrange").disabled=false}}
+$("arrange").onclick=()=>void arrange();$("setup-arrange").onclick=()=>{setupDialog.close();void arrange()};
 const exitDialog=$("exit-dialog");
 let exitBusy=false;
 function setExitBusy(value){exitBusy=value;for(const id of ["exit-cancel","exit-tray","exit-confirm"])$(id).disabled=value;}
@@ -331,6 +337,7 @@ async function start(){
   subscribe(listenOwn,"companion-assistant",e=>{if(e.payload==="dps-meter-settings"){nav("meter");const entry=frames.get("dps-meter");if(entry&&!entry.failed)entry.frame.deliver("companionOpenSettings",true);else meterSettingsPending=true;return}const s=specs.find(x=>x.id===e.payload);if(s)nav(s.tab)}),
   subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;syncVisibility()}),
   subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;syncVisibility();lastList=0;refresh()}),
+  subscribe(listen,"layout-editing",e=>{if(e.payload===false){layoutEpoch++;$("layout-state").hidden=true}}),
   subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":"preferences"))
  ]);
  if(closed)return;

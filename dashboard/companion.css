@@ -225,3 +225,5 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 #notice:not([hidden]){position:fixed;z-index:5;right:var(--gutter);bottom:14px;max-width:min(440px,calc(100vw - 84px));display:flex;align-items:center;gap:10px;padding:10px 12px;color:var(--ok);background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 4px 18px #0006;pointer-events:auto}#notice.error{color:var(--bad)}#notice-text{min-width:0;overflow-wrap:anywhere;flex:1}#notice-icon{display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;width:20px;height:20px;flex:none;font-weight:650}#notice-dismiss{min-height:26px;width:26px;padding:2px;background:transparent;border:0;color:var(--muted);flex:none}
 @media(max-width:700px){.quick-label{display:none}}@media(max-width:475px){.header-actions{gap:6px}.overview-intro{flex-wrap:wrap}.session-tools button{flex:1 1 auto}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#layout-state{font-size:12px;margin:-13px 0 16px}

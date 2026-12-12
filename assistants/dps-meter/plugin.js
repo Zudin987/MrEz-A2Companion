@@ -223,9 +223,13 @@ function syncControls(){
  syncBarOpacity(prefs.barOpacity);
  syncAppearancePreset();
 }
-function applyLook(values,base=""){
+let undoLook=null;
+for(const b of document.querySelectorAll("[data-jump]"))b.onclick=()=>{const group=$(b.dataset.jump);if(group.tagName==="DETAILS")group.open=true;(group.querySelector("h3,summary")||group).focus({preventScroll:true});group.scrollIntoView({block:"start",behavior:"instant"});};
+$("appearance-undo").onclick=()=>{if(!undoLook)return;const previous=undoLook;undoLook=null;applyLook(previous.values,previous.base,false);$("appearance-undo").hidden=true;appearanceFeedback("Previous appearance restored.");};
+function applyLook(values,base="",remember=true){
  const clean=MeterLogic.appearance(values);
  if(!Object.keys(clean).length){appearanceFeedback("No valid appearance settings found.");return;}
+ if(remember){undoLook={values:MeterLogic.appearance(prefs),base:appearanceBase};$("appearance-undo").hidden=false;}
  clean.meterStyle??=MeterLogic.appearanceDefaults.meterStyle;
  if(clean.showHeader===false&&clean.showColumnLabels===undefined)clean.showColumnLabels=false;
  prefs={...prefs,...clean};

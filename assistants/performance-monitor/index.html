@@ -6,7 +6,7 @@
   <title>Performance</title>
   <link rel="stylesheet" href="assistant.css">
   <link rel="stylesheet" href="tools.css">
-  <style>.perf-sample-range{display:block;font-size:11px;opacity:.72;white-space:normal;overflow-wrap:anywhere}.perf-sample-range[hidden]{display:none}</style>
+  <style>.perf-sample-range{display:block;font-size:11px;opacity:.72;white-space:normal;overflow-wrap:anywhere}.perf-sample-range[hidden]{display:none}.trend-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:10px}.trend-day{min-width:0;padding:6px 3px;background:#151b25;border:1px solid #364253;border-radius:5px;text-align:center}.trend-day strong,.trend-day small{display:block;font-size:11px;overflow-wrap:anywhere}.trend-day small{color:#b3bfd0}.trend-day .ping-value{color:#e5c48e}.trend-day .fps-value{color:#92ddbe}@media(max-width:460px){.trend-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}</style>
 </head>
 <body class="desktop-assistant">
   <section class="surface">
@@ -29,7 +29,7 @@
     <p class="status-line" id="feedback" role="status"></p><div class="save-state" id="save-state" data-state="idle"><span data-save-status role="status"></span><button type="button" data-save-retry hidden>Retry save</button></div>
   </section>
   <section class="surface">
-    <div class="section-head"><h2>Daily history</h2><p>Up to 60 days, grouped by your PC’s local date.</p></div>
+    <div class="section-head"><h2>Daily history</h2><p>Up to 60 days, grouped by your PC’s local date.</p></div><details class="advanced" id="weekly-trend"><summary>Last seven calendar days</summary><div id="trend-grid" class="trend-grid" aria-label="Daily average ping and FPS"></div></details>
     <p class="empty" id="empty">No measurements yet. Start AION 2 to collect ping and FPS samples.</p>
     <table class="tool-table" id="history" hidden>
       <thead><tr><th scope="col">Day</th><th scope="col">Ping</th><th scope="col">FPS</th></tr></thead>

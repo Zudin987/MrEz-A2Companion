@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 const root=path.resolve(process.argv[2]||'.');
 const read=f=>fs.readFileSync(path.join(root,f),'utf8');
-for(const f of ['companion.html','companion.css','companion.js','companion-idle.html']){
+for(const f of ['companion.html','companion.css','companion.js','companion-idle.html','layout-bar.html']){
  assert.equal(read('dist/'+f),read('public/'+f),'Missing or altered release asset: '+f);
 }
 const html=read('dist/companion.html');

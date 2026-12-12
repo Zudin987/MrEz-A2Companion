@@ -1073,6 +1073,9 @@ plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'pub fn companion_probe_result() -> Value { companion_policy::probe_result() }','pub fn companion_probe_result(app: tauri::AppHandle) -> Value {\n    let mut result=companion_policy::probe_result();\n    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));\n    if let Ok(host)=host(&app){let pending=host.pending.lock().unwrap_or_else(|p| p.into_inner());result["queueEvents"]=serde_json::json!(pending.len());result["queueBytes"]=serde_json::json!(pending.iter().map(|p|p.wire_bytes).sum::<usize>());}\n    result\n}','local queue counters');
 prepared.set(pluginPath,plugins);
 
+const layoutPath="src-tauri/src/layout.rs";
+prepared.set(layoutPath,replaceOnce(prepared.get(layoutPath)||fs.readFileSync(path.join(upstream,layoutPath),"utf8"),'.title("A2Tools Layout")','.title("MrEz Overlay Arrangement")',layoutPath));
+prepared.set("public/layout-bar.html",fs.readFileSync(path.join(root,"dashboard/layout-bar.html"),"utf8"));
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

@@ -644,3 +644,5 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
 .meter[data-meter-style=combat]:not(.is-standby)[data-bar-fill=gradient][data-bar-direction=right] .meter-row:not(.dead) .meter-bar {
  background:linear-gradient(270deg,color-mix(in srgb,var(--job) 27%,#151923),color-mix(in srgb,var(--job) 49%,#151923));
 }
+
+.settings-jump{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 16px;padding-bottom:12px;border-bottom:1px solid #364253}.settings-jump button{min-height:32px;padding:6px 10px}.meter-settings-group{scroll-margin-top:12px}.meter-settings-group h3:focus-visible{outline:2px solid #e5c48e;outline-offset:4px}
