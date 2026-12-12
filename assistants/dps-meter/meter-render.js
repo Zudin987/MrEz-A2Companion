@@ -67,7 +67,7 @@ const MeterRender=(()=>{
   partyCurrent.append(partyNow);
   partyAverage.append(partyAvg);
   partyValues.append(partyCurrent,partyAverage);
-  party.append(el("span","","Party DPS"),partyValues);
+  const partyLabel=el("span","","Party DPS");party.append(partyLabel,partyValues);state.partyLabel=partyLabel;
 
   const head=el("div","meter-head"),metricHead=el("button","metric sort-button","Avg DPS"),shareHead=el("button","share sort-button","Share"),nowHead=el("button","now-dps sort-button","Now"),damageHead=el("button","damage-col sort-button","Dmg");for(const b of [metricHead,shareHead,nowHead,damageHead])b.type="button";head.append(el("span","rank","#"),el("span","name-head","Player"),damageHead,nowHead,metricHead,shareHead);
   for(const [button,key] of [[metricHead,"metric"],[shareHead,"share"],[nowHead,"currentDps"],[damageHead,"damage"]]){button.addEventListener("click",()=>{if(state.sortKey===key)state.descending=!state.descending;else{state.sortKey=key;state.descending=true;}render(root,state.lastView,state.lastPrefs,state.onPlayer,state.onAction);});}
@@ -80,7 +80,7 @@ const MeterRender=(()=>{
    foot.append(item);
   }
   foot.append(avgHeading);
-  const content=el("div","meter-content"),inner=el("div","meter-content-inner");inner.append(hp,prediction,party,head,list,foot);content.append(inner);
+  const scopeNote=el("div","meter-scope-note");scopeNote.hidden=true;state.scopeNote=scopeNote;const targetSelect=el("select","quick-history meter-target-select");targetSelect.setAttribute("aria-label","Lock tracked target");targetSelect.title="Choose a tracked target or follow automatically";targetSelect.addEventListener("pointerdown",e=>e.stopPropagation());targetSelect.addEventListener("change",()=>state.onAction?.("select-target",targetSelect.value));state.targetSelect=targetSelect;targetSelect.hidden=true;const content=el("div","meter-content"),inner=el("div","meter-content-inner");inner.append(hp,prediction,targetSelect,scopeNote,party,head,list,foot);content.append(inner);
   Object.assign(state,{target,clock,total,attempt,history,historyControl,historyLabel,savedBanner,returnLive,hp,hpTrack,hpFill,hpText,hpNumbers,prediction,enrage,eta,status,margin,partyNow,partyAvg,nowHead,damageHead,avgFps,avgPing,avgHeading,metricHead,shareHead,list,empty,foot,content,fps,ping});
   root.prepend(header,content);states.set(root,state);
   new ResizeObserver(()=>{
@@ -126,6 +126,8 @@ const MeterRender=(()=>{
  function render(root,view,prefs={},onPlayer,onAction){
   const state=states.get(root)||init(root,onPlayer,onAction);state.onPlayer=onPlayer;state.onAction=onAction;state.lastView=view;state.lastPrefs=prefs;
   const width=applyAppearance(root,prefs);
+  const nearby=view?.captureScope==="nearby",selfOnly=view?.captureScope==="self";put(state.partyLabel,nearby?"Observed DPS":selfOnly?"Personal DPS":"Party DPS");state.scopeNote.hidden=!(nearby||view?.truncated);put(state.scopeNote,view?.truncated?"Partial capture · tracking limit reached":nearby?"Observed damage only":"");
+  const trackedTargets=Array.isArray(view?.targets)?view.targets.slice(0,8):[],targetSignature=JSON.stringify(trackedTargets);state.targetSelect.hidden=!onAction||prefs.historyView===true||trackedTargets.length<2&&!view?.targetLocked;if(state.targetSelect.dataset.key!==targetSignature){state.targetSelect.dataset.key=targetSignature;state.targetSelect.replaceChildren(new Option("Follow target",""),...trackedTargets.map(t=>new Option((t.name||"Target")+" · "+t.id,String(t.id))));}state.targetSelect.value=view?.targetLocked?String(view.target):"";
   const columns=MeterLogic.visibleColumns(root.offsetWidth||width,prefs);
   const style={...MeterLogic.appearanceDefaults,...MeterLogic.appearance(prefs)};
   for(const k of ["meterStyle","barShape","barDirection","barFill","ownHighlight","numberFormat","animation"])if(root.dataset[k]!==style[k])root.dataset[k]=style[k];
@@ -301,7 +303,7 @@ const MeterDetails=(()=>{
   st.r=r;st.v=v;st.onClose=close;st.close.hidden=!close;st.skills=(Array.isArray(r.skills)?r.skills:[]).slice(0,96);const job=MeterLogic.job(r.job),file=MeterRender.iconFiles[job];root.style.setProperty("--analysis-accent",MeterLogic.color(job));
   if(file){const url="assets/classes/"+file+".png";if(st.avatar.getAttribute("src")!==url){st.avatar.hidden=false;st.avatar.src=url;}}else st.avatar.hidden=true;
   put(st.name,r.name||"Unknown");put(st.sub,(job?job[0].toUpperCase()+job.slice(1)+" · ":"")+(v.targetName||"Encounter"));put(st.dps,num(r.dps));put(st.total,fmt(r.damage));const rates=MeterLogic.rates(r);
-  const ranked=MeterLogic.rows(v).slice().sort((a,b)=>b.damage-a.damage),rank=ranked.findIndex(x=>x.id===r.id);put(st.rank,(rank>=0&&!v.truncated?"Rank #"+(rank+1)+" · ":"")+rate(r.share)+" party damage");
+  const ranked=MeterLogic.rows(v).slice().sort((a,b)=>b.damage-a.damage),rank=ranked.findIndex(x=>x.id===r.id);put(st.rank,(rank>=0&&!v.truncated?"Rank #"+(rank+1)+" · ":"")+rate(r.share)+(v.captureScope==="nearby"?" observed damage":v.captureScope==="self"?" personal damage":" party damage"));
   [rate(rates.crit),rate(rates.hit),num(r.deaths),MeterLogic.elapsed(v.duration),num(r.cp),rate(r.share)].forEach((x,i)=>put(st.metrics[i],x));st.perf.hidden=!r.own;const p=v.performance||{};[Number.isFinite(p.ping)?num(p.ping)+" ms":"—",num(p.fps),num(p.accuracyStat),num(p.criticalStat)].forEach((x,i)=>put(st.pvalues[i],x));draw(st);
  }
  return {render};

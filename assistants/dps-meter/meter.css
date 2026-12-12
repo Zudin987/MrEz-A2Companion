@@ -697,3 +697,5 @@ body>.hud.detail-window{width:var(--detail-width,500px);max-width:none;max-heigh
 .skill-row{background:#ffffff03;border-color:#ffffff0a;min-height:34px}.skill-row:hover,.skill-row[aria-expanded=true]{background:#ffffff09}.skill-symbol{border:1px solid #ffffff13;box-sizing:border-box}
 .analysis-stack{height:9px;gap:2px}.analysis-tools strong{font-size:12px;letter-spacing:.025em}.analysis-columns{font-size:10px}.analysis-note{opacity:.8}
 body>.hud.detail-window{border-radius:9px;border-color:#c4aa773f;box-shadow:inset 0 1px #ffffff0a}
+
+.meter-scope-note{font-size:10px;color:#e1c28b;padding:2px 5px;line-height:1.3}.meter-target-select{display:block;width:100%;max-width:100%;margin:3px 0;box-sizing:border-box;font-size:11px}.meter-scope-note[hidden],.meter-target-select[hidden]{display:none!important}#capture-warning{color:#e0c18c}#meter-tracking select{max-width:55%;min-width:0}
