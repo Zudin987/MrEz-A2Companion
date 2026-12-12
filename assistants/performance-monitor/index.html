@@ -6,6 +6,7 @@
   <title>Performance</title>
   <link rel="stylesheet" href="assistant.css">
   <link rel="stylesheet" href="tools.css">
+  <style>.perf-sample-range{display:block;font-size:11px;opacity:.72;white-space:normal;overflow-wrap:anywhere}.perf-sample-range[hidden]{display:none}</style>
 </head>
 <body class="desktop-assistant">
   <section class="surface">
@@ -31,7 +32,7 @@
     <div class="section-head"><h2>Daily history</h2><p>Up to 60 days, grouped by your PC’s local date.</p></div>
     <p class="empty" id="empty">No measurements yet. Start AION 2 to collect ping and FPS samples.</p>
     <table class="tool-table" id="history" hidden>
-      <thead><tr><th scope="col">Day</th><th scope="col">Ping · avg / range / samples</th><th scope="col">FPS · avg / range / samples</th></tr></thead>
+      <thead><tr><th scope="col">Day</th><th scope="col">Ping</th><th scope="col">FPS</th></tr></thead>
       <tbody id="days"></tbody>
     </table>
   </section>

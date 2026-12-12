@@ -28,10 +28,10 @@ function renderHistory() {
       const date = document.createElement("th");
       date.scope = "row";
       date.textContent = day;
-      const ping = document.createElement("td");
-      const fps = document.createElement("td");
-      row.append(date, ping, fps);
-      return [day, {row, ping, fps}];
+      const cell=()=>{const td=document.createElement("td"),average=document.createElement("strong"),detail=document.createElement("small");detail.className="perf-sample-range";td.append(average,detail);return {td,average,detail}};
+      const ping=cell(),fps=cell();
+      row.append(date,ping.td,fps.td);
+      return [day,{row,ping,fps}];
     }));
     $("days").replaceChildren(...Array.from(rows.values(), entry => entry.row));
   }
@@ -39,9 +39,10 @@ function renderHistory() {
     const data = days.get(day);
     for (const [key, unit] of [["ping", "ms"], ["fps", "FPS"]]) {
       const metric = data[key];
-      const summary=metric?`${label(metric.average,unit)} · ${metric.min}–${metric.max} · ${metric.count} samples`:"—";
-      Companion.put(row[key],summary);
-      row[key].title=metric?`${metric.count} samples · ${metric.min}–${metric.max} ${unit}`:"";
+      Companion.put(row[key].average,label(metric?.average,unit));
+      const detail=metric&&Number.isFinite(metric.min)&&Number.isFinite(metric.max)&&Number.isFinite(metric.count)?`${metric.min}–${metric.max} · ${metric.count} samples`:"";
+      Companion.put(row[key].detail,detail);row[key].detail.hidden=!detail;
+      row[key].td.title=detail;
     }
   }
   $("empty").hidden = days.size > 0;

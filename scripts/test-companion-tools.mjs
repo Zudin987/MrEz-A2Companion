@@ -72,3 +72,7 @@ assert.equal(logic.reminderPhase(now+300000,now),"before");
 assert.equal(logic.reminderPhase(now,now,60000),"start");
 assert.equal(logic.showReminder({at:now+600000},now,600000),true);
 assert.equal(logic.showReminder({at:now+600001},now,600000),false);
+
+assert.equal(logic.bossVisible({at:now+600000},now,600000),true);
+assert.equal(logic.bossVisible({at:now+600001},now,600000),false);
+assert.equal(logic.bossVisible({at:now+600000},now),false);

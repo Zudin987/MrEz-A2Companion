@@ -148,7 +148,7 @@ try{
    }
    const dimensions=await shell.evaluate(()=>({nav:document.querySelector('nav').scrollWidth-document.querySelector('nav').clientWidth,body:document.body.scrollWidth-document.body.clientWidth,main:document.querySelector('main').scrollWidth-document.querySelector('main').clientWidth}));
    assert(dimensions.nav<=1&&dimensions.body<=1&&dimensions.main<=2,tab+' overflow at '+width+': '+JSON.stringify(dimensions));
-   if(tab==='performance')await shell.locator('.embedded-panel:visible').frameLocator('iframe').getByText('60 FPS',{exact:true}).waitFor();
+   if(tab==='performance'){const p=shell.locator('.embedded-panel:visible').frameLocator('iframe');await p.locator('#fps').getByText('61 FPS',{exact:true}).waitFor();await p.locator('#days').getByText('60 FPS',{exact:true}).waitFor();await p.locator('#days').getByText('57–64 · 190 samples',{exact:true}).waitFor();}
    if(width===1107)await shell.screenshot({path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
  }
@@ -231,8 +231,8 @@ try{
   today:{day:'2026-12-11',ping:{average:82,min:70,max:96,count:3},fps:{average:59,min:57,max:60,count:120}}
  }}));
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
- await perf.locator('#days').getByText('59 FPS · 57–60 · 120 samples',{exact:true}).waitFor();
- await perf.locator('#days').getByText('82 ms · 70–96 · 3 samples',{exact:true}).waitFor();
+ await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();await perf.locator('#days').getByText('57–60 · 120 samples',{exact:true}).waitFor();
+ await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();await perf.locator('#days').getByText('70–96 · 3 samples',{exact:true}).waitFor();
  await shell.locator('nav button[data-tab="combat"]').click();
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  const cooldownToggle=tracker.locator('#cooldown-enabled'),buffToggle=tracker.locator('#buff-enabled');

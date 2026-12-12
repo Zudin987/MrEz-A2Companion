@@ -794,7 +794,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 let performance=companion_performance::meter_reading();
                                 let outside=state.data_storage.companion_meter_standby_area();
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
-                                    "outside":outside,
+                                    "outside":outside,\n                                    "mapId":state.data_storage.companion_map_id(),
                                     "ping":performance.as_ref().map(|(ping,_,_)|ping),
                                     "rollingPerformance":performance.as_ref().map(|(_,_,rolling)|rolling)
                                 }}));

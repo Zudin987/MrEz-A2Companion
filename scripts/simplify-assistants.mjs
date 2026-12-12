@@ -40,8 +40,9 @@ export function simplifyAssistants(bundle) {
   ['<summary>Pixel detection</summary>','<summary>Pixel detection · Step 2</summary>']
  ]);
  edit("boss-telegraph","plugin.js",[
-  ['  for (const g of Object.keys(DATA.groups)) {','  const current=engine.currentMap();\n  const groups=Object.keys(DATA.groups).sort((a,b)=>Number((DATA.groups[b]?.maps||[]).includes(current))-Number((DATA.groups[a]?.maps||[]).includes(current)));\n  for (const g of groups) {'],
-  ['    det.open = !!q || openGroups.has(g);','    det.open = !!q || openGroups.has(g) || (DATA.groups[g]?.maps||[]).includes(current);']
+  ['const openGroups = new Set();','const openGroups = new Set();\nlet lastLibraryMap = null;'],
+  ['  for (const g of Object.keys(DATA.groups)) {','  const current=engine.currentMap();\n  const groups=Object.keys(DATA.groups).sort((a,b)=>Number((DATA.groups[b]?.maps||[]).includes(current))-Number((DATA.groups[a]?.maps||[]).includes(current)));\n  if(current!==lastLibraryMap){lastLibraryMap=current;const group=groups.find(g=>(DATA.groups[g]?.maps||[]).includes(current));if(group)openGroups.add(group);}\n  for (const g of groups) {'],
+  ['    showMapStatus();\n    void placeWidget();\n    void syncBingoWidget();','    showMapStatus();\n    renderBosses();\n    void placeWidget();\n    void syncBingoWidget();']
  ]);
  console.log("Simplified objective, cube and raid controls; preserved tracking preferences and locks.");
 }
