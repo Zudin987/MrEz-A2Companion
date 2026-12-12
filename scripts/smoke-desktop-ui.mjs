@@ -255,6 +255,7 @@ try{
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();await perf.locator('#days').getByText('57–60 · 120 samples',{exact:true}).waitFor();
  await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();await perf.locator('#days').getByText('70–96 · 3 samples',{exact:true}).waitFor();
+ await perf.locator('#history-export summary').click();await perf.locator('#export-csv').click();assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
  await shell.locator('nav button[data-tab="combat"]').click();
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  const cooldownToggle=tracker.locator('#cooldown-enabled'),buffToggle=tracker.locator('#buff-enabled');
@@ -278,6 +279,7 @@ try{
  await tracker.getByText('3/3 charges · Ready',{exact:true}).waitFor();
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).count(),0);
   const skillRow=tracker.locator('#skills section').filter({hasText:'Sample skill'});await skillRow.locator('input[type=checkbox]').first().check();assert(await skillRow.locator('input[type=checkbox]').first().isChecked(),'Selected skill must remain checked after rendering');await skillRow.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
+ await tracker.locator('#skills-selected-only').check();assert.equal(await tracker.locator('#skills-count').textContent(),'1 / 8 selected');await skillRow.getByRole('button',{name:'Test alert'}).click();await shell.waitForFunction(()=>window.testTrackerPayload?.notice?.startsWith('Test · '));await shell.waitForFunction(()=>window.testTrackerClosed,{},{timeout:7000});await tracker.locator('#skills-selected-only').uncheck();
   assert(!await tracker.locator('#overlay').isChecked());
   await shell.evaluate(sampleTrackedEffects,{charges:0,remaining:3000,next:3000});await shell.evaluate(sampleTrackedEffects,{charges:1,remaining:0,next:3000});
   await shell.waitForFunction(()=>window.testTrackerPayload?.notice&&window.testTrackerPayload.rows.length===0);
@@ -485,8 +487,8 @@ try{
   await fits(page.locator('.box.bingo'),page,'Bingo');
  });
  await widget('objective-tracker','tracked-objectives',350,234,async page=>{
-  await page.evaluate(()=>emitWidget({revision:1,view:{mode:'compact',scale:1,opacity:.95,accent:'#dec18a',age:true,rows:[{name:'Corridor Core',status:'Preview',percent:18.4,eta:23000,age:1000,trend:'HP falling'},{name:'Guardian Lord Nahma',status:'Stale',percent:63.7,age:12000,source:'Local',trend:'HP stable'}]}}));
-  await page.locator('.monitor-card').nth(1).waitFor();await fits(page.locator('.monitor-card').nth(1),page,'second objective');
+  await page.evaluate(()=>emitWidget({revision:1,view:{mode:'compact',scale:1,opacity:.95,accent:'#dec18a',age:true,rows:[{name:'Corridor Core',status:'Preview',percent:18.4,eta:23000,age:1000,trend:'HP falling'},{name:'Guardian Lord Nahma',status:'Stale',percent:63.7,age:12000,source:'Local',trend:'HP stable',eta:11000,rate:4}]}}));
+  await page.locator('.monitor-card').nth(1).waitFor();const stale=page.locator('.monitor-card').nth(1);await stale.getByText('Last known HP',{exact:true}).waitFor();assert.equal(await stale.getByText('Est. defeat',{exact:true}).count(),0);await fits(stale,page,'second objective');
  });
  await widget('heal-alert','cooldowns',330,285,async page=>{
   await page.evaluate(()=>emitWidget({rows:[{name:'Voice of Doom',time:'24s'},{name:'Charge skill',time:'2 charges · next 6s'}],opacity:90,notice:'Skill ready'}));
