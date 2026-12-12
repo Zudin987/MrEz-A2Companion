@@ -8,6 +8,7 @@ const IDLE:i64=60_000;
 const DUMMY_IDLE:i64=10_000;
 const EXTENDED_ACTORS:usize=32;
 const PENDING_MISSES:usize=256;
+const PENDING_DAMAGE:usize=128;
 const PENDING_MS:i64=3000;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Policy{pub dungeon:bool,pub dummy:bool,pub world:bool,pub abyss:bool,pub scope:u8,pub targets:u8,pub protect:bool,pub dummy_seconds:u32}
@@ -34,7 +35,7 @@ struct Skill { multi_hits:u64, damage:i64, hits:u64, crits:u64, misses:u64, resi
 struct Actor { healing:i64, damage_taken:i64, multi_hits:u64, priority:u8, name:String, job:String, cp:Option<i64>, own:bool, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64, dead:bool, deaths:u32, recent:Recent }
 struct Fight { own_casts:BTreeMap<i32,(u32,u8,i64)>, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
 #[derive(Default)]
-pub(super) struct Meter { pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
+pub(super) struct Meter { pending_damage:VecDeque<(Hit,u32,bool,bool)>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
 pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool,pub dummy:bool}
 impl Meter {
  pub fn clear(&mut self){let policy=self.policy;*self=Self{policy,..Self::default()};}
@@ -42,7 +43,26 @@ impl Meter {
  pub fn select(&mut self,id:Option<i32>)->bool{if let Some(id)=id{if !self.fights.contains_key(&id){return false}self.focus=Some(id);}self.locked=id;true}
  pub fn note(&mut self,h:Hit){let priority=if h.own{2}else{1};self.note_scoped(h,priority,true,false);}
  pub fn note_scoped(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool){self.note_scoped_multi(h,priority,boss,abyss,0);}
+ // Only already-classified players with no resolved name may enter this
+ // short buffer. A later confirmed in-scope hit releases matching records.
+ pub fn note_unresolved(&mut self,h:Hit,multi:u32,boss:bool,abyss:bool){
+  if h.amount<=0||self.policy.scope==0||h.dummy{return;}
+  self.pending_damage.retain(|(p,_,_,_)|h.at.saturating_sub(p.at)<=PENDING_MS);
+  if self.pending_damage.len()>=PENDING_DAMAGE{self.pending_damage.pop_front();}
+  self.pending_damage.push_back((h,multi,boss,abyss));
+ }
  pub fn note_scoped_multi(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32) {
+  let len=self.pending_damage.len();
+  for _ in 0..len{
+   let Some((mut p,m,pboss,pabyss))=self.pending_damage.pop_front()else{break};
+   if h.at.saturating_sub(p.at)>PENDING_MS{continue;}
+   if p.actor==h.actor&&p.target==h.target&&p.npc==h.npc&&p.at<=h.at{
+    p.name=h.name.clone();p.job=h.job.clone();p.cp=h.cp;p.own=h.own;self.note_scoped_inner(p,priority,pboss,pabyss,m);
+   }else{self.pending_damage.push_back((p,m,pboss,pabyss));}
+  }
+  self.note_scoped_inner(h,priority,boss,abyss,multi);
+ }
+ fn note_scoped_inner(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32) {
   let cap=if self.policy.scope==2 && !(abyss&&self.policy.protect){EXTENDED_ACTORS}else{ACTORS};
   if self.policy.targets==1&&!h.own&&self.focus!=Some(h.target){return;}
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|!f.ended&&h.at.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000){if let Some(f)=self.fights.get_mut(&h.target){f.ended=true;f.outcome=Some("timed");}return;}
@@ -80,6 +100,7 @@ impl Meter {
  }
  // Support is observed during the focused encounter, not attributed to a particular
  // buff or skill cast. Never create a new damage actor merely from healing.
+ pub fn discard_unresolved_actor(&mut self,actor:i32){self.pending_damage.retain(|(h,_,_,_)|h.actor!=actor);self.pending_misses.retain(|(_,id,_),_|*id!=actor);}
  pub fn own_cast(&mut self,actor:i32,skill:i32,seq:u8,at:i64){
   let Some(f)=self.focus.and_then(|id|self.fights.get_mut(&id))else{return};
   if f.ended||at<f.start||at.saturating_sub(f.last)>=IDLE||!f.actors.get(&actor).is_some_and(|a|a.own){return}
@@ -111,8 +132,8 @@ impl Meter {
  }
  pub fn no_damage(&mut self,target:i32,actor:i32,skill:i32,resist:bool)->bool{let Some(f)=self.fights.get_mut(&target) else{return false};if f.ended{return false}let Some(a)=f.actors.get_mut(&actor) else{return false};if resist{a.resists=a.resists.saturating_add(1)}else{a.misses=a.misses.saturating_add(1)}let key=(skill,false);if a.skills.contains_key(&key)||a.skills.len()<SKILLS{let s=a.skills.entry(key).or_default();if resist{s.resists=s.resists.saturating_add(1)}else{s.misses=s.misses.saturating_add(1)}}true}
  pub fn target_hp(&mut self,id:i32,hp:i64,max:i64,at:i64){if max>0&&hp>=0&&hp<=max{if let Some(f)=self.fights.get_mut(&id){if f.ended{return}if f.hp_raw.is_some_and(|(old,m)|hp>old||m!=max){f.hp_samples.clear();f.last_hp_loss=None;}else if f.hp_raw.is_some_and(|(old,_)|hp<old){f.last_hp_loss=Some(at);}f.hp_raw=Some((hp,max));f.hp=Some((hp as f64*100.0/max as f64,at));while f.hp_samples.front().is_some_and(|(t,_)|at.saturating_sub(*t)>20_000){f.hp_samples.pop_front();}if f.hp_samples.back().is_none_or(|(t,_)|at.saturating_sub(*t)>=1000){if f.hp_samples.len()>=21{f.hp_samples.pop_front();}f.hp_samples.push_back((at,hp));}}}}
- pub fn target_spawned(&mut self,id:i32){self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
- pub fn target_dead(&mut self,id:i32){self.pending_misses.retain(|(target,_,_),_|*target!=id);if let Some(f)=self.fights.get_mut(&id){if !f.dummy&&f.outcome!=Some("wipe"){f.ended=true;f.outcome=Some("kill");f.hp=Some((0.0,f.last));if let Some((_,max))=f.hp_raw{f.hp_raw=Some((0,max));}}}}
+ pub fn target_spawned(&mut self,id:i32){self.pending_damage.retain(|(h,_,_,_)|h.target!=id&&h.actor!=id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
+ pub fn target_dead(&mut self,id:i32){self.pending_damage.retain(|(h,_,_,_)|h.target!=id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if let Some(f)=self.fights.get_mut(&id){if !f.dummy&&f.outcome!=Some("wipe"){f.ended=true;f.outcome=Some("kill");f.hp=Some((0.0,f.last));if let Some((_,max))=f.hp_raw{f.hp_raw=Some((0,max));}}}}
  pub fn snapshot(&self,now:i64)->Option<Value>{
   let id=self.focus?;let f=self.fights.get(&id)?;
   let timed=f.dummy&&self.policy.dummy_seconds>0&&now.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000;
@@ -186,4 +207,12 @@ mod tests{
 #[cfg(test)] #[test] fn companion_extended_cast_dedup(){
  let mut m=Meter::default();m.note(Hit{target:7,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at:1000,skill:11,dot:false,amount:100,crit:false,dummy:false});
  m.own_cast(1,123,2,1200);m.own_cast(1,123,2,1250);m.own_cast(1,123,3,1300);m.own_cast(2,123,4,1400);assert_eq!(m.snapshot(1400).unwrap()["ownCasts"][0]["count"],2);
+}
+
+#[cfg(test)] #[test] fn companion_extended_pending_identity(){
+ let mut m=Meter::default();let mut p=Policy::default();p.scope=2;m.set_policy(p);
+ let h=|actor,at|Hit{target:7,npc:7,actor,name:"Player".into(),job:"Cleric".into(),cp:None,own:false,at,skill:11,dot:false,amount:100,crit:false,dummy:false};
+ m.note_unresolved(h(2,1000),1,true,false);m.note_scoped(h(2,2000),0,true,false);assert_eq!(m.snapshot(2000).unwrap()["total"],200);
+ m.note_unresolved(h(3,3000),0,true,false);m.note_scoped(h(3,7000),0,true,false);assert_eq!(m.snapshot(7000).unwrap()["total"],300);
+ for i in 10..1000{m.note_unresolved(h(i,7500),0,true,false);}assert!(m.pending_damage.len()<=PENDING_DAMAGE);m.clear();assert!(m.pending_damage.is_empty());
 }
