@@ -1301,6 +1301,10 @@ plugins=replaceOnce(plugins,'pub fn plugin_list(app: tauri::AppHandle) -> Result
     Ok(result)
 }`,'verify real settings IPC and loaded assistants');
 prepared.set(pluginPath,plugins);
+// Native map-load events include same-map teleports when the decoder observes them.
+let telemetryData=prepared.get(dataPath);
+telemetryData=replaceOnce(telemetryData,"        let from = inner.current_map_id.replace(map_id);","        let from = inner.current_map_id.replace(map_id);\n        if inner.companion_mode { crate::plugins::companion_performance::mark_map_transition(now_ms()); }","mark native map transition for performance samples");
+prepared.set(dataPath,telemetryData);
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

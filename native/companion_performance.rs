@@ -20,6 +20,32 @@ const DAILY_KEY: &str = "companion.performance.daily";
 const DAYS: u64 = 60;
 const SAVE_EVERY: Duration = Duration::from_secs(20);
 const PING_FRESH_MS: i64 = 30_000;
+const PRE_TRANSITION_MS:i64=3_000;
+const SETTLE_MS:i64=5_000;
+static MAP_TRANSITION:std::sync::atomic::AtomicI64=std::sync::atomic::AtomicI64::new(0);
+pub(crate) fn mark_map_transition(at:i64){MAP_TRANSITION.store(at,std::sync::atomic::Ordering::Relaxed);}
+#[derive(Clone,Copy)]
+struct PendingReading{at:i64,ping:Option<(u32,i64)>,fps:Option<u32>,daily:bool}
+#[derive(Default)]
+struct TransitionGate{last_transition:i64,settle_until:i64,game:bool,pending:VecDeque<PendingReading>,seen_ping:Option<i64>}
+impl TransitionGate{
+ fn observe(&mut self,now:i64,game:bool,map_at:i64){
+  if !game||game!=self.game||map_at!=self.last_transition{
+   self.pending.clear();self.settle_until=now.saturating_add(SETTLE_MS);self.last_transition=map_at;self.seen_ping=None;
+  }
+  self.game=game;
+ }
+ fn paused(&self,now:i64)->bool{!self.game||now<self.settle_until}
+ fn queue(&mut self,mut sample:PendingReading){
+  if self.paused(sample.at){return;}
+  sample.ping=sample.ping.filter(|(_,at)|*at>=self.settle_until&&self.seen_ping.is_none_or(|last|*at>last));
+  if let Some((_,at))=sample.ping{self.seen_ping=Some(at);}
+  if sample.ping.is_none()&&sample.fps.is_none(){return;}
+  if self.pending.len()>=16{self.pending.pop_front();}
+  self.pending.push_back(sample);
+ }
+ fn take(&mut self,now:i64)->Option<PendingReading>{if !self.paused(now)&&self.pending.front().is_some_and(|s|now.saturating_sub(s.at)>=PRE_TRANSITION_MS){self.pending.pop_front()}else{None}}
+}
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 struct Summary {
@@ -104,6 +130,7 @@ struct Journal {
     rolling_ping: Rolling,
     rolling_fps: Rolling,
     rolling_ping_at: Option<i64>,
+    transition: TransitionGate,
 }
 
 static JOURNAL: OnceLock<Mutex<Journal>> = OnceLock::new();
@@ -202,7 +229,7 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     let enabled = super::plugin_on(app, ID);
     let path = state.app_data_dir.join(FILE);
     if !enabled && !super::plugin_on(app,"dps-meter") {
-        if let Some(lock)=JOURNAL.get(){let mut j=lock.lock().unwrap_or_else(|p|p.into_inner());j.rolling_ping=Rolling::default();j.rolling_fps=Rolling::default();j.rolling_ping_at=None;j.live=Value::Null;}
+        if let Some(lock)=JOURNAL.get(){let mut j=lock.lock().unwrap_or_else(|p|p.into_inner());j.rolling_ping=Rolling::default();j.rolling_fps=Rolling::default();j.rolling_ping_at=None;j.transition=TransitionGate::default();j.live=Value::Null;}
         return;
     }
     let today = Local::now().date_naive();
@@ -230,28 +257,33 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     if enabled {journal.load(&path, today);journal.prune(today);}
     if !game {journal.rolling_ping=Rolling::default();journal.rolling_fps=Rolling::default();journal.rolling_ping_at=None;}
     journal.rolling_ping.expire(now);journal.rolling_fps.expire(now);
-    if let Some((value,at))=ping {
-        if journal.rolling_ping_at.is_none_or(|previous|at>previous){journal.rolling_ping.record(at,value,now);journal.rolling_ping_at=Some(at);}
-    }
-    if !capture_fps {journal.rolling_fps=Rolling::default();}
-    if let Some(value)=fps {journal.rolling_fps.record(now,value,now);}
-    let mut extra = None;
-    if enabled && record_daily {
-        if let Some((value, at)) = ping {
-            if journal.record_ping(value, at, today) {
-                extra = local_day(at).and_then(|day| journal.history.get(&day).map(|data| view(day, data)));
-            }
+    let map_at=MAP_TRANSITION.load(std::sync::atomic::Ordering::Relaxed);
+    journal.transition.observe(now,game,map_at);
+    journal.transition.queue(PendingReading{at:now,ping,fps,daily:enabled&&record_daily});
+    let paused=journal.transition.paused(now);
+    let threshold=journal.transition.settle_until;
+    if !capture_fps{journal.rolling_fps=Rolling::default();}
+    let mut extra=None;
+    while let Some(sample)=journal.transition.take(now){
+        if let Some((value,at))=sample.ping{
+            if journal.rolling_ping_at.is_none_or(|previous|at>previous){journal.rolling_ping.record(at,value,now);journal.rolling_ping_at=Some(at);}
+            if enabled&&record_daily&&sample.daily&&journal.record_ping(value,at,today){extra=local_day(at).and_then(|day|journal.history.get(&day).map(|data|view(day,data)));}
         }
-        if let Some(value) = fps {
-            journal.record_fps(value, today);
+        if let Some(value)=sample.fps.filter(|_|capture_fps){
+            journal.rolling_fps.record(sample.at,value,now);
+            if enabled&&record_daily&&sample.daily{if let Some(day)=local_day(sample.at).filter(|day|*day>=cutoff(today)&&*day<=today){journal.record_fps(value,day);if day!=today{extra=journal.history.get(&day).map(|data|view(day,data));}}}
         }
     }
+    let ping=(!paused).then(||journal.rolling_ping.samples.back().copied().filter(|(at,_)|*at>=threshold&&now.saturating_sub(*at)<=PING_FRESH_MS).map(|(at,value)|(value,at))).flatten();
+    let fps=(!paused&&capture_fps).then(||journal.rolling_fps.samples.back().copied().filter(|(at,_)|*at>=threshold&&now.saturating_sub(*at)<=5_000).map(|(_,value)|value)).flatten();
+    let fps_state=if paused&&game&&capture_fps{"waiting"}else if fps_state=="ok"&&fps.is_none(){"waiting"}else{fps_state};
     if enabled {
         journal.save(&path, false);
     }
-    let jitter = ping.and_then(|_| state.ping_tracker.current_jitter_ms());
+    // Jitter is calculated from accepted samples only.
+    let jitter=if ping.is_some(){let mut it=journal.rolling_ping.samples.iter().rev().filter(|(at,_)|*at>=threshold).take(10);let mut previous=it.next().map(|(_,v)|*v);let(mut total,mut n)=(0u64,0u64);for (_,v) in it{if let Some(p)=previous{total+=u64::from(p.abs_diff(*v));n+=1;}previous=Some(*v);}if n>0{Some(total as f64/n as f64)}else{None}}else{None};
     let data = json!({
-        "game": game, "day": today, "ping": ping.map(|(value, _)| value), "jitter": jitter,
+        "game": game, "day": today, "transition":paused&&game, "ping": ping.map(|(value, _)| value), "jitter": jitter,
         "fps": fps, "fpsState": fps_state, "captureFps": capture_fps, "recordDaily": record_daily,
         "today": journal.history.get(&today).map(|data| view(today, data)), "extra": extra
     });
@@ -375,4 +407,15 @@ fn companion_performance_short_windows_share_the_same_samples() {
     assert_eq!(readings.short_averages(now),[Some(30.0),Some(45.0),Some(60.0)]);
     assert_eq!(readings.short_averages(now+30_000),[None,Some(30.0),Some(60.0)]);
     assert_eq!(readings.average(),Some(70.0));
+}
+
+#[cfg(test)]
+#[test]
+fn companion_performance_transition_excludes_pending_and_keeps_real_spikes(){
+ let mut g=TransitionGate::default();g.observe(0,true,0);
+ let sample=|at,value|PendingReading{at,ping:Some((value,at)),fps:Some(60),daily:true};
+ g.queue(sample(6000,40));assert!(g.take(8999).is_none());assert_eq!(g.take(9000).unwrap().ping,Some((40,6000)));
+ g.queue(sample(10000,800));g.observe(11000,true,11000);assert!(g.take(14000).is_none());g.queue(sample(13000,900));assert!(g.take(17000).is_none());
+ g.queue(sample(17000,300));assert_eq!(g.take(20000).unwrap().ping,Some((300,17000)));
+ g.observe(21000,false,11000);assert!(g.take(30000).is_none());
 }
