@@ -858,7 +858,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  overlayHost=replaceOnce(overlayHost,'iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }','iframe { color-scheme: light; display: block; width: 100%; height: 100%; border: 0; background: transparent !important; }','transparent child frame');
  prepared.set(overlayHostPath,overlayHost);
  meterWidgets=prepared.get(meterWidgetsPath);
- meterWidgets=replaceOnce(meterWidgets,'    crate::platform::window::joined(&widget, crate::platform::ProcessGroup::Plugins);',`    if matches!(id.as_str(),"dps-meter"|"event-timers"){
+ meterWidgets=replaceOnce(meterWidgets,'    crate::platform::window::joined(&widget, crate::platform::ProcessGroup::Plugins);',`    if matches!(id.as_str(),"dps-meter"|"event-timers"|"boss-telegraph"|"heal-alert"){
         if let Err(e)=widget.set_background_color(Some(tauri::window::Color(0,0,0,0))){tracing::warn!("Overlay transparency: {e}");}
     }
     crate::platform::window::joined(&widget, crate::platform::ProcessGroup::Plugins);`,'explicit transparent WebView2');

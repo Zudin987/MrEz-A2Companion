@@ -25,9 +25,9 @@ function label(g,r){
  if(!r)return g.key==="buffs"?"Inactive":"Unknown";
  if(g.key==="buffs")return Math.ceil(r.remaining/1000)+"s"+(r.stacks>1?" · ×"+r.stacks:"");
  if(isCharge(r)){
-  const count=Number.isSafeInteger(r.charges)?(r.estimated?"~":"")+r.charges+(Number.isSafeInteger(r.max)?"/"+r.max:"")+" charges":"Charge count unknown";
-  if(r.next>0)return count+" · Next in "+Math.ceil(r.next/1000)+"s";
-  return count+(r.charges===0?" · Waiting for recharge timer":r.charges>0?" · Ready":"");
+  const count=Number.isSafeInteger(r.charges)?r.charges+(Number.isSafeInteger(r.max)?"/"+r.max:"")+" charges":"Charge count unknown";
+  if(r.next>0)return count+" · Next in "+Math.ceil(r.next/1000)+"s"+(r.estimated?" · Est.":"");
+  return count+(r.charges===0?" · Waiting for recharge timer":r.charges>0?" · Ready":"")+(r.estimated?" · Est.":"");
  }
  return r.remaining>0?Math.ceil(r.remaining/1000)+"s":"Ready";
 }
@@ -79,7 +79,7 @@ function settings(g,force=false){
  for(const [id,ui] of g.controls){Companion.put(ui.status,label(g,rows.get(id)));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts)}
  $(g.empty).hidden=ids.length>0;Companion.put($(g.empty),only?"No selected entries match.":query?"No matching entries.":g.key==="buffs"?"Waiting for a named timed effect on your character…":"Waiting for your first skill record…");
 }
-function render(){if(!ready)return;if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode below":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":"Tracking your selected skills and buffs");for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>({name:g.known.get(id)||c.name||id,time:label(g,map.get(id))}));const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],opacity:prefs.opacity,notice}:null)}}
+function render(){if(!ready)return;if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode below":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":"Tracking your selected skills and buffs");for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>{const r=map.get(id),charge=g.key==="cooldowns"&&isCharge(r);return {name:g.known.get(id)||c.name||id,time:label(g,r),kind:g.key==="buffs"?"buff":charge?"charge":"skill",estimated:r?.estimated===true,charges:charge?r?.charges:null,max:charge?r?.max:null,next:charge?r?.next:null,remaining:r?.remaining,stacks:g.key==="buffs"?r?.stacks:null,known:!!r};});const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],opacity:prefs.opacity,notice}:null)}}
 function clear(g){clearTimeout(g.noticeTimer);g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;

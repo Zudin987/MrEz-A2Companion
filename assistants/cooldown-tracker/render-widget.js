@@ -1,12 +1,16 @@
-const hud=document.querySelector(".hud"),rows=document.getElementById("rows"),notice=document.querySelector(".notice"),title=document.getElementById("tracker-title");
-const entries=[];
-const put=(el,value)=>{if(el.textContent!==value)el.textContent=value};
+const hud=document.querySelector(".hud"),rows=document.getElementById("rows"),notice=document.querySelector(".notice"),title=document.getElementById("tracker-title"),count=document.getElementById("tracker-count");
+const entries=[],put=(el,value)=>{value=String(value);if(el.textContent!==value)el.textContent=value};
+function sec(value){return Math.ceil(value/1000)+"s";}
 a2.on("widget",view=>{
  if(!view||!Array.isArray(view.rows)){hud.hidden=true;return}
  hud.hidden=false;put(title,view.title||"Skill cooldowns");hud.style.opacity=String(Math.max(.3,Math.min(1,Number(view.opacity)/100||.9)));
- const data=view.rows.slice(0,8);
+ const data=view.rows.slice(0,8);put(count,data.length?data.length+" tracked":"");
  while(entries.length>data.length)entries.pop().row.remove();
- while(entries.length<data.length){const row=document.createElement("div"),name=document.createElement("span"),time=document.createElement("output");row.className="skill";row.append(name,time);rows.append(row);entries.push({row,name,time});}
- for(let i=0;i<data.length;i++){const r=data[i],e=entries[i],t=String(r.time??"Unknown");put(e.name,String(r.name??""));put(e.time,t);e.row.dataset.state=t==="Ready"||t.endsWith(" · Ready")?"ready":t==="Unknown"||t==="Inactive"?"inactive":t.startsWith("~")?"estimated":"running";}
+ while(entries.length<data.length){const row=document.createElement("div"),dot=document.createElement("i"),name=document.createElement("span"),out=document.createElement("output"),pips=document.createElement("span"),time=document.createElement("span"),estimate=document.createElement("small");row.className="skill";dot.className="skill-dot";name.className="skill-name";pips.className="charge-pips";estimate.className="skill-est";estimate.textContent="Est.";estimate.title="Estimated from observed game events, not confirmed by the server";out.append(pips,time,estimate);row.append(dot,name,out);rows.append(row);entries.push({row,name,time,pips,estimate});}
+ for(let i=0;i<data.length;i++){const r=data[i],e=entries[i];let t=String(r.time??"Unknown"),state="running";const est=r.estimated===true||t.startsWith("~")||t.endsWith(" · Est.");t=t.replace(/^~/,"").replace(/ · Est\.$/,"");let charges=Number.isSafeInteger(r.charges)?r.charges:null,max=Number.isSafeInteger(r.max)?r.max:null;
+  if(r.kind==="charge"){state=charges>0?"ready":charges===0?"running":"inactive";t=charges===null?"Unknown":(max?charges+"/"+max:String(charges))+(r.next>0?" · "+sec(r.next):charges>0?" · Ready":" · Waiting");}
+  else if(r.kind==="buff"){state=r.known?"active":"inactive";t=r.known&&Number.isFinite(r.remaining)?sec(r.remaining)+(r.stacks>1?" · "+r.stacks+" stacks":""):"Inactive";}
+  else if(t==="Ready"||t.endsWith(" · Ready"))state="ready";else if(t==="Unknown"||t==="Inactive")state="inactive";
+  const show=max!==null&&max>0&&max<=8&&charges!==null;e.pips.hidden=!show;const sig=show?max+":"+charges+":"+est:"";if(e.pips.dataset.sig!==sig){e.pips.dataset.sig=sig;e.pips.replaceChildren();if(show)for(let j=0;j<max;j++){const p=document.createElement("i");p.className=j<charges?(est?"filled estimated":"filled"):"";e.pips.append(p);}}e.pips.setAttribute("aria-hidden","true");e.estimate.hidden=!est;put(e.name,r.name??"");e.name.title=e.name.textContent;put(e.time,t);e.row.dataset.state=state;}
  put(notice,view.notice||"");notice.hidden=!view.notice;
 });

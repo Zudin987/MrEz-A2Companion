@@ -319,7 +319,7 @@ try{
  await shell.evaluate(sampleTrackedEffects,{remaining:0,next:null});
  await tracker.getByText('0/3 charges · Waiting for recharge timer',{exact:true}).waitFor();
  await shell.evaluate(sampleTrackedEffects,{charges:1,estimated:true,next:6000});
- await tracker.getByText('~1/3 charges · Next in 6s',{exact:true}).waitFor();
+ await tracker.getByText('1/3 charges · Next in 6s · Est.',{exact:true}).waitFor();
  await shell.evaluate(sampleTrackedEffects,{charges:3,remaining:0,next:null});
  await tracker.getByText('3/3 charges · Ready',{exact:true}).waitFor();
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).count(),0);

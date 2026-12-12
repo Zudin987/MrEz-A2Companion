@@ -6,11 +6,13 @@ const change=(id,file,fn)=>{const p=path.join(root,id,file);fs.writeFileSync(p,f
 const once=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Overlay patch mismatch: '+a);return s.replace(a,b)};
 const append=(id,file,css)=>change(id,file,s=>s+'\n/* Companion overlay polish */\n'+css+'\n');
 append('boss-telegraph','widget.css',[
- '.box:not(.bingo){padding:calc(var(--s)*.13) calc(var(--s)*.28);border-radius:8px;border-left:3px solid currentColor;font-weight:650}',
- '.big{font-size:min(var(--s),9vw);line-height:1.1;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:balance}',
+ '.box:not(.bingo){padding:clamp(8px,calc(var(--s)*.19),16px) clamp(12px,calc(var(--s)*.42),25px);border-radius:10px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-left:3px solid currentColor;font-weight:650;box-shadow:inset 0 1px #ffffff12;box-sizing:border-box}',
+ '.big{font-size:min(var(--s),8.5vw);line-height:1.16;font-family:Segoe UI,sans-serif;font-weight:650;letter-spacing:-.024em;overflow-wrap:anywhere;text-wrap:balance;text-shadow:0 1px 3px #000b}',
  '.second .big{font-size:min(calc(var(--s)*.6),6vw)}',
- '.test-label{display:table;margin:0 auto 4px;padding:2px 7px;border:1px solid #e5c48e88;border-radius:4px;color:#f4dbb0;background:#211b16;font:700 11px/1.25 "Segoe UI",sans-serif;letter-spacing:.07em}',
- '.sub{font-size:clamp(13px,3vw,calc(var(--s)*.34));line-height:1.25}',
+ '.box:not(.bingo) .big{color:color-mix(in srgb,currentColor 35%,#f4f0e7)}',
+ 'html,body{color-scheme:light;background:transparent!important}',
+ '.test-label,.callout-kicker{display:table;margin:0 auto 5px;padding:2px 7px;border-radius:4px;color:inherit;font:650 10px/1.25 "Segoe UI",sans-serif;letter-spacing:.12em}.test-label{border:1px solid currentColor}.callout-kicker{opacity:.94}',
+ '.sub{font-size:clamp(12px,2.8vw,calc(var(--s)*.34));line-height:1.3;color:#e1e3e6;text-shadow:0 1px 3px #000b}',
  '.box.bingo{background:rgba(17,21,28,.96);border-color:#706044;border-radius:8px;padding:9px;color:#f1f2f5}',
  '.bingo-head{font-size:13px}.bingo-north{color:#dec18a}',
  '.bingo-grid{gap:4px;margin:8px 0}.bingo-grid span{background:#273342;border-color:#405263;border-radius:4px}',
@@ -29,6 +31,8 @@ change('boss-telegraph','widget.js',s=>{
           label.className = "test-label";
           label.textContent = "TEST";
           box.append(label);
+        } else {
+          const label=document.createElement("span");label.className="callout-kicker";label.textContent="MECHANIC";box.append(label);
         }
         box.append(big);`);
 });
