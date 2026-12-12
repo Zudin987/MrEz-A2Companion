@@ -39,5 +39,9 @@ export function simplifyAssistants(bundle) {
   ['<h2>Overlay setup</h2><p>Align badges to your shop layout and run a preview.</p>','<h2>Step 1 · Align your badges</h2><p>Open the game shop, align the cards, then complete Step 2 in Pixel detection.</p>'],
   ['<summary>Pixel detection</summary>','<summary>Pixel detection · Step 2</summary>']
  ]);
+ edit("boss-telegraph","plugin.js",[
+  ['  for (const g of Object.keys(DATA.groups)) {','  const current=engine.currentMap();\n  const groups=Object.keys(DATA.groups).sort((a,b)=>Number((DATA.groups[b]?.maps||[]).includes(current))-Number((DATA.groups[a]?.maps||[]).includes(current)));\n  for (const g of groups) {'],
+  ['    det.open = !!q || openGroups.has(g);','    det.open = !!q || openGroups.has(g) || (DATA.groups[g]?.maps||[]).includes(current);']
+ ]);
  console.log("Simplified objective, cube and raid controls; preserved tracking preferences and locks.");
 }

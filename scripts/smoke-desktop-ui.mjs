@@ -221,6 +221,9 @@ try{
  await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
  await timers.locator('#view').evaluate(e=>{e.value='pinned';e.dispatchEvent(new Event('change'));});
  assert.equal(await timers.locator('.timer-row').count(),1);
+ await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1507}}));
+ await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
+ await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
  await shell.locator('nav button[data-tab="performance"]').click();
  const perf=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'performance-monitor',event:'companionPerformance',data:{
@@ -228,13 +231,14 @@ try{
   today:{day:'2026-12-11',ping:{average:82,min:70,max:96,count:3},fps:{average:59,min:57,max:60,count:120}}
  }}));
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
- await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();
- await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();
+ await perf.locator('#days').getByText('59 FPS · 57–60 · 120 samples',{exact:true}).waitFor();
+ await perf.locator('#days').getByText('82 ms · 70–96 · 3 samples',{exact:true}).waitFor();
  await shell.locator('nav button[data-tab="combat"]').click();
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  const cooldownToggle=tracker.locator('#cooldown-enabled'),buffToggle=tracker.locator('#buff-enabled');
  assert.equal(await cooldownToggle.isChecked(),false);
  assert.equal(await buffToggle.isChecked(),false);
+ assert.match(await tracker.locator('#tracking-status').textContent(),/Tracking disabled/);
  const sampleTrackedEffects=(skill={})=>testPluginEvent({plugin:'heal-alert',event:'companionCooldowns',data:{
   game:true,identity:'1506:Test Cleric',rows:[{id:1,name:'Sample skill',remaining:4000,chargeTracked:true,charges:0,max:3,next:4000,...skill}],
   buffs:[{id:2,name:'Sample buff',remaining:7000,stacks:2}]

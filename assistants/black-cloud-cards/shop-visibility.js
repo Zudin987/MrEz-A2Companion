@@ -49,7 +49,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
     unknownSince??=Date.now();
     if(Date.now()-unknownSince>=6000){expired();return;}
    }else unknownSince=null;
-   timer=setTimeout(poll,!available?400:streak>=2?200:100);
+   timer=setTimeout(poll,!available?400:streak>=5?250:streak>=2?200:100);
   };
   timer=setTimeout(poll,100);
  }
@@ -109,7 +109,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  };
  async function load(){
   const saved=await storage.get(key).catch(()=>null);
-  if(model.validProfile(saved)){profile=saved;status("Visual detection active. Badges show only on the confirmed shop grid.");}
+  if(model.validProfile(saved)){profile=saved;status("Ready · visual detection active. Badges show only on the confirmed shop grid.");}else status("Calibration required · align cards and capture both shop views. Fallback visibility remains available.");
   loaded=true;controls();restart();
  }
  controls();
