@@ -85,7 +85,7 @@ function paint(force=false){if(!ready)return;const v=previewMode?MeterLogic.demo
   updateColumnNotes();
  }
  // Keep the same widget and screen position when switching between views.
- if(prefs.overlay&&prefs.standby&&gameRunning&&standbyTelemetry?.outside===true&&!(prefs.standbyHideAbyss&&Number.isInteger(standbyTelemetry.mapId)&&standbyTelemetry.mapId>=20&&standbyTelemetry.mapId<=23)&&!quickFight&&(!live||live.idle)){
+ if(prefs.overlay&&prefs.standby&&gameRunning&&(standbyTelemetry?.outside===true||(!live||live.idle)&&Number.isInteger(standbyTelemetry?.mapId)&&!(standbyTelemetry.mapId>=600000&&standbyTelemetry.mapId<700000))&&!(prefs.standbyHideAbyss&&Number.isInteger(standbyTelemetry.mapId)&&standbyTelemetry.mapId>=20&&standbyTelemetry.mapId<=23)&&!quickFight&&(!live||live.idle)){
   const standby=StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow);
   if(standby.name){
    overlayId=null;

@@ -41,7 +41,7 @@ const patches={
     ],
     [
       "        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {",
-      "        if inner.companion_mode { let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);return inner.companion_meter.as_mut().is_some_and(|m|m.no_damage(target_id,actor,skill_code,matches!(kind,NoDamageHit::Resist))); }\n        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {"
+      "        if inner.companion_mode { let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);let own=inner.local_player_id==Some(i64::from(actor));let party=in_party(&inner,actor);let known=inner.known_player_ids.contains(&actor)&&inner.nickname_storage.contains_key(&actor);let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);let policy=inner.companion_meter_policy;if !inner.mob_storage.contains_key(&target_id)||inner.known_player_ids.contains(&target_id)||inner.summon_storage.contains_key(&target_id)||!policy.eligible(inner.current_map_id,dummy,inner.boss_entity_ids.contains(&target_id))||!policy.actor(own,party,known,dummy){return false;}return inner.companion_meter.as_mut().is_some_and(|m|m.note_no_damage(target_id,actor,skill_code,matches!(kind,NoDamageHit::Resist),now_ms())); }\n        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {"
     ],
     [
       "        let from = inner.current_map_id.replace(map_id);",
@@ -757,6 +757,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id) {
             let own=inner.local_player_id==Some(i64::from(resolved));
             let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);
+            if inner.known_player_ids.contains(&resolved){apply_pending_nickname(&mut inner,resolved);}
             let party=in_party(&inner,resolved);
             let known=inner.known_player_ids.contains(&resolved)&&inner.nickname_storage.contains_key(&resolved);
             let boss=inner.boss_entity_ids.contains(&target_id);let policy=inner.companion_meter_policy;
@@ -1348,6 +1349,9 @@ assembler=replaceOnce(assembler,"            let snapshot = self.accumulator.sna
 prepared.set(assemblerPath,assembler);
 let combatData=prepared.get(dataPath);
 combatData=replaceOnce(combatData,"            self.capture_incoming(&inner, &pdp, false);\n            if inner.known_player_ids.contains(&resolved_target) {","            self.capture_incoming(&inner, &pdp, false);\n            if inner.companion_mode {if let Some(m)=inner.companion_meter.as_mut(){m.incoming(actor_id,resolved_target,i64::from(pdp.total_damage()),pdp.timestamp());}return;}\n            if inner.known_player_ids.contains(&resolved_target) {","observed NPC damage taken without legacy allocation");
+// Keep the inherited own-hit notification and name binding, but skip duplicate
+// legacy damage aggregation for Abyss: the bounded Companion meter owns it.
+combatData=replaceOnce(combatData,"        apply_damage(&mut inner, &pdp);\n        self.notify_hit(&pdp);","        if !companion_in_abyss(&inner){apply_damage(&mut inner, &pdp);}\n        self.notify_hit(&pdp);","avoid duplicate Abyss damage aggregation");
 prepared.set(dataPath,combatData);
 
 brandRuntime(upstream,prepared);

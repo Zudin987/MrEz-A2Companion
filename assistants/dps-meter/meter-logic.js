@@ -13,7 +13,7 @@ const MeterLogic=(()=>{
  function percentage(row,metric,leader,basis){return basis==="leader"?(leader>0&&Number.isFinite(row[metric])?(ratio(row,metric,leader,basis)*100).toFixed(1)+"%":"—"):Number.isFinite(row.share)?row.share.toFixed(1)+"%":"—";}
  function format(n,mode){if(!Number.isFinite(n))return "—";if(mode==="full")return Math.round(n).toLocaleString("en-US");if(mode==="millions"&&n>=1e3&&n<1e9)return (n/1e6).toFixed(2)+"M";if(mode==="compact"&&n>=1e3&&n<1e6)return (n/1e3).toFixed(1)+"K";return fmt(n);}
  function elapsed(ms){const sec=Math.floor(Math.max(0,ms||0)/1000);return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");}
- function rows(view){return Array.isArray(view?.rows)?view.rows.slice(0,32).filter(r=>Number.isFinite(r.damage)&&r.damage>=0):[];}
+ function rows(view){return Array.isArray(view?.rows)?view.rows.slice(0,view.captureScope==="nearby"?32:16).filter(r=>Number.isFinite(r.damage)&&r.damage>=0):[];}
  function archive(history,view){if(!view?.id||!rows(view).length)return history;const next=[view,...history.filter(x=>x.id!==view.id)].slice(0,30);while(next.length>1&&JSON.stringify(next).length>225000)next.pop();return next;}
  const performanceWindows={30:"30 s",60:"1 min",300:"5 min",600:"10 min"};
  function performanceWindow(value){const seconds=Number(value);return Object.hasOwn(performanceWindows,seconds)?seconds:600;}
@@ -55,7 +55,7 @@ const MeterLogic=(()=>{
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:16;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
  function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!view||view.dummy||view.ended||view.idle||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
- function historyMetadata(v){const rs=rows(v),own=rs.find(r=>r.own);return {ownClass:own?.job?job(own.job):null,players:rs.map(r=>r.name).filter(n=>typeof n==="string").slice(0,16),partySize:Number.isFinite(v.partySize)?v.partySize:null,dummy:typeof v.dummy==="boolean"?v.dummy:null};}
+ function historyMetadata(v){const rs=rows(v),own=rs.find(r=>r.own);return {ownClass:own?.job?job(own.job):null,players:rs.map(r=>r.name).filter(n=>typeof n==="string").slice(0,32),partySize:Number.isFinite(v.partySize)?v.partySize:null,dummy:typeof v.dummy==="boolean"?v.dummy:null};}
 function historyFilter(items,f,now=Date.now()){
  const day=new Date(now);day.setHours(0,0,0,0);let from=null,to=null;
  if(f.period==="today")from=+day;

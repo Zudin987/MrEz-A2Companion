@@ -93,3 +93,10 @@ assert.deepEqual(m.historyFilter(historyFixtures,{sort:"ping"}).map(x=>x.id),["a
 assert.equal(m.historyMetadata({rows:[{name:"Cleric",job:"cleric",own:true,damage:1}]}).ownClass,"cleric");
 assert.equal(m.compareFights({targetName:"A",rows:[{name:"A",job:"cleric",own:true,damage:1,dps:1}]},{targetName:"A",rows:[{name:"A",job:"cleric",own:true,damage:2,dps:2}]}).dps,1);
 console.log("PASS encounter filters, missing legacy metadata and comparison");
+
+assert.equal(m.rows({captureScope:"nearby",rows:Array.from({length:100},(_,id)=>({id,damage:100}))}).length,32);
+const pbView={npc:7,mapId:600001,captureScope:"party",rows:[{name:"Me",job:"Cleric",own:true,damage:100,dps:100}]};
+const pbRecord={id:"good",npc:7,mapId:600001,captureScope:"party",ownClass:"cleric",ownName:"Me",ownDps:100,outcome:"kill"};
+assert.equal(m.personalBest([pbRecord,{...pbRecord,id:"different",captureScope:"nearby",ownDps:999},{...pbRecord,id:"truncated",truncated:true,ownDps:999}],pbView).id,"good");
+assert.equal(m.personalBest([{...pbRecord,truncated:true}],pbView),null);
+console.log("PASS extended actor bounds and matching-record personal bests");
