@@ -739,6 +739,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
     }
     pub fn set_companion_meter_policy(&self,value:&serde_json::Value){let p=companion_meter::Policy::parse(value);let mut inner=self.inner.write();if inner.companion_meter_policy!=p{inner.companion_meter_policy=p;if let Some(m)=inner.companion_meter.as_mut(){m.set_policy(p);}}}
+    pub fn note_companion_cast(&self,actor:i32,skill:i32,seq:u8){let mut inner=self.inner.write();if inner.local_player_id==Some(i64::from(actor)){if let Some(m)=inner.companion_meter.as_mut(){m.own_cast(actor,skill,seq,now_ms());}}}
     pub fn select_companion_target(&self,id:Option<i32>)->bool{self.inner.write().companion_meter.as_mut().is_some_and(|m|m.select(id))}
     pub fn companion_meter_standby_area(&self)->bool{
         let inner=self.inner.read();let map=inner.current_map_id;
@@ -813,7 +814,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 if let Some(targets)=v["targets"].as_array_mut(){for target in targets{if let Some(npc)=target["npc"].as_i64(){target["name"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}}}
                                     if let Some((ping,fps,rolling))=performance{v["ping"]=ping;v["fps"]=fps;v["rollingPerformance"]=rolling;}
                                     let sheet=state.data_storage.own_stat_sheet();if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
-                                    if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}
+                                    if let Some(casts)=v["ownCasts"].as_array_mut(){for cast in casts{if let Some(code)=cast["code"].as_i64(){cast["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}
+                                if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}
                                 }
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));
                             }
@@ -1018,6 +1020,7 @@ plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\nmod companion_cooldowns;','cooldown native module');
 plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body.len());',[
  '        companion_policy::observe_probe(opcode,body.len());',
+ '        if opcode==[2,0x38] && plugin_on(app,"dps-meter"){if let Some(state)=app.try_state::<AppState>(){if let Some(actor)=state.data_storage.local_player_id(){if let Some((skill,seq))=companion_cooldowns::meter_cast(body,actor){state.data_storage.note_companion_cast(actor as i32,skill,seq);}}}}',
  '        if companion_cooldowns::wanted(opcode) && plugin_on(app,"heal-alert") {',
  '            if let Some(state)=app.try_state::<AppState>() {',
  '                if let (Some(actor),Some(name))=(state.data_storage.local_player_id(),state.data_storage.local_character_name()) {',
@@ -1353,6 +1356,33 @@ combatData=replaceOnce(combatData,"            self.capture_incoming(&inner, &pd
 // legacy damage aggregation for Abyss: the bounded Companion meter owns it.
 combatData=replaceOnce(combatData,"        apply_damage(&mut inner, &pdp);\n        self.notify_hit(&pdp);","        if !companion_in_abyss(&inner){apply_damage(&mut inner, &pdp);}\n        self.notify_hit(&pdp);","avoid duplicate Abyss damage aggregation");
 prepared.set(dataPath,combatData);
+
+const summonPath="src-tauri/src/entity/summon_resolver.rs";
+let summon=prepared.get(summonPath)||fs.readFileSync(path.join(upstream,summonPath),"utf8").replace(/\r\n/g,"\n");
+summon=replaceOnce(summon,`    let mut visited = std::collections::HashSet::new();
+    let mut hops = 0;
+    while hops < 16 && visited.insert(resolved) {
+        match summon_data.get(&resolved) {
+            Some(&parent) if parent > 0 => {
+                resolved = parent;
+                hops += 1;
+            }
+            _ => break,
+        }
+    }`,`    let mut visited = [0i32;16];
+    let mut hops = 0;
+    while hops < visited.len() && !visited[..hops].contains(&resolved) {
+        visited[hops]=resolved;
+        match summon_data.get(&resolved) {
+            Some(&parent) if parent > 0 => {
+                resolved = parent;
+                hops += 1;
+            }
+            _ => break,
+        }
+    }`,"allocation-free bounded summon resolution");
+summon+=`\n#[cfg(test)] #[test] fn companion_policy_summon_chain(){let m=HashMap::from([(1,2),(2,3),(4,5),(5,4)]);assert_eq!(resolve(1,&m),3);assert_eq!(resolve(4,&m),4);assert_eq!(resolve(9,&m),9);}\n`;
+prepared.set(summonPath,summon);
 
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
