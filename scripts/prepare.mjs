@@ -730,14 +730,16 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  // Opt-in native meter, independent of the existing shared identity/HP pipeline.
  prepared.set('src-tauri/src/combat/companion_meter.rs',fs.readFileSync(path.join(root,'native/companion_meter.rs'),'utf8'));
  data=prepared.get(dataPath);
- data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    companion_meter: Option<companion_meter::Meter>,\n    companion_meter_policy: companion_meter::Policy,','meter allocation gate');
- data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_meter: None,\n                companion_meter_policy: companion_meter::Policy::default(),','meter starts without storage');
+ data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    companion_meter: Option<companion_meter::Meter>,\n    companion_meter_policy: companion_meter::Policy,\n    companion_meter_record: bool,','meter allocation gate');
+ data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_meter: None,\n                companion_meter_policy: companion_meter::Policy::default(),\n                companion_meter_record: true,','meter starts without storage');
  data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {',`    pub fn set_companion_meter(&self, enabled:bool) {
         if self.inner.read().companion_meter.is_some()==enabled{return;}
         let mut inner=self.inner.write();
-        if enabled && inner.companion_meter.is_none(){let mut m=companion_meter::Meter::default();m.set_policy(inner.companion_meter_policy);inner.companion_meter=Some(m);}
+        if enabled && inner.companion_meter.is_none(){let mut m=companion_meter::Meter::default();m.set_policy(inner.companion_meter_policy);m.set_record(inner.companion_meter_record);inner.companion_meter=Some(m);}
         else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
     }
+    pub fn set_companion_meter_record(&self,record:bool){let mut inner=self.inner.write();inner.companion_meter_record=record;if let Some(m)=inner.companion_meter.as_mut(){m.set_record(record);}}
+    pub fn watch_companion_meter_details(&self,ids:[Option<i32>;2]){if let Some(m)=self.inner.write().companion_meter.as_mut(){m.watch_details(ids);}}
     pub fn set_companion_meter_policy(&self,value:&serde_json::Value){let p=companion_meter::Policy::parse(value);let mut inner=self.inner.write();if inner.companion_meter_policy!=p{inner.companion_meter_policy=p;if let Some(m)=inner.companion_meter.as_mut(){m.set_policy(p);}}}
     pub fn note_companion_cast(&self,actor:i32,skill:i32,seq:u8){let mut inner=self.inner.write();if inner.local_player_id==Some(i64::from(actor)){if let Some(m)=inner.companion_meter.as_mut(){m.own_cast(actor,skill,seq,now_ms());}}}
     pub fn select_companion_target(&self,id:Option<i32>)->bool{self.inner.write().companion_meter.as_mut().is_some_and(|m|m.select(id))}
@@ -801,7 +803,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                         if let Some(state)=app.try_state::<AppState>(){
                             let enabled=plugin_on(&app,"dps-meter");
                             static METER_POLICY_INIT:std::sync::Once=std::sync::Once::new();
-                            METER_POLICY_INIT.call_once(||{if let Ok(file)=data_file(&app,"dps-meter","meter-capture-policy"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_policy(&v);}}}});
+                            METER_POLICY_INIT.call_once(||{if let Ok(file)=data_file(&app,"dps-meter","meter-capture-policy"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_policy(&v);}}}if let Ok(file)=data_file(&app,"dps-meter","meter-prefs"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_record(v["record"].as_bool().unwrap_or(true));}}}});
                             state.data_storage.set_companion_meter(enabled);
                             if enabled {
                                 let performance=companion_performance::meter_reading();
@@ -1051,7 +1053,7 @@ plugins=replaceOnce(plugins,'                        let frames = fps::poll(comp
  '                        }',
  '                        let frames = fps::poll(companion_performance::watch(&app, game));'
 ].join('\n'),'one second cooldown snapshots');
-plugins=replaceOnce(plugins,'    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())','    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())?;\n    if id=="heal-alert" && key=="tracking-modes" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}\n    if id=="dps-meter" && key=="meter-capture-policy" {if let Some(state)=app.try_state::<AppState>(){if let Ok(v)=serde_json::from_str::<Value>(&value){state.data_storage.set_companion_meter_policy(&v);}}}\n    Ok(())','tracker mode switches');
+plugins=replaceOnce(plugins,'    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())','    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())?;\n    if id=="heal-alert" && key=="tracking-modes" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}\n    if id=="dps-meter" && key=="meter-capture-policy" {if let Some(state)=app.try_state::<AppState>(){if let Ok(v)=serde_json::from_str::<Value>(&value){state.data_storage.set_companion_meter_policy(&v);}}}\n    if id=="dps-meter" && key=="meter-prefs" {if let Some(state)=app.try_state::<AppState>(){if let Ok(v)=serde_json::from_str::<Value>(&value){state.data_storage.set_companion_meter_record(v["record"].as_bool().unwrap_or(true));}}}\n    Ok(())','tracker mode switches');
 prepared.set(pluginPath,plugins);
 
 // The DPS Meter asks the trusted host for a Windows dialog and receives only
@@ -1387,6 +1389,27 @@ summon=replaceOnce(summon,`    let mut visited = std::collections::HashSet::new(
     }`,"allocation-free bounded summon resolution");
 summon+=`\n#[cfg(test)] #[test] fn companion_policy_summon_chain(){let m=HashMap::from([(1,2),(2,3),(4,5),(5,4)]);assert_eq!(resolve(1,&m),3);assert_eq!(resolve(4,&m),4);assert_eq!(resolve(9,&m),9);}\n`;
 prepared.set(summonPath,summon);
+
+
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,"#[tauri::command]\npub fn plugin_list(app: tauri::AppHandle, window: tauri::WebviewWindow)",`#[tauri::command]
+pub(crate) fn companion_meter_watch(app:tauri::AppHandle,window:tauri::WebviewWindow,ids:[Option<i32>;2])->Result<(),String>{
+ if window.label()!="settings"||!plugin_on(&app,"dps-meter"){return Err("DPS Meter is unavailable.".into())}
+ if let Some(state)=app.try_state::<AppState>(){state.data_storage.watch_companion_meter_details(ids);}
+ Ok(())
+}
+#[tauri::command]
+pub fn plugin_list(app: tauri::AppHandle, window: tauri::WebviewWindow)`,"bounded on-demand details command");
+prepared.set(pluginPath,plugins);
+mainApp=prepared.get(appKey);
+prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,","            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,\n            crate::plugins::companion_meter_watch,","register meter detail watch"));
+frame=prepared.get(framePath);
+prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`      "meter.details": ([ids]) => {
+        if(id!=="dps-meter"||!docked||!allowed("storage"))throw Error("Meter details unavailable");
+        return call("companion_meter_watch",{ids:Array.from({length:2},(_,i)=>Number.isSafeInteger(ids?.[i])?ids[i]:null)});
+      },
+      "standby.photo": () => {`,"on-demand meter detail bridge"));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    meterDetails: ids => call("meter.details",[ids]),',"meter detail SDK"));
 
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
