@@ -43,6 +43,7 @@
         white-space: nowrap;
       }
       button[hidden]{display:none!important}button:focus-visible{outline:2px solid #e5c48e;outline-offset:2px}
+      button:disabled{opacity:.55;cursor:default}.hint.error{color:#ffb4ad}
       button:hover { background: rgba(255, 255, 255, 0.18); }
       button.toggle[aria-pressed="true"] { background: rgba(229, 196, 142, .20); color: #e5c48e; }
       button.done { background: #e5c48e; color: #211b12; }
@@ -53,11 +54,10 @@
     <div class="bar">
       <div class="text">
         <span class="title" data-key="title">Arrange overlays</span>
-        <span class="hint" data-key="hint">Drag any piece into place. Dropped near an edge, it snaps to it. Done keeps the new positions.</span>
+        <span class="hint" data-key="hint" role="status">Drag overlays into place. Done keeps the new positions; Cancel restores them.</span>
       </div>
       <button type="button" class="toggle snap" aria-pressed="true" data-key="snap">Snap</button>
       <button type="button" class="toggle grid" aria-pressed="false"></button>
-      <button type="button" class="lockAll" hidden></button>
       <button type="button" class="cancel" data-key="cancel">Cancel</button>
       <button type="button" class="done" data-key="done">Done</button>
     </div>

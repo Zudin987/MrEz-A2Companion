@@ -1076,6 +1076,51 @@ prepared.set(pluginPath,plugins);
 const layoutPath="src-tauri/src/layout.rs";
 prepared.set(layoutPath,replaceOnce(prepared.get(layoutPath)||fs.readFileSync(path.join(upstream,layoutPath),"utf8"),'.title("A2Tools Layout")','.title("MrEz Overlay Arrangement")',layoutPath));
 prepared.set("public/layout-bar.html",fs.readFileSync(path.join(root,"dashboard/layout-bar.html"),"utf8"));
+prepared.set("public/src/js/layoutBar.js",fs.readFileSync(path.join(root,"dashboard/layout-bar.js"),"utf8"));
+// The independent meter uses stated CP, not the inherited calculator's inferred power scalars.
+// Keep the original behavior for non-Companion uses and expose only counts in diagnostics.
+let premiumData=prepared.get(dataPath);
+premiumData=replaceOnce(premiumData,'    pub fn enable_companion_mode(&self) {\n        self.inner.write().companion_mode = true;', '    pub fn enable_companion_mode(&self) {\n        let mut inner=self.inner.write();\n        inner.companion_mode=true;\n        inner.actor_power_scalars.clear();\n        inner.actor_power_scalars.shrink_to_fit();','release legacy power-scalar cache');
+premiumData=replaceOnce(premiumData,'        let set = inner.actor_power_scalars.entry(actor_id).or_default();','        if inner.companion_mode {return;}\n        let set = inner.actor_power_scalars.entry(actor_id).or_default();','skip unused legacy power-scalar samples');
+premiumData=replaceOnce(premiumData,'    pub fn get_power_scalars(&self) -> HashMap<i32, HashSet<i32>> {',`    // Count only; no names, character identifiers or packet data leave the engine.
+    pub fn companion_cache_counts(&self)->serde_json::Value {
+        let inner=self.inner.read();
+        serde_json::json!({
+            "names":inner.nickname_storage.len(),
+            "pendingNames":inner.pending_nicknames.len(),
+            "authoritativeNames":inner.authoritative_name_ids.len(),
+            "jobs":inner.actor_jobs.len(),
+            "summons":inner.summon_storage.len(),
+            "mobs":inner.mob_storage.len(),
+            "maxHp":inner.mob_hp_data.len(),
+            "currentHp":inner.mob_current_hp.len(),
+            "powerActors":inner.actor_power_scalars.len(),
+            "combatTargets":inner.target_combat.len(),
+            "healActors":inner.heal_storage.len()
+        })
+    }
+
+    pub fn get_power_scalars(&self) -> HashMap<i32, HashSet<i32>> {`,'local capture cache counts');
+premiumData+=`
+#[cfg(test)]
+mod companion_premium_cache_tests {
+    use super::*;
+    #[test]
+    fn companion_does_not_keep_unused_legacy_power_samples(){
+        let storage=DataStorage::new();
+        storage.note_power_scalar(1,100);
+        assert_eq!(storage.get_power_scalars().len(),1);
+        storage.enable_companion_mode();
+        assert!(storage.get_power_scalars().is_empty());
+        for id in 1..10000 {storage.note_power_scalar(id,100);}
+        assert!(storage.get_power_scalars().is_empty());
+        assert_eq!(storage.companion_cache_counts()["powerActors"].as_u64(),Some(0));
+    }
+}
+`;
+prepared.set(dataPath,premiumData);
+plugins=prepared.get(pluginPath);
+prepared.set(pluginPath,replaceOnce(plugins,'    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));','    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));\n    if let Some(state)=app.try_state::<crate::app::AppState>(){result["cacheCounts"]=state.data_storage.companion_cache_counts();}','diagnostic cache sizes'));
 // Native position profiles, deliberately scoped to visible freely positioned widgets.
 const profilePath="src-tauri/src/plugins/widgets.rs";
 prepared.set(profilePath,prepared.get(profilePath)+"\n"+fs.readFileSync(path.join(root,"native/companion_layout_profiles.rs"),"utf8"));

@@ -105,7 +105,7 @@ export function simplifyAssistants(bundle) {
   ],
   [
     "  $(\"test-alert\").addEventListener(\"click\", testAlert);",
-    "  $(\"test-alert\").addEventListener(\"click\", testAlert);\n  $(\"retry-radar\").addEventListener(\"click\",()=>{ackPaused=false;widgetErrors=0;widgetRetryAt=0;pendingDelivery=null;lastPayload=\"\";note=\"\";update();});"
+    "  $(\"test-alert\").addEventListener(\"click\", testAlert);\n  $(\"retry-radar\").addEventListener(\"click\",()=>{ackPaused=false;missedAckRetry=false;widgetErrors=0;widgetRetryAt=0;pendingDelivery=null;lastPayload=\"\";note=\"\";update();});"
   ],
   [
     "Radar stopped responding. Use Test alert to restart it.",
