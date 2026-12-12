@@ -280,7 +280,15 @@ function syncControls(){
  syncAppearancePreset();
 }
 let undoLook=null;
-for(const b of document.querySelectorAll("[data-jump]"))b.onclick=()=>{const group=$(b.dataset.jump);if(group.tagName==="DETAILS")group.open=true;(group.querySelector("h3,summary")||group).focus({preventScroll:true});group.scrollIntoView({block:"start",behavior:"instant"});};
+function jumpToSettings(id){
+ const group=$(id);
+ if(group.tagName==="DETAILS")group.open=true;
+ const heading=group.querySelector("h3,summary")||group;
+ heading.focus({preventScroll:true});
+ // The workspace owns the scrollbar. Reveal only after it sizes the settings frame.
+ heading.dispatchEvent(new Event("companion-reveal",{bubbles:true}));
+}
+for(const b of document.querySelectorAll("[data-jump]"))b.onclick=()=>jumpToSettings(b.dataset.jump);
 $("appearance-undo").onclick=()=>{if(!undoLook)return;const previous=undoLook;undoLook=null;applyLook(previous.values,previous.base,false);$("appearance-undo").hidden=true;appearanceFeedback("Previous appearance restored.");};
 function applyLook(values,base="",remember=true){
  const clean=MeterLogic.appearance(values);
@@ -356,5 +364,5 @@ start().catch(e=>feedback(String(e)));
 a2.on("companionTask",id=>{
  if(!["meter-standby","meter-appearance","meter-history-config"].includes(id))return;
  selectMeterTab("settings");
- requestAnimationFrame(()=>document.querySelector('[data-jump="'+id+'"]')?.click());
+ jumpToSettings(id);
 });

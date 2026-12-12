@@ -187,7 +187,16 @@ function syncFrames(){
    retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()});
    container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onSize:h=>{const el=container.querySelector("iframe");if(el){el.title=s.name+" settings";if(Math.abs((parseInt(el.style.height)||0)-h)>2)el.style.height=h+"px"}}});
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onSize:(h,sectionTop)=>{
+   const el=container.querySelector("iframe");
+   if(!el)return;
+   el.title=s.name+" settings";
+   if(Math.abs((parseInt(el.style.height)||0)-h)>2)el.style.height=h+"px";
+   if(Number.isFinite(sectionTop)&&sectionTop>=0&&sectionTop<h&&s.tab===activeTab&&!container.hidden){
+    const main=$("workspace-content");
+    main.scrollTop+=el.getBoundingClientRect().top-main.getBoundingClientRect().top+sectionTop-18;
+   }
+  }});
   entry={spec:s,container,frame,visible:false,failed:false};frames.set(s.id,entry);
    if(s.id==="dps-meter"&&meterSettingsPending){meterSettingsPending=false;frame.deliver("companionOpenSettings",true)}
   frame.start().then(()=>{if(frames.get(s.id)!==entry||entry.failed)return;entry.visible=null;syncVisibility()}).catch(e=>fail(String(e)));
@@ -337,6 +346,10 @@ function openResult(s){
  }
  const entry=frames.get(specs.find(x=>x.tab===s.tab)?.id);
  if(!entry||entry.failed){say("Enable or retry this assistant to use "+s.name+".",true);return;}
+ // Hand focus to the sandbox while the user's search action is still active.
+ const panel=entry.container.querySelector("iframe");
+ panel?.scrollIntoView({block:"start",behavior:"instant"});
+ panel?.focus({preventScroll:true});
  entry.frame.deliver("companionTask",s.task);
 }
 let quickIndex=0;

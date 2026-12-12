@@ -397,9 +397,23 @@ try{
  await shell.locator('nav button[data-tab="meter"]').click();
  const meter=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('crop');await shell.locator('#quick-query').press('Enter');
- await meter.locator('#meter-standby h3:focus').waitFor();
+ async function checkJump(selector){
+  const heading=meter.locator(selector);
+  await heading.waitFor({state:'visible'});
+  await heading.evaluate(node=>new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{observer.disconnect();reject(Error("Focused settings heading is outside the workspace: "+node.textContent));},5000);
+   const observer=new IntersectionObserver(entries=>{
+    if(entries.some(e=>e.intersectionRatio>=.9)){
+     clearTimeout(timer);observer.disconnect();resolve();
+    }
+   },{threshold:.9});
+   observer.observe(node);
+  }));
+  assert(await heading.evaluate(e=>e===document.activeElement&&e.matches(':focus')),selector+' must retain keyboard focus');
+ }
+ await checkJump('#meter-standby h3:focus');
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('enrage');await shell.locator('#quick-query').press('Enter');
- await meter.locator('#meter-history-config[open] summary:focus').waitFor();
+ await checkJump('#meter-history-config[open] summary:focus');
  await meter.locator('#meter-history-config summary').click();
  await meter.locator('#meter-tab-settings').click();await meter.locator('#capture-scope').selectOption('nearby');await meter.locator('#capture-abyss').check();await meter.locator('#capture-warning').waitFor({state:'visible'});await meter.locator('#capture-save').click();await meter.locator('#capture-status').getByText(/Tracking settings saved/).waitFor();await meter.locator('#capture-scope').selectOption('party');await meter.locator('#capture-abyss').uncheck();await meter.locator('#capture-save').click();await meter.locator('#capture-warning').waitFor({state:'hidden'});await meter.locator('#meter-tab-live').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));

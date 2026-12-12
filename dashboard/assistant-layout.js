@@ -11,14 +11,26 @@
    if(input){const value=input.value+"%";if(out.textContent!==value)out.textContent=value}
   }
  }
+ let reveal=null;
+ document.addEventListener("companion-reveal",e=>{
+  reveal=e.target;
+  request();
+ });
  function measure(){
   frame=null;
   if(!shown())return;
   readouts();
   const h=Math.ceil(document.body.getBoundingClientRect().height+4);
-  if(!Number.isFinite(h)||h<20||Math.abs(previous-h)<3)return;
+  const target=reveal;
+  reveal=null;
+  if(!Number.isFinite(h)||h<20||(!target&&Math.abs(previous-h)<3))return;
   previous=h;
-  window.parent.postMessage({a2:1,companionHeight:h},"*");
+  const message={a2:1,companionHeight:h};
+  if(target?.isConnected&&target.getClientRects().length){
+   window.scrollTo(0,0);
+   message.sectionTop=target.getBoundingClientRect().top+window.scrollY;
+  }
+  window.parent.postMessage(message,"*");
  }
  function request(){if(shown()&&frame===null)frame=requestAnimationFrame(measure)}
  const observer=new ResizeObserver(request);observer.observe(document.body);
