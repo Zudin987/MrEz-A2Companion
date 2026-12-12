@@ -11,14 +11,14 @@ const allConfig=g=>g.key==="cooldowns"?prefs.characters:buffPrefs;
 function config(g){const c=allConfig(g);return live.identity&&Object.hasOwn(c,live.identity)?c[live.identity]:{}}
 const selected=g=>Object.entries(config(g)).filter(([,v])=>v?.selected).slice(0,8);
 const active=g=>new Map((g.key==="cooldowns"?live.rows:live.buffs).map(r=>[String(r.id),r]));
-function change(g,id,key,value){
+function change(g,id,key,value,name){
  if(!live.identity)return;
  const all=allConfig(g);
  if(!Object.hasOwn(all,live.identity)){if(Object.keys(all).length>=32)delete all[Object.keys(all)[0]];Object.defineProperty(all,live.identity,{value:{},enumerable:true,writable:true,configurable:true})}
  const c=all[live.identity];
  if(!Object.hasOwn(c,id)&&Object.keys(c).length>=128)return;
  if(key==="selected"&&value&&selected(g).length>=8&&!c[id]?.selected){feedback("Select up to eight entries.");settings(g,true);return}
- c[id]={...c[id],[key]:value};if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));render();
+ c[id]={...c[id],...(key==="selected"&&typeof name==="string"?{name}:{}),[key]:value};if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));render();
 }
 const isCharge=r=>r?.chargeTracked===true||Number.isSafeInteger(r?.charges);
 function label(g,r){
@@ -40,7 +40,7 @@ function settings(g,force=false){
  if(force||$(g.list).dataset.ids!==signature){$(g.list).dataset.ids=signature;g.controls.clear();$(g.list).replaceChildren();
   for(const id of ids){const v=c[id]||{},name=g.known.get(id)||v.name||id;const section=document.createElement("section");section.className="surface";
    const line=document.createElement("label");line.className="setting";const info=document.createElement("span"),title=document.createElement("b"),status=document.createElement("small"),cb=document.createElement("input");
-   title.textContent=name;info.append(title,status);cb.type="checkbox";cb.checked=!!v.selected;cb.addEventListener("change",()=>{change(g,id,"name",name);change(g,id,"selected",cb.checked)});line.append(info,cb);section.append(line);
+   title.textContent=name;info.append(title,status);cb.type="checkbox";cb.checked=!!v.selected;cb.addEventListener("change",()=>{change(g,id,"selected",cb.checked,name)});line.append(info,cb);section.append(line);
    const options=document.createElement("div"),alertFields=document.createElement("div");
    for(const [key,label] of [["popup","Popup alert"],["tts","Read alert aloud"]]){const l=document.createElement("label"),input=document.createElement("input");l.className="setting";input.type="checkbox";input.checked=!!v[key];input.addEventListener("change",()=>change(g,id,key,input.checked));l.append(label,input);options.append(l)}
    const lead=document.createElement("input"),ll=document.createElement("label");lead.type="number";lead.min="0";lead.max="60";lead.value=v.lead||0;lead.setAttribute("aria-label",g.key==="buffs"?"Seconds before expiration":"Seconds before ready");lead.addEventListener("change",()=>change(g,id,"lead",Math.min(60,Math.max(0,Number(lead.value)||0))));ll.className="setting";ll.append("Alert seconds early",lead);alertFields.append(ll);

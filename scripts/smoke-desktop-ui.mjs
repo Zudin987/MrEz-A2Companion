@@ -251,7 +251,7 @@ try{
  await shell.evaluate(sampleTrackedEffects,{charges:3,remaining:0,next:null});
  await tracker.getByText('3/3 charges · Ready',{exact:true}).waitFor();
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).count(),0);
-  const skillRow=tracker.locator('#skills section').filter({hasText:'Sample skill'});await skillRow.locator('input[type=checkbox]').first().check();await skillRow.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
+  const skillRow=tracker.locator('#skills section').filter({hasText:'Sample skill'});await skillRow.locator('input[type=checkbox]').first().check();assert(await skillRow.locator('input[type=checkbox]').first().isChecked(),'Selected skill must remain checked after rendering');await skillRow.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
   assert(!await tracker.locator('#overlay').isChecked());
   await shell.evaluate(sampleTrackedEffects,{charges:0,remaining:3000,next:3000});await shell.evaluate(sampleTrackedEffects,{charges:1,remaining:0,next:3000});
   await shell.waitForFunction(()=>window.testTrackerPayload?.notice&&window.testTrackerPayload.rows.length===0);
@@ -260,6 +260,7 @@ try{
  await tracker.locator('#buff-options').waitFor({state:'visible'});
  await shell.evaluate(sampleTrackedEffects);
  await tracker.getByText('Sample buff',{exact:true}).waitFor();
+ const buffRow=tracker.locator('#buffs section').filter({hasText:'Sample buff'});await buffRow.locator('input[type=checkbox]').first().check();assert(await buffRow.locator('input[type=checkbox]').first().isChecked(),'Selected buff must remain checked after rendering');
  await cooldownToggle.uncheck();
  await tracker.locator('#cooldown-options').waitFor({state:'hidden'});
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).isVisible(),true);
