@@ -49,7 +49,7 @@ const patches={
     ],
     [
       "        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);\n        let e = inner",
-      "        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);\n        if inner.companion_mode { return; } // no heal timelines in this application\n        let e = inner"
+      "        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);\n        if inner.companion_mode {\n            let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);\n            if skill_code!=PASSIVE_REGEN_SKILL {if let Some(m)=inner.companion_meter.as_mut(){m.healing(actor,amount,timestamp);}}\n            return;\n        } // bounded observed healing; no heal timelines\n        let e = inner"
     ],
     [
       "    // Get or create target combat data\n    let target_data =",
@@ -769,7 +769,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                     let job=member.and_then(|m|m.job).or_else(||inner.actor_jobs.get(&resolved).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
                     let npc=inner.mob_storage[&target_id];
                     let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
-                    if let Some(m)=inner.companion_meter.as_mut(){m.note_scoped(h,if own{2}else if party{1}else{0},boss,abyss);}
+                    if let Some(m)=inner.companion_meter.as_mut(){m.note_scoped_multi(h,if own{2}else if party{1}else{0},boss,abyss,pdp.multi_hit_count().max(0) as u32);}
                 }
             }
         }
@@ -1201,7 +1201,7 @@ prepared.set(pluginPath,plugins);
 premiumData=prepared.get(dataPath);
 premiumData=replaceOnce(premiumData,"    companion_mode: bool,","    companion_mode: bool,\n    companion_abyss_seen: HashMap<i32,u64>,\n    companion_abyss_order: u64,\n    companion_abyss_evicted: u64,","Abyss cache counters");
 premiumData=replaceOnce(premiumData,"                companion_mode: false,","                companion_mode: false,\n                companion_abyss_seen: HashMap::new(),\n                companion_abyss_order: 0,\n                companion_abyss_evicted: 0,","initialize Abyss cache counters");
-premiumData=replaceOnce(premiumData,"        let target_id = pdp.target_id();\n\n        // Not damage:","        let target_id = pdp.target_id();\n        if companion_in_abyss(&inner) {\n            if inner.companion_meter.is_none()||!inner.companion_meter_policy.abyss{return;}\n            let resolved=summon_resolver::resolve(actor_id,&inner.summon_storage);\n            let own=inner.local_player_id==Some(i64::from(resolved));\n            let party=in_party(&inner,resolved);\n            let known=inner.known_player_ids.contains(&resolved)&&inner.nickname_storage.contains_key(&resolved);\n            let boss=inner.boss_entity_ids.contains(&target_id);\n            if owner_link(skill_code,actor_id,target_id).is_none()&&(!inner.mob_storage.contains_key(&target_id)||!inner.companion_meter_policy.eligible(inner.current_map_id,false,boss)||!inner.companion_meter_policy.actor(own,party,known,false)){return;}\n        }\n\n        // Not damage:","skip unused Abyss damage aggregation");
+premiumData=replaceOnce(premiumData,"        let target_id = pdp.target_id();\n\n        // Not damage:","        let target_id = pdp.target_id();\n        if companion_in_abyss(&inner) {\n            if inner.companion_meter.is_none()||!inner.companion_meter_policy.abyss{return;}\n            let resolved=summon_resolver::resolve(actor_id,&inner.summon_storage);\n            let own=inner.local_player_id==Some(i64::from(resolved));\n            let party=in_party(&inner,resolved);\n            let known=inner.known_player_ids.contains(&resolved)&&inner.nickname_storage.contains_key(&resolved);\n            let boss=inner.boss_entity_ids.contains(&target_id);\n            let incoming=inner.mob_storage.contains_key(&actor_id)&&!inner.summon_storage.contains_key(&actor_id)&&(1_000_000..=9_999_999).contains(&skill_code)&&(inner.local_player_id==Some(i64::from(target_id))||in_party(&inner,target_id));\n            if !incoming&&owner_link(skill_code,actor_id,target_id).is_none()&&(!inner.mob_storage.contains_key(&target_id)||!inner.companion_meter_policy.eligible(inner.current_map_id,false,boss)||!inner.companion_meter_policy.actor(own,party,known,false)){return;}\n        }\n\n        // Not damage:","skip unused Abyss damage aggregation");
 premiumData=replaceOnce(premiumData,"        let from = inner.current_map_id.replace(map_id);","        let from = inner.current_map_id.replace(map_id);\n        update_abyss_scope(&mut inner,from);","Abyss cache map lifecycle");
 const abyssWrites=[
  ["        let before = inner.mob_storage.insert(mid, code);","mid"],
@@ -1318,6 +1318,38 @@ prepared.set(pluginPath,plugins);
 let telemetryData=prepared.get(dataPath);
 telemetryData=replaceOnce(telemetryData,"        let from = inner.current_map_id.replace(map_id);","        let from = inner.current_map_id.replace(map_id);\n        if inner.companion_mode { crate::plugins::companion_performance::mark_map_transition(now_ms()); }","mark native map transition for performance samples");
 prepared.set(dataPath,telemetryData);
+
+// TCP reassembly already deduplicates sequence ranges; enforce the accumulator
+// cap before extending and resynchronize after reset instead of parsing a tail.
+const accPath="src-tauri/src/capture/packet_accumulator.rs",assemblerPath="src-tauri/src/capture/stream_assembler.rs";
+let acc=prepared.get(accPath)||fs.readFileSync(path.join(upstream,accPath),"utf8").replace(/\r\n/g,"\n");
+acc=replaceOnce(acc,`    pub fn append(&mut self, data: &[u8]) {
+        if self.buffer.len() > MAX_BUFFER_SIZE {
+            tracing::error!("PacketAccumulator buffer exceeded limit, resetting");
+            self.buffer.clear();
+        }
+        self.buffer.extend_from_slice(data);
+    }`,`    pub fn append(&mut self, data: &[u8]) -> bool {
+        let reset=self.buffer.len().saturating_add(data.len())>MAX_BUFFER_SIZE;
+        if reset {
+            tracing::warn!("PacketAccumulator buffer exceeded limit, resetting");
+            self.buffer.clear();
+        }
+        if data.len()>MAX_BUFFER_SIZE {
+            self.buffer.extend_from_slice(&data[data.len()-MAX_BUFFER_SIZE..]);
+        } else {self.buffer.extend_from_slice(data);}
+        reset
+    }`,"strict TCP accumulator bound");
+acc+=`\n#[cfg(test)]\n#[test]\nfn companion_policy_accumulator_hard_bound(){let mut a=PacketAccumulator::new();assert!(!a.append(&vec![0;MAX_BUFFER_SIZE-1]));assert!(a.append(&[0;8]));assert_eq!(a.size(),8);assert!(a.append(&vec![0;MAX_BUFFER_SIZE+1]));assert_eq!(a.size(),MAX_BUFFER_SIZE);}\n`;
+prepared.set(accPath,acc);
+let assembler=prepared.get(assemblerPath)||fs.readFileSync(path.join(upstream,assemblerPath),"utf8").replace(/\r\n/g,"\n");
+assembler=replaceOnce(assembler,"        self.accumulator.append(data);","        if self.accumulator.append(data){self.after_gap=true;}","reassemble after buffer reset");
+assembler=replaceOnce(assembler,"            let snapshot = self.accumulator.snapshot().to_vec();\n            let consumed = processor.consume_stream(&snapshot);","            let consumed = processor.consume_stream(self.accumulator.snapshot());","avoid cloning the full TCP buffer");
+prepared.set(assemblerPath,assembler);
+let combatData=prepared.get(dataPath);
+combatData=replaceOnce(combatData,"            self.capture_incoming(&inner, &pdp, false);\n            if inner.known_player_ids.contains(&resolved_target) {","            self.capture_incoming(&inner, &pdp, false);\n            if inner.companion_mode {if let Some(m)=inner.companion_meter.as_mut(){m.incoming(actor_id,resolved_target,i64::from(pdp.total_damage()),pdp.timestamp());}return;}\n            if inner.known_player_ids.contains(&resolved_target) {","observed NPC damage taken without legacy allocation");
+prepared.set(dataPath,combatData);
+
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

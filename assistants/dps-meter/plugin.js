@@ -17,7 +17,7 @@ function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),valu
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",captureWarning);
 $("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{await a2.storage.set("meter-capture-policy",captureRead());Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
 const historyKey=CompanionHistory.fightKey;
-function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,...MeterLogic.historyMetadata(v)};}
+function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
 function showCommittedHistory(next){
  if(next===history)return;
@@ -68,7 +68,7 @@ function renderHistoryReport(force=false){
  const deletable=!!selected&&selected.id!==live?.id&&history.some(f=>f.id===selected.id);$("history-delete").hidden=!deletable||!!deleteEntry;$("history-delete").disabled=deleteBusy;if(!deletable&&deleteEntry)cancelSingleDelete();
  if(!selected){historyReportSig="";$("history-skills").replaceChildren();return;}
  const sig=JSON.stringify([selected.id,historyDetailId,prefs.metric,prefs.cp,prefs.share]);if(!force&&sig===historyReportSig)return;historyReportSig=sig;
- Companion.put($("history-title"),selected.targetName||"Encounter");Companion.put($("history-date-label"),Number.isFinite(selected.last)?new Date(selected.last).toLocaleString():"Saved encounter");
+ Companion.put($("history-title"),selected.targetName||"Encounter");const pb=MeterLogic.personalBest(history,selected);Companion.put($("history-date-label"),(Number.isFinite(selected.last)?new Date(selected.last).toLocaleString():"Saved encounter")+(pb? " · Personal best (matching recorded clears): "+MeterLogic.fmt(pb.ownDps)+" DPS":""));
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,selected);else $("history-skills").replaceChildren();
 }
