@@ -51,3 +51,36 @@ assert.equal(m.visibleColumns(398,{meterStyle:"combat"}).now,false);
 assert.equal(m.visibleColumns(470,{meterStyle:"combat"}).now,true);
 assert.equal(m.visibleColumns(470,{meterStyle:"combat",showDamage:true}).now,false);
 assert.equal(m.visibleColumns(520,{meterStyle:"combat",showDamage:true}).now,true);
+
+const historySource=fs.readFileSync(new URL('../assistants/dps-meter/history-storage.js',import.meta.url),'utf8');
+const History=new Function(historySource+'\nreturn CompanionHistory;')();
+const stored=new Map();
+let blocked=null;
+const disk={
+ get:async key=>structuredClone(stored.get(key)??null),
+ set:async(key,value)=>{
+  if(key===blocked)throw Error("simulated failed write");
+  if(value===null)stored.delete(key);else stored.set(key,structuredClone(value));
+ }
+};
+const reopen=()=>History.open(disk,f=>({id:f.id,key:History.fightKey(f.id),last:f.last}));
+const fight={id:"fight:123",last:123,rows:[]};
+blocked="meter-history-index-v2";
+await assert.rejects(reopen().save(fight),/failed write/);
+assert(stored.has(History.fightKey(fight.id)),"fight file must survive the failed index write");
+blocked=null;
+assert.deepEqual((await reopen().recover()).map(f=>f.id),[fight.id]);
+assert(!stored.has("meter-history-intent-v1"));
+blocked=History.fightKey(fight.id);
+await assert.rejects(reopen().remove([fight]),/failed write/);
+assert(stored.has(blocked),"interrupted deletion must retain the cleanup intent");
+blocked=null;
+assert.deepEqual(await reopen().recover(),[]);
+assert(!stored.has(History.fightKey(fight.id)));
+const prior={...fight,last:50};
+await reopen().save(prior);
+blocked=History.fightKey(prior.id);
+await assert.rejects(reopen().save(fight),/failed write/);
+blocked=null;
+assert.equal((await reopen().recover())[0].last,prior.last,"do not index a write that never committed");
+console.log("PASS fight history recovers interrupted saves and deletions");

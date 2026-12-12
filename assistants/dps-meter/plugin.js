@@ -9,14 +9,37 @@ for(const [height,label] of [[22,"Compact"],[25,"Standard"],[28,"Roomy"]])$("row
 const WALLPAPER_KEY="meter-standby-wallpaper";
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[];
 const savePrefs=Companion.preference(v=>a2.storage.set("meter-prefs",v),$("save-state"));
-const HISTORY_INDEX="meter-history-index-v2";
-const historyKey=id=>"fight-"+String(id).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,55);
+const historyKey=CompanionHistory.fightKey;
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage};}
-function queueHistory(task){const run=historyQueue.then(task);historyQueue=run.catch(e=>feedback("History: "+String(e.message||e)));return run;}
-async function persistFight(view){const entry=summarize(view);if(!history.some(x=>x.id===entry.id)&&history.length>=250)throw Error("250 saved fights reached. No history was deleted. Clear history or choose daily/weekly retention.");
- const {rollingPerformance,...saved}=view;await a2.storage.set(entry.key,saved);const next=[entry,...history.filter(x=>x.id!==entry.id)].sort((a,b)=>(b.last||0)-(a.last||0));await a2.storage.set(HISTORY_INDEX,next);history=next;historyDirty=true;if(visible&&activeMeterTab==="history")showHistory();}
-async function removeHistory(entries){if(!entries.length)return;const keys=new Set(entries.map(x=>x.key));const next=history.filter(x=>!keys.has(x.key));await a2.storage.set(HISTORY_INDEX,next);history=next;for(const entry of entries)await a2.storage.set(entry.key,null).catch(e=>feedback("Deleted from history; storage cleanup failed: "+String(e.message||e)));historyDirty=true;if(quickFight&&entries.some(x=>x.id===quickFight.id)){quickFight=null;quickToken++;overlayId=null;paint(true);}if(visible&&activeMeterTab==="history")showHistory();}
-async function loadHistory(){const existing=await a2.storage.get(HISTORY_INDEX);if(Array.isArray(existing))history=existing.filter(x=>x&&x.id&&x.key===historyKey(x.id));const legacy=await a2.storage.get("meter-history");if(Array.isArray(legacy)){for(const fight of legacy.filter(x=>x&&x.id&&Array.isArray(x.rows)&&!history.some(f=>f.id===x.id)))await persistFight(fight);}await a2.storage.set(HISTORY_INDEX,history);if(Array.isArray(legacy))await a2.storage.set("meter-history",null);}
+const archive=CompanionHistory.open(a2.storage,summarize);
+function showCommittedHistory(next){
+ if(next===history)return;
+ history=next;historyDirty=true;
+ if(visible&&activeMeterTab==="history")showHistory();
+}
+function queueHistory(task){
+ const run=historyQueue.then(task);
+ historyQueue=run.catch(e=>{showCommittedHistory(archive.current());feedback("History: "+String(e.message||e));});
+ return run;
+}
+async function persistFight(view){
+ const {rollingPerformance,...saved}=view;
+ showCommittedHistory(await archive.save(saved));
+}
+async function removeHistory(entries){
+ if(!entries.length)return;
+ showCommittedHistory(await archive.remove(entries));
+ if(quickFight&&entries.some(x=>x.id===quickFight.id)){quickFight=null;quickToken++;overlayId=null;paint(true);}
+}
+async function loadHistory(){
+ showCommittedHistory(await archive.recover());
+ const legacy=await a2.storage.get("meter-history");
+ if(!Array.isArray(legacy))return;
+ for(const fight of legacy){
+  if(fight?.id&&Array.isArray(fight.rows)&&!history.some(entry=>entry.id===fight.id))await persistFight(fight);
+ }
+ await a2.storage.set("meter-history",null);
+}
 
 const overlay=Companion.overlay("meter",{width:398,height:115},feedback),detailOverlay=Companion.overlay("player-details",{width:500,height:760},feedback);
 function remember(view,force=false){
@@ -290,7 +313,7 @@ async function start(){await a2.ready();const timers=await a2.storage.get("meter
  appearanceBase=p&&Object.hasOwn(p,"appearanceBase")
   ?(Object.hasOwn(builtins,p.appearanceBase)?p.appearanceBase:"")
   :(Object.keys(builtins).find(key=>matchesLook(builtins[key]))||"");
- try{await loadHistory();}catch(e){feedback("History migration: "+String(e.message||e));}
+ try{await loadHistory();}catch(e){showCommittedHistory(archive.current());feedback("History recovery: "+String(e.message||e));}
  const storedWallpaper=await a2.storage.get(WALLPAPER_KEY).catch(()=>null);
  if(StandbyCard.validWallpaper(storedWallpaper)){wallpaper=storedWallpaper;wallpaperRevision=Date.now();$("standby-restore").hidden=false;}
  const saved=await a2.storage.get("meter-appearance-presets").catch(()=>null);

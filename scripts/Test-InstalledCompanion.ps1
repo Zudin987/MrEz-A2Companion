@@ -1,0 +1,100 @@
+param(
+    [Parameter(Mandatory=$true)][string]$Installer,
+    [Parameter(Mandatory=$true)][ValidateSet('clean','upgrade')][string]$Scenario
+)
+$ErrorActionPreference='Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) {
+    throw 'This installation check requires a fresh Windows Actions runner.'
+}
+$Installer=(Resolve-Path -LiteralPath $Installer).Path
+$version=(Get-Content -LiteralPath VERSION -Raw).Trim()
+$root=Join-Path $env:RUNNER_TEMP 'companion-install-check'
+$installPath=Join-Path $root 'app'
+$appData=Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'com.mrez.a2companion'
+$debugLog=Join-Path $appData 'debug.log'
+if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $appData)) { throw 'Expected a fresh install and data directory.' }
+New-Item -Path $root -ItemType Directory | Out-Null
+$report=Join-Path (Get-Location).Path "installed-$Scenario"
+New-Item -Path $report -ItemType Directory | Out-Null
+
+function Install-Companion([string]$path) {
+    $process=Start-Process -FilePath $path -ArgumentList "/S /D=$installPath" -PassThru
+    if (!$process.WaitForExit(150000)) { $process.Kill(); throw 'Installer did not exit within 150 seconds.' }
+    if ($process.ExitCode -ne 0) { throw "Installer returned $($process.ExitCode)." }
+}
+
+function Get-InstalledApp([string]$expectedVersion) {
+    $binary=Get-Item -LiteralPath (Join-Path $installPath 'MrEz-A2Companion.exe')
+    $reported=$binary.VersionInfo.ProductVersion
+    $versionPattern='^'+[Regex]::Escape($expectedVersion)+'(?:\.0)?$'
+    if ($reported -notmatch $versionPattern) {
+        throw "Installed version mismatch. Expected $expectedVersion, found $reported."
+    }
+    $manifests=@(Get-ChildItem -LiteralPath $installPath -Recurse -Filter manifest.json |
+      Where-Object {$_.FullName -like '*companion-bundle*'} |
+      ForEach-Object {(Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).id})
+    $required=@('boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter')
+    foreach ($id in $required) {
+        if ($id -notin $manifests) { throw "Missing installed assistant $id." }
+    }
+    return $binary.FullName
+}
+
+function Start-CheckedApp([string]$binary, [string]$stage) {
+    $startLines=if (Test-Path -LiteralPath $debugLog) {@(Get-Content -LiteralPath $debugLog).Count}else{0}
+    $env:A2TOOLS_DEBUG_LOG='1'
+    $app=Start-Process -FilePath $binary -WorkingDirectory $installPath -PassThru
+    try {
+        $timer=[System.Diagnostics.Stopwatch]::StartNew()
+        do {
+            $app.Refresh()
+            if ($app.HasExited) { throw "Installed app exited with $($app.ExitCode) at startup." }
+            if (Test-Path -LiteralPath $debugLog) {
+                $lines=@(Get-Content -LiteralPath $debugLog | Select-Object -Skip $startLines)
+                if ($lines -match 'Plugins: checked and loaded') {
+                    $lines | Set-Content -LiteralPath (Join-Path $report "$stage-startup.log") -Encoding UTF8
+                    Write-Host "$stage launched and loaded the assistant host."
+                    return
+                }
+            }
+            Start-Sleep -Milliseconds 500
+        } while ($timer.Elapsed.TotalSeconds -lt 45)
+        throw "$stage did not reach assistant startup within 45 seconds."
+    } finally {
+        Remove-Item Env:A2TOOLS_DEBUG_LOG -ErrorAction SilentlyContinue
+        if (!$app.HasExited) {
+            Stop-Process -Id $app.Id -Force
+            [void]$app.WaitForExit(10000)
+        }
+    }
+}
+
+try {
+    if ($Scenario -eq 'upgrade') {
+        $baseline=Join-Path $root 'baseline-v1.3.0.exe'
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/Zudin987/MrEz-A2Companion/releases/download/v1.3.0/MrEz-A2Companion-x64-setup.exe' -OutFile $baseline
+        $digest='16dcf09eacae1d123491520a94cf9da06a603cebfa7a51a378eaf9cc748d50ef'
+        if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ine $digest) { throw 'Upgrade baseline checksum mismatch.' }
+        Install-Companion $baseline
+        Start-CheckedApp (Get-InstalledApp '1.3.0') 'baseline'
+        $fixtureDir=Join-Path $appData 'plugin-data\dps-meter'
+        New-Item -Path $fixtureDir -ItemType Directory -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $fixtureDir 'meter-prefs.json') -Value '{"opacity":78,"record":true}' -Encoding ASCII
+        Set-Content -LiteralPath (Join-Path $fixtureDir 'meter-appearance-presets.json') -Value '[{"name":"Audit appearance","values":{"opacity":78}}]' -Encoding ASCII
+        Set-Content -LiteralPath (Join-Path $fixtureDir 'meter-history-index-v2.json') -Value '[{"id":"audit-123","key":"fight-audit-123","last":123}]' -Encoding ASCII
+        Set-Content -LiteralPath (Join-Path $fixtureDir 'fight-audit-123.json') -Value '{"id":"audit-123","last":123,"rows":[]}' -Encoding ASCII
+        $checks=@(Get-ChildItem -LiteralPath $fixtureDir -Filter '*.json' -File | Get-FileHash -Algorithm SHA256)
+    }
+    Install-Companion $Installer
+    Start-CheckedApp (Get-InstalledApp $version) $Scenario
+    if ($Scenario -eq 'upgrade') {
+        foreach ($snapshot in $checks) {
+            if ((Get-FileHash -LiteralPath $snapshot.Path -Algorithm SHA256).Hash -cne $snapshot.Hash) {
+                throw "Upgrade changed a saved fixture: $($snapshot.Path)"
+            }
+        }
+        Write-Host 'Upgrade retained saved preferences, presets and encounter history.'
+    }
+} finally {
+    if (Test-Path -LiteralPath $debugLog) { Copy-Item -LiteralPath $debugLog -Destination $report }
+}

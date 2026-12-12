@@ -318,7 +318,10 @@ $("visibility-shortcut").onclick=()=>{nav("preferences");$("visibility").closest
 const layoutProfileKey="mrez.workspace.layouts.v1";
 const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_event-timers_event-timers","pw_performance-monitor_performance"]);
 function validPositions(rows){
- return Array.isArray(rows)&&rows.length>=1&&rows.length<=9&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000);
+ return Array.isArray(rows)&&rows.length>=1&&rows.length<=9&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000&&(
+  r.anchor===undefined||r.anchor!==null&&typeof r.anchor.monitor==="string"&&new TextEncoder().encode(r.anchor.monitor).length<=256&&
+  [r.anchor.x,r.anchor.y].every(value=>Number.isInteger(value)&&value>=0&&value<=10000)
+ ));
 }
 function safeProfiles(raw){
  try{const data=JSON.parse(raw||"[]");if(!Array.isArray(data))return [];const names=new Set();return data.filter(p=>{if(typeof p?.name!=="string"||!p.name.trim()||p.name.length>32||names.has(p.name)||!validPositions(p.positions))return false;names.add(p.name);return true;}).slice(0,8);}catch{return [];}

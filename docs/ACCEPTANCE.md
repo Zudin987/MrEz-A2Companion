@@ -1,13 +1,15 @@
 # Release acceptance
 
-Automated Windows build, regression tests, installer checksum and corresponding source verification must pass before publication. Automated fixtures are not proof of live AION 2 compatibility.
+The Windows build, browser regression, installed-app checks, installer checksum, trusted publisher signature and corresponding-source verification must pass before publication. Automated fixtures are not proof of live AION 2 compatibility.
 
 ## Installation and workspace
 
 - Clean install and upgrade from the previous release. Confirm all eight assistants load, saved preferences, history, custom presets, overlay positions and voice packs survive.
 - Verify updater checksum, restart, tray operation, exit confirmation, focus restoration and error recovery.
 - Check small and large windows, DPI scaling (100%, 125%, 150%), Alt+Enter, Alt+Tab, minimize and game exit. Confirm overlay locks, visibility overrides, page navigation and keyboard controls.
-- Validate required GPL notices, asset redistribution permissions, complete corresponding source and installer digest. The unsigned installer is not Authenticode verified.
+- Validate required GPL notices, asset redistribution permissions, complete corresponding source, and installer digest and Authenticode signature. Feature-branch builds can be unsigned for testing. Public publication requires a valid signature.
+- The automated installation jobs launch the candidate on a clean Windows runner and upgrade the pinned public v1.3.0 installer with known preferences, presets and a fight archive. Keep manual tests for real user desktops, UAC and interrupted updates.
+- If using a Windows code-signing PFX, configure `COMPANION_SIGNING_PFX_BASE64` and `COMPANION_SIGNING_PFX_PASSWORD` as Actions secrets. The build imports the certificate only on the runner and uses the Windows certificate store to sign. Keep private material out of the repository.
 
 ## Live gameplay
 
@@ -37,3 +39,9 @@ Retain results locally and compare against the preceding version. Do not claim p
 - Layout profiles: save and apply visible free-position overlays, validate negative coordinates on secondary displays, unplug a monitor and recover positions. Shop badges and hidden windows are deliberately excluded from immediate moves. Verify lock, scale, history and calibrated shop positions are unchanged. Test corrupted local profile storage and reject duplicate names.
 
 - Diagnostics shows entry counts only (names, mobs, HP caches, etc.); compare counts and process private memory across sustained sessions. Companion no longer stores legacy inferred power samples; verify current stated combat power is unaffected. Test toolbar snap/grid errors and rapid repeated clicks. Toolbar has no polling loop.
+
+
+## Fight history and Abyss regression
+
+- Exercise a failed fight-index write, a partial deletion and an interrupted overwrite. The archived payload and old index should reconcile at startup. Existing keys and saved fight contents remain readable.
+- The synthetic Abyss test checks sustained entity churn and protects local identity, identified party members, recent bosses and live objective HP. Record independent live Windows CPU/private memory, native entity counters and queue drops during crowded Abyss. Include an idle interval before entry and recovery after exiting. A bounded native cache test cannot measure the WebView process tree or establish live parser accuracy.

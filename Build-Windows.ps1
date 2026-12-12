@@ -85,6 +85,19 @@ try{
  Run 'node' @((Join-Path $root 'scripts/verify-ui.mjs'),$src)
  Run 'node' @('--check','public/companion.js')
  Run 'cargo' @('test','--manifest-path','src-tauri/Cargo.toml','--lib','companion_')
- Run 'npm.cmd' @('run','tauri','build','--','--bundles','nsis')
+ $buildArgs=@('run','tauri','build','--','--bundles','nsis')
+ if($env:COMPANION_SIGNING_THUMBPRINT){
+   if($env:COMPANION_SIGNING_THUMBPRINT -notmatch '^[0-9a-fA-F]{40}$'){throw 'Invalid signing certificate thumbprint'}
+   $signConfig=Join-Path ([IO.Path]::GetTempPath()) ('companion-signing-'+[guid]::NewGuid()+'.json')
+   try {
+     $config=@{bundle=@{windows=@{certificateThumbprint=$env:COMPANION_SIGNING_THUMBPRINT;digestAlgorithm='sha256';timestampUrl='http://timestamp.digicert.com';tsp=$true}}}
+     [IO.File]::WriteAllText($signConfig,($config | ConvertTo-Json -Depth 5))
+     Run 'npm.cmd' ($buildArgs + @('--config',$signConfig))
+   } finally {
+     Remove-Item -LiteralPath $signConfig -ErrorAction SilentlyContinue
+   }
+ }else{
+   Run 'npm.cmd' $buildArgs
+ }
 }finally{Pop-Location}
 Write-Host "Installer output: $src/src-tauri/target/release/bundle/nsis"

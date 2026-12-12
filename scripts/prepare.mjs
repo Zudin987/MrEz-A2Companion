@@ -1175,6 +1175,40 @@ plugins=replaceOnce(plugins,"pub fn plugin_set_hide(app: tauri::AppHandle, id: S
 prepared.set(pluginPath,plugins);
 mainApp=prepared.get(appKey);
 prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::companion_layout_snapshot,","            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::companion_workspace::companion_workspace_restore,","register transactional restore"));
+// Distinguish an absent fight file from an unreadable one during journal recovery.
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,`    Ok(std::fs::read_to_string(data_file(&app, &id, &key)?).ok())`,`    let file=data_file(&app,&id,&key)?;
+    match std::fs::read_to_string(file) {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.kind()==std::io::ErrorKind::NotFound || id!="dps-meter" => Ok(None),
+        Err(error) => Err(format!("Could not read encounter storage: {error}")),
+    }`,"fight history read failures");
+prepared.set(pluginPath,plugins);
+// Bound the inherited entity store where Companion's combat meter is paused.
+premiumData=prepared.get(dataPath);
+premiumData=replaceOnce(premiumData,"    companion_mode: bool,","    companion_mode: bool,\n    companion_abyss_seen: HashMap<i32,u64>,\n    companion_abyss_order: u64,\n    companion_abyss_evicted: u64,","Abyss cache counters");
+premiumData=replaceOnce(premiumData,"                companion_mode: false,","                companion_mode: false,\n                companion_abyss_seen: HashMap::new(),\n                companion_abyss_order: 0,\n                companion_abyss_evicted: 0,","initialize Abyss cache counters");
+premiumData=replaceOnce(premiumData,"        let target_id = pdp.target_id();\n\n        // Not damage:","        let target_id = pdp.target_id();\n        if companion_in_abyss(&inner) {return;}\n\n        // Not damage:","skip unused Abyss damage aggregation");
+premiumData=replaceOnce(premiumData,"        let from = inner.current_map_id.replace(map_id);","        let from = inner.current_map_id.replace(map_id);\n        update_abyss_scope(&mut inner,from);","Abyss cache map lifecycle");
+const abyssWrites=[
+ ["        let before = inner.mob_storage.insert(mid, code);","mid"],
+ ["            inner.mob_hp_data.insert(mid, hp);","mid"],
+ ["        inner.mob_current_hp.insert(id, hp);","id"],
+ ["        let first_death = inner.dead_entity_ids.insert(entity_id);","entity_id"],
+ ["        inner.hp_from_max.remove(&entity_id);\n        let before = inner.last_hp","entity_id"],
+ ["            inner.hp_max.insert(tail.entity, hp);","tail.entity"],
+ ["        inner.pending_nicknames.insert(uid, nickname.to_string());","uid"]
+];
+for(const [anchor,id] of abyssWrites){
+ const indent=anchor.match(/^ +/)[0];
+ premiumData=replaceOnce(premiumData,anchor,indent+"note_abyss_entity(&mut inner,"+id+");\n"+anchor,"track Abyss entity "+anchor.trim());
+}
+premiumData=replaceOnce(premiumData,"    let existing = inner.nickname_storage.get(&uid);","    note_abyss_entity(inner,uid);\n    let existing = inner.nickname_storage.get(&uid);","track Abyss identity names");
+premiumData=replaceOnce(premiumData,"    inner.confirmed_summon_ids.insert(summon);\n    inner.known_player_ids.remove(&summon);","    note_abyss_entity(inner,summon);\n    inner.confirmed_summon_ids.insert(summon);\n    inner.known_player_ids.remove(&summon);","track Abyss summon links");
+premiumData=replaceOnce(premiumData,"        inner.summon_spawn_ids.insert(id);","        note_abyss_entity(&mut inner,id);\n        inner.summon_spawn_ids.insert(id);","track Abyss summons");
+premiumData=replaceOnce(premiumData,'            "powerActors":inner.actor_power_scalars.len(),','            "powerActors":inner.actor_power_scalars.len(),\n            "abyssEntities":inner.companion_abyss_seen.len(),\n            "abyssEvictions":inner.companion_abyss_evicted,','Abyss diagnostics');
+premiumData+="\n"+fs.readFileSync(path.join(root,"native/companion_abyss.rs"),"utf8");
+prepared.set(dataPath,premiumData);
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
