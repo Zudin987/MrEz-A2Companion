@@ -13,6 +13,7 @@ pub fn modes(cooldowns:bool,buffs:bool){
  let old=MODES.swap(next,Ordering::AcqRel);
  if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();}if next&2==0{s.buffs.clear();s.clock=None;}}
 }
+pub fn tracking_enabled()->bool{MODES.load(Ordering::Acquire)!=0}
 pub fn wanted(op:&[u8])->bool{
  let m=MODES.load(Ordering::Relaxed);
  (m&1!=0&&(op==[2,0x38]||op==[0x47,0x38]))||(m&2!=0&&(op==[0x2a,0x38]||op==[0x2b,0x38]||op==[0x2c,0x38]||op==[0x33,0x36]))

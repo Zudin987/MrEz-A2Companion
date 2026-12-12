@@ -188,7 +188,7 @@ fn captures_fps(state: &AppState) -> bool {
 
 /// Read the inherited frame-rate sampler only when game FPS recording is enabled.
 pub(super) fn watch(app: &tauri::AppHandle, game: bool) -> bool {
-    game && super::plugin_on(app, ID)
+    game && (super::plugin_on(app, ID) || super::plugin_on(app, "dps-meter"))
         && app.try_state::<AppState>().is_some_and(|state| captures_fps(&state))
 }
 
@@ -196,7 +196,7 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     let Some(state) = app.try_state::<AppState>() else { return; };
     let enabled = super::plugin_on(app, ID);
     let path = state.app_data_dir.join(FILE);
-    if !enabled {
+    if !enabled && !super::plugin_on(app,"dps-meter") {
         if let Some(lock)=JOURNAL.get(){let mut j=lock.lock().unwrap_or_else(|p|p.into_inner());j.rolling_ping=Rolling::default();j.rolling_fps=Rolling::default();j.rolling_ping_at=None;j.live=Value::Null;}
         return;
     }
@@ -221,8 +221,7 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
         _ => "waiting",
     };
     let mut journal = journal();
-    journal.load(&path, today);
-    journal.prune(today);
+    if enabled {journal.load(&path, today);journal.prune(today);}
     if !game {journal.rolling_ping=Rolling::default();journal.rolling_fps=Rolling::default();journal.rolling_ping_at=None;}
     journal.rolling_ping.expire(now);journal.rolling_fps.expire(now);
     if let Some((value,at))=ping {
@@ -231,7 +230,7 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     if !capture_fps {journal.rolling_fps=Rolling::default();}
     if let Some(value)=fps {journal.rolling_fps.record(now,value,now);}
     let mut extra = None;
-    if let Some((value, at)) = ping {
+    if enabled {if let Some((value, at)) = ping {
         if journal.record_ping(value, at, today) {
             extra = local_day(at).and_then(|day| journal.history.get(&day).map(|data| view(day, data)));
         }
@@ -239,7 +238,7 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     if let Some(value) = fps {
         journal.record_fps(value, today);
     }
-    journal.save(&path, false);
+    journal.save(&path, false);}
     let jitter = ping.and_then(|_| state.ping_tracker.current_jitter_ms());
     let data = json!({
         "game": game, "day": today, "ping": ping.map(|(value, _)| value), "jitter": jitter,
@@ -251,7 +250,7 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     }
     journal.live = data.clone();
     drop(journal);
-    if app.get_webview_window("settings").is_some() {
+    if enabled && app.get_webview_window("settings").is_some() {
         super::emit_plugin(app, ID, json!({"plugin": ID, "event":"companionPerformance", "data":data}));
     }
 }

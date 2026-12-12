@@ -791,7 +791,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                             let enabled=plugin_on(&app,"dps-meter");
                             state.data_storage.set_companion_meter(enabled);
                             if enabled {
-                                let performance=if plugin_on(&app,"performance-monitor"){companion_performance::meter_reading()}else{None};
+                                let performance=companion_performance::meter_reading();
                                 let outside=state.data_storage.companion_meter_standby_area();
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
                                     "outside":outside,
@@ -1015,14 +1015,14 @@ plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body
 plugins=replaceOnce(plugins,'                        let frames = fps::poll(companion_performance::watch(&app, game));',[
  '                        static TRACKER_INIT:std::sync::Once=std::sync::Once::new();',
  '                        TRACKER_INIT.call_once(||{if let Ok(file)=data_file(&app,"heal-alert","tracking-modes"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}}});',
- '                        if game && plugin_on(&app,"heal-alert") {',
+ '                        if game && plugin_on(&app,"heal-alert") && companion_cooldowns::tracking_enabled() {',
  '                            if let Some(state)=app.try_state::<AppState>() {',
  '                                let actor=state.data_storage.local_player_id();',
  '                                let identity=state.data_storage.local_character_name().map(|name|format!("{}:{}",state.data_storage.own_server(),name)).unwrap_or_default();',
  '                                let rows:Vec<_>=companion_cooldowns::snapshot(actor,&identity).into_iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"remaining":r.remaining,"chargeTracked":r.charge_tracked,"charges":r.charges,"max":r.max,"next":r.next,"estimated":r.estimated})).collect();',
  '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"identity":identity,"rows":rows,"buffs":companion_cooldowns::buff_snapshot(actor,&identity)}}));',
  '                            }',
- '                        } else {',
+ '                        } else if !game || !plugin_on(&app,"heal-alert") {',
  '                            companion_cooldowns::clear();',
  '                            if plugin_on(&app,"heal-alert"){emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":false,"identity":"","rows":[]}}));}',
  '                        }',

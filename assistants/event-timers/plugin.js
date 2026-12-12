@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:true, communityVersion:1, visualVersion:1, manualServer:0, motion:true, size:"normal", pins:[]};
+const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:true, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", pins:[]};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -9,6 +9,10 @@ const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
 let prefs = {...defaults};
 let server = 0, detectedServer=0, game = false, visible = false, ready = false, cacheDirty = false;
 let local = new Map(), shared = new Map(), rows = new Map(), order = [];
+const serverCaches = new Map();
+function retainCache(id, entries){if(!validServer(id))return;serverCaches.delete(id);serverCaches.set(id,[...entries].slice(0,60));while(serverCaches.size>16)serverCaches.delete(serverCaches.keys().next().value);}
+function restoreCache(id, entries){if(!validServer(id)||!Array.isArray(entries))return;const restored=new Map(),now=clock();for(const row of entries.slice(0,60)){if(!Array.isArray(row)||!reportIds.has(row[0]))continue;const v=TimerLogic.observation({state:row[1]?.state,reportedAt:row[1]?.seen/1000,nextSpawn:row[1]?.at/1000},now);if(v)restored.set(row[0],v);}retainCache(id,restored);}
+function activateCache(id){for(const [key,value] of serverCaches.get(id)||[]){if((local.get(key)?.seen||0)<=value.seen)local.set(key,value);recentMap=Math.max(recentMap,value.seen);}}
 let request = null, retryAt = 0, fetchError = false, nextSave = 0, feedEpoch = 0, followedServer=0, followedKey="", followBusy=false, liveConnected=false, feedSeen=0, followRetry=0;
 let recentMap = 0, lastTick = 0, alert = null, invasion = null, audio = null;
 const CHIMES={chime:[[760,0,.18],[1000,.14,.3]],bell:[[660,0,.7],[1320,0,.35]],sparkle:[[1047,0,.16],[1319,.08,.16],[1568,.16,.24]],soft:[[523,0,.45],[659,.22,.45]],harp:[[523,0,.25],[659,.08,.25],[784,.16,.25],[1047,.24,.35]],ping:[[1400,0,.18],[1400,.26,.18]],gong:[[147,0,.9],[294,0,.45]]};
@@ -28,6 +32,7 @@ function restore(raw) {
   return {
     overlay:raw.visualVersion===1?raw.overlay!==false:true, visualVersion:1, lock:raw.lock === true, alerts:raw.alerts !== false,
     sound:raw.sound === true, chime:Object.hasOwn(CHIMES,raw.chime)?raw.chime:"chime",volume:Number.isFinite(raw.volume)?Math.max(0,Math.min(100,raw.volume)):65, community:raw.communityVersion===1?raw.community!==false:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false, size:["small","normal","large"].includes(raw.size)?raw.size:"normal",
+    leadMinutes:[1,3,5,10,15].includes(Number(raw.leadMinutes))?Number(raw.leadMinutes):5,
     pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.flatMap(id=>id==="boss-tamasa-argo-kaira"?["boss-executor-tamasa","boss-executor-argo","boss-executor-kaira"]:[id]).filter(id => byId.has(id)) : [])].slice(0, items.length)
   };
 }
@@ -35,11 +40,13 @@ function rememberCache() {
   if (!server) return;
   nextSave = Date.now() + 60_000;
   cacheDirty = false;
-  void saveMaps({server, bosses:[...local]});
+  retainCache(server,local);
+  void saveMaps({version:2,server,servers:[...serverCaches]});
 }
 function validServer(id){const slots={1:9,2:5,3:23,4:6,5:10};return Number.isInteger(id)&&[1,2].includes(Math.floor(id/1000))&&id%100>=1&&id%100<=(slots[Math.floor(id/100)%10]||0);}
 function switchServer(id) {
   if ((id!==0&&!validServer(id)) || server === id) return;
+  if(server){retainCache(server,local);if(cacheDirty)rememberCache();}
   server = id;
   local.clear();
   shared.clear();scheduledActive.clear();seenUp.clear();
@@ -48,6 +55,7 @@ function switchServer(id) {
   recentMap = retryAt = feedSeen = 0; liveConnected=false;
   cacheDirty = false;
   invasion = null;
+  activateCache(server);
 }
 function acceptMap(map) {
   if (!map?.bosses || typeof map.bosses !== "object" || map.server !== server || !server) return;
@@ -64,7 +72,7 @@ function acceptMap(map) {
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
 }
 async function fetchCommunity() {
-  if (!server || !prefs.community || (!visible && !prefs.pins.length) || request || Date.now() < retryAt) return;
+  if (!server || !prefs.community || (!visible && (!game || !prefs.pins.length)) || request || Date.now() < retryAt) return;
   const captured = feedEpoch;
   retryAt = Date.now() + (liveConnected ? 120_000 : 30_000);
   request = a2.bossTimers(server);
@@ -221,7 +229,7 @@ function checkAlerts(pinned, now) {
   if (!prefs.alerts || !game) return;
   for (const {item, state} of pinned) {
     if (!state.at) continue;
-    const phase=TimerLogic.reminderPhase(state.at,now);
+    const phase=TimerLogic.reminderPhase(state.at,now,prefs.leadMinutes*60000);
     if(!phase||item.id.startsWith("invasion")&&phase==="start"&&!state.active)continue;
     const key=item.id+"@"+state.at+":"+phase;
     if(fired.has(key))continue;
@@ -234,17 +242,19 @@ function checkAlerts(pinned, now) {
 function tick() {
   if (!ready) return;
   const now = clock();
-  const list = items.flatMap(item => {
+  const candidates=visible?items:[...new Set([...prefs.pins,...Object.keys(scheduledSpawns)])].map(id=>byId.get(id)).filter(Boolean);
+  const list = candidates.flatMap(item => {
     const state = timer(item, now);
     return state ? [{item, state}] : [];
-  }).sort((a,b) => (a.state.at ?? Infinity) - (b.state.at ?? Infinity) || a.item.name.localeCompare(b.item.name));
+  });
+  if(visible)list.sort((a,b)=>Number(prefs.pins.includes(b.item.id))-Number(prefs.pins.includes(a.item.id))||(a.state.at??Infinity)-(b.state.at??Infinity)||a.item.name.localeCompare(b.item.name));
   const pinned = prefs.pins.flatMap(id => list.find(entry => entry.item.id === id) ?? []);
-  if (visible) render(list, now);
+  if (visible) {render(list, now);$("sound-options").hidden=!prefs.sound;$("refresh-feed").hidden=!prefs.community;}
   checkAlerts(pinned, now);
   for(const [id,notice] of notices)if(notice.end<=now||!prefs.pins.includes(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
   const isBoss=item=>mapBosses.has(item.id)||!!scheduledSpawns[item.id];
   const deadline=({item,state})=>TimerLogic.countdownDeadline(state,isBoss(item),now);
-  const due=pinned.filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now):TimerLogic.showReminder(state,now)||notices.has(item.id))
+  const due=pinned.filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now):TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
     .sort((a,b)=>deadline(a)-deadline(b)||a.item.name.localeCompare(b.item.name));
   const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {
@@ -298,7 +308,7 @@ $("options").addEventListener("click", event => {
   event.target.setAttribute("aria-expanded", String(!settings.hidden));
   if (!settings.hidden) $("show-overlay").focus();
 });
-const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound", community:"community",motion:"motion",size:"size",chime:"chime",volume:"volume"};
+const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound", community:"community",motion:"motion",size:"size",chime:"chime",volume:"volume","lead-minutes":"leadMinutes"};
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
     const control = event.target;
@@ -307,7 +317,7 @@ for (const [id, key] of Object.entries(fields)) {
       catch (error) { control.checked = prefs.lock; feedback(String(error.message || error)); return; }
     }
     prefs[key] = control.type === "checkbox" ? control.checked : ["size","chime"].includes(key)?control.value:Number(control.value);
-    if (key === "sound") void enableSound();
+    if (key === "sound") {if(prefs.sound)void enableSound();else if(audio)void audio.suspend().catch(()=>{});}
     if (key === "volume") $("volume-value").textContent=prefs.volume+"%";
     if (key === "community") { feedEpoch++; retryAt = 0; fetchError = false; if (!prefs.community) shared.clear(); }
     void savePrefs(prefs);
@@ -328,17 +338,10 @@ async function start() {
   if(prefs.manualServer)switchServer(prefs.manualServer);
   else if(detectedServer)switchServer(detectedServer);
   $("server-select").value=String(prefs.manualServer);
-  if (remembered && (!server || remembered.server === server)) {
-    if (!server) switchServer(Number(remembered.server));
-    if (Array.isArray(remembered.bosses)) {
-      const now = clock();
-      for (const row of remembered.bosses.slice(0, 60)) {
-        if (!Array.isArray(row) || !reportIds.has(row[0]) || local.has(row[0])) continue;
-        const entry = TimerLogic.observation({state:row[1]?.state, reportedAt:row[1]?.seen / 1000, nextSpawn:row[1]?.at / 1000}, now);
-        if (entry) local.set(row[0], entry);
-      }
-    }
-  }
+  if(remembered?.version===2&&Array.isArray(remembered.servers)){for(const row of remembered.servers.slice(-16)){if(Array.isArray(row))restoreCache(Number(row[0]),row[1]);}}
+  else if(remembered)restoreCache(Number(remembered.server),remembered.bosses);
+  if(!server&&validServer(Number(remembered?.server)))switchServer(Number(remembered.server));
+  activateCache(server);
   for (const [id, key] of Object.entries(fields)) {
     if ($(id).type === "checkbox") $(id).checked = prefs[key];
     else $(id).value = prefs[key];

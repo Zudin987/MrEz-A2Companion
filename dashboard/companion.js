@@ -4,14 +4,14 @@ const invoke=window.__TAURI__?.core?.invoke;
 const listen=window.__TAURI__?.event?.listen;
 const $=id=>document.getElementById(id);
 const specs=[
+ {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."},
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
  {id:"heal-alert",tab:"combat",name:"Cooldown & Buff Tracker",icon:"◉",desc:"Track your own skill cooldowns, charges and timed buffs."},
  {id:"objective-tracker",tab:"objective",name:"Objective Overlay",icon:"◎",desc:"Track boss and Corridor Core HP."},
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"See item recommendations and skin ownership."},
  {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
  {id:"event-timers",tab:"timers",name:"Event Timers",icon:"◷",desc:"See upcoming events and pin field boss respawns."},
- {id:"performance-monitor",tab:"performance",name:"Performance",icon:"⌁",desc:"View live ping, game FPS and daily averages."},
- {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."}
+ {id:"performance-monitor",tab:"performance",name:"Performance",icon:"⌁",desc:"View live ping, game FPS and daily averages."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map(),scrollPositions=new Map();let meterSettingsPending=false;
@@ -21,7 +21,7 @@ const guidance={
  raid:"Enter a supported raid to receive mechanic callouts automatically. Use Test callout to check your voice and overlay before the fight.",
  combat:"Enable cooldowns or buffs independently, then select discovered skills or effects.",
  objective:"Nearby bosses and Corridor Cores appear when Companion receives their HP in Abyss, Ludra or a supported Sanctuary raid. You can also pin a known Abyss objective.",
- utility:"Open Black Cloud Merchant and select Special, Pets or Skins. Align badges for your shop layout on first use.",
+ utility:"Open Black Cloud Merchant and select Special, Pets or Skins. Align badges, then capture the shop grid and purchase panel under Pixel detection.",
  cube:"Carry enough keys and explore supported field maps. Radar distance and direction are estimates from position updates."
 };
 // Keep zone readiness distinct from the user's enable preference.
