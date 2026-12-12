@@ -80,7 +80,7 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           New-Item -ItemType Directory -Path 'installer-artifact' | Out-Null
           Copy-Item -LiteralPath $installer.FullName -Destination 'installer-artifact'
-          foreach ($file in @('Measure-Companion-Memory.ps1','Import-Plugins.ps1','README.md','THIRD-PARTY-NOTICES.md','LICENSE')) {
+          foreach ($file in @('Measure-Companion-Memory.ps1','README.md','THIRD-PARTY-NOTICES.md','LICENSE')) {
             Copy-Item -LiteralPath $file -Destination 'installer-artifact'
           }
           "$hash  $($installer.Name)" | Set-Content -LiteralPath 'installer-artifact/Installer-SHA256.txt' -Encoding ascii

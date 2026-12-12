@@ -76,3 +76,8 @@ assert.equal(logic.showReminder({at:now+600001},now,600000),false);
 assert.equal(logic.bossVisible({at:now+600000},now,600000),true);
 assert.equal(logic.bossVisible({at:now+600001},now,600000),false);
 assert.equal(logic.bossVisible({at:now+600000},now),false);
+
+// Invasion art is always selected by active state; no legacy fallback image is needed.
+assert.equal(art.icon({id:"invasion-elyos"},true),"DImensional_Invasion_Active.png");
+assert.equal(art.icon({id:"invasion-elyos"},false),"DImensional_Invasion_Upcoming.png");
+for (const file of ["DImensional_Invasion_Active.png","DImensional_Invasion_Upcoming.png"]) assert(fs.existsSync(path.join(bundle,"event-timers","assets","events",file)),file+" missing");

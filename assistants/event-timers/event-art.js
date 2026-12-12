@@ -1,5 +1,5 @@
 const EventArt=(()=>{
- const files=new Set(["Abyss_Boss.png","Artifact_Siege.png","DImensional Invasion.png","DImensional_Invasion_Active.png","DImensional_Invasion_Upcoming.png","Field_Boss.png","Shugo_Festival_Active.png","Shugo_Festival_Upcoming.png"]);
+ const files=new Set(["Abyss_Boss.png","Artifact_Siege.png","DImensional_Invasion_Active.png","DImensional_Invasion_Upcoming.png","Field_Boss.png","Shugo_Festival_Active.png","Shugo_Festival_Upcoming.png"]);
  function category(item){if(item.id.startsWith("field:"))return item.side==="elyos"?"elyos":item.side==="asmodian"?"asmodian":"abyss";if(item.id.startsWith("boss-"))return "abyss";return "general";}
  function icon(item,active){const id=item.id;if(id.startsWith("festival"))return "Shugo_Festival_"+(active?"Active":"Upcoming")+".png";if(id.startsWith("invasion"))return "DImensional_Invasion_"+(active?"Active":"Upcoming")+".png";if(id==="artifact")return "Artifact_Siege.png";if(category(item)==="abyss")return "Abyss_Boss.png";if(id.startsWith("field:"))return "Field_Boss.png";return null;}
  function create(file){const box=document.createElement("span");box.className="event-icon wiggle";const img=document.createElement("img");img.alt="";img.decoding="async";box.append(img);update(box,file);return box;}
