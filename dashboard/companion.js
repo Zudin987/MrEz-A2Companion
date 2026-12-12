@@ -50,7 +50,7 @@ function updateConnectionGuide(){
  }[gameState];
  $("connection").dataset.state=gameState;
  $("guide-title").closest("section").hidden=gameState==="connected";
- setText("guide-title",copy[0]);setText("guide-copy",copy[1]);
+ setText("guide-title",copy[0]);setText("guide-copy",copy[1]);setText("setup-connection",gameState==="connected"?"Connected. Your character is detected.":copy[1]);
  for(const node of document.querySelectorAll(".assistant-state")){
   const id=node.dataset.assistant,on=enabled(id),failed=frames.get(id)?.failed;
   const eligibility=readiness(id,currentMap);
@@ -63,17 +63,32 @@ function updateConnectionGuide(){
 }
 
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
-let noticeTimer;function say(message,error=false){clearTimeout(noticeTimer);$("notice").textContent=message;$("notice").classList.toggle("error",error);if(!error)noticeTimer=setTimeout(()=>{$("notice").textContent=""},3000)}
+let noticeTimer,lastNotice="",lastNoticeAt=0;
+function dismissNotice(){clearTimeout(noticeTimer);$("notice").hidden=true;$("notice-text").textContent="";}
+function say(message,error=false){
+ const text=String(message??"").trim().slice(0,600);if(!text)return;
+ const key=String(error)+text,now=Date.now();
+ if(key===lastNotice&&now-lastNoticeAt<15000)return;
+ lastNotice=key;lastNoticeAt=now;clearTimeout(noticeTimer);
+ $("notice").hidden=false;$("notice-text").textContent=text;$("notice-icon").textContent=error?"!":"✓";
+ $("notice").classList.toggle("error",error);
+ if(!error)noticeTimer=setTimeout(dismissNotice,3000);
+}
+$("notice-dismiss").addEventListener("click",dismissNotice);
 function setText(id,text){const e=$(id);text=String(text??"");if(e.textContent!==text)e.textContent=text}
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
+const navArt={overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
+function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
+for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 function nav(tab){
  const target=document.querySelector(".rail [data-tab='"+tab+"']");
  if(!target||tab===activeTab)return;
  const main=$("workspace-content");
  scrollPositions.set(activeTab,main.scrollTop);
  activeTab=tab;
+ try{localStorage.setItem("mrez.workspace.lastPage",tab)}catch{}
  for(const b of document.querySelectorAll(".rail nav button"))b.toggleAttribute("aria-current",b===target);
  target.setAttribute("aria-current","page");
  for(const pane of document.querySelectorAll(".pane"))pane.hidden=pane.id!==tab;
@@ -133,20 +148,22 @@ function syncFrames(){
 function receive(payload){if(payload?.plugin){frames.get(payload.plugin)?.frame.receive(payload)}else for(const entry of frames.values())entry.frame.receive(payload)}
 
 function render({label:focused,scope:focusScope}=controlFocus()){
- const cards=$("cards"),vis=$("visibility");cards.replaceChildren();vis.replaceChildren();
- const table=make("table","visibility-table"),head=make("thead"),headrow=make("tr");for(const label of ["Assistant","Game closed","Game unfocused","Menus open"]){const th=make("th","",label);th.scope="col";headrow.append(th)}head.append(headrow);table.append(head);const body=make("tbody");table.append(body);vis.append(table);
+ const cards=$("cards"),vis=$("visibility");
+ const oldCards=new Map([...cards.children].map(e=>[e.dataset.assistant,e]));
+ let body=vis.querySelector("tbody");if(!body){const table=make("table","visibility-table"),head=make("thead"),headrow=make("tr");for(const label of ["Assistant","Game closed","Game unfocused","Menus open"]){const th=make("th","",label);th.scope="col";headrow.append(th)}head.append(headrow);table.append(head);body=make("tbody");table.append(body);vis.append(table)}const oldRows=new Map([...body.children].map(e=>[e.dataset.assistant,e]));
  setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of "+specs.length+" enabled":"Checking…");
   if(loaded){const counts=[["Game closed",specs.filter(s=>view?.hideClosed?.includes(s.id)).length,specs.length],["Unfocused",specs.filter(s=>view?.hideUnfocused?.includes(s.id)).length,specs.length],["Menus open",specs.filter(s=>s.id!=="black-cloud-cards"&&!view?.showInMenus?.includes(s.id)).length,specs.length-1]];setText("visibility-summary",counts.map(([label,n,total])=>label+": "+(n===total?"hide all":n===0?"show all":"hide "+n+"/"+total)).join(" · ")+" · Shop menus: automatic");}
  for(const s of specs){
-  const p=plugin(s.id),c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");
+  const p=plugin(s.id),previous=oldCards.get(s.id),previousRow=oldRows.get(s.id),page=$(s.tab),signature=JSON.stringify([loaded,p,enabled(s.id),view?.hideClosed?.includes(s.id),view?.hideUnfocused?.includes(s.id),view?.showInMenus?.includes(s.id)]);
+  if(previous?.dataset.signature===signature&&previousRow){for(const control of [...previous.querySelectorAll("input"),...previousRow.querySelectorAll("input"),...page.querySelectorAll(".modulehead input")])control.disabled=busy||!p||!!p.error;continue;}
+  const c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");c.dataset.assistant=s.id;c.dataset.signature=signature;
   const summary=make("small","assistant-state",status(s.id));summary.dataset.assistant=s.id;
   name.append(make("h2","",s.name),make("p","",s.desc),summary);
-  const icon=make("div","glyph",s.icon);icon.setAttribute("aria-hidden","true");
+  const icon=make("div","glyph");icon.append(iconFor(s.tab));icon.setAttribute("aria-hidden","true");
   top.append(icon,name);
   const bottom=make("div","actions"),open=make("button","","Configure");
   open.setAttribute("aria-label","Configure "+s.name);open.addEventListener("click",()=>nav(s.tab));bottom.append(switchFor(s),open);
-  c.append(top,bottom);cards.append(c);
-  const page=$(s.tab);
+  c.append(top,bottom);if(previous)previous.replaceWith(c);else cards.append(c);
   const helpOpen=page.querySelector("details")?.open;
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
@@ -162,14 +179,14 @@ function render({label:focused,scope:focusScope}=controlFocus()){
    guide.append(make("summary","","How to use"),make("p","",guidance[s.tab]));page.append(guide);
   }
   if(loaded&&!p){const missing=make("div","panel missing-panel"),retry=make("button","","Refresh assistant status");missing.append(make("h2","","Assistant could not load"),make("p","","This built-in assistant is missing from the registered runtime. Check for an application update or reinstall the complete installer. Your saved preferences are not deleted."));retry.addEventListener("click",()=>{lastList=0;refresh()});missing.append(retry);page.append(missing)}else if(p&&!p.error&&!enabled(s.id)){page.append(make("p","disabled-message","Turn on this assistant to configure and test it."))}
-  const row=make("tr"),th=make("th","",s.name);th.scope="row";row.append(th);
+  const row=make("tr"),th=make("th","",s.name);row.dataset.assistant=s.id;th.scope="row";row.append(th);
   for(const [when,label,key,invert] of [["closed","Game closed","hideClosed",false],["unfocused","Game unfocused","hideUnfocused",false],["menus","Menus open","showInMenus",true]]){
    const td=make("td");td.dataset.label=label;
    if(s.id==="black-cloud-cards"&&when==="menus"){const own=make("span","managed-note","Automatic");own.title="Shop badges manage their own visibility";td.append(own)}
    else{const cb=make("input","switch");cb.type="checkbox";cb.setAttribute("role","switch");cb.setAttribute("aria-label","Hide "+s.name+" when "+label.toLowerCase());const included=view?.[key]?.includes(s.id)??false;cb.checked=invert?!included:included;cb.disabled=!p||!!p.error||busy;cb.addEventListener("change",()=>{const hide=cb.checked;action(async()=>{view=await invoke("plugin_set_hide",{id:s.id,when,hide})})});td.append(cb)}
    row.append(td);
   }
-  body.append(row);
+  if(previousRow)previousRow.replaceWith(row);else body.append(row);
  }
  syncFrames();updateConnectionGuide();
  if(focused&&focusScope===activeTab){const scope=$(focusScope);const next=Array.from(scope.querySelectorAll("[aria-label]")).find(e=>e.getAttribute("aria-label")===focused);if(next&&!next.disabled)next.focus({preventScroll:true})}
@@ -192,6 +209,7 @@ async function refresh(){
    const conn=$("connection"),locked=!!capture.locked&&!!debug.aion2Window;
    const connectionText=locked?"Connected":debug.aion2Window?"Waiting for game data":"Game not detected";if(conn.querySelector("span").textContent!==connectionText)conn.querySelector("span").textContent=connectionText;
    setText("character",locked?(capture.characterName||"Identifying…"):"—");
+   if(gameState==="error"&&lastNotice==="trueConnection unavailable. Open Diagnostics to reconnect.")dismissNotice();
    gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
    const m=locked&&capture.companionMap>0?capture.companionMap:null;currentMap=m;setText("map",m==null?"—":"Map "+m);
    setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":[600081,600082,600083].includes(m)?"Ludra":[620021,620022].includes(m)?"Sanctuary":m>=600000?"Instance":"Field / town");
@@ -200,9 +218,9 @@ async function refresh(){
    setText("details",JSON.stringify({captureLocked:locked,gameDetected:!!debug.aion2Window,map:m,server:locked&&capture.serverId>0?capture.serverId:null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
   }catch(e){
    if(closed||workspaceHidden||document.hidden)return;
-   gameState="error";currentMap=null;const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
+   const enteringError=gameState!=="error";gameState="error";currentMap=null;const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
    for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
-   setText("details",JSON.stringify({error:String(e?.message||e)},null,2));say("Engine status unavailable: "+String(e?.message||e),true);
+   setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Diagnostics to reconnect.",true);
   }
   updateConnectionGuide();
   if(activeTab==="diagnostics")await readProbe();
@@ -214,6 +232,23 @@ for(const b of document.querySelectorAll(".rail nav button"))b.addEventListener(
 $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
+const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
+const quickPages=[{tab:"overview",name:"Overview",desc:"Session and assistant status"},...specs,{tab:"preferences",name:"Preferences",desc:"Updates and overlay visibility"},{tab:"diagnostics",name:"Diagnostics",desc:"Connection and support"}];
+let quickIndex=0;
+function drawQuick(){
+ const q=query.value.trim().toLowerCase(),items=quickPages.filter(s=>(s.name+" "+s.desc).toLowerCase().includes(q));
+ const results=$("quick-results");results.replaceChildren();quickIndex=Math.max(0,Math.min(quickIndex,items.length-1));
+ for(const [i,s] of items.entries()){const b=make("button","quick-result");b.type="button";b.classList.toggle("selected",i===quickIndex);b.append(iconFor(s.tab),make("span","",s.name));b.onclick=()=>{quickDialog.close();nav(s.tab)};results.append(b);}
+ if(!items.length)results.append(make("p","muted","No matching page."));
+}
+function openQuick(){if(quickDialog.open||setupDialog.open||$("exit-dialog").open)return;quickIndex=0;query.value="";drawQuick();quickDialog.showModal();query.focus();}
+$("quick-open").onclick=openQuick;$("quick-close").onclick=()=>quickDialog.close();
+query.addEventListener("input",()=>{quickIndex=0;drawQuick()});
+query.addEventListener("keydown",e=>{const buttons=[...$("quick-results").querySelectorAll("button")];if(!buttons.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();quickIndex=(quickIndex+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;drawQuick();$("quick-results").querySelector(".selected")?.scrollIntoView({block:"nearest"});}else if(e.key==="Enter"){e.preventDefault();buttons[quickIndex]?.click();}});
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openQuick();}});
+$("setup-open").onclick=()=>setupDialog.showModal();for(const id of ["setup-close","setup-done"])$(id).onclick=()=>setupDialog.close();
+$("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("setup-assistants").onclick=()=>{setupDialog.close();nav("overview");$("cards").scrollIntoView({block:"start"})};
+$("visibility-shortcut").onclick=()=>{nav("preferences");$("visibility").closest("details").open=true;$("visibility").scrollIntoView({block:"start"})};
 const exitDialog=$("exit-dialog");
 let exitBusy=false;
 function setExitBusy(value){exitBusy=value;for(const id of ["exit-cancel","exit-tray","exit-confirm"])$(id).disabled=value;}
@@ -299,7 +334,7 @@ async function start(){
   subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":"preferences"))
  ]);
  if(closed)return;
- try{const section=await invoke("take_settings_section");if(section&&!closed)nav(section==="plugins"?"overview":"preferences")}catch{}
+ try{const section=await invoke("take_settings_section");if(section&&!closed)nav(section==="plugins"?"overview":"preferences");else if(!closed&&activeTab==="overview"){let last;try{last=localStorage.getItem("mrez.workspace.lastPage")}catch{}if(quickPages.some(p=>p.tab===last))nav(last);}}catch{}
  if(closed)return;
  try{await invoke("tool_window_ready",{label:"settings"})}catch(e){if(!closed)say(String(e),true)}
  if(!closed){bootReady=true;refresh()}

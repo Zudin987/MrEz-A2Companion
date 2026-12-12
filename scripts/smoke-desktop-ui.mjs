@@ -123,6 +123,8 @@ try{
  await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());
+ await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();await shell.locator('nav button[data-tab="overview"]').click();
+ await shell.locator('#setup-open').click();await shell.locator('#setup-dialog').waitFor();await shell.locator('#setup-done').click();await shell.locator('#setup-dialog').waitFor({state:'hidden'});
  await shell.evaluate(()=>window.testGameState='offline');
  await shell.locator('#guide-title').filter({hasText:'Start AION 2'}).waitFor();
  await shell.locator('#cards .assistant-state').filter({hasText:'game closed'}).first().waitFor();
@@ -141,9 +143,10 @@ try{
  await help.locator('summary').click();
  await shell.locator('nav button[data-tab="overview"]').click();
 
+ const stableMeter=await shell.locator('#cards input[aria-label="Enable DPS Meter"]').elementHandle();
  const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube"]');
  assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
- assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');
+ assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');assert(await stableMeter.evaluate(e=>e.isConnected),'Unchanged assistant should retain its DOM control');
  await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#notice').waitFor({state:'hidden'});
  for(const width of [1107,1000,920,760,620,420]){
