@@ -29,13 +29,49 @@ impl Recent {
  fn add(&mut self,at:i64,amount:i64){let sec=at.div_euclid(1000);let b=&mut self.buckets[sec.rem_euclid(6) as usize];if b.0>sec{return}if b.0!=sec{*b=(sec,0);}b.1=b.1.saturating_add(amount);}
  fn dps(&self,now:i64,start:i64)->f64{let sec=now.div_euclid(1000);let total=self.buckets.iter().filter(|(t,_)|*t<=sec&&sec-*t<5).fold(0i64,|n,(_,v)|n.saturating_add(*v));total as f64*1000.0/now.saturating_sub(start).clamp(1000,5000) as f64}
 }
+// Compact versioned wire format: decoded events, direct events, critical,
+// double, perfect, multi-proc, front, back, shield, parry, perfect block,
+// direct primary damage, direct extra multi-hit damage, DoT total,
+// critical primary damage, noncritical primary damage, invalid split count.
+#[derive(Clone,Copy)]
+pub(super) struct DecodedHit { flags:u8, extra:i32 }
+impl DecodedHit{
+ pub(super) fn from_packet(p:&crate::entity::damage_packet::ParsedDamagePacket)->Self{
+  use crate::entity::special_damage::SpecialDamage::*;
+  let mut flags=0u8;
+  for (flag,bit) in [(Critical,0),(Double,1),(Perfect,2),(Frontal,3),(Back,4),(ShieldBlock,5),(Parry,6),(PerfectBlock,7)]{
+   if p.specials().contains(&flag){flags|=1<<bit;}
+  }
+  Self{flags,extra:p.multi_hit_damage()}
+ }
+}
 #[derive(Default)]
-struct Skill { multi_hits:u64, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, max:i32 }
+struct Effects([u64;17]);
+impl Effects{
+ fn add(&mut self,hit:&Hit,multi:u32,decoded:Option<DecodedHit>){
+  let Some(d)=decoded else{return};
+  let e=&mut self.0;e[0]=e[0].saturating_add(1);
+  let total=hit.amount as u64;
+  if hit.dot{e[13]=e[13].saturating_add(total);return;}
+  e[1]=e[1].saturating_add(1);
+  for (bit,index) in [(0,2),(1,3),(2,4),(3,6),(4,7),(5,8),(6,9),(7,10)]{
+   if d.flags&(1<<bit)!=0{e[index]=e[index].saturating_add(1);}
+  }
+  if multi>0{e[5]=e[5].saturating_add(1);}
+  if d.extra<0||d.extra>hit.amount{e[16]=e[16].saturating_add(1);return;}
+  let extra=d.extra as u64;let primary=total-extra;
+  e[11]=e[11].saturating_add(primary);e[12]=e[12].saturating_add(extra);
+  let i=if d.flags&1!=0{14}else{15};e[i]=e[i].saturating_add(primary);
+ }
+ fn wire(&self)->Option<&[u64;17]>{(self.0[0]>0).then_some(&self.0)}
+}
 #[derive(Default)]
-struct Actor { healing:i64, damage_taken:i64, multi_hits:u64, priority:u8, name:String, job:String, cp:Option<i64>, own:bool, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64, dead:bool, deaths:u32, recent:Recent }
+struct Skill { effects:Effects, multi_hits:u64, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, max:i32 }
+#[derive(Default)]
+struct Actor { effects:Effects, healing:i64, damage_taken:i64, multi_hits:u64, priority:u8, name:String, job:String, cp:Option<i64>, own:bool, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64, dead:bool, deaths:u32, recent:Recent }
 struct Fight { own_casts:BTreeMap<i32,(u32,u8,i64)>, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
 #[derive(Default)]
-pub(super) struct Meter { compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:VecDeque<(Hit,u32,bool,bool)>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
+pub(super) struct Meter { compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
 pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool,pub dummy:bool}
 impl Meter {
  pub fn clear(&mut self){let policy=self.policy;let compact_only=self.compact_only;*self=Self{policy,compact_only,..Self::default()};}
@@ -47,24 +83,26 @@ impl Meter {
  pub fn note_scoped(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool){self.note_scoped_multi(h,priority,boss,abyss,0);}
  // Only already-classified players with no resolved name may enter this
  // short buffer. A later confirmed in-scope hit releases matching records.
- pub fn note_unresolved(&mut self,h:Hit,multi:u32,boss:bool,abyss:bool){
+ pub fn note_unresolved(&mut self,h:Hit,multi:u32,boss:bool,abyss:bool){self.note_unresolved_decoded(h,multi,boss,abyss,None);}
+ pub fn note_unresolved_decoded(&mut self,h:Hit,multi:u32,boss:bool,abyss:bool,decoded:Option<DecodedHit>){
   if h.amount<=0||self.policy.scope==0||h.dummy{return;}
-  self.pending_damage.retain(|(p,_,_,_)|h.at.saturating_sub(p.at)<=PENDING_MS);
+  self.pending_damage.retain(|(p,_,_,_,_)|h.at.saturating_sub(p.at)<=PENDING_MS);
   if self.pending_damage.len()>=PENDING_DAMAGE{self.pending_damage.pop_front();}
-  self.pending_damage.push_back((h,multi,boss,abyss));
+  self.pending_damage.push_back((h,multi,boss,abyss,decoded));
  }
- pub fn note_scoped_multi(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32) {
+ pub fn note_scoped_multi(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32){self.note_scoped_decoded(h,priority,boss,abyss,multi,None);}
+ pub fn note_scoped_decoded(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32,decoded:Option<DecodedHit>) {
   let len=self.pending_damage.len();
   for _ in 0..len{
-   let Some((mut p,m,pboss,pabyss))=self.pending_damage.pop_front()else{break};
+   let Some((mut p,m,pboss,pabyss,d))=self.pending_damage.pop_front()else{break};
    if h.at.saturating_sub(p.at)>PENDING_MS{continue;}
    if p.actor==h.actor&&p.target==h.target&&p.npc==h.npc&&p.at<=h.at{
-    p.name=h.name.clone();p.job=h.job.clone();p.cp=h.cp;p.own=h.own;self.note_scoped_inner(p,priority,pboss,pabyss,m);
-   }else{self.pending_damage.push_back((p,m,pboss,pabyss));}
+    p.name=h.name.clone();p.job=h.job.clone();p.cp=h.cp;p.own=h.own;self.note_scoped_inner(p,priority,pboss,pabyss,m,d);
+   }else{self.pending_damage.push_back((p,m,pboss,pabyss,d));}
   }
-  self.note_scoped_inner(h,priority,boss,abyss,multi);
+  self.note_scoped_inner(h,priority,boss,abyss,multi,decoded);
  }
- fn note_scoped_inner(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32) {
+ fn note_scoped_inner(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32,decoded:Option<DecodedHit>) {
   let cap=if self.policy.scope==2 && !(abyss&&self.policy.protect){EXTENDED_ACTORS}else{ACTORS};
   if self.policy.targets==1&&self.focus!=Some(h.target)&&(!h.own||h.dot){return;}
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|!f.ended&&h.at.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000){if let Some(f)=self.fights.get_mut(&h.target){f.ended=true;f.outcome=Some("timed");}return;}
@@ -88,13 +126,13 @@ impl Meter {
   if !f.actors.contains_key(&h.actor)&&f.actors.len()>=cap{f.truncated=true;let evict=f.actors.iter().filter(|(_,a)|a.priority<priority).min_by_key(|(id,a)|(a.priority,a.damage,**id)).map(|(&id,_)|id);if let Some(id)=evict{if let Some(a)=f.actors.remove(&id){f.observed_omitted=f.observed_omitted.saturating_add(a.damage);}}else{f.observed_omitted=f.observed_omitted.saturating_add(i64::from(h.amount));return;}}
   if !h.dot{f.direct=h.at;}
   f.start=f.start.min(h.at);f.last=f.last.max(h.at);
-  let a=f.actors.entry(h.actor).or_default();
+  let a=f.actors.entry(h.actor).or_default();a.effects.add(&h,multi,decoded);
   a.priority=a.priority.max(priority);a.name=h.name;if !h.job.is_empty(){a.job=h.job;}if h.cp.is_some(){a.cp=h.cp;}a.own=h.own;
   a.damage=a.damage.saturating_add(i64::from(h.amount));a.recent.add(h.at,i64::from(h.amount));
   a.multi_hits=a.multi_hits.saturating_add(u64::from(multi));a.hits=a.hits.saturating_add(1);a.crits=a.crits.saturating_add(u64::from(h.crit));
   let key=(h.skill,h.dot);
   if a.skills.contains_key(&key)||a.skills.len()<(if priority==0{24}else{SKILLS}) {
-   let s=a.skills.entry(key).or_default();s.damage=s.damage.saturating_add(i64::from(h.amount));s.multi_hits=s.multi_hits.saturating_add(u64::from(multi));s.hits=s.hits.saturating_add(1);s.crits=s.crits.saturating_add(u64::from(h.crit));s.max=s.max.max(h.amount);
+   let s=a.skills.entry(key).or_default();s.effects.add(&h,multi,decoded);s.damage=s.damage.saturating_add(i64::from(h.amount));s.multi_hits=s.multi_hits.saturating_add(u64::from(multi));s.hits=s.hits.saturating_add(1);s.crits=s.crits.saturating_add(u64::from(h.crit));s.max=s.max.max(h.amount);
   }else{a.omitted=a.omitted.saturating_add(i64::from(h.amount));}
   self.pending_misses.retain(|&(target,actor,skill), (at,miss,resist)|{if h.at.saturating_sub(*at)>PENDING_MS{return false;}if target==h.target&&actor==h.actor&&h.at>=*at{a.misses=a.misses.saturating_add(*miss);a.resists=a.resists.saturating_add(*resist);if a.skills.contains_key(&(skill,false))||a.skills.len()<(if priority==0{24}else{SKILLS}){let s=a.skills.entry((skill,false)).or_default();s.misses=s.misses.saturating_add(*miss);s.resists=s.resists.saturating_add(*resist);}return false;}true});
   let bucket=h.at.div_euclid(5000)*5000;if f.timeline.back().is_some_and(|(t,_)|*t==bucket){if let Some((_,d))=f.timeline.back_mut(){*d=d.saturating_add(i64::from(h.amount));}}else if f.timeline.back().is_none_or(|(t,_)|*t<bucket){let first=f.timeline.back().map(|(t,_)|t.saturating_add(5000)).unwrap_or(bucket).max(bucket.saturating_sub(595000));for t in (first..bucket).step_by(5000){if f.timeline.len()>=120{f.timeline.pop_front();}f.timeline.push_back((t,0));}if f.timeline.len()>=120{f.timeline.pop_front();}f.timeline.push_back((bucket,i64::from(h.amount)));}else if let Some((_,d))=f.timeline.iter_mut().rev().find(|(t,_)|*t==bucket){*d=d.saturating_add(i64::from(h.amount));}
@@ -103,7 +141,7 @@ impl Meter {
  }
  // Support is observed during the focused encounter, not attributed to a particular
  // buff or skill cast. Never create a new damage actor merely from healing.
- pub fn discard_unresolved_actor(&mut self,actor:i32){self.pending_damage.retain(|(h,_,_,_)|h.actor!=actor);self.pending_misses.retain(|(_,id,_),_|*id!=actor);}
+ pub fn discard_unresolved_actor(&mut self,actor:i32){self.pending_damage.retain(|(h,_,_,_,_)|h.actor!=actor);self.pending_misses.retain(|(_,id,_),_|*id!=actor);}
  pub fn own_cast(&mut self,actor:i32,skill:i32,seq:u8,at:i64){
   let Some(f)=self.focus.and_then(|id|self.fights.get_mut(&id))else{return};
   if f.ended||at<f.start||at.saturating_sub(f.last)>=IDLE||!f.actors.get(&actor).is_some_and(|a|a.own){return}
@@ -136,8 +174,8 @@ impl Meter {
  }
  pub fn no_damage(&mut self,target:i32,actor:i32,skill:i32,resist:bool)->bool{let Some(f)=self.fights.get_mut(&target) else{return false};if f.ended{return false}let Some(a)=f.actors.get_mut(&actor) else{return false};if resist{a.resists=a.resists.saturating_add(1)}else{a.misses=a.misses.saturating_add(1)}let key=(skill,false);if a.skills.contains_key(&key)||a.skills.len()<(if a.priority==0{24}else{SKILLS}){let s=a.skills.entry(key).or_default();if resist{s.resists=s.resists.saturating_add(1)}else{s.misses=s.misses.saturating_add(1)}}true}
  pub fn target_hp(&mut self,id:i32,hp:i64,max:i64,at:i64){if max>0&&hp>=0&&hp<=max{if let Some(f)=self.fights.get_mut(&id){if f.ended{return}if f.hp_raw.is_some_and(|(old,m)|hp>old||m!=max){f.hp_samples.clear();f.last_hp_loss=None;}else if f.hp_raw.is_some_and(|(old,_)|hp<old){f.last_hp_loss=Some(at);}f.hp_raw=Some((hp,max));f.hp=Some((hp as f64*100.0/max as f64,at));while f.hp_samples.front().is_some_and(|(t,_)|at.saturating_sub(*t)>20_000){f.hp_samples.pop_front();}if f.hp_samples.back().is_none_or(|(t,_)|at.saturating_sub(*t)>=1000){if f.hp_samples.len()>=21{f.hp_samples.pop_front();}f.hp_samples.push_back((at,hp));}}}}
- pub fn target_spawned(&mut self,id:i32){self.pending_damage.retain(|(h,_,_,_)|h.target!=id&&h.actor!=id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
- pub fn target_dead(&mut self,id:i32){self.pending_damage.retain(|(h,_,_,_)|h.target!=id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if let Some(f)=self.fights.get_mut(&id){if !f.dummy&&f.outcome!=Some("wipe"){f.ended=true;f.outcome=Some("kill");f.hp=Some((0.0,f.last));if let Some((_,max))=f.hp_raw{f.hp_raw=Some((0,max));}}}}
+ pub fn target_spawned(&mut self,id:i32){self.pending_damage.retain(|(h,_,_,_,_)|h.target!=id&&h.actor!=id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
+ pub fn target_dead(&mut self,id:i32){self.pending_damage.retain(|(h,_,_,_,_)|h.target!=id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if let Some(f)=self.fights.get_mut(&id){if !f.dummy&&f.outcome!=Some("wipe"){f.ended=true;f.outcome=Some("kill");f.hp=Some((0.0,f.last));if let Some((_,max))=f.hp_raw{f.hp_raw=Some((0,max));}}}}
  pub fn snapshot(&self,now:i64)->Option<Value>{
   let id=self.focus?;let f=self.fights.get(&id)?;
   let timed=f.dummy&&self.policy.dummy_seconds>0&&now.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000;
@@ -148,8 +186,8 @@ impl Meter {
   let mut actors:Vec<_>=f.actors.iter().collect();actors.sort_by(|a,b|b.1.damage.cmp(&a.1.damage).then(a.0.cmp(b.0)));
   let rows:Vec<_>=actors.into_iter().map(|(&id,a)|{
    // The detailed report sorts on demand; retain a deterministic native order without a temporary sort buffer.
-   let include_skills=!self.compact_only||self.detail_ids.contains(&Some(id));let skills:Vec<_>=a.skills.iter().filter(|_|include_skills).map(|(&(code,dot),s)|json!({"code":code,"dot":dot,"multiHits":s.multi_hits,"damage":s.damage,"hits":s.hits,"crits":s.crits,"misses":s.misses,"resists":s.resists,"max":s.max})).collect();
-   json!({"id":id,"name":a.name,"job":a.job,"cp":a.cp,"own":a.own,"dead":a.dead,"deaths":a.deaths,"healing":a.healing,"hps":a.healing as f64*1000.0/duration as f64,"damageTaken":a.damage_taken,"multiHits":a.multi_hits,"hits":a.hits,"crits":a.crits,"misses":a.misses,"resists":a.resists,"damage":a.damage,"dps":a.damage as f64*1000.0/duration as f64,"currentDps":if idle||a.dead{0.0}else{a.recent.dps(now,f.start)},"share":if total>0{a.damage as f64*100.0/total as f64}else{0.0},"skills":skills,"skillDetailsIncluded":include_skills,"omitted":a.omitted})
+   let include_skills=!self.compact_only||self.detail_ids.contains(&Some(id));let skills:Vec<_>=a.skills.iter().filter(|_|include_skills).map(|(&(code,dot),s)|json!({"code":code,"dot":dot,"effectsV1":s.effects.wire(),"multiHits":s.multi_hits,"damage":s.damage,"hits":s.hits,"crits":s.crits,"misses":s.misses,"resists":s.resists,"max":s.max})).collect();
+   json!({"id":id,"name":a.name,"job":a.job,"cp":a.cp,"own":a.own,"dead":a.dead,"deaths":a.deaths,"healing":a.healing,"hps":a.healing as f64*1000.0/duration as f64,"damageTaken":a.damage_taken,"effectsV1":a.effects.wire(),"multiHits":a.multi_hits,"hits":a.hits,"crits":a.crits,"misses":a.misses,"resists":a.resists,"damage":a.damage,"dps":a.damage as f64*1000.0/duration as f64,"currentDps":if idle||a.dead{0.0}else{a.recent.dps(now,f.start)},"share":if total>0{a.damage as f64*100.0/total as f64}else{0.0},"skills":skills,"skillDetailsIncluded":include_skills,"omitted":a.omitted})
   }).collect();
   Some(json!({"id":format!("{}:{}",id,f.start),"npc":f.npc,"target":id,"start":f.start,"last":f.last,"duration":duration,"elapsed":if idle{duration}else{now.saturating_sub(f.start).max(duration)},"total":total,"idle":idle,"ended":f.ended||timed,"outcome":if timed{Some("timed")}else{f.outcome},"attempt":f.attempt,"dummy":f.dummy,"hpCurrent":f.hp_raw.map(|(hp,_)|hp),"hpMax":f.hp_raw.map(|(_,max)|max),"killEta":eta,"partyCurrentDps":rows.iter().filter_map(|r|r["currentDps"].as_f64()).sum::<f64>(),"partyAverageDps":total as f64*1000.0/duration as f64,"truncated":f.truncated,"skillDetailsComplete":!self.compact_only,"captureScope":self.policy.label(),"observedOnly":self.policy.scope==2,"omittedDamage":f.observed_omitted,"targetLocked":self.locked.is_some(),"targets":self.fights.iter().map(|(&id,f)|json!({"id":id,"npc":f.npc})).collect::<Vec<_>>(),"timeline":f.timeline,"ownCasts":f.own_casts.iter().map(|(&code,&(count,_,_))|json!({"code":code,"count":count})).collect::<Vec<_>>(),"hpPercent":f.hp.map(|(v,_)|v),"hpStale":f.hp.is_some_and(|(_,at)|!f.ended&&now.saturating_sub(at)>15_000),"rows":rows}))
  }
@@ -236,4 +274,16 @@ mod tests{
  assert_eq!(m.fights[&7].actors[&2].skills.len(),24);
  m.note_scoped(h(8,1,true,false,2000),2,true,false);assert_eq!(m.snapshot(2000).unwrap()["target"],8);
  m.note_scoped(h(9,1,true,false,130000),2,true,false);assert!(!m.fights.contains_key(&7));
+}
+
+#[cfg(test)] #[test] fn companion_effectiveness_conserves_damage_and_flags(){
+ let mut m=Meter::default();let h=|at,amount,dot,crit|Hit{target:1,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at,skill:11,dot,amount,crit,dummy:true};
+ m.note_scoped_decoded(h(1000,150,false,true),2,true,false,2,Some(DecodedHit{flags:0b00010011,extra:50}));
+ m.note_scoped_decoded(h(2000,80,false,false),2,true,false,0,Some(DecodedHit{flags:0b11101100,extra:0}));
+ m.note_scoped_decoded(h(3000,25,true,false),2,true,false,0,Some(DecodedHit{flags:255,extra:0}));
+ let v=m.snapshot(3000).unwrap();let row=&v["rows"][0];
+ assert_eq!(v["total"],255);assert_eq!(row["effectsV1"],json!([3,2,1,1,1,1,1,1,1,1,1,180,50,25,100,80,0]));
+ assert_eq!(row["skills"][0]["effectsV1"],json!([2,2,1,1,1,1,1,1,1,1,1,180,50,0,100,80,0]));
+ m.note_scoped_decoded(h(4000,10,false,false),2,true,false,1,Some(DecodedHit{flags:0,extra:20}));assert_eq!(m.snapshot(4000).unwrap()["rows"][0]["effectsV1"][16],1);
+ m.note(h(5000,40,false,false));let v=m.snapshot(5000).unwrap();assert_eq!(v["total"],305);assert_eq!(v["rows"][0]["effectsV1"][0],4);
 }
