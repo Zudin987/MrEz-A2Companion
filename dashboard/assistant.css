@@ -104,3 +104,6 @@ button, .segments span { font-size: 13px; }
   .tabs button { flex: 1 1 auto; }
   .surface { padding: 13px; }
 }
+
+/* Quiet, persistent save feedback. Independent of transient runtime notices. */
+.save-state{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:8px 0}.save-state[data-state=idle]{display:none}.save-state[data-state=saved]{color:#92ddbe}.save-state[data-state=error]{color:#ffb4ad}.save-state button{min-height:30px;padding:4px 9px}.save-state span{overflow-wrap:anywhere;min-width:0}

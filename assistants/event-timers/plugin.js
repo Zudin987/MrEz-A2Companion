@@ -20,7 +20,7 @@ let lastChime=0;
 const notices=new Map();
 const fired = new Map();
 const feedback = message => Companion.put($("feedback"), message);
-const savePrefs = Companion.latest(value => a2.storage.set("preferences", value), feedback);
+const savePrefs = Companion.preference(value => a2.storage.set("preferences", value), $("save-state"));
 const saveMaps = Companion.latest(value => a2.storage.set("maps", value), message => {
   if (message) { cacheDirty = true; feedback(message); }
 });
@@ -312,10 +312,7 @@ const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"s
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
     const control = event.target;
-    if (key === "lock") {
-      try { await a2.widgets.lock(control.checked); }
-      catch (error) { control.checked = prefs.lock; feedback(String(error.message || error)); return; }
-    }
+    if(key==="lock"&&await Companion.lock(control,prefs.lock,feedback)===null)return;
     prefs[key] = control.type === "checkbox" ? control.checked : ["size","chime"].includes(key)?control.value:Number(control.value);
     if (key === "sound") {if(prefs.sound)void enableSound();else if(audio)void audio.suspend().catch(()=>{});}
     if (key === "volume") $("volume-value").textContent=prefs.volume+"%";

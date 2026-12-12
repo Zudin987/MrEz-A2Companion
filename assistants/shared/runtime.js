@@ -17,6 +17,33 @@ const Companion = (() => {
     };
   }
 
+  function preference(write, root) {
+    const label=root.querySelector("[data-save-status]"),retry=root.querySelector("[data-save-retry]");
+    let desired, revision=0, saved=0, running=false;
+    async function drain(){
+      if(running)return;
+      running=true;retry.hidden=true;
+      try{
+        while(saved!==revision){
+          const stamp=revision,item=desired;
+          label.textContent="Saving…";root.dataset.state="saving";
+          try{await write(item);saved=stamp;}
+          catch(error){if(stamp!==revision)continue;label.textContent="Not saved · "+String(error?.message||error);root.dataset.state="error";retry.hidden=false;return;}
+        }
+        label.textContent="All changes saved";root.dataset.state="saved";
+      }finally{running=false;}
+    }
+    retry.addEventListener("click",()=>void drain());
+    return value=>{desired=structuredClone(value);revision++;return drain();};
+  }
+  async function lock(control, previous, report){
+    const value=control.checked;
+    control.disabled=true;
+    try{await a2.widgets.lock(value);return value;}
+    catch(error){control.checked=previous;report(String(error?.message||error));return null;}
+    finally{control.disabled=false;}
+  }
+
   function overlay(name, size, status) {
     let opened = false, ready = false, wanted = null, sent = "";
     const update = latest(async view => {
@@ -55,5 +82,5 @@ const Companion = (() => {
     if (node.textContent !== value) node.textContent = value;
   }
 
-  return { latest, overlay, put };
+  return { latest, preference, lock, overlay, put };
 })();

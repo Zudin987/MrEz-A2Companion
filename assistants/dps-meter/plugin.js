@@ -8,7 +8,7 @@ let previewFrame=0,appearanceBase="";
 for(const [height,label] of [[22,"Compact"],[25,"Standard"],[28,"Roomy"]])$("rowHeight").add(new Option(label+" ("+height+" px)",String(height)));
 const WALLPAPER_KEY="meter-standby-wallpaper";
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[];
-const savePrefs=Companion.latest(v=>a2.storage.set("meter-prefs",v),feedback);
+const savePrefs=Companion.preference(v=>a2.storage.set("meter-prefs",v),$("save-state"));
 const HISTORY_INDEX="meter-history-index-v2";
 const historyKey=id=>"fight-"+String(id).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,55);
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage};}
@@ -117,7 +117,7 @@ for(const [key,initial] of Object.entries(defaults)){
  const node=$(key);if(!node)continue;
  node.addEventListener("change",async()=>{
   const value=typeof initial==="number"?Number(node.value):typeof initial==="boolean"?node.checked:node.value;
-  if(key==="lock"){try{await a2.widgets.lock(value);}catch(e){node.checked=prefs.lock;feedback(String(e));return;}}
+  if(key==="lock"){if(await Companion.lock(node,prefs.lock,feedback)===null)return;}
   changePreference(key,value);
  });
 }

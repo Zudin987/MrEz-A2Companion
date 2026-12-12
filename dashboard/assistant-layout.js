@@ -1,6 +1,6 @@
 // Desktop-only layout and accessibility. The assistant runtime stays active.
 (() => {
- let previous=0,frame=null,visible=true,stopped=false;
+ let previous=0,frame=null,visible=true,stopped=false,timer=null;
  const roots=()=>[document,...Array.from(document.querySelectorAll('[id^="host-"]')).map(e=>e.shadowRoot).filter(Boolean)];
  const shown=()=>!stopped&&visible&&!document.hidden&&document.documentElement.clientWidth>=30;
  function readouts(){
@@ -40,11 +40,10 @@
  addEventListener("resize",request);addEventListener("load",request);addEventListener("input",request);addEventListener("change",request);
  document.addEventListener("visibilitychange",request);
  // The native host provides visibility separately from document.visibilityState.
- window.a2?.on?.("visible",value=>{visible=value!==false;if(visible){previous=0;request()}else if(frame!==null){cancelAnimationFrame(frame);frame=null}});
+ window.a2?.on?.("visible",value=>{visible=value!==false;if(visible){previous=0;request()}else if(frame!==null){cancelAnimationFrame(frame);frame=null}syncReadoutTimer()});
  // Programmatic preference restoration may not dispatch an input event.
- let timer=null;
  function syncReadoutTimer(){if(shown()){if(timer===null)timer=setInterval(readouts,1000);readouts();}else if(timer!==null){clearInterval(timer);timer=null;}}
- window.a2?.on?.("visible",syncReadoutTimer);document.addEventListener("visibilitychange",syncReadoutTimer);syncReadoutTimer();
+ document.addEventListener("visibilitychange",syncReadoutTimer);syncReadoutTimer();
  addEventListener("pagehide",()=>{stopped=true;clearInterval(timer);if(frame!==null)cancelAnimationFrame(frame);observer.disconnect();tabObserver.disconnect()},{once:true});
  request();
 })();

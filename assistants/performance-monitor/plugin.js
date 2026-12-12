@@ -10,7 +10,7 @@ let rows = new Map();
 let lastVisible = [];
 let configBusy = false;
 const feedback = message => Companion.put($("feedback"), message);
-const savePrefs = Companion.latest(value => a2.storage.set("appearance", value), feedback);
+const savePrefs = Companion.preference(value => a2.storage.set("appearance", value), $("save-state"));
 const overlay = Companion.overlay("performance", {width: 215, height: 48}, feedback);
 
 function setDay(day) {
@@ -107,14 +107,8 @@ $("overlay").addEventListener("change", event => {
   render();
 });
 $("lock").addEventListener("change", async event => {
-  try {
-    await a2.widgets.lock(event.target.checked);
-    prefs.lock = event.target.checked;
-    void savePrefs(prefs);
-  } catch (error) {
-    event.target.checked = prefs.lock;
-    feedback(String(error.message || error));
-  }
+  const value=await Companion.lock(event.target,prefs.lock,feedback);
+  if(value!==null){prefs.lock=value;void savePrefs(prefs);}
 });
 
 async function start() {
