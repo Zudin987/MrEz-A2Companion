@@ -62,10 +62,12 @@ try{
   storage.set('black-cloud-cards/shop-appearance-samples',JSON.stringify({version:1,
    differences:Array.from({length:24},(_,i)=>[i,sampleColor(i,'grid'),sampleColor(i,'purchase')]),shared:[]}));
 
+  window.exitCalls=[];window.exitFailure=false;
   window.standbyPhotoCalls=0;
   window.standbyPhotoBytes=new Uint8Array();
   window.testGameState='connected';
-  window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:()=>location.origin+'/',invoke:async(command,args)=>{
+  window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:(_path,scheme)=>{if(scheme!==undefined&&scheme!=='mrezplugin')throw Error('Wrong assistant protocol: '+scheme);return location.origin+'/'},invoke:async(command,args)=>{
+   if(command==='quit_app'||command==='close_settings_window'){window.exitCalls.push(command);if(window.exitFailure)throw Error('Simulated exit failure');return null;}
    if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',character:{serverId:1506},companionMap:1010,
      companionPerformance:{captureFps:true,live:{game:true,day:'2026-12-11',ping:87,fps:61,fpsState:'ok',captureFps:true,jitter:2.1},
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
@@ -102,6 +104,19 @@ try{
  },{ids:names,manifests});
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('.mark').waitFor();
+ // Escape/cancel do not exit, tray and exit route to the existing native commands.
+ await shell.locator('#quit').click();await shell.locator('#exit-dialog').waitFor();
+ assert.equal(await shell.locator('#exit-cancel').evaluate(e=>e===document.activeElement),true);
+ await shell.keyboard.press('Escape');await shell.locator('#exit-dialog').waitFor({state:'hidden'});
+ assert.equal(await shell.evaluate(()=>window.exitCalls.length),0);
+ await shell.locator('#quit').click();await shell.locator('#exit-cancel').click();await shell.locator('#exit-dialog').waitFor({state:'hidden'});
+ await shell.locator('#quit').click();await shell.locator('#exit-tray').click();await shell.locator('#exit-dialog').waitFor({state:'hidden'});
+ assert.deepEqual(await shell.evaluate(()=>window.exitCalls),['close_settings_window']);
+ await shell.evaluate(()=>window.exitFailure=true);await shell.locator('#quit').click();await shell.locator('#exit-confirm').click();
+ await shell.locator('#exit-error').getByText('Simulated exit failure',{exact:false}).waitFor();
+ assert(await shell.locator('#exit-dialog').isVisible());await shell.locator('#exit-cancel').click();
+ await shell.evaluate(()=>window.exitFailure=false);await shell.locator('#quit').click();await shell.locator('#exit-confirm').click();await shell.locator('#exit-dialog').waitFor({state:'hidden'});
+ assert.deepEqual(await shell.evaluate(()=>window.exitCalls),['close_settings_window','quit_app','quit_app']);
  await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  const meterToggle=shell.locator('#cards input[aria-label="Enable DPS Meter"]');assert(!await meterToggle.isChecked());await meterToggle.click();
  await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);

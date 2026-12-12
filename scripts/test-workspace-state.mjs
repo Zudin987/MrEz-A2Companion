@@ -55,3 +55,8 @@ console.log('PASS workspace: late listener registration is disposed and cannot d
 
 // Native webviews do not reliably expose a synchronous browser confirm dialog.
 assert(!source.includes('if(confirm("Install the verified release?'));
+
+assert(!/\b(?:confirm|alert|prompt)\s*\(/.test(source),'Workspace must not use browser dialogs');
+const exitHtml=fs.readFileSync(path.join(process.argv[2],'public/companion.html'),'utf8');
+for(const id of ['exit-dialog','exit-title','exit-cancel','exit-tray','exit-confirm','exit-error'])assert(exitHtml.includes('id="'+id+'"'));
+console.log('PASS branded exit dialog present; no native browser prompt in workspace.');

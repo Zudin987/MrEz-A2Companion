@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {brandRuntime} from './brand-runtime.mjs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -1072,5 +1073,6 @@ plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'pub fn companion_probe_result() -> Value { companion_policy::probe_result() }','pub fn companion_probe_result(app: tauri::AppHandle) -> Value {\n    let mut result=companion_policy::probe_result();\n    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));\n    if let Ok(host)=host(&app){let pending=host.pending.lock().unwrap_or_else(|p| p.into_inner());result["queueEvents"]=serde_json::json!(pending.len());result["queueBytes"]=serde_json::json!(pending.iter().map(|p|p.wire_bytes).sum::<usize>());}\n    result\n}','local queue counters');
 prepared.set(pluginPath,plugins);
 
+brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

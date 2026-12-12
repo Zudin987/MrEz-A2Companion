@@ -3,11 +3,13 @@ import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const source=fs.readFileSync(path.join(process.argv[2],'public/src/js/pluginFrame.js'),'utf8');
+assert(source.includes('convertFileSrc("", "mrezplugin")'));
+assert(source.includes('a2plugin.cursor.'));
 function harness(hello){
  let timerId=0, created=0, removed=0, prepared=0;
  const timers=new Map(),listeners=new Set(),messages=[],frames=[],failures=[];
  const context={
-  window:{__TAURI__:{core:{invoke:async()=>hello,convertFileSrc:()=>'/'}},addEventListener:(n,fn)=>listeners.add(fn),removeEventListener:(n,fn)=>listeners.delete(fn)},
+  window:{__TAURI__:{core:{invoke:async()=>hello,convertFileSrc:(_path,scheme)=>{assert.equal(scheme,'mrezplugin');return '/'}}},addEventListener:(n,fn)=>listeners.add(fn),removeEventListener:(n,fn)=>listeners.delete(fn)},
   document:{createElement(){created++;return {contentWindow:{postMessage:m=>messages.push(m)},setAttribute(){},remove(){removed++}}}},
   setTimeout(fn){timers.set(++timerId,fn);return timerId},clearTimeout(id){timers.delete(id)},
   localStorage:{getItem:()=>null,setItem(){}},console

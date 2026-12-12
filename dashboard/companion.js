@@ -214,7 +214,27 @@ for(const b of document.querySelectorAll(".rail nav button"))b.addEventListener(
 $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
-$("quit").addEventListener("click",()=>{if(confirm("Exit Companion and stop all assistants?"))invoke?.("quit_app")});
+const exitDialog=$("exit-dialog");
+let exitBusy=false;
+function setExitBusy(value){exitBusy=value;for(const id of ["exit-cancel","exit-tray","exit-confirm"])$(id).disabled=value;}
+function openExit(){if(exitBusy||exitDialog.open)return;$("exit-error").hidden=true;$("exit-error").textContent="";exitDialog.showModal();$("exit-cancel").focus();}
+function closeExit(){if(!exitBusy&&exitDialog.open)exitDialog.close();}
+async function exitAction(command){
+ if(exitBusy||!exitDialog.open)return;
+ setExitBusy(true);$("exit-error").hidden=true;
+ try{
+  if(!invoke)throw Error("Companion engine is unavailable.");
+  await invoke(command);
+  exitDialog.close();
+ }catch(error){$("exit-error").textContent="Unable to complete the request. "+String(error?.message||error);$("exit-error").hidden=false;}
+ finally{setExitBusy(false);if(exitDialog.open)$("exit-cancel").focus();}
+}
+$("quit").addEventListener("click",openExit);
+$("exit-cancel").addEventListener("click",closeExit);
+$("exit-tray").addEventListener("click",()=>void exitAction("close_settings_window"));
+$("exit-confirm").addEventListener("click",()=>void exitAction("quit_app"));
+exitDialog.addEventListener("cancel",e=>{e.preventDefault();closeExit();});
+exitDialog.addEventListener("close",()=>{if(!workspaceHidden)$("quit").focus({preventScroll:true});});
 $("probe-start").addEventListener("click",async()=>{if(probeBusy||gameState!=="connected")return;probeBusy=true;probeEpoch++;updateConnectionGuide();try{await invoke("companion_probe_start");probeState="recording";$("probe-result").value="";$("probe-output").hidden=true;$("probe-state").textContent="Recording…";await readProbe()}catch(e){say(String(e),true)}finally{probeBusy=false;updateConnectionGuide()}});
 async function readProbe(){if(!invoke||probeReading)return;probeReading=true;const revision=probeEpoch;try{const p=await invoke("companion_probe_result");if(revision!==probeEpoch)return;probeState=p.state;setText("diag-queue",Number.isFinite(p.queueEvents)?`${p.queueEvents} events · ${Math.round((p.queueBytes||0)/1024)} KiB · ${p.queueDrops||0} dropped this session`:"Unavailable");setText("probe-state",p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording");$("probe-output").hidden=p.state!=="finished";if(p.state==="finished"){const sample=JSON.stringify(p,null,2);if($("probe-result").value!==sample)$("probe-result").value=sample}}catch(e){if(revision===probeEpoch){setText("probe-state","Diagnostic unavailable");probeState="unknown";$("probe-output").hidden=true}}finally{probeReading=false;updateConnectionGuide()}}
 async function copyDiagnostic(text){try{await navigator.clipboard.writeText(text);say("Copied to clipboard.")}catch{say("Clipboard unavailable. Select and copy the text manually.",true)}}

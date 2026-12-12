@@ -41,6 +41,11 @@ const logicPath=path.join(meterDir,'meter-logic.js');fs.writeFileSync(logicPath,
 console.log('DPS icon palette:',palette);
 stageShopVision(bundle);
 simplifyAssistants(bundle);
+for(const name of ['panel.js','widget.js']){
+ const file=path.join(bundle,'black-cloud-cards',name),old=fs.readFileSync(file,'utf8');
+ if(!old.includes('Order in the A2Tools feed'))throw Error('Shop branding label missing: '+name);
+ fs.writeFileSync(file,old.replaceAll('Order in the A2Tools feed','Order in the shop stock feed'));
+}
 // Fingerprint every shipped assistant AFTER all transformations. The marker is
 // separate from the public manifest version and from the user's plugin-data.
 function fingerprint(dir){

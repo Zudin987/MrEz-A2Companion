@@ -315,6 +315,7 @@ jobs:
           '@
           }
           if($version -ceq '1.2.17'){$notes='Live meter telemetry independent of daily performance recording; bounded per-server timer cache, configurable reminders, reduced idle work, indexed decoder dispatch, encounter result filters, improved tracker status, local queue diagnostics, expanded performance summaries, optional Abyss standby hiding and individual archived encounter deletion. Release authorization validated before compilation. Includes complete unsigned installer, checksum and corresponding source. Live game verification remains required.'}
+          if($version -ceq '1.2.18'){$notes='Branded MrEz exit dialog with Cancel, Minimize to tray and Exit Companion; renamed local assistant protocol, package and Rust library names; cleaned up legacy desktop messages and shop labels. Preserves existing app identity, assistant IDs and storage keys, upstream service compatibility and source attribution. Includes complete unsigned installer, checksum and corresponding source.'}
           [IO.File]::WriteAllText((Join-Path (Get-Location).Path 'release-source/release-notes.md'), $notes)
           & gh release create $tag $stable 'release-package/Installer-SHA256.txt' 'release-source/modified-upstream-source.zip' --repo $env:GITHUB_REPOSITORY --target $env:RELEASE_TARGET --title "MrEz A2Companion $version" --notes-file release-source/release-notes.md --draft
           if($LASTEXITCODE -ne 0){throw 'Draft release creation failed'}

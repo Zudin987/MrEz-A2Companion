@@ -197,3 +197,17 @@ pre, #probe-result { background: var(--inset); color: var(--muted); border: 1px 
   .visibility-table td, .visibility-table tbody th { border: 0; padding: 5px 2px; }
   .visibility-table td::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
 }
+
+/* Branded, accessible confirmation. No browser-origin title or extra webview. */
+.exit-dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:24px;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);box-shadow:0 18px 55px #0007;overflow:auto}
+.exit-dialog::backdrop{background:rgba(8,12,19,.72)}
+.exit-head{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.exit-symbol{display:grid;place-items:center;width:44px;height:44px;flex:none;border:1px solid #685941;border-radius:12px;background:#3b3225;color:var(--accent);font-size:27px;line-height:1}
+.exit-brand{font-size:11px;color:var(--muted);letter-spacing:.06em}
+#exit-title{font-size:22px;color:var(--accent);font-weight:650}
+#exit-copy{color:var(--text);font-size:14px;line-height:1.6}
+.exit-hint{margin-top:9px;font-size:13px}
+.exit-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;border-top:1px solid var(--border);padding-top:18px;margin-top:22px}
+#exit-cancel{background:transparent}
+.exit-error{margin-top:12px;color:var(--bad);font-size:12px}
+@media(max-width:420px){.exit-dialog{padding:18px}.exit-actions button{flex:1 1 auto}.exit-actions #exit-confirm{flex-basis:100%}}

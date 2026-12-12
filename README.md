@@ -48,3 +48,7 @@ Windows installation and actual gameplay remain acceptance tests; GitHub release
 Event Timers reads the game’s boss-map updates as you play. Open the world map or Abyss map to refresh known spawn times. Fixed schedules follow the detected server region, and uncertain Invasion windows are marked as possible. The pinned overlay and reminders become active once the Companion workspace has opened in the current session. Community boss reports are optional, read-only requests and enabled by default. The Event Timers switch disables them. Local observations are cached for up to 16 servers.
 
 Performance collects valid network readings and game frame-rate samples locally while Companion runs, including in the tray. Daily averages use the Windows local date and retain up to 60 days. FPS recording requires Windows administrator access. FPS capture can be paused independently of the overlay. Daily history is recorded only while Performance is enabled; the DPS Meter can still receive live readings without recording daily Performance history.
+
+## Runtime branding (v1.2.18)
+
+The local assistant scheme is `mrezplugin` (`http://mrezplugin.localhost` on Windows). The workspace uses the existing Tauri/WebView2 framework and a branded exit confirmation rather than a browser prompt. Existing app data, assistant IDs, storage keys and original service URLs remain compatible. Third-party notices remain in the installer and corresponding source.
