@@ -9,7 +9,6 @@ append('boss-telegraph','widget.css',[
  '.box:not(.bingo){padding:clamp(8px,calc(var(--s)*.19),16px) clamp(12px,calc(var(--s)*.42),25px);border-radius:10px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-left:3px solid currentColor;font-weight:650;box-shadow:inset 0 1px #ffffff12;box-sizing:border-box}',
  '.big{font-size:min(var(--s),8.5vw);line-height:1.16;font-family:Segoe UI,sans-serif;font-weight:650;letter-spacing:-.024em;overflow-wrap:anywhere;text-wrap:balance;text-shadow:0 1px 3px #000b}',
  '.second .big{font-size:min(calc(var(--s)*.6),6vw)}',
- '.box:not(.bingo) .big{color:color-mix(in srgb,currentColor 35%,#f4f0e7)}',
  'html,body{color-scheme:light;background:transparent!important}',
  '.test-label,.callout-kicker{display:table;margin:0 auto 5px;padding:2px 7px;border-radius:4px;color:inherit;font:650 10px/1.25 "Segoe UI",sans-serif;letter-spacing:.12em}.test-label{border:1px solid currentColor}.callout-kicker{opacity:.94}',
  '.sub{font-size:clamp(12px,2.8vw,calc(var(--s)*.34));line-height:1.3;color:#e1e3e6;text-shadow:0 1px 3px #000b}',
@@ -20,7 +19,7 @@ append('boss-telegraph','widget.css',[
  '.bingo-tile{font-weight:650;font-variant-numeric:tabular-nums}'
 ].join('\n'));
 change('boss-telegraph','plugin.js',s=>{
- s=once(s,'size: "60", fg: "#ffff00"','size: "44", fg: "#ffff00"');
+ s=once(s,'size: "60", fg: "#ffff00"','size: "44", fg: "#e5c48e"');
  return once(s,'({ kind, text, sub, end, until }) => ({ kind, text, sub, end, until })',
   '({ kind, text, sub, end, until, preview }) => ({ kind, text, sub, end, until, preview })');
 });

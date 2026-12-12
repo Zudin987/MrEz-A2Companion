@@ -540,7 +540,7 @@ try{
     items:[{kind:'call',text:'Take the altar orb and dodge the expanding circle before it returns.',until:Date.now()+15000}]
   }));
   await page.getByText('Take the altar orb and dodge',{exact:false}).waitFor();
-  assert.equal(await page.locator('.test-label').count(),0,'Live callout displayed a test label');
+  assert.equal(await page.locator('.test-label').count(),0,'Live callout displayed a test label');await page.getByText('MECHANIC',{exact:true}).waitFor();
   await fits(page.locator('.box'),page,'large live callout');
  });
  await widget('boss-telegraph','bingo',215,268,async page=>{
@@ -555,6 +555,12 @@ try{
  await widget('heal-alert','cooldowns',330,285,async page=>{
   await page.evaluate(()=>emitWidget({rows:[{name:'Voice of Doom',time:'24s'},{name:'Charge skill',time:'2 charges · next 6s'}],opacity:90,notice:'Skill ready'}));
   await page.locator('.skill').nth(1).waitFor();await fits(page.locator('.hud'),page,'cooldowns');
+  await page.evaluate(()=>emitWidget({title:'Skill cooldowns',rows:[{name:'Charge skill',kind:'charge',charges:1,max:3,next:6000,estimated:true,known:true},{name:'Voice of Doom',kind:'skill',time:'Ready'}],opacity:90}));
+  await page.getByText('1/3 · 6s',{exact:true}).waitFor();assert.equal(await page.locator('.charge-pips i').count(),3);assert.equal(await page.locator('.charge-pips .filled.estimated').count(),1);assert.equal(await page.getByText('Est.',{exact:true}).isVisible(),true);assert.equal(await page.locator('.skill[data-state=ready]').count(),2);assert(!(await page.locator('.hud').textContent()).includes('~'));await fits(page.locator('.hud'),page,'structured cooldowns');
+ });
+ await widget('heal-alert','buffs',330,285,async page=>{
+  await page.evaluate(()=>emitWidget({title:'Buffs',rows:[{name:'Divine Aura',kind:'buff',known:true,remaining:12000,stacks:2},{name:'Inactive buff',kind:'buff',known:false}],opacity:90}));
+  await page.getByText('12s · 2 stacks',{exact:true}).waitFor();assert.equal(await page.locator('.skill[data-state=active]').count(),1);assert.equal(await page.locator('.skill[data-state=inactive]').count(),1);await fits(page.locator('.hud'),page,'buffs');
  });
  await widget('black-cloud-cards','cloud-card-1',200,160,async page=>{
   await page.evaluate(()=>emitWidget({view:'card',preview:true,card:{kind:'Skin',status:'owned',note:'Owned',name:'Test skin'}}));
