@@ -63,6 +63,7 @@ type History = BTreeMap<NaiveDate, Day>;
 // At most one observation per second per metric, with a fixed ten-minute horizon.
 const WINDOW_MS:i64=600_000;
 const WINDOW_CAP:usize=600;
+const SHORT_WINDOWS:[i64;3]=[30,60,300];
 #[derive(Default)]
 struct Rolling { samples:VecDeque<(i64,u32)>,sum:u64 }
 impl Rolling {
@@ -78,6 +79,18 @@ impl Rolling {
         self.samples.push_back((at,value));self.sum+=u64::from(value);
     }
     fn average(&self)->Option<f64>{(!self.samples.is_empty()).then(||self.sum as f64/self.samples.len() as f64)}
+
+    fn short_averages(&self, now:i64)->[Option<f64>;3] {
+        let mut samples=self.samples.iter().rev().copied().peekable();
+        let (mut sum,mut count)=(0u64,0usize);
+        SHORT_WINDOWS.map(|seconds| {
+            while let Some((_,value))=samples.next_if(|(at,_)| now.saturating_sub(*at)<seconds*1000) {
+                sum+=u64::from(value);
+                count+=1;
+            }
+            (count>0).then(||sum as f64/count as f64)
+        })
+    }
 }
 #[derive(Default)]
 struct Journal {
@@ -247,7 +260,13 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
 pub(super) fn meter_reading()->Option<(Value,Value,Value)> {
  let lock=JOURNAL.get()?;
  let j=lock.lock().unwrap_or_else(|p|p.into_inner());
- Some((j.live["ping"].clone(),j.live["fps"].clone(),json!({"ping":j.rolling_ping.average(),"fps":j.rolling_fps.average()})))
+ let now=crate::clock::now_ms();
+ let ping=j.rolling_ping.short_averages(now);
+ let fps=j.rolling_fps.short_averages(now);
+ let windows=SHORT_WINDOWS.into_iter().enumerate().map(|(i,seconds)| {
+     (seconds.to_string(),json!({"ping":ping[i],"fps":fps[i]}))
+ }).collect::<serde_json::Map<String,Value>>();
+ Some((j.live["ping"].clone(),j.live["fps"].clone(),json!({"ping":j.rolling_ping.average(),"fps":j.rolling_fps.average(),"windows":windows})))
 }
 pub(super) fn snapshot(app: &tauri::AppHandle) -> Option<Value> {
     let state = app.try_state::<AppState>()?;
@@ -322,3 +341,16 @@ mod tests {
 }
 
 #[cfg(test)] #[test] fn companion_performance_rolling_window(){let mut r=Rolling::default();r.record(1000,40,1000);r.record(1000,100,1000);r.record(2000,80,2000);assert_eq!(r.average(),Some(60.0));r.expire(601000);assert_eq!(r.average(),Some(80.0));r.expire(602000);assert_eq!(r.average(),None);for i in 0..2000{r.record(i*1000,60,i*1000);}assert_eq!(r.samples.len(),600);assert_eq!(r.average(),Some(60.0));}
+
+#[cfg(test)]
+#[test]
+fn companion_performance_short_windows_share_the_same_samples() {
+    let mut readings=Rolling::default();
+    let now=600_000;
+    for (age,value) in [(300_000,100),(60_000,90),(30_000,60),(1000,30)] {
+        readings.record(now-age,value,now);
+    }
+    assert_eq!(readings.short_averages(now),[Some(30.0),Some(45.0),Some(60.0)]);
+    assert_eq!(readings.short_averages(now+30_000),[None,Some(30.0),Some(60.0)]);
+    assert_eq!(readings.average(),Some(70.0));
+}

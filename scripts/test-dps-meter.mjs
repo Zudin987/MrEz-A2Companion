@@ -29,3 +29,13 @@ assert.deepEqual(JSON.parse(JSON.stringify(sanitized)),{barShape:"rounded",barOp
 assert.equal(m.appearance({rowHeight:0}).rowHeight,0);
 assert.equal(m.appearance({barOpacity:-1}).barOpacity,-1);
 console.log("Appearance calculations, formats and preset bounds passed");
+
+const rolling={rollingPerformance:{ping:61,fps:60,windows:{30:{ping:51,fps:64},60:{ping:52,fps:63},300:{ping:58,fps:62}}}};
+for (const [window,ping] of [[30,51],[60,52],[300,58],[600,61]])assert.equal(m.rollingPerformance(rolling,window).ping,ping);
+assert.equal(m.rollingPerformance({rollingPerformance:{ping:61}},30).ping,undefined);
+assert.equal(m.performanceWindow("60"),60);
+assert.equal(m.performanceLabel(42),"10 min");
+assert.equal(m.visibleColumns(364,{}).now,false);
+assert.equal(m.visibleColumns(365,{}).now,true);
+assert.equal(m.visibleColumns(470,{showDamage:true}).damage,true);
+assert.equal(m.visibleColumns(470,{showDamage:true,metric:"damage"}).damage,false);

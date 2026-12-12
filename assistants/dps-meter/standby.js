@@ -54,8 +54,20 @@ const StandbyCard = (() => {
 
     const stats = el("dl", "standby-stats");
     const energy = stat("Odyle Energy", "standby-energy-value");
-    const ping = stat("Ping");
-    const average = stat("10 min avg ping");
+    const ping = stat("Ping", "standby-reading");
+    const fps = stat("FPS", "standby-reading");
+    const telemetry = el("div", "standby-telemetry");
+    const period = el("dt", "standby-period");
+    const readings = el("dd", "standby-reading-groups");
+    const metrics = el("dl", "standby-metrics");
+    const pingNow=el("span","reading-now"),pingAverage=el("span","reading-average");
+    const fpsNow=el("span","reading-now"),fpsAverage=el("span","reading-average");
+    ping.value.append(pingNow,el("span","reading-separator","/"),pingAverage);
+    fps.value.append(fpsNow,el("span","reading-separator","/"),fpsAverage);
+    // Group the two readings visually while keeping each label beside its values.
+    metrics.append(ping.group,fps.group);
+    readings.append(metrics);
+    telemetry.append(period,readings);
     const basic = el("span", "");
     const cap = el("span", "standby-unit");
     const charged = el("span", "standby-unit standby-charge");
@@ -64,24 +76,27 @@ const StandbyCard = (() => {
     track.setAttribute("aria-hidden", "true");
     track.append(fill);
     energy.value.append(basic, cap, charged, track);
-    stats.append(energy.group, ping.group, average.group);
+    stats.append(energy.group, telemetry);
     card.append(portrait, stats);
     root.append(card);
-    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value, average:average.value };
+    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, period,pingNow,pingAverage,fpsNow,fpsAverage };
     cards.set(root, nodes);
     return nodes;
   }
 
-  function profile(character, telemetry, now = Date.now()) {
+  function profile(character, telemetry, windowSeconds, now = Date.now()) {
     const name = typeof character?.name === "string" ? character.name.trim() : "";
     const energy = character?.odyleEnergy;
     const membership = character?.membershipEnds;
-    const samplePing = value => Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+    const period=MeterLogic.performanceWindow(windowSeconds);
+    const averages=MeterLogic.rollingPerformance(telemetry,period);
+    const sample = value => Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
     return {
       name, job:classLabel(character?.classId, character?.class), power:character?.combatPower ?? null,
       basic:energy?.basic ?? null, charged:energy?.charged ?? null,
       cap:Number.isFinite(membership) && membership >= 0 ? (membership > now ? 840 : 560) : null,
-      ping:samplePing(telemetry?.ping), averagePing:samplePing(telemetry?.averagePing),
+      ping:sample(telemetry?.ping),averagePing:sample(averages.ping??(period===600?telemetry?.averagePing:null)),
+      fps:sample(telemetry?.fps),averageFps:sample(averages.fps),performanceWindow:period,
     };
   }
 
@@ -112,8 +127,11 @@ const StandbyCard = (() => {
     nodes.charged.title = data.charged > 0 ? data.charged + " charged Odyle Energy" : "";
     nodes.track.hidden = !hasCap;
     nodes.fill.style.width = hasCap ? Math.min(100, data.basic * 100 / data.cap) + "%" : "0%";
-    put(nodes.ping, Number.isFinite(data.ping) ? data.ping + " ms" : "—");
-    put(nodes.average, Number.isFinite(data.averagePing) ? data.averagePing + " ms" : "—");
+    put(nodes.period, "Now / "+MeterLogic.performanceLabel(data.performanceWindow)+" avg");
+    MeterRender.updateTelemetry(nodes.pingNow,"ping",data.ping,Number.isFinite(data.averagePing)?"":" ms");
+    MeterRender.updateTelemetry(nodes.pingAverage,"ping",data.averagePing," ms");
+    MeterRender.updateTelemetry(nodes.fpsNow,"fps",data.fps);
+    MeterRender.updateTelemetry(nodes.fpsAverage,"fps",data.averageFps);
   }
 
   function validWallpaper(value) {
@@ -175,7 +193,7 @@ const StandbyCard = (() => {
         listen(canvas,"pointerdown",e=>{if(e.button!==0)return;const rect=canvas.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:Number(x.value),sy:Number(y.value),factor:canvas.width/rect.width};canvas.setPointerCapture(e.pointerId);});
         listen(canvas,"pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const {dx,dy}=geometry(canvas.width,canvas.height);if(dx>0)x.value=String(Math.max(-100,Math.min(100,drag.sx+(e.clientX-drag.x)*drag.factor/dx*100)));if(dy>0)y.value=String(Math.max(-100,Math.min(100,drag.sy+(e.clientY-drag.y)*drag.factor/dy*100)));paint();});
         for(const event of ["pointerup","pointercancel","lostpointercapture"])listen(canvas,event,()=>{drag=null;});
-        panel.hidden=false;error.textContent="";resetValues();cancel.focus({preventScroll:true});panel.scrollIntoView({block:"nearest"});
+        panel.hidden=false;error.textContent="";resetValues();zoom.focus({preventScroll:true});panel.scrollIntoView({block:"nearest"});
       });
     }finally{URL.revokeObjectURL(url);}
   }

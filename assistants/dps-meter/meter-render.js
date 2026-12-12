@@ -6,6 +6,28 @@ const MeterRender=(()=>{
  function glyph(key){const s=document.createElementNS(ns,"svg");s.setAttribute("viewBox","0 0 16 18");s.setAttribute("aria-hidden","true");const p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({d:glyphs[key],fill:"none",stroke:"currentColor","stroke-width":"1.5","stroke-linecap":"round","stroke-linejoin":"round"}))p.setAttribute(k,v);s.append(p);return s;}
  function motion(p){return p.animation!=="instant"&&p.motion!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches;}
  const put=(n,v)=>{v=String(v);if(n.textContent!==v)n.textContent=v;};
+ function numberCell(className){
+  const cell=el("span",className);
+  cell.append(el("span","number-full"),el("span","number-short"));
+  return cell;
+ }
+ function updateNumber(cell,value,format){
+  const label=MeterLogic.format(value,format);
+  const long=format==="full"&&label.length>8;
+  put(cell.firstChild,label);
+  put(cell.lastChild,long?MeterLogic.fmt(value):"");
+  cell.classList.toggle("long-number",long);
+  cell.classList.toggle("very-long-number",long&&label.length>12);
+  cell.title=Number.isFinite(value)?Math.round(value).toLocaleString("en-US"):"";
+  cell.setAttribute("aria-label",label);
+ }
+ function updateTelemetry(node,metric,value,unit=""){
+  const available=Number.isFinite(value);
+  const tone=MeterLogic.telemetryTone(metric,value);
+  node.dataset.quality=tone;
+  node.title=tone==="good"?"Good":tone==="warn"?"Moderate":tone==="bad"?"Poor":"Unavailable";
+  put(node,available?Math.round(value)+unit:"—");
+ }
  function action(symbol,title,fn){const b=el("button","");b.append(glyph(symbol));b.type="button";b.title=title;b.setAttribute("aria-label",title);b.addEventListener("pointerdown",e=>e.stopPropagation());b.addEventListener("dblclick",e=>e.stopPropagation());b.addEventListener("click",fn);return b;}
  function init(root,onPlayer,onAction){
   const header=el("div","meter-header");
@@ -22,6 +44,13 @@ const MeterRender=(()=>{
   historyControl.append(historyLabel,history);
   summary.append(target,attempt,clock,total,historyControl);
   header.prepend(summary);
+  const savedBanner=el("div","meter-saved-banner");
+  const returnLive=el("button","return-live","Return to live");
+  returnLive.type="button";
+  returnLive.addEventListener("pointerdown",e=>e.stopPropagation());
+  returnLive.addEventListener("click",()=>state.onAction?.("history",""));
+  savedBanner.append(el("span","","Saved fight"),returnLive);
+  header.append(savedBanner);
 
   const hp=el("div","target-hp"),hpTrack=el("div","hp-track"),hpFill=el("span","target-hp-fill");
   const hpLabels=el("div","hp-labels"),hpNumbers=el("span","hp-numbers"),hpText=el("span","target-hp-label");
@@ -52,12 +81,20 @@ const MeterRender=(()=>{
   }
   foot.append(avgHeading);
   const content=el("div","meter-content"),inner=el("div","meter-content-inner");inner.append(hp,prediction,party,head,list,foot);content.append(inner);
-  Object.assign(state,{target,clock,total,attempt,history,historyControl,historyLabel,hp,hpTrack,hpFill,hpText,hpNumbers,prediction,enrage,eta,status,margin,partyNow,partyAvg,nowHead,damageHead,avgFps,avgPing,avgHeading,metricHead,shareHead,list,empty,foot,content,fps,ping});
-  root.prepend(header,content);states.set(root,state);return state;
+  Object.assign(state,{target,clock,total,attempt,history,historyControl,historyLabel,savedBanner,returnLive,hp,hpTrack,hpFill,hpText,hpNumbers,prediction,enrage,eta,status,margin,partyNow,partyAvg,nowHead,damageHead,avgFps,avgPing,avgHeading,metricHead,shareHead,list,empty,foot,content,fps,ping});
+  root.prepend(header,content);states.set(root,state);
+  new ResizeObserver(()=>{
+   if(!root.offsetWidth||!state.lastPrefs||root.classList.contains("is-standby"))return;
+   const columns=MeterLogic.visibleColumns(root.offsetWidth,state.lastPrefs);
+   if(columns.now===root.classList.contains("hide-now")||columns.damage===root.classList.contains("hide-damage")){
+    render(root,state.lastView,state.lastPrefs,state.onPlayer,state.onAction);
+   }
+  }).observe(root,{box:"border-box"});
+  return state;
  }
  function createRow(state,r){
   const line=el(state.onPlayer?"button":"div","meter-row");if(state.onPlayer){line.type="button";line.addEventListener("pointerdown",e=>e.stopPropagation());line.addEventListener("dblclick",e=>e.stopPropagation());line.addEventListener("click",()=>state.onPlayer(entry.data));}
-  const track=el("span","meter-track"),bar=el("span","meter-bar");track.append(bar);const rank=el("span","rank"),player=el("span","player"),icon=el("span","class-icon"),name=el("span","name"),power=el("span","power"),metric=el("span","metric"),share=el("span","share");const death=el("span","player-deaths");player.append(icon,name,power,death);const now=el("span","now-dps"),damage=el("span","damage-col");line.append(track,rank,player,damage,now,metric,share);
+  const track=el("span","meter-track"),bar=el("span","meter-bar");track.append(bar);const rank=el("span","rank"),player=el("span","player"),icon=el("span","class-icon"),name=el("span","name"),power=el("span","power"),metric=numberCell("metric"),share=el("span","share");const death=el("span","player-deaths");player.append(icon,name,power,death);const now=numberCell("now-dps"),damage=numberCell("damage-col");line.append(track,rank,player,damage,now,metric,share);
   const entry={line,bar,rank,icon,name,power,death,metric,share,now,damage,job:null,data:r};return entry;
  }
  function updateRow(entry,r,i,metric,leader,prefs){
@@ -65,7 +102,19 @@ const MeterRender=(()=>{
   const job=MeterLogic.job(r.job);if(job!==entry.job){entry.job=job;entry.line.style.setProperty("--job",MeterLogic.color(r.job));entry.icon.title=job||"Unknown class";entry.icon.textContent=job.slice(0,1).toUpperCase()||"?";
    if(iconFiles[job]&&!missing.has(job)){const img=el("img");img.alt=job;img.decoding="async";img.onload=()=>{if(entry.job===job)entry.icon.replaceChildren(img)};img.onerror=()=>missing.add(job);img.src="assets/classes/"+iconFiles[job]+".png";}}
   put(entry.rank,String(i+1));entry.rank.dataset.place=String(i+1);
-  put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";put(entry.power,r.cp?((r.cp>=1e6?(r.cp/1e6).toFixed(1)+"M":(r.cp/1000).toFixed(1)+"K")):"");const deaths=Number.isFinite(r.deaths)?Math.max(0,Math.floor(r.deaths)):null;put(entry.death,deaths===null||deaths===0?"":"· D-"+deaths);put(entry.now,MeterLogic.format(r.currentDps,prefs.numberFormat));put(entry.damage,MeterLogic.format(r.damage,prefs.numberFormat));entry.now.title=Number.isFinite(r.currentDps)?Math.round(r.currentDps).toLocaleString("en-US"):"";entry.damage.title=Number.isFinite(r.damage)?Math.round(r.damage).toLocaleString("en-US"):"";entry.death.classList.toggle("has-deaths",deaths>0);entry.death.title=deaths===null?"":deaths+" recorded deaths";put(entry.metric,MeterLogic.format(r[metric],prefs.numberFormat));entry.metric.title=Number.isFinite(r[metric])?Math.round(r[metric]).toLocaleString("en-US"):"";put(entry.share,MeterLogic.percentage(r,metric,leader,prefs.percentBasis));entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Party damage contribution";
+  put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";
+  put(entry.power,r.cp?((r.cp>=1e6?(r.cp/1e6).toFixed(1)+"M":(r.cp/1000).toFixed(1)+"K")):"");
+  if(Number.isFinite(r.cp))entry.power.title=Math.round(r.cp).toLocaleString("en-US")+" combat power";
+  else entry.power.removeAttribute("title");
+  const deaths=Number.isFinite(r.deaths)?Math.max(0,Math.floor(r.deaths)):null;
+  put(entry.death,deaths===null||deaths===0?"":"· D-"+deaths);
+  entry.death.classList.toggle("has-deaths",deaths>0);
+  entry.death.title=deaths===null?"":deaths+" recorded deaths";
+  updateNumber(entry.now,r.currentDps,prefs.numberFormat);
+  updateNumber(entry.damage,r.damage,prefs.numberFormat);
+  updateNumber(entry.metric,r[metric],prefs.numberFormat);
+  put(entry.share,MeterLogic.percentage(r,metric,leader,prefs.percentBasis));
+  entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Party damage contribution";
   const fill=String(MeterLogic.ratio(r,metric,leader,prefs.barBasis));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);
  }
  function applyAppearance(root,prefs){
@@ -77,9 +126,11 @@ const MeterRender=(()=>{
  function render(root,view,prefs={},onPlayer,onAction){
   const state=states.get(root)||init(root,onPlayer,onAction);state.onPlayer=onPlayer;state.onAction=onAction;state.lastView=view;state.lastPrefs=prefs;
   const width=applyAppearance(root,prefs);
+  const columns=MeterLogic.visibleColumns(root.offsetWidth||width,prefs);
   const style={...MeterLogic.appearanceDefaults,...MeterLogic.appearance(prefs)};
   for(const k of ["barShape","barDirection","barFill","ownHighlight","numberFormat","animation"])if(root.dataset[k]!==style[k])root.dataset[k]=style[k];
   root.classList.toggle("hide-header",style.showHeader===false);
+  root.classList.toggle("hide-column-labels",style.showColumnLabels===false);
   root.classList.toggle("has-actions",!!onAction);
   root.style.setProperty("--custom-row",style.rowHeight?style.rowHeight+"px":"");
   root.style.setProperty("--bar-opacity",style.barOpacity<0?"calc(var(--alpha)*.84)":String(style.barOpacity/100));
@@ -88,7 +139,7 @@ const MeterRender=(()=>{
   root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs));
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
   const historical=prefs.historyView===true;
-  root.classList.toggle("hide-now",historical||prefs.showNow===false||width<365);root.classList.toggle("hide-damage",prefs.showDamage!==true||width<470||prefs.metric==="damage");root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"||state.sortKey==="share"&&style.percentBasis==="leader"?metric:state.sortKey;
+  root.classList.toggle("hide-now",!columns.now);root.classList.toggle("hide-damage",!columns.damage);root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"||state.sortKey==="share"&&style.percentBasis==="leader"?metric:state.sortKey;
   const all=MeterLogic.rows(view),leader=all.reduce((max,r)=>Math.max(max,Number.isFinite(r[metric])?r[metric]:0),0);const ranked=all.sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));
   root.classList.toggle("historical",historical);
   const target=view?.targetName||"Waiting for combat";
@@ -99,7 +150,8 @@ const MeterRender=(()=>{
   state.attempt.hidden=!state.attempt.textContent;
   put(state.clock,MeterLogic.elapsed(view?.elapsed??view?.duration));
   state.clock.title="Encounter duration";
-  put(state.total,MeterLogic.format(view?.total,style.numberFormat));
+  const totalLabel=MeterLogic.format(view?.total,style.numberFormat);
+  put(state.total,style.numberFormat==="full"&&totalLabel.length>10&&width<470?MeterLogic.fmt(view?.total):totalLabel);
   state.total.title=Number.isFinite(view?.total)?Math.round(view.total).toLocaleString("en-US")+" total damage":"";
 
   const choices=Array.isArray(prefs.quickHistory)?prefs.quickHistory:[];
@@ -125,6 +177,10 @@ const MeterRender=(()=>{
   put(state.historyLabel,historical?"History":"Live");
   state.history.title=historical?"Viewing a saved fight. Select Live to return.":"Quick encounter history (last ten)";
   state.historyControl.hidden=!state.onAction||(!choices.length&&!selectedHistory);
+  const showReturn=historical&&style.showHeader===false&&!!state.onAction;
+  state.savedBanner.hidden=!showReturn;
+  state.returnLive.disabled=prefs.lock===true;
+  root.classList.toggle("has-history-return",showReturn);
 
   const hpKey=view?.id!=null?String(view.id)+":"+String(view.target??""):(view?.target!=null?String(view.target):null);
   if(state.hpKey!==hpKey){state.hpKey=hpKey;state.lastHp=null;}
@@ -169,10 +225,25 @@ const MeterRender=(()=>{
  if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);state.list.append(...nodes);state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate([{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:style.animation==="slow"?560:280,easing:"cubic-bezier(.2,.7,.2,1)"});}}}
  if(!animate)for(const e of state.rows.values())if(e.anim)e.anim.cancel();state.empty.hidden=rows.length>0;
  if(state.metric!==null&&state.metric!==metric&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="slow"?360:180,easing:"ease-out"});}if(!animate)state.metricAnim?.cancel();state.metric=metric;
-  const avg=historical?view?.performance:view?.rollingPerformance;for(const [node,metric,value] of [[state.ping,"ping",historical?null:view?.ping],[state.fps,"fps",historical?null:view?.fps],[state.avgPing,"ping",avg?.ping],[state.avgFps,"fps",avg?.fps]]){const tone=MeterLogic.telemetryTone(metric,value);node.dataset.quality=tone;node.title=tone==="good"?"Good":tone==="warn"?"Moderate":tone==="bad"?"Poor":"Unavailable";}put(state.avgHeading,historical?"Fight avg":"Now / 10 min avg");state.avgHeading.title=historical?"Recorded encounter averages":"Current / rolling 10-minute average";put(state.avgFps,Number.isFinite(avg?.fps)?Math.round(avg.fps):"—");put(state.avgPing,Number.isFinite(avg?.ping)?Math.round(avg.ping)+" ms":"—");put(state.fps,!historical&&Number.isFinite(view?.fps)?Math.round(view.fps):"—");put(state.ping,!historical&&Number.isFinite(view?.ping)?Math.round(view.ping)+(Number.isFinite(avg?.ping)?"":" ms"):"—");state.foot.title=view?.truncated?"Partial data: actor limit reached":"";
+  const avg=historical?view?.performance:MeterLogic.rollingPerformance(view,prefs.performanceWindow);
+  const ping=historical?null:view?.ping,fps=historical?null:view?.fps;
+  updateTelemetry(state.ping,"ping",ping,Number.isFinite(avg?.ping)?"":" ms");
+  updateTelemetry(state.avgPing,"ping",avg?.ping," ms");
+  updateTelemetry(state.fps,"fps",fps);
+  updateTelemetry(state.avgFps,"fps",avg?.fps);
+  const period=MeterLogic.performanceLabel(prefs.performanceWindow);
+  put(state.avgHeading,historical?"Fight avg":"Now / "+period+" avg");
+  state.avgHeading.title=historical?"Recorded encounter averages":"Current / rolling "+period+" average";
+  state.foot.title=view?.truncated?"Partial data: actor limit reached":"";
+ }
+ function resize(root,width){
+  root.style.setProperty("--width",width+"px");
+  root.classList.toggle("narrow",width<=352);
+  const state=states.get(root);
+  if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
- return {render,el,collapse,applyAppearance,action,iconFiles};
+ return {render,el,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
 })();
 const MeterDetails=(()=>{
  const E=MeterRender.el,fmt=MeterLogic.fmt,rate=x=>Number.isFinite(x)?x.toFixed(1)+"%":"—",num=x=>Number.isFinite(x)?Math.round(x).toLocaleString("en-US"):"—";
