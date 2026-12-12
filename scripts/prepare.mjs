@@ -1046,5 +1046,19 @@ prepared.set(framePath,replaceOnce(frame,'      "performance.fps": ([enabled]) =
       "performance.fps": ([enabled]) => {`,'standby photo picker bridge'));
 prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    performanceFps: on => call("performance.fps", [on === true]),','    performanceFps: on => call("performance.fps", [on === true]),\n    chooseStandbyPhoto: () => call("standby.photo", []),','standby photo picker SDK'));
 
+// Only Black Cloud's bundled settings frame can request a bounded local sample.
+prepared.set('src-tauri/src/plugins/companion_shop_vision.rs',fs.readFileSync(path.join(root,'native/companion_shop_vision.rs'),'utf8'));
+plugins=prepared.get(pluginPath);
+prepared.set(pluginPath,replaceOnce(plugins,'pub(crate) mod companion_standby_photo;','pub(crate) mod companion_standby_photo;\npub(crate) mod companion_shop_vision;','shop visibility module'));
+mainApp=prepared.get(appKey);
+prepared.set(appKey,replaceOnce(mainApp,'            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,','            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,\n            crate::plugins::companion_shop_vision::plugin_companion_shop_sample,','register shop visibility sampler'));
+frame=prepared.get(framePath);
+prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`      "shop.sample": () => {
+        if (id !== "black-cloud-cards" || !docked || !allowed("events:black-market")) throw Error("Shop sampling is unavailable");
+        return call("plugin_companion_shop_sample");
+      },
+      "standby.photo": () => {`,'shop visibility bridge'));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: () => call("shop.sample", []),','shop visibility SDK'));
+
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

@@ -56,6 +56,7 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/add-companion-tools.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-companion-tools.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-dps-meter.mjs'))
+  Run 'node' @((Join-Path $root 'scripts/test-shop-vision.mjs'))
   Write-Host 'All eight assistants and 548 offline recordings staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}

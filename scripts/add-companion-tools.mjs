@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {iconColor} from './icon-palette.mjs';
+import {stageShopVision} from './stage-shop-vision.mjs';
 
 const bundle = path.resolve(process.argv[2]);
 const src = new URL('../assistants/', import.meta.url);
@@ -37,6 +38,7 @@ for(const file of fs.readdirSync(path.join(meterDir,'assets','classes')).filter(
 }
 const logicPath=path.join(meterDir,'meter-logic.js');fs.writeFileSync(logicPath,fs.readFileSync(logicPath,'utf8').replace('/* ICON_PALETTE */ null',JSON.stringify(palette)));
 console.log('DPS icon palette:',palette);
+stageShopVision(bundle);
 // Fingerprint every shipped assistant AFTER all transformations. The marker is
 // separate from the public manifest version and from the user's plugin-data.
 function fingerprint(dir){
