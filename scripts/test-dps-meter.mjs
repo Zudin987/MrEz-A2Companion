@@ -39,3 +39,11 @@ assert.equal(m.visibleColumns(364,{}).now,false);
 assert.equal(m.visibleColumns(365,{}).now,true);
 assert.equal(m.visibleColumns(470,{showDamage:true}).damage,true);
 assert.equal(m.visibleColumns(470,{showDamage:true,metric:"damage"}).damage,false);
+
+assert.equal(m.appearanceDefaults.meterStyle,"standard");
+assert.equal(m.appearance({meterStyle:"combat"}).meterStyle,"combat");
+assert.equal(m.appearance({meterStyle:"unknown"}).meterStyle,undefined);
+assert.equal(m.visibleColumns(398,{meterStyle:"combat"}).now,false);
+assert.equal(m.visibleColumns(470,{meterStyle:"combat"}).now,true);
+assert.equal(m.visibleColumns(470,{meterStyle:"combat",showDamage:true}).now,false);
+assert.equal(m.visibleColumns(520,{meterStyle:"combat",showDamage:true}).now,true);

@@ -128,7 +128,7 @@ const MeterRender=(()=>{
   const width=applyAppearance(root,prefs);
   const columns=MeterLogic.visibleColumns(root.offsetWidth||width,prefs);
   const style={...MeterLogic.appearanceDefaults,...MeterLogic.appearance(prefs)};
-  for(const k of ["barShape","barDirection","barFill","ownHighlight","numberFormat","animation"])if(root.dataset[k]!==style[k])root.dataset[k]=style[k];
+  for(const k of ["meterStyle","barShape","barDirection","barFill","ownHighlight","numberFormat","animation"])if(root.dataset[k]!==style[k])root.dataset[k]=style[k];
   root.classList.toggle("hide-header",style.showHeader===false);
   root.classList.toggle("hide-column-labels",style.showColumnLabels===false);
   root.classList.toggle("has-actions",!!onAction);
@@ -140,6 +140,7 @@ const MeterRender=(()=>{
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
   const historical=prefs.historyView===true;
   root.classList.toggle("hide-now",!columns.now);root.classList.toggle("hide-damage",!columns.damage);root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"||state.sortKey==="share"&&style.percentBasis==="leader"?metric:state.sortKey;
+  if(root.dataset.metric!==metric)root.dataset.metric=metric;
   const all=MeterLogic.rows(view),leader=all.reduce((max,r)=>Math.max(max,Number.isFinite(r[metric])?r[metric]:0),0);const ranked=all.sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));
   root.classList.toggle("historical",historical);
   const target=view?.targetName||"Waiting for combat";
