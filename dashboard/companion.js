@@ -136,6 +136,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
  const cards=$("cards"),vis=$("visibility");cards.replaceChildren();vis.replaceChildren();
  const table=make("table","visibility-table"),head=make("thead"),headrow=make("tr");for(const label of ["Assistant","Game closed","Game unfocused","Menus open"]){const th=make("th","",label);th.scope="col";headrow.append(th)}head.append(headrow);table.append(head);const body=make("tbody");table.append(body);vis.append(table);
  setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of "+specs.length+" enabled":"Checking…");
+  if(loaded){const counts=[["Game closed",specs.filter(s=>view?.hideClosed?.includes(s.id)).length,specs.length],["Unfocused",specs.filter(s=>view?.hideUnfocused?.includes(s.id)).length,specs.length],["Menus open",specs.filter(s=>s.id!=="black-cloud-cards"&&!view?.showInMenus?.includes(s.id)).length,specs.length-1]];setText("visibility-summary",counts.map(([label,n,total])=>label+": "+(n===total?"hide all":n===0?"show all":"hide "+n+"/"+total)).join(" · ")+" · Shop menus: automatic");}
  for(const s of specs){
   const p=plugin(s.id),c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");
   const summary=make("small","assistant-state",status(s.id));summary.dataset.assistant=s.id;

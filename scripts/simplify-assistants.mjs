@@ -1,0 +1,39 @@
+import fs from "node:fs";
+import path from "node:path";
+
+// Final UI cleanup after staging the checksum-pinned assistant archive.
+export function simplifyAssistants(bundle) {
+ const edit=(id,file,patches)=>{
+  const target=path.join(bundle,id,file);
+  let s=fs.readFileSync(target,"utf8").replace(/\r\n/g,"\n");
+  for(const [before,after] of patches){
+   if(s.split(before).length!==2)throw Error("Assistant cleanup anchor missing or ambiguous: "+id+"/"+file+" "+before.slice(0,100));
+   s=s.replace(before,()=>after);
+  }
+  fs.writeFileSync(target,s);
+ };
+ edit("objective-tracker","plugin.js",[
+  ['limit: num(src.limit, 1, 8, 4), visible: num(src.visible, 1, 4, 2),','limit: Math.max(num(src.limit, 1, 8, 4), num(src.visible, 1, 4, 2)), visible: num(src.visible, 1, 4, 2),'],
+  ['const settingsIds = ["mode", "limit", "visible",\n    "scale", "opacity", "accent", "short", "medium", "overlay", "age", "locked", "autoBoss", "feed"];','const settingsIds = ["mode", "visible", "scale", "opacity", "accent", "overlay", "age", "locked", "autoBoss"];'],
+  ['      $("refresh-feed").disabled = !settings.feed || !tracker.items.size || feedActive || !server || running !== true || !inAbyss;','      $("manual-tracking").hidden = !inAbyss;'],
+  ['  $("refresh-feed").addEventListener("click", () => { if (feedActive || Date.now() - lastManualRefresh < 5000) return; lastManualRefresh = Date.now(); dismissed.clear(); for (const f of Object.values(feeds)) f.next = 0; poll(Date.now()); changed(); });',''],
+  ['accent: "#dfc08a", age: true, overlay: true, locked: false }); tracker.configure(settings); output.lock(false); fill();','accent: "#dfc08a" }); tracker.configure(settings); fill();'],
+  ['$("clear-all").disabled = !tracker.items.size;','$("clear-all").hidden = !tracker.items.size;'],
+  ['$("resume-discovery").disabled = !dismissed.size;','$("resume-discovery").hidden = !dismissed.size;']
+ ]);
+ edit("objective-tracker","index.html",[
+  ['<details><summary>Manual tracking</summary>','<details id="manual-tracking" hidden><summary>Manual tracking</summary>'],
+  ['<div hidden><div class="toolbar"><button type="button" id="refresh-feed">Refresh reports</button></div></div>',''],
+  ['<div hidden><label class="setting"><span><b>Community reports</b><small>Disabled in local-only mode.</small></span><input id="feed" type="checkbox" role="switch"></label></div>',''],
+  ['<details><summary>Advanced tracking & prediction</summary><label class="field"><span><b>Tracking limit</b></span><input id="limit" type="number" min="1" max="8"></label><label class="field"><span><b>Short trend (s)</b></span><input id="short" type="number" min="5" max="30"></label><label class="field"><span><b>Long trend (s)</b></span><input id="medium" type="number" min="5" max="60"></label></details>','<p class="muted">Prediction uses internal timing defaults or previously saved values. HP is local to your game client.</p>']
+ ]);
+ edit("hidden-cube-radar","panel.js",[
+  ['    $("clear-dismissed").disabled = !state.dismissed;\n    $("undo-dismissed").disabled = !state.canUndo;','    const clear=$("clear-dismissed"),undo=$("undo-dismissed"),dismissals=clear.closest("details");\n    clear.hidden=!state.dismissed;clear.disabled=!state.dismissed;undo.hidden=!state.canUndo;undo.disabled=!state.canUndo;\n    if(dismissals){dismissals.hidden=!state.dismissed&&!state.canUndo;if(state.canUndo&&dismissals.dataset.canUndo!=="true")dismissals.open=true;dismissals.dataset.canUndo=String(!!state.canUndo);}\n    const volume=$("volume").closest("label");if(volume)volume.hidden=!preferences.sound;'],
+  ['["compact","dragLocked","opacity","size"]','["compact","opacity","size"]'],
+  ['Object.assign(preferences,{compact:false,dragLocked:false,opacity:100,size:100}); $("compact").checked=false;$("lock").checked=false;','Object.assign(preferences,{compact:false,opacity:100,size:100}); $("compact").checked=false;']
+ ]);
+ edit("boss-telegraph","index.html",[
+  ['>Enable all</button>','>Enable standard callouts</button>']
+ ]);
+ console.log("Simplified objective, cube and raid controls; preserved tracking preferences and locks.");
+}

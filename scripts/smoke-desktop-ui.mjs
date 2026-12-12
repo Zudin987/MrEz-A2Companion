@@ -50,6 +50,7 @@ try{
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
   window.testMeterPayload=null;
+   window.testTrackerPayload=null;window.testTrackerClosed=false;
   window.shopVisualMode='grid';
   window.shopVisualFrame={x:0,y:0,width:2560,height:1440};
   window.shopCaptures=0;
@@ -71,6 +72,7 @@ try{
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
    if(command==='plugin_storage_set'){storage.set(args.plugin+'/'+args.key,args.value);return true}
    if(command==='plugin_widget_send'&&args.plugin==='dps-meter'&&args.name==='meter'){window.testMeterPayload=args.data;return true}
+   if(args?.plugin==='heal-alert'&&args.name==='cooldowns'){if(command==='plugin_widget_send'){window.testTrackerPayload=args.data;window.testTrackerClosed=false;return true}if(command==='plugin_widget_close')window.testTrackerClosed=true;}
    if(command==='plugin_companion_standby_photo'){
     if(args.plugin!=='dps-meter')throw Error('Wrong standby photo caller');
     window.standbyPhotoCalls++;
@@ -189,6 +191,10 @@ try{
  const objective=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map:20},seq:1,at:Date.now()}));
  await objective.locator('#session-status').filter({hasText:'Abyss'}).waitFor();
+  await objective.locator('#overlay').uncheck();await objective.locator('#age').uncheck();await objective.locator('#locked').check();
+  await objective.locator('#reset-settings').click();
+  assert(!await objective.locator('#overlay').isChecked()&&!await objective.locator('#age').isChecked()&&await objective.locator('#locked').isChecked(),'Appearance reset changed overlay behavior');
+  await objective.locator('#overlay').check();await objective.locator('#age').check();await objective.locator('#locked').uncheck();
  async function objectiveReading(hp){
   await shell.evaluate(hp=>testPluginEvent({
    plugin:'objective-tracker',event:'companionObjectiveHp',
@@ -245,6 +251,11 @@ try{
  await shell.evaluate(sampleTrackedEffects,{charges:3,remaining:0,next:null});
  await tracker.getByText('3/3 charges · Ready',{exact:true}).waitFor();
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).count(),0);
+  const skillRow=tracker.locator('#skills section').filter({hasText:'Sample skill'});await skillRow.locator('input[type=checkbox]').first().check();await skillRow.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
+  assert(!await tracker.locator('#overlay').isChecked());
+  await shell.evaluate(sampleTrackedEffects,{charges:0,remaining:3000,next:3000});await shell.evaluate(sampleTrackedEffects,{charges:1,remaining:0,next:3000});
+  await shell.waitForFunction(()=>window.testTrackerPayload?.notice&&window.testTrackerPayload.rows.length===0);
+  await shell.waitForFunction(()=>window.testTrackerClosed,{},{timeout:7000});
  await buffToggle.check();
  await tracker.locator('#buff-options').waitFor({state:'visible'});
  await shell.evaluate(sampleTrackedEffects);

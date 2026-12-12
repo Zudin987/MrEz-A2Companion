@@ -65,7 +65,7 @@ function paint(force=false){if(!ready)return;const v=previewMode?MeterLogic.demo
 }
 a2.on("companionMeter",v=>{if(!ready)return;if(live?.id&&live.id!==v?.id)remember(live,true);if(live?.id!==v?.id)peak=0;if(live?.id!==v?.id){overlayId=null;quickFight=null;quickToken++;acc=null;const key=v?.mapId+":"+v?.npc;$("enrage-seconds").value=String(enrageDurations[key]||0);}live=v&&typeof v==="object"?v:null;prune();if(live){acc=MeterLogic.sample(acc,live);live={...live,performance:MeterLogic.averages(acc)};const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);}paint();});
 a2.on("companionOpenSettings",()=>selectMeterTab("settings"));
-a2.on("visible",v=>{visible=v!==false;if(visible)paint(true)});
+a2.on("visible",v=>{visible=v!==false;if(visible)paint(true);else cancelClear()});
 a2.on("character",value=>{character=value;paint();});
 a2.on("companionStandby",value=>{
  const wasOutside=standbyTelemetry?.outside===true;
@@ -209,7 +209,7 @@ function syncAppearancePreset(){
 }
 function syncControls(){
   const row=$("rowHeight");for(const option of [...row.options])if(option.dataset.legacy)option.remove();if(![...row.options].some(o=>o.value===String(prefs.rowHeight))){const option=new Option("Saved custom ("+prefs.rowHeight+" px)",String(prefs.rowHeight));option.dataset.legacy="true";row.add(option);}
-  for(const [key,values] of [["numberFormat",["millions"]],["barDirection",["right"]]]){const node=$(key);for(const option of [...node.options])if(option.dataset.legacy)option.remove();if(values.includes(prefs[key])&&![...node.options].some(o=>o.value===prefs[key])){const option=new Option(key==="numberFormat"?"Saved: Millions":"Saved: Right to left",prefs[key]);option.dataset.legacy="true";node.add(option);}}
+  for(const [key,values] of [["numberFormat",["millions"]],["barDirection",["right"]]]){const node=$(key);for(const option of [...node.options])if(option.dataset.legacy)option.remove();if(values.includes(prefs[key])&&![...node.options].some(o=>o.value===prefs[key])){const option=new Option(key==="numberFormat"?"Saved: Millions":"Saved: Right to left",prefs[key]);option.dataset.legacy="true";node.add(option);}if(key==="barDirection")node.closest(".setting").hidden=prefs[key]!=="right";}
  for(const [key,initial] of Object.entries(defaults)){
   const node=$(key);if(!node||key==="barOpacity")continue;
   if(typeof initial==="boolean")node.checked=prefs[key]===true;else node.value=String(prefs[key]);
