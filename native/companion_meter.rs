@@ -15,7 +15,7 @@ pub(super) struct Policy{pub dungeon:bool,pub dummy:bool,pub world:bool,pub abys
 impl Default for Policy{fn default()->Self{Self{dungeon:true,dummy:true,world:false,abyss:false,scope:1,targets:0,protect:true,dummy_seconds:0}}}
 impl Policy{
  pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:v["protect"].as_bool().unwrap_or(true),dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|60|180|300)).unwrap_or(0) as u32}}
- pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if (600_000..700_000).contains(&m){self.dungeon}else{self.world},_=>false}}
+ pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if (600_000..700_000).contains(&m){self.dungeon}else{self.world&&super::is_open_world_map(m)},_=>false}}
  pub fn eligible(self,map:Option<i32>,dummy:bool,boss:bool)->bool{self.area(map,dummy)&&(dummy||boss||self.targets!=0)}
  pub fn actor(self,own:bool,party:bool,known:bool,dummy:bool)->bool{own||(!dummy&&((self.scope>=1&&party)||(self.scope==2&&known)))}
  pub fn label(self)->&'static str{match self.scope{0=>"self",2=>"nearby",_=>"party"}}
@@ -66,13 +66,14 @@ impl Meter {
  }
  fn note_scoped_inner(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32) {
   let cap=if self.policy.scope==2 && !(abyss&&self.policy.protect){EXTENDED_ACTORS}else{ACTORS};
-  if self.policy.targets==1&&!h.own&&self.focus!=Some(h.target){return;}
+  if self.policy.targets==1&&self.focus!=Some(h.target)&&(!h.own||h.dot){return;}
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|!f.ended&&h.at.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000){if let Some(f)=self.fights.get_mut(&h.target){f.ended=true;f.outcome=Some("timed");}return;}
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|f.outcome==Some("timed")){return;}
 
   if h.amount<=0 || (h.dummy && (!h.own || (h.dot && !self.fights.contains_key(&h.target)))){return}
   if h.dummy && self.policy.dummy_seconds==0 && !h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){self.fights.remove(&h.target);}
   if h.dummy && self.policy.dummy_seconds==0 && h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){return}
+  let focus=self.focus;let locked=self.locked;self.fights.retain(|id,f|Some(*id)==focus||Some(*id)==locked||*id==h.target||h.at.saturating_sub(f.last)<2*IDLE);
   if !self.fights.contains_key(&h.target)&&self.fights.len()>=TARGETS {
    if let Some(id)=self.fights.iter().filter(|(id,_)|Some(**id)!=self.focus).min_by_key(|(id,f)|(f.last,**id)).map(|(&id,_)|id){self.fights.remove(&id);}
   }
@@ -125,6 +126,7 @@ impl Meter {
  pub fn health(&mut self,id:i32,dead:bool){for f in self.fights.values_mut(){if let Some(a)=f.actors.get_mut(&id){if dead&&!a.dead&&!f.ended{a.deaths=a.deaths.saturating_add(1);}a.dead=dead;}}}
  pub fn confirm_wipe(&mut self,expected:usize){if expected==0||self.policy.scope!=1{return}for f in self.fights.values_mut(){if !f.ended&&!f.dummy&&f.actors.len()==expected&&f.actors.values().any(|a|a.own)&&f.actors.values().all(|a|a.dead){f.ended=true;f.outcome=Some("wipe");}}}
  pub fn note_no_damage(&mut self,target:i32,actor:i32,skill:i32,resist:bool,at:i64)->bool{
+  if self.policy.targets==1&&self.focus.is_some()&&self.focus!=Some(target){return false;}
   if self.no_damage(target,actor,skill,resist){return true}
   if self.fights.get(&target).is_some_and(|f|f.ended){return false;}
   self.pending_misses.retain(|_,(t,_,_)|at.saturating_sub(*t)<=PENDING_MS);
@@ -132,7 +134,7 @@ impl Meter {
   if !self.pending_misses.contains_key(&key)&&self.pending_misses.len()>=PENDING_MISSES{return false;}
   let row=self.pending_misses.entry(key).or_insert((at,0,0));row.0=at;if resist{row.2=row.2.saturating_add(1)}else{row.1=row.1.saturating_add(1)}true
  }
- pub fn no_damage(&mut self,target:i32,actor:i32,skill:i32,resist:bool)->bool{let Some(f)=self.fights.get_mut(&target) else{return false};if f.ended{return false}let Some(a)=f.actors.get_mut(&actor) else{return false};if resist{a.resists=a.resists.saturating_add(1)}else{a.misses=a.misses.saturating_add(1)}let key=(skill,false);if a.skills.contains_key(&key)||a.skills.len()<SKILLS{let s=a.skills.entry(key).or_default();if resist{s.resists=s.resists.saturating_add(1)}else{s.misses=s.misses.saturating_add(1)}}true}
+ pub fn no_damage(&mut self,target:i32,actor:i32,skill:i32,resist:bool)->bool{let Some(f)=self.fights.get_mut(&target) else{return false};if f.ended{return false}let Some(a)=f.actors.get_mut(&actor) else{return false};if resist{a.resists=a.resists.saturating_add(1)}else{a.misses=a.misses.saturating_add(1)}let key=(skill,false);if a.skills.contains_key(&key)||a.skills.len()<(if a.priority==0{24}else{SKILLS}){let s=a.skills.entry(key).or_default();if resist{s.resists=s.resists.saturating_add(1)}else{s.misses=s.misses.saturating_add(1)}}true}
  pub fn target_hp(&mut self,id:i32,hp:i64,max:i64,at:i64){if max>0&&hp>=0&&hp<=max{if let Some(f)=self.fights.get_mut(&id){if f.ended{return}if f.hp_raw.is_some_and(|(old,m)|hp>old||m!=max){f.hp_samples.clear();f.last_hp_loss=None;}else if f.hp_raw.is_some_and(|(old,_)|hp<old){f.last_hp_loss=Some(at);}f.hp_raw=Some((hp,max));f.hp=Some((hp as f64*100.0/max as f64,at));while f.hp_samples.front().is_some_and(|(t,_)|at.saturating_sub(*t)>20_000){f.hp_samples.pop_front();}if f.hp_samples.back().is_none_or(|(t,_)|at.saturating_sub(*t)>=1000){if f.hp_samples.len()>=21{f.hp_samples.pop_front();}f.hp_samples.push_back((at,hp));}}}}
  pub fn target_spawned(&mut self,id:i32){self.pending_damage.retain(|(h,_,_,_)|h.target!=id&&h.actor!=id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
  pub fn target_dead(&mut self,id:i32){self.pending_damage.retain(|(h,_,_,_)|h.target!=id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if let Some(f)=self.fights.get_mut(&id){if !f.dummy&&f.outcome!=Some("wipe"){f.ended=true;f.outcome=Some("kill");f.hp=Some((0.0,f.last));if let Some((_,max))=f.hp_raw{f.hp_raw=Some((0,max));}}}}
@@ -222,4 +224,16 @@ mod tests{
 #[cfg(test)] #[test] fn companion_extended_summary_only_when_not_recording(){
  let mut m=Meter::default();for id in 1..=2{m.note(Hit{target:7,npc:7,actor:id,name:format!("P{id}"),job:"Cleric".into(),cp:None,own:id==1,at:1000,skill:11,dot:false,amount:100,crit:false,dummy:false});}
  assert!(m.snapshot(1000).unwrap()["skillDetailsComplete"]==true);m.set_record(false);let v=m.snapshot(1000).unwrap();assert_eq!(v["rows"][0]["skills"].as_array().unwrap().len(),0);assert_eq!(v["total"],200);m.watch_details([Some(2),None]);let v=m.snapshot(1000).unwrap();assert_eq!(v["rows"][1]["skills"].as_array().unwrap().len(),1);assert_eq!(v["rows"][0]["skills"].as_array().unwrap().len(),0);m.set_record(true);assert_eq!(m.snapshot(1000).unwrap()["rows"][0]["skills"].as_array().unwrap().len(),1);
+}
+
+#[cfg(test)] #[test] fn companion_extended_current_target_and_nearby_miss_cap(){
+ let mut m=Meter::default();let mut p=Policy::default();p.targets=1;p.scope=2;m.set_policy(p);
+ let h=|target,actor,own,dot,at|Hit{target,npc:target,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own,at,skill:11,dot,amount:100,crit:false,dummy:false};
+ m.note_scoped(h(7,1,true,false,1000),2,true,false);
+ m.note_scoped(h(8,1,true,true,1100),2,true,false);assert_eq!(m.fights.len(),1);
+ m.note_scoped(h(7,2,false,false,1200),0,true,false);
+ for i in 100..400{assert!(m.note_no_damage(7,2,i,false,1300));}
+ assert_eq!(m.fights[&7].actors[&2].skills.len(),24);
+ m.note_scoped(h(8,1,true,false,2000),2,true,false);assert_eq!(m.snapshot(2000).unwrap()["target"],8);
+ m.note_scoped(h(9,1,true,false,130000),2,true,false);assert!(!m.fights.contains_key(&7));
 }
