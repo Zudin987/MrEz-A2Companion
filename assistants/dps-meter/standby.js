@@ -83,7 +83,7 @@ const StandbyCard = (() => {
       name, job:classLabel(character?.classId, character?.class), power:character?.combatPower ?? null,
       basic:energy?.basic ?? null, charged:energy?.charged ?? null,
       cap:Number.isFinite(membership) && membership >= 0 ? (membership > now ? 840 : 560) : null,
-      ping:sample(telemetry?.ping),averagePing:sample(averages.ping??(period===600?telemetry?.averagePing:null)),
+      transition:telemetry?.rollingPerformance?.transition===true,ping:sample(telemetry?.ping),averagePing:sample(averages.ping??(period===600?telemetry?.averagePing:null)),
       performanceWindow:period,
     };
   }
@@ -117,6 +117,7 @@ const StandbyCard = (() => {
     nodes.fill.style.width = hasCap ? Math.min(100, data.basic * 100 / data.cap) + "%" : "0%";
     put(nodes.averageLabel, MeterLogic.performanceLabel(data.performanceWindow)+" avg ping");
     MeterRender.updateTelemetry(nodes.ping,"ping",data.ping," ms");
+    if(data.transition)put(nodes.ping,"Loading…");
     MeterRender.updateTelemetry(nodes.averagePing,"ping",data.averagePing," ms");
   }
 

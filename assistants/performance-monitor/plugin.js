@@ -68,7 +68,7 @@ function renderHistory() {
 
 function render() {
   if (visible) {
-    Companion.put($("ping"), label(live.ping, "ms"));
+    Companion.put($("ping"), live.transition?"Loading…":label(live.ping, "ms"));
     Companion.put($("fps"), label(live.fps, "FPS"));
     Companion.put($("jitter"), label(live.jitter, "ms"));
     const note = {
@@ -83,7 +83,7 @@ function render() {
     if (!configBusy) { $("record-fps").checked = captureFps; $("record-daily").checked = recordDaily; }
     renderHistory();
   }
-  if (ready) void overlay(prefs.overlay && live.game ? {ping: label(live.ping, "ms"), fps: label(live.fps, "FPS"), captureFps} : null);
+  if (ready) void overlay(prefs.overlay && live.game ? {ping: live.transition?"Loading…":label(live.ping, "ms"), fps: label(live.fps, "FPS"), captureFps} : null);
 }
 
 function sample(data) {

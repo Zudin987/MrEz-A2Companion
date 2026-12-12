@@ -85,11 +85,11 @@ blocked=null;
 assert.equal((await reopen().recover())[0].last,prior.last,"do not index a write that never committed");
 console.log("PASS fight history recovers interrupted saves and deletions");
 
-const h=[{id:"a",targetName:"Boss A",last:1000,ownDps:100,ownDamage:500,total:1000,duration:5000,outcome:"kill",players:["Example"],ownClass:"cleric",dummy:false,partySize:4,performance:{ping:50}},{id:"b",targetName:"Boss B",last:2000,ownDps:200,duration:10000,outcome:"wipe",players:["Other"],ownClass:"ranger",dummy:true,partySize:1},{id:"legacy",targetName:"Boss A",last:3000}];
-assert.deepEqual(m.historyFilter(h,{boss:"Boss A",sort:"recent"}).map(x=>x.id),["legacy","a"]);
-assert.deepEqual(m.historyFilter(h,{player:"example",job:"cleric",outcome:"kill",party:"group",type:"boss"}).map(x=>x.id),["a"]);
-assert.deepEqual(m.historyFilter(h,{minDps:150,sort:"dps"}).map(x=>x.id),["b"]);
-assert.deepEqual(m.historyFilter(h,{sort:"ping"}).map(x=>x.id),["a","legacy","b"]);
+const historyFixtures=[{id:"a",targetName:"Boss A",last:1000,ownDps:100,ownDamage:500,total:1000,duration:5000,outcome:"kill",players:["Example"],ownClass:"cleric",dummy:false,partySize:4,performance:{ping:50}},{id:"b",targetName:"Boss B",last:2000,ownDps:200,duration:10000,outcome:"wipe",players:["Other"],ownClass:"ranger",dummy:true,partySize:1},{id:"legacy",targetName:"Boss A",last:3000}];
+assert.deepEqual(m.historyFilter(historyFixtures,{boss:"Boss A",sort:"recent"}).map(x=>x.id),["legacy","a"]);
+assert.deepEqual(m.historyFilter(historyFixtures,{player:"example",job:"cleric",outcome:"kill",party:"group",type:"boss"}).map(x=>x.id),["a"]);
+assert.deepEqual(m.historyFilter(historyFixtures,{minDps:150,sort:"dps"}).map(x=>x.id),["b"]);
+assert.deepEqual(m.historyFilter(historyFixtures,{sort:"ping"}).map(x=>x.id),["a","legacy","b"]);
 assert.equal(m.historyMetadata({rows:[{name:"Cleric",job:"cleric",own:true,damage:1}]}).ownClass,"cleric");
 assert.equal(m.compareFights({targetName:"A",rows:[{name:"A",job:"cleric",own:true,damage:1,dps:1}]},{targetName:"A",rows:[{name:"A",job:"cleric",own:true,damage:2,dps:2}]}).dps,1);
 console.log("PASS encounter filters, missing legacy metadata and comparison");

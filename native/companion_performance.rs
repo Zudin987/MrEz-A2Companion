@@ -307,7 +307,7 @@ pub(super) fn meter_reading()->Option<(Value,Value,Value)> {
  let windows=SHORT_WINDOWS.into_iter().enumerate().map(|(i,seconds)| {
      (seconds.to_string(),json!({"ping":ping[i],"fps":fps[i]}))
  }).collect::<serde_json::Map<String,Value>>();
- Some((j.live["ping"].clone(),j.live["fps"].clone(),json!({"ping":j.rolling_ping.average(),"fps":j.rolling_fps.average(),"windows":windows})))
+ Some((j.live["ping"].clone(),j.live["fps"].clone(),json!({"ping":j.rolling_ping.average(),"fps":j.rolling_fps.average(),"windows":windows,"transition":j.live["transition"].clone()})))
 }
 pub(super) fn snapshot(app: &tauri::AppHandle) -> Option<Value> {
     let state = app.try_state::<AppState>()?;
