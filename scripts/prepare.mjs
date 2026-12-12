@@ -730,20 +730,22 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  // Opt-in native meter, independent of the existing shared identity/HP pipeline.
  prepared.set('src-tauri/src/combat/companion_meter.rs',fs.readFileSync(path.join(root,'native/companion_meter.rs'),'utf8'));
  data=prepared.get(dataPath);
- data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    companion_meter: Option<companion_meter::Meter>,','meter allocation gate');
- data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_meter: None,','meter starts without storage');
+ data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    companion_meter: Option<companion_meter::Meter>,\n    companion_meter_policy: companion_meter::Policy,','meter allocation gate');
+ data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_meter: None,\n                companion_meter_policy: companion_meter::Policy::default(),','meter starts without storage');
  data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {',`    pub fn set_companion_meter(&self, enabled:bool) {
         if self.inner.read().companion_meter.is_some()==enabled{return;}
         let mut inner=self.inner.write();
-        if enabled && inner.companion_meter.is_none(){inner.companion_meter=Some(Default::default());}
+        if enabled && inner.companion_meter.is_none(){let mut m=companion_meter::Meter::default();m.set_policy(inner.companion_meter_policy);inner.companion_meter=Some(m);}
         else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}
     }
+    pub fn set_companion_meter_policy(&self,value:&serde_json::Value){let p=companion_meter::Policy::parse(value);let mut inner=self.inner.write();if inner.companion_meter_policy!=p{inner.companion_meter_policy=p;if let Some(m)=inner.companion_meter.as_mut(){m.set_policy(p);}}}
+    pub fn select_companion_target(&self,id:Option<i32>)->bool{self.inner.write().companion_meter.as_mut().is_some_and(|m|m.select(id))}
     pub fn companion_meter_standby_area(&self)->bool{
-        let map=self.inner.read().current_map_id;
-        map.is_some_and(|m|m>0) && !companion_meter::allowed(map,false)
+        let inner=self.inner.read();let map=inner.current_map_id;
+        map.is_some_and(|m|m>0) && !inner.companion_meter_policy.area(map,false)
     }
     pub fn companion_meter_snapshot(&self)->Option<serde_json::Value>{
-        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["mapId"]=serde_json::json!(inner.current_map_id);\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1).max(view["rows"].as_array().map_or(0,|r|r.len())));\n        let id=view["target"].as_i64()? as i32;
+        let inner=self.inner.read();\n        let mut view=inner.companion_meter.as_ref()?.snapshot(now_ms())?;\n        view["mapId"]=serde_json::json!(inner.current_map_id);\n        view["partySize"]=serde_json::json!(inner.party_members.len().max(1));\n        let id=view["target"].as_i64()? as i32;
         if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);view["hpStale"]=serde_json::json!(false);}
         Some(view)
     }
@@ -755,8 +757,11 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id) {
             let own=inner.local_player_id==Some(i64::from(resolved));
             let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);
-            if own&&!pdp.is_dot()&&!companion_meter::allowed(inner.current_map_id,dummy){if let Some(m)=inner.companion_meter.as_mut(){m.clear();}}
-            if companion_meter::eligible(inner.current_map_id,dummy,inner.boss_entity_ids.contains(&target_id)) && (own || (!dummy && in_party(&inner,resolved))) {
+            let party=in_party(&inner,resolved);
+            let known=inner.known_player_ids.contains(&resolved)&&inner.nickname_storage.contains_key(&resolved);
+            let boss=inner.boss_entity_ids.contains(&target_id);let policy=inner.companion_meter_policy;
+            let abyss=matches!(inner.current_map_id,Some(20..=23));
+            if policy.eligible(inner.current_map_id,dummy,boss) && policy.actor(own,party,known,dummy) {
                 let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else{None});
                 if let Some(name)=name {
                     let member=inner.party_members.get(&name);
@@ -764,7 +769,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                     let job=member.and_then(|m|m.job).or_else(||inner.actor_jobs.get(&resolved).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
                     let npc=inner.mob_storage[&target_id];
                     let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
-                    if let Some(m)=inner.companion_meter.as_mut(){m.note(h);}
+                    if let Some(m)=inner.companion_meter.as_mut(){m.note_scoped(h,if own{2}else if party{1}else{0},boss,abyss);}
                 }
             }
         }
@@ -790,6 +795,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  plugins=replaceOnce(plugins,'                        wd::clock_sent();',`                        wd::clock_sent();
                         if let Some(state)=app.try_state::<AppState>(){
                             let enabled=plugin_on(&app,"dps-meter");
+                            static METER_POLICY_INIT:std::sync::Once=std::sync::Once::new();
+                            METER_POLICY_INIT.call_once(||{if let Ok(file)=data_file(&app,"dps-meter","meter-capture-policy"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_policy(&v);}}}});
                             state.data_storage.set_companion_meter(enabled);
                             if enabled {
                                 let performance=companion_performance::meter_reading();
@@ -802,6 +809,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 let mut snapshot=state.data_storage.companion_meter_snapshot();
                                 if let Some(ref mut v)=snapshot{
                                     if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
+                                if let Some(targets)=v["targets"].as_array_mut(){for target in targets{if let Some(npc)=target["npc"].as_i64(){target["name"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}}}
                                     if let Some((ping,fps,rolling))=performance{v["ping"]=ping;v["fps"]=fps;v["rollingPerformance"]=rolling;}
                                     let sheet=state.data_storage.own_stat_sheet();if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
                                     if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}
@@ -937,13 +945,18 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         let expected=inner.party_members.len().max(1);if let Some(m)=inner.companion_meter.as_mut(){m.health(entity_id,true);m.target_dead(entity_id);m.confirm_wipe(expected);}`,'meter explicit death packet');
  data=replaceOnce(data,'            inner.companion_objectives.remove(&mid);',`            inner.companion_objectives.remove(&mid);
             if let Some(m)=inner.companion_meter.as_mut(){m.target_spawned(mid);}`,'reset killed target on respawn');
- data=replaceOnce(data,'if eligible { self.set_mob_current_hp(id,hp); }',`let meter_eligible={let inner=self.inner.read();inner.companion_meter.is_some()&&inner.mob_storage.contains_key(&id)&&(inner.boss_entity_ids.contains(&id)||inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))&&companion_meter::allowed(inner.current_map_id,inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id))};
+ data=replaceOnce(data,'if eligible { self.set_mob_current_hp(id,hp); }',`let meter_eligible={let inner=self.inner.read();inner.companion_meter.is_some()&&inner.mob_storage.contains_key(&id)&&inner.companion_meter_policy.eligible(inner.current_map_id,inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id),inner.boss_entity_ids.contains(&id))};
         if eligible||meter_eligible { self.set_mob_current_hp(id,hp); }`,'retain real spawn HP for eligible meter targets');
  data=replaceOnce(data,'    pub fn set_companion_meter(&self, enabled:bool) {',`    pub fn reset_companion_meter(&self){if let Some(m)=self.inner.write().companion_meter.as_mut(){m.clear();}}
     pub fn set_companion_meter(&self, enabled:bool) {`,'manual encounter reset');
  prepared.set(dataPath,data);
  meterWidgets=prepared.get(meterWidgetsPath);
- meterWidgets=replaceOnce(meterWidgets,'    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings")',`    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("reset") && super::plugin_on(&app,&id){
+ meterWidgets=replaceOnce(meterWidgets,'    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings")',`    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("select-target") && super::plugin_on(&app,&id){
+        let target=data.get("value").and_then(|v|v.as_str()).filter(|s|!s.is_empty()).and_then(|s|s.parse::<i32>().ok());
+        if let Some(state)=app.try_state::<AppState>(){if !state.data_storage.select_companion_target(target){return Err("Target is no longer available.".into());}}
+        return Ok(());
+    }
+    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("reset") && super::plugin_on(&app,&id){
         if let Some(state)=app.try_state::<AppState>(){state.data_storage.reset_companion_meter();}
         return Ok(());
     }
@@ -1031,7 +1044,7 @@ plugins=replaceOnce(plugins,'                        let frames = fps::poll(comp
  '                        }',
  '                        let frames = fps::poll(companion_performance::watch(&app, game));'
 ].join('\n'),'one second cooldown snapshots');
-plugins=replaceOnce(plugins,'    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())','    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())?;\n    if id=="heal-alert" && key=="tracking-modes" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}\n    Ok(())','tracker mode switches');
+plugins=replaceOnce(plugins,'    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())','    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())?;\n    if id=="heal-alert" && key=="tracking-modes" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}\n    if id=="dps-meter" && key=="meter-capture-policy" {if let Some(state)=app.try_state::<AppState>(){if let Ok(v)=serde_json::from_str::<Value>(&value){state.data_storage.set_companion_meter_policy(&v);}}}\n    Ok(())','tracker mode switches');
 prepared.set(pluginPath,plugins);
 
 // The DPS Meter asks the trusted host for a Windows dialog and receives only
@@ -1188,7 +1201,7 @@ prepared.set(pluginPath,plugins);
 premiumData=prepared.get(dataPath);
 premiumData=replaceOnce(premiumData,"    companion_mode: bool,","    companion_mode: bool,\n    companion_abyss_seen: HashMap<i32,u64>,\n    companion_abyss_order: u64,\n    companion_abyss_evicted: u64,","Abyss cache counters");
 premiumData=replaceOnce(premiumData,"                companion_mode: false,","                companion_mode: false,\n                companion_abyss_seen: HashMap::new(),\n                companion_abyss_order: 0,\n                companion_abyss_evicted: 0,","initialize Abyss cache counters");
-premiumData=replaceOnce(premiumData,"        let target_id = pdp.target_id();\n\n        // Not damage:","        let target_id = pdp.target_id();\n        if companion_in_abyss(&inner) {return;}\n\n        // Not damage:","skip unused Abyss damage aggregation");
+premiumData=replaceOnce(premiumData,"        let target_id = pdp.target_id();\n\n        // Not damage:","        let target_id = pdp.target_id();\n        if companion_in_abyss(&inner) {\n            if inner.companion_meter.is_none()||!inner.companion_meter_policy.abyss{return;}\n            let resolved=summon_resolver::resolve(actor_id,&inner.summon_storage);\n            let own=inner.local_player_id==Some(i64::from(resolved));\n            let party=in_party(&inner,resolved);\n            let known=inner.known_player_ids.contains(&resolved)&&inner.nickname_storage.contains_key(&resolved);\n            let boss=inner.boss_entity_ids.contains(&target_id);\n            if owner_link(skill_code,actor_id,target_id).is_none()&&(!inner.mob_storage.contains_key(&target_id)||!inner.companion_meter_policy.eligible(inner.current_map_id,false,boss)||!inner.companion_meter_policy.actor(own,party,known,false)){return;}\n        }\n\n        // Not damage:","skip unused Abyss damage aggregation");
 premiumData=replaceOnce(premiumData,"        let from = inner.current_map_id.replace(map_id);","        let from = inner.current_map_id.replace(map_id);\n        update_abyss_scope(&mut inner,from);","Abyss cache map lifecycle");
 const abyssWrites=[
  ["        let before = inner.mob_storage.insert(mid, code);","mid"],
