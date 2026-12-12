@@ -411,15 +411,18 @@ async function readUpdate(){
   setText("update-status",u.gameOpen&&u.available&&["available","retry"].includes(u.phase)?"Close AION 2 to install version "+u.available+".":u.message);
   setText("update-version",u.available?"v"+u.available:"");
   $("update-auto").checked=!!u.auto;
+  $("update-unsigned-row").hidden=u.unsignedInstallation!==true;
+  $("update-unsigned").checked=u.unsignedOptIn===true;
+  $("update-unsigned").disabled=u.phase==="installing"||u.unsignedInstallation!==true;
   const running=["checking","downloading","installing"].includes(u.phase);
-  $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running||u.gameOpen===true;
+  $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running||u.gameOpen===true||(u.unsignedUpdate===true&&u.unsignedOptIn!==true);
   $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available;
- }catch(e){if(revision===updateEpoch&&!updateBusy){setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-check").disabled=false}}
+ }catch(e){if(revision===updateEpoch&&!updateBusy){setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;$("update-check").disabled=false}}
  finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy&&activeTab==="preferences")readUpdate()}
 }
 async function updateAction(command,args={}){
  if(!invoke||updateBusy)return;
- updateBusy=true;updateEpoch++;$("update-check").disabled=true;$("update-install").disabled=true;$("update-auto").disabled=true;
+ updateBusy=true;updateEpoch++;$("update-check").disabled=true;$("update-install").disabled=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;
  if(command==="companion_update_check")setText("update-status","Checking GitHub releases…");
  if(command==="companion_update_install")setText("update-status","Preparing verified installer…");
  try{await invoke(command,args)}
@@ -429,6 +432,7 @@ async function updateAction(command,args={}){
 $("update-check").addEventListener("click",()=>updateAction("companion_update_check"));
 $("update-install").addEventListener("click",()=>updateAction("companion_update_install"));
 $("update-auto").addEventListener("change",()=>updateAction("companion_update_auto",{enabled:$("update-auto").checked}));
+$("update-unsigned").addEventListener("change",()=>updateAction("companion_update_unsigned",{enabled:$("update-unsigned").checked}));
 $("reconnect").addEventListener("click",()=>action(()=>invoke("reset_auto_detection"),"Connection detection reset."));
 async function saveLogging(control,command,args){
  const selected=control.checked;control.disabled=true;

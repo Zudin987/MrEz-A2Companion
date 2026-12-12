@@ -26,6 +26,16 @@ for(let i=0;i<5;i++)await Promise.resolve();
 assert.equal(update.$('update-status').textContent,'Fresh status');
 assert.equal(update.$('update-auto').checked,false);
 assert.equal(update.$('update-install').hidden,true);
+let unsignedPermission=false;
+const unsigned=makeHarness(section('let updateBusy=false,','$("update-check").addEventListener'),'{readUpdate,updateAction}',async(command,args)=>{
+ if(command==='companion_update_unsigned'){unsignedPermission=args.enabled;return null;}
+ return {phase:'available',message:'Unsigned release',available:'1.3.4',auto:true,unsignedInstallation:true,unsignedOptIn:unsignedPermission,unsignedUpdate:true};
+});
+await unsigned.api.readUpdate();
+assert.equal(unsigned.$('update-unsigned-row').hidden,false);assert.equal(unsigned.$('update-unsigned').checked,false);assert.equal(unsigned.$('update-install').disabled,true);
+await unsigned.api.updateAction('companion_update_unsigned',{enabled:true});
+assert.equal(unsigned.$('update-unsigned').checked,true);assert.equal(unsigned.$('update-install').disabled,false);
+await unsigned.api.updateAction('companion_update_unsigned',{enabled:false});assert.equal(unsigned.$('update-install').disabled,true);
 const logging=makeHarness(section('async function saveLogging(','$("watchdog").addEventListener'),'{saveLogging}',async()=>{throw Error('disk unavailable')});
 const control={checked:true,disabled:false};
 await logging.api.saveLogging(control,'update_settings',{});

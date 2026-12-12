@@ -9,21 +9,82 @@ use crate::app::AppState;
 const API:&str="https://api.github.com/repos/Zudin987/MrEz-A2Companion";
 const ASSET:&str="MrEz-A2Companion-x64-setup.exe";
 const MANUAL_ASSET:&str="MrEz-A2Companion-x64-unsigned-manual-setup.exe";
+const UNSIGNED_ASSET:&str="MrEz-A2Companion-x64-unsigned-opt-in-setup.exe";
+const UNSIGNED_OPT_IN:&str="companion.update.unsignedOptIn.v1";
 const MAX:u64=128*1024*1024;
 const AUTO:&str="companion.update.auto";
 const ATTEMPT:&str="companion.update.attempt";
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-struct Status { phase:String, message:String, available:Option<String>, connected:bool, auto:bool, game_open:bool }
+struct Status { phase:String, message:String, available:Option<String>, connected:bool, auto:bool, game_open:bool, unsigned_installation:bool, unsigned_opt_in:bool, unsigned_update:bool }
 impl Default for Status {
-    fn default()->Self {Self{phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:false,game_open:false}}
+    fn default()->Self {Self{phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:false,game_open:false,unsigned_installation:false,unsigned_opt_in:false,unsigned_update:false}}
 }
 #[derive(Deserialize)]
 struct Release {tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
 #[derive(Deserialize)]
 struct Asset {id:u64,name:String,size:u64,digest:Option<String>,state:String}
-#[derive(Clone)]
-struct Candidate {version:String,id:u64,size:u64,digest:String}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum UpdateKind { Signed, Unsigned }
+impl UpdateKind {fn asset(self)->&'static str{match self{Self::Signed=>ASSET,Self::Unsigned=>UNSIGNED_ASSET}}}
+#[derive(Clone,Debug,PartialEq,Eq)]
+struct Candidate {version:String,id:u64,size:u64,digest:String,kind:UpdateKind}
+#[derive(Clone,Debug,PartialEq,Eq)]
+enum Publisher { Signed(String), Unsigned, Invalid }
+fn publisher_allowed(installed:&Publisher,update:&Publisher,kind:UpdateKind,consent:bool)->bool{
+ match (installed,update,kind){
+  (Publisher::Signed(a),Publisher::Signed(b),UpdateKind::Signed)=>!a.is_empty()&&a.eq_ignore_ascii_case(b),
+  (Publisher::Unsigned,Publisher::Unsigned,UpdateKind::Unsigned)=>consent,
+  _=>false
+ }
+}
+// An untrusted, malformed or damaged signature is NOT equivalent to no signature.
+// Require the Windows no-signature result AND an empty PE certificate directory.
+fn pe_has_no_certificate(mut input:impl std::io::Read+std::io::Seek)->std::io::Result<bool>{
+ use std::io::SeekFrom;
+ let mut dos=[0u8;64];input.seek(SeekFrom::Start(0))?;input.read_exact(&mut dos)?;
+ if &dos[..2]!=b"MZ"{return Ok(false)}
+ let offset=u32::from_le_bytes(dos[60..64].try_into().unwrap()) as u64;
+ if !(64..=1024*1024).contains(&offset){return Ok(false)}
+ input.seek(SeekFrom::Start(offset))?;
+ let mut coff=[0u8;24];input.read_exact(&mut coff)?;
+ if &coff[..4]!=b"PE\0\0"{return Ok(false)}
+ let size=u16::from_le_bytes(coff[20..22].try_into().unwrap()) as usize;
+ if !(136..=4096).contains(&size){return Ok(false)}
+ let mut optional=vec![0u8;size];input.read_exact(&mut optional)?;
+ let magic=u16::from_le_bytes(optional[..2].try_into().unwrap());
+ let (count,security)=match magic{0x10b=>(92,128),0x20b=>(108,144),_=>return Ok(false)};
+ if size<security+8{return Ok(false)}
+ let directories=u32::from_le_bytes(optional[count..count+4].try_into().unwrap());
+ Ok(directories>=5&&optional[security..security+8].iter().all(|b|*b==0))
+}
+#[cfg(windows)]
+fn classify_publisher(path:&std::path::Path,file:&std::fs::File)->Publisher{
+ match crate::platform::pcap::authenticode_signer(path,file){
+  Ok(name) if !name.is_empty()=>Publisher::Signed(name),
+  Err(error) if error=="the installer's signature is not trusted (0x800b0100)"&&pe_has_no_certificate(file).unwrap_or(false)=>Publisher::Unsigned,
+  _=>Publisher::Invalid
+ }
+}
+fn current_publisher()->Publisher{
+ #[cfg(windows)]
+ {
+  let Ok(path)=std::env::current_exe() else{return Publisher::Invalid};
+  let Ok(file)=std::fs::File::open(&path) else{return Publisher::Invalid};
+  classify_publisher(&path,&file)
+ }
+ #[cfg(not(windows))]
+ {Publisher::Invalid}
+}
+fn installed_publisher()->&'static Publisher{
+ static PUBLISHER:OnceLock<Publisher>=OnceLock::new();
+ PUBLISHER.get_or_init(current_publisher)
+}
+fn unsigned_opt_in(app:&tauri::AppHandle)->bool{
+ app.try_state::<AppState>().and_then(|s|s.settings.get(UNSIGNED_OPT_IN)).as_deref()==Some("true")
+}
+const UNSIGNED_CONSENT:&str="Unsigned updates require your explicit permission in Preferences. Download manually if you prefer.";
+fn consent_allowed(kind:UpdateKind,opt_in:bool)->bool{kind==UpdateKind::Signed||opt_in}
 enum Latest { Unpublished, Current, NewerInstalled, ManualOnly(String), Available(Candidate) }
 struct State {status:Status, candidate:Option<Candidate>, last_check:Option<Instant>, busy:bool}
 static STATE:OnceLock<Mutex<State>>=OnceLock::new();
@@ -75,6 +136,10 @@ fn snapshot(app:&tauri::AppHandle)->Status{
  let mut s=lock().status.clone();
  s.auto=auto(app);
  s.game_open=s.available.is_some() && game_open();
+ s.unsigned_installation=matches!(installed_publisher(),Publisher::Unsigned);
+ s.unsigned_opt_in=unsigned_opt_in(app)&&s.unsigned_installation;
+ s.unsigned_update=lock().candidate.as_ref().is_some_and(|c|c.kind==UpdateKind::Unsigned);
+ if s.unsigned_update&&!s.unsigned_opt_in&&s.phase=="available"{s.message=UNSIGNED_CONSENT.into();}
  s
 }
 fn settings_only(window:&tauri::WebviewWindow)->Result<(),String>{
@@ -112,17 +177,26 @@ async fn latest(app:&tauri::AppHandle)->Result<Latest,String>{
  let installed=version(&current).ok_or("Invalid installed version.")?;
  if next<installed{return Ok(Latest::NewerInstalled)}
  if next==installed{return Ok(Latest::Current)}
- // Never create an install candidate for a manual-only release, even if
- // erroneous release metadata also contains the legacy updater filename.
- if rel.assets.iter().any(|a|a.name==MANUAL_ASSET&&a.state=="uploaded") {
-  return Ok(Latest::ManualOnly(format!("{}.{}.{}",next[0],next[1],next[2])));
- }
- let mut assets=rel.assets.into_iter().filter(|a|a.name==ASSET&&a.state=="uploaded");
- let a=assets.next().ok_or("Release does not contain the full Windows installer.")?;
- if assets.next().is_some(){return Err("Ambiguous release installer.".into())}
+ select_candidate(rel.assets,next,installed_publisher())
+}
+fn select_candidate(assets:Vec<Asset>,next:[u32;3],publisher:&Publisher)->Result<Latest,String>{
+ let v=format!("{}.{}.{}",next[0],next[1],next[2]);
+ // The legacy unsigned filename remains manual-only. The new name is
+ // intentionally different from BOTH legacy formats.
+ let uploaded:Vec<_>=assets.into_iter().filter(|a|a.state=="uploaded"&&matches!(a.name.as_str(),ASSET|MANUAL_ASSET|UNSIGNED_ASSET)).collect();
+ if uploaded.len()>1{return Err("Ambiguous release installer.".into())}
+ let a=uploaded.into_iter().next().ok_or("Release requires manual download; no compatible installer asset was found.")?;
+ let kind=if a.name==MANUAL_ASSET{return Ok(Latest::ManualOnly(v))}
+ else if a.name==UNSIGNED_ASSET{
+  if next<[1,3,4]||!matches!(publisher,Publisher::Unsigned){return Ok(Latest::ManualOnly(v))}
+  UpdateKind::Unsigned
+ }else{
+  if !matches!(publisher,Publisher::Signed(_)){return Ok(Latest::ManualOnly(v))}
+  UpdateKind::Signed
+ };
  let digest=a.digest.as_deref().and_then(|d|d.strip_prefix("sha256:")).filter(|d|d.len()==64&&d.bytes().all(|b|b.is_ascii_hexdigit())).ok_or("Release installer has no GitHub SHA-256 digest.")?.to_ascii_lowercase();
  if a.size<1024*1024||a.size>MAX{return Err("Release installer size is outside the allowed range.".into())}
- Ok(Latest::Available(Candidate{version:format!("{}.{}.{}",next[0],next[1],next[2]),id:a.id,size:a.size,digest}))
+ Ok(Latest::Available(Candidate{version:v,id:a.id,size:a.size,digest,kind}))
 }
 async fn check(app:&tauri::AppHandle)->Result<(),String>{
  let _busy=Busy::claim()?;
@@ -130,7 +204,7 @@ async fn check(app:&tauri::AppHandle)->Result<(),String>{
  message("checking","Checking public GitHub releases…");
  match latest(app).await{
   Ok(Latest::Available(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
-  Ok(Latest::ManualOnly(v))=>{message("manual",format!("Version {v} is unsigned and requires manual download from GitHub Releases. Automatic installation is unavailable."));Ok(())},
+  Ok(Latest::ManualOnly(v))=>{message("manual",format!("Version {v} requires a manual download from GitHub Releases. This installation cannot use its automatic update format."));Ok(())},
   Ok(Latest::Current)=>{message("current","You are running the latest published version.");Ok(())},
   Ok(Latest::NewerInstalled)=>{message("current","This development build is newer than the latest published release.");Ok(())},
   Ok(Latest::Unpublished)=>{message("unpublished","No public release has been published yet. Automatic updates will be available after publication.");Ok(())},
@@ -142,7 +216,7 @@ fn asset_host(url:&reqwest::Url)->bool{
 }
 async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
  let http=client()?;
- let mut r=http.get(format!("https://github.com/Zudin987/MrEz-A2Companion/releases/download/v{}/{ASSET}",c.version)).send().await.map_err(|e|format!("Installer request failed: {e}"))?;
+ let mut r=http.get(format!("https://github.com/Zudin987/MrEz-A2Companion/releases/download/v{}/{}",c.version,c.kind.asset())).send().await.map_err(|e|format!("Installer request failed: {e}"))?;
  for _ in 0..3 {
   if !r.status().is_redirection(){break;}
   let raw=r.headers().get(reqwest::header::LOCATION).and_then(|v|v.to_str().ok()).ok_or("Invalid installer redirect.")?;
@@ -177,22 +251,18 @@ async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
  Ok(path)
 }
 #[cfg(windows)]
-fn launch(path:&std::path::Path,digest:&str, can_launch: impl Fn()->bool)->Result<bool,String>{
+fn launch(path:&std::path::Path,candidate:&Candidate, unsigned_consent:impl Fn()->bool, can_launch: impl Fn()->bool)->Result<bool,String>{
  use std::io::Read;
  use std::os::windows::fs::OpenOptionsExt;
  let mut file=std::fs::OpenOptions::new().read(true).share_mode(1).open(path).map_err(|_|"Cannot lock the verified installer.")?;
  let mut h=Sha256::new();let mut buf=[0u8;65536];let mut first=true;
  loop{let n=file.read(&mut buf).map_err(|_|"Cannot verify installer.")?;if n==0{break}if first{if n<2||&buf[..2]!=b"MZ"{return Err("Installer is not a Windows executable.".into())}first=false;}h.update(&buf[..n]);}
  let actual:String=h.finalize().iter().map(|b|format!("{b:02x}")).collect();
- if actual!=digest{return Err("Installer changed after verification.".into())}
- let installed_path=std::env::current_exe().map_err(|_|"Could not identify the installed Companion publisher.")?;
- let installed=std::fs::File::open(&installed_path).map_err(|_|"Could not read the installed Companion publisher.")?;
- let installed_signer=crate::platform::pcap::authenticode_signer(&installed_path,&installed)
-  .map_err(|_|"This Companion build has no trusted publisher signature. Install the signed release from GitHub first.")?;
- let update_signer=crate::platform::pcap::authenticode_signer(path,&file)
-  .map_err(|error|format!("Windows could not verify the update publisher. {error}"))?;
- if !installed_signer.eq_ignore_ascii_case(&update_signer) {
-  return Err("The update publisher differs from this installation. Use the verified release installer if the publisher has changed.".into());
+ if actual!=candidate.digest||file.metadata().map_err(|_|"Cannot read installer size.")?.len()!=candidate.size||first{return Err("Installer changed after verification.".into())}
+ let installed=current_publisher();
+ let update=classify_publisher(path,&file);
+ if !publisher_allowed(&installed,&update,candidate.kind,unsigned_consent()){
+  return Err("Installer publisher verification failed or unsigned update permission was withdrawn. Use the official manual installer.".into());
  }
  if !can_launch() { return Ok(false); }
  match std::process::Command::new(path).args(["/P","/UPDATE","/R"]).spawn(){
@@ -220,7 +290,7 @@ fn launch(path:&std::path::Path,digest:&str, can_launch: impl Fn()->bool)->Resul
  std::mem::forget(file);Ok(true)
 }
 #[cfg(not(windows))]
-fn launch(_:&std::path::Path,_:&str,_:impl Fn()->bool)->Result<bool,String>{Err("Windows updates only.".into())}
+fn launch(_:&std::path::Path,_:&Candidate,_:impl Fn()->bool,_:impl Fn()->bool)->Result<bool,String>{Err("Windows updates only.".into())}
 
 async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let _busy=Busy::claim()?;
@@ -231,17 +301,18 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
   return Err(WAIT_FOR_GAME.into());
  }
  let state=app.try_state::<AppState>().ok_or("Application is not ready.")?;
+ if !consent_allowed(candidate.kind,unsigned_opt_in(app)){if automatic{return Ok(())}return Err(UNSIGNED_CONSENT.into())}
  let prior_attempt=state.settings.get(ATTEMPT);
  if automatic && prior_attempt.as_deref()==Some(candidate.version.as_str()) {
   message("retry","An installation was already attempted. Select Install update to retry manually.");
   return Ok(());
  }
- let can_launch = || launch_allowed(game_open(),automatic,auto(app));
- let deferred = || message("available", if game_open() { WAIT_FOR_GAME } else { AUTO_DISABLED });
+ let can_launch = || launch_allowed(game_open(),automatic,auto(app))&&consent_allowed(candidate.kind,unsigned_opt_in(app));
+ let deferred = || message("available", if game_open() { WAIT_FOR_GAME } else if !consent_allowed(candidate.kind,unsigned_opt_in(app)){UNSIGNED_CONSENT}else { AUTO_DISABLED });
  let result=async {
   // Re-read release metadata so a changed asset cannot replace the checked candidate.
   let Latest::Available(c)=latest(app).await? else{return Err("The available release has changed.".into())};
-  if c.id!=candidate.id||c.digest!=candidate.digest||c.size!=candidate.size||c.version!=candidate.version{return Err("Release changed. Check again before installing.".into())}
+  if c!=candidate{return Err("Release changed. Check again before installing.".into())}
   if !can_launch() { deferred(); return Ok(()); }
   message("downloading",format!("Downloading version {}…",candidate.version));
   let path=download(app,&c).await?;
@@ -256,7 +327,7 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
    let _=tokio::fs::remove_file(&path).await;
    return Err("Could not save settings before updating.".into());
   }
-  match launch(&path,&c.digest,can_launch) {
+  match launch(&path,&c,||unsigned_opt_in(app),can_launch) {
    Ok(true) => {
     message("installing","Installing update. Companion will restart.");
     app.exit(0);
@@ -290,6 +361,16 @@ pub fn companion_update_auto(app:tauri::AppHandle,window:tauri::WebviewWindow,en
  Ok(())
 }
 #[tauri::command]
+pub fn companion_update_unsigned(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:bool)->Result<(),String>{
+ settings_only(&window)?;
+ if enabled&&!matches!(installed_publisher(),Publisher::Unsigned){return Err("Only a confirmed unsigned Companion installation may enable this option.".into())}
+ let s=app.try_state::<AppState>().ok_or("Application is not ready.")?;
+ let previous=unsigned_opt_in(&app);
+ s.settings.set(UNSIGNED_OPT_IN,if enabled{"true"}else{"false"});
+ if s.settings.flush().is_err(){s.settings.set(UNSIGNED_OPT_IN,if previous{"true"}else{"false"});return Err("Could not save unsigned update permission; previous setting restored.".into())}
+ Ok(())
+}
+#[tauri::command]
 pub async fn companion_update_check(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{settings_only(&window)?;check(&app).await}
 #[tauri::command]
 pub async fn companion_update_install(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{settings_only(&window)?;install(&app,false).await}
@@ -309,7 +390,7 @@ pub fn start(app:tauri::AppHandle){
    {
     let due={let s=lock();let interval=if s.status.phase=="error"{15*60}else{6*3600};!s.busy&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(interval))};
     if due{let _=check(&app).await;}
-    let ready={let s=lock();!s.busy&&s.status.phase=="available"&&s.candidate.is_some()};
+    let ready={let s=lock();!s.busy&&s.status.phase=="available"&&s.candidate.as_ref().is_some_and(|c|consent_allowed(c.kind,unsigned_opt_in(&app)))};
     if ready&&auto(&app)&&!game_open(){let _=install(&app,true).await;}
    }
    tokio::time::sleep(Duration::from_secs(60)).await;
@@ -327,6 +408,43 @@ mod tests{
   assert!(!launch_allowed(false,true,false));
   assert!(launch_allowed(false,false,false));
   assert!(launch_allowed(false,true,true));
+ }
+ #[test]
+ fn companion_updater_unsigned_policy(){
+  let signed=Publisher::Signed("Trusted Publisher".into());let other=Publisher::Signed("Other".into());let unsigned=Publisher::Unsigned;let invalid=Publisher::Invalid;
+  assert!(publisher_allowed(&signed,&signed,UpdateKind::Signed,false));
+  assert!(!publisher_allowed(&signed,&other,UpdateKind::Signed,true));
+  assert!(!publisher_allowed(&signed,&unsigned,UpdateKind::Unsigned,true));
+  assert!(!publisher_allowed(&unsigned,&signed,UpdateKind::Signed,true));
+  assert!(!publisher_allowed(&unsigned,&unsigned,UpdateKind::Unsigned,false));
+  assert!(publisher_allowed(&unsigned,&unsigned,UpdateKind::Unsigned,true));
+  for p in [&signed,&unsigned,&invalid]{for k in [UpdateKind::Signed,UpdateKind::Unsigned]{assert!(!publisher_allowed(p,&invalid,k,true));assert!(!publisher_allowed(&invalid,p,k,true));}}
+  assert!(!Status::default().unsigned_opt_in);assert!(!consent_allowed(UpdateKind::Unsigned,false));assert!(consent_allowed(UpdateKind::Unsigned,true));assert!(consent_allowed(UpdateKind::Signed,false));
+ }
+ fn fixture_asset(name:&str)->Asset{Asset{id:123,name:name.into(),size:2*1024*1024,digest:Some(format!("sha256:{}", "a".repeat(64))),state:"uploaded".into()}}
+ #[test]
+ fn companion_updater_asset_policy(){
+  let u=Publisher::Unsigned;let signed=Publisher::Signed("Trusted Publisher".into());
+  assert!(matches!(select_candidate(vec![fixture_asset(MANUAL_ASSET)],[1,3,3],&u),Ok(Latest::ManualOnly(_))));
+  assert!(matches!(select_candidate(vec![fixture_asset(UNSIGNED_ASSET)],[1,3,3],&u),Ok(Latest::ManualOnly(_))));
+  assert!(matches!(select_candidate(vec![fixture_asset(UNSIGNED_ASSET)],[1,3,4],&u),Ok(Latest::Available(Candidate{kind:UpdateKind::Unsigned,..}))));
+  assert!(matches!(select_candidate(vec![fixture_asset(UNSIGNED_ASSET)],[1,3,4],&signed),Ok(Latest::ManualOnly(_))));
+  assert!(matches!(select_candidate(vec![fixture_asset(ASSET)],[1,3,4],&signed),Ok(Latest::Available(Candidate{kind:UpdateKind::Signed,..}))));
+  assert!(matches!(select_candidate(vec![fixture_asset(ASSET)],[1,3,4],&u),Ok(Latest::ManualOnly(_))));
+  assert!(select_candidate(vec![fixture_asset(UNSIGNED_ASSET),fixture_asset(ASSET)],[1,3,4],&u).is_err());
+  let mut corrupt=fixture_asset(UNSIGNED_ASSET);corrupt.digest=None;assert!(select_candidate(vec![corrupt],[1,3,4],&u).is_err());
+ }
+ #[test]
+ fn companion_updater_pe_security_directory(){
+  for (magic,count,security) in [(0x10bu16,92usize,128usize),(0x20b,108,144)]{
+   let mut bytes=vec![0u8;64+24+240];bytes[..2].copy_from_slice(b"MZ");bytes[60..64].copy_from_slice(&64u32.to_le_bytes());bytes[64..68].copy_from_slice(b"PE\0\0");bytes[84..86].copy_from_slice(&240u16.to_le_bytes());bytes[88..90].copy_from_slice(&magic.to_le_bytes());bytes[88+count..92+count].copy_from_slice(&16u32.to_le_bytes());
+   assert!(pe_has_no_certificate(std::io::Cursor::new(&bytes)).unwrap());bytes[88+security]=1;assert!(!pe_has_no_certificate(std::io::Cursor::new(&bytes)).unwrap());
+  }
+ }
+ #[cfg(windows)]
+ #[test]
+ fn companion_updater_windows_detects_unsigned_test_binary(){
+  assert_eq!(current_publisher(),Publisher::Unsigned);
  }
  #[test]fn companion_updater_versions(){assert!(version("v0.3.10")>version("0.3.9"));assert_eq!(version("0.3.1"),Some([0,3,1]));for s in ["0.3","0.03.1","0.3.1-alpha","0.3.1.2","../0.3.1","v-1.0.0"]{assert!(version(s).is_none());}}
  #[test]fn companion_updater_canonical_tag(){assert_eq!(release_version("v0.4.3"),Some([0,4,3]));for s in ["0.4.3","vv0.4.3","v00.4.3","v0.4.3-alpha","v0.4.3/extra"]{assert!(release_version(s).is_none());}}
