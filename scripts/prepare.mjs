@@ -1360,7 +1360,7 @@ combatData=replaceOnce(combatData,"            self.capture_incoming(&inner, &pd
 // Keep the inherited own-hit notification and name binding, but skip duplicate
 // legacy damage aggregation for Abyss: the bounded Companion meter owns it.
 combatData=replaceOnce(combatData,"        apply_damage(&mut inner, &pdp);\n        self.notify_hit(&pdp);","        if !companion_in_abyss(&inner){apply_damage(&mut inner, &pdp);}\n        self.notify_hit(&pdp);","avoid duplicate Abyss damage aggregation");
-combatData=replaceOnce(combatData,"    inner.summon_storage.insert(summon, owner);","    inner.summon_storage.insert(summon, owner);\n    if let Some(m)=inner.companion_meter.as_mut(){m.discard_unresolved_actor(summon);}","discard uncertain pre-owner hits rather than guess attribution");
+combatData=replaceOnce(combatData,"    inner.summon_storage.insert(summon, owner);\n    purge_friendly_damage(inner, summon);","    inner.summon_storage.insert(summon, owner);\n    if let Some(m)=inner.companion_meter.as_mut(){m.discard_unresolved_actor(summon);}\n    purge_friendly_damage(inner, summon);","discard uncertain pre-owner hits rather than guess attribution");
 prepared.set(dataPath,combatData);
 
 const summonPath="src-tauri/src/entity/summon_resolver.rs";
