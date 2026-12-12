@@ -50,6 +50,8 @@ try{
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
   window.testMeterPayload=null;
+  window.standbyPhotoCalls=0;
+  window.standbyPhotoBytes=new Uint8Array();
   window.testGameState='connected';
   window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:()=>location.origin+'/',invoke:async(command,args)=>{
    if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',character:{serverId:1506},companionMap:1010,
@@ -58,6 +60,11 @@ try{
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
    if(command==='plugin_storage_set'){storage.set(args.plugin+'/'+args.key,args.value);return true}
    if(command==='plugin_widget_send'&&args.plugin==='dps-meter'&&args.name==='meter'){window.testMeterPayload=args.data;return true}
+   if(command==='plugin_companion_standby_photo'){
+    if(args.plugin!=='dps-meter')throw Error('Wrong standby photo caller');
+    window.standbyPhotoCalls++;
+    return window.standbyPhotoBytes.slice().buffer;
+   }
    if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_list')return structuredClone(view);
    if(command==='plugin_set_enabled'){view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
@@ -167,15 +174,21 @@ try{
  const cooldownToggle=tracker.locator('#cooldown-enabled'),buffToggle=tracker.locator('#buff-enabled');
  assert.equal(await cooldownToggle.isChecked(),false);
  assert.equal(await buffToggle.isChecked(),false);
- const sampleTrackedEffects=()=>testPluginEvent({plugin:'heal-alert',event:'companionCooldowns',data:{
-  game:true,identity:'1506:Test Cleric',rows:[{id:1,name:'Sample skill',remaining:4000}],
+ const sampleTrackedEffects=(skill={})=>testPluginEvent({plugin:'heal-alert',event:'companionCooldowns',data:{
+  game:true,identity:'1506:Test Cleric',rows:[{id:1,name:'Sample skill',remaining:4000,chargeTracked:true,charges:0,max:3,next:4000,...skill}],
   buffs:[{id:2,name:'Sample buff',remaining:7000,stacks:2}]
  }});
  await cooldownToggle.check();
  await tracker.locator('#cooldown-options').waitFor({state:'visible'});
  assert.equal(await tracker.locator('#buff-options').isVisible(),false);
  await shell.evaluate(sampleTrackedEffects);
- await tracker.getByText('Sample skill',{exact:true}).waitFor();
+ await tracker.getByText('0/3 charges · Next in 4s',{exact:true}).waitFor();
+ await shell.evaluate(sampleTrackedEffects,{remaining:0,next:null});
+ await tracker.getByText('0/3 charges · Waiting for recharge timer',{exact:true}).waitFor();
+ await shell.evaluate(sampleTrackedEffects,{charges:1,estimated:true,next:6000});
+ await tracker.getByText('~1/3 charges · Next in 6s',{exact:true}).waitFor();
+ await shell.evaluate(sampleTrackedEffects,{charges:3,remaining:0,next:null});
+ await tracker.getByText('3/3 charges · Ready',{exact:true}).waitFor();
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).count(),0);
  await buffToggle.check();
  await tracker.locator('#buff-options').waitFor({state:'visible'});
@@ -203,22 +216,26 @@ try{
  await standby.getByText('Test Cleric',{exact:true}).waitFor();
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  assert.equal(await standby.locator('.standby-charge').textContent(),' +90');
- assert.equal(await standby.getByText('160',{exact:true}).getAttribute('data-quality'),'bad');
+ assert.equal(await standby.getByText('160 ms',{exact:true}).getAttribute('data-quality'),'bad');
  assert.equal(await standby.getByText('91 ms',{exact:true}).getAttribute('data-quality'),'good');
- for(const [period,label,ping,fps] of [['30','30 s',75,138],['60','1 min',82,136],['300','5 min',86,134],['600','10 min',91,132]]){
+ assert.equal(await standby.getByText('FPS',{exact:true}).count(),0);
+ assert(await standby.locator('.reading-now').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=18));
+ for(const [period,label,ping] of [['30','30 s',75],['60','1 min',82],['300','5 min',86],['600','10 min',91]]){
   await meter.locator('#performanceWindow').selectOption(period);
-  await standby.getByText('Now / '+label+' avg',{exact:true}).waitFor();
+  await standby.getByText(label+' avg ping',{exact:true}).waitFor();
   await standby.getByText(ping+' ms',{exact:true}).waitFor();
-  await standby.getByText(String(fps),{exact:true}).waitFor();
-  await shell.waitForFunction(seconds=>window.testMeterPayload?.standby?.performanceWindow===seconds,Number(period));
+  await shell.waitForFunction(seconds=>window.testMeterPayload?.standby?.performanceWindow===seconds&&!('fps' in window.testMeterPayload.standby),Number(period));
   await meter.locator('#appearance-live-preview .telemetry-heading').getByText('Now / '+label+' avg',{exact:true}).waitFor();
  }
- const imagePath=path.join(bundle,'dps-meter','assets','standby.webp');
- const choosePhoto=async key=>{
-  const input=meter.locator('#standby-image');
-  const [chooser]=await Promise.all([shell.waitForEvent('filechooser'),key?input.press(key):input.click()]);
-  assert.equal(chooser.isMultiple(),false);
-  await chooser.setFiles(imagePath);
+ const photoFixture=fs.readFileSync(path.join(bundle,'dps-meter','assets','standby.webp')).toString('base64');
+ const choosePhoto=async (base64=photoFixture,key)=>{
+  const count=await shell.evaluate(base64=>{
+   window.standbyPhotoBytes=base64===null?new Uint8Array():Uint8Array.from([3,...Uint8Array.from(atob(base64),c=>c.charCodeAt(0))]);
+   return window.standbyPhotoCalls;
+  },base64);
+  const button=meter.locator('#standby-image');
+  await (key?button.press(key):button.click());
+  await shell.waitForFunction(n=>window.standbyPhotoCalls===n+1,count);
  };
  await choosePhoto();
  await meter.locator('#standby-crop').waitFor({state:'visible'});
@@ -226,10 +243,13 @@ try{
  await meter.locator('#crop-zoom').press('Escape');
  await meter.locator('#standby-crop').waitFor({state:'hidden'});
  assert(await meter.locator('#standby-image').evaluate(e=>e===document.activeElement),'cropper did not restore focus');
- await meter.locator('#standby-image').setInputFiles({name:'broken.webp',mimeType:'image/webp',buffer:Buffer.from('invalid image')});
+ await choosePhoto(null);
+ await meter.locator('#standby-image:enabled').waitFor();
+ assert.equal(await meter.locator('#standby-crop').isVisible(),false);
+ await choosePhoto(Buffer.from('invalid image').toString('base64'));
  await meter.locator('#standby-feedback').getByText('The image could not be decoded.').waitFor();
  assert.equal(await standby.locator('.standby-wallpaper').getAttribute('src'),'assets/standby.webp');
- await choosePhoto('Space');
+ await choosePhoto(photoFixture,'Space');
  await meter.locator('#standby-crop').waitFor({state:'visible'});
  await meter.getByRole('button',{name:'Rotate 90°',exact:true}).click();
  await meter.getByRole('button',{name:'Apply crop',exact:true}).click();

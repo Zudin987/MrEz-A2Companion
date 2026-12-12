@@ -20,10 +20,15 @@ function change(g,id,key,value){
  if(key==="selected"&&value&&selected(g).length>=8&&!c[id]?.selected){feedback("Select up to eight entries.");settings(g,true);return}
  c[id]={...c[id],[key]:value};if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));render();
 }
+const isCharge=r=>r?.chargeTracked===true||Number.isSafeInteger(r?.charges);
 function label(g,r){
  if(!r)return g.key==="buffs"?"Inactive":"Unknown";
  if(g.key==="buffs")return Math.ceil(r.remaining/1000)+"s"+(r.stacks>1?" · ×"+r.stacks:"");
- if(Number.isSafeInteger(r.charges))return r.charges+(Number.isSafeInteger(r.max)?"/"+r.max:"")+" charges"+(r.next>0?" · "+Math.ceil(r.next/1000)+"s":"")+(r.estimated?" ~":"");
+ if(isCharge(r)){
+  const count=Number.isSafeInteger(r.charges)?(r.estimated?"~":"")+r.charges+(Number.isSafeInteger(r.max)?"/"+r.max:"")+" charges":"Charge count unknown";
+  if(r.next>0)return count+" · Next in "+Math.ceil(r.next/1000)+"s";
+  return count+(r.charges===0?" · Waiting for recharge timer":r.charges>0?" · Ready":"");
+ }
  return r.remaining>0?Math.ceil(r.remaining/1000)+"s":"Ready";
 }
 function announce(g,message,c){if(c.popup){g.notice=message;g.until=Date.now()+3500}if(c.tts&&typeof speechSynthesis!=="undefined"&&typeof SpeechSynthesisUtterance!=="undefined"){try{if(!speechSynthesis.speaking){const u=new SpeechSynthesisUtterance(message);u.lang="en-US";speechSynthesis.speak(u)}}catch{}}}
@@ -56,10 +61,20 @@ function sample(data){
   if(!modes[g.key])continue;
   const rows=active(g);
   for(const [id,r] of rows){if(!g.known.has(id)&&g.known.size>=128)g.known.delete(g.known.keys().next().value);g.known.set(id,r.name)}
-  for(const [id,c] of selected(g)){const r=rows.get(id),old=g.previous.get(id),buff=g.key==="buffs",time=r?(Number.isSafeInteger(r.charges)?r.next:r.remaining):null,oldTime=old?(Number.isSafeInteger(old.charges)?old.next:old.remaining):null;
-   const soon=old&&r&&c.lead>0&&oldTime>c.lead*1000&&time>0&&time<=c.lead*1000;
-   const done=old&&(buff?!r:r&&(Number.isSafeInteger(r.charges)?r.charges>old.charges:oldTime>0&&time===0));
-   if(done||soon)announce(g,c.message||(r?.name||c.name||id)+(buff?(soon?" ending soon":" ended"):(soon?" almost ready":r?.estimated?" charge recovered (estimated)":" ready")),c);
+  for(const [id,c] of selected(g)){
+   const r=rows.get(id),old=g.previous.get(id),buff=g.key==="buffs",charge=!buff&&isCharge(r);
+   const time=r?(charge?r.next:r.remaining):null;
+   const oldTime=old?(!buff&&isCharge(old)?old.next:old.remaining):null;
+   const recovered=charge&&Number.isSafeInteger(r.charges)&&Number.isSafeInteger(old?.charges)&&r.charges>old.charges;
+   const soon=old&&r&&!recovered&&c.lead>0&&oldTime>c.lead*1000&&time>0&&time<=c.lead*1000;
+   const done=old&&(buff?!r:charge?recovered:r&&!isCharge(old)&&oldTime>0&&time===0);
+   if(done||soon){
+    const status=buff?(soon?" ending soon":" ended")
+     :charge?(soon?" next charge almost ready":old.charges===0?(r.estimated?" ready (estimated)":" ready")
+      :(r.estimated?" charge recovered (estimated)":" charge recovered"))
+     :(soon?" almost ready":" ready");
+    announce(g,c.message||(r?.name||c.name||id)+status,c);
+   }
    if(r)g.previous.set(id,r);else g.previous.delete(id);
   }
   for(const id of g.previous.keys())if(!config(g)[id]?.selected)g.previous.delete(id);

@@ -1,6 +1,6 @@
 //! Passive server skill-start and cooldown-update records.
 //! Protocol layout references: RATmeter (GPL-3.0), Wingbeat SkillStartWire.
-//! Only local identity is retained. No raw records, buff data or combat history.
+//! Retains the local character’s bounded cooldown and timed buff state.
 use std::collections::BTreeMap;
 use std::sync::{Mutex,OnceLock,atomic::{AtomicU8,Ordering}};
 use crate::capture::abnormal::{self,Record,Applied};
@@ -54,11 +54,11 @@ impl<'a> Reader<'a>{
  fn done(&self)->bool{self.at==self.bytes.len()}
 }
 #[derive(Debug,PartialEq)]
-struct Cast{actor:u32,skill:u32,cooldown:u32,charges:Option<u8>,recharge:Option<u32>}
+struct Cast{actor:u32,skill:u32,sequence:u8,cooldown:u32,charges:Option<u8>,recharge:Option<u32>}
 fn cast(body:&[u8],local:u32)->Option<Cast>{
  let mut r=Reader{bytes:body,at:0};
  let actor=r.var()?;if actor==0||actor!=local{return None}
- let flags=r.byte()?;let skill=r.u32()?;r.byte()?;
+ let flags=r.byte()?;let skill=r.u32()?;let sequence=r.byte()?;
  if flags&!63!=0||skill==0||skill>i32::MAX as u32{return None}
  if flags&1!=0{r.byte()?;}
  let target=r.byte()?;if target&!3!=0{return None}r.var()?;
@@ -71,15 +71,140 @@ fn cast(body:&[u8],local:u32)->Option<Cast>{
  if flags&16!=0{r.byte()?;}
  if flags&32!=0{let n=r.var()?;if n>1024{return None}for _ in 0..n{r.var()?;r.take(12)?;}}
  if !r.done()||cooldown>MAX_MS||recharge.is_some_and(|ms|ms>MAX_MS){return None}
- Some(Cast{actor,skill,cooldown,charges,recharge})
+ Some(Cast{actor,skill,sequence,cooldown,charges,recharge})
 }
 fn updates(body:&[u8])->Option<Vec<(u32,u32)>>{
  let mut r=Reader{bytes:body,at:0};let n=r.byte()? as usize;let mut rows=Vec::with_capacity(n);
  for _ in 0..n{let skill=r.u32()?;let ms=r.var()?;if skill==0||skill>i32::MAX as u32||ms>MAX_MS||rows.iter().any(|&(id,_)|id==skill){return None}rows.push((skill,ms));}
  if !r.done(){return None}Some(rows)
 }
+#[derive(Clone, Copy)]
+struct Charges {
+    available: Option<u8>,
+    next: Option<Instant>,
+    capacity: Option<u8>,
+    interval: Option<u32>,
+    estimated: bool,
+}
+
+impl Charges {
+    fn projected(mut self, now: Instant) -> Self {
+        let Some(next) = self.next.filter(|next| *next <= now) else {
+            return self;
+        };
+        self.next = None;
+        let Some(count) = self.available else {
+            return self;
+        };
+        let missing = self.capacity.map_or(1, |max| max.saturating_sub(count));
+        let recovered = self.interval.filter(|_| self.capacity.is_some()).map_or(1, |interval| {
+            1 + now.duration_since(next).as_millis() / u128::from(interval)
+        }).min(u128::from(missing)) as u8;
+        self.available = Some(count.saturating_add(recovered));
+        self.estimated |= recovered > 0;
+        if recovered < missing {
+            if let Some(interval) = self.interval {
+                self.next = Some(deadline(next, u32::from(recovered) * interval));
+            }
+        }
+        self
+    }
+}
+
 #[derive(Clone)]
-struct Skill{at:Instant,deadline:Instant,charge:Option<(u8,Instant)>,rule:Option<(u8,u32)>}
+struct Skill {
+    at: Instant,
+    deadline: Instant,
+    charge: Option<Charges>,
+    last_cast: Option<(u32, u8, Instant)>,
+}
+
+fn record_cast(s: &mut State, cast: Cast, now: Instant) {
+    let id = group(cast.skill);
+    let prior = s.rows.get(&id);
+    if prior.and_then(|skill| skill.last_cast).is_some_and(|(skill, sequence, at)| {
+        skill == cast.skill && sequence == cast.sequence
+            && now.saturating_duration_since(at) < Duration::from_millis(100)
+    }) {
+        return;
+    }
+
+    let rule = charge_rule(cast.skill);
+    let old = prior.and_then(|skill| skill.charge).map(|charge| charge.projected(now));
+    let reported_next = cast.recharge.filter(|ms| *ms > 0);
+    let is_charge = rule.is_some() || old.is_some() || cast.charges.is_some() || reported_next.is_some();
+    if !is_charge && cast.cooldown == 0 {
+        return;
+    }
+    let charge = is_charge.then(|| {
+        let same_variant = prior.and_then(|skill| skill.last_cast)
+            .is_some_and(|(skill, _, _)| skill == cast.skill);
+        let available = cast.charges.or_else(|| {
+            old.and_then(|charge| charge.available).map(|count| count.saturating_sub(1))
+        });
+        let capacity = rule.map(|(max, _)| max).filter(|max| {
+            available.is_none_or(|count| count <= *max && (count < *max || reported_next.is_none()))
+        });
+        let mut interval = old.filter(|_| same_variant).and_then(|charge| charge.interval)
+            .or_else(|| rule.map(|(_, ms)| ms));
+        if let (Some(max), Some(recharge), Some(before), Some(after)) =
+            (capacity, reported_next, old, available)
+        {
+            if same_variant && before.available == Some(max) && after == max - 1 && before.next.is_none() {
+                interval = Some(recharge);
+            }
+        }
+        let known_full = capacity.is_some_and(|max| available == Some(max));
+        let next = if known_full {
+            None
+        } else {
+            reported_next.map(|ms| deadline(now, ms))
+                .or_else(|| old.and_then(|charge| charge.next))
+                .or_else(|| (available == Some(0) && cast.cooldown > 0)
+                    .then(|| deadline(now, cast.cooldown)))
+        };
+        Charges {
+            available,
+            next,
+            capacity,
+            interval,
+            estimated: cast.charges.is_none() && available.is_some(),
+        }
+    });
+    put(s, id, Skill {
+        at: now,
+        deadline: deadline(now, cast.cooldown),
+        charge,
+        last_cast: Some((cast.skill, cast.sequence, now)),
+    });
+}
+
+fn record_update(s: &mut State, skill: u32, ms: u32, now: Instant) {
+    let id = group(skill);
+    let old = s.rows.get(&id);
+    let charge = old.and_then(|entry| entry.charge).or_else(|| {
+        charge_rule(skill).map(|(max, interval)| Charges {
+            available: None, next: None, capacity: Some(max), interval: Some(interval), estimated: false,
+        })
+    }).map(|charge| {
+        // A zero generic cooldown does not confirm a recovered charge or cancel its timer.
+        if ms == 0 {
+            return charge;
+        }
+        let mut current = charge.projected(now);
+        if !current.capacity.is_some_and(|max| current.available == Some(max)) {
+            current.next = Some(deadline(now, ms));
+        }
+        current
+    });
+    put(s, id, Skill {
+        at: now,
+        deadline: deadline(now, ms),
+        charge,
+        last_cast: old.and_then(|entry| entry.last_cast),
+    });
+}
+
 #[derive(Clone)]
 struct Buff{abnormal:u32,deadline:Instant}
 
@@ -103,46 +228,47 @@ pub fn observe(opcode:&[u8],body:&[u8],actor:i64,identity:&str){
  let now=Instant::now();
  if opcode==[2,0x38]{
   let Some(c)=cast(body,actor as u32)else{return};
-  if c.cooldown==0&&c.recharge.unwrap_or(0)==0{return}
   let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
-  let charge=c.charges.zip(c.recharge).filter(|(_,ms)|*ms>0).map(|(count,ms)|(count,deadline(now,ms)));
-  if MODES.load(Ordering::Relaxed)&1==0{return}
-  let rule=charge_rule(c.skill);
-  put(&mut s,group(c.skill),Skill{at:now,deadline:deadline(now,c.cooldown),charge,rule});
+  if MODES.load(Ordering::Relaxed)&1!=0 {record_cast(&mut s,c,now);}
  }else if opcode==[0x47,0x38]{
   let Some(rows)=updates(body)else{return};
   let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
   if MODES.load(Ordering::Relaxed)&1==0{return}
-  for (id,ms) in rows{
-   let id=group(id);
-   let old=s.rows.get(&id);
-   // Update records carry no charge count. Preserve the last observed count;
-   // a zero or changed timer is not proof of the full charge capacity.
-   let rule=old.and_then(|v|v.rule);
-   let charge=old.and_then(|v|v.charge).map(|(n,_)|(n,deadline(now,ms)));
-   put(&mut s,id,Skill{at:now,deadline:deadline(now,ms),charge,rule});
-  }
+  for (id,ms) in rows{record_update(&mut s,id,ms,now);}
  }
 }
 #[derive(Debug)]
-pub struct Row{pub id:u32,pub remaining:u64,pub charges:Option<u8>,pub max:Option<u8>,pub next:u64,pub estimated:bool}
+pub struct Row {
+    pub id:u32,
+    pub remaining:u64,
+    pub charge_tracked:bool,
+    pub charges:Option<u8>,
+    pub max:Option<u8>,
+    pub next:Option<u64>,
+    pub estimated:bool,
+}
+fn rows_at(s:&State,now:Instant)->Vec<Row> {
+    let remaining = |at: Instant| {
+        let ns = at.saturating_duration_since(now).as_nanos();
+        ns.div_ceil(1_000_000) as u64
+    };
+    s.rows.iter().map(|(&id,skill)| {
+        let charge = skill.charge.map(|charge| charge.projected(now));
+        Row {
+            id,
+            remaining: remaining(skill.deadline),
+            charge_tracked: charge.is_some(),
+            charges: charge.and_then(|c| c.available),
+            max: charge.and_then(|c| c.capacity),
+            next: charge.and_then(|c| c.next).map(remaining),
+            estimated: charge.is_some_and(|c| c.estimated),
+        }
+    }).collect()
+}
 pub fn snapshot(actor:Option<i64>,identity:&str)->Vec<Row>{
  if MODES.load(Ordering::Relaxed)&1==0{return Vec::new()}
  let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,actor,identity);
- let now=Instant::now();let remaining=|d:Instant|d.saturating_duration_since(now).as_millis() as u64;
- s.rows.iter().map(|(&id,v)|{
-  let (charges,next,estimated)=match (v.charge,v.rule){
-   (Some((count,d)),Some((max,per))) if count<=max=>{
-    let elapsed=now.saturating_duration_since(d).as_millis() as u64;
-    let recovered=if now>=d{(1+elapsed/u64::from(per)).min(u64::from(max-count)) as u8}else{0};
-    let current=count+recovered;
-    let next=if current==max{0}else{remaining(d+Duration::from_millis(u64::from(recovered)*u64::from(per)))};
-    (Some(current),next,recovered>0)
-   },
-   (Some((count,d)),_)=>(Some(count),remaining(d),d<=now),_ =>(None,0,false)
-  };
-  Row{id,remaining:remaining(v.deadline),charges,max:v.rule.map(|r|r.0),next,estimated}
- }).collect()
+ rows_at(&s,Instant::now())
 }
 // Use the pinned parser's strict add/change/remove/list layouts. Keep only
 // timed abnormalities on our own character, never the combat history.
@@ -189,5 +315,65 @@ mod tests{
  fn body(f:u8,t:u8)->Vec<u8>{let mut b=vec![1,f];b.extend(17010001u32.to_le_bytes());b.push(3);if f&1!=0{b.push(4)}b.extend([t,100]);if t&1!=0{b.extend([0;4])}b.extend([0;4]);if t&2!=0{b.extend([0;12])}var(1000,&mut b);b.push(0);if f&2!=0{b.push(8)}var(5000,&mut b);if f&4!=0{b.push(2)}if f&8!=0{var(2000,&mut b)}if f&16!=0{b.push(1)}if f&32!=0{b.extend([1,100]);b.extend([0;12])}b}
  #[test]fn all_layouts_and_reject_truncation(){for f in 0..64{for t in 0..4{let b=body(f,t);let c=cast(&b,1).unwrap();assert_eq!(c.cooldown,5000);assert_eq!(c.charges,if f&4!=0{Some(2)}else{None});assert_eq!(c.recharge,if f&8!=0{Some(2000)}else{None});assert!(cast(&b,2).is_none());for n in 0..b.len(){assert!(cast(&b[..n],1).is_none())}let mut extra=b;extra.push(0);assert!(cast(&extra,1).is_none());}}}
  #[test]fn strict_updates(){let mut b=vec![1];b.extend(17010001u32.to_le_bytes());var(2000,&mut b);assert_eq!(updates(&b),Some(vec![(17010001,2000)]));for n in 0..b.len(){assert!(updates(&b[..n]).is_none())}b.push(0);assert!(updates(&b).is_none());}
- #[test]fn bounded_and_identity(){let mut s=State::default();reset_if(&mut s,Some(1),"one");let now=Instant::now();for i in 1..=1000{put(&mut s,i,Skill{at:now,deadline:now,charge:None,rule:None});}assert_eq!(s.rows.len(),LIMIT);reset_if(&mut s,Some(2),"two");assert!(s.rows.is_empty());}
+ #[test]fn bounded_and_identity(){let mut s=State::default();reset_if(&mut s,Some(1),"one");let now=Instant::now();for i in 1..=1000{put(&mut s,i,Skill{at:now,deadline:now,charge:None,last_cast:None});}assert_eq!(s.rows.len(),LIMIT);reset_if(&mut s,Some(2),"two");assert!(s.rows.is_empty());}
+    fn sample_cast(sequence:u8,cooldown:u32,charges:Option<u8>,recharge:Option<u32>)->Cast {
+        Cast { actor:1,skill:17100130,sequence,cooldown,charges,recharge }
+    }
+    fn charge_row(s:&State, now:Instant)->(bool,Option<u8>,Option<u64>,bool) {
+        let row=rows_at(s,now).remove(0);
+        (row.charge_tracked,row.charges,row.next,row.estimated)
+    }
+
+    #[test]
+    fn zero_count_without_a_new_timer_preserves_running_recharge() {
+        let mut s=State::default();
+        let t=Instant::now();
+        record_cast(&mut s,sample_cast(1,0,Some(2),Some(6000)),t);
+        record_cast(&mut s,sample_cast(2,0,Some(1),None),deadline(t,1000));
+        record_cast(&mut s,sample_cast(3,0,Some(0),Some(0)),deadline(t,2000));
+        record_update(&mut s,17100130,0,deadline(t,2500));
+        assert_eq!(charge_row(&s,deadline(t,5999)),(true,Some(0),Some(1),false));
+        assert_eq!(charge_row(&s,deadline(t,6000)),(true,Some(1),Some(6000),true));
+        assert_eq!(charge_row(&s,deadline(t,12000)),(true,Some(2),Some(6000),true));
+        assert_eq!(charge_row(&s,deadline(t,18000)),(true,Some(3),None,true));
+    }
+
+    #[test]
+    fn zero_with_no_timer_waits_for_the_server() {
+        let mut s=State::default();
+        let t=Instant::now();
+        record_cast(&mut s,sample_cast(1,0,Some(0),None),t);
+        assert_eq!(charge_row(&s,deadline(t,10000)),(true,Some(0),None,false));
+        record_update(&mut s,17100130,3000,deadline(t,10000));
+        assert_eq!(charge_row(&s,deadline(t,12000)),(true,Some(0),Some(1000),false));
+        assert_eq!(charge_row(&s,deadline(t,13000)),(true,Some(1),Some(6000),true));
+        record_update(&mut s,17100130,4000,deadline(t,13500));
+        assert_eq!(charge_row(&s,deadline(t,13500)),(true,Some(1),Some(4000),true));
+    }
+
+    #[test]
+    fn spends_projected_charges_then_accepts_authoritative_correction() {
+        let mut s=State::default();
+        let t=Instant::now();
+        record_cast(&mut s,sample_cast(1,0,Some(0),Some(1000)),t);
+        record_cast(&mut s,sample_cast(2,0,None,None),deadline(t,1250));
+        assert_eq!(charge_row(&s,deadline(t,1251)),(true,Some(0),Some(5749),true));
+        record_cast(&mut s,sample_cast(3,0,Some(2),Some(2000)),deadline(t,1350));
+        record_cast(&mut s,sample_cast(4,0,None,None),deadline(t,1600));
+        record_cast(&mut s,sample_cast(4,0,None,None),deadline(t,1610));
+        assert_eq!(charge_row(&s,deadline(t,1610)),(true,Some(1),Some(1740),true));
+    }
+
+    #[test]
+    fn unknown_capacity_does_not_fill_a_bank_from_one_timer() {
+        let mut s=State::default();
+        let t=Instant::now();
+        record_cast(&mut s,Cast { skill:17010001,..sample_cast(1,0,Some(0),Some(1000)) },t);
+        assert_eq!(charge_row(&s,deadline(t,10000)),(true,Some(1),None,true));
+        assert_eq!(rows_at(&s,t)[0].max,None);
+        let mut new_session=State::default();
+        record_update(&mut new_session,17100130,1000,t);
+        assert_eq!(charge_row(&new_session,deadline(t,2000)),(true,None,None,false));
+    }
+
 }

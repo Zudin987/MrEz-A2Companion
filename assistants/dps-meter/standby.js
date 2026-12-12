@@ -54,20 +54,8 @@ const StandbyCard = (() => {
 
     const stats = el("dl", "standby-stats");
     const energy = stat("Odyle Energy", "standby-energy-value");
-    const ping = stat("Ping", "standby-reading");
-    const fps = stat("FPS", "standby-reading");
-    const telemetry = el("div", "standby-telemetry");
-    const period = el("dt", "standby-period");
-    const readings = el("dd", "standby-reading-groups");
-    const metrics = el("dl", "standby-metrics");
-    const pingNow=el("span","reading-now"),pingAverage=el("span","reading-average");
-    const fpsNow=el("span","reading-now"),fpsAverage=el("span","reading-average");
-    ping.value.append(pingNow,el("span","reading-separator","/"),pingAverage);
-    fps.value.append(fpsNow,el("span","reading-separator","/"),fpsAverage);
-    // Group the two readings visually while keeping each label beside its values.
-    metrics.append(ping.group,fps.group);
-    readings.append(metrics);
-    telemetry.append(period,readings);
+    const ping = stat("Ping", "standby-reading reading-now");
+    const averagePing = stat("Average ping", "standby-reading reading-average");
     const basic = el("span", "");
     const cap = el("span", "standby-unit");
     const charged = el("span", "standby-unit standby-charge");
@@ -76,10 +64,10 @@ const StandbyCard = (() => {
     track.setAttribute("aria-hidden", "true");
     track.append(fill);
     energy.value.append(basic, cap, charged, track);
-    stats.append(energy.group, telemetry);
+    stats.append(energy.group, ping.group, averagePing.group);
     card.append(portrait, stats);
     root.append(card);
-    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, period,pingNow,pingAverage,fpsNow,fpsAverage };
+    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild };
     cards.set(root, nodes);
     return nodes;
   }
@@ -96,7 +84,7 @@ const StandbyCard = (() => {
       basic:energy?.basic ?? null, charged:energy?.charged ?? null,
       cap:Number.isFinite(membership) && membership >= 0 ? (membership > now ? 840 : 560) : null,
       ping:sample(telemetry?.ping),averagePing:sample(averages.ping??(period===600?telemetry?.averagePing:null)),
-      fps:sample(telemetry?.fps),averageFps:sample(averages.fps),performanceWindow:period,
+      performanceWindow:period,
     };
   }
 
@@ -127,11 +115,9 @@ const StandbyCard = (() => {
     nodes.charged.title = data.charged > 0 ? data.charged + " charged Odyle Energy" : "";
     nodes.track.hidden = !hasCap;
     nodes.fill.style.width = hasCap ? Math.min(100, data.basic * 100 / data.cap) + "%" : "0%";
-    put(nodes.period, "Now / "+MeterLogic.performanceLabel(data.performanceWindow)+" avg");
-    MeterRender.updateTelemetry(nodes.pingNow,"ping",data.ping,Number.isFinite(data.averagePing)?"":" ms");
-    MeterRender.updateTelemetry(nodes.pingAverage,"ping",data.averagePing," ms");
-    MeterRender.updateTelemetry(nodes.fpsNow,"fps",data.fps);
-    MeterRender.updateTelemetry(nodes.fpsAverage,"fps",data.averageFps);
+    put(nodes.averageLabel, MeterLogic.performanceLabel(data.performanceWindow)+" avg ping");
+    MeterRender.updateTelemetry(nodes.ping,"ping",data.ping," ms");
+    MeterRender.updateTelemetry(nodes.averagePing,"ping",data.averagePing," ms");
   }
 
   function validWallpaper(value) {
@@ -147,8 +133,7 @@ const StandbyCard = (() => {
 
   async function readWallpaper(file, width=398) {
     const supportedType=/^image\/(png|jpeg|webp)$/.test(file.type);
-    const knownExtension=!file.type&&/\.(png|jpe?g|webp)$/i.test(file.name);
-    if(file.size>12*1024*1024||!(supportedType||knownExtension))throw new Error("Choose a PNG, JPG, or WebP image up to 12 MB.");
+    if(file.size>12*1024*1024||!supportedType)throw new Error("Choose a PNG, JPG, or WebP image up to 12 MB.");
     // The packaged plugin permits data: images in its content security policy.
     const url=await new Promise((resolve,reject)=>{
       const reader=new FileReader();

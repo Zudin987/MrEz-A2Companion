@@ -796,7 +796,6 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
                                     "outside":outside,
                                     "ping":performance.as_ref().map(|(ping,_,_)|ping),
-                                    "fps":performance.as_ref().map(|(_,fps,_)|fps),
                                     "rollingPerformance":performance.as_ref().map(|(_,_,rolling)|rolling)
                                 }}));
                                 let mut snapshot=state.data_storage.companion_meter_snapshot();
@@ -1020,7 +1019,7 @@ plugins=replaceOnce(plugins,'                        let frames = fps::poll(comp
  '                            if let Some(state)=app.try_state::<AppState>() {',
  '                                let actor=state.data_storage.local_player_id();',
  '                                let identity=state.data_storage.local_character_name().map(|name|format!("{}:{}",state.data_storage.own_server(),name)).unwrap_or_default();',
- '                                let rows:Vec<_>=companion_cooldowns::snapshot(actor,&identity).into_iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"remaining":r.remaining,"charges":r.charges,"max":r.max,"next":r.next,"estimated":r.estimated})).collect();',
+ '                                let rows:Vec<_>=companion_cooldowns::snapshot(actor,&identity).into_iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"remaining":r.remaining,"chargeTracked":r.charge_tracked,"charges":r.charges,"max":r.max,"next":r.next,"estimated":r.estimated})).collect();',
  '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"identity":identity,"rows":rows,"buffs":companion_cooldowns::buff_snapshot(actor,&identity)}}));',
  '                            }',
  '                        } else {',
@@ -1031,6 +1030,21 @@ plugins=replaceOnce(plugins,'                        let frames = fps::poll(comp
 ].join('\n'),'one second cooldown snapshots');
 plugins=replaceOnce(plugins,'    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())','    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())?;\n    if id=="heal-alert" && key=="tracking-modes" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}\n    Ok(())','tracker mode switches');
 prepared.set(pluginPath,plugins);
+
+// The DPS Meter asks the trusted host for a Windows dialog and receives only
+// the bytes the player selects. The assistant sandbox remains unchanged.
+prepared.set('src-tauri/src/plugins/companion_standby_photo.rs',fs.readFileSync(path.join(root,'native/companion_standby_photo.rs'),'utf8'));
+plugins=prepared.get(pluginPath);
+prepared.set(pluginPath,replaceOnce(plugins,'mod companion_cooldowns;','mod companion_cooldowns;\npub(crate) mod companion_standby_photo;','standby photo picker module'));
+mainApp=prepared.get(appKey);
+prepared.set(appKey,replaceOnce(mainApp,'            crate::plugins::companion_performance::plugin_companion_performance_fps,','            crate::plugins::companion_performance::plugin_companion_performance_fps,\n            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,','register standby photo picker'));
+frame=prepared.get(framePath);
+prepared.set(framePath,replaceOnce(frame,'      "performance.fps": ([enabled]) => {',`      "standby.photo": () => {
+        if (id !== "dps-meter" || !docked || !allowed("storage")) throw Error("Standby photo picker is unavailable");
+        return call("plugin_companion_standby_photo");
+      },
+      "performance.fps": ([enabled]) => {`,'standby photo picker bridge'));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    performanceFps: on => call("performance.fps", [on === true]),','    performanceFps: on => call("performance.fps", [on === true]),\n    chooseStandbyPhoto: () => call("standby.photo", []),','standby photo picker SDK'));
 
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

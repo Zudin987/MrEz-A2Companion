@@ -128,7 +128,7 @@ for(const key of ["opacity","overall","scale","barOpacity"]){
 $("bar-opacity-auto").addEventListener("change",event=>changePreference("barOpacity",event.target.checked?-1:Number($("barOpacity").value)));
 $("appearance-replay").onclick=()=>{previewFrame=1-previewFrame;paintAppearance();};
 
-async function saveWallpaper(file){
+async function saveWallpaper(choosePhoto){
  if(!ready||savingWallpaper)return;
  const input=$("standby-image"),restore=$("standby-restore"),status=$("standby-feedback"),panel=$("standby-crop");
  savingWallpaper=true;
@@ -136,8 +136,19 @@ async function saveWallpaper(file){
  status.removeAttribute("data-error");
  input.disabled=restore.disabled=true;
  try{
-  const next=file?await StandbyCard.readWallpaper(file,prefs.width):null;
-  if(file&&next===null)return;
+  let next=null;
+  if(choosePhoto){
+   status.textContent="Choose a photo in the Windows file picker.";
+   const response=await a2.chooseStandbyPhoto();
+   if(!(response instanceof ArrayBuffer))throw new Error("The Windows photo picker returned an unreadable photo.");
+   if(!response.byteLength){status.textContent="";return;}
+   const [format]=new Uint8Array(response,0,1);
+   const type=["","image/png","image/jpeg","image/webp"][format];
+   if(!type)throw new Error("Choose a PNG, JPG, or WebP image.");
+   status.textContent="";
+   next=await StandbyCard.readWallpaper(new Blob([new Uint8Array(response,1)],{type}),prefs.width);
+   if(next===null)return;
+  }
   await a2.storage.set(WALLPAPER_KEY,next);
   wallpaper=next;
   wallpaperRevision=next?Math.max(Date.now(),wallpaperRevision+1):0;
@@ -149,14 +160,13 @@ async function saveWallpaper(file){
   status.textContent=error.message||String(error);
  }finally{
   const active=document.activeElement;
-  input.value="";
   input.disabled=restore.disabled=false;
   savingWallpaper=false;
   if(active===document.body||active===restore||panel.contains(active))input.focus({preventScroll:true});
  }
 }
-$("standby-image").addEventListener("change",event=>{const file=event.target.files[0];if(file)void saveWallpaper(file);});
-$("standby-restore").onclick=()=>void saveWallpaper(null);
+$("standby-image").onclick=()=>void saveWallpaper(true);
+$("standby-restore").onclick=()=>void saveWallpaper(false);
 a2.on("widget-message",({name,data})=>{
  if(name==="meter"&&data?.action==="standby-wallpaper"&&wallpaper&&data.revision===wallpaperRevision){
   void a2.widgets.send("meter",{standbyWallpaper:wallpaper,revision:wallpaperRevision}).catch(error=>feedback(String(error)));
