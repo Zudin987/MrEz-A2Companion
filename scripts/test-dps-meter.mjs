@@ -107,3 +107,12 @@ const dummy={targetName:"Dummy",npc:7,mapId:100001,dummy:true,duration:60000,cap
 const dummy2={...dummy,rows:[{...dummy.rows[0],effectsV1:[3,2,1,2,1,1,1,1,1,1,1,180,50,25,100,80,0]}]};
 const diff=m.compareFights(dummy,dummy2);assert.equal(diff.changes.double,50);assert.equal(diff.training,true);assert.equal(diff.sameDuration,true);assert.equal(diff.comparable,true);assert.equal(m.compareFights(dummy,{...dummy2,truncated:true}).comparable,false);
 console.log("PASS decoded effectiveness, composition, legacy compatibility and dummy comparison");
+
+const visibilityFixture={id:"retained",duration:10000,elapsed:12000,idle:true,rows:[{id:1,damage:100,currentDps:10}]};
+const frozen=m.freezeEncounter(visibilityFixture);assert.equal(frozen.retained,true);assert.equal(frozen.rows[0].currentDps,0);
+assert.equal(m.visibleEncounter(null,frozen,{visibilityMode:"always",preserveEncounter:true},0,1000000),frozen);
+assert.equal(m.visibleEncounter(null,frozen,{visibilityMode:"always",preserveEncounter:false},0,1000000),null);
+assert.equal(m.visibleEncounter(visibilityFixture,null,{visibilityMode:"30"},1000,30999),visibilityFixture);
+assert.equal(m.visibleEncounter(visibilityFixture,null,{visibilityMode:"30"},1000,31000),null);
+assert.equal(m.visibilityMode(undefined,true),"immediate");
+console.log("PASS visibility retention");

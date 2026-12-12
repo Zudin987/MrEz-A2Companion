@@ -55,6 +55,15 @@ const MeterLogic=(()=>{
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:16;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
  function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!view||view.dummy||view.ended||view.idle||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
+ function visibilityMode(value,legacy=false){return ["always","30","60","180","300","immediate"].includes(value)?value:legacy===true?"immediate":"always";}
+ function freezeEncounter(v){return v?{...v,idle:true,retained:true,elapsed:v.duration,killEta:null,partyCurrentDps:0,groupCurrentDps:null,targets:[],targetLocked:false,rows:rows(v).map(r=>({...r,currentDps:0}))}:null;}
+ function visibleEncounter(live,last,prefs,idleSince,now=Date.now()){
+  const v=live||last;if(!v)return null;if(live&&!live.idle)return live;
+  if(!live&&prefs.preserveEncounter===false)return null;
+  const mode=visibilityMode(prefs.visibilityMode,prefs.idle);
+  if(mode==="always")return v;if(mode==="immediate")return null;
+  return Number.isFinite(idleSince)&&now-idleSince<Number(mode)*1000?v:null;
+ }
  function historyMetadata(v){const rs=rows(v),own=rs.find(r=>r.own);return {ownClass:own?.job?job(own.job):null,players:rs.map(r=>r.name).filter(n=>typeof n==="string").slice(0,32),partySize:Number.isFinite(v.partySize)?v.partySize:null,dummy:typeof v.dummy==="boolean"?v.dummy:null};}
 function historyFilter(items,f,now=Date.now()){
  const day=new Date(now);day.setHours(0,0,0,0);let from=null,to=null;
@@ -88,5 +97,5 @@ function effectiveness(r){
 }
 function compareFights(a,b){const own=x=>rows(x).find(r=>r.own),ar=own(a),br=own(b);if(!ar||!br)return null;const comparable=!!a.targetName&&a.targetName===b.targetName&&!!ar.job&&job(ar.job)===job(br.job)&&!!ar.name&&ar.name===br.name&&a.mapId===b.mapId&&a.npc===b.npc&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated;const ae=effectiveness(ar),be=effectiveness(br),changes={};for(const k of ['crit','double','perfect','multi','front','back','shield','parry','perfectBlock'])if(Number.isFinite(ae?.[k])&&Number.isFinite(be?.[k]))changes[k]=be[k]-ae[k];const training=a.dummy===true&&b.dummy===true;const sameDuration=Number.isFinite(a.duration)&&a.duration===b.duration;return {comparable,changes,training,sameDuration,dps:Number.isFinite(ar.dps)&&Number.isFinite(br.dps)?br.dps-ar.dps:null,damage:Number.isFinite(ar.damage)&&Number.isFinite(br.damage)?br.damage-ar.damage:null,duration:Number.isFinite(a.duration)&&Number.isFinite(b.duration)?b.duration-a.duration:null};}
 function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name||!own.job||v.npc==null||v.mapId==null||!v.captureScope)return null;return history.filter(x=>x.outcome==="kill"&&!x.truncated&&x.npc===v.npc&&x.mapId===v.mapId&&x.ownName===own.name&&x.ownClass===job(own.job)&&x.captureScope===v.captureScope&&Number.isFinite(x.ownDps)).sort((a,b)=>b.ownDps-a.ownDps)[0]||null;}
-return {effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

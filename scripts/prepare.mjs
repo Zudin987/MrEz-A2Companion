@@ -966,6 +966,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
     }
     if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("reset") && super::plugin_on(&app,&id){
         if let Some(state)=app.try_state::<AppState>(){state.data_storage.reset_companion_meter();}
+        super::emit_plugin(&app,&id,serde_json::json!({"plugin":"dps-meter","event":"companionMeterReset","data":null}));
         return Ok(());
     }
     if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings")`,'meter reset from trusted widget');
