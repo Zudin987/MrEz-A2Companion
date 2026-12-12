@@ -231,3 +231,7 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 #backup-json{box-sizing:border-box;width:100%;min-height:96px;resize:vertical;max-height:320px;font:12px/1.45 Consolas,monospace;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px;margin:10px 0}#backup-review{border:1px solid var(--border);padding:10px;border-radius:8px}#backup-changes{max-height:200px;overflow:auto;padding-left:20px;font-size:12px}#backup-status{overflow-wrap:anywhere}
 
 #layout-profiles input,#layout-profiles select{box-sizing:border-box;width:100%;background:var(--inset);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px;margin:5px 0 10px}#layout-profiles label{display:block;font-size:12px;color:var(--muted)}#profile-status{overflow-wrap:anywhere}
+
+#quick-open .quick-icon{display:block;flex:none;width:15px;height:15px}
+.header-actions{min-width:0;flex-shrink:0;gap:7px}.workspace>header{min-width:0;box-sizing:border-box}.current-page{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:520px){.workspace>header{gap:5px;padding-inline:8px}.header-actions{gap:4px}.header-actions #tray{font-size:11px;padding-inline:5px}.connection{padding-inline:6px}}
