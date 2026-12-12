@@ -133,13 +133,13 @@ fn message(phase:&str,text:impl Into<String>){
  let mut s=lock();s.status.phase=phase.into();s.status.message=text;
 }
 fn snapshot(app:&tauri::AppHandle)->Status{
- let mut s=lock().status.clone();
+ let (mut s,unsigned_update)={let state=lock();(state.status.clone(),state.candidate.as_ref().is_some_and(|c|c.kind==UpdateKind::Unsigned))};
  s.auto=auto(app);
  s.game_open=s.available.is_some() && game_open();
  s.unsigned_installation=matches!(installed_publisher(),Publisher::Unsigned);
  s.unsigned_opt_in=unsigned_opt_in(app)&&s.unsigned_installation;
- s.unsigned_update=lock().candidate.as_ref().is_some_and(|c|c.kind==UpdateKind::Unsigned);
- if s.unsigned_update&&!s.unsigned_opt_in&&s.phase=="available"{s.message=UNSIGNED_CONSENT.into();}
+ s.unsigned_update=unsigned_update;
+ if s.unsigned_update&&!s.unsigned_opt_in&&matches!(s.phase.as_str(),"available"|"retry"){s.message=UNSIGNED_CONSENT.into();}
  s
 }
 fn settings_only(window:&tauri::WebviewWindow)->Result<(),String>{
@@ -261,6 +261,7 @@ fn launch(path:&std::path::Path,candidate:&Candidate, unsigned_consent:impl Fn()
  if actual!=candidate.digest||file.metadata().map_err(|_|"Cannot read installer size.")?.len()!=candidate.size||first{return Err("Installer changed after verification.".into())}
  let installed=current_publisher();
  let update=classify_publisher(path,&file);
+ if !can_launch(){return Ok(false)}
  if !publisher_allowed(&installed,&update,candidate.kind,unsigned_consent()){
   return Err("Installer publisher verification failed or unsigned update permission was withdrawn. Use the official manual installer.".into());
  }

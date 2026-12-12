@@ -118,7 +118,8 @@ try{
    if(command==='plugin_set_enabled'){if(window.failEnable)throw Error('Simulated settings failure');view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
    if(command==='get_capture_status'){if(window.testGameState==='error')throw Error('Simulated capture failure');return {locked:window.testGameState==='connected',characterName:'Test character',companionMap:1010,serverId:1506}}
    if(command==='debug_status')return {aion2Window:window.testGameState!=='offline',isAdmin:true,ping:87,device:'Test network adapter'};
-   if(command==='companion_update_status')return {phase:'current',message:'No newer release',auto:true};
+   if(command==='companion_update_status')return window.testUpdateStatus?structuredClone(window.testUpdateStatus):{phase:'current',message:'No newer release',auto:true};
+   if(command==='companion_update_unsigned'){window.testUpdateStatus.unsignedOptIn=args.enabled;return null;}
    if(command==='companion_probe_result')return {state:'idle'};
    if(command==='get_settings')return {};
    return null;
@@ -173,7 +174,13 @@ try{
  await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.evaluate(()=>window.failEnable=true);await cubeToggle.click();await shell.locator('#notice-text').getByText('Simulated settings failure',{exact:true}).waitFor();assert(await cubeToggle.isChecked(),'Failed switch must roll back');await shell.evaluate(()=>window.failEnable=false);await shell.locator('#notice-dismiss').click();
  await shell.locator('#notice').waitFor({state:'hidden'});
- await shell.locator('nav button[data-tab="preferences"]').click();await shell.locator('#workspace-backup summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();
+ await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
+ await shell.locator('nav button[data-tab="preferences"]').click();
+ await shell.locator('#update-unsigned').waitFor({state:'visible'});assert.equal(await shell.locator('#update-unsigned').isChecked(),false);assert.equal(await shell.locator('#update-install').isDisabled(),true);
+ await shell.locator('#update-unsigned').check();await shell.waitForFunction(()=>document.querySelector('#update-unsigned').checked&&!document.querySelector('#update-install').disabled);
+ await shell.locator('#update-unsigned').uncheck();await shell.waitForFunction(()=>!document.querySelector('#update-unsigned').checked&&document.querySelector('#update-install').disabled);
+ await shell.evaluate(()=>window.testUpdateStatus={phase:'current',message:'Signed installation',auto:false,unsignedInstallation:false,unsignedOptIn:false,unsignedUpdate:false});await shell.locator('#update-unsigned-row').waitFor({state:'hidden',timeout:15000});
+ await shell.locator('#workspace-backup summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();
  const changedBackup=JSON.parse(backupText);
  changedBackup.assistants.find(a=>a.id==='hidden-cube-radar').hideUnfocused=true;
  changedBackup.assistants.find(a=>a.id==='performance-monitor').hideClosed=true;
@@ -556,7 +563,7 @@ try{
   await page.evaluate(()=>emitWidget({rows:[{name:'Voice of Doom',time:'24s'},{name:'Charge skill',time:'2 charges · next 6s'}],opacity:90,notice:'Skill ready'}));
   await page.locator('.skill').nth(1).waitFor();await fits(page.locator('.hud'),page,'cooldowns');
   await page.evaluate(()=>emitWidget({title:'Skill cooldowns',rows:[{name:'Charge skill',kind:'charge',charges:1,max:3,next:6000,estimated:true,known:true},{name:'Voice of Doom',kind:'skill',time:'Ready'}],opacity:90}));
-  await page.getByText('1/3 · 6s',{exact:true}).waitFor();assert.equal(await page.locator('.charge-pips i').count(),3);assert.equal(await page.locator('.charge-pips .filled.estimated').count(),1);assert.equal(await page.getByText('Est.',{exact:true}).isVisible(),true);assert.equal(await page.locator('.skill[data-state=ready]').count(),2);assert(!(await page.locator('.hud').textContent()).includes('~'));await fits(page.locator('.hud'),page,'structured cooldowns');
+  await page.getByText('1/3 · 6s',{exact:true}).waitFor();assert.equal(await page.locator('.charge-pips i').count(),3);assert.equal(await page.locator('.charge-pips .filled.estimated').count(),1);assert.equal(await page.locator('.skill-est:not([hidden])').count(),1);assert.equal(await page.locator('.skill-est:not([hidden])').textContent(),'Est.');assert.equal(await page.locator('.skill[data-state=ready]').count(),2);assert(!(await page.locator('.hud').textContent()).includes('~'));await fits(page.locator('.hud'),page,'structured cooldowns');
  });
  await widget('heal-alert','buffs',330,285,async page=>{
   await page.evaluate(()=>emitWidget({title:'Buffs',rows:[{name:'Divine Aura',kind:'buff',known:true,remaining:12000,stacks:2},{name:'Inactive buff',kind:'buff',known:false}],opacity:90}));

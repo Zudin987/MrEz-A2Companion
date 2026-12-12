@@ -1,13 +1,13 @@
 # Release acceptance
 
-The Windows build, browser regression, clean and upgrade installed-app checks, installer checksum and corresponding-source verification must pass on the exact main release commit before publication. Signed releases require a trusted publisher signature. Explicitly authorized v1.3.1 and v1.3.2 may be unsigned, manual-download-only, and must never expose the legacy updater asset name. Automated fixtures are not proof of live AION 2 compatibility.
+The Windows build, browser regression, clean and upgrade installed-app checks, installer checksum and corresponding-source verification must pass on the exact main release commit before publication. Signed releases require a trusted publisher signature. Explicitly authorized unsigned releases follow the migration policy below and must never expose the legacy updater asset name. Automated fixtures are not proof of live AION 2 compatibility.
 
 ## Installation and workspace
 
 - Clean install and upgrade from the previous release. Confirm all eight assistants load, saved preferences, history, custom presets, overlay positions and voice packs survive.
 - Verify updater checksum, restart, tray operation, exit confirmation, focus restoration and error recovery.
 - Check small and large windows, DPI scaling (100%, 125%, 150%), Alt+Enter, Alt+Tab, minimize and game exit. Confirm overlay locks, visibility overrides, page navigation and keyboard controls.
-- Validate required GPL notices, asset redistribution permissions, complete corresponding source, and installer digest and Authenticode signature. Feature-branch builds can be unsigned for testing. Signed public releases require a valid signature; the authorized unsigned public exceptions are v1.3.1 and v1.3.2, using `MrEz-A2Companion-x64-unsigned-manual-setup.exe`. Do not provide the updater filename for that release.
+- Validate required GPL notices, asset redistribution permissions, complete corresponding source, and installer digest and Authenticode signature. Feature-branch builds can be unsigned for testing. Signed public releases require a valid signature; v1.3.1 through v1.3.3 may use `MrEz-A2Companion-x64-unsigned-manual-setup.exe`; v1.3.4 onward follow the explicit opt-in policy below. Never provide the signed/legacy filename for an unsigned release.
 - The automated installation jobs launch the candidate on a clean Windows runner and upgrade the pinned public v1.3.0 installer with known preferences, presets and a fight archive. The candidate must emit both runner-only readiness files (completed native host startup and a visible settings IPC registry read with all eight error-free assistants), and remain alive after readiness. Debug log output is retained for diagnosis but is intentionally lossy and is not a candidate readiness gate. Keep manual tests for real user desktops, UAC and interrupted updates.
 - If using a Windows code-signing PFX, configure `COMPANION_SIGNING_PFX_BASE64` and `COMPANION_SIGNING_PFX_PASSWORD` as Actions secrets. The build imports the certificate only on the runner and uses the Windows certificate store to sign. Keep private material out of the repository.
 
