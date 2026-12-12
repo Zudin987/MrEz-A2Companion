@@ -87,7 +87,10 @@ function paintStandby(look){
  StandbyCard.setWallpaper(preview,wallpaper);
 }
 function updateColumnNotes(){
- $("current-width").textContent=prefs.showNow&&prefs.width<365?"Enabled. Widen the overlay to at least 365 px.":"Visible at meter widths of 365 px or more.";
+ const currentMinWidth=MeterLogic.currentDpsMinWidth(prefs);
+ $("current-width").textContent=prefs.showNow&&prefs.width<currentMinWidth
+  ?"Enabled. Widen the overlay to at least "+currentMinWidth+" px."
+  :"Visible at meter widths of "+currentMinWidth+" px or more.";
  $("damage-width").textContent=prefs.showDamage&&prefs.metric==="damage"?"Damage is already shown as the main ranking column."
   :prefs.showDamage&&prefs.width<470?"Enabled. Widen the overlay to at least 470 px.":"Visible at meter widths of 470 px or more with DPS ranking.";
 }
@@ -182,10 +185,15 @@ const originalLook={...MeterLogic.appearanceDefaults,opacity:64,overall:100,scal
 const builtins={
  original:originalLook,
  rounded:{...originalLook,barShape:"rounded",barBasis:"leader",barOpacity:65,rowHeight:25,barFill:"solid",ownHighlight:"name"},
+ combat:{
+  meterStyle:"combat",barShape:"rounded",barBasis:"leader",percentBasis:"share",barDirection:"left",
+  barOpacity:90,rowHeight:27,barFill:"gradient",numberFormat:"full",ownHighlight:"border",
+  animation:"smooth",motion:true,showHeader:true,showColumnLabels:false
+ },
  minimal:{...originalLook,barShape:"soft",barOpacity:25,rowHeight:22,barFill:"solid",showHeader:false,showColumnLabels:true,showPerformance:false,ownHighlight:"off",animation:"instant",motion:false},
  competitive:{...originalLook,barShape:"soft",barBasis:"leader",barOpacity:85,rowHeight:28,barFill:"gradient",ownHighlight:"border",animation:"smooth"}
 };
-const presetLabels={original:"Companion Original",rounded:"Rounded Compact",minimal:"Minimalist",competitive:"Competitive"};
+const presetLabels={original:"Companion Original",rounded:"Rounded Compact",combat:"Rounded Combat",minimal:"Minimalist",competitive:"Competitive"};
 function matchesLook(look){return Object.entries(look).every(([key,value])=>prefs[key]===value);}
 function syncAppearancePreset(){
  const select=$("appearance-preset");
@@ -208,6 +216,7 @@ function syncControls(){
 function applyLook(values,base=""){
  const clean=MeterLogic.appearance(values);
  if(!Object.keys(clean).length){appearanceFeedback("No valid appearance settings found.");return;}
+ clean.meterStyle??=MeterLogic.appearanceDefaults.meterStyle;
  if(clean.showHeader===false&&clean.showColumnLabels===undefined)clean.showColumnLabels=false;
  prefs={...prefs,...clean};
  if(clean.animation&&clean.animation!=="legacy")prefs.motion=clean.animation!=="instant";

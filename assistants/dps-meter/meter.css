@@ -561,3 +561,86 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
 }
 
 .standby-stats [data-quality=good]{color:#a6e2b8}.standby-stats [data-quality=warn]{color:#f0c078}.standby-stats [data-quality=bad]{color:#ff9398}.standby-stats [data-quality=unknown]{color:#a4afbe}
+
+/* Rounded Combat is opt-in and uses the same rows, controls and telemetry as the standard meter. */
+.meter[data-meter-style=combat]:not(.is-standby) {
+ --dps-w:79px;
+ border-color:rgba(155,132,106,calc(var(--alpha)*.86));
+ border-radius:12px;
+}
+.meter[data-meter-style=combat]:not(.is-standby) .meter-header {
+ background:linear-gradient(90deg,rgba(45,36,32,var(--alpha)),rgba(24,29,37,var(--alpha)) 75%);
+}
+.meter[data-meter-style=combat]:not(.is-standby) .meter-summary .target { color:#f7e9d6 }
+.meter[data-meter-style=combat]:not(.is-standby) .target-hp {
+ border-bottom:1px solid #9b806245;
+ background:rgba(23,27,34,calc(var(--alpha)*.76));
+}
+.meter[data-meter-style=combat]:not(.is-standby) .hp-track { background:#353238 }
+.meter[data-meter-style=combat]:not(.is-standby) .target-hp-fill {
+ background:linear-gradient(90deg,#709281,#bed3aa);
+}
+.meter[data-meter-style=combat]:not(.is-standby) .target-hp-label { color:#caded1 }
+.meter[data-meter-style=combat]:not(.is-standby) .party-summary {
+ border-top:0;
+ background:rgba(30,31,37,calc(var(--alpha)*.7));
+}
+.meter[data-meter-style=combat]:not(.is-standby) .meter-list { gap:4px;padding-block:4px }
+.meter[data-meter-style=combat]:not(.is-standby) .meter-row {
+ background:rgba(22,26,34,calc(var(--alpha)*.88));
+ box-shadow:inset 0 0 0 1px #c0aa9329;
+}
+.meter[data-meter-style=combat]:not(.is-standby)[data-own-highlight=border] .meter-row.own {
+ box-shadow:inset 0 0 0 1px #d4b47b;
+}
+.meter[data-meter-style=combat]:not(.is-standby) .meter-row:hover {
+ background:rgba(43,46,54,var(--alpha));
+}
+.meter[data-meter-style=combat]:not(.is-standby) .meter-row .rank {
+ justify-self:center;
+ min-width:16px;
+ padding-inline:2px;
+ border-radius:4px;
+ background:#161b22b8;
+ color:#ded6cc;
+}
+.meter[data-meter-style=combat]:not(.is-standby) .meter-row .rank[data-place="1"] { color:#ffda98 }
+.meter[data-meter-style=combat]:not(.is-standby) .meter-row .class-icon {
+ border-radius:50%;
+ background:color-mix(in srgb,var(--job) 19%,#151b23);
+}
+.meter[data-meter-style=combat]:not(.is-standby) .meter-row:not(.dead):not(.own) .name {
+ color:color-mix(in srgb,var(--job) 42%,#f8f0e6);
+}
+.meter[data-meter-style=combat]:not(.is-standby) .meter-row .power { color:#c5d7e0 }
+.meter[data-meter-style=combat]:not(.is-standby) .meter-row .metric { color:#fff8f0 }
+.meter[data-meter-style=combat]:not(.is-standby)[data-metric=dps] .meter-row .metric:not([aria-label="—"])::after {
+ content:"/s";
+ padding-left:2px;
+ color:#d1c7b8;
+ font-size:10px;
+ font-weight:550;
+}
+.meter[data-meter-style=combat]:not(.is-standby) .meter-row .share {
+ justify-self:end;
+ min-width:36px;
+ margin-inline-end:7px;
+ padding:1px 4px;
+ border-radius:5px;
+ background:#19191fc7;
+ color:#ffdc9a;
+ font-weight:720;
+}
+.meter[data-meter-style=combat]:not(.is-standby)[data-number-format=full] .meter-row .metric {
+ font-size:12px;
+}
+@container (max-width:350px) {
+ .meter[data-meter-style=combat] :is(.meter-row,.meter-head) { --dps-w:72px }
+}
+.meter[data-meter-style=combat]:not(.is-standby)[data-bar-fill=gradient] .meter-row:not(.dead) .meter-bar {
+ background:linear-gradient(90deg,color-mix(in srgb,var(--job) 27%,#151923),color-mix(in srgb,var(--job) 49%,#151923));
+ box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--job) 72%,transparent);
+}
+.meter[data-meter-style=combat]:not(.is-standby)[data-bar-fill=gradient][data-bar-direction=right] .meter-row:not(.dead) .meter-bar {
+ background:linear-gradient(270deg,color-mix(in srgb,var(--job) 27%,#151923),color-mix(in srgb,var(--job) 49%,#151923));
+}

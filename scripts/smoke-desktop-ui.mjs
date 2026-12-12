@@ -278,8 +278,24 @@ try{
  await meter.locator('#playerFilter').selectOption('all');
  await meter.getByRole('button',{name:'Replay sample changes'}).click();
  await appearance.locator('.meter-row:not(.is-exiting)').first().getByText('Sielva',{exact:true}).waitFor();
+ await meter.locator('#appearance-preset').selectOption('combat');
+ assert.equal(await appearance.getAttribute('data-meter-style'),'combat');
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Rounded Combat');
+ assert.equal(await appearance.locator('.meter-head').isVisible(),false);
+ assert.match(await appearance.locator('.meter-row .share').first().textContent(),/^\d+\.\d%$/);
+ assert(await appearance.locator('.meter-row .metric').first().evaluate(e=>getComputedStyle(e,'::after').content.includes('/s')));
+ await meter.locator('summary').getByText('Manage custom presets',{exact:true}).click();
+ await meter.locator('#preset-export').click();
+ const exported=JSON.parse(await meter.locator('#preset-json').inputValue());
+ assert.equal(exported.appearance.meterStyle,'combat');
+ delete exported.appearance.meterStyle;
+ await meter.locator('#preset-json').fill(JSON.stringify(exported));
+ await meter.locator('#preset-import').click();
+ assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
  await meter.getByRole('button',{name:'Restore default appearance',exact:true}).click();
  assert.equal(await appearance.getAttribute('data-bar-shape'),'original');
+ assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
+ assert(await appearance.locator('.meter-head').isVisible());
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:false,ping:90,averagePing:91}});
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:2',targetName:'Tracked boss',rows:[]}});
@@ -476,6 +492,32 @@ try{
   await page.evaluate(v=>emitWidget(v),history);
   await page.getByRole('button',{name:'Return to live'}).click();
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='history'&&e.value===''));
+  const rounded=fixture(4,false,100,84,false,'dps');
+  rounded.prefs={...rounded.prefs,width:398,compact:true,meterStyle:'combat',barShape:'rounded',barFill:'gradient',
+   barBasis:'leader',barOpacity:90,rowHeight:27,showColumnLabels:false,numberFormat:'full',ownHighlight:'border'};
+  rounded.view={...rounded.view,id:'rounded-combat',targetName:'Training target',attempt:1,hpPercent:64.8,
+   hpCurrent:64800000,hpMax:100000000,duration:42000,total:35200000,partyAverageDps:838000};
+  const sample=[
+   {name:'Aster',job:'ranger',cp:590000,dps:347821,share:41.5},
+   {name:'Vesper',job:'assassin',cp:567000,dps:216950,share:25.9},
+   {name:'Soleil',job:'chanter',cp:610000,dps:154582,share:18.4},
+   {name:'Liora',job:'cleric',cp:574000,dps:118759,share:14.2},
+  ];
+  rounded.view.rows.forEach((row,i)=>Object.assign(row,sample[i],{currentDps:sample[i].dps,damage:sample[i].dps*42}));
+  await page.evaluate(v=>emitWidget(v),rounded);
+  const roundedRoot=page.locator('.hud');
+  await page.locator('.meter-row .metric').getByText('347,821',{exact:true}).waitFor();
+  assert.equal(await roundedRoot.getAttribute('data-meter-style'),'combat');
+  assert.equal(await page.locator('.meter-row .share').first().textContent(),'41.5%');
+  await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===4);
+  const activeBar=page.locator('.meter-row .meter-bar').first();
+  assert.equal(await activeBar.evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
+  await fits(roundedRoot,page,'Rounded Combat overlay');
+  await roundedRoot.screenshot({path:path.join(output,'rounded-combat-preview.png'),omitBackground:true});
+  await page.evaluate(v=>emitWidget(v),{...rounded,prefs:{...rounded.prefs,metric:'damage',width:320}});
+  assert.equal(await roundedRoot.getAttribute('data-metric'),'damage');
+  assert(await page.locator('.meter-row .metric').first().evaluate(e=>getComputedStyle(e,'::after').content==='none'));
+  await fits(roundedRoot,page,'Rounded Combat damage overlay at 320 px');
   const full=fixture(5,false,100,80,false,'dps');
   full.prefs={...full.prefs,width:470,numberFormat:'full',showNow:true,showDamage:true};
   full.view.rows[0].deaths=12;
