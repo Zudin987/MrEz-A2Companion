@@ -65,3 +65,5 @@ Open-world opt-in uses the inherited game-data overworld map table; unknown non-
 ### Combat effectiveness (v1.4.1 candidate)
 
 Only decoded damage records populate effectsV1, a fixed 17-counter aggregate per actor and skill. Rates use observed direct damage events, excluding DoT ticks; flags can overlap and unobserved/zero-damage block attempts are not inferred. Multi-hit proc rate counts events with extra hit components, not individual components. Composition partitions recorded total into direct primary, direct extra multi-hit and full DoT damage; invalid or incomplete splits are unavailable. Primary noncritical versus critical averages include other observed modifiers and are not controlled damage multipliers. Historical records without these counters are unknown. No community damage formula or stat-weight model is used.
+
+Summary-only overlay messages omit the new counters; only selected player details and existing encounter snapshots carry them. Existing archive size quotas remain in force. The additional counters use fixed-size storage, but full live memory and IPC benchmarks remain unverified.
