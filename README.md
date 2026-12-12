@@ -7,7 +7,7 @@ A lightweight Windows companion for AION 2.
 ## Features
 
 - DPS Meter & Standby Card
-- Raid Assistant & Ludra Bingo
+- Raid Assistant
 - Cooldown & Buff Tracker
 - Objective Overlay
 - Black Cloud Shop
