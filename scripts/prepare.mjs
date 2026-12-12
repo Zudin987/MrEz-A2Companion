@@ -1060,5 +1060,13 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
       "standby.photo": () => {`,'shop visibility bridge'));
 prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: () => call("shop.sample", []),','shop visibility SDK'));
 
+// Build decoder indices with the loaded manifest and retain the existing permission/map checks.
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,"    decoders: Vec<Decoder>,\n    /// Installed from the signed catalog","    decoders: Vec<Decoder>,\n    decoder_index: std::collections::BTreeMap<[u8;2], Vec<usize>>,\n    /// Installed from the signed catalog","decoder opcode index");
+plugins=replaceOnce(plugins,"    Ok(Loaded { manifest, dir: dir.to_path_buf(), decoders, reviewed: false })","    let mut decoder_index=std::collections::BTreeMap::<[u8;2],Vec<usize>>::new();\n    for (index,decoder) in decoders.iter().enumerate(){decoder_index.entry(decoder.opcode).or_default().push(index);}\n    Ok(Loaded { manifest, dir: dir.to_path_buf(), decoders, decoder_index, reviewed: false })","build index at load");
+plugins=replaceOnce(plugins,"let off = self.off.read().unwrap_or_else(|p| p.into_inner()).clone();\n        let loaded = self.loaded.read()","let off = self.off.read().unwrap_or_else(|p| p.into_inner());\n        let loaded = self.loaded.read()","avoid per-frame disabled set clone");
+plugins=replaceOnce(plugins,"            for d in plugin.decoders.iter().filter(|d| d.opcode == opcode) {","            let Some(indices)=plugin.decoder_index.get(&[opcode[0],opcode[1]]) else {continue};\n            for &index in indices {\n                let d=&plugin.decoders[index];","lookup matching decoders");
+prepared.set(pluginPath,plugins);
+
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

@@ -39,8 +39,9 @@ function renderHistory() {
     const data = days.get(day);
     for (const [key, unit] of [["ping", "ms"], ["fps", "FPS"]]) {
       const metric = data[key];
-      Companion.put(row[key], label(metric?.average, unit));
-      if (metric) row[key].title = `${metric.count} samples · ${metric.min}–${metric.max} ${unit}`;
+      const summary=metric?`${label(metric.average,unit)} · ${metric.min}–${metric.max} · ${metric.count} samples`:"—";
+      Companion.put(row[key],summary);
+      row[key].title=metric?`${metric.count} samples · ${metric.min}–${metric.max} ${unit}`:"";
     }
   }
   $("empty").hidden = days.size > 0;

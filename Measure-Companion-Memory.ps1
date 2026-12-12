@@ -10,6 +10,8 @@ if(Test-Path -LiteralPath $OutputPath){throw "Refusing to overwrite $OutputPath"
 $parent=Split-Path -Parent ([IO.Path]::GetFullPath($OutputPath))
 if(!(Test-Path -LiteralPath $parent -PathType Container)){throw "Output folder does not exist: $parent"}
 $end=(Get-Date).AddMinutes($Minutes)
+$previousCpu=@{}
+$previousTime=$null
 Write-Host "Sampling Companion every $IntervalSeconds seconds for $Minutes minutes. Ctrl+C stops sampling. Output: $OutputPath"
 do {
     $snapshot=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name)
@@ -29,6 +31,15 @@ do {
         $sum=($group | Measure-Object -Property $field -Sum).Sum
         return [math]::Round(([double]$sum/1MB),2)
     }
+    $sampleTime=Get-Date
+    $currentCpu=@{}
+    $cpuDelta=0.0
+    foreach($proc in $processes){
+        try{if($null -ne $proc.CPU){$key=([string]$proc.Id)+":"+$proc.StartTime.ToFileTimeUtc();$currentCpu[$key]=[double]$proc.CPU;if($previousCpu.ContainsKey($key)){$cpuDelta += [math]::Max(0,($currentCpu[$key]-$previousCpu[$key]))}}}catch{}
+    }
+    $cpuPercent=$null
+    if($previousTime -and $currentCpu.Count -gt 0){$elapsed=($sampleTime-$previousTime).TotalSeconds;if($elapsed -gt 0){$cpuPercent=[math]::Round(100*$cpuDelta/($elapsed*[Environment]::ProcessorCount),2)}}
+    $previousCpu=$currentCpu;$previousTime=$sampleTime
     $row=[pscustomobject]@{
         Timestamp=(Get-Date).ToString('o')
         HostCount=$hostProcesses.Count
@@ -39,6 +50,8 @@ do {
         HostWorkingSetMB=(SumMB $hostProcesses 'WorkingSet64')
         ChildWorkingSetMB=(SumMB $childProcesses 'WorkingSet64')
         TotalWorkingSetMB=(SumMB $processes 'WorkingSet64')
+        TotalCPUPercent=$cpuPercent
+        HandleCount=($processes | Measure-Object -Property HandleCount -Sum).Sum
     }
     $row | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Append
     Write-Host ("{0} | Host {1} MB | Children {2} MB | Total private {3} MB | Processes {4}" -f $row.Timestamp,$row.HostPrivateMB,$row.ChildPrivateMB,$row.TotalPrivateMB,$processes.Count)

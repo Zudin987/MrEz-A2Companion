@@ -67,8 +67,8 @@ impl Meter {
   let total=f.actors.values().fold(0i64,|n,a|n.saturating_add(a.damage));
   let mut actors:Vec<_>=f.actors.iter().collect();actors.sort_by(|a,b|b.1.damage.cmp(&a.1.damage).then(a.0.cmp(b.0)));
   let rows:Vec<_>=actors.into_iter().map(|(&id,a)|{
-   let mut skills:Vec<_>=a.skills.iter().collect();skills.sort_by(|a,b|b.1.damage.cmp(&a.1.damage).then(a.0.cmp(b.0)));
-   let skills:Vec<_>=skills.into_iter().map(|(&(code,dot),s)|json!({"code":code,"dot":dot,"damage":s.damage,"hits":s.hits,"crits":s.crits,"misses":s.misses,"resists":s.resists,"max":s.max})).collect();
+   // The detailed report sorts on demand; retain a deterministic native order without a temporary sort buffer.
+   let skills:Vec<_>=a.skills.iter().map(|(&(code,dot),s)|json!({"code":code,"dot":dot,"damage":s.damage,"hits":s.hits,"crits":s.crits,"misses":s.misses,"resists":s.resists,"max":s.max})).collect();
    json!({"id":id,"name":a.name,"job":a.job,"cp":a.cp,"own":a.own,"dead":a.dead,"deaths":a.deaths,"hits":a.hits,"crits":a.crits,"misses":a.misses,"resists":a.resists,"damage":a.damage,"dps":a.damage as f64*1000.0/duration as f64,"currentDps":if idle||a.dead{0.0}else{a.recent.dps(now,f.start)},"share":if total>0{a.damage as f64*100.0/total as f64}else{0.0},"skills":skills,"omitted":a.omitted})
   }).collect();
   Some(json!({"id":format!("{}:{}",id,f.start),"npc":f.npc,"target":id,"start":f.start,"last":f.last,"duration":duration,"elapsed":if idle{duration}else{now.saturating_sub(f.start).max(duration)},"total":total,"idle":idle,"ended":f.ended,"outcome":f.outcome,"attempt":f.attempt,"dummy":f.dummy,"hpCurrent":f.hp_raw.map(|(hp,_)|hp),"hpMax":f.hp_raw.map(|(_,max)|max),"killEta":eta,"partyCurrentDps":rows.iter().filter_map(|r|r["currentDps"].as_f64()).sum::<f64>(),"partyAverageDps":total as f64*1000.0/duration as f64,"truncated":f.truncated,"hpPercent":f.hp.map(|(v,_)|v),"hpStale":f.hp.is_some_and(|(_,at)|!f.ended&&now.saturating_sub(at)>15_000),"rows":rows}))

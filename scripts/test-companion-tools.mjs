@@ -64,3 +64,11 @@ const colored=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogi
 assert.equal(events.filter(x=>x.id.startsWith("boss-executor-")).length,3);assert.equal(bosses.find(x=>x.id==="field:2001").starts.join(","),"630,1350");
 
 const nahma=events.find(e=>e.id==="boss-nahma");assert.equal(nahma.starts[0],1265);const inv=events.find(e=>e.id==="invasion-elyos");const chance=logic.nextOf(inv,zone,now);const unconfirmed=logic.invasionState(inv,zone,chance.at+1000,null);assert.equal(unconfirmed.active,false);assert(unconfirmed.at>chance.at);const confirmed=logic.invasionState(inv,zone,chance.at+1000,{id:inv.id,at:chance.at,end:chance.at+180000});assert.equal(confirmed.active,true);assert.equal(confirmed.source,"Game confirmed");assert.equal(logic.invasionState(inv,zone,chance.at+180001,{id:inv.id,at:chance.at,end:chance.at+180000}).active,false);
+
+assert.equal(logic.reminderPhase(now+600000,now,600000),"before");
+assert.equal(logic.reminderPhase(now+600001,now,600000),null);
+assert.equal(logic.reminderPhase(now+300001,now),null);
+assert.equal(logic.reminderPhase(now+300000,now),"before");
+assert.equal(logic.reminderPhase(now,now,60000),"start");
+assert.equal(logic.showReminder({at:now+600000},now,600000),true);
+assert.equal(logic.showReminder({at:now+600001},now,600000),false);

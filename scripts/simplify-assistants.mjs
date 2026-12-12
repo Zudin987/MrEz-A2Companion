@@ -35,5 +35,9 @@ export function simplifyAssistants(bundle) {
  edit("boss-telegraph","index.html",[
   ['>Enable all</button>','>Enable standard callouts</button>']
  ]);
+ edit("black-cloud-cards","index.html",[
+  ['<h2>Overlay setup</h2><p>Align badges to your shop layout and run a preview.</p>','<h2>Step 1 · Align your badges</h2><p>Open the game shop, align the cards, then complete Step 2 in Pixel detection.</p>'],
+  ['<summary>Pixel detection</summary>','<summary>Pixel detection · Step 2</summary>']
+ ]);
  console.log("Simplified objective, cube and raid controls; preserved tracking preferences and locks.");
 }
