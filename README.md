@@ -4,7 +4,7 @@ A lightweight Windows companion for AION 2.
 
 [Download latest release](https://github.com/Zudin987/MrEz-A2Companion/releases/latest)
 
-![DPS Meter — actual interface with sample combat data](docs/images/dps-meter-preview.png)
+![DPS Meter appearances and Standby Card](docs/images/dps-meter-preview.webp)
 
 ## Features
 
