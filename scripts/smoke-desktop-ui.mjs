@@ -62,7 +62,7 @@ try{
   storage.set('black-cloud-cards/shop-appearance-samples',JSON.stringify({version:1,
    differences:Array.from({length:24},(_,i)=>[i,sampleColor(i,'grid'),sampleColor(i,'purchase')]),shared:[]}));
 
-  window.exitCalls=[];window.exitFailure=false;window.layoutCalls=0;
+  window.exitCalls=[];window.exitFailure=false;window.layoutCalls=0;window.failEnable=false;
   window.standbyPhotoCalls=0;
   window.standbyPhotoBytes=new Uint8Array();
   window.testGameState='connected';
@@ -94,7 +94,7 @@ try{
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_close')window.shopWindows.delete(args.name);
    if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_list')return structuredClone(view);
-   if(command==='plugin_set_enabled'){view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
+   if(command==='plugin_set_enabled'){if(window.failEnable)throw Error('Simulated settings failure');view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
    if(command==='get_capture_status'){if(window.testGameState==='error')throw Error('Simulated capture failure');return {locked:window.testGameState==='connected',characterName:'Test character',companionMap:1010,serverId:1506}}
    if(command==='debug_status')return {aion2Window:window.testGameState!=='offline',isAdmin:true,ping:87,device:'Test network adapter'};
    if(command==='companion_update_status')return {phase:'current',message:'No newer release',auto:true};
@@ -150,7 +150,9 @@ try{
  assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');assert(await stableMeter.evaluate(e=>e.isConnected),'Unchanged assistant should retain its DOM control');
  await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
+ await shell.evaluate(()=>window.failEnable=true);await cubeToggle.click();await shell.locator('#notice-text').getByText('Simulated settings failure',{exact:true}).waitFor();assert(await cubeToggle.isChecked(),'Failed switch must roll back');await shell.evaluate(()=>window.failEnable=false);await shell.locator('#notice-dismiss').click();
  await shell.locator('#notice').waitFor({state:'hidden'});
+ await shell.locator('nav button[data-tab="preferences"]').click();await shell.locator('#workspace-backup summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();await shell.locator('nav button[data-tab="overview"]').click();
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
   for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){

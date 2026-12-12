@@ -227,3 +227,5 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 #layout-state{font-size:12px;margin:-13px 0 16px}
+
+#backup-json{box-sizing:border-box;width:100%;min-height:96px;resize:vertical;max-height:320px;font:12px/1.45 Consolas,monospace;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px;margin:10px 0}#backup-review{border:1px solid var(--border);padding:10px;border-radius:8px}#backup-changes{max-height:200px;overflow:auto;padding-left:20px;font-size:12px}#backup-status{overflow-wrap:anywhere}

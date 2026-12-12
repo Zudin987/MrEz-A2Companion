@@ -62,3 +62,15 @@ for(const id of ['exit-dialog','exit-title','exit-cancel','exit-tray','exit-conf
 console.log('PASS branded exit dialog present; no native browser prompt in workspace.');
 
 for(const id of ["quick-dialog","quick-query","setup-dialog","notice-dismiss"])assert(exitHtml.includes('id="'+id+'"'));
+
+const backup=new Function(section("function workspaceBackup(","function controlFocus(){")+"\nreturn {workspaceBackup,backupPlan}")();
+const backupIds=["dps-meter","black-cloud-cards"],registry={plugins:backupIds.map(id=>({id})),disabled:["dps-meter"],hideClosed:[],hideUnfocused:[],showInMenus:["black-cloud-cards"]};
+const config=backup.workspaceBackup(registry,backupIds);
+assert.equal(config.assistants[1].hideMenus,undefined);
+assert.deepEqual(backup.backupPlan(JSON.stringify(config),registry,backupIds),[]);
+config.assistants[0].enabled=true;config.assistants[0].hideUnfocused=true;
+assert.deepEqual(backup.backupPlan(JSON.stringify(config),registry,backupIds).map(x=>x.command),["plugin_set_enabled","plugin_set_hide"]);
+assert.throws(()=>backup.backupPlan(JSON.stringify({...config,version:2}),registry,backupIds));
+assert.throws(()=>backup.backupPlan(JSON.stringify({...config,assistants:[config.assistants[0],config.assistants[0]]}),registry,backupIds));
+assert.throws(()=>backup.backupPlan(JSON.stringify({...config,assistants:[{...config.assistants[1],hideMenus:true}]}),registry,backupIds));
+console.log("PASS workspace backup validation and scoped restore plan");

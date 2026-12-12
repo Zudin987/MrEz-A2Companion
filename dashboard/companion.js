@@ -98,6 +98,30 @@ function nav(tab){
  $(tab).querySelector("h1")?.focus({preventScroll:true});
  if(tab==="preferences"||tab==="diagnostics")refresh();
 }
+// Export only workspace controls; never include history or plugin storage.
+function workspaceBackup(state,ids){
+ return {format:"mrez-workspace",version:1,assistants:ids.filter(id=>state.plugins?.some(p=>p.id===id&&!p.error)).map(id=>({id,enabled:!state.disabled?.includes(id),hideClosed:!!state.hideClosed?.includes(id),hideUnfocused:!!state.hideUnfocused?.includes(id),...(id==="black-cloud-cards"?{}:{hideMenus:!state.showInMenus?.includes(id)})}))};
+}
+function backupPlan(raw,state,ids){
+ if(typeof raw!=="string"||raw.length>16384)throw Error("Invalid or oversized configuration.");
+ const b=JSON.parse(raw);
+ if(b?.format!=="mrez-workspace"||b.version!==1||!Array.isArray(b.assistants)||b.assistants.length>ids.length)throw Error("Unsupported workspace configuration.");
+ const current=workspaceBackup(state,ids).assistants,seen=new Set(),plan=[];
+ for(const item of b.assistants){
+  if(!item||typeof item!=="object"||Array.isArray(item)||!ids.includes(item.id)||seen.has(item.id))throw Error("Unknown or duplicate assistant.");
+  seen.add(item.id);
+  const existing=current.find(x=>x.id===item.id);
+  if(!existing)throw Error("Assistant unavailable: "+item.id);
+  const keys=item.id==="black-cloud-cards"?["enabled","hideClosed","hideUnfocused"]:["enabled","hideClosed","hideUnfocused","hideMenus"];
+  if(keys.some(k=>typeof item[k]!=="boolean")||Object.keys(item).some(k=>k!=="id"&&!keys.includes(k)))throw Error("Invalid configuration for "+item.id);
+  for(const k of keys){
+   if(existing[k]===item[k])continue;
+   if(k==="enabled")plan.push({command:"plugin_set_enabled",args:{id:item.id,enabled:item[k]},key:k,value:item[k]});
+   else plan.push({command:"plugin_set_hide",args:{id:item.id,when:{hideClosed:"closed",hideUnfocused:"unfocused",hideMenus:"menus"}[k],hide:item[k]},key:k,value:item[k]});
+  }
+ }
+ return plan;
+}
 function controlFocus(){
  const element=document.activeElement;
  return {scope:element?.closest(".pane")?.id,label:element?.getAttribute("aria-label")};
@@ -114,6 +138,22 @@ async function action(fn,success="Settings saved."){
   if(!closed){render(document.activeElement===document.body?focus:controlFocus());lastList=0;refresh()}
  }
 }
+let reviewedBackup=null;
+function clearBackupReview(){reviewedBackup=null;$("backup-review").hidden=true;}
+function backupStatus(s){setText("backup-status",s);}
+$("backup-json").addEventListener("input",()=>{clearBackupReview();backupStatus("");});
+$("backup-cancel").onclick=()=>{clearBackupReview();backupStatus("Restore cancelled.");};
+$("backup-export").onclick=()=>{if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}clearBackupReview();$("backup-json").value=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);$("backup-json").focus();$("backup-json").select();backupStatus("Configuration ready. Copy the selected text to a safe place.");};
+$("backup-inspect").onclick=()=>{clearBackupReview();try{if(!loaded||busy)throw Error("Assistant list not ready.");const raw=$("backup-json").value,plan=backupPlan(raw,view,specs.map(s=>s.id));if(!plan.length){backupStatus("No changes needed.");return;}reviewedBackup={raw,signature:JSON.stringify(plan)};$("backup-changes").replaceChildren(...plan.map(op=>make("li","",specs.find(s=>s.id===op.args.id).name+" · "+({enabled:"Enabled",hideClosed:"Hide when game closed",hideUnfocused:"Hide when unfocused",hideMenus:"Hide in menus"}[op.key])+": "+(op.value?"On":"Off"))));setText("backup-summary",plan.length+" changes. Saved history is not modified.");$("backup-review").hidden=false;backupStatus("");}catch(e){backupStatus(String(e?.message||e));}};
+$("backup-apply").onclick=async()=>{
+ if(!reviewedBackup||busy||!loaded)return;
+ let plan;
+ try{plan=backupPlan($("backup-json").value,view,specs.map(s=>s.id));if(reviewedBackup.raw!==$("backup-json").value||reviewedBackup.signature!==JSON.stringify(plan))throw Error("Settings changed. Review the restore again.");}catch(e){clearBackupReview();backupStatus(String(e?.message||e));return;}
+ clearBackupReview();for(const id of ["backup-apply","backup-export","backup-inspect","backup-json"])$(id).disabled=true;
+ let completed=0;
+ try{await action(async()=>{for(const op of plan){view=await invoke(op.command,op.args);completed++;}backupStatus(completed+" changes restored.");},"Workspace configuration restored.");if(completed!==plan.length)backupStatus("Stopped after "+completed+" of "+plan.length+" changes. Review again to retry remaining changes.");}
+ finally{for(const id of ["backup-apply","backup-export","backup-inspect","backup-json"])$(id).disabled=false;}
+};
 function switchFor(s){const b=make("input","switch");b.type="checkbox";b.checked=enabled(s.id);b.disabled=busy||!plugin(s.id)||!!plugin(s.id)?.error;b.setAttribute("role","switch");b.setAttribute("aria-label","Enable "+s.name);if(b.disabled&&!busy)b.title=status(s.id);b.addEventListener("change",()=>{const next=b.checked;action(async()=>{view=await invoke("plugin_set_enabled",{id:s.id,enabled:next})})});return b}
 function syncVisibility(){
   const stage=$("assistant-stage");let shown=false;
@@ -155,7 +195,11 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   if(loaded){const counts=[["Game closed",specs.filter(s=>view?.hideClosed?.includes(s.id)).length,specs.length],["Unfocused",specs.filter(s=>view?.hideUnfocused?.includes(s.id)).length,specs.length],["Menus open",specs.filter(s=>s.id!=="black-cloud-cards"&&!view?.showInMenus?.includes(s.id)).length,specs.length-1]];setText("visibility-summary",counts.map(([label,n,total])=>label+": "+(n===total?"hide all":n===0?"show all":"hide "+n+"/"+total)).join(" · ")+" · Shop menus: automatic");}
  for(const s of specs){
   const p=plugin(s.id),previous=oldCards.get(s.id),previousRow=oldRows.get(s.id),page=$(s.tab),signature=JSON.stringify([loaded,p,enabled(s.id),view?.hideClosed?.includes(s.id),view?.hideUnfocused?.includes(s.id),view?.showInMenus?.includes(s.id)]);
-  if(previous?.dataset.signature===signature&&previousRow){for(const control of [...previous.querySelectorAll("input"),...previousRow.querySelectorAll("input"),...page.querySelectorAll(".modulehead input")])control.disabled=busy||!p||!!p.error;continue;}
+  if(previous?.dataset.signature===signature&&previousRow){
+   for(const control of [...previous.querySelectorAll("input"),...page.querySelectorAll(".modulehead input")]){control.checked=enabled(s.id);control.disabled=busy||!p||!!p.error;}
+   for(const [label,key,invert] of [["Game closed","hideClosed",false],["Game unfocused","hideUnfocused",false],["Menus open","showInMenus",true]]){const control=previousRow.querySelector('td[data-label="'+label+'"] input');if(control){const included=view?.[key]?.includes(s.id)??false;control.checked=invert?!included:included;control.disabled=busy||!p||!!p.error;}}
+   continue;
+  }
   const c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");c.dataset.assistant=s.id;c.dataset.signature=signature;
   const summary=make("small","assistant-state",status(s.id));summary.dataset.assistant=s.id;
   name.append(make("h2","",s.name),make("p","",s.desc),summary);
