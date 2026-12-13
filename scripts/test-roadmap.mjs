@@ -82,5 +82,12 @@ const castView={...fight,castOrder:[[1300,1],[1100,2]],ownCasts:[{code:2,name:"O
 assert.equal(m.rotation(castView,15)[0].name,"Observed");assert.equal(m.rotation(castView,15)[1].gap,200);
 assert.doesNotMatch(JSON.stringify(m.publicReport(fight)),/PrivateName|private notes|serverId/);
 assert.throws(()=>history.parseBackup(JSON.stringify({format:"mrez-encounters",version:1,records:[{...fight,castOrder:Array(257).fill([100,1])}]})));
+const runBase={id:"a",runLabel:"R",serverId:2,ownName:"Me",ownClass:"cleric",mapId:600001,start:1000,last:6000,duration:5000,ownDamage:1000,runHealing:10,runDeaths:0,outcome:"kill"};
+const runB={...runBase,id:"b",start:7000,last:12000,outcome:"wipe"};
+const run=m.runSummary([runBase,runB,{...runB,id:"overlap",start:8000,last:11000},{...runB,id:"other",serverId:3}],runBase);
+assert.equal(run.included.length,2);assert.equal(run.overlap,1);assert.equal(run.dps,200);assert.equal(run.downtime,1000);
+assert.equal(m.runSummary([runBase,{...runB,runHealing:undefined}],runBase).healing,null);
+assert.equal(m.reviewRange({timeline:[[0,10],[0,10]]},0,5000),null);
+console.log("PASS manual run totals: identity isolation, overlaps, missing values and active denominator");
 console.log("PASS roadmap foundations: selected buckets, ordered casts, anonymous report fields, cast retention validation");
 console.log("PASS archive recovery: preserved prior skill checkpoint and 250 records at count limit");

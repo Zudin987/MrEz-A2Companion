@@ -189,6 +189,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const raw=Array.isArray(v?.timeline)?v.timeline.slice(-120):[];
   const buckets=raw.filter(b=>Array.isArray(b)&&Number.isSafeInteger(b[0])&&Number.isFinite(b[1])&&b[1]>=0).sort((a,b)=>a[0]-b[0]);
   if(!buckets.length||!Number.isFinite(from)||!Number.isFinite(to)||from>=to)return null;
+  if(new Set(buckets.map(b=>b[0])).size!==buckets.length)return null;
   const chosen=buckets.filter(b=>b[0]>=from&&b[0]+5000<=to);
   if(!chosen.length)return null;
   const damage=chosen.reduce((a,b)=>a+b[1],0),seconds=chosen.length*5;
@@ -199,9 +200,21 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const names=new Map((v.ownCasts||[]).map(c=>[c.code,c.name]));
   return v.castOrder.slice(-256).filter(x=>Array.isArray(x)&&Number.isSafeInteger(x[0])&&Number.isInteger(x[1])&&x[0]>=v.start&&x[0]-v.start<seconds*1000).sort((a,b)=>a[0]-b[0]).map(([at,code],i,a)=>({ms:at-v.start,code,name:names.get(code)||String(code),gap:i?at-a[i-1][0]:null}));
  }
+ // Manually assigned dungeon runs; no inference across reconnects or ambiguous identities.
+ function runSummary(history,selected){
+  if(!selected?.runLabel||!selected.serverId||!selected.ownName||!selected.mapId||selected.dummy||selected.mapId<600000||selected.mapId>=700000)return null;
+  const records=history.filter(x=>x.runLabel===selected.runLabel&&x.serverId===selected.serverId&&x.ownName===selected.ownName&&x.ownClass===selected.ownClass&&x.mapId===selected.mapId&&!x.dummy).sort((a,b)=>a.start-b.start);
+  if(!records.length)return null;
+  const seen=new Set(),included=[];let overlap=0,last=-Infinity;
+  for(const x of records){if(seen.has(x.id)||!Number.isFinite(x.start)||!Number.isFinite(x.last)||x.last<x.start||!Number.isFinite(x.duration)||x.duration<=0||x.truncated||x.start<last){overlap++;continue;}seen.add(x.id);included.push(x);last=x.last;}
+  if(!included.length)return {records,included,overlap};
+  const sum=key=>included.every(x=>Number.isFinite(x[key])&&x[key]>=0)?included.reduce((n,x)=>n+x[key],0):null;
+  const active=sum("duration"),elapsed=included.at(-1).last-included[0].start,damage=sum("ownDamage");
+  return {records,included,overlap,elapsed,active,downtime:Math.max(0,elapsed-active),damage,healing:sum("runHealing"),deaths:sum("runDeaths"),dps:damage!==null&&active>0?damage/(active/1000):null,clears:included.filter(x=>x.outcome==="kill").length,wipes:included.filter(x=>x.outcome==="wipe").length};
+ }
  function publicReport(v){
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {reviewRange,rotation,publicReport,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {reviewRange,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

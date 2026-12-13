@@ -158,7 +158,7 @@ const CompanionHistory = (() => {
       check(Number.isFinite(v.duration)&&v.duration>0&&Number.isFinite(v.total)&&v.total>=0);
       check(Array.isArray(v.rows)&&v.rows.length>0&&v.rows.length<=32);
       check([v.timeline,v.ownCasts,v.review?.buffs,v.review?.events,v.review?.markers].every(list=>list==null||Array.isArray(list)&&list.length<=120&&list.every(x=>x&&typeof x==="object")));
-      check([v.notes,v.session,v.targetName].every(x=>x==null||typeof x==="string"&&x.length<=500));
+      check([v.notes,v.session,v.targetName,v.runLabel].every(x=>x==null||typeof x==="string"&&x.length<=500));
       for(const row of v.rows){
         check(typeof row?.name==="string"&&row.name.length<=128&&Number.isFinite(row.damage)&&row.damage>=0);
         check(Array.isArray(row.skills)&&row.skills.length<=96&&row.skills.every(s=>s&&Number.isFinite(s.damage)&&Number.isInteger(s.code)));

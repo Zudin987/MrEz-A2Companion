@@ -81,7 +81,7 @@
 <details class="history-extra"><summary>Transfer encounters</summary>
 <p>Export filtered encounters in batches of 10. Backups include names and notes. Paste a backup here to add missing records without replacing existing fights.</p>
 <label>Batch <input type="number" id="transfer-batch" min="1" max="25" value="1"></label>
-<button id="transfer-out" type="button">Export batch</button> <button id="transfer-in" type="button">Import missing</button>
+<label><input type="checkbox" id="transfer-private"> Include private names, notes, server and encounter metadata in compatible backup</label><button id="transfer-out" type="button">Export batch</button> <button id="transfer-in" type="button">Import missing</button>
 <textarea id="transfer-text" aria-label="Encounter backup" rows="3" spellcheck="false" style="width:100%"></textarea><p id="transfer-state" role="status"></p></details>
 <div class="history-filter-actions"><span id="history-filter-count" role="status"></span><button id="history-reset" type="button">Reset</button></div>
 <div id="history"></div><div class="history-pagination"><button id="history-prev" type="button">Previous</button><span id="history-page"></span><button id="history-next" type="button">Next</button></div>
@@ -92,7 +92,7 @@
 <label>Session or build <input maxlength="48" id="review-session" placeholder="Build A"></label>
 <label>Notes <textarea id="review-note" maxlength="500" rows="2" style="width:100%"></textarea></label>
 <button id="review-save" type="button">Save notes</button> <button id="review-copy" type="button">Copy anonymous summary</button>
-<details class="history-extra"><summary>Anonymous report export</summary><pre id="report-preview" style="white-space:pre-wrap"></pre><button id="report-preview-button" type="button">Preview anonymous report</button> <button id="report-html" type="button">Save offline HTML</button></details><p role="status" id="review-status"></p></details>
-<div id="history-preview" class="meter"></div><p id="history-detail-hint" class="muted">Select a player to inspect their recorded skills.</p><div id="history-skills" class="analysis"></div></div></div>
+<details class="history-extra"><summary>Anonymous report export</summary><pre id="report-preview" style="white-space:pre-wrap"></pre><button id="report-preview-button" type="button">Preview anonymous report</button> <button id="report-html" type="button">Save offline HTML</button> <button id="report-png" type="button">Save PNG</button></details><p role="status" id="review-status"></p></details>
+<details class="history-extra"><summary>Dungeon run (manual grouping)</summary><label>Unique run label <input id="run-label" maxlength="48" placeholder="Ludra visit 01"></label><button id="run-save" type="button">Save run assignment</button><div id="run-summary" role="status"></div></details><div id="history-preview" class="meter"></div><p id="history-detail-hint" class="muted">Select a player to inspect their recorded skills.</p><div id="history-skills" class="analysis"></div></div></div>
 </div></section>
 <script src="/_sdk/a2.js"></script><script src="runtime.js"></script><script src="meter-logic.js"></script><script src="meter-render.js"></script><script src="standby.js"></script><script src="history-storage.js"></script><script src="combat-review.js"></script><script src="plugin.js"></script><script src="assistant-layout.js"></script></body></html>

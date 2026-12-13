@@ -121,8 +121,15 @@ const CombatReview=(()=>{
    line((skill.name||skill.code)+(skill.dot?" · periodic":" · direct")+" · Max "+fmt(a?.max)+(match?" · "+(diff>0?"+":"")+fmt(diff)+" DPS":""));
   }
   if(r?.buffTicks){
-   line("Buff presence · "+r.buffTicks+" of "+r.ticks+" samples",true);
-   for(const b of r.buffs)line(b.name+" · "+pct(b.ticks*100/r.buffTicks));
+   line("Sampled buff presence · "+r.buffTicks+" of "+r.ticks+" samples (not verified uptime)",true);
+   const prior=match&&base?.review?.buffTicks?new Map(base.review.buffs.map(b=>[b.id,b])):null;
+   for(const b of r.buffs){const coverage=b.ticks*100/r.buffTicks,old=prior?.get(b.id),delta=old?coverage-old.ticks*100/base.review.buffTicks:null;line(b.name+" · "+pct(coverage)+(delta===null?"":(" · "+(delta>=0?"+":"")+delta.toFixed(1)+" pp vs baseline"))); }
+  }
+  if(match&&Array.isArray(base.castOrder)&&Array.isArray(v.castOrder)){
+   const a=MeterLogic.rotation(base,30),b=MeterLogic.rotation(v,30);line("Observed self rotation · opening 30s",true);
+   line("Baseline: "+(a.map(x=>x.name+" +"+(x.ms/1000).toFixed(1)+"s").join(" → ")||"No ordered casts"));
+   line("Current: "+(b.map(x=>x.name+" +"+(x.ms/1000).toFixed(1)+"s").join(" → ")||"No ordered casts"));
+   if(base.castOrderPartial||v.castOrderPartial)line("One or both sequences were truncated.");
   }
   if(r?.markers?.length){
    line("Observed boss HP crossings",true);
