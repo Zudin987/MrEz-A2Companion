@@ -796,12 +796,12 @@ function inputProfileName(){
  if(!name||name.length>40){setText("exp-profile-status","Enter a profile name (1–40 characters).");return null}
  return name;
 }
-function inputProfileChange(mode){
+async function inputProfileChange(mode){
  if(!inputKnown||inputArmed||inputBusy)return;
  const current=inputProfiles[inputProfile];
  if(mode==="delete"){
   if(inputProfiles.length===1)return;
-  if(!window.confirm("Delete profile "+current.name+" and its rules?"))return;
+  if(!await inputAsk("Delete profile?","Delete profile "+current.name+" and its rules? This cannot be undone.","Delete profile"))return;
   inputProfiles.splice(inputProfile,1);inputSelectProfile(Math.min(inputProfile,inputProfiles.length-1));return;
  }
  const name=inputProfileName();if(!name)return;
@@ -809,6 +809,18 @@ function inputProfileChange(mode){
  if(mode==="rename"){current.name=name;inputSelectProfile(inputProfile);return}
  if(inputProfiles.length>=MAX_INPUT_PROFILES){setText("exp-profile-status","Profile limit reached (20).");return}
  inputProfiles.push({name,rules:mode==="copy"?structuredClone(current.rules):[]});inputSelectProfile(inputProfiles.length-1);
+}
+function inputAsk(title,message,button){
+ const dialog=$("exp-confirm"),ack=$("exp-confirm-ack"),accept=$("exp-confirm-accept");
+ if(dialog.open)return Promise.resolve(false);
+ setText("exp-confirm-title",title);setText("exp-confirm-message",message);
+ $("exp-confirm-risk").hidden=true;$("exp-confirm-ack-row").hidden=true;
+ ack.checked=false;ack.onchange=null;accept.disabled=false;accept.textContent=button;
+ dialog.returnValue="";
+ return new Promise(resolve=>{
+  dialog.addEventListener("close",()=>resolve(dialog.returnValue==="yes"),{once:true});
+  accept.onclick=()=>dialog.close("yes");$("exp-confirm-cancel").onclick=()=>dialog.close("no");dialog.showModal();$("exp-confirm-cancel").focus();
+ });
 }
 function inputConfirm(start){
  const dialog=$("exp-confirm"),ack=$("exp-confirm-ack"),accept=$("exp-confirm-accept");
@@ -824,7 +836,7 @@ function inputConfirm(start){
 async function inputSwitchProfile(index){
  if(inputBusy||!inputKnown||index===inputProfile||!Number.isInteger(index)||!inputProfiles[index])return;
  if(inputArmed){
-  if(!window.confirm("Switch profile? This disables automation and cancels pending inputs. You must enable the new profile manually.")){$("exp-profile").value=String(inputProfile);return}
+  if(!await inputAsk("Switch profile?","This disables automation and cancels pending inputs. You must enable the new profile manually.","Switch profile")){$("exp-profile").value=String(inputProfile);return}
   await inputAction(false);
   if(inputArmed||!inputKnown){$("exp-profile").value=String(inputProfile);return}
  }
