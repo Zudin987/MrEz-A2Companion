@@ -233,13 +233,13 @@ function themeScope(view){if(view?.dummy)return "dummy";const map=view?.mapId??s
 function syncContentThemes(){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const node=$("theme-"+scope);node.replaceChildren(new Option("Use current appearance",""),...Object.entries(presetLabels).map(([key,label])=>new Option(label,key)),...customPresets.map(x=>new Option(x.name,"custom:"+x.name)));node.value=contentThemes[scope]||"";if(!node.value)delete contentThemes[scope];node.onchange=()=>{contentThemes={...contentThemes,[scope]:node.value};storePrefs();paint(true);};}}
 // Build card controls from the same bounds used for storage and imports.
 const cardLabels={
- standbyFollowOpacity:"Follow combat opacity",standbyOpacity:"Card opacity",
+ standbyFollowOpacity:"Use same background opacity as combat",standbyOpacity:"Separate standby background opacity",
  standbyFollowScale:"Follow combat scale",standbyScale:"Card scale",
  standbyPhoto:"Show photo",standbyBrightness:"Photo brightness",standbyTint:"Photo tint",
  standbyTintAmount:"Tint strength",standbyImageOpacity:"Image opacity",standbyPanel:"Panel color",
  standbyRadius:"Corner radius",standbyNameFont:"Character font",standbyNameSize:"Character size",
  standbyPowerFont:"CP font",standbyPowerSize:"CP size",standbyIcon:"Class icon size",standbyAccent:"Accent color",
- standbyIdleOpacity:"Resting opacity",standbyHoverOpacity:"Hover opacity",standbyIdentity:"Character information",
+ standbyIdleOpacity:"When not hovering (relative opacity)",standbyHoverOpacity:"When hovering (relative opacity)",standbyIdentity:"Character information",
  standbyEnergy:"Odyle Energy",standbyPerformance:"Ping and average"
 };
 for(const [key,[initial,min,max]] of Object.entries(MeterLogic.standbySpecs)){
@@ -561,7 +561,8 @@ $("preset-delete").onclick=()=>{const i=chosenPreset();if(i>=0)void storePresets
 $("custom-preset").onchange=()=>{const item=customPresets[chosenPreset()];if(item)$("preset-name").value=item.name;syncPresetActions();};
 $("preset-export").onclick=()=>{$("preset-json").value=JSON.stringify({version:1,appearance:MeterLogic.appearance(prefs)},null,2);$("preset-json").focus();$("preset-json").select();};
 $("preset-import").onclick=()=>{try{const raw=$("preset-json").value;if(raw.length>8192)throw Error("Preset is too large.");const data=JSON.parse(raw);if(data?.version!==1||!data.appearance||typeof data.appearance!=="object"||Array.isArray(data.appearance))throw Error("Invalid appearance preset.");applyLook(data.appearance);}catch(e){appearanceFeedback(e.message||String(e));}};
-async function start(){await a2.ready();captureSync(await a2.storage.get("meter-capture-policy").catch(()=>null));const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(p&&typeof p==="object"){prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyAfterIdle=p.standbyAfterIdle===true;delete prefs.idle;}
+$("meter-hint-dismiss").onclick=()=>{$("meter-first-hint").hidden=true;void a2.storage.set("meter-ui-hint-v1",true).catch(()=>{});};
+async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;captureSync(await a2.storage.get("meter-capture-policy").catch(()=>null));const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(p&&typeof p==="object"){prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyAfterIdle=p.standbyAfterIdle===true;delete prefs.idle;}
  if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50)contentThemes[scope]=value;}}
  appearanceBase=p&&Object.hasOwn(p,"appearanceBase")
   ?(p.appearanceBase==="original"||p.visualStudioVersion===1&&Object.hasOwn(builtins,p.appearanceBase)?p.appearanceBase:"")
@@ -576,8 +577,8 @@ async function start(){await a2.ready();captureSync(await a2.storage.get("meter-
 start().catch(e=>feedback(String(e)));
 a2.on("companionTask",id=>{
  if(id==="meter-history"){selectMeterTab("history");return;}if(id==="meter-live"){selectMeterTab("live");return;}if(id==="preview"){selectMeterTab("live");if(!previewMode)$("appearance-preview").click();return;}
- if(!["meter-standby","meter-appearance","meter-history-config","meter-tracking","meter-general"].includes(id))return;
- selectMeterTab(["meter-appearance","meter-standby"].includes(id)?"appearance":"settings");
+ if(!["meter-standby","meter-appearance","meter-history-config","meter-tracking","meter-general","meter-combat","saved-looks"].includes(id))return;
+ selectMeterTab(["meter-appearance","meter-standby","saved-looks"].includes(id)?"appearance":"settings");
  jumpToSettings(id);
 });
 function renderRun(){

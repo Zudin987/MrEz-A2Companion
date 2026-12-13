@@ -251,3 +251,5 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 .ux-home-check{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 12px}.ux-home-check small{flex:1 1 180px}.card .actions{flex-wrap:wrap}.card .actions button{min-width:0;white-space:normal}
 
 .ux-settings-links{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.overlay-window-state{display:block;margin-top:3px;font-size:11px;color:var(--muted,#a7b3c1)}
+
+.assistant-report{display:block;overflow-wrap:anywhere;color:var(--muted,#a7b3c1);font-size:11px}.assistant-report:empty{display:none}

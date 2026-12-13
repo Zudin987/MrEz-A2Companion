@@ -14,7 +14,7 @@ const specs=[
  {id:"performance-monitor",tab:"performance",name:"Ping & FPS",icon:"⌁",desc:"Performance monitor: live ping, game FPS and daily averages."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
-const frames=new Map(),scrollPositions=new Map();let meterSettingsPending=false;
+const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map();let meterSettingsPending=false;
 let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
  timers:"Pin an event to receive reminders. Automatic server selection follows your character.",
@@ -206,7 +206,7 @@ function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){
   const old=frames.get(s.id);
-  if(!enabled(s.id)){if(old){old.frame.destroy();old.container.remove();frames.delete(s.id)}continue}
+  if(!enabled(s.id)){if(old){old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);continue}
   if(old)continue;
   const container=make("div","embedded-panel"),loading=make("p","loading","Loading assistant controls…");
   loading.setAttribute("role","status");
@@ -220,7 +220,7 @@ function syncFrames(){
    retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()});
    container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onSize:(h,sectionTop)=>{
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;assistantReports.set(s.id,message);for(const node of document.querySelectorAll(".assistant-report"))if(node.dataset.assistant===s.id)node.textContent=message?"Last assistant report: "+message:"";},onSize:(h,sectionTop)=>{
    const el=container.querySelector("iframe");
    if(!el)return;
    el.title=s.name+" settings";
@@ -269,7 +269,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   }
   const c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");c.dataset.assistant=s.id;c.dataset.signature=signature;
   const summary=make("small","assistant-state",status(s.id));summary.dataset.assistant=s.id;
-  const windowState=make("small","overlay-window-state","Visibility not recently checked");windowState.dataset.assistant=s.id;name.append(make("h2","",s.name),make("p","",s.desc),summary,windowState);
+  const windowState=make("small","overlay-window-state","Visibility not recently checked");windowState.dataset.assistant=s.id;const report=make("small","assistant-report",assistantReports.get(s.id)?"Last assistant report: "+assistantReports.get(s.id):"");report.dataset.assistant=s.id;name.append(make("h2","",s.name),make("p","",s.desc),summary,windowState,report);
   const icon=make("div","glyph");icon.append(iconFor(s.tab));icon.setAttribute("aria-hidden","true");
   top.append(icon,name);
   const bottom=make("div","actions"),open=make("button","","Configure");
@@ -378,6 +378,20 @@ const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assist
  {tab:"objective",name:"Test boss HP overlay",desc:"preview objective boss health",task:"preview"},
  {tab:"cube",name:"Test cube radar",desc:"preview cube keys chime",task:"preview"},
  {tab:"timers",name:"Test event reminder",desc:"preview timer sound",task:"preview"},
+ {"tab":"meter","name":"DPS display columns and averaging","desc":"CP party damage current DPS percent ping FPS","task":"meter-combat"},
+ {"tab":"meter","name":"DPS saved appearance presets","desc":"custom profiles import export JSON themes","task":"saved-looks"},
+ {"tab":"raid","name":"Raid voice, volume and speed","desc":"audio offline yandere tsundere demon butler","task":"focus:raid-voice"},
+ {"tab":"raid","name":"Raid overlay appearance","desc":"callout size color text lock contrast","task":"focus:raid-look"},
+ {"tab":"combat","name":"Cooldown alert configuration","desc":"skill cooldown timer list tiles popup sound","task":"focus:cooldown"},
+ {"tab":"combat","name":"Buff alert configuration","desc":"buff expiry selection tracked effect voice","task":"focus:buffs"},
+ {"tab":"objective","name":"Automatic boss tracking","desc":"objective types scope auto nearby HP","task":"focus:boss-auto"},
+ {"tab":"objective","name":"Boss HP overlay layout","desc":"opacity size compact detailed lock","task":"focus:boss-layout"},
+ {"tab":"utility","name":"Align shop badges","desc":"card layout calibration purchase","task":"focus:shop-align"},
+ {"tab":"utility","name":"Shop visibility and filter","desc":"owned skin dim recommendations automatic badges","task":"focus:shop-filter"},
+ {"tab":"cube","name":"Radar detection and keys","desc":"cube keys inventory sound volume","task":"focus:cube-detect"},
+ {"tab":"cube","name":"Radar appearance","desc":"compact radar size lock opacity","task":"focus:cube-look"},
+ {"tab":"timers","name":"Event reminders and server settings","desc":"pin sound chime lead minutes community manual server","task":"focus:timer-options"},
+ {"tab":"performance","name":"Performance recording and overlay","desc":"FPS sample daily stats ping lock administrator","task":"focus:perf-record"},
  {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
  {tab:"meter",name:"Boss enrage timers",desc:"DPS pace",task:"meter-history-config"},
  {tab:"meter",name:"Appearance presets",desc:"meter bars",task:"meter-appearance"},
