@@ -272,6 +272,12 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.9.3'){$notes=@'
+          - Improved standard Windows keyboard compatibility for Experimental rules.
+          - Retained opt-in warnings, focus guards and default-disabled behavior.
+          - In-game skill activation is not yet verified; game input restrictions remain unchanged.
+          '@
+          }
           if($version -ceq '1.9.2'){$notes=@'
           - Redesigned Experimental profiles, rules, controls and live diagnostics.
           - Changed Windows input to a normal short press and clarified that accepted input is not confirmed game action.

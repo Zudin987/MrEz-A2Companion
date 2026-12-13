@@ -254,6 +254,17 @@ fn foreground() -> Option<usize> {
 #[cfg(not(target_os = "windows"))]
 fn foreground() -> Option<usize> { None }
 
+// Convert the documented MAPVK_VK_TO_VSC_EX result into KEYBDINPUT fields.
+#[cfg(any(target_os = "windows", test))]
+fn mapped_scan(mapped:u32)->Option<(u16,u32)> {
+    let scan=(mapped&0xff) as u16;
+    if scan==0{return None}
+    match mapped>>8 {
+        0=>Some((scan,0x0008)),
+        0xe0=>Some((scan,0x0008|0x0001)),
+        _=>None,
+    }
+}
 #[cfg(target_os = "windows")]
 fn send(rule: Rule, hwnd: usize) -> Result<(), &'static str> {
     // Native Win32 ABI. INPUT union uses pointer-sized dwExtraInfo on both architectures.
@@ -271,17 +282,29 @@ fn send(rule: Rule, hwnd: usize) -> Result<(), &'static str> {
     unsafe extern "system" {
         fn SendInput(count: u32, inputs: *const Input, size: i32) -> u32;
         fn GetAsyncKeyState(vk: i32) -> i16;
+        fn GetWindowThreadProcessId(hwnd:isize,pid:*mut u32)->u32;
+        fn GetKeyboardLayout(thread:u32)->isize;
+        fn MapVirtualKeyExW(code:u32,map_type:u32,layout:isize)->u32;
         fn GetCursorPos(point: *mut Point) -> i32;
         fn WindowFromPoint(point: Point) -> isize;
         fn GetAncestor(hwnd: isize, flags: u32) -> isize;
     }
     let (down, up, vk) = match rule.device {
         Device::Keyboard => {
-            let extended = if matches!(rule.code, 0x21..=0x28 | 0x2D..=0x2E) { 1 } else { 0 };
-            let k = |flags| Input { kind: 1, payload: Payload { keyboard: Keyboard {
-                vk: rule.code, scan: 0, flags, time: 0, extra: 0
+            // Use the foreground thread's keyboard layout, not Companion's.
+            // Still standard SendInput; Windows continues to identify it as synthetic.
+            let mapped=unsafe{
+                let thread=GetWindowThreadProcessId(hwnd as isize,std::ptr::null_mut());
+                if thread==0{return Err("Cannot identify foreground keyboard layout")}
+                let layout=GetKeyboardLayout(thread);
+                if layout==0{return Err("Cannot read foreground keyboard layout")}
+                MapVirtualKeyExW(u32::from(rule.code),4,layout)
+            };
+            let (scan,flags)=mapped_scan(mapped).ok_or("Key has no supported scan code")?;
+            let k=|flags| Input {kind:1,payload:Payload{keyboard:Keyboard{
+                vk:0,scan,flags,time:0,extra:0
             }}};
-            (k(extended), k(extended | 2), rule.code as i32)
+            (k(flags),k(flags|2),rule.code as i32)
         }
         Device::Mouse => {
             let (d, u, data, vk) = match rule.code {
@@ -320,6 +343,15 @@ fn send(_: Rule, _: usize) -> Result<(), &'static str> { Err("Windows input unav
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mapped_scan_preserves_standard_and_extended_keys() {
+        assert_eq!(mapped_scan(0x09),Some((0x09,0x0008)));
+        assert_eq!(mapped_scan(0xe048),Some((0x48,0x0009)));
+        assert_eq!(mapped_scan(0x48),Some((0x48,0x0008)));
+        assert_eq!(mapped_scan(0),None);
+        assert_eq!(mapped_scan(0xe11d),None);
+        assert_eq!(mapped_scan(0xe000),None);
+    }
     #[test]
     fn delays_are_bounded_and_fixed_modes_exact() {
         let mut seed = 123;

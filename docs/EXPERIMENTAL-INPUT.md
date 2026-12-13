@@ -13,3 +13,7 @@ Up to 20 named local profiles, each with up to five rules. Create, duplicate, re
 ## Input diagnostics and UI (v1.9.2)
 
 The Windows input sender uses a conventional 60 ms key/button press rather than submitting both transitions together. Windows accepting the down/up calls is not evidence that AION 2 processed the input. The session displays accepted, pending, and skipped counts plus per-rule live state and the last result. Profiles are unchanged; rules can be edited while stopped. The builder is hidden while active. The 50 ms gap is measured from the preceding completed press; simultaneous inputs may expire rather than be delivered late. Live game verification remains necessary.
+
+## Standard keyboard compatibility (v1.9.3)
+
+Keyboard rules now use documented Windows scan-code input with the foreground thread's keyboard layout, rather than virtual-key-only input. The standard SendInput API, focus checks, 60 ms hold, opt-in warnings and manual arming remain unchanged. Extended keys use the documented extended-key flag; unmappable keys fail with an explicit diagnostic. No drivers, game hooks or filtering bypasses are added. Acceptance remains distinct from successful in-game action; if the game rejects synthetic gameplay input, this change does not override that restriction.
