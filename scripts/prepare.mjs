@@ -973,6 +973,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
 
  data=prepared.get(dataPath);
  data=replaceOnce(data,'        let before = inner.last_hp.insert(entity_id, hp);',`        let before = inner.last_hp.insert(entity_id, hp);
+        companion_player_hp(&mut inner,entity_id,hp as i64);
         if hp==0||before==Some(0)||inner.dead_entity_ids.contains(&entity_id){companion_health(&mut inner,entity_id,hp==0);}`,'meter revive and death from player HP');
  data=replaceOnce(data,'        let first_death = inner.dead_entity_ids.insert(entity_id);',`        let first_death = inner.dead_entity_ids.insert(entity_id);
         companion_health(&mut inner,entity_id,true);if let Some(m)=inner.companion_meter.as_mut(){m.target_dead(entity_id);}`,'meter explicit death packet');

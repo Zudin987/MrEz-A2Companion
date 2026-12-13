@@ -3,7 +3,7 @@ const entries=[],put=(el,value)=>{value=String(value);if(el.textContent!==value)
 function sec(value){return Math.ceil(value/1000)+"s";}
 a2.on("widget",view=>{
  if(!view||!Array.isArray(view.rows)){hud.hidden=true;return}
- hud.hidden=false;put(title,view.title||"Skill cooldowns");hud.style.opacity=String(Math.max(.3,Math.min(1,Number(view.opacity)/100||.9)));
+ hud.hidden=false;hud.dataset.layout=view.layout==="tiles"?"tiles":"list";put(title,view.title||"Skill cooldowns");hud.style.opacity=String(Math.max(.3,Math.min(1,Number(view.opacity)/100||.9)));
  const data=view.rows.slice(0,8);put(count,data.length?data.length+" tracked":"");
  while(entries.length>data.length)entries.pop().row.remove();
  while(entries.length<data.length){const row=document.createElement("div"),dot=document.createElement("i"),name=document.createElement("span"),out=document.createElement("output"),pips=document.createElement("span"),time=document.createElement("span"),estimate=document.createElement("small");row.className="skill";dot.className="skill-dot";name.className="skill-name";pips.className="charge-pips";estimate.className="skill-est";estimate.textContent="Est.";estimate.title="Estimated from observed game events, not confirmed by the server";out.append(pips,time,estimate);row.append(dot,name,out);rows.append(row);entries.push({row,name,time,pips,estimate});}

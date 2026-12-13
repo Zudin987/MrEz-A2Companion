@@ -10,6 +10,14 @@ fn companion_member(inner:&Inner,id:i32)->Option<&str>{
     Some(name.as_str())
 }
 
+fn companion_player_hp(inner:&mut Inner,id:i32,hp:i64){
+    if !inner.companion_meter_policy.frames||!inner.self_in_roster||inner.party_members.len()>32||!inner.current_map_id.is_some_and(|m|(600_000..700_000).contains(&m)){return}
+    let Some(name)=companion_member(inner,id).map(str::to_owned)else{return};
+    let Some(member)=inner.party_members.get(&name)else{return};
+    let server=if inner.local_player_id==Some(i64::from(id)){inner.self_server}else{inner.player_servers.get(&name).copied().unwrap_or(0)};
+    if server==0||server!=member.server_id{return}
+    if let Some(m)=inner.companion_meter.as_mut(){m.party_hp(id,&name,server as i64,hp,now_ms());}
+}
 fn companion_health(inner:&mut Inner,id:i32,dead:bool){
     if inner.companion_meter.is_none(){return}
     let member=companion_member(inner,id).map(str::to_owned);
@@ -41,6 +49,22 @@ fn companion_group(inner:&Inner,view:&mut serde_json::Value){
             if row["name"].as_str()!=Some(name)||!seen.insert(name){duplicate=true;continue}
             current+=row["currentDps"].as_f64().unwrap_or(0.0);
             average+=row["dps"].as_f64().unwrap_or(0.0);
+        }
+    }
+    if inner.companion_meter_policy.frames&&size<=32&&!view["idle"].as_bool().unwrap_or(false)&&!view["ended"].as_bool().unwrap_or(false){
+        if let Some(m)=inner.companion_meter.as_ref(){
+            let now=now_ms();let mut members:Vec<_>=inner.party_members.iter().collect();members.sort_by(|a,b|a.0.cmp(b.0));
+            let frames:Vec<_>=members.into_iter().map(|(name,member)|{
+                let mut candidates=m.party_vitals().iter().filter(|(id,(n,s,_,at))|n==name&&*s==member.server_id as i64&&now>=*at&&now.saturating_sub(*at)<=5000&&companion_member(inner,**id)==Some(name.as_str()));
+                let first=candidates.next();let sample=if candidates.next().is_none(){first}else{None};
+                let (hp,max,job)=if let Some((id,(_,_,hp,_)))=sample{
+                    let max=inner.hp_max.get(id).map(|v|*v as i64).filter(|v|*v>0&&*hp<=*v);
+                    let job=view["rows"].as_array().and_then(|rows|rows.iter().find(|r|r["id"].as_i64()==Some(i64::from(*id))&&r["name"].as_str()==Some(name.as_str()))).and_then(|r|r["job"].as_str());
+                    (Some(*hp),max,job)
+                }else{(None,None,None)};
+                json!({"name":name,"hp":hp,"max":max,"job":job})
+            }).collect();
+            view["partyFrames"]=json!(frames);
         }
     }
     view["groupSize"]=json!(size);

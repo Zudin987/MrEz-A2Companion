@@ -12,7 +12,7 @@ for(const [height,label] of [[22,"Compact"],[25,"Standard"],[28,"Roomy"]])$("row
 const WALLPAPER_KEY="meter-standby-wallpaper";
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[];
 const savePrefs=Companion.preference(v=>a2.storage.set("meter-prefs",v),$("save-state"));
-const captureDefaults={dungeon:true,dummy:true,world:false,abyss:false,scope:"party",targets:"boss",protect:true,dummySeconds:0};
+const captureDefaults={dungeon:true,dummy:true,world:false,abyss:false,scope:"party",targets:"boss",protect:true,frames:false,dummySeconds:0};
 const captureKeys=Object.keys(captureDefaults);
 function captureRead(){return Object.fromEntries(captureKeys.map(k=>[k,typeof captureDefaults[k]==="boolean"?$("capture-"+k).checked:k==="dummySeconds"?Number($("capture-"+k).value):$("capture-"+k).value]));}
 function captureWarning(){const v=captureRead();$("capture-warning").hidden=!(v.abyss||v.scope==="nearby");}
@@ -33,7 +33,7 @@ function queueHistory(task){
  return run;
 }
 async function persistFight(view){
- const {rollingPerformance,...saved}=view;
+ const {rollingPerformance,partyFrames,...saved}=view;
  showCommittedHistory(await archive.save(saved));
 }
 async function removeHistory(entries){

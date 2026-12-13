@@ -14,10 +14,10 @@ const PENDING_MISSES:usize=256;
 const PENDING_DAMAGE:usize=128;
 const PENDING_MS:i64=3000;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) struct Policy{pub dungeon:bool,pub dummy:bool,pub world:bool,pub abyss:bool,pub scope:u8,pub targets:u8,pub protect:bool,pub dummy_seconds:u32}
-impl Default for Policy{fn default()->Self{Self{dungeon:true,dummy:true,world:false,abyss:false,scope:1,targets:0,protect:true,dummy_seconds:0}}}
+pub(super) struct Policy{pub dungeon:bool,pub dummy:bool,pub world:bool,pub abyss:bool,pub scope:u8,pub targets:u8,pub protect:bool,pub frames:bool,pub dummy_seconds:u32}
+impl Default for Policy{fn default()->Self{Self{dungeon:true,dummy:true,world:false,abyss:false,scope:1,targets:0,protect:true,frames:false,dummy_seconds:0}}}
 impl Policy{
- pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:v["protect"].as_bool().unwrap_or(true),dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|60|180|300)).unwrap_or(0) as u32}}
+ pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:v["protect"].as_bool().unwrap_or(true),frames:v["frames"].as_bool().unwrap_or(false),dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|60|180|300)).unwrap_or(0) as u32}}
  pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if (600_000..700_000).contains(&m){self.dungeon}else{self.world&&super::is_open_world_map(m)},_=>false}}
  pub fn eligible(self,map:Option<i32>,dummy:bool,boss:bool)->bool{self.area(map,dummy)&&(dummy||boss||self.targets!=0)}
  pub fn actor(self,own:bool,party:bool,known:bool,dummy:bool)->bool{own||(!dummy&&((self.scope>=1&&party)||(self.scope==2&&known)))}
@@ -102,10 +102,12 @@ impl Activity {
 struct Actor { dirty:std::sync::atomic::AtomicBool, activity:Option<Box<Activity>>, dead_at:Option<i64>, dead_ms:i64, first:Option<i64>, effects:Effects, healing:i64, damage_taken:i64, multi_hits:u64, priority:u8, name:String, job:String, cp:Option<i64>, own:bool, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64, dead:bool, deaths:u32, recent:Recent }
 struct Fight { cap:usize, fallen:std::collections::BTreeSet<String>, initial_hp:Option<f64>, own_casts:BTreeMap<i32,(u32,u8,i64,i64)>, cast_order:VecDeque<(i64,i32)>, cast_order_partial:bool, incoming_recent:VecDeque<(i64,i32,i64,i32)>, incoming_partial:bool, death_recaps:VecDeque<(i64,bool,Vec<(i64,i32,i64,i32)>)>, own_timeline:BTreeMap<i64,(i64,u64,u64)>, own_timeline_partial:bool, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
 #[derive(Default)]
-pub(super) struct Meter { last_focus:std::sync::atomic::AtomicI32, last_idle:std::sync::atomic::AtomicBool, checkpoint:std::sync::atomic::AtomicI64, compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:BTreeMap<i32,VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
+pub(super) struct Meter { party_vitals:BTreeMap<i32,(String,i64,i64,i64)>, last_focus:std::sync::atomic::AtomicI32, last_idle:std::sync::atomic::AtomicBool, checkpoint:std::sync::atomic::AtomicI64, compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:BTreeMap<i32,VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
 pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool,pub dummy:bool}
 impl Meter {
  pub fn clear(&mut self){let policy=self.policy;let compact_only=self.compact_only;*self=Self{policy,compact_only,..Self::default()};}
+ pub fn party_hp(&mut self,id:i32,name:&str,server:i64,hp:i64,at:i64){if !self.policy.frames||server<=0||hp<0{return}self.party_vitals.retain(|_,(_,_,_,seen)|at.saturating_sub(*seen)<=5000);if self.party_vitals.len()>=EXTENDED_ACTORS&&!self.party_vitals.contains_key(&id){return}self.party_vitals.insert(id,(name.to_owned(),server,hp,at));}
+ pub fn party_vitals(&self)->&BTreeMap<i32,(String,i64,i64,i64)>{&self.party_vitals}
  pub fn resources(&self)->(usize,usize,usize){
   let actors=self.fights.values().flat_map(|f|f.actors.values());
   (actors.clone().count(),actors.map(|a|a.skills.len()).sum(),self.pending_damage.values().map(VecDeque::len).sum())
@@ -189,7 +191,7 @@ impl Meter {
   if self.pending_misses.range((h.target,h.actor,i32::MIN)..=(h.target,h.actor,i32::MAX)).next().is_some(){
   self.pending_misses.retain(|&(target,actor,skill), (at,miss,resist)|{if h.at.saturating_sub(*at)>PENDING_MS{return false;}if target==h.target&&actor==h.actor&&h.at>=*at{a.misses=a.misses.saturating_add(*miss);a.resists=a.resists.saturating_add(*resist);if a.skills.contains_key(&(skill,false))||a.skills.len()<(if priority==0{24}else{SKILLS}){let s=a.skills.entry((skill,false)).or_default();s.misses=s.misses.saturating_add(*miss);s.resists=s.resists.saturating_add(*resist);}return false;}true});}
   let bucket=h.at.div_euclid(5000)*5000;if f.timeline.back().is_some_and(|(t,_)|*t==bucket){if let Some((_,d))=f.timeline.back_mut(){*d=d.saturating_add(i64::from(h.amount));}}else if f.timeline.back().is_none_or(|(t,_)|*t<bucket){let first=f.timeline.back().map(|(t,_)|t.saturating_add(5000)).unwrap_or(bucket).max(bucket.saturating_sub(595000));for t in (first..bucket).step_by(5000){if f.timeline.len()>=120{f.timeline.pop_front();}f.timeline.push_back((t,0));}if f.timeline.len()>=120{f.timeline.pop_front();}f.timeline.push_back((bucket,i64::from(h.amount)));}else if let Some((_,d))=f.timeline.iter_mut().rev().find(|(t,_)|*t==bucket){*d=d.saturating_add(i64::from(h.amount));}
-  if h.own&&!self.compact_only{let cutoff=f.last.div_euclid(5000)*5000-595000;f.own_timeline.retain(|at,_|*at>=cutoff);if bucket>=cutoff{let v=f.own_timeline.entry(bucket).or_default();v.0=v.0.saturating_add(i64::from(h.amount));v.1=v.1.saturating_add(1);v.2=v.2.saturating_add(u64::from(h.crit));}}
+  if h.own&&!self.compact_only{let cutoff=f.last.div_euclid(5000)*5000-595000;while f.own_timeline.first_key_value().is_some_and(|(at,_)|*at<cutoff){f.own_timeline.pop_first();}if bucket>=cutoff{let v=f.own_timeline.entry(bucket).or_default();v.0=v.0.saturating_add(i64::from(h.amount));v.1=v.1.saturating_add(1);v.2=v.2.saturating_add(u64::from(h.crit));}}
   let keep=self.focus.filter(|id|*id!=h.target).and_then(|id|self.fights.get(&id)).is_some_and(|old|old.boss&&!boss&&!old.ended&&h.at.saturating_sub(old.last)<IDLE);
   if h.own{self.own_at=h.at;if self.locked.is_none()&&((self.policy.targets==1&&!h.dot)||self.policy.targets!=1&&!keep||self.focus.is_none()){self.focus=Some(h.target);}}else if self.locked.is_none()&&(self.focus.is_none()||h.at.saturating_sub(self.own_at)>IDLE){self.focus=Some(h.target);}
  }
@@ -370,6 +372,14 @@ mod tests{
  m.own_cast(1,123,2,1200);m.own_cast(1,123,2,1250);m.own_cast(1,123,3,1300);m.own_cast(2,123,4,1400);assert_eq!(m.snapshot(1400).unwrap()["ownCasts"][0]["count"],2);assert_eq!(m.snapshot(1400).unwrap()["castOrder"],json!([[1200,123],[1300,123]]));
 }
 
+#[cfg(test)] #[test] fn companion_roadmap_party_vitals_opt_in_and_bound(){
+ let mut m=Meter::default();m.party_hp(1,"Me",2,100,1000);assert!(m.party_vitals().is_empty());
+ let p=Policy{frames:true,..Policy::default()};m.set_policy(p);
+ for id in 1..100{m.party_hp(id,"Member",2,100,1000);}
+ assert_eq!(m.party_vitals().len(),EXTENDED_ACTORS);
+ m.party_hp(99,"New",2,200,7000);assert_eq!(m.party_vitals().len(),1);
+ m.clear();assert!(m.party_vitals().is_empty());
+}
 #[cfg(test)] #[test] fn companion_roadmap_death_buffer_is_bounded(){
  let mut m=Meter::default();
  m.note(Hit{target:7,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at:1000,skill:11,dot:false,amount:100,crit:false,dummy:false});

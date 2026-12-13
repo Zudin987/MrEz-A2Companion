@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 let live={game:false,identity:"",rows:[],buffs:[]},ready=false,visible=false;
-let modes={cooldowns:false,buffs:false},prefs={overlay:false,lock:false,opacity:90,characters:{}},buffPrefs={};
+let modes={cooldowns:false,buffs:false},prefs={overlay:false,lock:false,opacity:90,cooldownLayout:"list",buffLayout:"list",characters:{}},buffPrefs={};
 const feedback=t=>Companion.put($("feedback"),t);
 const save=Companion.preference(v=>a2.storage.set("cooldowns-v2",v),$("save-state")),saveBuff=Companion.preference(v=>a2.storage.set("buffs-v1",v),$("buff-save-state"));
 const groups=[
@@ -89,7 +89,7 @@ function settings(g,force=false){
  }
  $(g.empty).hidden=ids.length>0;Companion.put($(g.empty),only?"No selected entries match.":query?"No matching entries.":g.key==="buffs"?"Waiting for a named timed effect on your character…":"Waiting for your first skill record…");
 }
-function render(){if(!ready)return;if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode below":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":[modes.cooldowns&&("Cooldowns · "+selected(groups[0]).length+"/8"),modes.buffs&&("Buffs · "+selected(groups[1]).length+"/8")].filter(Boolean).join("   /   "));for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>{const r=map.get(id),charge=g.key==="cooldowns"&&isCharge(r);return {name:g.known.get(id)||c.name||id,time:entryState(g,id,r),pending:!r&&!g.known.has(id),kind:g.key==="buffs"?"buff":charge?"charge":"skill",estimated:r?.estimated===true,charges:charge?r?.charges:null,max:charge?r?.max:null,next:charge?r?.next:null,remaining:r?.remaining,stacks:g.key==="buffs"?r?.stacks:null,known:!!r};});const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],opacity:prefs.opacity,notice}:null)}}
+function render(){if(!ready)return;if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode below":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":[modes.cooldowns&&("Cooldowns · "+selected(groups[0]).length+"/8"),modes.buffs&&("Buffs · "+selected(groups[1]).length+"/8")].filter(Boolean).join("   /   "));for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>{const r=map.get(id),charge=g.key==="cooldowns"&&isCharge(r);return {name:g.known.get(id)||c.name||id,time:entryState(g,id,r),pending:!r&&!g.known.has(id),kind:g.key==="buffs"?"buff":charge?"charge":"skill",estimated:r?.estimated===true,charges:charge?r?.charges:null,max:charge?r?.max:null,next:charge?r?.next:null,remaining:r?.remaining,stacks:g.key==="buffs"?r?.stacks:null,known:!!r};});const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],layout:g.key==="cooldowns"?prefs.cooldownLayout:prefs.buffLayout,opacity:prefs.opacity,notice}:null)}}
 function clear(g){clearTimeout(g.noticeTimer);g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
@@ -145,11 +145,12 @@ for(const id of ["overlay","lock","opacity"])$(id).addEventListener("change",asy
  if(id==="lock"&&await Companion.lock(e.target,prefs.lock,feedback)===null)return;
  prefs[id]=value;void save(structuredClone(prefs));render();
 });
+for(const [id,key] of [["cooldown-layout","cooldownLayout"],["buff-layout","buffLayout"]])$(id).addEventListener("change",e=>{prefs[key]=e.target.value==="tiles"?"tiles":"list";void save(structuredClone(prefs));render();});
 async function start(){await a2.ready();const saved=await a2.storage.get("cooldowns-v2").catch(()=>null);
- if(saved&&typeof saved==="object")prefs={overlay:saved.overlay===true,lock:saved.lock===true,opacity:Math.min(100,Math.max(30,Number(saved.opacity)||90)),characters:saved.characters&&typeof saved.characters==="object"&&!Array.isArray(saved.characters)?Object.fromEntries(Object.entries(saved.characters).slice(0,32)): {}};
+ if(saved&&typeof saved==="object")prefs={overlay:saved.overlay===true,lock:saved.lock===true,opacity:Math.min(100,Math.max(30,Number(saved.opacity)||90)),cooldownLayout:saved.cooldownLayout==="tiles"?"tiles":"list",buffLayout:saved.buffLayout==="tiles"?"tiles":"list",characters:saved.characters&&typeof saved.characters==="object"&&!Array.isArray(saved.characters)?Object.fromEntries(Object.entries(saved.characters).slice(0,32)): {}};
  const sm=await a2.storage.get("tracking-modes").catch(()=>null);modes={cooldowns:sm?.cooldowns===true,buffs:sm?.buffs===true};const bp=await a2.storage.get("buffs-v1").catch(()=>null);if(bp&&typeof bp==="object"&&!Array.isArray(bp))buffPrefs=Object.fromEntries(Object.entries(bp).slice(0,32));
  for(const g of groups)$(g.toggle).checked=modes[g.key];
- $("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;
+ $("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("cooldown-layout").value=prefs.cooldownLayout;$("buff-layout").value=prefs.buffLayout;
  await a2.widgets.lock(prefs.lock).catch(()=>{});
  ready=true;for(const g of groups)settings(g,true);render();
 }

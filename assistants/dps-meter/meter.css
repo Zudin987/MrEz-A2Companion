@@ -871,3 +871,6 @@ body>.hud.detail-window.player-report{
  .player-report .detail-number:first-child{grid-column:1/-1}
  .player-report .detail-modes .analysis-back{font-size:12px}
 }
+
+/* Opt-in party HP; uses the existing meter WebView. */
+.party-frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:4px 5px}.party-frames[hidden]{display:none}.party-frame{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px;background:#142031a8;border:1px solid #ffffff16;border-left:2px solid var(--frame-job,#697589);border-radius:4px;padding:3px 4px;font-size:10px;min-width:0}.frame-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.frame-value{font-size:10px;white-space:nowrap;color:#cbd8e6}.frame-bar{grid-column:1/-1;height:3px;background:#ffffff13;overflow:hidden;border-radius:2px}.frame-fill{display:block;height:100%;background:#83caa4}.party-frame[data-state=low] .frame-fill{background:#e7a65d}.party-frame[data-state=dead] .frame-value{color:#f28484}.party-frame[data-state=unknown] .frame-value{color:#9da7b5}

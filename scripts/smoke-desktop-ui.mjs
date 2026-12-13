@@ -780,6 +780,7 @@ try{
     skills:[{code:12,name:'Sample Skill 12',hits:40,crits:40,damage:300000,misses:3,resists:1},{code:13,name:'Other',hits:60,crits:12,damage:300000,misses:0,resists:0}]}}));
   assert.equal(await page.locator('.skill-search').inputValue(),'Sample Skill 12');
   assert.equal(await page.locator('.skill-sort').inputValue(),'impact');
+  assert.equal(await page.getByRole('combobox',{name:'Opening rotation range'}).count(),1);
   assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');
   assert.equal(await page.locator('.skill-row .skill-share').textContent(),'+32.0 pp');
   await page.getByRole('button',{name:'Accuracy',exact:true}).click();
