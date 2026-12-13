@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:false, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", pins:["festival-elyos","invasion-elyos","boss-kaira","field:101023","field:101022","field:101021","field:101024","boss-nahma","field:2001","artifact","boss-executor-argo","boss-executor-kaira","boss-executor-tamasa"]};
+const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:false, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos","boss-kaira","field:101023","field:101022","field:101021","field:101024","boss-nahma","field:2001","artifact","boss-executor-argo","boss-executor-kaira","boss-executor-tamasa"]};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -7,11 +7,15 @@ const scheduledSpawns={"field:2001":["2001"],"boss-kaira":["2002"],"boss-nahma":
 const reportIds=new Set([...mapBosses,...Object.values(scheduledSpawns).flat().map(id=>"field:"+id)]),scheduledActive=new Map(),seenUp=new Map();
 const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
 let prefs = {...defaults,pins:[...defaults.pins]};
+let pinCache=null;
 function effectivePins(){
  const side=String(server)[0]==="2"?"asmodian":"elyos";
- return [...new Set(prefs.pins.map(id=>/^(festival|invasion)-(elyos|asmodian)$/.test(id)?id.replace(/-(elyos|asmodian)$/,"-"+side):id))];
+ if(pinCache?.pins===prefs.pins&&pinCache.side===side&&pinCache.auto===prefs.autoFactionPins)return pinCache.ids;
+ const ids=[...new Set(prefs.pins.map(id=>prefs.autoFactionPins&&/^(festival|invasion)-(elyos|asmodian)$/.test(id)?id.replace(/-(elyos|asmodian)$/,"-"+side):id))];
+ pinCache={pins:prefs.pins,side,auto:prefs.autoFactionPins,ids,set:new Set(ids)};
+ return ids;
 }
-function isPinned(id){return effectivePins().includes(id);}
+function isPinned(id){effectivePins();return pinCache.set.has(id);}
 let server = 0, detectedServer=0, game = false, visible = false, ready = false, cacheDirty = false;
 let local = new Map(), shared = new Map(), rows = new Map(), order = [];
 const serverCaches = new Map();
@@ -38,6 +42,7 @@ function restore(raw) {
     overlay:raw.visualVersion===1?raw.overlay!==false:true, visualVersion:1, lock:raw.lock === true, alerts:raw.alerts !== false,
     sound:raw.sound === true, chime:Object.hasOwn(CHIMES,raw.chime)?raw.chime:"chime",volume:Number.isFinite(raw.volume)?Math.max(0,Math.min(100,raw.volume)):65, community:typeof raw.community==="boolean"?raw.community:raw.communityVersion===1||Object.keys(raw).length>0, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false, size:["small","normal","large"].includes(raw.size)?raw.size:"normal",
     leadMinutes:[1,3,5,10,15].includes(Number(raw.leadMinutes))?Number(raw.leadMinutes):5,
+    autoFactionPins:raw.autoFactionPins===true,
     pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.flatMap(id=>id==="boss-tamasa-argo-kaira"?["boss-executor-tamasa","boss-executor-argo","boss-executor-kaira"]:[id]).filter(id => byId.has(id)) : [])].slice(0, items.length)
   };
 }
@@ -163,7 +168,7 @@ function star(item) {
   pin.type = "button";
   pin.addEventListener("click", () => {
     const active = isPinned(item.id);
-    prefs.pins = active ? prefs.pins.filter(id => id !== item.id && !(/^(festival|invasion)-/.test(item.id)&&id.split("-")[0]===item.id.split("-")[0])) : [...prefs.pins, item.id];
+    prefs.pins = active ? prefs.pins.filter(id => id !== item.id && !(prefs.autoFactionPins&&/^(festival|invasion)-/.test(item.id)&&id.split("-")[0]===item.id.split("-")[0])) : [...prefs.pins, item.id];
     void savePrefs(prefs);
     feedback("");
     tick();
@@ -271,7 +276,7 @@ function tick() {
   for(const [id,notice] of notices)if(notice.end<=now||!isPinned(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
   const isBoss=item=>mapBosses.has(item.id)||!!scheduledSpawns[item.id];
   const deadline=({item,state})=>TimerLogic.countdownDeadline(state,isBoss(item),now);
-  const due=pinned.filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):state.active||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
+  const due=pinned.filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):(item.id==="artifact"&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
     .sort((a,b)=>deadline(a)-deadline(b)||a.item.name.localeCompare(b.item.name));
   const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {

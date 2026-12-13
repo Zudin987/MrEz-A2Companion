@@ -159,6 +159,8 @@ const restoreTimers=new Function("CHIMES","byId","items",
  "\nreturn restore")({},new Map(),[]);
 assert.equal(restoreTimers(null).community,false);
 assert.equal(restoreTimers(null).pins.length,13);
+assert.equal(restoreTimers(null).autoFactionPins,true);
+assert.equal(restoreTimers({pins:[]}).autoFactionPins,false);
 assert.equal(new Set(restoreTimers(null).pins).size,13);
 assert.equal(restoreTimers({pins:[]}).pins.length,0);
 assert.equal(restoreTimers({visualVersion:1}).community,true);

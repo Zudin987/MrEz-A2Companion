@@ -530,20 +530,6 @@ plugins=prepared.get(pluginPath);
 // menu-hiding preference without changing the other assistants.
 plugins=replaceOnce(plugins,'fn listed(app: &tauri::AppHandle, key: &str) -> Vec<String> {\n    app.try_state::<AppState>()','fn listed(app: &tauri::AppHandle, key: &str) -> Vec<String> {\n    let mut ids: Vec<String> = app.try_state::<AppState>()','shop menu visibility list');
 plugins=replaceOnce(plugins,'                Vec::new()\n            }\n        })\n}\n\n/// Whether any plugin hides','                Vec::new()\n            }\n        });\n    if key == SHOW_IN_MENUS_KEY && !ids.iter().any(|id| id == "black-cloud-cards") {\n        ids.push("black-cloud-cards".into());\n    }\n    ids\n}\n\n/// Whether any plugin hides','shop menu policy');
-// Fresh installations use the same visibility policy as the workspace reset.
-plugins=replaceOnce(plugins,'    let mut ids: Vec<String> = app.try_state::<AppState>()',`    if let Some(state) = app.try_state::<AppState>() {
-        if state.settings.get(key).is_none() {
-            let defaults: &[&str] = if key == HIDE_CLOSED_KEY {
-                &["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","event-timers","performance-monitor"]
-            } else if key == HIDE_UNFOCUSED_KEY {
-                &["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","performance-monitor"]
-            } else if key == SHOW_IN_MENUS_KEY {
-                &["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]
-            } else { &[] };
-            if !defaults.is_empty() { return defaults.iter().map(|id| (*id).to_string()).collect(); }
-        }
-    }
-    let mut ids: Vec<String> = app.try_state::<AppState>()`,"fresh overlay visibility defaults");
 plugins=replaceOnce(plugins,'    let key = match when.as_str() {\n        "closed" => HIDE_CLOSED_KEY,','    if id == "black-cloud-cards" && when == "menus" && hide { return Err("Shop visibility is managed automatically".into()); }\n    let key = match when.as_str() {\n        "closed" => HIDE_CLOSED_KEY,','shop policy guard');
 plugins=plugins.replaceAll('"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"','"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"|"hidden-cube-radar"|"event-timers"|"performance-monitor"');
 plugins=replaceOnce(plugins,'    Ok(state.app_data_dir.join("plugin-data").join(id).join(format!("{key}.json")))','    // Preserve the old cube-specific preferences without allowing the new radar\n    // module to read or write unrelated shop keys.\n    let storage_id=if id=="hidden-cube-radar" {\n        if !key.starts_with("cube-") { return Err("invalid radar storage key".into()); }\n        "black-cloud-cards"\n    } else { id };\n    Ok(state.app_data_dir.join("plugin-data").join(storage_id).join(format!("{key}.json")))','cube storage migration');
@@ -1210,7 +1196,14 @@ prepared.set(pluginPath,plugins);
 
 // Restore the reviewed enable/visibility changes in one durable settings write.
 const settingsPath="src-tauri/src/config/settings.rs";
-const settingsSource=prepared.get(settingsPath)||fs.readFileSync(path.join(upstream,settingsPath),"utf8");
+let settingsSource=prepared.get(settingsPath)||fs.readFileSync(path.join(upstream,settingsPath),"utf8");
+// Generate initial native values from the dashboard reset definition. Existing files, including missing optional keys, retain their prior behavior.
+const visibilitySource=fs.readFileSync(path.join(root,"dashboard/companion.js"),"utf8").match(/^const visibilityDefaults=(\{[^\n]+\});$/m);
+if(!visibilitySource)throw Error("Visibility defaults definition missing");
+const visibilityDefaults=JSON.parse(visibilitySource[1]);
+const visibilityKeys={hideClosed:"dpsMeter.pluginsHideClosed",hideUnfocused:"dpsMeter.pluginsHideUnfocused",showInMenus:"dpsMeter.pluginsShowInMenus"};
+const freshVisibility=Object.entries(visibilityKeys).map(([k,key])=>`            values.insert("${key}".into(), r#"${JSON.stringify(visibilityDefaults[k])}"#.into());`).join("\n");
+settingsSource=replaceOnce(settingsSource,"        let missing = !file_path.exists();",`        let missing = !file_path.exists();\n        if missing && values.is_empty() {\n${freshVisibility}\n        }`,"fresh install visibility defaults");
 prepared.set(settingsPath, replaceOnce(settingsSource,'Ok(text) => serde_json::from_str(&text).unwrap_or_default(),','Ok(text) => companion_read_settings(&file_path,&text),','recover malformed settings from previous verified launch')+"\n"+fs.readFileSync(path.join(root,"native/companion_settings.rs"),"utf8"));
 prepared.set("src-tauri/src/plugins/companion_workspace.rs",fs.readFileSync(path.join(root,"native/companion_workspace.rs"),"utf8"));
 plugins=prepared.get(pluginPath);
@@ -1237,6 +1230,7 @@ fn apply_companion_enabled(app: &tauri::AppHandle, id: &str, enabled: bool) {
 
 `,"workspace enable effects");
 plugins=replaceOnce(plugins,"pub fn plugin_set_hide(app: tauri::AppHandle, id: String, when: String, hide: bool) -> Result<PluginsView, String> {","pub fn plugin_set_hide(app: tauri::AppHandle, id: String, when: String, hide: bool) -> Result<PluginsView, String> {\n    let _mutation = companion_workspace::mutation()?;","serialize workspace visibility updates");
+plugins=replaceOnce(plugins,'    state.settings.set(key, &serde_json::to_string(&ids).unwrap_or_default());\n    sync_game_hiding(&app);','    let value = serde_json::to_string(&ids).map_err(|e| e.to_string())?;\n    state.settings.set_batch_durable(&[(key,value)]).map_err(|e| format!("Could not save visibility. Previous settings retained. {e}"))?;\n    sync_game_hiding(&app);\n    crate::game_menus::apply(&app);',"durable visibility switch");
 prepared.set(pluginPath,plugins);
 mainApp=prepared.get(appKey);
 prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::companion_layout_snapshot,","            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::companion_workspace::companion_workspace_restore,","register transactional restore"));

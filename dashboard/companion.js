@@ -427,7 +427,7 @@ $("setup-help").onclick=()=>{setupDialog.close();$("visibility-shortcut").click(
 for(const id of ["setup-close","setup-done"])$(id).onclick=()=>setupDialog.close();
 $("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("setup-assistants").onclick=()=>{setupDialog.close();nav("overview");$("cards").scrollIntoView({block:"start"})};
 $("visibility-shortcut").onclick=$("visibility-preferences-shortcut").onclick=()=>nav("overlay-visibility");
-const visibilityDefaults={hideClosed:specs.filter(s=>s.id!=="hidden-cube-radar").map(s=>s.id),hideUnfocused:specs.filter(s=>!["hidden-cube-radar","event-timers"].includes(s.id)).map(s=>s.id),showInMenus:["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]};
+const visibilityDefaults={"hideClosed":["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","event-timers","performance-monitor"],"hideUnfocused":["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","performance-monitor"],"showInMenus":["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]};
 let visibilityUndo=null;
 function visibilityPlan(target){
  const current=workspaceBackup(view,specs.map(s=>s.id)).assistants;
@@ -440,13 +440,20 @@ function resetVisibility(){
  if(!loaded||busy)return;
  const plan=visibilityPlan(visibilityDefaults);
  if(!plan.length){say("Visibility already matches defaults.");return;}
- if(!window.confirm("Reset all overlay visibility switches? Assistant enablement, sound, layouts and saved data will not change."))return;
+ $("visibility-reset-dialog").showModal();
+}
+$("visibility-reset-cancel").onclick=()=>$("visibility-reset-dialog").close();
+$("visibility-reset-confirm").onclick=()=>{
+ $("visibility-reset-dialog").close();
+ if(!loaded||busy)return;
+ const plan=visibilityPlan(visibilityDefaults);
+ if(!plan.length){say("Visibility already matches defaults.");return;}
  void action(async()=>{
  view=await invoke("companion_workspace_restore",{changes:plan});
  visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));
  $("visibility-undo").hidden=false;
  },"Overlay visibility restored to defaults.");
-}
+};
 $("visibility-reset").onclick=resetVisibility;
 $("visibility-undo").onclick=()=>{
  if(!visibilityUndo||busy||!loaded)return;

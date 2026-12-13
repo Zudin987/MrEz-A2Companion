@@ -209,9 +209,28 @@ try{
  await shell.locator('#backup-status').getByText('2 changes restored.',{exact:true}).waitFor();
  assert.equal((await shell.evaluate(()=>window.testRestorePlan)).length,2);
  await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();assert.match(await shell.locator('#profile-items').textContent(),/Saved · DPS Meter/);await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();await shell.locator('nav button[data-tab="overview"]').click();
+ await shell.locator('#visibility-shortcut').click();
+ await shell.locator('#overlay-visibility h1').waitFor({state:'visible'});
+ assert.equal(await shell.locator('#visibility tbody tr').count(),8);
+ assert.equal(await shell.locator('#visibility input').count(),23);
+ assert.equal(await shell.locator('#visibility .managed-note').textContent(),'Automatic');
+ const visibilityBefore=await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'));
+ await shell.locator('#visibility-reset').click();await shell.locator('#visibility-reset-cancel').click();
+ assert.deepEqual(await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list')),visibilityBefore);
+ await shell.locator('#visibility-reset').click();await shell.locator('#visibility-reset-confirm').click();
+ await shell.locator('#notice-text').getByText('Overlay visibility restored to defaults.',{exact:true}).waitFor();
+ const visibilityAfter=await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'));
+ assert.equal(visibilityAfter.hideClosed.length,7);assert.equal(visibilityAfter.hideUnfocused.length,6);
+ assert.equal(visibilityAfter.showInMenus.filter(x=>x!=='black-cloud-cards').length,3);
+ await shell.locator('#visibility-undo').click();
+ await shell.locator('#notice-text').getByText('Overlay visibility reset undone.',{exact:true}).waitFor();
+ const visibilityUndone=await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'));
+ for(const key of ['hideClosed','hideUnfocused','showInMenus'])assert.deepEqual([...visibilityUndone[key]].sort(),[...visibilityBefore[key]].sort());
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('Alt+Tab');await shell.locator('#quick-query').press('Enter');
+ await shell.locator('#overlay-visibility h1').waitFor({state:'visible'});
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
-  for(const tab of ['overview','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){
+  for(const tab of ['overview','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){
    await shell.locator('nav button[data-tab="'+tab+'"]').click();
    if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)){
     const active=shell.locator('.embedded-panel:visible');

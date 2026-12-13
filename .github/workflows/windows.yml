@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/compact-combat-analysis, feature/shop-tracker-performance, feature/premium-polish-followup, feature/extended-combat-engine, feature/combat-effectiveness]
+    branches: [main, feature/compact-combat-analysis, feature/shop-tracker-performance, feature/premium-polish-followup, feature/extended-combat-engine, feature/combat-effectiveness, feature/settings-visibility-timer-review]
     tags: ['v*']
     paths:
       - 'VERSION'
