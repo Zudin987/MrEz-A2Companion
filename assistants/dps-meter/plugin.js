@@ -19,21 +19,21 @@ const trackingNames={party:"Dungeon & raid",self:"My damage only",dummy:"Trainin
 function trackingPreset(v){return Object.keys(trackingPresets).find(k=>captureKeys.every(key=>key==="dummySeconds"||v[key]===trackingPresets[k][key]))||"custom";}
 function syncTrackingPreset(){const current=captureRead();$("capture-preset").value=trackingPreset(current);if(appliedPolicy)Companion.put($("active-tracking-preset"),"Tracking: "+trackingNames[trackingPreset(appliedPolicy)]);}
 $("capture-preset").onchange=()=>{const v=trackingPresets[$("capture-preset").value];if(!v){$("capture-custom").open=true;return;}for(const k of captureKeys){if(k==="dummySeconds")continue;const e=$("capture-"+k);if(typeof v[k]==="boolean")e.checked=v[k];else e.value=v[k];}captureWarning();pendingTracking();};
-$("capture-cancel").onclick=()=>{if(appliedPolicy){captureSync(appliedPolicy);pendingTracking();}};
+$("capture-cancel").onclick=()=>{confirmedTracking=null;if(appliedPolicy){captureSync(appliedPolicy);pendingTracking();}};
 function captureRead(){return Object.fromEntries(captureKeys.map(k=>[k,typeof captureDefaults[k]==="boolean"?$("capture-"+k).checked:k==="dummySeconds"?Number($("capture-"+k).value):$("capture-"+k).value]));}
-let appliedPolicy=null;
+let appliedPolicy=null,confirmedTracking=null;
 function captureWarning(){const v=captureRead();$("capture-warning").hidden=!(v.abyss||v.scope==="nearby");}
 function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),value=v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}appliedPolicy=captureRead();captureWarning();syncTrackingPreset();}
 function pendingTracking(){
  const pending=JSON.stringify(appliedPolicy)!==JSON.stringify(captureRead());
- $("capture-cancel").hidden=!pending;syncTrackingPreset();
+ $("capture-cancel").hidden=!pending;syncTrackingPreset();if(confirmedTracking!==JSON.stringify(captureRead()))confirmedTracking=null;
  $("capture-save").textContent=pending?"Apply pending tracking changes":"Apply tracking settings";
  $("meter-tab-settings").toggleAttribute("data-pending",pending);$("save-state").toggleAttribute("data-tracking-pending",pending);
  Companion.put($("capture-status"),pending?"Tracking changes are pending. Applying them starts a new encounter.":"");
  return pending;
 }
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();pendingTracking();});
-$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();if(live&&!live.idle&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&!confirm("Apply tracking changes and end this active encounter?"))return;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
+$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();if(live&&!live.idle&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&confirmedTracking!==JSON.stringify(next)){confirmedTracking=JSON.stringify(next);Companion.put($("capture-status"),"A fight is in progress. Click Apply again to end it and change tracking, or Cancel.");return;}confirmedTracking=null;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
 const historyKey=CompanionHistory.fightKey;
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
@@ -294,7 +294,8 @@ resetCategory($("panel-options"),"opacity and scale");
 resetCategory($("bar-options"),"bar layout");
 resetCategory($("card-options"),"standby appearance");
 const standbyAdvanced=document.createElement("details");standbyAdvanced.className="ux-advanced";const standbySummary=document.createElement("summary");standbySummary.textContent="Advanced standby appearance";standbyAdvanced.append(standbySummary);for(const key of Object.keys(cardLabels)){if(["standbyPhoto","standbyIdentity","standbyEnergy","standbyPerformance","standbyFollowOpacity","standbyFollowScale","standbyOpacity","standbyScale"].includes(key))continue;const el=$(key).closest(".setting");standbyAdvanced.append(el);}$("card-options").append(standbyAdvanced);
-const visualOptions=document.querySelector(".appearance-options");function visualMode(advanced){visualOptions.classList.toggle("ux-quick-visual",!advanced);$("visual-quick").setAttribute("aria-pressed",String(!advanced));$("visual-advanced").setAttribute("aria-pressed",String(advanced));} $("visual-quick").onclick=()=>visualMode(false);$("visual-advanced").onclick=()=>visualMode(true);visualMode(false);
+const visualOptions=document.querySelector(".appearance-options");function visualMode(advanced){$("visual-quick-fields").hidden=advanced;visualOptions.classList.toggle("ux-quick-visual",!advanced);$("visual-quick").setAttribute("aria-pressed",String(!advanced));$("visual-advanced").setAttribute("aria-pressed",String(advanced));} $("visual-quick").onclick=()=>visualMode(false);$("visual-advanced").onclick=()=>visualMode(true);visualMode(false);
+const quickVisualFields=[["barFill","Bar fill"],["barBrightness","Bar brightness"],["fontFamily","Font"],["ownHighlight","Highlight my character"]];const quickVisualMap=new Map();for(const [id,title] of quickVisualFields){const original=$(id),label=document.createElement("label"),caption=document.createElement("b"),copy=original.cloneNode(true);copy.id="quick-"+id;copy.removeAttribute("name");label.className="setting";caption.textContent=title;label.append(caption,copy);if(copy.type==="range"){const readout=document.createElement("output");readout.textContent=copy.value;label.append(readout);copy.addEventListener("input",()=>{readout.textContent=copy.value;original.value=copy.value;original.dispatchEvent(new Event("input",{bubbles:true}));});}copy.addEventListener("change",()=>{original.value=copy.value;original.dispatchEvent(new Event("change",{bubbles:true}));});quickVisualMap.set(id,copy);$("visual-quick-fields").append(label);}
 $("crop-center").onclick=()=>{for(const id of ["crop-x","crop-y"]){$(id).value="0";$(id).dispatchEvent(new Event("input",{bubbles:true}));}};
 let pendingPreview=0;
 function schedulePreview(key,value){
@@ -446,6 +447,7 @@ function syncControls(){
  for(const key of ["opacity","overall","scale"])$(key+"-value").textContent=prefs[key]+"%";
  syncBarOpacity(prefs.barOpacity);
  syncAppearancePreset();
+ for(const [id,node] of quickVisualMap){node.value=$(id).value;const out=node.parentElement.querySelector("output");if(out)out.textContent=node.value;}
 }
 let undoLook=null;
 function jumpToSettings(id){
@@ -453,7 +455,7 @@ function jumpToSettings(id){
  const group=$(id);if(group.closest("details"))group.closest("details").open=true;
  if(group.tagName==="DETAILS")group.open=true;
  const heading=group.querySelector("h3,summary")||group;
- if(id==="saved-looks")heading.scrollIntoView({block:"nearest"});
+ if(id==="saved-looks"){visualMode(true);heading.scrollIntoView({block:"nearest"});}
  if(id==="meter-appearance")document.querySelector(".appearance-options").scrollTop=0;
  heading.focus({preventScroll:true});
  // The workspace owns the scrollbar. Reveal only after it sizes the settings frame.
@@ -558,7 +560,7 @@ async function start(){await a2.ready();captureSync(await a2.storage.get("meter-
  prune();ready=true;if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
 start().catch(e=>feedback(String(e)));
 a2.on("companionTask",id=>{
- if(!["meter-standby","meter-appearance","meter-history-config"].includes(id))return;
+ if(!["meter-standby","meter-appearance","meter-history-config","meter-tracking","meter-general"].includes(id))return;
  selectMeterTab(["meter-appearance","meter-standby"].includes(id)?"appearance":"settings");
  jumpToSettings(id);
 });

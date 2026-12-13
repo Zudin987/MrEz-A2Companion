@@ -172,6 +172,8 @@ function clearBackupReview(){reviewedBackup=null;$("backup-review").hidden=true;
 function backupStatus(s){setText("backup-status",s);}
 $("backup-json").addEventListener("input",()=>{clearBackupReview();backupStatus("");});
 $("backup-cancel").onclick=()=>{clearBackupReview();backupStatus("Restore cancelled.");};
+$("backup-download").onclick=()=>{if(!loaded||busy)return;const content=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);$("backup-json").value=content;clearBackupReview();const a=document.createElement("a");const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));a.href=url;a.download="MrEz-workspace.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);backupStatus("Backup prepared. If the file did not download, use Copy JSON.");};
+$("backup-file").onchange=async()=>{const file=$("backup-file").files?.[0];if(!file)return;try{if(file.size>65536)throw Error("Backup file is too large.");$("backup-json").value=await file.text();clearBackupReview();$("backup-inspect").click();}catch(e){backupStatus(String(e.message||e));}finally{$("backup-file").value="";}};
 $("backup-export").onclick=()=>{if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}clearBackupReview();$("backup-json").value=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);$("backup-json").focus();$("backup-json").select();backupStatus("Configuration ready. Copy the selected text to a safe place.");};
 $("backup-copy").onclick=async()=>{
  const out=$("backup-json");

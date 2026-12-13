@@ -62,6 +62,9 @@ function entryState(g,id,r){
  if(!r&&!g.known.has(id))return "Awaiting observation";
  return label(g,r);
 }
+const discoverPending=new Map(),latestDiscovered=new Map();
+function discoveryUi(g){const button=$(g.key==="buffs"?"add-buff":"add-skill"),note=$(g.key==="buffs"?"buff-discovery":"skill-discovery");button.onclick=()=>{discoverPending.set(g.key,true);$(g.search).value="";$(g.list+"-selected-only").checked=false;settings(g,true);Companion.put(note,g.key==="buffs"?"Gain a timed buff in game. Its name will appear here.":"Use the skill in game. Its name will appear here.");};}
+for(const g of groups)discoveryUi(g);
 function settings(g,force=false){
  if(!visible&&!force)return;
  const query=$(g.search).value.toLowerCase(),c=config(g),rows=active(g),only=$(g.list+"-selected-only").checked;Companion.put($(g.list+"-count"),selected(g).length+" / 8 selected");
@@ -80,7 +83,7 @@ function settings(g,force=false){
    const msg=document.createElement("input");msg.type="text";msg.setAttribute("aria-label","Custom alert message for "+name);msg.maxLength=120;msg.placeholder="Optional custom message (default uses skill name)";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));alertFields.append(msg);const preview=document.createElement("button");preview.type="button";preview.textContent="Test alert";preview.addEventListener("click",()=>{const current=config(g)[id];if(!current?.selected||!modes[g.key]||!live.game||!live.identity){feedback("Connect to your character and select this entry before testing.");return;}if(!current.popup&&!current.tts){feedback("Enable a popup or voice alert first.");return;}announce(g,"Test · "+(current.message||(g.known.get(id)||current.name||id)+(g.key==="buffs"?" ended":" ready")),current);render();});alertFields.append(preview);const outcome=document.createElement("small");outcome.className="tracker-outcome";options.prepend(outcome);options.append(alertFields);section.append(options);$(g.list).append(section);g.controls.set(id,{status,cb,options,alertFields,outcome});
   }
  }
- for(const [id,ui] of g.controls){Companion.put(ui.status,entryState(g,id,rows.get(id)));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts);
+ for(const [id,ui] of g.controls){Companion.put(ui.status,(latestDiscovered.get(g.key)===id?"Just discovered · ":"")+entryState(g,id,rows.get(id)));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts);
   if(ui.cb.checked){
    const v=c[id],channels=[prefs.overlay&&"List",v.popup&&"Popup",v.tts&&"Voice"].filter(Boolean);
    const event=g.key==="buffs"?"expiry":"ready";
@@ -90,7 +93,7 @@ function settings(g,force=false){
  $(g.empty).hidden=ids.length>0;Companion.put($(g.empty),only?"No selected entries match. Turn off Selected only to add one.":query?"No matching entries.":g.key==="buffs"?"Gain a timed buff in AION 2, then select it here.":"Use a skill in AION 2, then select it here.");
 }
 function render(){if(!ready)return;if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode below":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":[modes.cooldowns&&("Cooldowns · "+selected(groups[0]).length+"/8"),modes.buffs&&("Buffs · "+selected(groups[1]).length+"/8")].filter(Boolean).join("   /   "));for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).map(([id,c])=>{const r=map.get(id),charge=g.key==="cooldowns"&&isCharge(r);return {name:g.known.get(id)||c.name||id,time:entryState(g,id,r),pending:!r&&!g.known.has(id),kind:g.key==="buffs"?"buff":charge?"charge":"skill",estimated:r?.estimated===true,charges:charge?r?.charges:null,max:charge?r?.max:null,next:charge?r?.next:null,remaining:r?.remaining,stacks:g.key==="buffs"?r?.stacks:null,known:!!r};});const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],layout:g.key==="cooldowns"?prefs.cooldownLayout:prefs.buffLayout,opacity:prefs.opacity,notice}:null)}}
-function clear(g){clearTimeout(g.noticeTimer);g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
+function clear(g){discoverPending.delete(g.key);latestDiscovered.delete(g.key);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"");clearTimeout(g.noticeTimer);g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
  if(data.identity!==live.identity||!data.game||data.dead===true||Date.now()-(live.sampledAt||Date.now())>4500){for(const g of groups)clear(g);clearSpeech()}
@@ -100,7 +103,7 @@ function sample(data){
  if(live.game&&live.identity)for(const g of groups){
   if(!modes[g.key])continue;
   const rows=active(g),popups=[];
-  for(const [id,r] of rows){if(!g.known.has(id)&&g.known.size>=128)g.known.delete(g.known.keys().next().value);g.known.set(id,r.name)}
+  for(const [id,r] of rows){const fresh=!g.known.has(id);if(fresh&&g.known.size>=128)g.known.delete(g.known.keys().next().value);g.known.set(id,r.name);if(fresh&&discoverPending.get(g.key)){discoverPending.delete(g.key);latestDiscovered.set(g.key,id);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"Found "+r.name+". Select it below to track it.");}}
   for(const [id,c] of selected(g)){
    const r=rows.get(id),old=g.previous.get(id),buff=g.key==="buffs",charge=!buff&&isCharge(r);
    const time=r?(charge?r.next:r.remaining):null;

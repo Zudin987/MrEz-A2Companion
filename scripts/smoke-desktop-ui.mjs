@@ -134,6 +134,7 @@ try{
  },{ids:names,manifests});
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('.mark').waitFor();
+ await shell.locator('#setup-dialog').waitFor({state:'visible'});await shell.locator('#setup-done').click();
  // Escape/cancel do not exit, tray and exit route to the existing native commands.
  await shell.locator('#quit').click();await shell.locator('#exit-dialog').waitFor();
  assert.equal(await shell.locator('#exit-cancel').evaluate(e=>e===document.activeElement),true);
@@ -380,7 +381,7 @@ try{
  await perf.locator('#export-csv').focus();
  await shell.keyboard.press('Control+k');await shell.locator('#quick-query').fill('CSV');await shell.locator('#quick-query').press('Enter');
  await perf.locator('#export-csv:focus').waitFor();
- const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});
+ await perf.locator('#history-actions summary').click();const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});
  await exportCsv.waitFor({state:'visible'});await exportCsv.click();
  await perf.locator('#csv-output').waitFor({state:'visible'});
  await perf.locator('#copy-csv').click();await perf.locator('#copy-status').filter({hasText:/CSV copied|Ctrl\+C/}).waitFor();
@@ -454,7 +455,7 @@ try{
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('enrage');await shell.locator('#quick-query').press('Enter');
  await checkJump('#meter-history-config[open] summary:focus');
  await meter.locator('#meter-history-config summary').click();
- await meter.locator('#meter-tab-settings').click();await meter.locator('#capture-scope').selectOption('nearby');await meter.locator('#capture-abyss').check();await meter.locator('#capture-warning').waitFor({state:'visible'});await meter.locator('#capture-save').click();await meter.locator('#capture-status').getByText(/Tracking settings saved/).waitFor();await meter.locator('#capture-scope').selectOption('party');await meter.locator('#capture-abyss').uncheck();await meter.locator('#capture-save').click();await meter.locator('#capture-warning').waitFor({state:'hidden'});await meter.locator('#meter-tab-live').click();
+ await meter.locator('#meter-tab-settings').click();await meter.locator('#capture-preset').selectOption('dummy');assert.equal(await meter.locator('#capture-scope').inputValue(),'self');await meter.locator('#capture-cancel').click();assert.equal(await meter.locator('#capture-scope').inputValue(),'party');await meter.locator('#capture-custom summary').click();await meter.locator('#capture-scope').selectOption('nearby');await meter.locator('#capture-abyss').check();await meter.locator('#capture-warning').waitFor({state:'visible'});await meter.locator('#capture-save').click();await meter.locator('#capture-status').getByText(/Tracking settings saved/).waitFor();await meter.locator('#capture-scope').selectOption('party');await meter.locator('#capture-abyss').uncheck();await meter.locator('#capture-save').click();await meter.locator('#capture-warning').waitFor({state:'hidden'});await meter.locator('#meter-tab-live').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
  const liveMeter=meter.locator('#meter-panel-live');await liveMeter.getByText('Test Cleric',{exact:true}).waitFor();await liveMeter.getByText('323.0K',{exact:true}).waitFor();await liveMeter.getByText('Test Cleric',{exact:true}).click();await liveMeter.getByText('Test Skill',{exact:true}).waitFor();await liveMeter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-search').fill('nonexistent');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-search').fill('Test boss');await meter.locator('#history-period').selectOption('all');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-pin').click();assert.match(await meter.locator('#history-comparison').textContent(),/Baseline/);await meter.locator('#history-unpin').click();
  await meter.locator('#review-panel > summary').click();
@@ -559,7 +560,7 @@ try{
   return label.bottom<=row.top&&Math.abs(label.right-row.right)<1;
  }), 'meter preview column header overlaps or misaligns with the first row');
  assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
- await meter.locator('#percentBasis').selectOption('leader');
+ await meter.locator('#visual-advanced').click();await meter.locator('#percentBasis').selectOption('leader');
  assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier (Modified)');
  await meter.locator('#preset-reapply').click();
@@ -681,7 +682,7 @@ try{
    await mechanics.press('ArrowRight');
    assert.equal(await tabs.getByRole('tab',{name:'Overlay'}).getAttribute('aria-selected'),'true');
    await tabs.getByRole('tab',{name:'Overlay'}).press('Home');
-   await frame.locator('.callout-options summary').click();
+   await frame.locator('.callout-options').evaluate(node=>node.open=true);
    await frame.locator('#recent-raid-log > summary').waitFor({state:'attached'});
   }
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);

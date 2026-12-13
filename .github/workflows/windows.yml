@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/compact-combat-analysis, feature/shop-tracker-performance, feature/premium-polish-followup, feature/extended-combat-engine, feature/combat-effectiveness, feature/settings-visibility-timer-review, feature/q01-q13-combat-roadmap, feature/visual-studio-timeline]
+    branches: [main, feature/compact-combat-analysis, feature/shop-tracker-performance, feature/premium-polish-followup, feature/extended-combat-engine, feature/combat-effectiveness, feature/settings-visibility-timer-review, feature/q01-q13-combat-roadmap, feature/visual-studio-timeline, feature/beginner-ux-overhaul]
     tags: ['v*']
     paths:
       - 'VERSION'
