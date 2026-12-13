@@ -183,7 +183,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [clean, upgrade, upgrade-current]
+        scenario: [clean, upgrade, upgrade-1.4.1, upgrade-current]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -270,6 +270,12 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.7.0'){$notes=@'
+          - Customize combat and standby in Visuals with seven presets and automatic profiles.
+          - Inspect personal and group damage over a selected timeline range.
+          - Track confirmed party members and identified nearby players on training dummies according to the selected scope.
+          '@
+          }
           if($version -ceq '1.6.0'){$notes=@'
           - Added private rotation and encounter comparisons, timeline ranges and observed death recaps.
           - Added optional dungeon party HP frames and compact cooldown/buff layouts.
