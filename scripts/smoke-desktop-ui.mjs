@@ -386,6 +386,8 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1507}}));
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
  await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('show timers');await shell.locator('#quick-query').press('Enter');
+ await timers.locator('.event-tabs [aria-pressed=true]:focus, #view:focus').waitFor();
  await timers.locator('#options').click();
  await timers.locator('#size').selectOption('small');await timers.locator('#settings .advanced > summary').click();
  await timers.locator('#reset-display').click();assert.equal(await timers.locator('#size').inputValue(),'normal');
@@ -495,6 +497,11 @@ try{
  }
  await checkJump('#meter-standby h3:focus');
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('training duration');await shell.locator('#quick-query').press('Enter');await meter.locator('#capture-dummySeconds:focus').waitFor();
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('history start date');await shell.locator('#quick-query').press('Enter');
+ await meter.locator('#history-period:focus').waitFor();
+ assert.equal(await meter.locator('#history-period').inputValue(),'all','Guided search changed the date filter');
+ await meter.locator('#history-filter-more[open] > summary').click();
+ await meter.locator('#history-period').waitFor({state:'hidden'});
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('history retention');await shell.locator('#quick-query').press('Enter');
  await meter.locator('#retention:focus').waitFor();await meter.locator('#retention').selectOption('day');await meter.locator('#retention-keep').click();
  assert.equal(await meter.locator('#retention').inputValue(),'never');

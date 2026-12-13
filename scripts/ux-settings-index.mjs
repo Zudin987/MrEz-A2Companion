@@ -9,8 +9,18 @@ const transient=/^(?:(?:retention|shop-reset|preset)-(?:confirm|keep)|clear-(?:a
 const attr=(s,k)=>s.match(new RegExp("\\b"+k+"\\s*=\\s*(['\"])(.*?)\\1","i"))?.[2]||"";
 export function buildSettingsIndex(bundle){
  const rows=[],seen=new Set();
+ const captions={
+  "capture-abyss":"Track damage in the Abyss","skills-selected-only":"Selected skills only","buffs-selected-only":"Selected buffs only",
+  "history-from":"History start date","history-to":"History end date","history-reset":"Reset history filters",
+  "preset-delete":"Delete saved appearance","preset-copy":"Duplicate saved appearance","preset-rename":"Rename saved appearance",
+  "preset-save":"Save current appearance","preset-load":"Apply saved appearance","history-pin":"Compare with another fight"
+ };
  function add(tab,module,label,target,kind="id",desc=""){
   if(transient.test(target)||!safe.test(target)||!label||label.length>110||rows.length>=512)return;
+  // Prefer the actual destination over duplicate buttons linking to the same tab.
+  if(tab==="meter"&&["open-visuals","live","history-back"].includes(target))return;
+  if(Object.hasOwn(captions,target))label=captions[target];
+  if(tab==="meter"&&target.startsWith("theme-"))label+=" appearance by activity";
   const key=tab+":"+kind+":"+target;if(seen.has(key))return;seen.add(key);
   rows.push({tab,name:module+" · "+label,desc,task:"control-"+kind+":"+target});
  }

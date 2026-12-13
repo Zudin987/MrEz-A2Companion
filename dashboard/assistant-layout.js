@@ -65,12 +65,53 @@
  };
  function revealControl(target){
   const root=target.getRootNode(),find=id=>root.getElementById(id);
+  if(target.matches('[role=tab][aria-selected=false]'))target.click();
   const panel=target.closest("[role=tabpanel]");
   if(panel?.hidden)find(panel.getAttribute("aria-labelledby"))?.click();
   if(target.closest("#settings")?.hidden)find("options")?.click();
   if(target.closest("#quick-text-size-field"))find("visual-quick")?.click();
   else if(target.closest(".appearance-options")&&!target.getClientRects().length)find("visual-advanced")?.click();
   let message="";
+  function guide(id,why){
+   const parent=find(id);
+   if(parent){target=parent;message=why;}
+  }
+  if(target.id==="view"&&!target.getClientRects().length){
+   target=root.querySelector(".event-tabs [aria-pressed=true]")||target;
+  }
+  if(target.closest(".history-browser")&&find("history-back")?.getClientRects().length&&!target.closest(".history-browser").getClientRects().length){
+   guide("history-back","Return to Encounters to use the history filters. Your selected fight is unchanged.");
+  }else if(target.closest("#history-report")&&find("history-report").hidden){
+   guide("history-search","Choose a saved fight first. Its details include comparisons, notes, reports and run labels.");
+  }else if(target.closest("#history-custom")&&find("history-custom").hidden){
+   guide("history-period","Choose Custom dates to set a start or end date.");
+  }else if(target.closest("#manual-tracking")&&find("manual-tracking").hidden){
+   guide("autoBoss","Manual pinning is available in the Abyss. A pin still needs nearby HP updates.");
+  }else if(target.closest("#shop-fallback")&&find("shop-fallback").hidden){
+   guide("shop-vision-grid","Badge timeout is only used without calibration. Visual detection is already active.");
+  }else if(target.id==="refresh-feed"&&target.hidden){
+   guide("community","Refresh is available with optional community reports. No network setting was changed.");
+  }else if(target.disabled&&/^preset-(load|copy|delete|rename)$/.test(target.id)){
+   guide("custom-preset","Choose a saved appearance first, or name and save the current look.");
+  }else if(target.id==="shop-vision-purchase"&&target.disabled){
+   guide("shop-vision-grid","Capture the grid first, then open a purchase panel without resizing the game.");
+  }else if(target.id==="standby-restore"&&target.hidden){
+   guide("standby-image","The default background is already in use.");
+  }else if(target.id==="preset-reapply"&&!target.getClientRects().length){
+   guide("appearance-preset","Reapply becomes available after changing a preset.");
+  }else if((target.id==="appearance-undo"||target.id==="appearance-before")&&(target.hidden||target.disabled)){
+   guide("appearance-preset","Change the appearance first to compare or undo it.");
+  }else if(["clear-all","resume-discovery"].includes(target.id)&&target.hidden){
+   guide("autoBoss",target.id==="clear-all"?"There are no tracked bosses to dismiss.":"There are no dismissed bosses to show.");
+  }else if(["undo-dismissed","clear-dismissed"].includes(target.id)&&target.hidden){
+   guide("radar-enabled","There are no eligible dismissals to restore. Use × on the radar to dismiss a cube.");
+  }else if(target.id==="history-index"&&target.hidden){
+   guide("history-player","No older fights need indexing. Use the player filter to search saved encounters.");
+  }else if(target.id==="volume"&&find("radar-enabled")&&!find("sound")?.checked){
+   guide("sound","Turn on the alert sound to adjust its volume.");
+  }else if(target.id==="retry-radar"&&target.hidden){
+   guide("radar-enabled","Restart is available after a radar error.");
+  }
   for(let depth=0;depth<4;depth++){
    for(let p=target.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
    if(target.getClientRects().length)break;
@@ -89,7 +130,7 @@
   }
   if(target.disabled){
    message=target.title||"This option is currently unavailable. Check the settings above it.";
-   target=target.closest("label,.toolbar,.surface")||target.parentElement;
+   target=target.closest("label,.toolbar,.appearance-buttons")||target.parentElement;
   }
   root.querySelector(".jump-note")?.remove();
   if(message){
