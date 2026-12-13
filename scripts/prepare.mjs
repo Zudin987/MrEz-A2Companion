@@ -1476,6 +1476,16 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
       "standby.photo": () => {`,"on-demand meter detail bridge"));
 prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    meterDetails: ids => call("meter.details",[ids]),',"meter detail SDK"));
 
+
+// Experimental event input uses the existing opcode parser, independent of assistant subscriptions.
+prepared.set("src-tauri/src/plugins/companion_event_input.rs",fs.readFileSync(path.join(root,"native/companion_event_input.rs"),"utf8"));
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,"mod companion_policy;","mod companion_policy;\npub(crate) mod companion_event_input;","experimental input module");
+plugins=replaceOnce(plugins,"        companion_policy::observe_probe(opcode,body.len());","        companion_policy::observe_probe(opcode,body.len());\n        companion_event_input::observe(opcode);","experimental input event hook");
+prepared.set(pluginPath,plugins);
+mainApp=prepared.get(appKey);
+prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::companion_probe_start,","            crate::plugins::companion_probe_start,\n            crate::plugins::companion_event_input::companion_input_arm,\n            crate::plugins::companion_event_input::companion_input_stop,\n            crate::plugins::companion_event_input::companion_input_status,","register experimental input commands"));
+
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

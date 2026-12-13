@@ -263,3 +263,5 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 #backup-status,.assistant-report,#profile-status{overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){:focus-visible{outline-color:Highlight!important}.switch{appearance:auto!important}.switch::before,.switch::after{display:none!important}button[aria-current=page]{border:2px solid Highlight}}
+
+.experimental-panel form{display:grid;gap:8px;max-width:420px}.experimental-panel form label{font-weight:600}.experimental-panel form small{color:var(--muted,#9aa4b2)}.experimental-panel form button{justify-self:start;margin-top:5px}.experimental-rule{gap:10px;flex-wrap:wrap}.experimental-rule label{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}.experimental-rule label span{min-width:0}.experimental-rule button{flex-shrink:0}

@@ -1,0 +1,248 @@
+//! Opt-in, session-only event input rules. No packet payloads are retained.
+use serde::{Deserialize, Serialize};
+use std::sync::{atomic::{AtomicBool, Ordering}, Condvar, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::Manager;
+
+const MAX_RULES: usize = 32;
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+static STATE: Mutex<State> = Mutex::new(State {
+    generation: 0, armed: false, rules: Vec::new(), random: 1, sent: 0,
+    skipped: 0, last: None, last_sent: None,
+});
+static WAKE: Condvar = Condvar::new();
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Delay { Fast, OneSecond, Random }
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Device { Keyboard, Mouse }
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub struct Rule { opcode: u16, device: Device, code: u16, delay: Delay }
+struct Pending { due: Instant, hwnd: usize }
+struct Entry { rule: Rule, pending: Option<Pending> }
+struct State {
+    generation: u64, armed: bool, rules: Vec<Entry>, random: u64,
+    sent: u64, skipped: u64, last: Option<u16>, last_sent: Option<Instant>,
+}
+fn lock() -> std::sync::MutexGuard<'static, State> {
+    STATE.lock().unwrap_or_else(|p| p.into_inner())
+}
+fn valid(r: &Rule) -> bool {
+    match r.device {
+        Device::Keyboard => matches!(r.code, 0x08 | 0x09 | 0x0D | 0x1B | 0x20..=0x28 | 0x2D..=0x2E | 0x30..=0x39 | 0x41..=0x5A | 0x60..=0x69 | 0x70..=0x87),
+        Device::Mouse => matches!(r.code, 1..=5),
+    }
+}
+fn delay(mode: Delay, random: &mut u64) -> Duration {
+    let ms = match mode {
+        Delay::Fast => 10,
+        Delay::OneSecond => 1000,
+        Delay::Random => {
+            *random ^= *random << 13;
+            *random ^= *random >> 7;
+            *random ^= *random << 17;
+            10 + *random % 1991
+        }
+    };
+    Duration::from_millis(ms)
+}
+fn stop(s: &mut State) {
+    s.armed = false;
+    s.generation = s.generation.wrapping_add(1);
+    s.rules.clear();
+    ACTIVE.store(false, Ordering::Release);
+    WAKE.notify_all();
+}
+fn connected(app: &tauri::AppHandle) -> bool {
+    app.try_state::<crate::app::AppState>().is_some_and(|s| {
+        s.port_detector.current_port().is_some() && s.data_storage.local_player_id().is_some()
+    })
+}
+fn check_window(window: &tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "settings" { return Err("Open the Experimental tab in Companion.".into()); }
+    Ok(())
+}
+#[tauri::command]
+pub fn companion_input_arm(window: tauri::WebviewWindow, rules: Vec<Rule>) -> Result<(), String> {
+    check_window(&window)?;
+    if !cfg!(target_os = "windows") { return Err("Input rules require Windows.".into()); }
+    if rules.is_empty() || rules.len() > MAX_RULES || !rules.iter().all(valid) {
+        return Err("Choose 1–32 valid input rules.".into());
+    }
+    if !connected(window.app_handle()) { return Err("Connect to a signed-in AION 2 character first.".into()); }
+    let mut s = lock();
+    if s.armed { return Err("Stop the current session before changing rules.".into()); }
+    s.generation = s.generation.wrapping_add(1);
+    let generation = s.generation;
+    s.rules = rules.into_iter().map(|rule| Entry { rule, pending: None }).collect();
+    s.random = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64).max(1);
+    s.sent = 0; s.skipped = 0; s.last = None; s.last_sent = None;
+    s.armed = true;
+    let app = window.app_handle().clone();
+    if let Err(e) = std::thread::Builder::new().name("companion-event-input".into()).spawn(move || worker(app, generation)) {
+        stop(&mut s); return Err(e.to_string());
+    }
+    ACTIVE.store(true, Ordering::Release);
+    Ok(())
+}
+#[tauri::command]
+pub fn companion_input_stop(window: tauri::WebviewWindow) -> Result<(), String> {
+    check_window(&window)?;
+    stop(&mut lock());
+    Ok(())
+}
+#[tauri::command]
+pub fn companion_input_status(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    check_window(&window)?;
+    let s = lock();
+    Ok(serde_json::json!({
+        "armed": s.armed, "sent": s.sent, "skipped": s.skipped,
+        "pending": s.rules.iter().filter(|r| r.pending.is_some()).count(),
+        "last": s.last.map(|v| format!("{v:04X}"))
+    }))
+}
+pub fn observe(opcode: &[u8]) {
+    if !ACTIVE.load(Ordering::Acquire) || opcode.len() != 2 { return; }
+    let id = u16::from_be_bytes([opcode[0], opcode[1]]);
+    let mut s = lock();
+    if !s.armed || !s.rules.iter().any(|r| r.rule.opcode == id && r.pending.is_none()) { return; }
+    let Some(hwnd) = foreground() else { return; };
+    let now = Instant::now();
+    for i in 0..s.rules.len() {
+        if s.rules[i].rule.opcode != id || s.rules[i].pending.is_some() { continue; }
+        let mode = s.rules[i].rule.delay;
+        let due = now + delay(mode, &mut s.random);
+        s.rules[i].pending = Some(Pending { due, hwnd });
+    }
+    s.last = Some(id);
+    WAKE.notify_one();
+}
+fn worker(app: tauri::AppHandle, generation: u64) {
+    let mut s = lock();
+    loop {
+        if !s.armed || s.generation != generation { return; }
+        if !connected(&app) { stop(&mut s); return; }
+        let now = Instant::now();
+        let next = s.rules.iter().enumerate().filter_map(|(i, r)| r.pending.as_ref().map(|p| (i, p.due))).min_by_key(|(_, due)| *due);
+        if let Some((i, due)) = next {
+            if due <= now {
+                let p = s.rules[i].pending.take().unwrap();
+                let rule = s.rules[i].rule;
+                // Serialize stop and injection. Coalesce floods and discard stale actions.
+                let rate_limited = s.last_sent.is_some_and(|last| now.duration_since(last) < Duration::from_millis(50));
+                if !rate_limited && now.duration_since(due) <= Duration::from_millis(250)
+                    && foreground() == Some(p.hwnd) && send(rule, p.hwnd) {
+                    s.sent = s.sent.saturating_add(1);
+                    s.last_sent = Some(Instant::now());
+                } else { s.skipped = s.skipped.saturating_add(1); }
+                continue;
+            }
+        }
+        // A focus change observed during a delay invalidates that action.
+        if next.is_some() {
+            let fg = foreground();
+            let mut cancelled = 0;
+            for r in &mut s.rules {
+                if r.pending.as_ref().is_some_and(|p| Some(p.hwnd) != fg) {
+                    r.pending = None; cancelled += 1;
+                }
+            }
+            s.skipped = s.skipped.saturating_add(cancelled);
+        }
+        let wait = next.map(|(_, due)| due.saturating_duration_since(Instant::now()).min(Duration::from_millis(25)))
+            .unwrap_or(Duration::from_millis(500));
+        s = WAKE.wait_timeout(s, wait).unwrap_or_else(|p| p.into_inner()).0;
+    }
+}
+#[cfg(target_os = "windows")]
+fn foreground() -> Option<usize> {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        (!hwnd.0.is_null() && crate::platform::window_detector::is_aion2_foreground()
+            && hwnd == GetForegroundWindow()).then_some(hwnd.0 as usize)
+    }
+}
+#[cfg(not(target_os = "windows"))]
+fn foreground() -> Option<usize> { None }
+
+#[cfg(target_os = "windows")]
+fn send(rule: Rule, hwnd: usize) -> bool {
+    // Native Win32 ABI. INPUT union uses pointer-sized dwExtraInfo on both architectures.
+    #[repr(C)] #[derive(Clone, Copy)]
+    struct Keyboard { vk: u16, scan: u16, flags: u32, time: u32, extra: usize }
+    #[repr(C)] #[derive(Clone, Copy)]
+    struct Mouse { dx: i32, dy: i32, data: u32, flags: u32, time: u32, extra: usize }
+    #[repr(C)] #[derive(Clone, Copy)]
+    union Payload { keyboard: Keyboard, mouse: Mouse }
+    #[repr(C)] #[derive(Clone, Copy)]
+    struct Input { kind: u32, payload: Payload }
+    #[repr(C)] #[derive(Clone, Copy)]
+    struct Point { x: i32, y: i32 }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn SendInput(count: u32, inputs: *const Input, size: i32) -> u32;
+        fn GetAsyncKeyState(vk: i32) -> i16;
+        fn GetCursorPos(point: *mut Point) -> i32;
+        fn WindowFromPoint(point: Point) -> isize;
+        fn GetAncestor(hwnd: isize, flags: u32) -> isize;
+    }
+    let (down, up, vk) = match rule.device {
+        Device::Keyboard => {
+            let extended = if matches!(rule.code, 0x21..=0x28 | 0x2D..=0x2E) { 1 } else { 0 };
+            let k = |flags| Input { kind: 1, payload: Payload { keyboard: Keyboard {
+                vk: rule.code, scan: 0, flags, time: 0, extra: 0
+            }}};
+            (k(extended), k(extended | 2), rule.code as i32)
+        }
+        Device::Mouse => {
+            let (d, u, data, vk) = match rule.code {
+                1 => (2, 4, 0, 1), 2 => (8, 16, 0, 2), 3 => (32, 64, 0, 4),
+                4 => (128, 256, 1, 5), 5 => (128, 256, 2, 6), _ => return false,
+            };
+            let m = |flags| Input { kind: 0, payload: Payload { mouse: Mouse {
+                dx: 0, dy: 0, data, flags, time: 0, extra: 0
+            }}};
+            unsafe {
+                let mut point = Point { x: 0, y: 0 };
+                if GetCursorPos(&mut point) == 0 || GetAncestor(WindowFromPoint(point), 2) as usize != hwnd { return false; }
+            }
+            (m(d), m(u), vk)
+        }
+    };
+    unsafe {
+        if GetAsyncKeyState(vk) < 0 || foreground() != Some(hwnd) { return false; }
+        let size = std::mem::size_of::<Input>() as i32;
+        let count = SendInput(2, [down, up].as_ptr(), size);
+        if count == 1 { let _ = SendInput(1, &up, size); }
+        count == 2
+    }
+}
+#[cfg(not(target_os = "windows"))]
+fn send(_: Rule, _: usize) -> bool { false }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn delays_are_bounded_and_fixed_modes_exact() {
+        let mut seed = 123;
+        assert_eq!(delay(Delay::Fast, &mut seed).as_millis(), 10);
+        assert_eq!(delay(Delay::OneSecond, &mut seed).as_millis(), 1000);
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..2000 {
+            let ms = delay(Delay::Random, &mut seed).as_millis();
+            assert!((10..=2000).contains(&ms)); seen.insert(ms);
+        }
+        assert!(seen.len() > 100);
+    }
+    #[test]
+    fn accepts_any_opcode_but_only_supported_inputs() {
+        for opcode in [0, 0xffff, 0x0238] {
+            assert!(valid(&Rule { opcode, device: Device::Keyboard, code: 0x41, delay: Delay::Fast }));
+        }
+        assert!(!valid(&Rule { opcode: 1, device: Device::Mouse, code: 6, delay: Delay::Fast }));
+    }
+}

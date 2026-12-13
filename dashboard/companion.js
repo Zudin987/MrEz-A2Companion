@@ -82,7 +82,7 @@ function setText(id,text){const e=$(id);text=String(text??"");if(e.textContent!=
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
-const navArt={"overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
+const navArt={experimental:"M9 3h6M10 3v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8","overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 function nav(tab){
@@ -102,6 +102,7 @@ function nav(tab){
  main.scrollTop=scrollPositions.get(tab)||0;
  $(tab).querySelector("h1")?.focus({preventScroll:true});
  if(tab==="preferences"||tab==="diagnostics")refresh();
+ if(tab==="experimental")void inputStatus();
 }
 // Export only workspace controls; never include history or plugin storage.
 const snapshotKey="mrez.workspace.recovery.v1";
@@ -427,7 +428,7 @@ $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
-const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
+const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},{tab:"experimental",name:"Experimental",desc:"Network event ID keyboard mouse input rules delay"},
  {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
  {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
  {tab:"meter",name:"Quick text size",desc:"DPS Meter font all sizes",task:"control-id:quick-text-size"},
@@ -740,6 +741,38 @@ async function saveLogging(control,command,args){
 }
 $("watchdog").addEventListener("change",()=>saveLogging($("watchdog"),"update_settings",{key:"dpsMeter.watchdogEnabled",value:String($("watchdog").checked)}));
 $("debug").addEventListener("change",()=>saveLogging($("debug"),"set_debug_logging",{enabled:$("debug").checked}));
+
+// Session-only native input engine; configuration is local, never automatically armed.
+const inputStorage="mrez.experimental.input.v1";
+const inputModes={fast:"10 ms",one_second:"1 second",random:"Random 10 ms–2 s"};
+const inputKeys=[
+ ["Backspace",8],["Tab",9],["Enter",13],["Escape",27],["Space",32],
+ ["Page Up",33],["Page Down",34],["End",35],["Home",36],["Left",37],["Up",38],["Right",39],["Down",40],["Insert",45],["Delete",46],
+ ...Array.from({length:26},(_,i)=>[String.fromCharCode(65+i),65+i]),
+ ...Array.from({length:10},(_,i)=>[String(i),48+i]),
+ ...Array.from({length:10},(_,i)=>["Numpad "+i,96+i]),
+ ...Array.from({length:24},(_,i)=>["F"+(i+1),112+i])
+];
+const inputMouse=[["Left click",1],["Right click",2],["Middle click",3],["Mouse X1",4],["Mouse X2",5]];
+const inputChoices=device=>device==="mouse"?inputMouse:inputKeys;
+function validInputRule(r){return r&&Number.isInteger(r.opcode)&&r.opcode>=0&&r.opcode<=65535&&["keyboard","mouse"].includes(r.device)&&inputChoices(r.device).some(x=>x[1]===r.code)&&Object.hasOwn(inputModes,r.delay)&&typeof r.enabled==="boolean"}
+let inputRules=[],inputArmed=false,inputKnown=false,inputBusy=false,inputReading=false;
+try{const saved=JSON.parse(localStorage.getItem(inputStorage)||"[]");if(Array.isArray(saved))inputRules=saved.filter(validInputRule).slice(0,32)}catch{}
+function inputSave(){try{localStorage.setItem(inputStorage,JSON.stringify(inputRules));setText("exp-error","")}catch{setText("exp-error","Rules could not be saved locally. They will be lost on restart.")}}
+function inputOptions(){const list=$("exp-code");list.replaceChildren(...inputChoices($("exp-device").value).map(([label,code])=>{const opt=document.createElement("option");opt.value=String(code);opt.textContent=label;return opt}));if($("exp-device").value==="keyboard")list.value="65"}
+function inputControls(){const edit=!inputKnown||inputArmed||inputBusy||!invoke;$("exp-arm").disabled=edit||!inputRules.some(r=>r.enabled);$("exp-stop").disabled=!invoke||inputBusy||(!inputArmed&&inputKnown);for(const id of ["exp-opcode","exp-device","exp-code","exp-delay","exp-add"])$(id).disabled=edit||id==="exp-add"&&inputRules.length>=32;for(const el of $("exp-rules").querySelectorAll("input,button"))el.disabled=edit}
+function inputDraw(){const list=$("exp-rules");list.replaceChildren();if(!inputRules.length){const p=document.createElement("p");p.className="muted";p.textContent="No rules yet. Add your first event above.";list.append(p)}for(const [i,r] of inputRules.entries()){const row=document.createElement("div");row.className="setting experimental-rule";const label=document.createElement("label"),check=document.createElement("input");check.type="checkbox";check.checked=r.enabled;check.setAttribute("aria-label","Enable rule "+(i+1));check.onchange=()=>{r.enabled=check.checked;inputSave();inputControls()};const desc=document.createElement("span");desc.textContent="0x"+r.opcode.toString(16).toUpperCase().padStart(4,"0")+" → "+inputChoices(r.device).find(x=>x[1]===r.code)[0]+" · "+inputModes[r.delay];label.append(check,desc);const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.setAttribute("aria-label","Remove rule "+(i+1));remove.onclick=()=>{inputRules.splice(i,1);inputSave();inputDraw()};row.append(label,remove);list.append(row)}inputControls()}
+async function inputStatus(){if(!invoke||inputReading||inputBusy)return;inputReading=true;try{const s=await invoke("companion_input_status");inputArmed=s.armed===true;inputKnown=true;setText("exp-status",inputArmed?"Active · "+s.sent+" sent · "+s.pending+" pending · "+s.skipped+" skipped"+(s.last?" · Last event 0x"+s.last:""):"Stopped · "+s.sent+" inputs sent this session")}catch(e){inputKnown=false;setText("exp-status","Engine status unavailable: "+String(e))}finally{inputReading=false;inputControls()}}
+async function inputAction(start){if(!invoke||inputBusy)return;inputBusy=true;inputControls();try{if(start){const rules=inputRules.filter(r=>r.enabled).map(({enabled,...r})=>r);await invoke("companion_input_arm",{rules});inputArmed=true}else{await invoke("companion_input_stop");inputArmed=false}inputKnown=true;setText("exp-error","")}catch(e){setText("exp-error",String(e))}finally{inputBusy=false;await inputStatus();inputControls()}}
+$("exp-device").onchange=inputOptions;
+$("exp-form").onsubmit=e=>{e.preventDefault();if(inputArmed||inputBusy||!inputKnown||inputRules.length>=32)return;const raw=$("exp-opcode").value.trim();if(!/^(?:0x)?[0-9a-f]{1,4}$/i.test(raw)){setText("exp-error","Enter a hexadecimal ID from 0000 to FFFF.");return}const rule={opcode:parseInt(raw.replace(/^0x/i,""),16),device:$("exp-device").value,code:Number($("exp-code").value),delay:$("exp-delay").value,enabled:true};if(!validInputRule(rule))return;if(inputRules.some(r=>r.opcode===rule.opcode&&r.device===rule.device&&r.code===rule.code&&r.delay===rule.delay)){setText("exp-error","This rule already exists.");return}inputRules.push(rule);inputSave();inputDraw();$("exp-opcode").value="";$("exp-opcode").focus()};
+$("exp-arm").onclick=()=>inputAction(true);
+$("exp-stop").onclick=()=>inputAction(false);
+$("exp-probe").onclick=()=>nav("diagnostics");
+inputOptions();inputDraw();
+const inputPoll=setInterval(()=>{if(activeTab==="experimental"&&!document.hidden&&!workspaceHidden)inputStatus()},500);
+window.addEventListener("pagehide",()=>clearInterval(inputPoll),{once:true});
+
 render();
 if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}
 invoke("get_settings").then(s=>{$("watchdog").checked=s["dpsMeter.watchdogEnabled"]==="true";$("debug").checked=s["dpsMeter.debugLoggingEnabled"]==="true";$("watchdog").disabled=false;$("debug").disabled=false}).catch(e=>say("Logging preferences unavailable: "+String(e),true));
