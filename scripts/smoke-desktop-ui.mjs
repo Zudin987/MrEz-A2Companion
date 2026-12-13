@@ -803,7 +803,7 @@ try{
    return document.querySelector(".analysis-class-icon").decode();
   });
   assert.deepEqual(await page.locator(".driver-impact").allTextContents(),["+23.3 pp","−16.4 pp"]);
-  assert.deepEqual(await page.locator(".detail-number strong").allTextContents(),["42,261","53.3%","98.6%"]);
+  assert.deepEqual(await page.locator(".detail-number strong").allTextContents(),["42,261","53.3%","98.4%"]);
   assert.match(await page.locator(".driver-note").first().textContent(),/30.0%/);
   for(const [name,tab] of [["damage","Damage"],["crit","Crit impact"],["accuracy","Accuracy"]]){
    await page.getByRole("button",{name:tab,exact:true}).click();

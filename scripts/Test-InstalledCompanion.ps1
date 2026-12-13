@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$Installer,
-    [Parameter(Mandatory=$true)][ValidateSet('clean','upgrade','upgrade-1.4.1','upgrade-current')][string]$Scenario
+    [Parameter(Mandatory=$true)][ValidateSet('clean','upgrade','upgrade-1.4.1','upgrade-1.6.0','upgrade-current')][string]$Scenario
 )
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) {
@@ -108,6 +108,11 @@ function Start-CheckedApp([string]$binary, [string]$stage) {
 try {
     if ($Scenario -ne 'clean') {
         if ($Scenario -eq 'upgrade-current') {
+            $oldVersion='1.7.0'
+            $asset='MrEz-A2Companion-x64-unsigned-opt-in-setup.exe'
+            $digest='d2d7bb9ba6afa0b2c382171507285eb0ffe978a1c75bb92f543e9b375c13aa9c'
+            $stageName='current-baseline'
+        } elseif ($Scenario -eq 'upgrade-1.6.0') {
             $oldVersion='1.6.0'
             $asset='MrEz-A2Companion-x64-unsigned-opt-in-setup.exe'
             $digest='2612be880c02c2b4b58dd08f1a3f96105a5e6c9863e299b57d256718ad4c1968'
@@ -139,7 +144,7 @@ try {
     Install-Companion $Installer
     Start-CheckedApp (Get-InstalledApp $version) $Scenario
     if ($Scenario -ne 'clean') {
-        if ($Scenario -in @('upgrade-current','upgrade-1.4.1')) {
+        if ($Scenario -in @('upgrade-current','upgrade-1.4.1','upgrade-1.6.0')) {
             Start-CheckedApp (Get-InstalledApp $version) 'restart'
         }
         foreach ($snapshot in $checks) {

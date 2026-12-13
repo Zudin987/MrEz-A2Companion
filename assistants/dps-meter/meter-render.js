@@ -112,7 +112,7 @@ const MeterRender=(()=>{
    entry.flash=entry.line.animate([{outline:"2px solid var(--mark)",outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],{duration:400});
   }
   if(entry.place!==i){entry.place=i;put(entry.rank,String(i+1));entry.rank.dataset.place=String(i+1);}
-  put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";
+  entry.line.classList.toggle("long-name",(r.name||"").length>11);put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";
   put(entry.power,r.cp?((r.cp>=1e6?(r.cp/1e6).toFixed(1)+"M":(r.cp/1000).toFixed(1)+"K")):"");
   if(Number.isFinite(r.cp))entry.power.title=Math.round(r.cp).toLocaleString("en-US")+" combat power";
   else entry.power.removeAttribute("title");
@@ -142,7 +142,15 @@ const MeterRender=(()=>{
  function render(root,view,prefs={},onPlayer,onAction){
   const state=states.get(root)||init(root,onPlayer,onAction);state.onPlayer=onPlayer;state.onAction=onAction;state.lastView=view;state.lastPrefs=prefs;
   const width=applyAppearance(root,prefs);
+  root.classList.toggle("strong-ink",prefs.inkContrast===true);
+  root.classList.toggle("accessible-pace",prefs.accessiblePace===true);
+  root.classList.toggle("tight-names",width<365);
   const nearby=view?.captureScope==="nearby",selfOnly=view?.captureScope==="self";put(state.partyLabel,nearby?"Observed DPS":selfOnly?"Personal DPS":"Party DPS");state.scopeNote.hidden=!(nearby||view?.truncated);put(state.scopeNote,view?.truncated?"Partial capture · tracking limit reached":nearby?"Observed damage only":"");
+  const quality=MeterLogic.coverage(view);
+  if(view&&!nearby&&!view.truncated&&(quality==="Limited"||quality==="Partial")){
+   state.scopeNote.hidden=false;
+   put(state.scopeNote,quality+" coverage · "+(view.groupCoverage===false?"incomplete roster":quality==="Limited"?"skill details incomplete":"possible late start"));
+  }
   const trackedTargets=Array.isArray(view?.targets)?view.targets.slice(0,8):[],targetSignature=JSON.stringify(trackedTargets);state.targetSelect.hidden=!onAction||prefs.historyView===true||trackedTargets.length<2&&!view?.targetLocked;if(state.targetSelect.dataset.key!==targetSignature){state.targetSelect.dataset.key=targetSignature;state.targetSelect.replaceChildren(new Option("Follow target",""),...trackedTargets.map(t=>new Option((t.name||"Target")+" · "+t.id,String(t.id))));}state.targetSelect.value=view?.targetLocked?String(view.target):"";
   const columns=MeterLogic.visibleColumns(root.offsetWidth||width,prefs);
   // One sanitized appearance and at most ten class colors per root.
@@ -206,7 +214,7 @@ const MeterRender=(()=>{
   put(state.attempt,Number.isFinite(view?.attempt)&&!view.dummy?"Try "+view.attempt:"");
   state.attempt.hidden=!state.attempt.textContent;
   put(state.clock,MeterLogic.elapsed(view?.elapsed??view?.duration));
-  state.clock.title="Encounter duration";
+  state.clock.title="Encounter duration · "+quality+" coverage";
   const totalLabel=MeterLogic.format(view?.total,style.numberFormat);
   put(state.total,style.numberFormat==="full"&&totalLabel.length>10&&width<470?MeterLogic.fmt(view?.total):totalLabel);
   state.total.title=Number.isFinite(view?.total)?Math.round(view.total).toLocaleString("en-US")+" total damage":"";
@@ -256,7 +264,7 @@ const MeterRender=(()=>{
   const outcome=view?.outcome==="kill"?"Cleared":view?.outcome==="wipe"?"Wipe":view?.retained?"Last encounter":view?.idle?"Ended":"";
   const showPrediction=prefs.showPrediction!==false&&!historical&&!outcome&&!view?.ended&&!view?.idle;
   const prediction=showPrediction?MeterLogic.enrage(view,prefs.enrageDurations):null;
-  const eta=showPrediction&&hp&&!stale&&Number.isFinite(view?.killEta)?view.killEta:null;
+  const eta=showPrediction&&MeterLogic.predictionReady(view)&&hp&&!stale&&Number.isFinite(view?.killEta)?view.killEta:null;
   const margin=eta!==null?prediction?.margin:null;
 
   state.hp.hidden=hp===null&&!outcome;
@@ -341,24 +349,24 @@ const MeterDetails=(()=>{
   el.append(caption,value,note);parent.append(el);return {el,caption,value,note};
  }
  function mode(st,value){
-  st.mode=value;st.root.dataset.skillMode=value;
+  st.mode=value;st.root.dataset.skillMode=value;st.accuracyNote.hidden=value!=="hit";
   for(const tab of st.tabs)tab.setAttribute("aria-pressed",String(tab.dataset.mode===value));
   const labels={damage:["Skill","Crit","Damage","Share"],crit:["Skill","Crits / hits","Crit","Impact"],hit:["Skill","Hit rate","Miss","Resist"]}[value];
   st.columns.replaceChildren(...labels.map(text=>E("span","",text)));
   st.guide.hidden=value==="damage";
-  put(st.guide,value==="crit"?"Impact = overall crit minus crit without this skill, in percentage points (pp).":"Hit rate uses hits, misses and resists. Blocks and parries can still land.");
+  put(st.guide,value==="crit"?"Impact = overall crit minus crit without this skill, in percentage points (pp).":"Direct attempts exclude periodic ticks. Blocks and parries can still land.");
  }
  function buildSummary(st,root){
   const numbers=E("div","detail-numbers");
-  st.damage=headline(numbers,"Avg DPS");st.crit=headline(numbers,"Direct crit");st.hit=headline(numbers,"Hit rate");
-  st.hit.el.title="Landed damage events divided by hits, misses and resists. This is separate from the Accuracy Bonus on your character sheet.";
+  st.damage=headline(numbers,"Avg DPS");st.crit=headline(numbers,"Direct crit");st.hit=headline(numbers,"Hit rate");st.accuracyNote=E("p","analysis-note");
+  st.hit.el.title="Direct hits divided by direct hits, misses and resists when decoded. Older data uses all events. This is separate from the Accuracy Bonus on your character sheet.";
   st.crit.el.title="Direct crit excludes periodic damage. Older records without direct hit flags show all-hit crit.";
   root.append(numbers);
   st.rank=E("div","analysis-rank");st.heals=E("span","detail-heals");st.record=E("span","");st.rank.append(st.record,st.heals);root.append(st.rank);
   const defense=E("div","detail-defense");
   st.defense=["Misses","Resists","Parries","Shield blocks"].map(text=>metric(defense,text));
   defense.title="Parry and shield block are observed flags on direct damage. They can overlap. Zero-damage blocks are unavailable.";
-  root.append(defense);
+  root.append(defense,st.accuracyNote);
   st.sheet=E("div","detail-sheet");
   st.accuracy=E("strong","");st.critical=E("strong","");
   st.sheet.append(E("span","","Avg Accuracy Bonus"),st.accuracy,E("span","","Avg Critical Hit"),st.critical);root.append(st.sheet);
@@ -380,7 +388,12 @@ const MeterDetails=(()=>{
   st.damage.value.title=num(r.damage)+" total damage";
   put(st.crit.caption,flags?"Direct crit":"All-hit crit");
   put(st.crit.value,rate(crit));put(st.crit.note,crit==null?"No sample":num(crits)+" / "+num(direct)+" hits");
-  put(st.hit.value,rate(all.hit));put(st.hit.note,all.hit==null?"Unavailable":num(all.hits)+" / "+num(all.hits+all.misses+all.resists)+" landed");
+  const directKnown=st.analysis.attempts!=null;
+  const landed=directKnown?direct:all.hits,attempts=directKnown?st.analysis.attempts:all.hits+all.misses+all.resists;
+  const accuracy=directKnown?st.analysis.directHit:all.hit;
+  put(st.hit.caption,directKnown?"Direct hit rate":"Event hit rate");
+  put(st.hit.value,rate(accuracy));put(st.hit.note,accuracy==null?"Unavailable":num(landed)+" / "+num(attempts)+" landed");
+  put(st.accuracyNote,"All events · Hit "+rate(all.hit)+" · Crit "+rate(all.crit)+(flags?" · Periodic crit "+rate(st.analysis.periodicCrit)+" ("+num(st.analysis.periodic)+" ticks) · Direct miss "+rate(st.analysis.missRate)+" · Resist "+rate(st.analysis.resistRate):" · Direct split unavailable"));
   const ranked=MeterLogic.rows(v).sort((a,b)=>b.damage-a.damage),rank=ranked.findIndex(x=>x.id===r.id);
   put(st.record,[rank>=0&&!v.truncated?"#"+(rank+1):null,v.truncated?"Partial":null,Number.isFinite(r.share)?rate(r.share)+(v.captureScope==="nearby"?" observed":" share"):null,
    MeterLogic.elapsed(v.duration),Number.isFinite(r.deaths)?num(r.deaths)+(r.deaths===1?" death":" deaths"):null].filter(Boolean).join("  ·  "));
@@ -410,7 +423,7 @@ const MeterDetails=(()=>{
   root.classList.add("player-report");
   root.replaceChildren();const st={root,rows:new Map(),segments:new Map(),expanded:new Set(),actor:"",chart:true};
   const top=E("div","analysis-title premium-player"),avatar=E("img","analysis-class-icon"),title=E("div","analysis-identity");avatar.alt="";avatar.onerror=()=>avatar.hidden=true;st.avatar=avatar;st.name=E("strong","");st.sub=E("small","");title.append(st.name,st.sub);
-  const copy=button("Copy",async()=>{const r=st.r,v=st.v;const value=[r.name+" · "+(v.targetName||"Encounter"),"DPS: "+num(r.dps)+" · Damage: "+num(r.damage)+" · "+MeterLogic.elapsed(v.duration),"Hit rate: "+rate(st.analysis.all.hit)+" · Misses: "+num(r.misses)+" · Resists: "+num(r.resists),...effectLabels.flatMap(([k,label])=>{const value=MeterLogic.effectiveness(r)?.[k];return Number.isFinite(value)?[label+": "+rate(value)]:[];}),...st.skills.slice().sort((a,b)=>b.damage-a.damage).map(s=>label(s)+": "+num(s.damage)+" ("+rate(share(s,r))+") · Crit "+rate(st.analysis.data.get(s)?.rate)+" · Impact "+delta(st.analysis.data.get(s)?.impact))].join("\n");try{await navigator.clipboard.writeText(value);put(st.notice,"Copied combat summary.");}catch{st.text.hidden=false;st.text.value=value;st.text.focus();st.text.select();put(st.notice,"Select and copy with Ctrl+C.");}});
+  const copy=button("Copy",async()=>{const r=st.r,v=st.v;const value=[r.name+" · "+(v.targetName||"Encounter"),"DPS: "+num(r.dps)+" · Damage: "+num(r.damage)+" · "+MeterLogic.elapsed(v.duration),"Direct hit rate: "+rate(st.analysis.directHit)+" · Event hit rate: "+rate(st.analysis.all.hit)+" · Misses: "+num(r.misses)+" · Resists: "+num(r.resists),...effectLabels.flatMap(([k,label])=>{const value=MeterLogic.effectiveness(r)?.[k];return Number.isFinite(value)?[label+": "+rate(value)]:[];}),...st.skills.slice().sort((a,b)=>b.damage-a.damage).map(s=>label(s)+": "+num(s.damage)+" ("+rate(share(s,r))+") · Crit "+rate(st.analysis.data.get(s)?.rate)+" · Impact "+delta(st.analysis.data.get(s)?.impact))].join("\n");try{await navigator.clipboard.writeText(value);put(st.notice,"Copied combat summary.");}catch{st.text.hidden=false;st.text.value=value;st.text.focus();st.text.select();put(st.notice,"Select and copy with Ctrl+C.");}});
   st.close=button("Close",()=>st.onClose?.());st.close.setAttribute("aria-label","Close player details");st.status=E("span","detail-status");st.status.setAttribute("role","status");top.append(avatar,title,st.status,copy,st.close);root.append(top);
   st.text=E("textarea","analysis-copy");st.text.readOnly=true;st.text.hidden=true;st.text.setAttribute("aria-label","Combat summary to copy");st.notice=E("small","analysis-notice");st.notice.setAttribute("role","status");root.append(st.text,st.notice);
   buildSummary(st,root);
@@ -483,8 +496,8 @@ const MeterDetails=(()=>{
   const from=Number(st.rangeStart.value),to=Number(st.rangeEnd.value)+5000;
   const x=buckets.length?MeterLogic.reviewRange(v,from,to):null;
   const own=r.own&&x?MeterLogic.personalRange(v,from,to):null;
-  put(st.rangeRows,x?fmt(x.damage)+" tracked damage · "+x.seconds+"s of buckets"+(x.partial?" · gaps":""):buckets.length?"Choose an end after the start.":"No buckets retained for this encounter.");
-  put(st.personalRangeRows,!x?"":own?"Self · "+fmt(own.damage)+" damage · "+fmt(own.dps)+" DPS · "+num(own.hits)+" observed hits · all-hit crit "+rate(own.crit)+(own.partial?" · partial":""):r.own?"Personal data unavailable for this capture.":"Personal data is available for your character only.");
+  put(st.rangeRows,x?fmt(x.damage)+" tracked damage · "+x.seconds+"s / "+x.span+"s · "+Math.round(x.coverage)+"% bucket coverage"+(x.partial?" · gaps excluded":""):buckets.length?"Choose an end after the start.":"No buckets retained for this encounter.");
+  put(st.personalRangeRows,!x?"":own?"Self · "+fmt(own.damage)+" damage · "+fmt(own.dps)+" bucket DPS · "+num(own.hits)+" observed hits · all-hit crit "+rate(own.crit)+(own.partial?" · partial":""):r.own?"Personal data unavailable for this capture.":"Personal data is available for your character only.");
   for(const opt of st.chartMode.options)opt.disabled=opt.value!=="group"&&!own;
   if(!own)st.chartMode.value="group";
   drawTimeline(st,v,origin);
@@ -579,7 +592,7 @@ const MeterDetails=(()=>{
   for(let i=0;i<filtered.length;i++){const s=filtered[i],k=key(s);let n=st.rows.get(k);if(!n){n=createSkill(st,k);st.rows.set(k,n);}
    const accent=palette.get(k)||colors[5],percent=share(s,r),open=st.expanded.has(k);n.item.style.setProperty("--skill-accent",accent);put(n.icon,s.dot?"◈":"✦");n.icon.title=s.dot?"Damage over time":"Damage skill (generic icon)";put(n.name,(s.name||String(s.code))+(s.dot?" · DoT":""));n.name.title=n.name.textContent;const x=stats.get(s);
    const values=st.mode==="crit"?[x.rate==null?"—":num(x.k)+"/"+num(x.n),rate(x.rate),delta(x.impact)]:
-    st.mode==="hit"?[rate(hit(s)),num(s.misses),num(s.resists)]:[rate(x.rate),fmt(s.damage),rate(percent)];
+    st.mode==="hit"?[s.dot?"DoT":rate(hit(s)),num(s.misses),num(s.resists)]:[rate(x.rate),fmt(s.damage),rate(percent)];
    put(n.extra,values[0]);put(n.damage,values[1]);put(n.pct,values[2]);
    n.pct.dataset.sign=st.mode!=="crit"?"":x.impact>=.05?"up":x.impact<=-.05?"down":"";
    n.damage.title=st.mode==="damage"?num(s.damage):st.mode==="crit"?"Without this skill "+rate(x.without):"Misses";

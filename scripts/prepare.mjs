@@ -49,7 +49,7 @@ const patches={
     ],
     [
       "        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);\n        let e = inner",
-      "        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);\n        if inner.companion_mode {\n            let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);\n            if skill_code!=PASSIVE_REGEN_SKILL&&inner.companion_meter.is_some(){let own=inner.local_player_id==Some(i64::from(actor));let member=companion_member(&inner,actor).map(str::to_owned);if let Some(m)=inner.companion_meter.as_mut(){if let Some(name)=member{m.support(actor,&name,own,amount,timestamp);}else{m.healing(actor,amount,timestamp);}}}\n            return;\n        } // bounded observed healing; no heal timelines\n        let e = inner"
+      "        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);\n        if inner.companion_mode {\n            let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);\n            if skill_code!=PASSIVE_REGEN_SKILL&&inner.companion_meter.is_some(){let own=inner.local_player_id==Some(i64::from(actor));let member=companion_member(&inner,actor).map(str::to_owned);if let Some(m)=inner.companion_meter.as_mut(){if let Some(name)=member{m.support(actor,&name,own,amount,timestamp);}else{m.healing(actor,amount,timestamp);}if own{m.heal_detail(actor,target_id,skill_code,is_hot,amount,timestamp);}}}\n            return;\n        } // bounded observed healing; no heal timelines\n        let e = inner"
     ],
     [
       "    // Get or create target combat data\n    let target_data =",
@@ -850,7 +850,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                     if let Some(casts)=v["ownCasts"].as_array_mut(){for cast in casts{if let Some(code)=cast["code"].as_i64(){cast["name"]=meter_skill_name(code as i32);}}}
                                     let incoming_codes:std::collections::BTreeSet<i32>=v["deathRecaps"].as_array().into_iter().flatten().flat_map(|r|r[2].as_array().into_iter().flatten()).filter_map(|e|e[3].as_i64().filter(|code|*code>0).map(|code|code as i32)).take(1024).collect();
                                     if !incoming_codes.is_empty(){v["deathSkillNames"]=Value::Object(incoming_codes.into_iter().take(64).map(|code|(code.to_string(),meter_skill_name(code))).collect());}
-                                if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=meter_skill_name(code as i32);}}}}}
+                                if let Some(rows)=v["rows"].as_array_mut(){for row in rows{for field in ["skills","healSkills"]{if let Some(skills)=row[field].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=meter_skill_name(code as i32);}}}}}}
                                 }
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));
                             }
@@ -981,7 +981,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         companion_player_hp(&mut inner,entity_id,hp as i64);
         if hp==0||before==Some(0)||inner.dead_entity_ids.contains(&entity_id){companion_health(&mut inner,entity_id,hp==0);}`,'meter revive and death from player HP');
  data=replaceOnce(data,'        let first_death = inner.dead_entity_ids.insert(entity_id);',`        let first_death = inner.dead_entity_ids.insert(entity_id);
-        companion_health(&mut inner,entity_id,true);if let Some(m)=inner.companion_meter.as_mut(){m.target_dead(entity_id);}`,'meter explicit death packet');
+        companion_health(&mut inner,entity_id,true);if let Some(m)=inner.companion_meter.as_mut(){m.target_dead_at(entity_id,now_ms());}`,'meter explicit death packet');
  data=replaceOnce(data,'            inner.companion_objectives.remove(&mid);',`            inner.companion_objectives.remove(&mid);
             if let Some(m)=inner.companion_meter.as_mut(){m.target_spawned(mid);}`,'reset killed target on respawn');
  data=replaceOnce(data,'if eligible { self.set_mob_current_hp(id,hp); }',`let meter_eligible={let inner=self.inner.read();inner.companion_meter.is_some()&&inner.mob_storage.contains_key(&id)&&inner.companion_meter_policy.eligible(inner.current_map_id,inner.training_dummy_ids.contains(&id)||inner.hp_reset_dummy_ids.contains(&id),inner.boss_entity_ids.contains(&id))};

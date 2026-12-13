@@ -52,3 +52,11 @@ Choose **Standby card** to adjust the photo, typography, panel and visible readi
 Under **Manage custom presets**, save up to 12 appearances. Duplicate one to edit a copy. Renaming keeps its automatic assignments. Deleting it restores the base appearance in affected views. **Undo** reverses an appearance reset or application. Automatic profiles affect the live display while the editor continues to show your base settings.
 
 In **Timeline**, drag across buckets or select a start and end. The 30s and 60s buttons use elapsed time. Use Home, End or the arrow keys for individual observations. Averages use retained five-second buckets, so they can differ from whole-fight DPS. Gaps in new captures stay blank. Older records retain their original samples.
+
+## Timing and coverage in v1.7.1
+
+Live average DPS and HPS use elapsed encounter time. The five-second rate uses 100 ms buckets. A timed trial closes at its configured duration. An idle timeout closes at the last damage event, excluding the waiting period. The preparation countdown in Live combat is a cue. The first eligible damage starts the trial.
+
+Accuracy separates direct hits from periodic events when the split is available. Direct attempts include recorded misses and resists. The timeline shows the retained bucket duration and the selected span. Missing buckets remain gaps. Compare like outcomes with known identity and matching capture conditions. Limited, partial and unknown coverage are excluded from matching records. Good coverage means no known limitations in the recorded metadata. It cannot prove every event was received.
+
+Tracking diagnostics show the active capture settings and available roster evidence. Optional keyboard shortcuts require focus in Companion or the unlocked meter. Settings lists the keys. Observed healing may include overheal. Personal healing by skill and known recipient is bounded. Overlapping target totals describe each target's own encounter window. Phase boundaries use observed HP crossings. Damage at active pace is a hypothetical estimate.

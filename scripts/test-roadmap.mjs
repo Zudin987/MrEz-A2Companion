@@ -131,3 +131,21 @@ assert.equal(single.selfAverage,17);assert.equal(single.selfPeak,17);assert.equa
 const longChart=m.timelineSeries({timeline:Array.from({length:180},(_,i)=>[i*5000,i])},0,900000);
 assert.equal(longChart.points.length,120);assert.equal(longChart.from,300000);
 console.log('PASS appearance migration, input bounds and sparse timeline cases');
+
+const clear={...fight,dummy:false,outcome:"kill",initialHpPercent:100};
+const clearEntry={...clear,ownName:me.name,ownClass:"cleric",ownDps:150};
+assert.equal(m.compareFights(clear,{...clear,outcome:"wipe"}).comparable,false);
+for(const change of [{initialHpPercent:60},{groupCoverage:false},{serverId:undefined},{skillDetailsComplete:false},{truncated:true}]){
+ const bad={...clear,...change};
+ assert.equal(m.compareFights(clear,bad).comparable,false);
+ assert.equal(m.personalBest([{...clearEntry,...change}],clear),null);
+ assert.equal(review.cohort(clear,[{...clearEntry,...change}]).length,0);
+}
+assert.equal(m.compareFights({...clear,serverId:undefined},{...clear,serverId:undefined}).comparable,false);
+assert.equal(m.personalBest([clearEntry],clear).ownDps,150);
+assert.equal(m.enrage({...pace,initialHpPercent:60,killEta:9000},{"600081:7":60}),null);
+assert.equal(m.enrage({...pace,groupCoverage:false},{"600081:7":60}),null);
+assert.equal(m.publicReport({...clear,truncated:true}).coverage,"Limited");
+const sparse=m.reviewRange({timeline:[[0,50000],[15000,50000]]},0,20000);
+assert.equal(sparse.seconds,10);assert.equal(sparse.span,20);assert.equal(sparse.coverage,50);
+console.log("PASS coverage, comparisons, incomplete timelines and enrage suppression");

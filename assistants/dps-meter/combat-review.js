@@ -25,10 +25,16 @@ const CombatReview=(()=>{
    v.smoothedDps=continuous&&Number.isFinite(prev?.smoothedDps) ? .65*prev.smoothedDps+.35*v.groupCurrentDps : v.groupCurrentDps;
   }
   for(const key of ["accuracyStat","criticalStat"])if(r.ticks<=3&&Number.isFinite(v[key]))r.initial[key]??=v[key];
+  const self=own(v);
+  if(r.start!=null&&r.start!==v.start){
+   const shift=r.start-v.start;
+   for(const list of [r.markers,r.events,r.buffMarkers||[]])for(const item of list)item.ms+=shift;
+  }
+  r.start=v.start;
   if(!v.dummy&&Number.isFinite(v.hpPercent)&&!v.hpStale&&v.hpAgeMs<=5000){
    for(const threshold of [75,50,25,10]){
     if(r.lastHp>threshold&&v.hpPercent<=threshold&&!r.markers.some(x=>x.threshold===threshold)){
-     r.markers.push({threshold,ms:Math.max(0,t-v.start)});
+     r.markers.push({threshold,ms:Math.max(0,t-v.start),damage:self?.damage,healing:self?.healing});
     }
    }
    r.lastHp=v.hpPercent;
@@ -67,8 +73,8 @@ const CombatReview=(()=>{
  }
  function cohort(v,history){
   const a=own(v);
-  if(!a?.job||!a.name||!v.serverId||v.truncated||!v.mapId||!v.npc||!["kill","timed"].includes(v.outcome))return [];
-  return history.filter(h=>!h.truncated&&h.ownName===a.name&&h.serverId===v.serverId&&h.ownClass===MeterLogic.job(a.job)&&
+  if(!a?.job||!a.name||a.name==="You"||!MeterLogic.eligibleRecord(v)||v.truncated||!v.mapId||!v.npc||!["kill","timed"].includes(v.outcome))return [];
+  return history.filter(h=>MeterLogic.eligibleRecord(h)&&h.ownName===a.name&&h.serverId===v.serverId&&h.ownClass===MeterLogic.job(a.job)&&
    h.mapId===v.mapId&&h.npc===v.npc&&h.captureScope===v.captureScope&&h.outcome===v.outcome&&!!h.dummy===!!v.dummy&&
    (!v.dummy||h.duration===v.duration&&h.dummySeconds===v.dummySeconds)&&(h.session||"")===(v.session||"")&&Number.isFinite(h.ownDps))
    .sort((a,b)=>a.start-b.start);
@@ -97,12 +103,38 @@ const CombatReview=(()=>{
   if(me?.firstDamageAt-v.start>10000)warnings.push("first personal damage +"+Math.round((me.firstDamageAt-v.start)/1000)+"s");
   line(warnings.length?"Limited evidence · "+warnings.join(" · "):"Observed encounter · no known capture gaps",true);
   if(!me)return;
+  const quality=MeterLogic.coverage(v);
+  if(quality!=="Good")line(quality+" coverage · excluded from matched records.");
+  if(v.dummy&&v.outcome!=="timed")line("Unscored practice · complete a timed trial for benchmarking.");
   const duration=sec(v.duration),elapsed=sec(v.elapsed||v.duration);
   line("Elapsed DPS "+fmt(me.damage/elapsed)+" · Healing "+fmt(me.healing)+" · Observed HPS "+fmt(me.hps)+" · Damage taken "+fmt(me.damageTaken));
   if(me.activeSeconds){
    line("Active DPS "+fmt(me.damage/me.activeSeconds)+" · Damage in "+me.activeSeconds+" one-second buckets ("+pct(Math.min(100,100*me.activeSeconds/elapsed))+")");
    line("Longest observed damage gap "+fmt(me.longestGap)+"s · Recorded dead time "+fmt(me.deadMs/1000)+"s");
+   const inactive=Math.max(0,elapsed-me.activeSeconds),dead=Math.min(inactive,Math.max(0,(me.deadMs||0)/1000));
+   if(inactive>=1&&me.damage>0){
+    const activeRate=me.damage/me.activeSeconds;
+    line("At active pace · "+fmt(inactive*activeRate)+" hypothetical damage across inactive time, including up to "+fmt(dead*activeRate)+" during recorded death. Mechanics and missed observations can inflate this estimate.");
+   }
    line("Peak DPS · "+[5,10,30].map((s,i)=>s+"s "+(duration>=s?fmt(me.peakDamage?.[i]/s):"—")).join(" · "));
+  }
+  if(Array.isArray(me.healSkills)&&me.healSkills.length){
+   line("Observed healing by skill · may include overheal",true);
+   for(const h of me.healSkills.slice(0,32).filter(h=>Number.isFinite(h?.amount)).sort((a,b)=>b.amount-a.amount)){
+    line((h.name||h.code)+(h.hot?" · periodic":" · direct")+" · "+fmt(h.amount)+" · "+fmt(h.amount/duration)+" HPS");
+   }
+   const players=new Map(MeterLogic.rows(v).map(x=>[x.id,x.name]));
+   for(const recipient of Array.isArray(me.healTargets)?me.healTargets.slice(0,16):[]){
+    if(Array.isArray(recipient)&&players.get(recipient[0]))line("Received by "+players.get(recipient[0])+" · "+fmt(recipient[1]));
+   }
+  }
+  if(Array.isArray(v.targetSummary)&&v.targetSummary.length>1){
+   line("Overlapping targets · personal damage per target",true);
+   for(const target of v.targetSummary.slice(0,8)){
+    if(!Array.isArray(target))continue;
+    const [id,npc,damage,limited]=target;
+    line((v.targets?.find?.(x=>x?.id===id)?.name||"NPC "+npc)+" #"+id+" · "+fmt(damage)+(limited?" · partial":""));
+   }
   }
   if(r?.initial)line("Opening samples · Accuracy "+fmt(r.initial.accuracyStat)+" · Critical "+fmt(r.initial.criticalStat));
   const effects=MeterLogic.effectiveness(me);
@@ -111,6 +143,11 @@ const CombatReview=(()=>{
   const group=cohort(v,history),s=stats(group.map(x=>x.ownDps));
   if(s){
    line((v.session||"Matching runs")+" · "+s.n+" results",true);
+   const previous=group.filter(x=>x.start<v.start).slice(-5),recent=stats(previous.map(x=>x.ownDps));
+   if(recent&&Number.isFinite(me.dps)){
+    const delta=me.dps-recent.median;
+    line("Previous "+previous.length+" median "+fmt(recent.median)+" DPS · "+(delta>0?"+":"")+fmt(delta)+" DPS · Last run "+fmt(previous.at(-1).ownDps));
+   }
    line("Median "+fmt(s.median)+" · Mean "+fmt(s.mean)+" · Range "+fmt(s.min)+"–"+fmt(s.max)+" DPS");
    if(s.n>1){
     const delta=group.at(-1).ownDps-group[0].ownDps;
@@ -118,6 +155,11 @@ const CombatReview=(()=>{
    }
    if(s.n<5)line("Small sample. Compare at least five matching runs per build.");
   }else if(v.dummy)line("Use a completed timed run with a known character and server for session statistics.");
+  if(Array.isArray(v.castOrder)&&v.castOrder.length>1){
+   const casts=MeterLogic.rotation(v),gaps=casts.slice(1).map(x=>x.gap);
+   const intervals=stats(gaps);
+   if(intervals)line("Cast spacing · median "+fmt(intervals.median)+" ms · variation "+pct(intervals.cv)+" · "+intervals.n+" intervals"+(v.castOrderPartial?" · recent only":""));
+  }
   if(v.ownCasts?.length){
    line("Observed cast starts",true);
    for(const c of v.ownCasts)line((c.name||c.code)+" · "+fmt(c.count)+" starts · "+(60*c.count/duration).toFixed(1)+"/min"+(c.intervalMs!=null?" · "+(c.intervalMs/1000).toFixed(2)+"s mean interval":""));
@@ -144,7 +186,16 @@ const CombatReview=(()=>{
   }
   if(r?.markers?.length){
    line("Observed boss HP crossings",true);
-   for(const x of r.markers)line(MeterLogic.elapsed(x.ms)+" · "+x.threshold+"% HP");
+   let previous={ms:0,damage:0,healing:0};
+   const phases=[...r.markers];
+   if(v.ended)phases.push({ms:v.duration,damage:me.damage,healing:me.healing});
+   for(const x of phases){
+    const dt=(x.ms-previous.ms)/1000;
+    const valid=dt>=1&&Number.isFinite(x.damage)&&Number.isFinite(previous.damage)&&x.damage>=previous.damage;
+    const heals=x.healing-previous.healing;
+    line(MeterLogic.elapsed(x.ms)+" · "+(x.threshold?x.threshold+"% HP":"End")+(valid?" · ~"+fmt((x.damage-previous.damage)/dt)+" personal DPS"+(heals>0?" · "+fmt(heals)+" healing":""):""));
+    previous=x;
+   }
   }
   if(r?.events?.length){
    line("Performance drops · latest 40 onsets",true);
@@ -153,7 +204,7 @@ const CombatReview=(()=>{
   line("Damage gaps can include mechanics, movement or missed observations. Healing may include overheal.");
  }
  function anonymous(v){
-  return ["Encounter · "+MeterLogic.elapsed(v.duration),...MeterLogic.rows(v).map((r,i)=>
+  return ["Encounter · "+MeterLogic.elapsed(v.duration)+" · "+MeterLogic.coverage(v)+" coverage",...MeterLogic.rows(v).map((r,i)=>
    (r.own?"Self":"Player "+(i+1))+" · "+fmt(r.dps)+" DPS · "+fmt(r.hps)+" HPS · "+fmt(r.deaths)+" deaths")].join("\n");
  }
  return {ingest,stats,cohort,render,anonymous};

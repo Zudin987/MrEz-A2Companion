@@ -27,6 +27,22 @@ function paint(){if(!current)return;root.hidden=false;
   const finish=e=>{if(!drag||e.pointerId!==drag.id)return;e.stopPropagation();const width=drag.width;drag=null;current={...current,prefs:{...current.prefs,width}};paint();a2.widget.post({action:"resize",width}).catch(()=>{});};grip.addEventListener("pointerup",finish);grip.addEventListener("pointercancel",finish);
  }
 }
+document.addEventListener("keydown",e=>{
+ if(e.repeat||e.defaultPrevented||!current?.view||meterLocked||current.prefs?.lock||e.ctrlKey||e.metaKey||e.target.closest?.("input,select,textarea,[contenteditable]"))return;
+ const keys=current.prefs?.meterKeys,v=current.view;
+ if(!(keys==="alt"&&e.altKey&&!e.shiftKey||keys==="shift"&&e.shiftKey&&!e.altKey))return;
+ const post=data=>a2.widget.post(data).catch(()=>{});
+ if(e.code==="KeyV")post({action:"history",value:""});
+ else if(e.code==="KeyP"){const own=v.rows?.find(r=>r.own);if(own)post({action:"details",id:own.id});}
+ else if(current.prefs.historyView)return;
+ else if(e.code==="KeyR")post({action:"reset"});
+ else if(e.code==="KeyS"&&v.idle)post({action:"standby"});
+ else if(e.code==="KeyT"&&v.targets?.length>1){
+  const next=v.targets[(v.targets.findIndex(t=>t.id===v.target)+1)%v.targets.length];
+  post({action:"select-target",value:String(next.id)});
+ }else return;
+ e.preventDefault();
+});
 a2.on("locked",v=>{meterLocked=v===true;if(meterLocked)drag=null;});
 a2.on("widget",data=>{
  if(!data)return;

@@ -75,7 +75,26 @@ const MeterLogic=(()=>{
  function averages(acc){return Object.fromEntries(Object.entries(acc?.samples||{}).map(([k,s])=>[k,s.sum/s.n]));}
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:32;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
- function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!view||view.dummy||view.ended||view.idle||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
+ function lateStart(v){return !v.dummy&&Number.isFinite(v.initialHpPercent)&&v.initialHpPercent<95;}
+ function coverage(v){
+  if(!v)return "Unknown";
+  if(v.truncated||v.skillDetailsComplete===false||v.detailsLimited||rows(v).some(r=>r.omitted>0||r.partialSkills))return "Limited";
+  if(lateStart(v)||v.groupCoverage===false||v.observedOnly||v.captureScope==="nearby")return "Partial";
+  if(!Number.isSafeInteger(v.serverId)||v.serverId<=0||!v.captureScope||!v.mapId||!v.npc)return "Unknown";
+  if(v.captureScope==="party"&&v.partySize>1&&v.groupCoverage!==true){
+   const observed=Array.isArray(v.rows)?rows(v).length:v.observedCount;
+   if(!v.dummy||observed!==v.partySize)return "Unknown";
+  }
+  return "Good";
+ }
+ function eligibleRecord(v){
+  return coverage(v)==="Good"&&(v.dummy?v.outcome==="timed"&&[60,180,300].includes(v.dummySeconds)&&v.duration===v.dummySeconds*1000:v.outcome==="kill"||v.outcome==="wipe");
+ }
+ function predictionReady(v){
+  return !!v&&!v.dummy&&!v.ended&&!v.idle&&!v.retained&&!v.truncated&&!lateStart(v)&&v.groupCoverage!==false&&
+   v.hpStale!==true&&!(v.hpAgeMs>5000)&&v.boss!==false&&Number.isFinite(v.elapsed??v.duration);
+ }
+ function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!predictionReady(view)||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
  function visibilityMode(value,legacy=false){return ["always","30","60","180","300","immediate"].includes(value)?value:legacy===true?"immediate":"always";}
  function freezeEncounter(v){return v?{...v,idle:true,retained:true,elapsed:v.duration,killEta:null,partyCurrentDps:0,groupCurrentDps:null,targets:[],targetLocked:false,rows:rows(v).map(r=>({...r,currentDps:0}))}:null;}
  function visibleEncounter(live,last,prefs,idleSince,now=Date.now()){
@@ -98,7 +117,7 @@ const MeterLogic=(()=>{
   }
   if(!active)return result;
   const e=enrage(v,durations);
-  if(v.initialHpPercent!=null&&v.initialHpPercent<95){result.status="Late start";result.reason="First observed HP below 95% · enrage start uncertain";return result;}
+  if(lateStart(v)){result.status="Late start";result.reason="First observed HP below 95% · enrage start uncertain";return result;}
   result.status=v.hpStale||v.hpAgeMs>5000?"HP stale":!v.boss?"No boss":!e?"No timer":v.elapsed<10000?"Sampling":"Pace unavailable";
   if(!e||v.boss!==true||v.hpStale!==false||v.hpAgeMs>5000||!Number.isFinite(v.hpCurrent)||v.hpCurrent<=0||!Number.isFinite(v.hpMax)||v.hpMax<v.hpCurrent||!Number.isFinite(v.elapsed)||v.elapsed<10000||!Number.isFinite(v.groupCurrentDps)||v.groupCurrentDps<0)return result;
   if(e.remaining<=0){result.tone="bad";result.reason="Enrage time reached";return result;}
@@ -136,8 +155,8 @@ function effectiveness(r){
  const composition=!invalid&&Number.isSafeInteger(r.damage)&&primary+extra+dot===r.damage&&critPrimary+noncritPrimary===primary?{primary,extra,dot}:null;
  return {events,direct,crit:rate(crit),double:rate(double),perfect:rate(perfect),multi:rate(multi),front:rate(front),back:rate(back),shield:rate(shield),parry:rate(parry),perfectBlock:rate(perfectBlock),composition,criticalAverage:composition&&crit?critPrimary/crit:null,noncriticalAverage:composition&&direct>crit?noncritPrimary/(direct-crit):null};
 }
-function compareFights(a,b){const own=x=>rows(x).find(r=>r.own),ar=own(a),br=own(b);if(!ar||!br)return null;const comparable=!!a.targetName&&a.targetName===b.targetName&&!!ar.job&&job(ar.job)===job(br.job)&&!!ar.name&&ar.name===br.name&&a.mapId===b.mapId&&a.npc===b.npc&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated&&a.skillDetailsComplete!==false&&b.skillDetailsComplete!==false&&a.serverId===b.serverId&&a.serverId!==0&&!!a.dummy===!!b.dummy&&(!a.dummy||(a.duration===b.duration&&a.dummySeconds===b.dummySeconds&&a.outcome===b.outcome));const ae=effectiveness(ar),be=effectiveness(br),changes={};for(const k of ['crit','double','perfect','multi','front','back','shield','parry','perfectBlock'])if(Number.isFinite(ae?.[k])&&Number.isFinite(be?.[k]))changes[k]=be[k]-ae[k];const training=a.dummy===true&&b.dummy===true;const sameDuration=Number.isFinite(a.duration)&&a.duration===b.duration;return {comparable,changes,training,sameDuration,dps:Number.isFinite(ar.dps)&&Number.isFinite(br.dps)?br.dps-ar.dps:null,damage:Number.isFinite(ar.damage)&&Number.isFinite(br.damage)?br.damage-ar.damage:null,duration:Number.isFinite(a.duration)&&Number.isFinite(b.duration)?b.duration-a.duration:null};}
-function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name||!own.job||v.npc==null||v.mapId==null||!v.captureScope)return null;return history.filter(x=>x.outcome==="kill"&&!x.truncated&&x.npc===v.npc&&x.mapId===v.mapId&&x.ownName===own.name&&x.serverId===v.serverId&&x.serverId!==0&&x.ownClass===job(own.job)&&x.captureScope===v.captureScope&&Number.isFinite(x.ownDps)).sort((a,b)=>b.ownDps-a.ownDps)[0]||null;}
+function compareFights(a,b){const own=x=>rows(x).find(r=>r.own),ar=own(a),br=own(b);if(!ar||!br)return null;const comparable=eligibleRecord(a)&&eligibleRecord(b)&&a.outcome===b.outcome&&ar.name!=="You"&&!!a.targetName&&a.targetName===b.targetName&&!!ar.job&&job(ar.job)===job(br.job)&&!!ar.name&&ar.name===br.name&&a.mapId===b.mapId&&a.npc===b.npc&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated&&a.skillDetailsComplete!==false&&b.skillDetailsComplete!==false&&a.serverId===b.serverId&&a.serverId!==0&&!!a.dummy===!!b.dummy&&(!a.dummy||(a.duration===b.duration&&a.dummySeconds===b.dummySeconds&&a.outcome===b.outcome));const ae=effectiveness(ar),be=effectiveness(br),changes={};for(const k of ['crit','double','perfect','multi','front','back','shield','parry','perfectBlock'])if(Number.isFinite(ae?.[k])&&Number.isFinite(be?.[k]))changes[k]=be[k]-ae[k];const training=a.dummy===true&&b.dummy===true;const sameDuration=Number.isFinite(a.duration)&&a.duration===b.duration;return {comparable,changes,training,sameDuration,dps:Number.isFinite(ar.dps)&&Number.isFinite(br.dps)?br.dps-ar.dps:null,damage:Number.isFinite(ar.damage)&&Number.isFinite(br.damage)?br.damage-ar.damage:null,duration:Number.isFinite(a.duration)&&Number.isFinite(b.duration)?b.duration-a.duration:null};}
+function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name||own.name==="You"||!own.job||coverage(v)!=="Good"||v.dummy||v.npc==null||v.mapId==null||!v.captureScope)return null;return history.filter(x=>eligibleRecord(x)&&x.outcome==="kill"&&!x.truncated&&x.npc===v.npc&&x.mapId===v.mapId&&x.ownName===own.name&&x.serverId===v.serverId&&x.serverId!==0&&x.ownClass===job(own.job)&&x.captureScope===v.captureScope&&Number.isFinite(x.ownDps)).sort((a,b)=>b.ownDps-a.ownDps)[0]||null;}
 // Leave one skill out of the direct-hit pool. Weight by observed hits,
  // never by damage or by averaging the percentages of different skills.
  function breakdown(row){
@@ -171,7 +190,11 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
     if(item.impact<=-.05&&(!down||item.impact<down.impact))down=item;
    }
   }
-  return {flags,all,crit,direct,crits,data,partial,up,down};
+  const attempts=flags&&Number.isSafeInteger(row.misses)&&Number.isSafeInteger(row.resists)&&row.misses>=0&&row.resists>=0?direct+all.misses+all.resists:null;
+  const periodic=flags?all.hits-direct:0,periodicCrits=all.crits-crits;
+  const periodicCrit=periodic>0&&Number.isFinite(row.crits)&&valid(periodic,periodicCrits)?100*periodicCrits/periodic:null;
+  return {flags,all,crit,direct,crits,data,partial,up,down,attempts,periodic,periodicCrit,
+   directHit:attempts?100*direct/attempts:null,missRate:attempts?100*all.misses/attempts:null,resistRate:attempts?100*all.resists/attempts:null};
  }
  // Follow one player. A missing sample must never switch to a different
  // person just because the game has recycled an entity ID.
@@ -214,7 +237,8 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const chosen=buckets.filter(b=>b[0]>=from&&b[0]+5000<=to);
   if(!chosen.length)return null;
   const damage=chosen.reduce((a,b)=>a+b[1],0),seconds=chosen.length*5;
-  return {damage,seconds,dps:damage/seconds,from:chosen[0][0],to:chosen.at(-1)[0]+5000,partial:chosen.length*5000!==chosen.at(-1)[0]+5000-chosen[0][0]};
+  const span=(to-from)/1000;
+  return {damage,seconds,span,coverage:100*seconds/span,dps:damage/seconds,from:chosen[0][0],to:chosen.at(-1)[0]+5000,partial:seconds!==span};
  }
  function timelineSeries(v,from,to,mode="group",metric="dps"){
  const group=reviewRange(v,from,to);if(!group)return null;
@@ -237,7 +261,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
  }
  function rotationComparable(a,b){
   const ar=rows(a).find(r=>r.own),br=rows(b).find(r=>r.own);
-  return !!(ar?.name&&br?.name&&ar.job&&job(ar.job)===job(br.job)&&a.serverId&&a.serverId===b.serverId&&a.mapId&&a.mapId===b.mapId&&a.npc&&a.npc===b.npc&&a.captureScope&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated&&a.skillDetailsComplete!==false&&b.skillDetailsComplete!==false&&!!a.dummy===!!b.dummy&&(!a.dummy||a.duration===b.duration&&a.dummySeconds===b.dummySeconds&&a.outcome===b.outcome));
+  return !!(eligibleRecord(a)&&eligibleRecord(b)&&a.outcome===b.outcome&&ar?.name&&br?.name&&ar.job&&job(ar.job)===job(br.job)&&a.serverId&&a.serverId===b.serverId&&a.mapId&&a.mapId===b.mapId&&a.npc&&a.npc===b.npc&&a.captureScope&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated&&a.skillDetailsComplete!==false&&b.skillDetailsComplete!==false&&!!a.dummy===!!b.dummy&&(!a.dummy||a.duration===b.duration&&a.dummySeconds===b.dummySeconds&&a.outcome===b.outcome));
  }
  function rotation(v,seconds=Infinity){
   if(!Number.isFinite(v?.start)||!Array.isArray(v?.castOrder))return [];
@@ -250,7 +274,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const records=history.filter(x=>x.runLabel===selected.runLabel&&x.serverId===selected.serverId&&x.ownName===selected.ownName&&x.ownClass===selected.ownClass&&x.mapId===selected.mapId&&!x.dummy).sort((a,b)=>a.start-b.start);
   if(!records.length)return null;
   const seen=new Set(),included=[];let overlap=0,last=-Infinity;
-  for(const x of records){if(seen.has(x.id)||!Number.isFinite(x.start)||!Number.isFinite(x.last)||x.last<x.start||!Number.isFinite(x.duration)||x.duration<=0||x.truncated||x.start<last){overlap++;continue;}seen.add(x.id);included.push(x);last=x.last;}
+  for(const x of records){if(seen.has(x.id)||!Number.isFinite(x.start)||!Number.isFinite(x.last)||x.last<x.start||!Number.isFinite(x.duration)||x.duration<=0||x.truncated||x.groupCoverage===false||x.detailsLimited||x.skillDetailsComplete===false||lateStart(x)||x.start<last){overlap++;continue;}seen.add(x.id);included.push(x);last=x.last;}
   if(!included.length)return {records,included,overlap};
   const sum=key=>included.every(x=>Number.isFinite(x[key])&&x[key]>=0)?included.reduce((n,x)=>n+x[key],0):null;
   const active=sum("duration"),elapsed=included.at(-1).last-included[0].start,damage=sum("ownDamage");
@@ -258,7 +282,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
  }
  function publicReport(v){
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
-  return {duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
+  return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
