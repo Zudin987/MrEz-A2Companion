@@ -128,6 +128,11 @@ try{
    if(command==='debug_status')return {aion2Window:window.testGameState!=='offline',isAdmin:true,ping:87,device:'Test network adapter'};
    if(command==='companion_update_status')return window.testUpdateStatus?structuredClone(window.testUpdateStatus):{phase:'current',message:'No newer release',auto:true};
    if(command==='companion_update_unsigned'){window.testUpdateStatus.unsignedOptIn=args.enabled;return null;}
+   if(command==='companion_input_status')return {armed:!!window.experimentalArmed,sent:0,pending:0,skipped:0};
+   if(command==='companion_input_catalog')return {identity:'1506:Test',skills:[{id:123,name:'Test skill',charge:true,max:3,charges:1,remaining:1000}],buffs:[{id:456,name:'Test buff'}]};
+   if(command==='companion_input_discover')return null;
+   if(command==='companion_input_arm'){window.experimentalArmed=true;window.experimentalRules=args.rules;return null}
+   if(command==='companion_input_stop'){window.experimentalArmed=false;return null}
    if(command==='companion_probe_result')return {state:'idle'};
    if(command==='companion_workspace_export')return 'MrEz-workspace-123.json';
    if(command==='get_settings')return {};
@@ -242,9 +247,32 @@ try{
  for(const key of ['hideClosed','hideUnfocused','showInMenus'])assert.deepEqual([...visibilityUndone[key]].sort(),[...visibilityBefore[key]].sort());
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('Alt+Tab');await shell.locator('#quick-query').press('Enter');
  await shell.locator('#overlay-visibility h1').waitFor({state:'visible'});
+ await shell.locator('nav button[data-tab="experimental"]').click();
+ await shell.locator('#exp-event option[value="123"]').waitFor({state:'attached'});
+ await shell.locator('#exp-event').selectOption('123');
+ await shell.locator('#exp-condition').selectOption('{"type":"charge","count":2,"max":3}');
+ await shell.locator('#exp-add').click();
+ assert.equal(await shell.locator('#exp-count').textContent(),'1/5');
+ await shell.locator('#exp-arm').click();
+ await shell.locator('#exp-confirm').waitFor({state:'visible'});
+ assert(await shell.locator('#exp-confirm-accept').isDisabled());
+ await shell.locator('#exp-confirm-ack').check();
+ await shell.locator('#exp-confirm-accept').click();
+ await shell.locator('#exp-status').getByText('Active',{exact:false}).waitFor();
+ assert.equal(await shell.evaluate(()=>window.experimentalRules[0].condition.count),2);
+ await shell.locator('#exp-stop').click();
+ await shell.locator('#exp-confirm-accept').click();
+ await shell.locator('#exp-status').getByText('Stopped',{exact:false}).waitFor();
+ await shell.locator('#exp-profile-name').fill('Raid');
+ await shell.locator('#exp-profile-new').click();
+ assert.equal(await shell.locator('#exp-count').textContent(),'0/5');
+ await shell.locator('#exp-profile').selectOption('0');
+ assert.equal(await shell.locator('#exp-count').textContent(),'1/5');
+ assert.equal(await shell.evaluate(()=>!!window.experimentalArmed),false);
+ await shell.locator('nav button[data-tab="overlay-visibility"]').click();
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
-  for(const tab of ['overview','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){
+  for(const tab of ['overview','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','meter','preferences','experimental','diagnostics']){
    await shell.locator('nav button[data-tab="'+tab+'"]').click();
    if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)){
     const active=shell.locator('.embedded-panel:visible');
