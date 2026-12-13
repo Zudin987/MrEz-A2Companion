@@ -1,0 +1,252 @@
+[
+  {
+    "tag": "v1.5.3",
+    "id": 480069739,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Updated default DPS Meter and Event Timer settings.\n- Corrected Asia siege and boss timers.\n- Added dedicated overlay visibility settings with reset and undo.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.5.2",
+    "id": 480041911,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Player details stay open across pulls and standby.\n- Added direct crit, miss, resist and skill impact analysis.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.5.1",
+    "id": 480030036,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added combat analysis, training sessions, build notes and encounter comparisons.\n- Improved backups, shop profiles and overlay recovery.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.4.3",
+    "id": 479688709,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added DPS retention, hide delays and standby controls.\n- Added dungeon and raid group DPS versus enrage pace.\n- Fixed Ludra retry tracking and improved navigation.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.4.1",
+    "id": 479537130,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added crit, Double, Perfect, positional and other observed combat statistics.\n- Improved per-skill analysis and training comparisons.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.4.0",
+    "id": 479505735,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added optional open-world and Abyss PvE tracking.\n- Added target selection, training, personal bests and bounded capture.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.3.4",
+    "id": 479467918,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Corrected Asia Artifact Siege and Executor start times by five minutes.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.3.3",
+    "id": 479445348,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-manual-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added opt-in unsigned updates for compatible installations.\n- Includes v1.3.2 combat and overlay improvements.\n- Install this version manually once, then enable unsigned updates in Preferences.\n\nUnsigned, manual installation only. Close Companion and AION 2 and verify `Installer-SHA256.txt` before installing."
+  },
+  {
+    "tag": "v1.3.1",
+    "id": 479327478,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-manual-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added workspace backups and layout profiles.\n- Improved settings recovery, history and Abyss memory limits.\n\nUnsigned, manual installation only. Close Companion and AION 2 and verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.3.0",
+    "id": 479238599,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Redesigned navigation, quick setup and overlay arrangement.\n- Added appearance undo and seven-day performance summaries.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.2.18",
+    "id": 479187295,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Updated app branding and exit dialog.\n- Preserved saved settings and existing assistant compatibility.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+  },
+  {
+    "tag": "v1.2.17",
+    "id": 479173444,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Improved timer caching, idle performance and encounter filters.\n- Added individual history deletion and optional Abyss standby hiding.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.2.16",
+    "id": 479137939,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Simplified settings and navigation.\n- Fixed tracker alerts, checkbox selection and appearance resets.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.2.15",
+    "id": 479084164,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added Black Cloud Shop pixel detection to hide badges during purchases.\n- Calibrate the shop grid and purchase panel in Black Cloud Shop settings.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.2.14",
+    "id": 479074022,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added the optional Rounded Combat DPS Meter preset.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+  },
+  {
+    "tag": "v1.2.13",
+    "id": 479065927,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Fixed skill charge tracking and standby photo selection.\n- Improved standby ping readability.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.2.12",
+    "id": 479044666,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Replaced invitations with the Cooldown & Buff Tracker.\n- Added shared ping/FPS averaging options and fixed DPS Meter layouts and photo cropping.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.2.11",
+    "id": 478640108,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added standby image cropping and customizable DPS bars.\n- Added appearance presets, import/export and reset.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+  },
+  {
+    "tag": "v1.2.10",
+    "id": 478572877,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Improved standby artwork, class icons and hover behavior.\n- Simplified DPS Meter settings and overlay visibility.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+  },
+  {
+    "tag": "v1.2.9",
+    "id": 478522840,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added compact DPS Meter, standby character card and custom wallpaper.\n- Reordered event timers by nearest countdown.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+  },
+  {
+    "tag": "v1.2.8",
+    "id": 478295343,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added color-coded performance readings and dedicated DPS Meter tabs.\n- Improved encounter browsing and responsive layout.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+  },
+  {
+    "tag": "v1.1.3",
+    "id": 477739105,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Enabled Companion updates while AION 2 is running.\n- Older updaters may require closing the game or manual installation.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+  },
+  {
+    "tag": "v1.1.2",
+    "id": 477707247,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Fixed updater installation, elevation and error handling.\n- Install manually over the existing app if the old updater fails.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.1.1",
+    "id": 477685057,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- Added regional event and boss timers.\n- Added ping, jitter and FPS histories.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+  },
+  {
+    "tag": "v1.0.0",
+    "id": 477641064,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "- First public Windows release.\n- Includes Raid Assistant, Ludra Bingo, offline voices, Objective Overlay, Black Cloud Shop, Hidden Cube and preview invitation alerts.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+  }
+]

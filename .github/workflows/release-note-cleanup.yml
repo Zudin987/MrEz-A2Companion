@@ -1,0 +1,43 @@
+name: Simplify existing release notes
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-note-cleanup.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release-note-cleanup
+  cancel-in-progress: false
+jobs:
+  rewrite:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update only the notes of existing releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          repo = os.environ['GITHUB_REPOSITORY']
+          rows = json.load(open('docs/release-note-cleanup.json', encoding='utf-8'))
+          def api(endpoint, *args, payload=None):
+              return json.loads(subprocess.check_output(
+                  ['gh', 'api', endpoint, *args], input=payload, text=True))
+          # Preflight every entry before modifying any release.
+          for row in rows:
+              existing = api(f"repos/{repo}/releases/{row['id']}")
+              assert existing['tag_name'] == row['tag'] and not existing['draft'] and not existing['prerelease']
+              assert sorted(a['name'] for a in existing['assets']) == row['assets']
+          for row in rows:
+              result = api(f"repos/{repo}/releases/{row['id']}", '--method', 'PATCH', '--input', '-', payload=json.dumps({'body': row['body']}))
+              assert result['body'] == row['body']
+              assert result['tag_name'] == row['tag'] and not result['draft'] and not result['prerelease']
+              assert sorted(a['name'] for a in result['assets']) == row['assets']
+              print(f"Verified {row['tag']}")
+          print(f"Updated {len(rows)} published release descriptions; assets unchanged.")
+          PY
