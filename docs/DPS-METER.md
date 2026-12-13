@@ -3,6 +3,20 @@
 Opt-in local PvE meter with bounded native collection and saved encounter history. Includes class-colored bars, skill breakdowns, boss HP, party statistics, appearance presets, standby card and live ping/FPS telemetry.
 
 See [acceptance checks](ACCEPTANCE.md) for live validation. The meter is not a complete parser rewrite; attribution for unsupported combat events is not assumed. Keep native bounds and existing history/preferences compatible when changing the renderer or collector.
+
+## Live player details in 1.5.2
+
+Select a player in the unlocked meter to follow them. The detail window stays open during standby, target changes and new pulls. **Waiting** keeps the last sample visible until the same player appears again. **Final** marks an ended encounter. Close the card with **Close** or select another player. Changing characters, closing the game or turning off the overlay clears the selection.
+
+![Player details with illustrative Cleric data](images/player-details-crit.png)
+
+The screenshot uses simulated hits. The example skill rates do not represent guaranteed game mechanics.
+
+- **Damage** shows the share of damage and crit rate per skill. Expand a skill for event counts, largest hit and decoded hit flags.
+- **Crit impact** compares the observed rate with the rate after excluding that skill. In the example, 128 of 240 direct hits crit (53.3%). Excluding one skill with 80 crits from 80 hits leaves 48 of 160 (30%). Its impact is +23.3 percentage points. These changes cannot be added together. They describe the hit mix, not the expected benefit of changing your rotation.
+- **Accuracy** counts landed damage events divided by hits, misses and resists. A parried or blocked hit may still deal damage. Zero-damage blocks are not inferred. Only your own card shows sampled Accuracy Bonus and Critical Hit values.
+- Periodic damage is excluded from direct crit. Legacy records without decoded flags show all-hit crit instead. Partial skill records suppress the impact calculation. A short run of critical hits cannot establish a guaranteed effect or a stat cap.
+
 ## Combat analysis and recovery in 1.5.1
 
 Open **DPS Meter → History**, select an encounter and expand **Combat analysis & training log**. Select a comparison baseline before opening a second fight to see matching skill changes. Give repeated timed dummy runs the same session name to group them. Matching requires the same character, server, class, location, target, capture scope, result and timer. Runs with unknown server identity are excluded from the session statistics. Keep gear, buffs and test conditions consistent yourself.

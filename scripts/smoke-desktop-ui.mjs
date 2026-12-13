@@ -51,6 +51,7 @@ try{
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
   window.testMeterPayload=null;
+  window.detailTraffic={opens:0,closes:0,payload:null};
    window.testTrackerPayload=null;window.testTrackerClosed=false;window.buffNotices=[];
   window.shopVisualMode='grid';
   window.shopVisualFrame={x:0,y:0,width:2560,height:1440};
@@ -84,6 +85,11 @@ try{
     queueMicrotask(()=>window.testPluginEvent({plugin:args.plugin,event:'widget-message',data:{name:args.name,data:{companionDelivery:delivery}}}));
    }
    if(command==='plugin_widget_send'&&args.plugin==='heal-alert'&&args.name==='buffs'&&args.data?.notice)window.buffNotices.push(args.data.notice);
+   if(args?.plugin==='dps-meter'&&args.name==='player-details'){
+    if(command==='plugin_widget_open')window.detailTraffic.opens++;
+    if(command==='plugin_widget_close')window.detailTraffic.closes++;
+    if(command==='plugin_widget_send')window.detailTraffic.payload=args.data;
+   }
    if(command==='plugin_widget_send'&&args.plugin==='dps-meter'&&args.name==='meter'){window.testMeterPayload=args.data;return true}
    if(args?.plugin==='heal-alert'&&args.name==='cooldowns'){if(command==='plugin_widget_send'){window.testTrackerPayload=args.data;window.testTrackerClosed=false;return true}if(command==='plugin_widget_close')window.testTrackerClosed=true;}
    if(command==='plugin_companion_standby_photo'){
@@ -424,6 +430,8 @@ try{
  await meter.locator('#review-panel > summary').click();
  await meter.locator('#history-skills').getByText('Test Skill',{exact:true}).waitFor();assert.equal(await meter.locator('#meter-panel-live').isVisible(),false);await meter.locator('#live').click();await meter.locator('#meter-panel-live').waitFor({state:'visible'});
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'details',id:1}}}));
+ await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric');
  assert.equal(await meter.locator('#visibilityMode').inputValue(),'always');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
@@ -442,6 +450,18 @@ try{
  await meter.locator('#standbyAfterIdle').uncheck();await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true);
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeterReset',data:null}));
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
+ // A monitored player survives standby, a reset, a gap and a fresh pull.
+ await shell.waitForFunction(()=>window.detailTraffic.payload?.view?.detailStatus==='Waiting');
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{
+  id:'next-pull',duration:1000,last:13000,total:5000,rows:[{id:7,own:true,name:'Test Cleric',damage:5000,dps:5000,skills:[]}]}}));
+ await shell.waitForFunction(()=>detailTraffic.payload?.view?.detailStatus==='Live'&&detailTraffic.payload.detail.id===7);
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{
+  id:'next-pull',duration:2000,last:14000,total:14000,rows:[{id:7,own:true,name:'Test Cleric',damage:14000,dps:7000,skills:[]}]}}));
+ await shell.waitForFunction(()=>detailTraffic.payload?.detail?.dps===7000);
+ assert.deepEqual(await shell.evaluate(()=>[detailTraffic.opens,detailTraffic.closes]),[1,0]);
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'player-details',data:{action:'close-details'}}}));
+ await shell.waitForFunction(()=>detailTraffic.closes===1);
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeterReset',data:null}));
  const appearancePreset=meter.locator('#appearance-preset');
  await appearancePreset.selectOption('high-contrast');
  await meter.getByText('High contrast applied.',{exact:true}).waitFor();
@@ -691,9 +711,50 @@ try{
   await page.getByText('59 FPS',{exact:true}).waitFor();
   await fits(page.locator('.hud'),page,'performance overlay');
  });
+ // Render an illustrative Cleric encounter with periodic ticks and two
+ // different crit drivers. The synthetic hit counts are not class rules.
+ await widget('dps-meter','player-details',500,760,async page=>{
+  await page.evaluate(()=>{
+   const skills=[["Condemnation",80,80,1800500],["Earth’s Retribution",75,13,1079950],
+     ["Bolt",45,17,800000],["Thunder and Lightning",30,14,560000],["Empyrean Lord’s Grace",10,4,264000],
+     ["Burn",35,0,102000]].map(([name,hits,crits,damage],i)=>{
+    const dot=i===5,primary=dot?0:damage,critical=Math.round(primary*crits/hits);
+    return {name,code:i+1,dot,hits,crits,damage,misses:i===1?3:0,resists:i===2?1:0,max:67500,
+     effectsV1:[hits,dot?0:hits,crits,0,0,0,0,0,i===1?2:0,i===2?6:0,0,primary,0,dot?damage:0,critical,primary-critical,0]};
+   });
+   const effectsV1=skills[0].effectsV1.map((_,i)=>skills.reduce((sum,s)=>sum+s.effectsV1[i],0));
+   const detail={id:4,name:"Aster",job:"cleric",own:true,cp:246816,healing:134600,hps:1235,deaths:0,
+    hits:275,crits:128,damage:4606450,dps:42261,share:100,misses:3,resists:1,effectsV1,skills};
+   emitWidget({detail,view:{id:"123:100",detailStatus:"Live",duration:109000,rows:[detail],targetName:"Training Scarecrow",
+    performance:{ping:89,fps:102,accuracyStat:839,criticalStat:1153}}});
+   return document.querySelector(".analysis-class-icon").decode();
+  });
+  assert.deepEqual(await page.locator(".driver-impact").allTextContents(),["+23.3 pp","−16.4 pp"]);
+  assert.deepEqual(await page.locator(".detail-number strong").allTextContents(),["42,261","53.3%","98.6%"]);
+  assert.match(await page.locator(".driver-note").first().textContent(),/30.0%/);
+  for(const [name,tab] of [["damage","Damage"],["crit","Crit impact"],["accuracy","Accuracy"]]){
+   await page.getByRole("button",{name:tab,exact:true}).click();
+   await fits(page.locator(".hud"),page,"Player details "+name);
+   await page.screenshot({path:path.join(output,"player-details-"+name+".png"),omitBackground:true});
+  }
+ });
  await widget('dps-meter','player-details',500,800,async page=>{
   await page.evaluate(()=>emitWidget({view:{id:'detail-test',targetName:'Training Scarecrow',duration:12000,performance:{ping:42,fps:92,accuracyStat:2100,criticalStat:1850}},detail:{id:0,name:'Krynel',job:'templar',own:true,damage:164700,dps:13725,hits:180,crits:90,misses:18,resists:0,effectsV1:[180,180,90,36,18,54,36,108,0,0,0,144700,20000,0,90000,54700,0],skills:Array.from({length:18},(_,i)=>({name:'Sample Skill '+(i+1),code:i+1,damage:10000-i*100,hits:10,crits:5,misses:1,resists:0,max:2000,effectsV1:[10,10,5,2,1,3,2,6,0,0,0,9000-i*100,1000,0,5000,4000-i*100,0]}))}}));
-  await page.getByText('Sample Skill 1',{exact:true}).waitFor();await page.getByText('42 ms',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),18);await fits(page.locator('.hud'),page,'standalone player details');await page.locator('.skill-row').first().click();assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');await page.locator('.skill-expanded .analysis-effect').first().getByText('Double / Smite',{exact:true}).waitFor();assert.equal(await page.locator('.skill-expanded .analysis-effect .effect-cell').nth(1).locator('strong').textContent(),'20.0%');await page.locator('.skill-row').first().click();await page.getByRole('button',{name:'Hide chart'}).click();assert.equal(await page.locator('.analysis-distribution').isVisible(),false);await page.getByRole('button',{name:'Show chart'}).click();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.getByRole('button',{name:'Close player details'}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='close-details'));
+  await page.getByText('Sample Skill 1',{exact:true}).waitFor();await page.getByText('42 ms',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),18);await fits(page.locator('.hud'),page,'standalone player details');await page.locator('.skill-row').first().click();assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');await page.locator('.skill-expanded .analysis-effect').first().getByText('Double / Smite',{exact:true}).waitFor();assert.equal(await page.locator('.skill-expanded .analysis-effect .effect-cell').nth(1).locator('strong').textContent(),'20.0%');await page.locator('.skill-row').first().click();await page.getByRole('button',{name:'Hide chart'}).click();assert.equal(await page.locator('.analysis-distribution').isVisible(),false);await page.getByRole('button',{name:'Show chart'}).click();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.locator('.skill-row').first().click();
+  await page.getByRole('button',{name:'Crit impact',exact:true}).click();
+  await page.evaluate(()=>emitWidget({view:{id:'next',detailStatus:'Live',duration:30000,targetName:'Another target'},
+   detail:{id:99,name:'Krynel',own:true,job:'templar',hits:100,crits:52,misses:3,resists:1,damage:600000,dps:20000,
+    skills:[{code:12,name:'Sample Skill 12',hits:40,crits:40,damage:300000,misses:3,resists:1},{code:13,name:'Other',hits:60,crits:12,damage:300000,misses:0,resists:0}]}}));
+  assert.equal(await page.locator('.skill-search').inputValue(),'Sample Skill 12');
+  assert.equal(await page.locator('.skill-sort').inputValue(),'impact');
+  assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');
+  assert.equal(await page.locator('.skill-row .skill-share').textContent(),'+32.0 pp');
+  await page.getByRole('button',{name:'Accuracy',exact:true}).click();
+  assert.equal(await page.locator('.skill-row .skill-extra').textContent(),'90.9%');
+  await page.locator('.detail-resize').focus();
+  for(let i=0;i<6;i++)await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator('.hud').evaluate(e=>e.scrollWidth<=e.clientWidth&&e.offsetWidth===380),true);
+  await page.getByRole('button',{name:'Close player details'}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='close-details'));
  });
  await widget('dps-meter','meter',520,560,async page=>{
   await page.evaluate(()=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,ping:90,averagePing:91},wallpaperRevision:3,prefs:{width:320,opacity:42,overall:80}}));

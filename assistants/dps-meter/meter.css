@@ -743,3 +743,131 @@ body>.hud.detail-window{border-radius:9px;border-color:#c4aa773f;box-shadow:inse
 #transfer-batch{max-width:68px}
 #history-save-status,#review-status,#transfer-state{overflow-wrap:anywhere;color:#ebc994}
 #review-status:empty,#transfer-state:empty{display:none}
+/* The same report runs in the desktop panel, history and the live WebView. */
+.player-report {
+ container-type:inline-size; color-scheme:dark;
+ --ink:#f4f6f9; --subtle:#bcc8d7; --gold:#efd398; --line:#ffffff18;
+ --positive:#81d6b5; --negative:#f5a994;
+ font:13px/1.4 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums; color:var(--ink)
+}
+body>.hud.detail-window.player-report{
+ font-size:13px;line-height:1.4;padding:0 14px 10px;background:#101722fa;
+ border:1px solid #716550; border-radius:12px; scrollbar-width:thin;
+ scrollbar-color:#526071 #101722; overscroll-behavior:contain; max-height:min(760px,100vh)
+}
+.player-report :is(button,input,select):focus-visible,.player-report summary:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.player-report .analysis-title.premium-player{gap:8px;margin:0;padding:10px 0;border:0;display:flex}
+.detail-window.player-report .analysis-title.premium-player{position:sticky;top:0;z-index:3;background:#101722;box-shadow:0 0 0 1px #101722}
+.player-report .analysis-title .analysis-identity strong{font-size:18px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-report .analysis-title .analysis-identity small{font-size:12px;color:var(--subtle);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.player-report .analysis-class-icon{width:38px;height:38px;border-radius:50%;background:#0c111b;border-color:#e4c5834d}
+.player-report .analysis-back,.player-report .premium-tools :is(input,select){font:inherit;font-size:12px;color:#e9edf4;background:#1b2533;border:1px solid #ffffff21;border-radius:6px;min-height:29px;padding:4px 9px;cursor:pointer}
+.player-report .analysis-back:hover{background:#253347;border-color:#e0c89780}
+.player-report .detail-status{color:#c3cddc;display:flex;gap:5px;align-items:center;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.detail-status:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+.detail-status[data-state="Live"]{color:var(--positive)}.detail-status[data-state="Waiting"]{color:var(--gold)}
+.detail-numbers{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:stretch;border-radius:9px;border:1px solid #eacc8a26;background:linear-gradient(110deg,#262a30,#1a2433 60%);padding:10px 0}
+.detail-number{min-width:0;text-align:center;padding:0 4px}
+.detail-number+.detail-number{border-left:1px solid #ffffff1c}
+.player-report .detail-number>span{font-weight:600;font-size:12px;line-height:1.25;color:#e3e8f0}
+.player-report .detail-number>strong{display:block;color:var(--gold);font-size:clamp(18px,5.2cqi,26px);line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere}
+.player-report .detail-number:nth-child(2)>strong{color:#f8e6bb}
+.player-report .detail-number:last-child>strong{color:#badef3}
+.player-report .detail-number>small{color:var(--subtle);font-size:11.5px;margin-top:2px}
+.player-report .analysis-rank{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--subtle);margin:6px 0}
+.player-report .detail-heals{color:var(--positive);font-weight:600}
+.detail-defense{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:7px 0}
+.player-report .detail-defense .analysis-stat{display:flex;gap:5px;align-items:baseline;background:none;padding:0;justify-content:center}
+.player-report .detail-defense .analysis-stat+.analysis-stat{border-left:1px solid var(--line);border-radius:0}
+.player-report .detail-defense .analysis-stat small{color:var(--subtle);font-size:12px}
+.player-report .detail-defense .analysis-stat strong{font-size:13px}
+.detail-defense .has-events{color:var(--gold)}
+.detail-drivers{margin:10px 0 12px}
+.driver-title,.driver-line,.detail-connection{display:flex;align-items:baseline;gap:7px}
+.driver-title{justify-content:space-between;margin-bottom:4px}
+.driver-title strong,.player-report .analysis-tools strong{font-size:13px;color:var(--gold);font-weight:600}
+.driver-title span,.player-report .driver-note{font-size:11.5px;color:var(--subtle)}
+.driver-line{display:grid;grid-template-columns:48px minmax(0,1fr) auto 67px;gap:6px;padding:4px 0;align-items:baseline}
+.driver-tag{font-size:12px}.driver-impact{font-size:13px;text-align:right}
+.driver-count{color:#cdd6e1;font-size:12px}
+.driver-skill{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
+.driver-line[data-dir=up] :is(.driver-impact,.driver-tag),.skill-share[data-sign=up]{color:var(--positive)}
+.driver-line[data-dir=down] :is(.driver-impact,.driver-tag),.skill-share[data-sign=down]{color:var(--negative)}
+.player-report .driver-note{display:block;margin-top:3px}
+.player-report .mode-guide{margin:6px 0}
+.detail-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;border-radius:8px;background:#0a1019;border:1px solid var(--line);padding:3px}
+.player-report .detail-modes .analysis-back{background:none;color:#c0ccda;font-size:13px;border-color:transparent;font-weight:600;padding:4px}
+.player-report .detail-modes .analysis-back:hover{background:#ffffff09}
+.player-report .detail-modes .analysis-back[aria-pressed=true]{color:#f0d29a;background:#2d2c2b;border-color:#d8b37450}
+.player-report .detail-distribution-heading{margin:8px 0 4px}
+.player-report .detail-distribution-heading button{border:none;background:none;min-height:0;padding:2px 0;color:var(--subtle)}
+.player-report .analysis-legend{font-size:11.5px}
+.player-report .premium-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:7px;margin:8px 0 3px}
+.player-report .premium-tools :is(.skill-sort,.skill-search){width:100%;min-width:0;max-width:none;margin:0;font-size:13px;box-sizing:border-box}
+.player-report .premium-tools input{cursor:text}
+.player-report .premium-tools input::placeholder{color:#aab7c9}
+.player-report .analysis-columns,.player-report .skill-row{
+ display:grid;grid-template-columns:minmax(0,1fr) 15% 17% 16%;column-gap:6px;align-items:center;padding-inline:6px
+}
+.player-report .analysis-columns{color:var(--subtle);font-size:10.5px;letter-spacing:.055em;text-transform:uppercase;border:1px solid transparent}
+.player-report .analysis-columns span:not(:first-child),.player-report .skill-extra{text-align:right}
+.player-report .skill-row{font-size:13px;min-height:37px;row-gap:4px;padding-block:6px;background:#ffffff04}
+.player-report .skill-row:hover,.player-report .skill-row[aria-expanded=true]{background:#ffffff09;border-color:var(--skill-accent)}
+.player-report .skill-row .skill-symbol{width:4px;height:14px;border-radius:3px;background:var(--skill-accent);border:0;font-size:0}
+.player-report .skill-name{font-weight:500}
+.player-report .skill-extra{color:#c4d8e9}
+.player-report .skill-extra,.player-report .skill-share,.player-report .skill-damage{font-size:12px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+.player-report .skill-rail{height:2px;border-radius:2px;transition:none}
+.player-report .skill-rail span{transition:none}
+.player-report:not([data-skill-mode=damage]) :is(.detail-distribution-heading,.analysis-distribution,.skill-rail){display:none}
+.player-report[data-skill-mode=crit] :is(.analysis-columns,.skill-row){grid-template-columns:minmax(0,1fr) 20% 15% 18%}
+.player-report .analysis-skills,.history-inspector #history-skills.player-report .analysis-skills{max-height:340px;scrollbar-gutter:stable}
+.detail-window.player-report .analysis-skills{max-height:200px}
+.player-report .detail-distribution-heading .analysis-legend{color:#cbd6e5;margin:0 auto 0 0;font-size:12px}
+.player-report .detail-sheet{display:flex;justify-content:center;align-items:baseline;gap:5px;color:var(--subtle);font-size:12px;padding:6px 0 0}
+.player-report .detail-sheet strong{color:var(--ink)}
+.player-report .detail-sheet span:nth-child(3){margin-left:12px}
+.player-report .detail-sheet[hidden]{display:none}
+.player-report .detail-distribution-heading{justify-content:space-between}
+.player-report .detail-distribution-heading small{min-width:0}
+.player-report .analysis-skill.premium-skill{box-sizing:border-box}
+.player-report .skill-row{height:auto;min-height:37px}
+.player-report .analysis-skills .skill-row{padding-block:4px}
+.player-report .analysis-note{margin-bottom:3px}
+@container (max-width:340px){
+ .player-report .detail-sheet{display:grid;grid-template-columns:1fr auto}
+ .player-report .detail-sheet span:nth-child(3){margin:0}
+}
+.player-report .analysis-columns{padding-right:15px}
+.player-report .analysis-effect{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;margin:0}
+.player-report .analysis-effect>summary{padding:10px 0}
+.player-report[data-skill-mode=hit] .skill-share{color:var(--ink)}
+.player-report .detail-connection{padding-top:4px}
+.player-report .analysis-effect summary,.player-report .analysis-casts summary{font-size:13px;font-weight:600;cursor:pointer;color:#ebd7b0}
+.player-report .analysis-metrics .analysis-stat small,.player-report .analysis-perf .analysis-stat small,.player-report .analysis-note,.player-report .analysis-timeline small{font-size:11.5px;color:var(--subtle)}
+.detail-connection{margin-top:9px;color:var(--subtle);font-size:12px}
+.detail-connection strong{margin-right:8px;color:#e5eef7}
+.player-report .analysis-skill{scroll-margin-top:62px}
+@container (max-width:420px){
+ .player-report .detail-defense .analysis-stat{flex-direction:column;align-items:center;gap:0}
+ .player-report .detail-defense .analysis-stat small,.player-report .detail-number>small{font-size:11px}
+ .player-report .analysis-title.premium-player{gap:5px}
+ .player-report .analysis-back{padding-inline:6px}
+ .player-report .analysis-class-icon{width:30px;height:30px}
+ .player-report .skill-row{font-size:12px}
+ .player-report .skill-row .skill-ident{gap:4px}
+ .driver-line{grid-template-columns:40px minmax(0,1fr) auto 60px;gap:4px}
+ .driver-tag,.driver-count,.driver-impact{font-size:11px}
+ .player-report .analysis-columns{letter-spacing:0;font-size:10px}
+}
+@container (max-width:330px){
+ .player-report .analysis-title.premium-player{flex-wrap:wrap}
+ .player-report .analysis-identity{flex-basis:50%}
+ .player-report .analysis-columns,.player-report .skill-row{column-gap:3px;padding-inline:3px}
+ .player-report .driver-line{grid-template-columns:42px minmax(0,1fr) auto}
+ .player-report .driver-skill{grid-column:2/-1}
+ .player-report .driver-count{grid-column:2}
+ .player-report .detail-numbers{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:7px}
+ .player-report .detail-number:first-child{grid-column:1/-1}
+ .player-report .detail-modes .analysis-back{font-size:12px}
+}

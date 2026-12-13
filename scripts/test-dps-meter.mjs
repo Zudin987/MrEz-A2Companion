@@ -123,3 +123,35 @@ assert.equal(m.groupPace({...paceFixture,groupCurrentDps:89000},paceDurations).t
 assert.equal(m.groupPace({...paceFixture,hpStale:true},paceDurations).tone,"unknown");assert.equal(m.groupPace({...paceFixture,groupCoverage:false},paceDurations).tone,"unknown");assert.equal(m.groupPace({...paceFixture,mapId:20},paceDurations),null);assert.equal(m.groupPace({...paceFixture,mapId:100001},paceDurations),null);assert.equal(m.groupPace({...paceFixture,idle:true},paceDurations).tone,"unknown");assert.equal(m.groupPace(paceFixture,{}).tone,"unknown");assert.equal(m.groupPace({...paceFixture,retained:true},paceDurations),null);
 console.log("PASS enrage group pace");
 await import("./test-roadmap.mjs");
+// A weighted rate and a leave-one-out change answer different questions.
+{
+ const skill=(code,hits,crits,dot=false)=>({code,hits,crits,dot,damage:1000,
+  effectsV1:[hits,dot?0:hits,dot?0:crits,...Array(14).fill(0)]});
+ const high=skill(1,40,40),low=skill(2,60,12),ticks=skill(3,50,0,true);
+ const player={...skill(4,150,52),name:"Sol",own:true,id:4,misses:5,resists:1,skills:[high,low,ticks]};
+ player.effectsV1[1]=100;
+ const d=m.breakdown(player);
+ assert.equal(d.crit,52);assert.equal(d.up.s,high);assert.equal(d.up.without,20);assert.equal(d.up.impact,32);
+ assert.equal(d.down.s,low);assert.equal(d.down.impact,-48);assert.equal(d.data.get(ticks).impact,null);
+ assert.equal(d.all.hit,15000/156);
+ assert.equal(m.breakdown({...player,skills:[high]}).up,null);
+ assert.equal(m.breakdown({...player,omitted:100}).down,null);
+ assert.equal(m.breakdown({...player,partialSkills:true}).down,null);
+ assert.equal(m.breakdown({...high,skills:[high]}).up,null);
+ assert.equal(m.breakdown({hits:0,crits:0,misses:1,resists:0}).crit,null);
+ assert.equal(m.breakdown({hits:12,skills:[]}).crit,null);
+ const old=m.breakdown({hits:150,crits:52,skills:[high,low,ticks]});
+ assert.equal(old.flags,null);assert.equal(old.crit,5200/150);
+ const watch=m.playerWatch(),v={id:"first",serverId:2,rows:[player]};
+ watch.select(v,player);assert.equal(watch.update(v).status,"Live");
+ assert.equal(watch.update({...v,idle:true}).status,"Final");
+ assert.equal(watch.update(null).status,"Waiting");
+ assert.equal(watch.update({...v,rows:[{...player,name:"Someone else"}]}).status,"Waiting");
+ assert.equal(watch.update({...v,serverId:3}).status,"Waiting");
+ assert.equal(watch.update({...v,id:"new",rows:[{...player,id:21}]}).row.id,21);
+ const other={...player,own:false};watch.select(v,other);
+ assert.equal(watch.update({...v,rows:[other]},true).status,"History");
+ assert.equal(watch.update({...v,rows:[{...other,name:"Someone else"}]}).status,"Waiting");
+ watch.clear();assert.equal(watch.update(v),null);
+ console.log("PASS detail card: direct and periodic events, weighted impact, missing data, player identity and new pulls");
+}

@@ -117,5 +117,72 @@ function effectiveness(r){
 }
 function compareFights(a,b){const own=x=>rows(x).find(r=>r.own),ar=own(a),br=own(b);if(!ar||!br)return null;const comparable=!!a.targetName&&a.targetName===b.targetName&&!!ar.job&&job(ar.job)===job(br.job)&&!!ar.name&&ar.name===br.name&&a.mapId===b.mapId&&a.npc===b.npc&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated&&a.skillDetailsComplete!==false&&b.skillDetailsComplete!==false&&a.serverId===b.serverId&&a.serverId!==0&&!!a.dummy===!!b.dummy&&(!a.dummy||(a.duration===b.duration&&a.dummySeconds===b.dummySeconds&&a.outcome===b.outcome));const ae=effectiveness(ar),be=effectiveness(br),changes={};for(const k of ['crit','double','perfect','multi','front','back','shield','parry','perfectBlock'])if(Number.isFinite(ae?.[k])&&Number.isFinite(be?.[k]))changes[k]=be[k]-ae[k];const training=a.dummy===true&&b.dummy===true;const sameDuration=Number.isFinite(a.duration)&&a.duration===b.duration;return {comparable,changes,training,sameDuration,dps:Number.isFinite(ar.dps)&&Number.isFinite(br.dps)?br.dps-ar.dps:null,damage:Number.isFinite(ar.damage)&&Number.isFinite(br.damage)?br.damage-ar.damage:null,duration:Number.isFinite(a.duration)&&Number.isFinite(b.duration)?b.duration-a.duration:null};}
 function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name||!own.job||v.npc==null||v.mapId==null||!v.captureScope)return null;return history.filter(x=>x.outcome==="kill"&&!x.truncated&&x.npc===v.npc&&x.mapId===v.mapId&&x.ownName===own.name&&x.serverId===v.serverId&&x.serverId!==0&&x.ownClass===job(own.job)&&x.captureScope===v.captureScope&&Number.isFinite(x.ownDps)).sort((a,b)=>b.ownDps-a.ownDps)[0]||null;}
-return {groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+// Leave one skill out of the direct-hit pool. Weight by observed hits,
+ // never by damage or by averaging the percentages of different skills.
+ function breakdown(row){
+  const flags=effectiveness(row),all=rates(row);
+  const valid=(n,k)=>Number.isSafeInteger(n)&&Number.isSafeInteger(k)&&k>=0&&n>=k;
+  const skills=Array.isArray(row.skills)?row.skills.slice(0,96):[];
+  const direct=flags?flags.direct:all.hits;
+  const crits=flags?row.effectsV1[2]:all.crits;
+  const known=!!flags||Number.isFinite(row.crits)||skills.length>0&&skills.every(s=>Number.isFinite(s.crits));
+  const crit=known&&direct>0&&valid(direct,crits)?100*crits/direct:null;
+  const data=new Map();
+  let accounted=0,critical=0;
+  for(const s of skills){
+   const e=effectiveness(s);
+   const n=flags?(e?.direct??(s.dot?0:null)):s.hits;
+   const k=flags?(e?s.effectsV1[2]:s.dot?0:null):s.crits;
+   const ok=valid(n,k);
+   if(ok){accounted+=n;critical+=k;}
+   const observed=ok&&n>0?100*k/n:null;
+   data.set(s,{s,n,k,rate:observed,without:null,impact:null,e});
+  }
+  const partial=row.partialSkills===true||row.skillDetailsIncluded===false||row.omitted>0||
+   accounted!==direct||critical!==crits||skills.some(s=>s.hits>0&&!Number.isFinite(data.get(s).n));
+  let up=null,down=null;
+  if(crit!=null&&!partial){
+   for(const item of data.values()){
+    if(item.rate==null||item.n>=direct)continue;
+    item.without=100*(crits-item.k)/(direct-item.n);
+    item.impact=crit-item.without;
+    if(item.impact>=.05&&(!up||item.impact>up.impact))up=item;
+    if(item.impact<=-.05&&(!down||item.impact<down.impact))down=item;
+   }
+  }
+  return {flags,all,crit,direct,crits,data,partial,up,down};
+ }
+ // Follow one player. A missing sample must never switch to a different
+ // person just because the game has recycled an entity ID.
+ function playerWatch(){
+  let player=null,last=null;
+  const clear=()=>{player=null;last=null;};
+  function select(view,row){
+   clear();
+   if(row)player={id:row.id,name:row.name,own:!!row.own,server:view.serverId,job:job(row.job)};
+  }
+  function update(view,history=false){
+   if(!player)return null;
+   const matches=rows(view).filter(r=>{
+    if(view.serverId&&player.server&&view.serverId!==player.server)return false;
+    if(!!r.own!==player.own)return false;
+    if(r.name!==player.name&&!(player.own&&[r.name,player.name].includes("You")))return false;
+    if(!player.own&&player.job&&r.job&&job(r.job)!==player.job)return false;
+    return player.own||r.id===player.id;
+   });
+   if(matches.length!==1){
+    if(!last)return null;
+    return {...last,status:"Waiting"};
+   }
+   const row=matches[0];
+   if(!player.server&&view.serverId)player.server=view.serverId;
+   if(player.own&&row.name!=="You")player.name=row.name;
+   if(!player.job&&row.job)player.job=job(row.job);
+   player.id=row.id;
+   last={row,view,status:history?"History":view.idle||view.ended||view.retained?"Final":"Live"};
+   return last;
+  }
+  return {select,clear,update,id:()=>player?.id??null};
+ }
+return {breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
