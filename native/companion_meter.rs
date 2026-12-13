@@ -168,6 +168,7 @@ impl Meter {
   }
   if self.fights.get(&h.target).is_some_and(|f|f.ended&&(h.dot||h.at.saturating_sub(f.last)<1000)){return}
   let new=self.fights.get(&h.target).is_none_or(|f|f.ended||(!(h.dummy&&self.policy.dummy_seconds>0)&&h.at.saturating_sub(f.last)>=IDLE)||f.npc!=h.npc);
+  if new && h.dummy && h.dot {return}
   if new {
    if !self.attempts.contains_key(&h.npc)&&self.attempts.len()>=64{self.attempts.clear();}
    let attempt=self.attempts.entry(h.npc).or_default();*attempt=attempt.saturating_add(1);
