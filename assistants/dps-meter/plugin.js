@@ -129,7 +129,7 @@ function paint(force=false){if(!ready)return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(!prefs.overlay||(!shown&&!quickFight)){void overlay(null);return;}
- const displayed=quickFight||shown,{review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...prefs,canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,{review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...prefs,canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -139,7 +139,7 @@ function paintDetails(current){
  const {id,start,targetName,duration,performance,truncated,captureScope,observedOnly,timeline}=v;
  const rows=MeterLogic.rows(v).map(({id,damage})=>({id,damage}));
  void detailOverlay({detail,view:{id,start,targetName,duration,performance:detail.own?performance:null,
-  truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,rows:rows.map(r=>({...r,own:detail.own&&r.id===detail.id})),detailStatus}});
+  truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],deathSkillNames:detail.own?v.deathSkillNames:null,ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,rows:rows.map(r=>({...r,own:detail.own&&r.id===detail.id})),detailStatus}});
 }
 let buffSample=null;
 a2.on("companionBuffSample",data=>{buffSample={...data,at:Date.now()};});

@@ -203,6 +203,10 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const damage=x.reduce((n,b)=>n+b[1],0),hits=x.reduce((n,b)=>n+b[2],0),crits=x.reduce((n,b)=>n+b[3],0);
   return {damage,dps:damage/group.seconds,hits,crit:hits?100*crits/hits:null,seconds:group.seconds,partial:group.partial||v.truncated===true};
  }
+ function rotationComparable(a,b){
+  const ar=rows(a).find(r=>r.own),br=rows(b).find(r=>r.own);
+  return !!(ar?.name&&br?.name&&ar.job&&job(ar.job)===job(br.job)&&a.serverId&&a.serverId===b.serverId&&a.mapId&&a.mapId===b.mapId&&a.npc&&a.npc===b.npc&&a.captureScope&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated&&a.skillDetailsComplete!==false&&b.skillDetailsComplete!==false&&!!a.dummy===!!b.dummy&&(!a.dummy||a.duration===b.duration&&a.dummySeconds===b.dummySeconds&&a.outcome===b.outcome));
+ }
  function rotation(v,seconds=Infinity){
   if(!Number.isFinite(v?.start)||!Array.isArray(v?.castOrder))return [];
   const names=new Map((v.ownCasts||[]).map(c=>[c.code,c.name]));
@@ -224,5 +228,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {reviewRange,personalRange,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

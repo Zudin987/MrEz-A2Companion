@@ -845,6 +845,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                         })
                                     };
                                     if let Some(casts)=v["ownCasts"].as_array_mut(){for cast in casts{if let Some(code)=cast["code"].as_i64(){cast["name"]=meter_skill_name(code as i32);}}}
+                                    let incoming_codes:std::collections::BTreeSet<i32>=v["deathRecaps"].as_array().into_iter().flatten().flat_map(|r|r[2].as_array().into_iter().flatten()).filter_map(|e|e[3].as_i64().filter(|code|*code>0).map(|code|code as i32)).take(1024).collect();
+                                    if !incoming_codes.is_empty(){v["deathSkillNames"]=Value::Object(incoming_codes.into_iter().take(64).map(|code|(code.to_string(),meter_skill_name(code))).collect());}
                                 if let Some(rows)=v["rows"].as_array_mut(){for row in rows{if let Some(skills)=row["skills"].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=meter_skill_name(code as i32);}}}}}
                                 }
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));

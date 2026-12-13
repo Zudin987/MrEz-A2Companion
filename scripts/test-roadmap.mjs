@@ -35,6 +35,13 @@ assert.equal(history.parseBackup(backup).length,1);
 for(const bad of [{rows:[]},{duration:-1},{id:"../file"},{rows:[{...me,skills:Array(97).fill(me.skills[0])}]}]){
  assert.throws(()=>history.parseBackup(JSON.stringify({format:"mrez-encounters",version:1,records:[{...fight,...bad}]})));
 }
+const sampleBuff=(damage,at,ids,prev)=>review.ingest({...fight,rows:[{...me,damage}],sampleAt:at},prev,{identity:"2:PrivateName",at,buffs:ids.map(id=>({id,name:"Buff "+id}))});
+let sample=sampleBuff(100,1000,[1],null);sample=sampleBuff(200,2000,[1,2],sample);sample=sampleBuff(300,3000,[2],sample);
+assert.equal(sample.review.buffs.find(b=>b.id===1).alignedDamage,100);
+assert.equal(sample.review.buffs.find(b=>b.id===1).observedEnds,1);
+assert.equal(sample.review.buffs.find(b=>b.id===2).observedStarts,1);
+sample=sampleBuff(1000,9000,[2],sample);assert.equal(sample.review.buffs.find(b=>b.id===2).alignedDamage,100);
+const friend={...fight,id:"friend",rows:[{...me,name:"Friend"}]};assert.equal(m.compareFights(fight,friend).comparable,false);assert.equal(m.rotationComparable(fight,friend),true);assert.equal(m.rotationComparable(fight,{...friend,serverId:3}),false);
 let current=null;
 for(let i=0;i<28800;i++){
  const sampleAt=1000*i+100;

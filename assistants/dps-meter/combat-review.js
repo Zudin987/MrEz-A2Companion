@@ -40,14 +40,20 @@ const CombatReview=(()=>{
     r[k]=bad;
    }
   }
-  if(buff&&buff.identity===v.serverId+":"+own(v)?.name&&Math.abs(t-buff.at)<2000&&Array.isArray(buff.buffs)){
+  const player=own(v);
+  if(buff&&v.serverId&&buff.identity===v.serverId+":"+player?.name&&Math.abs(t-buff.at)<2000&&Array.isArray(buff.buffs)){
    r.buffTicks++;
-   for(const b of buff.buffs.slice(0,64)){
-    let x=r.buffs.find(item=>item.id===b.id);
-    if(!x&&r.buffs.length<48)r.buffs.push(x={id:b.id,name:String(b.name||b.id).slice(0,60),ticks:0});
-    if(x&&x.last!==t){x.ticks++;x.last=t;}
+   const observed=new Map(buff.buffs.slice(0,64).filter(b=>b&&Number.isSafeInteger(b.id)).map(b=>[b.id,b]));
+   const prior=r.buffPrevious,paired=continuous&&prior?.identity===buff.identity&&prior.tick<t&&t-prior.tick<3500&&buff.at>prior.sampleAt&&buff.at-prior.sampleAt<3500&&Number.isFinite(player.damage)&&Number.isFinite(prior.damage)&&player.damage>=prior.damage;
+   const previousIds=new Set(paired?prior.ids:[]);const damage=paired?player.damage-prior.damage:null;
+   for(const [id,b] of observed){
+    let x=r.buffs.find(item=>item.id===id);
+    if(!x&&r.buffs.length<48)r.buffs.push(x={id,name:String(b.name||id).slice(0,60),ticks:0});
+    if(x&&x.last!==t){x.ticks++;x.last=t;if(paired){if(previousIds.has(id)){x.pairedIntervals=(x.pairedIntervals||0)+1;x.alignedDamage=(x.alignedDamage||0)+damage;}else{x.observedStarts=(x.observedStarts||0)+1;}}}
    }
-  }
+   if(paired)for(const x of r.buffs)if(previousIds.has(x.id)&&!observed.has(x.id))x.observedEnds=(x.observedEnds||0)+1;
+   r.buffPrevious={identity:buff.identity,tick:t,sampleAt:buff.at,damage:player.damage,ids:[...observed.keys()]};
+  }else delete r.buffPrevious;
   return v;
  }
  function stats(values){
@@ -123,12 +129,14 @@ const CombatReview=(()=>{
   if(r?.buffTicks){
    line("Sampled buff presence · "+r.buffTicks+" of "+r.ticks+" samples (not verified uptime)",true);
    const prior=match&&base?.review?.buffTicks?new Map(base.review.buffs.map(b=>[b.id,b])):null;
-   for(const b of r.buffs){const coverage=b.ticks*100/r.buffTicks,old=prior?.get(b.id),delta=old?coverage-old.ticks*100/base.review.buffTicks:null;line(b.name+" · "+pct(coverage)+(delta===null?"":(" · "+(delta>=0?"+":"")+delta.toFixed(1)+" pp vs baseline"))); }
+   for(const b of r.buffs){const coverage=b.ticks*100/r.buffTicks,old=prior?.get(b.id),delta=old?coverage-old.ticks*100/base.review.buffTicks:null;line(b.name+" · "+pct(coverage)+(delta===null?"":(" · "+(delta>=0?"+":"")+delta.toFixed(1)+" pp vs baseline"))+(b.pairedIntervals?" · "+fmt(b.alignedDamage)+" damage between "+b.pairedIntervals+" consecutive presence pairs":"")+(b.observedStarts||b.observedEnds?" · observed transitions +"+(b.observedStarts||0)+"/−"+(b.observedEnds||0):"")); }
+   line("Damage between presence samples is not verified full-time buff coverage or added damage. Buff overlaps may count the same damage; do not sum these figures.");
   }
-  if(match&&Array.isArray(base.castOrder)&&Array.isArray(v.castOrder)){
-   const a=MeterLogic.rotation(base,30),b=MeterLogic.rotation(v,30);line("Observed self rotation · opening 30s",true);
-   line("Baseline: "+(a.map(x=>x.name+" +"+(x.ms/1000).toFixed(1)+"s").join(" → ")||"No ordered casts"));
-   line("Current: "+(b.map(x=>x.name+" +"+(x.ms/1000).toFixed(1)+"s").join(" → ")||"No ordered casts"));
+  if(base&&base.id!==v.id&&MeterLogic.rotationComparable(base,v)&&Array.isArray(base.castOrder)&&Array.isArray(v.castOrder)){
+   const a=MeterLogic.rotation(base,30),b=MeterLogic.rotation(v,30);line("Private rotation comparison · opening 30s",true);
+   if(own(base)?.name!==me.name)line("Two different local observers. Same class, server, map, target and capture scope; gear, role and pull conditions may differ.");
+   line("Baseline ("+(own(base)?.name||"Unknown")+"): "+(a.map(x=>x.name+" +"+(x.ms/1000).toFixed(1)+"s").join(" → ")||"No ordered casts"));
+   line("Current ("+(me.name||"Unknown")+"): "+(b.map(x=>x.name+" +"+(x.ms/1000).toFixed(1)+"s").join(" → ")||"No ordered casts"));
    if(base.castOrderPartial||v.castOrderPartial)line("One or both sequences were truncated.");
   }
   if(r?.markers?.length){

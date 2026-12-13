@@ -166,6 +166,7 @@ const CompanionHistory = (() => {
       check(v.castOrder==null||Array.isArray(v.castOrder)&&v.castOrder.length<=256&&v.castOrder.every(x=>Array.isArray(x)&&x.length===2&&Number.isSafeInteger(x[0])&&Number.isInteger(x[1])));
       check(v.deathRecaps==null||Array.isArray(v.deathRecaps)&&v.deathRecaps.length<=8&&v.deathRecaps.every(x=>Array.isArray(x)&&x.length===3&&Number.isSafeInteger(x[0])&&typeof x[1]==="boolean"&&Array.isArray(x[2])&&x[2].length<=128&&x[2].every(e=>Array.isArray(e)&&(e.length===3||e.length===4&&Number.isInteger(e[3]))&&Number.isSafeInteger(e[0])&&Number.isInteger(e[1])&&Number.isFinite(e[2])&&e[2]>=0)));
       check(v.ownTimeline==null||Array.isArray(v.ownTimeline)&&v.ownTimeline.length<=120&&v.ownTimeline.every(b=>Array.isArray(b)&&b.length===4&&b.every(Number.isSafeInteger)&&b[1]>=0&&b[2]>=0&&b[3]>=0&&b[3]<=b[2]));
+      check(v.deathSkillNames==null||typeof v.deathSkillNames==="object"&&!Array.isArray(v.deathSkillNames)&&Object.keys(v.deathSkillNames).length<=64&&Object.entries(v.deathSkillNames).every(([k,n])=>/^\d{1,10}$/.test(k)&&(n==null||typeof n==="string"&&n.length<=256)));
       check(JSON.stringify(v).length<=1048576);
     }
     return data.records;
