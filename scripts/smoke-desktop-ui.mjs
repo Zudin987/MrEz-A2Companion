@@ -794,7 +794,7 @@ try{
   await rotationPanel.locator('summary').click();
   const rangePanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Timeline · selected encounter damage'})});
   await rangePanel.locator('summary').click();
-  await rangePanel.getByText(/all-hit crit 60.0%/).waitFor();
+  await rangePanel.getByText(/all-hit crit 60.0%/).waitFor();await rangePanel.locator('svg').waitFor();await rangePanel.getByRole('combobox',{name:'Timeline series'}).selectOption('both');await rangePanel.locator('svg').focus();await rangePanel.locator('svg').press('ArrowRight');await rangePanel.locator('.timeline-readout').getByText(/Group .*Self/).waitFor();
   await rangePanel.locator('summary').click();
   const survivalPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Survival · observed incoming damage'})});
   await survivalPanel.locator('summary').click();

@@ -197,6 +197,16 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const damage=chosen.reduce((a,b)=>a+b[1],0),seconds=chosen.length*5;
   return {damage,seconds,dps:damage/seconds,from:chosen[0][0],to:chosen.at(-1)[0]+5000,partial:chosen.length*5000!==chosen.at(-1)[0]+5000-chosen[0][0]};
  }
+ function timelineSeries(v,from,to,mode="group",metric="dps"){
+ const group=reviewRange(v,from,to);if(!group)return null;
+ const selected=v.timeline.filter(b=>Array.isArray(b)&&Number.isSafeInteger(b[0])&&b[0]>=group.from&&b[0]+5000<=group.to&&Number.isFinite(b[1])&&b[1]>=0).sort((a,b)=>a[0]-b[0]);
+ const own=mode!=="group"?personalRange(v,from,to):null;if(mode==="self"&&!own)return null;
+ const ownMap=new Map(own?v.ownTimeline.map(b=>[b[0],b[1]]):[]),factor=metric==="damage"?1:5;
+ const points=selected.map(([at,damage])=>({at,group:damage/factor,self:own?(ownMap.get(at)||0)/factor:null}));
+ const values=points.flatMap(x=>mode==="self"?[x.self]:mode==="both"&&own?[x.group,x.self]:[x.group]),max=Math.max(1,...values.filter(Number.isFinite)),scale=10**Math.floor(Math.log10(max)),axis=Math.ceil(max/scale*2)*scale/2;
+ const focus=mode==="self"?points.map(x=>x.self):points.map(x=>x.group);
+ return {points,axis,from:group.from,to:group.to,average:focus.reduce((a,b)=>a+b,0)/focus.length,peak:Math.max(...focus),partial:group.partial||v.truncated===true||mode!=="group"&&!own,ownAvailable:!!own,seconds:group.seconds};
+ }
  function personalRange(v,from,to){
   const group=reviewRange(v,from,to);if(!group||v.ownTimelinePartial||!Array.isArray(v.ownTimeline)||!rows(v).some(r=>r.own))return null;
   const valid=v.ownTimeline.slice(-120).filter(b=>Array.isArray(b)&&b.length===4&&b.every(Number.isSafeInteger)&&b[1]>=0&&b[2]>=0&&b[3]>=0&&b[3]<=b[2]);
@@ -230,5 +240,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

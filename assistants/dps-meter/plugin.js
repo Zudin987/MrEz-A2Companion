@@ -73,7 +73,7 @@ const saves=CompanionHistory.writer((view,current)=>queueHistory(async()=>{
 $("history-retry").onclick=()=>saves.retry();
 function saveSignature(view){
  return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.attempt,view.skillDetailsComplete,
-  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms]);
+  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms,view.review?.buffMarkers?.at(-1)?.ms]);
 }
 function remember(view,force=false){
  if(!prefs.record||!view?.id||!MeterLogic.rows(view).length)return;
@@ -99,7 +99,7 @@ function renderHistoryReport(force=false){
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,{...selected,detailStatus:"History"});else $("history-skills").replaceChildren();
 }
-function selectMeterTab(tab){if(!["live","history","settings","appearance"].includes(tab))return;if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
+function selectMeterTab(tab){if(!["live","history","settings","appearance"].includes(tab))return;if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
 for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selectMeterTab(b.dataset.meterTab);
 $("open-visuals").onclick=()=>selectMeterTab("appearance");
 $("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-search").focus({preventScroll:true});};
@@ -140,7 +140,7 @@ function paintDetails(current){
  const {id,start,targetName,duration,performance,truncated,captureScope,observedOnly,timeline}=v;
  const rows=MeterLogic.rows(v).map(({id,damage})=>({id,damage}));
  void detailOverlay({detail,view:{id,start,targetName,duration,performance:detail.own?performance:null,
-  truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],deathSkillNames:detail.own?v.deathSkillNames:null,ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,rows:rows.map(r=>({...r,own:detail.own&&r.id===detail.id})),detailStatus}});
+  truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],deathSkillNames:detail.own?v.deathSkillNames:null,ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,review:{markers:v.review?.markers,buffMarkers:detail.own?v.review?.buffMarkers:[]},rows:rows.map(r=>({...r,own:detail.own&&r.id===detail.id})),detailStatus}});
 }
 let buffSample=null;
 a2.on("companionBuffSample",data=>{buffSample={...data,at:Date.now()};});

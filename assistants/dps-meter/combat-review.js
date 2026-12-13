@@ -54,7 +54,7 @@ const CombatReview=(()=>{
     if(!x&&r.buffs.length<48)r.buffs.push(x={id,name:String(b.name||id).slice(0,60),ticks:0});
     if(x&&x.last!==t){x.ticks++;x.last=t;if(paired){if(previousIds.has(id)){x.pairedIntervals=(x.pairedIntervals||0)+1;x.alignedDamage=(x.alignedDamage||0)+damage;}else{x.observedStarts=(x.observedStarts||0)+1;}}}
    }
-   if(paired)for(const x of r.buffs)if(previousIds.has(x.id)&&!observed.has(x.id))x.observedEnds=(x.observedEnds||0)+1;
+   if(paired){const add=label=>{const list=r.buffMarkers??=[];list.push({ms:Math.max(0,t-v.start),label});if(list.length>24)list.shift();};for(const x of r.buffs){if(previousIds.has(x.id)&&!observed.has(x.id)){x.observedEnds=(x.observedEnds||0)+1;add(x.name+" · observed end");}else if(!previousIds.has(x.id)&&observed.has(x.id))add(x.name+" · observed start");}}
    r.buffPrevious={identity:buff.identity,tick:t,sampleAt:buff.at,damage:player.damage,ids:[...observed.keys()]};
   }else delete r.buffPrevious;
   return v;

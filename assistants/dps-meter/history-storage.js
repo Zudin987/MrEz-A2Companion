@@ -172,6 +172,7 @@ const CompanionHistory = (() => {
       check(Number.isFinite(v.duration)&&v.duration>0&&Number.isFinite(v.total)&&v.total>=0);
       check(Array.isArray(v.rows)&&v.rows.length>0&&v.rows.length<=32);
       check([v.timeline,v.ownCasts,v.review?.buffs,v.review?.events,v.review?.markers].every(list=>list==null||Array.isArray(list)&&list.length<=120&&list.every(x=>x&&typeof x==="object")));
+      check(v.review?.buffMarkers==null||Array.isArray(v.review.buffMarkers)&&v.review.buffMarkers.length<=24&&v.review.buffMarkers.every(x=>x&&Number.isFinite(x.ms)&&x.ms>=0&&typeof x.label==="string"&&x.label.length<=90));
       check([v.notes,v.session,v.targetName,v.runLabel].every(x=>x==null||typeof x==="string"&&x.length<=500));
       check(v.importOrigin==null||typeof v.importOrigin==="string"&&/^[a-zA-Z0-9:_-]{1,55}$/.test(v.importOrigin));
       for(const row of v.rows){
