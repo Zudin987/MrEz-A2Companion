@@ -5,10 +5,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 
 const MAX_RULES: usize = 5;
+const INPUT_HOLD_MS: u64 = 60;
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static STATE: Mutex<State> = Mutex::new(State {
     generation: 0, armed: false, rules: Vec::new(), random: 1, sent: 0,
-    skipped: 0, last: None, last_sent: None,
+    skipped: 0, last: None, last_sent: None, outcome: "Not started",
 });
 static WAKE: Condvar = Condvar::new();
 
@@ -54,10 +55,10 @@ fn still_ready(condition:Condition,new:Observation)->bool{
  }
 }
 struct Pending { due: Instant, hwnd: usize }
-struct Entry { rule: Rule, pending: Option<Pending>, previous: Observation }
+struct Entry { rule: Rule, pending: Option<Pending>, previous: Observation, accepted: u64, result: &'static str }
 struct State {
     generation: u64, armed: bool, rules: Vec<Entry>, random: u64,
-    sent: u64, skipped: u64, last: Option<u32>, last_sent: Option<Instant>,
+    sent: u64, skipped: u64, last: Option<u32>, last_sent: Option<Instant>, outcome: &'static str,
 }
 fn lock() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|p| p.into_inner())
@@ -90,6 +91,7 @@ fn stop(s: &mut State) {
     s.armed = false;
     s.generation = s.generation.wrapping_add(1);
     s.rules.clear();
+    s.outcome = "Session stopped";
     ACTIVE.store(false, Ordering::Release);
     WAKE.notify_all();
 }
@@ -117,9 +119,9 @@ pub fn companion_input_arm(window: tauri::WebviewWindow, rules: Vec<Rule>) -> Re
     if s.armed { return Err("Stop the current session before changing rules.".into()); }
     s.generation = s.generation.wrapping_add(1);
     let generation = s.generation;
-    s.rules = rules.into_iter().map(|rule| Entry { rule, pending: None, previous: Observation::Unknown }).collect();
+    s.rules = rules.into_iter().map(|rule| Entry { rule, pending: None, previous: Observation::Unknown, accepted: 0, result: "Waiting for event" }).collect();
     s.random = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64).max(1);
-    s.sent = 0; s.skipped = 0; s.last = None; s.last_sent = None;
+    s.sent = 0; s.skipped = 0; s.last = None; s.last_sent = None; s.outcome = "Waiting for events";
     tracker::experimental_prepare_arm();
     s.armed = true;
     let app = window.app_handle().clone();
@@ -142,7 +144,18 @@ pub fn companion_input_status(window: tauri::WebviewWindow) -> Result<serde_json
     Ok(serde_json::json!({
         "armed": s.armed, "sent": s.sent, "skipped": s.skipped,
         "pending": s.rules.iter().filter(|r| r.pending.is_some()).count(),
-        "last": s.last
+        "last": s.last, "outcome": s.outcome,
+        "rules": s.rules.iter().map(|entry| {
+            let condition = match entry.previous {
+                Observation::Buff(true) => "Buff active".to_owned(),
+                Observation::Buff(false) => "Buff inactive".to_owned(),
+                Observation::Cooldown(false) => "Cooling down".to_owned(),
+                Observation::Cooldown(true) => "Ready".to_owned(),
+                Observation::Charges(n,max) => format!("{n}/{max} charges"),
+                Observation::Unknown => "Waiting for data".to_owned(),
+            };
+            serde_json::json!({"rule":entry.rule,"state":condition,"pending":entry.pending.is_some(),"accepted":entry.accepted,"result":entry.result})
+        }).collect::<Vec<_>>()
     }))
 }
 #[tauri::command]
@@ -167,7 +180,7 @@ fn worker(app: tauri::AppHandle, generation: u64, identity:(i64,String)) {
     let ids:Vec<_>=s.rules.iter().map(|r|r.rule.id).collect();
     loop {
         if !s.armed || s.generation != generation { return; }
-        if character(&app).as_ref()!=Some(&identity) { stop(&mut s); return; }
+        if character(&app).as_ref()!=Some(&identity) { stop(&mut s); s.outcome="Character unavailable; session stopped"; return; }
         let now = Instant::now();
         let sample=tracker::experimental_sample(identity.0,&identity.1,&ids,true);
         for i in 0..s.rules.len(){
@@ -176,13 +189,13 @@ fn worker(app: tauri::AppHandle, generation: u64, identity:(i64,String)) {
             let trigger=reached(rule.condition,s.rules[i].previous,current,sample.ended.contains(&rule.id));
             s.rules[i].previous=current;
             if s.rules[i].pending.is_some()&&!still_ready(rule.condition,current){
-                s.rules[i].pending=None;s.skipped=s.skipped.saturating_add(1);
+                s.rules[i].pending=None;s.rules[i].result="Cancelled: event condition changed";s.outcome=s.rules[i].result;s.skipped=s.skipped.saturating_add(1);
             }
             if trigger&&s.rules[i].pending.is_none(){
                 if let Some(hwnd)=foreground(){
                     let due=now+delay(rule.delay,&mut s.random);
-                    s.rules[i].pending=Some(Pending{due,hwnd});s.last=Some(rule.id);
-                }else{s.skipped=s.skipped.saturating_add(1);}
+                    s.rules[i].pending=Some(Pending{due,hwnd});s.last=Some(rule.id);s.rules[i].result="Input queued";
+                }else{s.rules[i].result="Skipped: game not focused";s.outcome=s.rules[i].result;s.skipped=s.skipped.saturating_add(1);}
             }
         }
         let next = s.rules.iter().enumerate().filter_map(|(i, r)| r.pending.as_ref().map(|p| (i, p.due))).min_by_key(|(_, due)| *due);
@@ -197,11 +210,19 @@ fn worker(app: tauri::AppHandle, generation: u64, identity:(i64,String)) {
                 }
                 let p = s.rules[i].pending.take().unwrap();
                 let rule = s.rules[i].rule;
-                if now.duration_since(due) <= Duration::from_millis(250)
-                    && foreground() == Some(p.hwnd) && send(rule, p.hwnd) {
-                    s.sent = s.sent.saturating_add(1);
-                    s.last_sent = Some(Instant::now());
-                } else { s.skipped = s.skipped.saturating_add(1); }
+                let result = if now.duration_since(due) > Duration::from_millis(250) {Err("Skipped: input expired")}
+                    else if foreground()!=Some(p.hwnd) {Err("Skipped: game lost focus")}
+                    else {send(rule,p.hwnd)};
+                match result {
+                    Ok(()) => {
+                        s.sent=s.sent.saturating_add(1);
+                        s.rules[i].accepted=s.rules[i].accepted.saturating_add(1);
+                        s.last_sent=Some(Instant::now());
+                        s.rules[i].result="Windows accepted input (game response unverified)";
+                    }
+                    Err(reason)=>{s.rules[i].result=reason;s.skipped=s.skipped.saturating_add(1);}
+                }
+                s.outcome=s.rules[i].result;
                 continue;
             }
         }
@@ -211,10 +232,10 @@ fn worker(app: tauri::AppHandle, generation: u64, identity:(i64,String)) {
             let mut cancelled = 0;
             for r in &mut s.rules {
                 if r.pending.as_ref().is_some_and(|p| Some(p.hwnd) != fg) {
-                    r.pending = None; cancelled += 1;
+                    r.pending = None; r.result="Cancelled: game lost focus"; cancelled += 1;
                 }
             }
-            s.skipped = s.skipped.saturating_add(cancelled);
+            s.skipped = s.skipped.saturating_add(cancelled);if cancelled>0{s.outcome="Cancelled: game lost focus";}
         }
         let wait = next.map(|(_, due)| due.saturating_duration_since(Instant::now()).min(Duration::from_millis(10)))
             .unwrap_or(Duration::from_millis(10));
@@ -234,7 +255,7 @@ fn foreground() -> Option<usize> {
 fn foreground() -> Option<usize> { None }
 
 #[cfg(target_os = "windows")]
-fn send(rule: Rule, hwnd: usize) -> bool {
+fn send(rule: Rule, hwnd: usize) -> Result<(), &'static str> {
     // Native Win32 ABI. INPUT union uses pointer-sized dwExtraInfo on both architectures.
     #[repr(C)] #[derive(Clone, Copy)]
     struct Keyboard { vk: u16, scan: u16, flags: u32, time: u32, extra: usize }
@@ -265,28 +286,36 @@ fn send(rule: Rule, hwnd: usize) -> bool {
         Device::Mouse => {
             let (d, u, data, vk) = match rule.code {
                 1 => (2, 4, 0, 1), 2 => (8, 16, 0, 2), 3 => (32, 64, 0, 4),
-                4 => (128, 256, 1, 5), 5 => (128, 256, 2, 6), _ => return false,
+                4 => (128, 256, 1, 5), 5 => (128, 256, 2, 6), _ => return Err("Invalid mouse button"),
             };
             let m = |flags| Input { kind: 0, payload: Payload { mouse: Mouse {
                 dx: 0, dy: 0, data, flags, time: 0, extra: 0
             }}};
             unsafe {
                 let mut point = Point { x: 0, y: 0 };
-                if GetCursorPos(&mut point) == 0 || GetAncestor(WindowFromPoint(point), 2) as usize != hwnd { return false; }
+                if GetCursorPos(&mut point) == 0 || GetAncestor(WindowFromPoint(point), 2) as usize != hwnd { return Err("Skipped: cursor outside game"); }
             }
             (m(d), m(u), vk)
         }
     };
     unsafe {
-        if GetAsyncKeyState(vk) < 0 || foreground() != Some(hwnd) { return false; }
-        let size = std::mem::size_of::<Input>() as i32;
-        let count = SendInput(2, [down, up].as_ptr(), size);
-        if count == 1 { let _ = SendInput(1, &up, size); }
-        count == 2
+        if GetAsyncKeyState(vk) < 0 { return Err("Skipped: key or button already held"); }
+        if foreground()!=Some(hwnd) { return Err("Skipped: game lost focus"); }
+        let size=std::mem::size_of::<Input>() as i32;
+        if SendInput(1,&down,size)!=1 {return Err("Windows rejected input");}
+        // A down/up pair submitted in one batch can be invisible to applications
+        // sampling key state once per frame. Use an ordinary short press.
+        // Always release our own key, even if focus changes during the press.
+        std::thread::sleep(Duration::from_millis(INPUT_HOLD_MS));
+        if SendInput(1,&up,size)!=1 {
+            let _=SendInput(1,&up,size);
+            return Err("Windows did not confirm key release");
+        }
+        Ok(())
     }
 }
 #[cfg(not(target_os = "windows"))]
-fn send(_: Rule, _: usize) -> bool { false }
+fn send(_: Rule, _: usize) -> Result<(), &'static str> { Err("Windows input unavailable") }
 
 #[cfg(test)]
 mod tests {

@@ -256,6 +256,10 @@ try{
  await shell.locator('#exp-condition').selectOption('{"type":"charge","count":2,"max":3}');
  await shell.locator('#exp-add').click();
  assert.equal(await shell.locator('#exp-count').textContent(),'1/5');
+ await shell.locator('#exp-rules button[aria-label="Edit rule 1"]').click();
+ await shell.locator('#exp-code').selectOption('56');
+ await shell.locator('#exp-add').click();
+ assert.equal(await shell.locator('#exp-count').textContent(),'1/5');
  await shell.locator('#exp-arm').click();
  await shell.locator('#exp-confirm').waitFor({state:'visible'});
  assert(await shell.locator('#exp-confirm-accept').isDisabled());
@@ -263,9 +267,12 @@ try{
  await shell.locator('#exp-confirm-accept').click();
  await shell.locator('#exp-status').getByText('Active',{exact:false}).waitFor();
  assert.equal(await shell.evaluate(()=>window.experimentalRules[0].condition.count),2);
+ assert.equal(await shell.evaluate(()=>window.experimentalRules[0].code),56);
+ assert(await shell.locator('#exp-builder').isHidden());
  await shell.locator('#exp-stop').click();
  await shell.locator('#exp-confirm-accept').click();
  await shell.locator('#exp-status').getByText('Stopped',{exact:false}).waitFor();
+ await shell.locator('#exp-profile-manage').click();
  await shell.locator('#exp-profile-name').fill('Raid');
  await shell.locator('#exp-profile-new').click();
  assert.equal(await shell.locator('#exp-count').textContent(),'0/5');

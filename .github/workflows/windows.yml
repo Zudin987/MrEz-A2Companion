@@ -272,6 +272,12 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.9.2'){$notes=@'
+          - Redesigned Experimental profiles, rules, controls and live diagnostics.
+          - Changed Windows input to a normal short press and clarified that accepted input is not confirmed game action.
+          - Edit existing rules without recreating them. Live game verification pending.
+          '@
+          }
           if($version -ceq '1.9.1'){$notes=@'
           - Manually update Companion without closing AION 2.
           - Automatic installation still waits until the game closes to avoid interrupting combat.

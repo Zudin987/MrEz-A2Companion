@@ -9,3 +9,7 @@ Experimental uses independent bounded state with the existing local-character de
 ## Profiles and warnings
 
 Up to 20 named local profiles, each with up to five rules. Create, duplicate, rename or delete profiles. Switching an active profile requires confirmation and stops/cancels the session; the new profile is never automatically armed. Each explicit enable requires a new risk acknowledgement; explicit disable asks for confirmation. Automatic safety stops never wait for confirmation. Only profile selection and rule configuration persist, not the enabled state. Existing v2 skill/buff rules are imported into Default; raw opcode rules remain unsupported.
+
+## Input diagnostics and UI (v1.9.2)
+
+The Windows input sender uses a conventional 60 ms key/button press rather than submitting both transitions together. Windows accepting the down/up calls is not evidence that AION 2 processed the input. The session displays accepted, pending, and skipped counts plus per-rule live state and the last result. Profiles are unchanged; rules can be edited while stopped. The builder is hidden while active. The 50 ms gap is measured from the preceding completed press; simultaneous inputs may expire rather than be delivered late. Live game verification remains necessary.
