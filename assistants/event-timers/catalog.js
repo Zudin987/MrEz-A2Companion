@@ -185,6 +185,8 @@ const EVENTS = [
       1260
     ],
     "regionalStartOffsetMinutes": {"Asia/Seoul": 5},
+    "preparationMinutes": 10,
+    "scheduledWindowMinutes": 30,
     "minutes": 15
   },
   {

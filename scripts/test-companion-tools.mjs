@@ -106,7 +106,7 @@ for(const day of ["2026-12-10","2026-12-12"]){
  for(const [id,oldMinute,newMinute] of [["artifact","00","05"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"30","35"])]){
   const e=events.find(x=>x.id===id),old=Date.parse(day+"T12:"+oldMinute+":00Z"),expected=Date.parse(day+"T12:"+newMinute+":00Z");
   const next=logic.nextOf(e,zone,old);
-  assert.equal(next.at,expected,id+" Asia start");assert.equal(next.end,expected+900000,id+" duration");
+  assert.equal(next.at,expected,id+" Asia start");assert.equal(next.end,expected+(id==="artifact"?1800000:900000),id+" duration");
   assert.equal(logic.reminderPhase(next.at,old),"before");assert.equal(logic.reminderPhase(next.at,expected),"start");
   assert.equal(logic.reminderPhase(next.at,old-1000),null);
   assert.equal(logic.nextOf(e,zone,expected).at,expected);
@@ -115,7 +115,12 @@ for(const day of ["2026-12-10","2026-12-12"]){
   assert.equal(logic.nextOf(e,"Europe/Berlin",berlin-60000).at,berlin,id+" other region unchanged");
  }
 }
-console.log("PASS Asia Artifact Siege and all three Executors +5 minutes; unchanged duration, reminder and EU schedule.");
+const siege=events.find(e=>e.id==="artifact");
+for(const [time,phase,label] of [["12:00:00","prep","Prep in"],["12:04:59","prep","Prep in"],["12:05:00","preparation","Battle in"],["12:10:00","preparation","Battle in"],["12:14:59","preparation","Battle in"],["12:15:00","battle","Battle window"],["12:34:59","battle","Battle window"],["12:35:00","prep","Prep in"]]){
+ const state=logic.siegeState(siege,zone,Date.parse("2026-12-12T"+time+"Z"));
+ assert.equal(state.phase,phase,time);assert(state.label.startsWith(label),time);
+}
+console.log("PASS Asia schedule offsets and Artifact Siege phase boundaries.");
 
 const nahma=events.find(e=>e.id==="boss-nahma");assert.equal(nahma.starts[0],1265);const inv=events.find(e=>e.id==="invasion-elyos");const chance=logic.nextOf(inv,zone,now);const unconfirmed=logic.invasionState(inv,zone,chance.at+1000,null);assert.equal(unconfirmed.active,false);assert(unconfirmed.at>chance.at);const confirmed=logic.invasionState(inv,zone,chance.at+1000,{id:inv.id,at:chance.at,end:chance.at+180000});assert.equal(confirmed.active,true);assert.equal(confirmed.source,"Game confirmed");assert.equal(logic.invasionState(inv,zone,chance.at+180001,{id:inv.id,at:chance.at,end:chance.at+180000}).active,false);
 
@@ -153,6 +158,9 @@ const restoreTimers=new Function("CHIMES","byId","items",
  timerSource.slice(timerSource.indexOf("function validServer"),timerSource.indexOf("function switchServer"))+
  "\nreturn restore")({},new Map(),[]);
 assert.equal(restoreTimers(null).community,false);
+assert.equal(restoreTimers(null).pins.length,13);
+assert.equal(new Set(restoreTimers(null).pins).size,13);
+assert.equal(restoreTimers({pins:[]}).pins.length,0);
 assert.equal(restoreTimers({visualVersion:1}).community,true);
 assert.equal(restoreTimers({communityVersion:1,community:true}).community,true);
 assert.equal(restoreTimers({community:false}).community,false);

@@ -79,7 +79,7 @@ function setText(id,text){const e=$(id);text=String(text??"");if(e.textContent!=
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
-const navArt={overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
+const navArt={"overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 function nav(tab){
@@ -157,7 +157,7 @@ async function action(fn,success="Settings saved."){
  if(busy||!invoke)return;
  const focus=controlFocus();
  busy=true;epoch++;
- for(const control of document.querySelectorAll("#cards input,.modulehead input,#visibility input"))control.disabled=true;
+ for(const control of document.querySelectorAll(" #cards input,.modulehead input,#visibility input,#visibility-reset,#visibility-undo"))control.disabled=true;
  try{await fn();say(success)}
  catch(e){say(String(e?.message||e),true)}
  finally{
@@ -236,6 +236,8 @@ function receive(payload){if(payload?.plugin){frames.get(payload.plugin)?.frame.
 function render({label:focused,scope:focusScope}=controlFocus()){
  if(view&&loaded&&!busy)rotateWorkspace(view);
  const cards=$("cards"),vis=$("visibility");
+ $("visibility-reset").disabled=!loaded||busy||!invoke;
+ $("visibility-undo").disabled=!loaded||busy||!invoke;
  const oldCards=new Map([...cards.children].map(e=>[e.dataset.assistant,e]));
  let body=vis.querySelector("tbody");if(!body){const table=make("table","visibility-table"),head=make("thead"),headrow=make("tr");for(const label of ["Assistant","Game closed","Game unfocused","Menus open"]){const th=make("th","",label);th.scope="col";headrow.append(th)}head.append(headrow);table.append(head);body=make("tbody");table.append(body);vis.append(table)}const oldRows=new Map([...body.children].map(e=>[e.dataset.assistant,e]));
  setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of "+specs.length+" enabled":"Checking…");
@@ -354,7 +356,7 @@ $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
-const quickPages=[{tab:"overview",name:"Overview",desc:"Session and assistant status"},...specs,{tab:"preferences",name:"Preferences",desc:"Updates and overlay visibility"},{tab:"diagnostics",name:"Diagnostics",desc:"Connection and support"},
+const quickPages=[{tab:"overview",name:"Overview",desc:"Session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Preferences",desc:"Updates and background operation"},{tab:"diagnostics",name:"Diagnostics",desc:"Connection and support"},
  {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
  {tab:"meter",name:"Boss enrage timers",desc:"DPS pace",task:"meter-history-config"},
  {tab:"meter",name:"Appearance presets",desc:"meter bars",task:"meter-appearance"},
@@ -424,7 +426,32 @@ $("setup-confirm").onclick=()=>{setText("setup-result","Display confirmed. Minim
 $("setup-help").onclick=()=>{setupDialog.close();$("visibility-shortcut").click();say("Check the game connection and visibility rules. Recover off-screen overlays in Layout profiles.");};
 for(const id of ["setup-close","setup-done"])$(id).onclick=()=>setupDialog.close();
 $("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("setup-assistants").onclick=()=>{setupDialog.close();nav("overview");$("cards").scrollIntoView({block:"start"})};
-$("visibility-shortcut").onclick=()=>{nav("preferences");$("visibility").closest("details").open=true;$("visibility").scrollIntoView({block:"start"})};
+$("visibility-shortcut").onclick=$("visibility-preferences-shortcut").onclick=()=>nav("overlay-visibility");
+const visibilityDefaults={hideClosed:specs.filter(s=>s.id!=="hidden-cube-radar").map(s=>s.id),hideUnfocused:specs.filter(s=>!["hidden-cube-radar","event-timers"].includes(s.id)).map(s=>s.id),showInMenus:["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]};
+let visibilityUndo=null;
+function visibilityPlan(target){
+ const current=workspaceBackup(view,specs.map(s=>s.id)).assistants;
+ return current.flatMap(s=>["hideClosed","hideUnfocused",...(s.id==="black-cloud-cards"?[]:["hideMenus"])].flatMap(key=>{
+ const value=key==="hideMenus"?!target.showInMenus.includes(s.id):target[key].includes(s.id);
+ return value===s[key]?[]:[{id:s.id,key,previous:s[key],value}];
+ }));
+}
+function resetVisibility(){
+ if(!loaded||busy)return;
+ const plan=visibilityPlan(visibilityDefaults);
+ if(!plan.length){say("Visibility already matches defaults.");return;}
+ if(!window.confirm("Reset all overlay visibility switches? Assistant enablement, sound, layouts and saved data will not change."))return;
+ void action(async()=>{
+ view=await invoke("companion_workspace_restore",{changes:plan});
+ visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));
+ $("visibility-undo").hidden=false;
+ },"Overlay visibility restored to defaults.");
+}
+$("visibility-reset").onclick=resetVisibility;
+$("visibility-undo").onclick=()=>{
+ if(!visibilityUndo||busy||!loaded)return;
+ void action(async()=>{view=await invoke("companion_workspace_restore",{changes:visibilityUndo});visibilityUndo=null;$("visibility-undo").hidden=true;},"Overlay visibility reset undone.");
+};
 const layoutProfileKey="mrez.workspace.layouts.v1";
 const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_event-timers_event-timers","pw_performance-monitor_performance"]);
 function validPositions(rows){

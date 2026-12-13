@@ -23,7 +23,7 @@ const TimerLogic = (() => {
     if (!zone) return null;
     const old = cached.get(event);
     if (old?.zone === zone && now >= old.from && now < old.next.end) return old.next;
-    const duration = (event.enter || event.minutes * 60 || 0) * 1000;
+    const duration = (event.enter || (event.scheduledWindowMinutes ?? event.minutes) * 60 || 0) * 1000;
     const today = Math.floor(wallTime(zone, Math.floor(now / 1000) * 1000) / DAY) * DAY;
     for (let offset = -1; offset <= 7; offset++) {
       const day = today + offset * DAY;
@@ -40,6 +40,14 @@ const TimerLogic = (() => {
       }
     }
     return null;
+  }
+  // A scheduled window is not confirmation that the battle is still running.
+  function siegeState(event,zone,now){
+    const next=nextOf(event,zone,now);if(!next)return null;
+    const battle=next.at+event.preparationMinutes*60000;
+    if(now<next.at)return {at:next.at,end:battle,label:"Prep in "+countdown(next.at,now),source:"Server schedule",active:false,phase:"prep"};
+    if(now<battle)return {at:battle,end:next.end,label:"Battle in "+countdown(battle,now),source:"Server schedule",active:true,phase:"preparation",prepAt:next.at};
+    return {at:battle,end:next.end,label:"Battle window",source:"Scheduled window · end may vary",active:true,phase:"battle"};
   }
   function observation(raw, now) {
     if (!raw || !["up", "dead"].includes(raw.state)) return null;
@@ -83,5 +91,5 @@ const TimerLogic = (() => {
     const at = state.active && Number.isFinite(state.end) ? state.end : state.at;
     return Number.isFinite(at) ? Math.max(now, at) : Infinity;
   }
-  return {timezone, nextOf, observation, worldBoss, countdown,reminderPhase,showReminder,bossVisible,invasionState,countdownDeadline};
+  return {timezone, nextOf, siegeState, observation, worldBoss, countdown,reminderPhase,showReminder,bossVisible,invasionState,countdownDeadline};
 })();

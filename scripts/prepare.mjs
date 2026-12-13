@@ -530,6 +530,20 @@ plugins=prepared.get(pluginPath);
 // menu-hiding preference without changing the other assistants.
 plugins=replaceOnce(plugins,'fn listed(app: &tauri::AppHandle, key: &str) -> Vec<String> {\n    app.try_state::<AppState>()','fn listed(app: &tauri::AppHandle, key: &str) -> Vec<String> {\n    let mut ids: Vec<String> = app.try_state::<AppState>()','shop menu visibility list');
 plugins=replaceOnce(plugins,'                Vec::new()\n            }\n        })\n}\n\n/// Whether any plugin hides','                Vec::new()\n            }\n        });\n    if key == SHOW_IN_MENUS_KEY && !ids.iter().any(|id| id == "black-cloud-cards") {\n        ids.push("black-cloud-cards".into());\n    }\n    ids\n}\n\n/// Whether any plugin hides','shop menu policy');
+// Fresh installations use the same visibility policy as the workspace reset.
+plugins=replaceOnce(plugins,'    let mut ids: Vec<String> = app.try_state::<AppState>()',`    if let Some(state) = app.try_state::<AppState>() {
+        if state.settings.get(key).is_none() {
+            let defaults: &[&str] = if key == HIDE_CLOSED_KEY {
+                &["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","event-timers","performance-monitor"]
+            } else if key == HIDE_UNFOCUSED_KEY {
+                &["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","performance-monitor"]
+            } else if key == SHOW_IN_MENUS_KEY {
+                &["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]
+            } else { &[] };
+            if !defaults.is_empty() { return defaults.iter().map(|id| (*id).to_string()).collect(); }
+        }
+    }
+    let mut ids: Vec<String> = app.try_state::<AppState>()`,"fresh overlay visibility defaults");
 plugins=replaceOnce(plugins,'    let key = match when.as_str() {\n        "closed" => HIDE_CLOSED_KEY,','    if id == "black-cloud-cards" && when == "menus" && hide { return Err("Shop visibility is managed automatically".into()); }\n    let key = match when.as_str() {\n        "closed" => HIDE_CLOSED_KEY,','shop policy guard');
 plugins=plugins.replaceAll('"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"','"boss-telegraph"|"heal-alert"|"objective-tracker"|"black-cloud-cards"|"hidden-cube-radar"|"event-timers"|"performance-monitor"');
 plugins=replaceOnce(plugins,'    Ok(state.app_data_dir.join("plugin-data").join(id).join(format!("{key}.json")))','    // Preserve the old cube-specific preferences without allowing the new radar\n    // module to read or write unrelated shop keys.\n    let storage_id=if id=="hidden-cube-radar" {\n        if !key.starts_with("cube-") { return Err("invalid radar storage key".into()); }\n        "black-cloud-cards"\n    } else { id };\n    Ok(state.app_data_dir.join("plugin-data").join(storage_id).join(format!("{key}.json")))','cube storage migration');
