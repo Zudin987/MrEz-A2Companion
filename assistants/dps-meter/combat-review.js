@@ -22,7 +22,7 @@ const CombatReview=(()=>{
   const continuous=r.tick!=null&&t>r.tick&&t-r.tick<3500;
   r.tick=t;r.ticks++;
   if(Number.isFinite(v.groupCurrentDps)&&v.groupCoverage&&!v.truncated){
-   v.smoothedDps=continuous&&Number.isFinite(prev?.smoothedDps) ? .65*prev.smoothedDps+.35*v.groupCurrentDps : v.groupCurrentDps;
+   v.smoothedDps=v.groupCurrentDps>0&&continuous&&Number.isFinite(prev?.smoothedDps) ? .65*prev.smoothedDps+.35*v.groupCurrentDps : v.groupCurrentDps;
   }
   for(const key of ["accuracyStat","criticalStat"])if(r.ticks<=3&&Number.isFinite(v[key]))r.initial[key]??=v[key];
   const self=own(v);
@@ -96,15 +96,16 @@ const CombatReview=(()=>{
   if(v.skillDetailsComplete===false)warnings.push("missing skill checkpoint");
   if(v.truncated||me?.omitted)warnings.push("capture limit reached");
   if(v.groupCoverage===false)warnings.push("incomplete roster");
+  if(v.unresolvedActors>0)warnings.push("pending player identification");
   if(v.observedOnly)warnings.push("nearby players only");
   if(!v.serverId)warnings.push("server unverified");
   if(v.initialHpPercent!=null&&v.initialHpPercent<95&&!v.dummy)warnings.push("first HP "+pct(v.initialHpPercent)+" · possible late start");
   if(!me)warnings.push("no personal observations");
   if(me?.firstDamageAt-v.start>10000)warnings.push("first personal damage +"+Math.round((me.firstDamageAt-v.start)/1000)+"s");
-  line(warnings.length?"Limited evidence · "+warnings.join(" · "):"Observed encounter · no known capture gaps",true);
+  line(MeterLogic.coverage(v)+" coverage"+(warnings.length?" · "+warnings.join(" · "):""),true);
   if(!me)return;
   const quality=MeterLogic.coverage(v);
-  if(quality!=="Good")line(quality+" coverage · excluded from matched records.");
+  if(quality!=="Good")line("Excluded from matched records.");
   if(v.dummy&&v.outcome!=="timed")line("Unscored practice · complete a timed trial for benchmarking.");
   const duration=sec(v.duration),elapsed=sec(v.elapsed||v.duration);
   line("Elapsed DPS "+fmt(me.damage/elapsed)+" · Healing "+fmt(me.healing)+" · Observed HPS "+fmt(me.hps)+" · Damage taken "+fmt(me.damageTaken));

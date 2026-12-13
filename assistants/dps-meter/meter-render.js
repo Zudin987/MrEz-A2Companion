@@ -124,7 +124,7 @@ const MeterRender=(()=>{
   updateNumber(entry.damage,r.damage,prefs.numberFormat);
   updateNumber(entry.metric,r[metric],prefs.numberFormat);
   put(entry.share,MeterLogic.percentage(r,metric,leader,prefs.percentBasis));
-  entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Party damage contribution";
+  entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Share of tracked damage";
   const fill=String(MeterLogic.ratio(r,metric,leader,prefs.barBasis));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);
  }
  const fonts={default:'"Segoe UI Variable","Segoe UI",system-ui,sans-serif',segoe:'"Segoe UI",sans-serif',arial:'Arial,sans-serif',bahnschrift:'Bahnschrift,"Segoe UI",sans-serif',trebuchet:'"Trebuchet MS",sans-serif',georgia:'Georgia,serif',verdana:'Verdana,sans-serif',tahoma:'Tahoma,sans-serif',consolas:'Consolas,monospace'};
@@ -149,7 +149,7 @@ const MeterRender=(()=>{
   const quality=MeterLogic.coverage(view);
   if(view&&!nearby&&!view.truncated&&(quality==="Limited"||quality==="Partial")){
    state.scopeNote.hidden=false;
-   put(state.scopeNote,quality+" coverage · "+(view.groupCoverage===false?"incomplete roster":quality==="Limited"?"skill details incomplete":"possible late start"));
+   put(state.scopeNote,quality+" coverage · "+(view.groupCoverage===false?"incomplete roster":quality==="Limited"?"skill details incomplete":view.unresolvedActors>0?"player identity pending":"possible late start"));
   }
   const trackedTargets=Array.isArray(view?.targets)?view.targets.slice(0,8):[],targetSignature=JSON.stringify(trackedTargets);state.targetSelect.hidden=!onAction||prefs.historyView===true||trackedTargets.length<2&&!view?.targetLocked;if(state.targetSelect.dataset.key!==targetSignature){state.targetSelect.dataset.key=targetSignature;state.targetSelect.replaceChildren(new Option("Follow target",""),...trackedTargets.map(t=>new Option((t.name||"Target")+" · "+t.id,String(t.id))));}state.targetSelect.value=view?.targetLocked?String(view.target):"";
   const columns=MeterLogic.visibleColumns(root.offsetWidth||width,prefs);
@@ -213,8 +213,10 @@ const MeterRender=(()=>{
   state.target.title=view?target+" · "+partyCount+" players":target;
   put(state.attempt,Number.isFinite(view?.attempt)&&!view.dummy?"Try "+view.attempt:"");
   state.attempt.hidden=!state.attempt.textContent;
-  put(state.clock,MeterLogic.elapsed(view?.elapsed??view?.duration));
-  state.clock.title="Encounter duration · "+quality+" coverage";
+  const left=historical?null:MeterLogic.trialRemaining(view);
+  put(state.clock,left==null?MeterLogic.elapsed(view?.elapsed??view?.duration):"↓ "+MeterLogic.elapsed(left*1000));
+  state.clock.classList.toggle("trial-ending",left!=null&&left<=10);
+  state.clock.title=(left==null?"Encounter duration":"Trial remaining · "+MeterLogic.elapsed(view.elapsed)+" elapsed")+" · "+quality+" coverage";
   const totalLabel=MeterLogic.format(view?.total,style.numberFormat);
   put(state.total,style.numberFormat==="full"&&totalLabel.length>10&&width<470?MeterLogic.fmt(view?.total):totalLabel);
   state.total.title=Number.isFinite(view?.total)?Math.round(view.total).toLocaleString("en-US")+" total damage":"";
@@ -261,7 +263,7 @@ const MeterRender=(()=>{
   }
   const hp=validHp||hpKey!==null?state.lastHp:null;
   const stale=hp!==null&&(!validHp||view?.hpStale===true);
-  const outcome=view?.outcome==="kill"?"Cleared":view?.outcome==="wipe"?"Wipe":view?.retained?"Last encounter":view?.idle?"Ended":"";
+  const outcome=view?.outcome==="timed"?"Trial complete":view?.outcome==="kill"?"Cleared":view?.outcome==="wipe"?"Wipe":view?.retained?"Last encounter":view?.idle?"Ended":"";
   const showPrediction=prefs.showPrediction!==false&&!historical&&!outcome&&!view?.ended&&!view?.idle;
   const prediction=showPrediction?MeterLogic.enrage(view,prefs.enrageDurations):null;
   const eta=showPrediction&&MeterLogic.predictionReady(view)&&hp&&!stale&&Number.isFinite(view?.killEta)?view.killEta:null;
@@ -311,7 +313,7 @@ const MeterRender=(()=>{
  function resize(root,width){
   layout.delete(root);
   root.style.setProperty("--width",width+"px");
-  root.classList.toggle("narrow",width<=352);
+  root.classList.toggle("narrow",width<=352);root.classList.toggle("tight-names",width<365);
   const state=states.get(root);
   if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
@@ -323,7 +325,7 @@ const MeterDetails=(()=>{
  const put=(n,v)=>{v=String(v);if(n.textContent!==v)n.textContent=v;},states=new WeakMap();
  const colors=["#dbc18a","#85a9c0","#a696cb","#78b3a0","#ce9179","#94a1b2"];
  const key=s=>String(s.code??s.name)+":"+Number(!!s.dot),share=(s,r)=>r.damage>0&&Number.isFinite(s.damage)?100*s.damage/r.damage:null;
- const hit=s=>Number.isFinite(s.hits)&&Number.isFinite(s.misses)&&Number.isFinite(s.resists)&&s.hits+s.misses+s.resists>0?100*s.hits/(s.hits+s.misses+s.resists):null,crit=s=>Number.isFinite(s.crits)&&s.hits>0?100*s.crits/s.hits:null;
+ const hit=s=>!s.dot&&Number.isFinite(s.hits)&&Number.isFinite(s.misses)&&Number.isFinite(s.resists)&&s.hits+s.misses+s.resists>0?100*s.hits/(s.hits+s.misses+s.resists):null,crit=s=>Number.isFinite(s.crits)&&s.hits>0?100*s.crits/s.hits:null;
  const button=(label,fn)=>{const b=E("button","analysis-back",label);b.type="button";b.onclick=fn;return b;};
  function metric(grid,label){const b=E("div","analysis-stat"),v=E("strong","");b.append(E("small","",label),v);grid.append(b);return v;}
  const effectLabels=[["crit","Direct critical"],["double","Double / Smite"],["perfect","Perfect"],["multi","Multi-hit proc"],["front","Front attack"],["back","Back attack"],["shield","Shield block"],["parry","Parry"],["perfectBlock","Perfect block"]];

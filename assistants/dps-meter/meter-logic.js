@@ -75,11 +75,15 @@ const MeterLogic=(()=>{
  function averages(acc){return Object.fromEntries(Object.entries(acc?.samples||{}).map(([k,s])=>[k,s.sum/s.n]));}
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:32;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
+ function trialRemaining(v){
+  if(!v?.dummy||v.idle||v.ended||v.retained||![60,180,300].includes(v.dummySeconds)||!Number.isFinite(v.elapsed))return null;
+  return Math.max(0,v.dummySeconds-Math.floor(Math.max(0,v.elapsed)/1000));
+ }
  function lateStart(v){return !v.dummy&&Number.isFinite(v.initialHpPercent)&&v.initialHpPercent<95;}
  function coverage(v){
   if(!v)return "Unknown";
   if(v.truncated||v.skillDetailsComplete===false||v.detailsLimited||rows(v).some(r=>r.omitted>0||r.partialSkills))return "Limited";
-  if(lateStart(v)||v.groupCoverage===false||v.observedOnly||v.captureScope==="nearby")return "Partial";
+  if(lateStart(v)||v.unresolvedActors>0||v.groupCoverage===false||v.observedOnly||v.captureScope==="nearby")return "Partial";
   if(!Number.isSafeInteger(v.serverId)||v.serverId<=0||!v.captureScope||!v.mapId||!v.npc)return "Unknown";
   if(v.captureScope==="party"&&v.partySize>1&&v.groupCoverage!==true){
    const observed=Array.isArray(v.rows)?rows(v).length:v.observedCount;
@@ -92,7 +96,7 @@ const MeterLogic=(()=>{
  }
  function predictionReady(v){
   return !!v&&!v.dummy&&!v.ended&&!v.idle&&!v.retained&&!v.truncated&&!lateStart(v)&&v.groupCoverage!==false&&
-   v.hpStale!==true&&!(v.hpAgeMs>5000)&&v.boss!==false&&Number.isFinite(v.elapsed??v.duration);
+   !(v.unresolvedActors>0)&&v.hpStale!==true&&!(v.hpAgeMs>5000)&&v.boss!==false&&Number.isFinite(v.elapsed??v.duration);
  }
  function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!predictionReady(view)||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
  function visibilityMode(value,legacy=false){return ["always","30","60","180","300","immediate"].includes(value)?value:legacy===true?"immediate":"always";}
@@ -107,9 +111,9 @@ const MeterLogic=(()=>{
  function groupPace(v,durations){
   if(!v||!Number.isInteger(v.mapId)||v.mapId<600000||v.mapId>=700000||v.dummy||v.retained||!Number.isInteger(v.groupSize)||v.groupSize<2||v.captureScope==="self"||!Number.isFinite(v.groupAverageDps))return null;
   const label=v.groupSize>4?"Force DPS":"Party DPS",active=!v.idle&&!v.ended;
-  const current=active&&Number.isFinite(v.groupCurrentDps)?(v.smoothedDps??v.groupCurrentDps):v.groupAverageDps;
+  const current=active?(Number.isFinite(v.groupCurrentDps)?(v.groupCurrentDps===0?0:v.smoothedDps??v.groupCurrentDps):null):v.groupAverageDps;
   const result={label,current,average:v.groupAverageDps,required:null,tone:"unknown",active,reason:active?"Enrage time or fresh boss HP unavailable":"Final average DPS"};
-  if(v.truncated||v.groupCoverage!==true){
+  if(v.truncated||v.unresolvedActors>0||v.groupCoverage!==true){
    result.partial=true;
    result.coverage=Number.isInteger(v.groupObserved)&&v.groupObserved>=0&&v.groupObserved<=v.groupSize?v.groupObserved+"/"+v.groupSize:"Partial";
    result.reason="Incomplete group capture · only observed damage is included";
@@ -284,5 +288,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

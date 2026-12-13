@@ -1055,3 +1055,9 @@ body>.hud.detail-window.player-report{
 [data-theme-key=competitive] .theme-thumb span{clip-path:polygon(0 0,100% 0,94% 100%,0 100%);filter:saturate(1.5)}
 [data-theme-key=aurora] .theme-thumb span{box-shadow:inset 0 2px #ffffff75,inset 0 -1px #0009}
 [data-theme-key=high-contrast] .theme-thumb span{height:5px;filter:contrast(1.35)}
+
+.meter .clock.trial-ending{color:#ffcd81;text-decoration:underline;text-underline-offset:2px}
+.history-card[data-coverage="Partial"],.history-card[data-coverage="Limited"]{box-shadow:inset 3px 0 #dfae67}
+#save-state[data-tracking-pending] [data-save-status]{display:none}
+#save-state[data-tracking-pending]:not([data-state="error"])::before{content:"Tracking changes still need Apply";color:#ffcd81}
+#save-state[data-tracking-pending][data-state="error"] [data-save-status]{display:inline}

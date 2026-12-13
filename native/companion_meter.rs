@@ -117,6 +117,13 @@ struct Fight { opened:i64, finished:Option<i64>, cap:usize, fallen:std::collecti
 #[derive(Default)]
 pub(super) struct Meter { party_vitals:BTreeMap<i32,(String,i64,i64,i64)>, last_focus:std::sync::atomic::AtomicI32, last_idle:std::sync::atomic::AtomicBool, checkpoint:std::sync::atomic::AtomicI64, compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:BTreeMap<i32,VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
 pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool,pub dummy:bool}
+impl Fight {
+ fn expired(&self,at:i64,seconds:u32)->bool {
+  if !self.dummy {return at.saturating_sub(self.last)>=IDLE}
+  if seconds>0 {return at.saturating_sub(self.start)>=i64::from(seconds)*1000}
+  at.saturating_sub(self.direct)>=DUMMY_IDLE
+ }
+}
 impl Meter {
  pub fn clear(&mut self){let policy=self.policy;let compact_only=self.compact_only;*self=Self{policy,compact_only,..Self::default()};}
  pub fn party_hp(&mut self,id:i32,name:&str,server:i64,hp:i64,at:i64){if !self.policy.frames||server<=0||hp<0{return}self.party_vitals.retain(|_,(_,_,_,seen)|at.saturating_sub(*seen)<=5000);if self.party_vitals.len()>=EXTENDED_ACTORS&&!self.party_vitals.contains_key(&id){return}self.party_vitals.insert(id,(name.to_owned(),server,hp,at));}
@@ -128,7 +135,9 @@ impl Meter {
  pub fn encounter(&self,target:i32)->Option<String>{
   self.fights.get(&target).filter(|f|!f.ended).map(|f|format!("{}:{}",target,f.opened))
  }
- pub fn set_record(&mut self,record:bool){if !record&&!self.compact_only{for f in self.fights.values_mut(){f.own_timeline.clear();f.own_timeline_partial=true;f.cast_order.clear();f.cast_order_partial=true;f.incoming_recent.clear();f.incoming_partial=true;f.death_recaps.clear();}}self.compact_only=!record;}
+ pub fn set_record(&mut self,record:bool){if !record&&!self.compact_only{for f in self.fights.values_mut(){
+  for a in f.actors.values_mut(){a.heals.clear();a.recipients.clear();}
+  f.own_timeline.clear();f.own_timeline_partial=true;f.cast_order.clear();f.cast_order_partial=true;f.incoming_recent.clear();f.incoming_partial=true;f.death_recaps.clear();}}self.compact_only=!record;}
  pub fn watch_details(&mut self,ids:[Option<i32>;2]){self.detail_ids=ids;}
  pub fn set_policy(&mut self,p:Policy){if p!=self.policy{self.policy=p;self.clear();}}
  pub fn select(&mut self,id:Option<i32>)->bool{if let Some(id)=id{if !self.fights.contains_key(&id){return false}self.focus=Some(id);}self.locked=id;true}
@@ -169,6 +178,8 @@ impl Meter {
  fn note_scoped_inner(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32,decoded:Option<DecodedHit>) {
   let cap=if self.policy.scope==2 && !(abyss&&self.policy.protect){EXTENDED_ACTORS}else{ACTORS};
   if self.policy.targets==1&&self.focus!=Some(h.target)&&(!h.own||h.dot){return;}
+  // A timed run has a fixed opening even when older observations arrive late.
+  if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|h.at<f.start){return;}
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|!f.ended&&h.at.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000){if let Some(f)=self.fights.get_mut(&h.target){f.ended=true;f.outcome=Some("timed");}return;}
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|f.outcome==Some("timed")){return;}
 
@@ -189,7 +200,7 @@ impl Meter {
   }
   let Some(f)=self.fights.get_mut(&h.target) else{return};
   if !f.actors.contains_key(&h.actor)&&f.actors.len()>=cap{f.truncated=true;let evict=f.actors.iter().filter(|(_,a)|a.priority<priority).min_by_key(|(id,a)|(a.priority,a.damage,**id)).map(|(&id,_)|id);if let Some(id)=evict{if let Some(a)=f.actors.remove(&id){f.observed_omitted=f.observed_omitted.saturating_add(a.damage);}}else{f.observed_omitted=f.observed_omitted.saturating_add(i64::from(h.amount));return;}}
-  if !h.dot{f.direct=h.at;}
+  if !h.dot{f.direct=f.direct.max(h.at);}
   // Recover earlier damage without renaming a fight already sent to history.
   if !f.dummy || self.policy.dummy_seconds==0 { f.start=f.start.min(h.at); }
   f.last=f.last.max(h.at);
@@ -230,8 +241,7 @@ impl Meter {
  pub fn discard_unresolved_actor(&mut self,actor:i32){self.pending_damage.remove(&actor);self.pending_misses.retain(|(_,id,_),_|*id!=actor);}
  pub fn own_cast(&mut self,actor:i32,skill:i32,seq:u8,at:i64){
   let Some(f)=self.focus.and_then(|id|self.fights.get_mut(&id))else{return};
-  if f.ended||at<f.start||at.saturating_sub(f.last)>=IDLE||!f.actors.get(&actor).is_some_and(|a|a.own){return}
-  if f.dummy&&self.policy.dummy_seconds>0&&at.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000{return}
+  if f.ended||at<f.start||f.expired(at,self.policy.dummy_seconds)||!f.actors.get(&actor).is_some_and(|a|a.own){return}
   if !f.own_casts.contains_key(&skill)&&f.own_casts.len()>=SKILLS{return}
   let row=f.own_casts.entry(skill).or_insert((0,seq,at,at));
   if row.0>0&&(at<row.2||row.1==seq&&at.saturating_sub(row.2)<100){return;}
@@ -283,7 +293,7 @@ impl Meter {
  pub fn health(&mut self,id:i32,dead:bool){self.health_at(id,dead,0,None,&[]);}
  pub fn health_at(&mut self,id:i32,dead:bool,at:i64,member:Option<&str>,roster:&[String]){
   for f in self.fights.values_mut(){
-   if f.ended||at>0&&(at<f.start||at.saturating_sub(f.last)>=IDLE){continue}
+   if f.ended||at>0&&(at<f.start||f.expired(at,self.policy.dummy_seconds)){continue}
    if let Some(a)=f.actors.get_mut(&id){
     if dead&&!a.dead{a.deaths=a.deaths.saturating_add(1);a.dead_at=Some(at);if a.own&&at>0&&!self.compact_only { let mut events:Vec<_>=f.incoming_recent.iter().copied().filter(|(t,_,_,_)|*t<=at&&at.saturating_sub(*t)<=15000).collect();events.sort_by_key(|e|e.0);if f.death_recaps.len()>=DEATH_RECAPS{f.death_recaps.pop_front();}f.death_recaps.push_back((at,f.incoming_partial,events));f.incoming_recent.clear();f.incoming_partial=false; }}
     if !dead{if let Some(start)=a.dead_at.take(){a.dead_ms+=at.saturating_sub(start).max(0);}}
@@ -303,15 +313,18 @@ impl Meter {
  pub fn confirm_wipe(&mut self,expected:usize){if expected==0||self.policy.scope!=1{return}for f in self.fights.values_mut(){if !f.ended&&!f.dummy&&f.actors.len()==expected&&f.actors.values().any(|a|a.own)&&f.actors.values().all(|a|a.dead){f.ended=true;f.outcome=Some("wipe");}}}
  pub fn note_no_damage(&mut self,target:i32,actor:i32,skill:i32,resist:bool,at:i64)->bool{
   if self.policy.targets==1&&self.focus.is_some()&&self.focus!=Some(target){return false;}
-  if self.no_damage(target,actor,skill,resist){return true}
-  if self.fights.get(&target).is_some_and(|f|f.ended){return false;}
+  if let Some(f)=self.fights.get(&target){
+   if f.ended||f.dummy&&self.policy.dummy_seconds>0&&(at<f.start||f.expired(at,self.policy.dummy_seconds)){return false;}
+   // An opening miss after idle belongs to the next pull, never to the saved one.
+   if !f.expired(at,self.policy.dummy_seconds)&&self.no_damage(target,actor,skill,resist){return true}
+  }
   self.pending_misses.retain(|_,(t,_,_)|at.saturating_sub(*t)<=PENDING_MS);
   let key=(target,actor,skill);
   if !self.pending_misses.contains_key(&key)&&self.pending_misses.len()>=PENDING_MISSES{return false;}
   let row=self.pending_misses.entry(key).or_insert((at,0,0));row.0=at;if resist{row.2=row.2.saturating_add(1)}else{row.1=row.1.saturating_add(1)}true
  }
  pub fn no_damage(&mut self,target:i32,actor:i32,skill:i32,resist:bool)->bool{let Some(f)=self.fights.get_mut(&target) else{return false};if f.ended{return false}let Some(a)=f.actors.get_mut(&actor) else{return false};a.dirty.store(true,std::sync::atomic::Ordering::Relaxed);if resist{a.resists=a.resists.saturating_add(1)}else{a.misses=a.misses.saturating_add(1)}let key=(skill,false);if a.skills.contains_key(&key)||a.skills.len()<(if a.priority==0{24}else{SKILLS}){let s=a.skills.entry(key).or_default();if resist{s.resists=s.resists.saturating_add(1)}else{s.misses=s.misses.saturating_add(1)}}true}
- pub fn target_hp(&mut self,id:i32,hp:i64,max:i64,at:i64){if max>0&&hp>=0&&hp<=max{if let Some(f)=self.fights.get_mut(&id){if f.ended||at<f.start||f.hp.is_some_and(|(_,t)|at<t){return}f.initial_hp.get_or_insert(hp as f64*100.0/max as f64);if f.hp_raw.is_some_and(|(old,m)|hp>old||m!=max){f.hp_samples.clear();f.last_hp_loss=None;}else if f.hp_raw.is_some_and(|(old,_)|hp<old){f.last_hp_loss=Some(at);}f.hp_raw=Some((hp,max));f.hp=Some((hp as f64*100.0/max as f64,at));while f.hp_samples.front().is_some_and(|(t,_)|at.saturating_sub(*t)>20_000){f.hp_samples.pop_front();}if f.hp_samples.back().is_none_or(|(t,_)|at.saturating_sub(*t)>=1000){if f.hp_samples.len()>=21{f.hp_samples.pop_front();}f.hp_samples.push_back((at,hp));}}}}
+ pub fn target_hp(&mut self,id:i32,hp:i64,max:i64,at:i64){if max>0&&hp>=0&&hp<=max{if let Some(f)=self.fights.get_mut(&id){if f.ended||at<f.start||f.expired(at,self.policy.dummy_seconds)||f.hp.is_some_and(|(_,t)|at<t){return}f.initial_hp.get_or_insert(hp as f64*100.0/max as f64);if f.hp_raw.is_some_and(|(old,m)|hp>old||m!=max){f.hp_samples.clear();f.last_hp_loss=None;}else if f.hp_raw.is_some_and(|(old,_)|hp<old){f.last_hp_loss=Some(at);}f.hp_raw=Some((hp,max));f.hp=Some((hp as f64*100.0/max as f64,at));while f.hp_samples.front().is_some_and(|(t,_)|at.saturating_sub(*t)>20_000){f.hp_samples.pop_front();}if f.hp_samples.back().is_none_or(|(t,_)|at.saturating_sub(*t)>=1000){if f.hp_samples.len()>=21{f.hp_samples.pop_front();}f.hp_samples.push_back((at,hp));}}}}
  pub fn target_spawned(&mut self,id:i32){self.pending_damage.remove(&id);self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
  pub fn target_dead(&mut self,id:i32){self.target_dead_at(id,0);}
  pub fn target_dead_at(&mut self,id:i32,at:i64){self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if let Some(f)=self.fights.get_mut(&id){if !f.dummy&&!f.ended{
@@ -323,7 +336,7 @@ impl Meter {
   use std::sync::atomic::Ordering::Relaxed;
   let id=self.focus?;let f=self.fights.get(&id)?;
   let timed=f.dummy&&self.policy.dummy_seconds>0&&now.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000;
-  let idle=timed||f.ended||(!(f.dummy&&self.policy.dummy_seconds>0)&&now.saturating_sub(if f.dummy{f.direct}else{f.last})>=if f.dummy{DUMMY_IDLE}else{IDLE});
+  let idle=f.ended||f.expired(now,self.policy.dummy_seconds);
   // Use the displayed clock for every live rate. Idle timeout is not combat time.
   let end=if timed||f.outcome==Some("timed"){
    f.start.saturating_add(i64::from(self.policy.dummy_seconds)*1000)
@@ -389,6 +402,18 @@ mod tests{
   for at in [1000,11000] {m.note(Hit{dummy:true,amount:300000,..hit(1,1,at)});}
   assert_eq!(m.snapshot(31000).unwrap()["rows"][0]["dps"],20000.0);
   assert_eq!(m.snapshot(61000).unwrap()["rows"][0]["dps"],10000.0);
+  assert!(!m.note_no_damage(1,1,1,false,61000));
+  m.health_at(1,true,61001,None,&[]);
+  let finished=m.snapshot(62000).unwrap();
+  assert_eq!(finished["rows"][0]["misses"],0);
+  assert_eq!(finished["rows"][0]["deaths"],0);
+  m.clear();m.set_policy(Policy::default());
+  for at in [1000,8000,2000]{m.note(Hit{dummy:true,..hit(1,1,at)});}
+  assert_eq!(m.snapshot(13000).unwrap()["idle"],false);
+  assert!(m.note_no_damage(1,1,1,false,18000));
+  assert_eq!(m.snapshot(18000).unwrap()["rows"][0]["misses"],0);
+  m.note(Hit{dummy:true,..hit(1,1,18100)});
+  assert_eq!(m.snapshot(18100).unwrap()["rows"][0]["misses"],1);
  }
  #[test] fn companion_policy_meter_bounds_and_totals(){
   let mut m=Meter::default();for i in 0..100_000{m.note(hit(1,i%1000,1000+i as i64));}let v=m.snapshot(101000).unwrap();

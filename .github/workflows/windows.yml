@@ -183,7 +183,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [clean, upgrade, upgrade-1.4.1, upgrade-1.6.0, upgrade-current]
+        scenario: [clean, upgrade, upgrade-1.4.1, upgrade-1.6.0, upgrade-1.7.0, upgrade-current]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -270,6 +270,12 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.7.2'){$notes=@'
+          - Timed dummy trials show time remaining and ignore misses and deaths after the cutoff.
+          - Improved capture warnings, history indicators and party pace when damage stops.
+          - Separated periodic ticks from accuracy sorting and clarified pending tracking settings.
+          '@
+          }
           if($version -ceq '1.7.1'){$notes=@'
           - Improved live DPS timing, direct hit accuracy and enrage predictions.
           - Added coverage warnings, stricter fight comparisons and more detailed healing and training reviews.

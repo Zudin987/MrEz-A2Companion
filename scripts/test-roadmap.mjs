@@ -149,3 +149,11 @@ assert.equal(m.publicReport({...clear,truncated:true}).coverage,"Limited");
 const sparse=m.reviewRange({timeline:[[0,50000],[15000,50000]]},0,20000);
 assert.equal(sparse.seconds,10);assert.equal(sparse.span,20);assert.equal(sparse.coverage,50);
 console.log("PASS coverage, comparisons, incomplete timelines and enrage suppression");
+
+assert.equal(m.trialRemaining({...fight,elapsed:50501}),10);
+assert.equal(m.trialRemaining({...fight,elapsed:60000,ended:true}),null);
+assert.equal(m.trialRemaining({...fight,elapsed:3000,dummySeconds:0}),null);
+assert.equal(m.groupPace({...pace,smoothedDps:1000,groupCurrentDps:0},{"600081:7":60}).current,0);
+assert.equal(m.coverage({...clear,unresolvedActors:1}),"Partial");
+assert.equal(m.enrage({...pace,unresolvedActors:1},{"600081:7":60}),null);
+assert.equal(m.coverage({...clear,detailsLimited:true}),"Limited");
