@@ -10,7 +10,7 @@ const previewDemos=[MeterLogic.demo(),MeterLogic.demo(true)];
 let previewFrame=0,appearanceBase="";
 for(const [height,label] of [[22,"Compact"],[25,"Standard"],[28,"Roomy"]])$("rowHeight").add(new Option(label+" ("+height+" px)",String(height)));
 const WALLPAPER_KEY="meter-standby-wallpaper";
-let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[];
+let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={};
 const savePrefs=Companion.preference(v=>a2.storage.set("meter-prefs",v),$("save-state"));
 const captureDefaults={dungeon:true,dummy:true,world:false,abyss:false,scope:"party",targets:"boss",protect:true,frames:false,dummySeconds:0};
 const captureKeys=Object.keys(captureDefaults);
@@ -124,13 +124,13 @@ function paint(force=false){if(!ready)return;
   !(prefs.standbyHideAbyss&&Number.isInteger(standbyTelemetry?.mapId)&&standbyTelemetry.mapId>=20&&standbyTelemetry.mapId<=23);
  const standby=eligible?StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow):null;
  if(standby?.name&&(!shown||prefs.standbyAfterIdle||standbyForIdle)){
-   const {width,scale,lock,opacity,overall}=prefs;
+   const {width,scale,lock,opacity,overall}=resolveTheme("standby");
    void overlay({standby,wallpaperRevision,prefs:{width,scale,lock,opacity,overall}});
    return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(!prefs.overlay||(!shown&&!quickFight)){void overlay(null);return;}
- const displayed=quickFight||shown,{review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...prefs,canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,{review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...resolveTheme(quickFight?"":themeScope(displayed)),canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -166,11 +166,12 @@ a2.on("game",value=>{
 });
 function paintAppearance(overrides={}){
  const look={...prefs,...overrides};
+ const stand=$("visual-preview-state").value==="standby";$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview");StandbyCard.render(preview,StandbyCard.profile(character,standbyTelemetry,look.performanceWindow)||{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40},resolveTheme("standby",look));StandbyCard.setWallpaper(preview,wallpaper);return;}
  const demo=previewDemos[previewFrame],count=Number($("visual-preview-size").value),list=count===3?[demo.rows[0],demo.rows[1],demo.rows.find(x=>x.own)]:demo.rows.slice(0,count);for(let i=list.length;i<count;i++){const row=demo.rows[i%demo.rows.length];list.push({...row,id:100+i,name:"Sample "+(i+1),own:false,damage:Math.round(row.damage*.48),dps:Math.round(row.dps*.48)});}const total=list.reduce((n,row)=>n+row.damage,0);$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;MeterRender.render($("appearance-live-preview"),{...demo,rows:list.map(row=>({...row,share:total?100*row.damage/total:0,...($("visual-preview-state").value==="dead"&&row.own?{dead:true,deaths:1}:{})})),total,partySize:count,partyCurrentDps:list.reduce((n,row)=>n+(row.currentDps||0),0),partyAverageDps:list.reduce((n,row)=>n+row.dps,0)},{...look,enrageDurations:{"1:42":$("visual-preview-state").value==="warning"?Math.floor(demo.duration/1000)+15:465}});
 }
 function paintStandby(look){
  const preview=$("standby-preview");
- StandbyCard.render(preview,StandbyCard.profile(character,standbyTelemetry,look.performanceWindow),look);
+ StandbyCard.render(preview,StandbyCard.profile(character,standbyTelemetry,look.performanceWindow),resolveTheme("standby",look));
  StandbyCard.setWallpaper(preview,wallpaper);
 }
 function updateColumnNotes(){
@@ -188,7 +189,10 @@ function syncBarOpacity(value){
  $("barOpacity").value=String(automatic?Math.round(prefs.opacity*.84):value);
  $("bar-opacity-value").textContent=automatic?"Auto":value+"%";
 }
-function storePrefs(){void savePrefs({...prefs,appearanceBase,visualStudioVersion:1});}
+function storePrefs(){void savePrefs({...prefs,appearanceBase,visualStudioVersion:1,contentThemes});}
+function resolveTheme(scope,look=prefs){const key=contentThemes[scope];if(!key)return look;const preset=key.startsWith("custom:")?customPresets.find(x=>x.name===key.slice(7))?.values:builtins[key];return preset?{...look,...MeterLogic.appearance(preset)}:look;}
+function themeScope(view){if(view?.dummy)return "dummy";const map=view?.mapId??standbyTelemetry?.mapId;if(Number.isInteger(map)&&map>=600000&&map<700000)return "dungeon";if(Number.isInteger(map)&&map>=20&&map<=23)return "abyss";return "world";}
+function syncContentThemes(){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const node=$("theme-"+scope);node.replaceChildren(new Option("Use current appearance",""),...Object.entries(presetLabels).map(([key,label])=>new Option(label,key)),...customPresets.map(x=>new Option(x.name,"custom:"+x.name)));node.value=contentThemes[scope]||"";if(!node.value)delete contentThemes[scope];node.onchange=()=>{contentThemes={...contentThemes,[scope]:node.value};storePrefs();paint(true);};}}
 function changePreference(key,value){
  if(MeterLogic.appearanceKeys.includes(key)){const valid=MeterLogic.appearance({[key]:value});if(!Object.hasOwn(valid,key))return;value=valid[key];}
  prefs={...prefs,[key]:value};
@@ -368,7 +372,7 @@ function syncPresetList(selected=""){
  const select=$("custom-preset");
  select.replaceChildren(new Option("Choose saved preset",""),...customPresets.map((p,i)=>new Option(p.name,String(i))));
  select.value=selected;
- syncPresetActions();
+ syncPresetActions();syncContentThemes();
 }
 function chosenPreset(){const value=$("custom-preset").value;return value===""?-1:Number(value);}
 function presetName(){return $("preset-name").value.trim().slice(0,40);}
@@ -377,7 +381,7 @@ async function storePresets(next,index=""){
  if(presetBusy)return;
  presetBusy=true;
  syncPresetActions();
- try{await a2.storage.set("meter-appearance-presets",next);customPresets=next;syncPresetList(index);appearanceFeedback("Custom presets saved.");}
+ try{await a2.storage.set("meter-appearance-presets",next);customPresets=next;syncPresetList(index);storePrefs();paint(true);appearanceFeedback("Custom presets saved.");}
  catch(e){appearanceFeedback(String(e));}
  finally{presetBusy=false;syncPresetActions();}
 }
@@ -389,6 +393,7 @@ $("custom-preset").onchange=()=>{const item=customPresets[chosenPreset()];if(ite
 $("preset-export").onclick=()=>{$("preset-json").value=JSON.stringify({version:1,appearance:MeterLogic.appearance(prefs)},null,2);$("preset-json").focus();$("preset-json").select();};
 $("preset-import").onclick=()=>{try{const raw=$("preset-json").value;if(raw.length>8192)throw Error("Preset is too large.");const data=JSON.parse(raw);if(data?.version!==1||!data.appearance||typeof data.appearance!=="object"||Array.isArray(data.appearance))throw Error("Invalid appearance preset.");applyLook(data.appearance);}catch(e){appearanceFeedback(e.message||String(e));}};
 async function start(){await a2.ready();captureSync(await a2.storage.get("meter-capture-policy").catch(()=>null));const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(p&&typeof p==="object"){prefs={...defaults,...p};const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyAfterIdle=p.standbyAfterIdle===true;delete prefs.idle;}
+ if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50)contentThemes[scope]=value;}}
  appearanceBase=p&&Object.hasOwn(p,"appearanceBase")
   ?(p.appearanceBase==="original"||p.visualStudioVersion===1&&Object.hasOwn(builtins,p.appearanceBase)?p.appearanceBase:"")
   :(Object.keys(builtins).find(key=>matchesLook(builtins[key]))||"");
