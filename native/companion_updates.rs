@@ -116,7 +116,7 @@ fn auto(app:&tauri::AppHandle)->bool {
 fn game_open() -> bool {
  crate::platform::window_detector::find_aion2_window()
 }
-const WAIT_FOR_GAME: &str = "Automatic installation waits until AION 2 closes. You can install manually now."
+const WAIT_FOR_GAME: &str = "Automatic installation waits until AION 2 closes. You can install manually now.";
 const AUTO_DISABLED: &str = "Automatic installation is off. Select Install update when ready.";
 
 fn launch_allowed(game_open: bool, automatic: bool, auto_enabled: bool) -> bool {
