@@ -41,6 +41,8 @@ const logicPath=path.join(meterDir,'meter-logic.js');fs.writeFileSync(logicPath,
 console.log('DPS icon palette:',palette);
 stageShopVision(bundle);
 simplifyAssistants(bundle);
+import {hardenAssistants} from './assistant-lifecycle.mjs';
+hardenAssistants(bundle);
 for(const name of ['panel.js','widget.js']){
  const file=path.join(bundle,'black-cloud-cards',name),old=fs.readFileSync(file,'utf8');
  if(!old.includes('Order in the A2Tools feed'))throw Error('Shop branding label missing: '+name);

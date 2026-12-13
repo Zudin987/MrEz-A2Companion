@@ -1,5 +1,5 @@
-// Included in combat/data_storage.rs. The open-world Abyss does not run the
-// party DPS meter; retain the entity facts needed by local HP and identity.
+// Included in combat/data_storage.rs. Abyss capture is opt-in. Bound the
+// common entity cache even when the damage meter is disabled.
 const ABYSS_ENTITY_HIGH: usize = 8192;
 const ABYSS_ENTITY_LOW: usize = 6144;
 const ABYSS_ACTIVE_BOSS_LIMIT: usize = 256;
@@ -51,22 +51,24 @@ fn trim_abyss_entities(inner: &mut Inner, limit: usize, active_id: Option<i32>) 
         return;
     }
     let mut oldest: Vec<_> = inner.companion_abyss_seen.iter().map(|(&id, &order)| (order, id)).collect();
-    oldest.sort_unstable();
-    // Keep the most recently observed known bosses, even before their first HP
-    // sample. The separate live objective set is already capped at 32 entries.
-    let recent_bosses: HashSet<_> = oldest.iter().rev()
-        .map(|&(_, id)| id)
-        .filter(|id| inner.boss_entity_ids.contains(id))
-        .take(ABYSS_ACTIVE_BOSS_LIMIT)
-        .collect();
+    // Partition by (sequence, entity) to keep deterministic ties without
+    // sorting the whole crowd. Protect recent bosses before selecting victims.
+    let mut bosses:Vec<_>=oldest.iter().copied()
+        .filter(|(_,id)|inner.boss_entity_ids.contains(id)).collect();
+    if bosses.len()>ABYSS_ACTIVE_BOSS_LIMIT {
+        bosses.select_nth_unstable_by(ABYSS_ACTIVE_BOSS_LIMIT,|a,b|b.cmp(a));
+        bosses.truncate(ABYSS_ACTIVE_BOSS_LIMIT);
+    }
+    let recent_bosses:HashSet<_>=bosses.into_iter().map(|(_,id)|id).collect();
+    let remove=oldest.len()-limit;
+    oldest.retain(|&(_,id)|Some(id)!=active_id&&!abyss_protected(inner,id,&recent_bosses));
+    if oldest.len()>remove {
+        oldest.select_nth_unstable(remove);
+        oldest.truncate(remove);
+    }
     for (_, id) in oldest {
-        if inner.companion_abyss_seen.len() <= limit {
-            break;
-        }
-        if Some(id) != active_id && !abyss_protected(inner, id, &recent_bosses) {
-            forget_abyss_entity(inner, id);
-            inner.companion_abyss_evicted += 1;
-        }
+        forget_abyss_entity(inner, id);
+        inner.companion_abyss_evicted += 1;
     }
 }
 
@@ -143,4 +145,21 @@ fn companion_abyss_limits_churn_and_preserves_local_and_objective_facts() {
     assert!(inner.companion_abyss_evicted > 0);
     assert_eq!(inner.nickname_storage[&17],"Local test player");
     assert_eq!(inner.companion_objectives[&31].1,80_000);
+}
+#[cfg(test)]
+#[test]
+fn companion_abyss_partition_matches_oldest_eligible(){
+    let data=DataStorage::new();
+    let mut inner=data.inner.write();
+    for id in 1..=2000 {
+        inner.companion_abyss_seen.insert(id,(id%37) as u64);
+        if id%4==0{inner.boss_entity_ids.insert(id);}
+    }
+    let mut ordered:Vec<_>=inner.companion_abyss_seen.iter().map(|(&id,&t)|(t,id)).collect();
+    ordered.sort_unstable();
+    let bosses:HashSet<_>=ordered.iter().rev().map(|&(_,id)|id).filter(|id|id%4==0).take(256).collect();
+    let victim:HashSet<_>=ordered.iter().map(|&(_,id)|id).filter(|id|*id!=37&&!bosses.contains(id)).take(1000).collect();
+    trim_abyss_entities(&mut inner,1000,Some(37));
+    assert_eq!(inner.companion_abyss_seen.len(),1000);
+    assert!(inner.companion_abyss_seen.keys().all(|id|!victim.contains(id)));
 }

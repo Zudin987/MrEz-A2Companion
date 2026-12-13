@@ -91,7 +91,7 @@ const Companion = (() => {
         opened = true;
       }
       const signature = JSON.stringify(view);
-      if (signature === sent) return;
+      if (signature === sent && (waiting || Date.now() < nextProbe + 10000)) return;
       const probe = !waiting && Date.now() >= nextProbe ? ++sequence : 0;
       if (probe) {
         waiting = probe;

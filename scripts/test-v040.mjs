@@ -37,6 +37,12 @@ let now=T,shown=[],spoken=0;
 const engine=raid.BossLogic.create(raid.BOSS_CALLOUTS,{now:()=>now,prefs:()=>({enabled:true,offBoss:{},offCall:{},fixedCalls:{},waves:{}}),lang:()=>'en',show:items=>{shown=Array.from(items)},say:()=>{spoken++},beep:()=>{}});
 engine.test();assert(shown.some(i=>i.key==='test'));assert(spoken>0);engine.testLease(T+7000);now=T+3000;engine.tick();assert(shown.some(i=>i.key==='test'),'Text disappeared while voice lease active');
 engine.testLease(now+650);now+=800;engine.tick();assert(!shown.some(i=>i.key==='test'),'Text did not clear after completion grace');
+for(const map of [600081,600082,600083]){
+ now+=100;engine.mapLoaded({map},now);
+ now+=100;engine.mapLoaded({map:20},now);
+ assert.equal(engine.bingoInProgress(),false);assert.equal(engine.bingoBoard(),null);
+ assert.equal(engine.acceptsCombat(),false);
+}
 console.log('PASS five separate runtimes, no party health decoder, local HP across eight map/identity cases, and playback-linked text lifetime.');
 
 // Test the actual generated local HP handler, not a second implementation.

@@ -60,6 +60,17 @@ const CompanionHistory = (() => {
       async save(record) {
         await recover();
         const key = fightKey(record.id);
+        // Never replace a usable skill breakdown with a dropped delta.
+        if(record.skillDetailsComplete===false&&index.some(h=>h.id===record.id)){
+          const prior=await storage.get(key);
+          if(prior?.id===record.id&&Array.isArray(prior.rows)){
+            record={...record,rows:record.rows.map(row=>{
+              if(row.skillDetailsIncluded)return row;
+              const old=prior.rows.find(r=>r.id===row.id&&r.name===row.name);
+              return old?.skills?.length?{...row,skills:old.skills,partialSkills:true}:row;
+            })};
+          }
+        }
         if (!index.some(entry => entry.id === record.id) && index.length >= 250) {
           throw Error("250 saved fights reached. Clear history or choose a shorter retention period.");
         }
@@ -87,5 +98,74 @@ const CompanionHistory = (() => {
     };
   }
 
-  return {open, fightKey};
+  // Keep at most one pending snapshot per fight. A failed final cannot hold
+  // up an unrelated new pull. Retry only while the pending record is current.
+  function writer(save,notify,clock=Date.now,schedule=setTimeout,cancel=clearTimeout){
+    const pending=new Map();
+    let timer=null,busy=false;
+    function status(message=""){
+      notify({message,count:pending.size,failed:[...pending.values()].some(job=>job.tries)});
+    }
+    async function drain(){
+      if(busy)return;
+      cancel(timer);timer=null;
+      const jobs=[...pending.values()].sort((a,b)=>Number(b.final)-Number(a.final));
+      const job=jobs.find(item=>item.after<=clock());
+      if(!job){
+        if(jobs.length)timer=schedule(drain,Math.max(10,Math.min(...jobs.map(item=>item.after))-clock()));
+        return;
+      }
+      busy=true;
+      try{
+        await save(job.view,()=>pending.get(job.view.id)===job);
+        if(pending.get(job.view.id)===job)pending.delete(job.view.id);
+        status();
+      }catch(error){
+        if(pending.get(job.view.id)===job){
+          job.tries++;
+          job.after=clock()+Math.min(120000,2000*2**Math.min(6,job.tries-1));
+          status(String(error.message||error));
+        }
+      }finally{busy=false;void drain();}
+    }
+    return {
+      add(view,final){
+        const old=pending.get(view.id);
+        if(!old&&pending.size>=12){
+          const expendable=[...pending.values()].find(j=>!j.final&&!j.tries);
+          if(!final||!expendable){status("Storage backlog full. This capture could not be queued.");return false;}
+          pending.delete(expendable.view.id);
+        }
+        const retry=old?.tries&&(!final||old.final);
+        pending.set(view.id,{view,final,after:retry?old.after:0,tries:retry?old.tries:0});
+        void drain();return true;
+      },
+      retry(){for(const job of pending.values())job.after=0;void drain();},
+      forget(ids){for(const id of ids)pending.delete(id);status();void drain();},
+      size:()=>pending.size
+    };
+  }
+  function parseBackup(text){
+    if(text.length>12*1024*1024)throw Error("Backup exceeds the batch limit.");
+    const data=JSON.parse(text);
+    const check=(ok)=>{if(!ok)throw Error("Invalid encounter backup.");};
+    check(data?.version===1&&data.format==="mrez-encounters"&&Array.isArray(data.records)&&data.records.length>0&&data.records.length<=10);
+    const ids=new Set();
+    for(const v of data.records){
+      check(typeof v?.id==="string"&&/^[a-zA-Z0-9:_-]{1,55}$/.test(v.id)&&!ids.has(fightKey(v.id)));
+      ids.add(fightKey(v.id));
+      check(Number.isSafeInteger(v.start)&&Number.isSafeInteger(v.last)&&v.last>=v.start&&v.last<=Date.now()+86400000);
+      check(Number.isFinite(v.duration)&&v.duration>0&&Number.isFinite(v.total)&&v.total>=0);
+      check(Array.isArray(v.rows)&&v.rows.length>0&&v.rows.length<=32);
+      check([v.timeline,v.ownCasts,v.review?.buffs,v.review?.events,v.review?.markers].every(list=>list==null||Array.isArray(list)&&list.length<=120&&list.every(x=>x&&typeof x==="object")));
+      check([v.notes,v.session,v.targetName].every(x=>x==null||typeof x==="string"&&x.length<=500));
+      for(const row of v.rows){
+        check(typeof row?.name==="string"&&row.name.length<=128&&Number.isFinite(row.damage)&&row.damage>=0);
+        check(Array.isArray(row.skills)&&row.skills.length<=96&&row.skills.every(s=>s&&Number.isFinite(s.damage)&&Number.isInteger(s.code)));
+      }
+      check(JSON.stringify(v).length<=1048576);
+    }
+    return data.records;
+  }
+  return {open,fightKey,writer,parseBackup};
 })();

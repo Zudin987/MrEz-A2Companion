@@ -93,9 +93,9 @@ function render(){if(!ready)return;if(visible)Companion.put($("tracking-status")
 function clear(g){clearTimeout(g.noticeTimer);g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
- if(data.identity!==live.identity||!data.game){for(const g of groups)clear(g);clearSpeech()}
+ if(data.identity!==live.identity||!data.game||data.dead===true||Date.now()-(live.sampledAt||Date.now())>4500){for(const g of groups)clear(g);clearSpeech()}
  const valid=r=>Number.isSafeInteger(r.id)&&r.id>0&&typeof r.name==="string"&&Number.isFinite(r.remaining)&&r.remaining>=0;
- live={...data,rows:modes.cooldowns?data.rows.filter(valid).slice(0,128):[],buffs:modes.buffs&&Array.isArray(data.buffs)?data.buffs.filter(valid).slice(0,128):[]};
+ live={...data,sampledAt:Date.now(),rows:modes.cooldowns?data.rows.filter(valid).slice(0,128):[],buffs:modes.buffs&&Array.isArray(data.buffs)?data.buffs.filter(valid).slice(0,128):[]};
  const ended=new Set(modes.buffs&&Array.isArray(data.endedBuffs)?data.endedBuffs.slice(0,128):[]);
  if(live.game&&live.identity)for(const g of groups){
   if(!modes[g.key])continue;

@@ -169,6 +169,19 @@ mod companion_profile_tests{
     }
 
     #[test]
+    fn companion_repeated_monitor_changes_stay_visible(){
+        for area in [(-2560,-1440,2560,1440),(0,0,1280,720),(1920,0,3840,2160)]{
+            for size in [(360,160),(500,680),(720,250)]{
+                for point in [(-10000,-9000),(0,0),(8000,6000)]{
+                    let (x,y)=fit_on_display(point,size,area,None);
+                    assert!(x>=area.0&&y>=area.1);
+                    assert!(x+size.0 as i32<=area.0+area.2 as i32&&y+size.1 as i32<=area.1+area.3 as i32);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn profile_rejects_unknown_duplicate_and_out_of_range(){
         let p=CompanionProfilePosition{label:"pw_dps-meter_meter".into(),x:-1920,y:25,anchor:None};
         assert!(validate_profile_positions(&[p.clone()]).is_ok());

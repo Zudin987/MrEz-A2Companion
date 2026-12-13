@@ -1,0 +1,142 @@
+// Bounded encounter samples. Raw packets and per-hit timelines never enter storage.
+const CombatReview=(()=>{
+ const own=v=>MeterLogic.rows(v).find(r=>r.own);
+ const fmt=n=>Number.isFinite(n)?Math.round(n).toLocaleString():"—";
+ const pct=n=>Number.isFinite(n)?n.toFixed(1)+"%":"—";
+ const sec=n=>Math.max(1,n/1000);
+ function ingest(v,prev,buff){
+  if(v.id!==prev?.id||v.serverId&&prev?.serverId&&v.serverId!==prev.serverId)prev=null;
+  for(const row of MeterLogic.rows(v)){
+   if(!row.reuseSkills)continue;
+   const last=prev?.rows?.find(r=>r.id===row.id);
+   if(last?.skillDetailsIncluded!==true||!["damage","hits","misses","resists","name"].every(k=>last[k]===row[k])){
+    v.skillDetailsComplete=false;continue;
+   }
+   row.skills=last.skills;row.skillDetailsIncluded=true;
+  }
+  const t=v.sampleAt??v.last;
+  const r=v.review=prev?.review||{events:[],buffs:[],buffTicks:0,ticks:0,initial:{},markers:[]};
+  if(prev?.notes!=null){v.notes=prev.notes;v.session=prev.session;}
+  if(v.idle||r.tick===t)return v;
+  const continuous=r.tick!=null&&t>r.tick&&t-r.tick<3500;
+  r.tick=t;r.ticks++;
+  if(Number.isFinite(v.groupCurrentDps)&&v.groupCoverage&&!v.truncated){
+   v.smoothedDps=continuous&&Number.isFinite(prev?.smoothedDps) ? .65*prev.smoothedDps+.35*v.groupCurrentDps : v.groupCurrentDps;
+  }
+  for(const key of ["accuracyStat","criticalStat"])if(r.ticks<=3&&Number.isFinite(v[key]))r.initial[key]??=v[key];
+  if(!v.dummy&&Number.isFinite(v.hpPercent)&&!v.hpStale&&v.hpAgeMs<=5000){
+   for(const threshold of [75,50,25,10]){
+    if(r.lastHp>threshold&&v.hpPercent<=threshold&&!r.markers.some(x=>x.threshold===threshold)){
+     r.markers.push({threshold,ms:Math.max(0,t-v.start)});
+    }
+   }
+   r.lastHp=v.hpPercent;
+  }
+  if(!v.rollingPerformance?.transition){
+   for(const k of ["ping","fps"]){
+    const n=v[k];if(!Number.isFinite(n)||n<0||k==="fps"&&!n)continue;
+    const bad=MeterLogic.telemetryTone(k,n)==="bad";
+    if(bad&&(!continuous||!r[k])){r.events.push({ms:Math.max(0,t-v.start),k,n});if(r.events.length>40)r.events.shift();}
+    r[k]=bad;
+   }
+  }
+  if(buff&&buff.identity===v.serverId+":"+own(v)?.name&&Math.abs(t-buff.at)<2000&&Array.isArray(buff.buffs)){
+   r.buffTicks++;
+   for(const b of buff.buffs.slice(0,64)){
+    let x=r.buffs.find(item=>item.id===b.id);
+    if(!x&&r.buffs.length<48)r.buffs.push(x={id:b.id,name:String(b.name||b.id).slice(0,60),ticks:0});
+    if(x&&x.last!==t){x.ticks++;x.last=t;}
+   }
+  }
+  return v;
+ }
+ function stats(values){
+  const v=values.filter(Number.isFinite).sort((a,b)=>a-b),n=v.length;
+  if(!n)return null;
+  const mean=v.reduce((a,b)=>a+b,0)/n,sd=Math.sqrt(v.reduce((s,x)=>s+(x-mean)**2,0)/n);
+  return {n,mean,median:(v[Math.floor((n-1)/2)]+v[Math.floor(n/2)])/2,min:v[0],max:v[n-1],cv:mean?100*sd/mean:null};
+ }
+ function cohort(v,history){
+  const a=own(v);
+  if(!a?.job||!a.name||!v.serverId||v.truncated||!v.mapId||!v.npc||!["kill","timed"].includes(v.outcome))return [];
+  return history.filter(h=>!h.truncated&&h.ownName===a.name&&h.serverId===v.serverId&&h.ownClass===MeterLogic.job(a.job)&&
+   h.mapId===v.mapId&&h.npc===v.npc&&h.captureScope===v.captureScope&&h.outcome===v.outcome&&!!h.dummy===!!v.dummy&&
+   (!v.dummy||h.duration===v.duration&&h.dummySeconds===v.dummySeconds)&&(h.session||"")===(v.session||"")&&Number.isFinite(h.ownDps))
+   .sort((a,b)=>a.start-b.start);
+ }
+ function skills(a){
+  const out=new Map();
+  for(const s of a?.skills||[])out.set(s.code+":"+!!s.dot,s);
+  return out;
+ }
+ function render(v,base,history){
+  const body=$("review-body"),me=own(v),r=v.review;
+  body.replaceChildren();
+  const line=(s,heading=false)=>{const el=document.createElement(heading?"strong":"p");el.textContent=s;body.append(el);};
+  if(body.dataset.id!==v.id){
+   body.dataset.id=v.id;$("review-session").value=v.session||"";$("review-note").value=v.notes||"";$("review-status").textContent="";
+  }
+  $("review-save").disabled=v.id===live?.id&&!v.idle;
+  const warnings=[];
+  if(v.skillDetailsComplete===false)warnings.push("missing skill checkpoint");
+  if(v.truncated||me?.omitted)warnings.push("capture limit reached");
+  if(v.groupCoverage===false)warnings.push("incomplete roster");
+  if(v.observedOnly)warnings.push("nearby players only");
+  if(!v.serverId)warnings.push("server unverified");
+  if(v.initialHpPercent!=null&&v.initialHpPercent<95&&!v.dummy)warnings.push("first HP "+pct(v.initialHpPercent)+" · possible late start");
+  if(!me)warnings.push("no personal observations");
+  if(me?.firstDamageAt-v.start>10000)warnings.push("first personal damage +"+Math.round((me.firstDamageAt-v.start)/1000)+"s");
+  line(warnings.length?"Limited evidence · "+warnings.join(" · "):"Observed encounter · no known capture gaps",true);
+  if(!me)return;
+  const duration=sec(v.duration),elapsed=sec(v.elapsed||v.duration);
+  line("Elapsed DPS "+fmt(me.damage/elapsed)+" · Healing "+fmt(me.healing)+" · Observed HPS "+fmt(me.hps)+" · Damage taken "+fmt(me.damageTaken));
+  if(me.activeSeconds){
+   line("Active DPS "+fmt(me.damage/me.activeSeconds)+" · Damage in "+me.activeSeconds+" one-second buckets ("+pct(Math.min(100,100*me.activeSeconds/elapsed))+")");
+   line("Longest observed damage gap "+fmt(me.longestGap)+"s · Recorded dead time "+fmt(me.deadMs/1000)+"s");
+   line("Peak DPS · "+[5,10,30].map((s,i)=>s+"s "+(duration>=s?fmt(me.peakDamage?.[i]/s):"—")).join(" · "));
+  }
+  if(r?.initial)line("Opening samples · Accuracy "+fmt(r.initial.accuracyStat)+" · Critical "+fmt(r.initial.criticalStat));
+  const effects=MeterLogic.effectiveness(me);
+  if(effects)line("Direct crit "+pct(effects.crit)+" · Double "+pct(effects.double)+" · Perfect "+pct(effects.perfect)+" · Multi-hit "+pct(effects.multi));
+  if(me.hits<100)line("Under 100 hits. Proc and critical rates may vary substantially.");
+  const group=cohort(v,history),s=stats(group.map(x=>x.ownDps));
+  if(s){
+   line((v.session||"Matching runs")+" · "+s.n+" results",true);
+   line("Median "+fmt(s.median)+" · Mean "+fmt(s.mean)+" · Range "+fmt(s.min)+"–"+fmt(s.max)+" DPS");
+   if(s.n>1){
+    const delta=group.at(-1).ownDps-group[0].ownDps;
+    line("Variation "+pct(s.cv)+" · First to latest "+(delta>0?"+":"")+fmt(delta)+" DPS");
+   }
+   if(s.n<5)line("Small sample. Compare at least five matching runs per build.");
+  }else if(v.dummy)line("Use a completed timed run with a known character and server for session statistics.");
+  if(v.ownCasts?.length){
+   line("Observed cast starts",true);
+   for(const c of v.ownCasts)line((c.name||c.code)+" · "+fmt(c.count)+" starts · "+(60*c.count/duration).toFixed(1)+"/min"+(c.intervalMs!=null?" · "+(c.intervalMs/1000).toFixed(2)+"s mean interval":""));
+  }
+  const before=skills(own(base)),after=skills(me),match=base&&base.id!==v.id&&MeterLogic.compareFights(base,v)?.comparable;
+  line(match?"Skills · change from baseline":"Skills · highest observed hit",true);
+  for(const key of new Set([...after.keys(),...(match?before.keys():[])])){
+   const a=after.get(key),b=before.get(key),skill=a||b;
+   const diff=(a?.damage||0)/duration-(b?.damage||0)/sec(base?.duration||1000);
+   line((skill.name||skill.code)+(skill.dot?" · periodic":" · direct")+" · Max "+fmt(a?.max)+(match?" · "+(diff>0?"+":"")+fmt(diff)+" DPS":""));
+  }
+  if(r?.buffTicks){
+   line("Buff presence · "+r.buffTicks+" of "+r.ticks+" samples",true);
+   for(const b of r.buffs)line(b.name+" · "+pct(b.ticks*100/r.buffTicks));
+  }
+  if(r?.markers?.length){
+   line("Observed boss HP crossings",true);
+   for(const x of r.markers)line(MeterLogic.elapsed(x.ms)+" · "+x.threshold+"% HP");
+  }
+  if(r?.events?.length){
+   line("Performance drops · latest 40 onsets",true);
+   for(const e of r.events)line(MeterLogic.elapsed(e.ms)+" · "+fmt(e.n)+(e.k==="ping"?" ms":" FPS"));
+  }
+  line("Damage gaps can include mechanics, movement or missed observations. Healing may include overheal.");
+ }
+ function anonymous(v){
+  return ["Encounter · "+MeterLogic.elapsed(v.duration),...MeterLogic.rows(v).map((r,i)=>
+   (r.own?"Self":"Player "+(i+1))+" · "+fmt(r.dps)+" DPS · "+fmt(r.hps)+" HPS · "+fmt(r.deaths)+" deaths")].join("\n");
+ }
+ return {ingest,stats,cohort,render,anonymous};
+})();

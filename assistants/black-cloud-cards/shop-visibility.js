@@ -1,6 +1,8 @@
 window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, change, expired, closeBadges}) => {
  const model=window.CompanionShopVision;
  const key="shop-appearance-samples";
+ let profiles=[];
+ const dimensions=rect=>rect.width+"x"+rect.height;
  let profile=null,loaded=false,training=null,trainingBusy=false,pending=null,trainingEpoch=0,committing=false;
  let live=false,visible=false,state="unknown",streak=0,rect=null,timer=null,epoch=0,unknownSince=null;
  const enabled=()=>profile!==null;
@@ -48,10 +50,12 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
    const frame=await read();
    if(run!==epoch||!live||!eligible())return;
    const available=model.validFrame(frame);
-   const next=available?model.classify(frame,profile):"unknown";
+   const match=available&&frame?.rect?profiles.find(p=>p.size===dimensions(frame.rect)):null;
+   const next=available?model.classify(frame,match?.profile||profile):"unknown";
    useState(next,available?frame.rect:null);
    if(next==="unknown"){
     unknownSince??=Date.now();
+    if(Date.now()-unknownSince>=2000)status("Grid unconfirmed · badges paused. Check window size or recapture both views.");
     if(Date.now()-unknownSince>=6000){expired();return;}
    }else unknownSince=null;
    timer=setTimeout(poll,!available?400:streak>=5?250:streak>=2?200:100);
@@ -95,7 +99,10 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
    const blocked=model.blockedPoints(first.rect,blockedRegions(first.rect));
    const next=model.learn(training,[first,second],blocked);
    if(!next)throw new Error("The two views could not be distinguished. Keep the same game window size and capture both views again.");
-   committing=true;controls();await storage.set(key,next);
+   const size=dimensions(first.rect);
+   const saved=[{size,profile:next},...profiles.filter(p=>p.size!==size)].slice(0,4);
+   committing=true;controls();await storage.set(key,{...next,profiles:saved});
+   profiles=saved;
    profile=next;
    training=null;
    status("Visual detection active. Badges show only on the confirmed shop grid.");
@@ -112,14 +119,15 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   try{
    await storage.set(key,null);
    training=null;
-   profile=null;
+   profile=null;profiles=[];
    status("Pixel detection cleared. The existing shop controls are active.");
   }catch(error){status(error.message||String(error));}
   finally{trainingBusy=false;committing=false;controls();restart();}
  };
  async function load(){
   const saved=await storage.get(key).catch(()=>null);
-  if(model.validProfile(saved)){profile=saved;status("Ready · visual detection active. Badges show only on the confirmed shop grid.");}else status("Calibration required · align cards and capture both shop views. Fallback visibility remains available.");
+  if(model.validProfile(saved)){profile=saved;
+   profiles=Array.isArray(saved.profiles)?saved.profiles.slice(0,4).filter(p=>typeof p?.size==="string"&&model.validProfile(p.profile)):[];status("Ready · visual detection active. Badges show only on the confirmed shop grid.");}else status("Calibration required · align cards and capture both shop views. Fallback visibility remains available.");
   loaded=true;controls();restart();
  }
  controls();

@@ -50,7 +50,7 @@ function switchServer(id) {
   server = id;
   local.clear();
   shared.clear();scheduledActive.clear();seenUp.clear();
-  fired.clear();notices.clear();
+  fired.clear();notices.clear();alert=null;fetchError=false;followRetry=0;lastTick=0;
   feedEpoch += 1;
   recentMap = retryAt = feedSeen = 0; liveConnected=false;
   cacheDirty = false;
@@ -281,7 +281,7 @@ a2.on("bossMapsInitial", maps => {
   for (const map of Array.isArray(maps) ? maps : []) acceptMap(map);
   tick();
 });
-a2.on("game", data => { game = data?.running === true; if (!game) invasion = null; tick(); });
+a2.on("game", data => { game = data?.running === true; if (!game) {invasion=null;alert=null;notices.clear();} tick(); });
 a2.on("visible", value => { visible = value !== false; if (visible) tick(); });
 a2.on("second", () => {
   const now = Date.now();

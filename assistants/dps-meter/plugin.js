@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const defaults={...MeterLogic.appearanceDefaults,overlay:true,lock:false,visibilityMode:"always",preserveEncounter:true,standbyAfterIdle:false,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standby:true,standbyHideAbyss:false,scale:100,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all",performanceWindow:600};
-let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,detailId=null,overlayId=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pendingArchives=0,pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
+let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,detailId=null,overlayId=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 let retained=null,idleSince=null,standbyForIdle=false;const currentDisplay=()=>MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
 function forgetEncounter(){standbyForIdle=false;if(live)remember(live,true);$("skills").replaceChildren();retained=null;idleSince=null;live=null;overlayId=null;detailId=null;quickFight=null;quickToken++;acc=null;peak=0;}
 const feedback=m=>Companion.put($("feedback"),m);
@@ -19,11 +19,11 @@ function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),valu
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",captureWarning);
 $("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{await a2.storage.set("meter-capture-policy",captureRead());Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
 const historyKey=CompanionHistory.fightKey;
-function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
+function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
 function showCommittedHistory(next){
  if(next===history)return;
- history=next;historyDirty=true;
+ history=next;historyDirty=true;if(visible&&activeMeterTab==="history")void showCapacity();
  if(visible&&activeMeterTab==="history")showHistory();
 }
 function queueHistory(task){
@@ -37,7 +37,7 @@ async function persistFight(view){
 }
 async function removeHistory(entries){
  if(!entries.length)return;
- for(const e of entries)historyMetadataCache.delete(e.id);if(comparisonBase&&entries.some(e=>e.id===comparisonBase.id))comparisonBase=null;
+ saves.forget(entries.map(e=>e.id));for(const e of entries)historyMetadataCache.delete(e.id);if(comparisonBase&&entries.some(e=>e.id===comparisonBase.id))comparisonBase=null;
  showCommittedHistory(await archive.remove(entries));
  if(quickFight&&entries.some(x=>x.id===quickFight.id)){quickFight=null;quickToken++;overlayId=null;paint(true);}
 }
@@ -52,11 +52,34 @@ async function loadHistory(){
 }
 
 const overlay=Companion.overlay("meter",{width:398,height:115},feedback),detailOverlay=Companion.overlay("player-details",{width:500,height:760},feedback);
+async function showCapacity(){
+ const node=$("history-capacity");
+ node.textContent=history.length+" / 250 encounters";
+ try{
+  const c=await a2.storage.get("meter-capacity");
+  if(c?.max>0)node.textContent=history.length+" / 250 encounters · "+(c.bytes/1048576).toFixed(1)+" / "+(c.max/1048576).toFixed(0)+" MB · "+Math.max(0,Math.min(250-history.length,c.limit-c.keys-1))+" record slots before byte limit";
+ }catch{node.textContent+=" · Storage size unavailable";}
+}
+const saves=CompanionHistory.writer((view,current)=>queueHistory(async()=>{
+ if(!current()||(view.last||view.start||0)<MeterLogic.retentionStart(prefs.retention))return;
+ await persistFight(view);
+}),({message,count,failed})=>{
+ $("history-retry").hidden=!failed;
+ $("history-save-status").textContent=message||(failed?count+" pending · retrying automatically":"");
+ if(message)feedback(message);
+});
+$("history-retry").onclick=()=>saves.retry();
+function saveSignature(view){
+ return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.attempt,view.skillDetailsComplete,
+  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken]),view.performance]);
+}
 function remember(view,force=false){
- if(!prefs.record||view?.skillDetailsComplete===false||!view?.id||!MeterLogic.rows(view).length)return;
- const sig=view.id+":"+view.last+":"+JSON.stringify([MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists]),view.performance,view.ended]);
- if(sig===lastSaved)return;if(Date.now()<lastArchive||!force&&Date.now()-lastArchive<15000)return;
- if(pendingArchives>=8)return;const epoch=historyEpoch;lastSaved=sig;lastArchive=Date.now();pendingArchives++;void queueHistory(async()=>{try{if(epoch===historyEpoch&&(view.last||view.start||0)>=MeterLogic.retentionStart(prefs.retention))await persistFight(view);}catch(e){if(lastSaved===sig)lastSaved="";lastArchive=Date.now()+45000;throw e;}finally{pendingArchives--;}}).catch(()=>{});
+ if(!prefs.record||!view?.id||!MeterLogic.rows(view).length)return;
+ if(view.skillDetailsComplete===false&&!force)return;
+ if(view.skillDetailsComplete===false)feedback("Saving partial details. A skill checkpoint was missed.");
+ if(!force&&Date.now()-lastArchive<15000)return;
+ const sig=saveSignature(view);if(sig===lastSaved)return;
+ if(saves.add(view,force)){lastSaved=sig;lastArchive=Date.now();}
 }
 function details(r){detailId=r.id;syncDetailWatch();const v=previewMode?MeterLogic.demo():live||retained;$("detail").textContent="";MeterDetails.render($("skills"),r,v);}
 function prune(){const cutoff=MeterLogic.retentionStart(prefs.retention);if(cutoff===pruneCutoff)return;pruneCutoff=cutoff;if(!cutoff)return;void queueHistory(async()=>{const old=history.filter(f=>(f.last||f.start||0)<cutoff);if(selected&&old.some(f=>f.id===selected.id)){selected=null;historyDetailId=null;renderHistoryReport(true);}await removeHistory(old);}).catch(()=>{});}
@@ -66,7 +89,7 @@ function filteredHistory(){return MeterLogic.historyFilter(history.map(f=>Array.
 function drawComparison(){const node=$("history-comparison");$("history-unpin").hidden=!comparisonBase;$("history-pin").disabled=!selected;node.textContent="";if(!comparisonBase||!selected)return;if(comparisonBase.id===selected.id){node.textContent="Baseline: "+(comparisonBase.targetName||"Encounter")+". Select another saved encounter to compare.";return;}const c=MeterLogic.compareFights(comparisonBase,selected);if(!c){node.textContent="Personal combat data is unavailable for one encounter.";return;}const delta=n=>Number.isFinite(n)?(n>=0?"+":"−")+MeterLogic.fmt(Math.abs(n)):"—";node.textContent="Compared with "+(comparisonBase.targetName||"Encounter")+" · DPS "+delta(c.dps)+" · Damage "+delta(c.damage)+" · Duration "+(Number.isFinite(c.duration)?(c.duration>=0?"+":"−")+MeterLogic.elapsed(Math.abs(c.duration)):"—")+(c.comparable?"":" · Different encounter conditions or partial capture; not a like-for-like comparison.");const pairs=Object.entries(c.changes);if(pairs.length){const grid=document.createElement("div");grid.className="effect-compare";const labels={crit:"Direct crit",double:"Double",perfect:"Perfect",multi:"Multi-hit",front:"Front",back:"Back",shield:"Shield block",parry:"Parry",perfectBlock:"Perfect block"};for(const [k,v] of pairs){const row=document.createElement("span");row.textContent=labels[k]+": "+(v>=0?"+":"−")+Math.abs(v).toFixed(1)+" pp";grid.append(row);}node.append(grid);}if(c.training){const note=document.createElement("small");note.textContent=c.comparable&&c.sameDuration?"Matching dummy duration. Keep gear, buffs, rotation and target conditions controlled when testing a stat.":"For meaningful dummy testing, compare the same character, target, capture scope and duration.";const a=comparisonBase.performance||{},b=selected.performance||{};for(const [key,label] of [["accuracyStat","Accuracy bonus"],["criticalStat","Critical Hit"]])if(Number.isFinite(a[key])&&Number.isFinite(b[key]))note.textContent+=" · "+label+" "+Math.round(a[key])+" → "+Math.round(b[key]);node.append(note);}}
 function showHistory(){const sort=$("history-sort").value,personal=f=>Number.isFinite(f.ownDps)?f.ownDps:null,list=filteredHistory();$("history-custom").hidden=$("history-period").value!=="custom";const unknown=history.filter(f=>!Array.isArray(f.players)&&!historyMetadataCache.has(f.id)).length;Companion.put($("history-filter-count"),list.length+" of "+history.length+" fights");$("history-index").hidden=!unknown;Companion.put($("history-index-note"),unknown?unknown+" older fights can be indexed for player filters.":"");const pages=Math.max(1,Math.ceil(list.length/12));historyPage=Math.min(historyPage,pages-1);const nodes=[];let day="";for(const f of list.slice(historyPage*12,historyPage*12+12)){const date=f.last?new Date(f.last).toLocaleDateString(): "Unknown date";if((sort==="recent"||sort==="oldest")&&date!==day){nodes.push(MeterRender.el("h3","history-date",date));day=date;}const b=MeterRender.el("button","history-card");b.type="button";b.setAttribute("aria-current",String(selected?.id===f.id));b.append(MeterRender.el("strong","",f.targetName||"Encounter"),MeterRender.el("strong","history-score",MeterLogic.fmt(personal(f))+" DPS"),MeterRender.el("small","",(f.attempt?"Try "+f.attempt+" · ":"")+(f.outcome==="wipe"?"Wipe · ":f.outcome==="kill"?"Clear · ":"")+MeterLogic.elapsed(f.duration)+" · "+MeterLogic.fmt(f.total)+" total · "+(f.last?new Date(f.last).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"")),MeterRender.el("small","history-score",(Number.isFinite(f.performance?.ping)?Math.round(f.performance.ping)+" ms":"—")+" · "+(Number.isFinite(f.performance?.fps)?Math.round(f.performance.fps)+" FPS":"—")));b.onclick=async()=>{const token=++historyLoad;try{const fight=await a2.storage.get(f.key);if(token!==historyLoad)return;if(!fight||!Array.isArray(fight.rows)){feedback("Saved encounter details are unavailable.");return;}cancelSingleDelete();selected=fight;historyDetailId=MeterLogic.rows(fight).find(r=>r.own)?.id??MeterLogic.rows(fight)[0]?.id??null;historyDirty=true;renderHistoryReport(true);showHistory();if(matchMedia("(max-width: 800px)").matches)$("history-back").focus({preventScroll:true});}catch(e){feedback(String(e));}};nodes.push(b);}if(!nodes.length)nodes.push(MeterRender.el("p","empty","No recorded fights match."));$("history").replaceChildren(...nodes);$("history-page").textContent=(historyPage+1)+" / "+pages+" · "+list.length+" fights";$("history-prev").disabled=historyPage===0;$("history-next").disabled=historyPage>=pages-1;historyDirty=false;drawComparison();}
 function renderHistoryReport(force=false){
- drawComparison();const report=$("history-report"),workspace=$("history-workspace");report.hidden=!selected;$("history-empty").hidden=!!selected;workspace.classList.toggle("has-report",!!selected);$("history-back").hidden=!selected;
+ drawComparison();if(selected)CombatReview.render(selected,comparisonBase,history);const report=$("history-report"),workspace=$("history-workspace");report.hidden=!selected;$("history-empty").hidden=!!selected;workspace.classList.toggle("has-report",!!selected);$("history-back").hidden=!selected;
  const deletable=!!selected&&selected.id!==live?.id&&history.some(f=>f.id===selected.id);$("history-delete").hidden=!deletable||!!deleteEntry;$("history-delete").disabled=deleteBusy;if(!deletable&&deleteEntry)cancelSingleDelete();
  if(!selected){historyReportSig="";$("history-skills").replaceChildren();return;}
  const sig=JSON.stringify([selected.id,historyDetailId,prefs.metric,prefs.cp,prefs.share]);if(!force&&sig===historyReportSig)return;historyReportSig=sig;
@@ -74,12 +97,12 @@ function renderHistoryReport(force=false){
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,selected);else $("history-skills").replaceChildren();
 }
-function selectMeterTab(tab){if(!["live","history","settings"].includes(tab))return;if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){showHistory();renderHistoryReport(true);}paint(true);}
+function selectMeterTab(tab){if(!["live","history","settings"].includes(tab))return;if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
 for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selectMeterTab(b.dataset.meterTab);
 $("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-search").focus({preventScroll:true});};
 let detailWatchSignature="";function syncDetailWatch(){if(typeof a2.meterDetails!=="function")return;const ids=prefs.record?[null,null]:[visible&&activeMeterTab==="live"&&!previewMode?detailId:null,prefs.overlay&&!quickFight?overlayId:null];const sig=JSON.stringify([live?.id,ids,prefs.record]);if(sig===detailWatchSignature)return;detailWatchSignature=sig;void a2.meterDetails(ids).catch(()=>{if(detailWatchSignature===sig)detailWatchSignature="";});}
 function paint(force=false){if(!ready)return;syncDetailWatch();const shown=currentDisplay(),v=previewMode?MeterLogic.demo():live||retained;
- if(visible&&activeMeterTab==="live"){const sig=JSON.stringify([v,prefs]);if(force||sig!==lastPaint){lastPaint=sig;MeterRender.render($("preview"),v,{...prefs,enrageDurations,historyView:false},details);
+ if(visible&&activeMeterTab==="live"){const sig=v;if(force||sig!==lastPaint){lastPaint=sig;MeterRender.render($("preview"),v,{...prefs,enrageDurations,historyView:false},details);
  if(detailId!==null){const r=MeterLogic.rows(v).find(r=>r.id===detailId);if(r)MeterDetails.render($("skills"),r,v);else if(!r){$("skills").replaceChildren();detailId=null;}}}}if(visible&&activeMeterTab==="history"&&(historyDirty||force)){showHistory();renderHistoryReport(false);}
  if(visible&&activeMeterTab==="settings"){
   const sig=JSON.stringify([MeterLogic.appearance(prefs),prefs.metric,prefs.width,prefs.cp,prefs.share,prefs.showNow,prefs.showDamage,prefs.showParty,prefs.showPrediction,prefs.playerFilter,prefs.performanceWindow,previewFrame]);
@@ -101,13 +124,20 @@ function paint(force=false){if(!ready)return;syncDetailWatch();const shown=curre
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(!prefs.overlay||(!shown&&!quickFight)){void overlay(null);void detailOverlay(null);return;}
- const displayed=quickFight||shown,view={...displayed,rows:MeterLogic.rows(displayed).map(({skills,omitted,effectsV1,...r})=>r)},detail=overlayId===null?null:MeterLogic.rows(displayed).find(r=>r.id===overlayId)||null;void overlay({view,prefs:{...prefs,canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});void detailOverlay(detail?{view:{id:displayed.id,targetName:displayed.targetName,duration:displayed.duration,performance:displayed.performance,truncated:displayed.truncated,captureScope:displayed.captureScope,observedOnly:displayed.observedOnly,timeline:displayed.timeline,ownCasts:displayed.ownCasts,rows:MeterLogic.rows(displayed).map(({id,damage})=>({id,damage}))},detail}:null);
+ const displayed=quickFight||shown,{review,notes,session,timeline,ownCasts,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,omitted,effectsV1,...r})=>r)},detail=overlayId===null?null:MeterLogic.rows(displayed).find(r=>r.id===overlayId)||null;void overlay({view,prefs:{...prefs,canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});void detailOverlay(detail?{view:{id:displayed.id,targetName:displayed.targetName,duration:displayed.duration,performance:displayed.performance,truncated:displayed.truncated,captureScope:displayed.captureScope,observedOnly:displayed.observedOnly,timeline:displayed.timeline,ownCasts:displayed.ownCasts,rows:MeterLogic.rows(displayed).map(({id,damage})=>({id,damage}))},detail}:null);
 }
-a2.on("companionMeter",v=>{if(!ready)return;if(v&&(!v.idle||live?.id!==v.id))standbyForIdle=false;if(live?.id&&live.id!==v?.id){remember(live,true);if(!v&&prefs.preserveEncounter){retained=MeterLogic.freezeEncounter(live);idleSince??=Date.now();}else{retained=null;idleSince=null;}}if(live?.id!==v?.id)peak=0;if(live?.id!==v?.id){overlayId=null;quickFight=null;quickToken++;acc=null;const key=v?.mapId+":"+v?.npc;$("enrage-seconds").value=String(enrageDurations[key]||0);}live=v&&typeof v==="object"?v:null;if(live){retained=null;if(live.idle)idleSince??=Date.now();else idleSince=null;}prune();if(live){acc=MeterLogic.sample(acc,live);live={...live,performance:MeterLogic.averages(acc)};const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);}paint();});
+let buffSample=null;
+a2.on("companionBuffSample",data=>{buffSample={...data,at:Date.now()};});
+a2.on("companionMeter",v=>{if(!ready)return;if(v&&(!v.idle||live?.id!==v.id))standbyForIdle=false;if(live?.id&&live.id!==v?.id){remember(live,true);if(!v&&prefs.preserveEncounter){retained=MeterLogic.freezeEncounter(live);idleSince??=Date.now();}else{retained=null;idleSince=null;}}if(live?.id!==v?.id)peak=0;if(live?.id!==v?.id){overlayId=null;quickFight=null;quickToken++;acc=null;const key=v?.mapId+":"+v?.npc;$("enrage-seconds").value=String(enrageDurations[key]||0);}live=v&&typeof v==="object"?CombatReview.ingest(v,live,buffSample):null;if(live){retained=null;if(live.idle)idleSince??=Date.now();else idleSince=null;}prune();if(live){acc=MeterLogic.sample(acc,live);live={...live,performance:MeterLogic.averages(acc)};const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);}paint();});
 a2.on("companionMeterReset",()=>{forgetEncounter();paint(true);});
 a2.on("companionOpenSettings",()=>selectMeterTab("settings"));
 a2.on("visible",v=>{visible=v!==false;if(visible)paint(true);else{cancelClear();cancelSingleDelete()}});
-a2.on("character",value=>{character=value;paint();});
+a2.on("character",value=>{
+ if(character?.name&&value?.name&&(character.name!==value.name||character.serverId&&value.serverId&&character.serverId!==value.serverId)){
+  forgetEncounter();buffSample=null;
+ }
+ character=value;paint();
+});
 a2.on("companionStandby",value=>{
  const wasOutside=standbyTelemetry?.outside===true;
  standbyTelemetry=value;
@@ -115,7 +145,7 @@ a2.on("companionStandby",value=>{
 });
 a2.on("game",value=>{
  gameRunning=value?.running===true;
- if(!gameRunning){standbyTelemetry=null;if(live||retained||quickFight)forgetEncounter();}
+ if(!gameRunning){buffSample=null;standbyTelemetry=null;if(live||retained||quickFight)forgetEncounter();}
  paint();
 });
 function paintAppearance(overrides={}){
@@ -225,12 +255,12 @@ $("history-delete-accept").onclick=()=>{const entry=deleteEntry;if(!entry||delet
 function cancelClear(){clearEntries=null;$("clear-confirm").hidden=true;$("clear").hidden=false;}
  $("clear").onclick=()=>{if(!history.length){feedback("No saved encounters to clear.");return;}clearEntries=[...history];$("clear-question").textContent="Delete "+clearEntries.length+" saved encounter"+(clearEntries.length===1?"":"s")+"? This cannot be undone.";$("clear-confirm").hidden=false;$("clear").hidden=true;$("clear-cancel").focus();};
  $("clear-cancel").onclick=()=>{cancelClear();$("clear").focus();};
- $("clear-accept").onclick=()=>{if(!clearEntries)return;const entries=clearEntries;cancelClear();cancelSingleDelete();$("clear").focus();historyEpoch++;historyLoad++;quickToken++;quickFight=null;overlayId=null;selected=null;historyDetailId=null;renderHistoryReport(true);lastSaved=live?live.id+":"+live.last+":"+JSON.stringify([MeterLogic.rows(live).map(r=>[r.id,r.dead,r.deaths,r.misses,r.resists]),live.performance,live.ended]):"";void queueHistory(async()=>{await removeHistory(entries);paint(true);}).catch(()=>{});};
+ $("clear-accept").onclick=()=>{if(!clearEntries)return;const entries=clearEntries;cancelClear();cancelSingleDelete();$("clear").focus();historyEpoch++;saves.forget(entries.map(e=>e.id));historyLoad++;quickToken++;quickFight=null;overlayId=null;selected=null;historyDetailId=null;renderHistoryReport(true);lastSaved=live?saveSignature(live):"";void queueHistory(async()=>{await removeHistory(entries);paint(true);}).catch(()=>{});};
 $("live").onclick=()=>{historyLoad++;previewMode=false;selectMeterTab("live");$("meter-tab-live").focus({preventScroll:true});};
 for(const id of historyFilterIds){const el=$(id);el.addEventListener(el.tagName==="SELECT"?"change":"input",()=>{historyPage=0;showHistory();});}
 $("history-reset").onclick=()=>{for(const id of historyFilterIds){const e=$(id);if(e.tagName==="SELECT")e.selectedIndex=0;else e.value="";}historyPage=0;showHistory();};
-$("history-pin").onclick=()=>{if(selected){comparisonBase=selected;drawComparison();}};
-$("history-unpin").onclick=()=>{comparisonBase=null;drawComparison();};
+$("history-pin").onclick=()=>{if(selected){comparisonBase=selected;renderHistoryReport(true);}};
+$("history-unpin").onclick=()=>{comparisonBase=null;renderHistoryReport(true);};
 $("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,250)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
 $("appearance-preview").onclick=()=>{previewMode=!previewMode;$("appearance-preview").textContent=previewMode?"Return to live data":"Preview appearance";paint(true);};
 a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?.action==="close-details"){overlayId=null;paint(true);}return;}if(name!=="meter")return;
@@ -366,3 +396,49 @@ a2.on("companionTask",id=>{
  selectMeterTab("settings");
  jumpToSettings(id);
 });
+$("review-save").onclick=()=>{
+ const fight=selected;if(!fight)return;
+ const session=$("review-session").value.trim().slice(0,48),notes=$("review-note").value.trim().slice(0,500);
+ void queueHistory(async()=>{
+  if(!history.some(h=>h.id===fight.id))throw Error("Encounter no longer available.");
+  const stored=await a2.storage.get(historyKey(fight.id));
+  if(stored?.id!==fight.id)throw Error("Could not read encounter.");
+  const revised={...stored,session,notes};await persistFight(revised);
+  if(live?.id===revised.id)live={...live,session,notes};
+  if(selected?.id===revised.id){selected=revised;renderHistoryReport(true);$("review-status").textContent="Saved locally.";}
+ }).catch(()=>{});
+};
+$("review-copy").onclick=async()=>{
+ if(!selected)return;
+ const summary=CombatReview.anonymous(selected);
+ try{await navigator.clipboard.writeText(summary);$("review-status").textContent="Anonymous summary copied.";}
+ catch{const out=document.createElement("textarea");out.readOnly=true;out.value=summary;out.setAttribute("aria-label","Anonymous summary");$("review-status").textContent="Press Ctrl+C to copy."; $("review-status").append(out);out.select();}
+};
+function transfer(action){
+ const status=$("transfer-state"),box=$("transfer-text");
+ $("transfer-in").disabled=$("transfer-out").disabled=true;
+ void queueHistory(async()=>{
+  if(action==="out"){
+   const start=(Math.max(1,Math.min(25,Number($("transfer-batch").value)||1))-1)*10;
+   const list=filteredHistory().slice(start,start+10),records=[];
+   for(const h of list){
+    const record=await a2.storage.get(h.key);
+    if(record?.id!==h.id)throw Error("Unreadable encounter in batch.");
+    records.push(record);
+   }
+   if(!records.length)throw Error("No encounters in this batch.");
+   box.value=JSON.stringify({format:"mrez-encounters",version:1,records});box.focus();box.select();
+   status.textContent=records.length+" selected. Press Ctrl+C and save privately.";return;
+  }
+  const records=CompanionHistory.parseBackup(box.value);
+  let added=0;
+  for(const record of records){
+   if(history.some(h=>h.id===record.id)||live?.id===record.id)continue;
+   if(record.last<MeterLogic.retentionStart(prefs.retention))continue;
+   await persistFight(record);added++;
+  }
+  status.textContent=added+" added. "+(records.length-added)+" existing or outside retention.";
+ }).catch(e=>{status.textContent=String(e.message||e);}).finally(()=>{$("transfer-in").disabled=$("transfer-out").disabled=false;});
+}
+$("transfer-in").onclick=()=>transfer("in");
+$("transfer-out").onclick=()=>transfer("out");

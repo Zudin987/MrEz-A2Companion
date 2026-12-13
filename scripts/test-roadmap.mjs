@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+const context=vm.createContext({setTimeout,clearTimeout});
+const read=(name)=>fs.readFileSync(new URL("../assistants/dps-meter/"+name+".js",import.meta.url),"utf8");
+const m=vm.runInContext(read("meter-logic")+"\nMeterLogic",context);
+const history=vm.runInContext(read("history-storage")+"\nCompanionHistory",context);
+const review=vm.runInContext(read("combat-review")+"\nCombatReview",context);
+const me={id:1,job:"Cleric",name:"PrivateName",own:true,damage:9000,hits:12,dps:150,skills:[{code:1,damage:9000}],skillDetailsIncluded:true};
+const fight={id:"3:100",start:100,last:60100,total:9000,duration:60000,mapId:600081,npc:7,serverId:2,captureScope:"party",dummy:true,dummySeconds:60,outcome:"timed",rows:[me],targetName:"Training",notes:"My private notes"};
+assert.equal(m.filtered(Array.from({length:32},(_,id)=>({id})),"all").length,32);
+assert.equal(m.compareFights(fight,{...fight}).comparable,true);
+for(const change of [{serverId:3},{duration:180000},{dummySeconds:300},{dummy:false},{truncated:true}]){
+ assert.equal(m.compareFights(fight,{...fight,...change}).comparable,false);
+}
+const entry={...fight,ownName:me.name,ownClass:"cleric",ownDps:150};
+assert.equal(m.personalBest([{...entry,serverId:3,outcome:"kill"}],fight),null);
+assert.equal(review.cohort(fight,[entry,{...entry,duration:180000},{...entry,serverId:3},{...entry,session:"other"}]).length,1);
+assert.equal(review.stats([20,10,40,30]).median,25);
+assert.equal(review.stats([10,10,10]).cv,0);
+assert.doesNotMatch(review.anonymous(fight),/Private|notes/);
+let acc=m.sample(null,{...fight,sampleAt:100,ping:50,fps:100});
+acc=m.sample(acc,{...fight,sampleAt:1100,ping:150,fps:10});
+acc=m.sample(acc,{...fight,sampleAt:1100,ping:0,fps:10});
+assert.equal(m.averages(acc).ping,100);assert.equal(m.averages(acc).fps,55);
+const pace={...fight,dummy:false,elapsed:20000,boss:true,hpCurrent:800,hpMax:1000,hpStale:false,groupCurrentDps:150,groupAverageDps:150,groupSize:2,groupCoverage:true};
+assert.equal(m.groupPace({...pace,hpAgeMs:5001},{"600081:7":60}).tone,"unknown");
+assert.equal(m.groupPace({...pace,hpAgeMs:5000},{"600081:7":60}).tone,"good");
+const delta=()=>({...fight,rows:[{...me,skillDetailsIncluded:false,skills:[],reuseSkills:true}]});
+assert.equal(review.ingest(delta(),null).skillDetailsComplete,false);
+assert.equal(review.ingest(delta(),fight).rows[0].skills[0].damage,9000);
+assert.equal(review.ingest(delta(),{...fight,serverId:4}).skillDetailsComplete,false);
+const backup=JSON.stringify({format:"mrez-encounters",version:1,records:[fight]});
+assert.equal(history.parseBackup(backup).length,1);
+for(const bad of [{rows:[]},{duration:-1},{id:"../file"},{rows:[{...me,skills:Array(97).fill(me.skills[0])}]}]){
+ assert.throws(()=>history.parseBackup(JSON.stringify({format:"mrez-encounters",version:1,records:[{...fight,...bad}]})));
+}
+let current=null;
+for(let i=0;i<28800;i++){
+ const sampleAt=1000*i+100;
+ current=review.ingest({...fight,sampleAt,ping:i%2?180:30,fps:i%2?20:65},current,
+  {identity:"2:PrivateName",at:sampleAt,buffs:[{id:i%300,name:"Buff"}]});
+}
+assert.equal(current.review.events.length,40);assert.equal(current.review.buffs.length,48);
+assert.equal(current.review.buffTicks,28800);assert(JSON.stringify(current.review).length<10000);
+assert.equal(review.ingest({...fight,id:"new"},current).review.ticks,1);
+const turn=()=>new Promise(resolve=>setImmediate(resolve));
+const written=[];let attempts=0,lastStatus,release;
+const queue=history.writer(async (view,current)=>{
+ if(!attempts++)throw Error("disk unavailable");
+ if(view.pause)await new Promise(resolve=>{release=resolve;});
+ if(current())written.push(view.id+":"+view.v);
+},s=>lastStatus=s);
+queue.add({id:"a",v:1},true);await turn();
+assert(lastStatus.failed);
+queue.add({id:"b",v:1},true);await turn();
+assert.deepEqual(written,["b:1"]);
+queue.retry();await turn();assert.deepEqual(written,["b:1","a:1"]);
+queue.add({id:"c",v:1,pause:true},false);
+for(let i=2;i<=50;i++)queue.add({id:"c",v:i},i===50);
+queue.add({id:"delete",v:9},true);queue.forget(["delete"]);
+release();await turn();assert.equal(queue.size(),0);assert.deepEqual(written,["b:1","a:1","c:50"]);
+console.log("PASS roadmap: server and duration isolation, anonymous transfer, sample timing, 28,800 synthetic ticks, bounded telemetry, failed writes, final flush and cancellation");
+const storage=new Map();
+const archive=history.open({get:async k=>storage.get(k)??null,set:async(k,v)=>v===null?storage.delete(k):storage.set(k,v)},
+ v=>({id:v.id,key:history.fightKey(v.id),last:v.last}));
+await archive.save(fight);
+await archive.save({...delta(),skillDetailsComplete:false});
+const recovered=storage.get(history.fightKey(fight.id));
+assert.equal(recovered.rows[0].partialSkills,true);
+assert.equal(recovered.rows[0].skills[0].damage,9000);
+assert.equal(m.compareFights(fight,recovered).comparable,false);
+await archive.save(fight);
+for(let i=1;i<250;i++)await archive.save({...fight,id:"limit:"+i});
+assert.equal(archive.current().length,250);
+await assert.rejects(archive.save({...fight,id:"over-limit"}),/250/);
+assert.equal(storage.get(history.fightKey(fight.id)).rows[0].skills.length,1);
+console.log("PASS archive recovery: preserved prior skill checkpoint and 250 records at count limit");

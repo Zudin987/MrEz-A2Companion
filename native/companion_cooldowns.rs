@@ -403,3 +403,8 @@ mod tests{
     }
 
 }
+pub fn buffs_enabled()->bool{MODES.load(Ordering::Relaxed)&2!=0}
+pub fn resources()->(usize,usize){
+ let state=live().lock().unwrap_or_else(|e|e.into_inner());
+ (state.rows.len(),state.buffs.len())
+}

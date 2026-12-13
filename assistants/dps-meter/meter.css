@@ -729,3 +729,17 @@ body>.hud.detail-window{border-radius:9px;border-color:#c4aa773f;box-shadow:inse
  background-color:rgba(4,11,22,.68) !important; text-shadow:0 1px 2px #000
 }
 .meter :is(button,select):focus-visible { outline:2px solid #fae3ad; outline-offset:-2px }
+/* History detail stays inside the inspector even at compact desktop widths. */
+.history-extra textarea,.history-extra input#review-session{
+ display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;
+ padding:8px 10px;margin:5px 0 10px;border-radius:6px;border:1px solid #394352;
+ background:#101721;color:#f2f1eb;font:inherit;resize:vertical
+}
+.history-extra textarea:focus-visible,#review-session:focus-visible{outline:2px solid #dfc693;outline-offset:2px}
+#review-body{max-height:min(43vh,460px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;line-height:1.5;margin:10px 0}
+#review-body strong{display:block;color:#e1c690;margin:12px 0 6px}
+#review-body strong:first-child{margin-top:0}
+#review-body p{color:#cbd5e3;font-size:13px;margin:4px 0;font-variant-numeric:tabular-nums}
+#transfer-batch{max-width:68px}
+#history-save-status,#review-status,#transfer-state{overflow-wrap:anywhere;color:#ebc994}
+#review-status:empty,#transfer-state:empty{display:none}

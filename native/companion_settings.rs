@@ -51,3 +51,29 @@ fn companion_workspace_failed_durable_write_keeps_both_values() {
     assert_eq!(Settings::new(dir.clone()).get("visibility").as_deref(), Some("after"));
     let _ = std::fs::remove_dir_all(dir);
 }
+// Keep a known-readable copy from the last launch, never a partially read file.
+// A deliberate deletion still starts clean. A failed secondary save does not
+// prevent startup or change the normal writer generation.
+fn companion_read_settings(file:&std::path::Path,text:&str)->HashMap<String,String>{
+    let backup=file.with_extension("last-good.json");
+    if let Ok(values)=serde_json::from_str::<HashMap<String,String>>(text){
+        if text.len()<=4*1024*1024 && !values.is_empty()
+            && std::fs::read(&backup).ok().as_deref()!=Some(text.as_bytes()){
+            let _=crate::atomic_file::write(&backup,text.as_bytes());
+        }
+        return values
+    }
+    std::fs::read_to_string(backup).ok()
+        .and_then(|raw|serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+#[cfg(test)]
+#[test]
+fn companion_settings_recover_after_truncation(){
+    let dir=std::env::temp_dir().join(format!("companion-recover-{}",std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file=dir.join("settings.json");
+    let valid=r#"{"layout":"saved"}"#;
+    assert_eq!(companion_read_settings(&file,valid)["layout"],"saved");
+    assert_eq!(companion_read_settings(&file,"{")["layout"],"saved");
+    let _=std::fs::remove_dir_all(&dir);
+}

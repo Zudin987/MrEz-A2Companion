@@ -99,6 +99,34 @@ function nav(tab){
  if(tab==="preferences"||tab==="diagnostics")refresh();
 }
 // Export only workspace controls; never include history or plugin storage.
+const snapshotKey="mrez.workspace.recovery.v1";
+let snapshotSignature="",snapshots=[];
+function rotateWorkspace(state){
+ const ids=specs.map(s=>s.id),workspace=workspaceBackup(state,ids);
+ if(workspace.assistants.length!==ids.length)return;
+ const raw=JSON.stringify(workspace);
+ if(snapshotSignature===raw)return;
+ try{
+  if(!snapshotSignature){
+   const stored=JSON.parse(localStorage.getItem(snapshotKey)||"[]");
+   if(Array.isArray(stored))snapshots=stored.slice(0,4).filter(x=>{
+    try{backupPlan(x.raw,state,ids);return Number.isSafeInteger(x.at);}catch{return false;}
+   });
+  }
+  if(snapshots[0]?.raw!==raw)snapshots=[{at:Date.now(),raw},...snapshots.slice(0,3)];
+  localStorage.setItem(snapshotKey,JSON.stringify(snapshots));
+  snapshotSignature=raw;
+  $("backup-snapshot").replaceChildren(...snapshots.map((x,i)=>{
+   const option=document.createElement("option");option.value=String(i);
+   option.textContent=(i?"Previous "+i:"Current")+" · "+new Date(x.at).toLocaleString();return option;
+  }));
+  $("backup-snapshot").selectedIndex=Math.min(1,snapshots.length-1);
+ }catch{$("backup-previous").disabled=true;backupStatus("Local snapshots unavailable. Export the configuration manually.");}
+}
+$("backup-previous").onclick=()=>{
+ const item=snapshots[Number($("backup-snapshot").value)];if(!item)return;
+ $("backup-json").value=item.raw;$("backup-inspect").click();
+};
 function workspaceBackup(state,ids){
  return {format:"mrez-workspace",version:1,assistants:ids.filter(id=>state.plugins?.some(p=>p.id===id&&!p.error)).map(id=>({id,enabled:!state.disabled?.includes(id),hideClosed:!!state.hideClosed?.includes(id),hideUnfocused:!!state.hideUnfocused?.includes(id),...(id==="black-cloud-cards"?{}:{hideMenus:!state.showInMenus?.includes(id)})}))};
 }
@@ -206,6 +234,7 @@ function syncFrames(){
 function receive(payload){if(payload?.plugin){frames.get(payload.plugin)?.frame.receive(payload)}else for(const entry of frames.values())entry.frame.receive(payload)}
 
 function render({label:focused,scope:focusScope}=controlFocus()){
+ if(view&&loaded&&!busy)rotateWorkspace(view);
  const cards=$("cards"),vis=$("visibility");
  const oldCards=new Map([...cards.children].map(e=>[e.dataset.assistant,e]));
  let body=vis.querySelector("tbody");if(!body){const table=make("table","visibility-table"),head=make("thead"),headrow=make("tr");for(const label of ["Assistant","Game closed","Game unfocused","Menus open"]){const th=make("th","",label);th.scope="col";headrow.append(th)}head.append(headrow);table.append(head);body=make("tbody");table.append(body);vis.append(table)}const oldRows=new Map([...body.children].map(e=>[e.dataset.assistant,e]));
@@ -371,6 +400,12 @@ window.addEventListener("message",event=>{
 $("quick-open").onclick=openQuick;$("quick-close").onclick=()=>quickDialog.close();
 query.addEventListener("input",()=>{quickIndex=0;drawQuick()});
 query.addEventListener("keydown",e=>{const buttons=[...$("quick-results").querySelectorAll("button")];if(!buttons.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();quickIndex=(quickIndex+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;drawQuick();$("quick-results").querySelector(".selected")?.scrollIntoView({block:"nearest"});}else if(e.key==="Enter"){e.preventDefault();buttons[quickIndex]?.click();}});
+document.addEventListener("keydown",e=>{
+ const items=[...document.querySelectorAll(".rail [data-tab]")].filter(node=>!node.disabled&&!node.hidden);
+ const i=items.indexOf(e.target);
+ if(i<0||!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;
+ e.preventDefault();items[e.key==="Home"?0:e.key==="End"?items.length-1:(i+(e.key==="ArrowDown"?1:-1)+items.length)%items.length].focus();
+});
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openQuick();}});
 $("setup-open").onclick=()=>{
  $("setup-confirm").hidden=true;
@@ -478,9 +513,22 @@ exitDialog.addEventListener("cancel",e=>{e.preventDefault();closeExit();});
 exitDialog.addEventListener("close",()=>{if(!workspaceHidden)$("quit").focus({preventScroll:true});});
 $("probe-start").addEventListener("click",async()=>{if(probeBusy||gameState!=="connected")return;probeBusy=true;probeEpoch++;updateConnectionGuide();try{await invoke("companion_probe_start");probeState="recording";$("probe-result").value="";$("probe-output").hidden=true;$("probe-state").textContent="Recording…";await readProbe()}catch(e){say(String(e),true)}finally{probeBusy=false;updateConnectionGuide()}});
 let lastDiagnosticCounts=null;
-async function readProbe(){if(!invoke||probeReading)return;probeReading=true;const revision=probeEpoch;try{const p=await readNative("companion_probe_result");if(revision!==probeEpoch)return;probeState=p.state;setText("diag-queue",Number.isFinite(p.queueEvents)?`${p.queueEvents} events · ${Math.round((p.queueBytes||0)/1024)} KiB · ${p.queueDrops||0} dropped this session`:"Unavailable");lastDiagnosticCounts={queueEvents:p.queueEvents??null,queueBytes:p.queueBytes??null,queueDrops:p.queueDrops??null,cacheCounts:p.cacheCounts??null};const counts=p.cacheCounts;setText("diag-caches",counts?Object.entries(counts).filter(([,v])=>Number.isSafeInteger(v)&&v>=0).map(([k,v])=>({names:"Names",pendingNames:"Pending",authoritativeNames:"Verified names",jobs:"Jobs",summons:"Summons",mobs:"Mobs",maxHp:"Max HP",currentHp:"Current HP",powerActors:"Legacy power",combatTargets:"Targets",healActors:"Heal actors"}[k]||k)+": "+v).join(" · "):"Unavailable");setText("probe-state",p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording");$("probe-output").hidden=p.state!=="finished";if(p.state==="finished"){const sample=JSON.stringify(p,null,2);if($("probe-result").value!==sample)$("probe-result").value=sample}}catch(e){if(revision===probeEpoch){setText("probe-state","Diagnostic unavailable");probeState="unknown";$("probe-output").hidden=true}}finally{probeReading=false;updateConnectionGuide()}}
+const resourceHistory=[];
+function observeResources(p){
+ if(!p?.cacheCounts)return;
+ const now=Date.now();
+ if(resourceHistory.length&&now-resourceHistory.at(-1).at<10000)return;
+ const entry={at:now,bytes:p.queueBytes||0,...p.cacheCounts};
+ resourceHistory.push(entry);if(resourceHistory.length>180)resourceHistory.shift();
+ const first=resourceHistory[0],minutes=Math.floor((now-first.at)/60000);
+ const summary=document.getElementById("resource-trend")||document.createElement("p");
+ if(!summary.id){summary.id="resource-trend";$("details").before(summary);}
+ const growth=["names","mobs","meterActors","meterSkills","pendingDamage","objectives","cooldowns","buffs","abyssEvictions"].filter(k=>Number.isFinite(entry[k])).map(k=>k+" "+entry[k]+(minutes?" ("+(entry[k]-first[k]>=0?"+":"")+(entry[k]-first[k])+")":""));
+ summary.textContent="Local cache counts · "+minutes+" min sampled · "+growth.join(" · ");
+}
+async function readProbe(){if(!invoke||probeReading)return;probeReading=true;const revision=probeEpoch;try{const p=await readNative("companion_probe_result");if(revision!==probeEpoch)return;observeResources(p);probeState=p.state;setText("diag-queue",Number.isFinite(p.queueEvents)?`${p.queueEvents} events · ${Math.round((p.queueBytes||0)/1024)} KiB · ${p.queueDrops||0} dropped this session`:"Unavailable");lastDiagnosticCounts={queueEvents:p.queueEvents??null,queueBytes:p.queueBytes??null,queueDrops:p.queueDrops??null,cacheCounts:p.cacheCounts??null};const counts=p.cacheCounts;setText("diag-caches",counts?Object.entries(counts).filter(([,v])=>Number.isSafeInteger(v)&&v>=0).map(([k,v])=>({names:"Names",pendingNames:"Pending",authoritativeNames:"Verified names",jobs:"Jobs",summons:"Summons",mobs:"Mobs",maxHp:"Max HP",currentHp:"Current HP",powerActors:"Legacy power",combatTargets:"Targets",healActors:"Heal actors"}[k]||k)+": "+v).join(" · "):"Unavailable");setText("probe-state",p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording");$("probe-output").hidden=p.state!=="finished";if(p.state==="finished"){const sample=JSON.stringify(p,null,2);if($("probe-result").value!==sample)$("probe-result").value=sample}}catch(e){if(revision===probeEpoch){setText("probe-state","Diagnostic unavailable");probeState="unknown";$("probe-output").hidden=true}}finally{probeReading=false;updateConnectionGuide()}}
 async function copyDiagnostic(text){try{await navigator.clipboard.writeText(text);say("Copied to clipboard.")}catch{say("Clipboard unavailable. Select and copy the text manually.",true)}}
-$("copy-details").addEventListener("click",()=>{let summary;try{summary=JSON.parse($("details").textContent)}catch{summary={status:$("details").textContent}}if(lastDiagnosticCounts)summary.captureDiagnostics=lastDiagnosticCounts;copyDiagnostic(JSON.stringify(summary,null,2))});$("copy-probe").addEventListener("click",()=>copyDiagnostic($("probe-result").value));
+$("copy-details").addEventListener("click",()=>{let summary;try{summary=JSON.parse($("details").textContent)}catch{summary={status:$("details").textContent}}if(lastDiagnosticCounts)summary.captureDiagnostics=lastDiagnosticCounts;copyDiagnostic(JSON.stringify({captureLocked:!!summary.captureLocked,gameDetected:!!summary.gameDetected,administrator:!!summary.administrator,error:summary.error?"Connection error":undefined,captureDiagnostics:lastDiagnosticCounts},null,2))});$("copy-probe").addEventListener("click",()=>copyDiagnostic($("probe-result").value));
 setText("installed-version",document.querySelector(".version").textContent.trim());
 let updateBusy=false,updateReading=false,updateEpoch=0;
 async function readUpdate(){
