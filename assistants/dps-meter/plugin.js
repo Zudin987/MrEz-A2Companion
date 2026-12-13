@@ -166,7 +166,7 @@ a2.on("game",value=>{
 });
 function paintAppearance(overrides={}){
  const look={...prefs,...overrides};
- const stand=$("visual-preview-state").value==="standby";$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview");StandbyCard.render(preview,StandbyCard.profile(character,standbyTelemetry,look.performanceWindow)||{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40},resolveTheme("standby",look));StandbyCard.setWallpaper(preview,wallpaper);return;}
+ const stand=$("visual-preview-state").value==="standby";$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,performanceWindow:look.performanceWindow},resolveTheme("standby",look));StandbyCard.setWallpaper(preview,wallpaper);return;}
  const demo=previewDemos[previewFrame],count=Number($("visual-preview-size").value),list=count===3?[demo.rows[0],demo.rows[1],demo.rows.find(x=>x.own)]:demo.rows.slice(0,count);for(let i=list.length;i<count;i++){const row=demo.rows[i%demo.rows.length];list.push({...row,id:100+i,name:"Sample "+(i+1),own:false,damage:Math.round(row.damage*.48),dps:Math.round(row.dps*.48)});}const total=list.reduce((n,row)=>n+row.damage,0);$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;MeterRender.render($("appearance-live-preview"),{...demo,rows:list.map(row=>({...row,share:total?100*row.damage/total:0,...($("visual-preview-state").value==="dead"&&row.own?{dead:true,deaths:1}:{})})),total,partySize:count,partyCurrentDps:list.reduce((n,row)=>n+(row.currentDps||0),0),partyAverageDps:list.reduce((n,row)=>n+row.dps,0)},{...look,enrageDurations:{"1:42":$("visual-preview-state").value==="warning"?Math.floor(demo.duration/1000)+15:465}});
 }
 function paintStandby(look){
@@ -302,6 +302,7 @@ function syncAppearancePreset(){
   if(option.value)option.textContent=presetLabels[option.value]+(modified&&option.value===appearanceBase?" (Modified)":"");
  }
  select.value=appearanceBase;
+ for(const b of document.querySelectorAll("[data-theme-key]"))b.setAttribute("aria-pressed",String(b.dataset.themeKey===appearanceBase));
  $("preset-modified").hidden=!modified;
 }
 function describeIdle(){
@@ -349,6 +350,7 @@ function applyLook(values,base="",remember=true){
 function applyBuiltin(key){
  if(Object.hasOwn(builtins,key)){applyLook(builtins[key],key);appearanceFeedback(presetLabels[key]+" applied.");}
 }
+for(const b of document.querySelectorAll("[data-theme-key]"))b.onclick=()=>applyBuiltin(b.dataset.themeKey);
 $("appearance-preset").onchange=()=>{
  const key=$("appearance-preset").value;
  if(key)applyBuiltin(key);

@@ -199,7 +199,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
  }
  function timelineSeries(v,from,to,mode="group",metric="dps"){
  const group=reviewRange(v,from,to);if(!group)return null;
- const selected=v.timeline.filter(b=>Array.isArray(b)&&Number.isSafeInteger(b[0])&&b[0]>=group.from&&b[0]+5000<=group.to&&Number.isFinite(b[1])&&b[1]>=0).sort((a,b)=>a[0]-b[0]);
+ const selected=v.timeline.slice(-120).filter(b=>Array.isArray(b)&&Number.isSafeInteger(b[0])&&b[0]>=group.from&&b[0]+5000<=group.to&&Number.isFinite(b[1])&&b[1]>=0).sort((a,b)=>a[0]-b[0]);
  const own=mode!=="group"?personalRange(v,from,to):null;if(mode==="self"&&!own)return null;
  const ownMap=new Map(own?v.ownTimeline.map(b=>[b[0],b[1]]):[]),factor=metric==="damage"?1:5;
  const points=selected.map(([at,damage])=>({at,group:damage/factor,self:own?(ownMap.get(at)||0)/factor:null}));
