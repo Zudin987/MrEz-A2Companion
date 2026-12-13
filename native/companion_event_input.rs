@@ -9,7 +9,7 @@ const INPUT_HOLD_MS: u64 = 60;
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static STATE: Mutex<State> = Mutex::new(State {
     generation: 0, armed: false, rules: Vec::new(), random: 1, sent: 0,
-    skipped: 0, last: None, last_sent: None, outcome: "Not started",
+    skipped: 0, unconfirmed: 0, last: None, last_sent: None, outcome: "Not started",
 });
 static WAKE: Condvar = Condvar::new();
 
@@ -20,7 +20,12 @@ enum Delay { Fast, OneSecond, Random }
 #[serde(rename_all = "snake_case")]
 enum Device { Keyboard, Mouse }
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
-pub struct Rule { id: u32, kind: Kind, condition: Condition, device: Device, code: u16, delay: Delay }
+pub struct Rule { id: u32, kind: Kind, condition: Condition, device: Device, code: u16, delay: Delay, #[serde(default)] method: InputMethod }
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum InputMethod { VirtualKey, #[default] ScanCode, Legacy }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InputResult { Accepted, Unconfirmed }
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Kind { Skill, Buff }
@@ -55,10 +60,10 @@ fn still_ready(condition:Condition,new:Observation)->bool{
  }
 }
 struct Pending { due: Instant, hwnd: usize }
-struct Entry { rule: Rule, pending: Option<Pending>, previous: Observation, accepted: u64, result: &'static str }
+struct Entry { rule: Rule, pending: Option<Pending>, previous: Observation, accepted: u64, unconfirmed: u64, result: &'static str }
 struct State {
     generation: u64, armed: bool, rules: Vec<Entry>, random: u64,
-    sent: u64, skipped: u64, last: Option<u32>, last_sent: Option<Instant>, outcome: &'static str,
+    sent: u64, skipped: u64, unconfirmed: u64, last: Option<u32>, last_sent: Option<Instant>, outcome: &'static str,
 }
 fn lock() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|p| p.into_inner())
@@ -119,9 +124,9 @@ pub fn companion_input_arm(window: tauri::WebviewWindow, rules: Vec<Rule>) -> Re
     if s.armed { return Err("Stop the current session before changing rules.".into()); }
     s.generation = s.generation.wrapping_add(1);
     let generation = s.generation;
-    s.rules = rules.into_iter().map(|rule| Entry { rule, pending: None, previous: Observation::Unknown, accepted: 0, result: "Waiting for event" }).collect();
+    s.rules = rules.into_iter().map(|rule| Entry { rule, pending: None, previous: Observation::Unknown, accepted: 0, unconfirmed: 0, result: "Waiting for event" }).collect();
     s.random = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64).max(1);
-    s.sent = 0; s.skipped = 0; s.last = None; s.last_sent = None; s.outcome = "Waiting for events";
+    s.sent = 0; s.skipped = 0; s.unconfirmed = 0; s.last = None; s.last_sent = None; s.outcome = "Waiting for events";
     tracker::experimental_prepare_arm();
     s.armed = true;
     let app = window.app_handle().clone();
@@ -142,7 +147,7 @@ pub fn companion_input_status(window: tauri::WebviewWindow) -> Result<serde_json
     check_window(&window)?;
     let s = lock();
     Ok(serde_json::json!({
-        "armed": s.armed, "sent": s.sent, "skipped": s.skipped,
+        "armed": s.armed, "sent": s.sent, "skipped": s.skipped, "unconfirmed": s.unconfirmed,
         "pending": s.rules.iter().filter(|r| r.pending.is_some()).count(),
         "last": s.last, "outcome": s.outcome,
         "rules": s.rules.iter().map(|entry| {
@@ -154,7 +159,7 @@ pub fn companion_input_status(window: tauri::WebviewWindow) -> Result<serde_json
                 Observation::Charges(n,max) => format!("{n}/{max} charges"),
                 Observation::Unknown => "Waiting for data".to_owned(),
             };
-            serde_json::json!({"rule":entry.rule,"state":condition,"pending":entry.pending.is_some(),"accepted":entry.accepted,"result":entry.result})
+            serde_json::json!({"rule":entry.rule,"state":condition,"pending":entry.pending.is_some(),"accepted":entry.accepted,"unconfirmed":entry.unconfirmed,"result":entry.result})
         }).collect::<Vec<_>>()
     }))
 }
@@ -214,11 +219,17 @@ fn worker(app: tauri::AppHandle, generation: u64, identity:(i64,String)) {
                     else if foreground()!=Some(p.hwnd) {Err("Skipped: game lost focus")}
                     else {send(rule,p.hwnd)};
                 match result {
-                    Ok(()) => {
+                    Ok(InputResult::Accepted) => {
                         s.sent=s.sent.saturating_add(1);
                         s.rules[i].accepted=s.rules[i].accepted.saturating_add(1);
                         s.last_sent=Some(Instant::now());
                         s.rules[i].result="Windows accepted input (game response unverified)";
+                    }
+                    Ok(InputResult::Unconfirmed)=>{
+                        s.unconfirmed=s.unconfirmed.saturating_add(1);
+                        s.rules[i].unconfirmed=s.rules[i].unconfirmed.saturating_add(1);
+                        s.last_sent=Some(Instant::now());
+                        s.rules[i].result="Legacy input issued (delivery unconfirmed)";
                     }
                     Err(reason)=>{s.rules[i].result=reason;s.skipped=s.skipped.saturating_add(1);}
                 }
@@ -266,7 +277,7 @@ fn mapped_scan(mapped:u32)->Option<(u16,u32)> {
     }
 }
 #[cfg(target_os = "windows")]
-fn send(rule: Rule, hwnd: usize) -> Result<(), &'static str> {
+fn send(rule: Rule, hwnd: usize) -> Result<InputResult, &'static str> {
     // Native Win32 ABI. INPUT union uses pointer-sized dwExtraInfo on both architectures.
     #[repr(C)] #[derive(Clone, Copy)]
     struct Keyboard { vk: u16, scan: u16, flags: u32, time: u32, extra: usize }
@@ -281,6 +292,7 @@ fn send(rule: Rule, hwnd: usize) -> Result<(), &'static str> {
     #[link(name = "user32")]
     unsafe extern "system" {
         fn SendInput(count: u32, inputs: *const Input, size: i32) -> u32;
+        fn keybd_event(vk:u8,scan:u8,flags:u32,extra:usize);
         fn GetAsyncKeyState(vk: i32) -> i16;
         fn GetWindowThreadProcessId(hwnd:isize,pid:*mut u32)->u32;
         fn GetKeyboardLayout(thread:u32)->isize;
@@ -301,8 +313,20 @@ fn send(rule: Rule, hwnd: usize) -> Result<(), &'static str> {
                 MapVirtualKeyExW(u32::from(rule.code),4,layout)
             };
             let (scan,flags)=mapped_scan(mapped).ok_or("Key has no supported scan code")?;
+            if rule.method==InputMethod::Legacy {
+                unsafe {
+                    if GetAsyncKeyState(i32::from(rule.code))<0 {return Err("Skipped: key already held")}
+                    if foreground()!=Some(hwnd){return Err("Skipped: game lost focus")}
+                    keybd_event(rule.code as u8,scan as u8,flags&1,0);
+                    std::thread::sleep(Duration::from_millis(INPUT_HOLD_MS));
+                    keybd_event(rule.code as u8,scan as u8,(flags&1)|2,0);
+                }
+                // keybd_event has no return value; never count this as accepted.
+                return Ok(InputResult::Unconfirmed);
+            }
+            let (vk,scan,flags)=if rule.method==InputMethod::VirtualKey{(rule.code,0,flags&1)}else{(0,scan,flags)};
             let k=|flags| Input {kind:1,payload:Payload{keyboard:Keyboard{
-                vk:0,scan,flags,time:0,extra:0
+                vk,scan,flags,time:0,extra:0
             }}};
             (k(flags),k(flags|2),rule.code as i32)
         }
@@ -334,15 +358,24 @@ fn send(rule: Rule, hwnd: usize) -> Result<(), &'static str> {
             let _=SendInput(1,&up,size);
             return Err("Windows did not confirm key release");
         }
-        Ok(())
+        Ok(InputResult::Accepted)
     }
 }
 #[cfg(not(target_os = "windows"))]
-fn send(_: Rule, _: usize) -> Result<(), &'static str> { Err("Windows input unavailable") }
+fn send(_: Rule, _: usize) -> Result<InputResult, &'static str> { Err("Windows input unavailable") }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn old_rules_default_to_scan_code_and_methods_deserialize(){
+        let mut value=serde_json::json!({"id":123,"kind":"skill","condition":{"type":"ready"},"device":"keyboard","code":65,"delay":"fast"});
+        assert_eq!(serde_json::from_value::<Rule>(value.clone()).unwrap().method,InputMethod::ScanCode);
+        for (name,method) in [("virtual_key",InputMethod::VirtualKey),("scan_code",InputMethod::ScanCode),("legacy",InputMethod::Legacy)]{
+            value["method"]=serde_json::json!(name);
+            assert_eq!(serde_json::from_value::<Rule>(value.clone()).unwrap().method,method);
+        }
+    }
     #[test]
     fn mapped_scan_preserves_standard_and_extended_keys() {
         assert_eq!(mapped_scan(0x09),Some((0x09,0x0008)));
@@ -367,7 +400,7 @@ mod tests {
     #[test]
     fn five_rules_and_typed_conditions() {
         assert_eq!(MAX_RULES,5);
-        let mut r=Rule{id:123,kind:Kind::Skill,condition:Condition::Charge{count:1,max:3},device:Device::Keyboard,code:0x41,delay:Delay::Fast};
+        let mut r=Rule{id:123,kind:Kind::Skill,condition:Condition::Charge{count:1,max:3},device:Device::Keyboard,code:0x41,delay:Delay::Fast,method:InputMethod::ScanCode};
         assert!(valid(&r));r.condition=Condition::Charge{count:3,max:3};assert!(!valid(&r));
         r.kind=Kind::Buff;r.condition=Condition::Ready;assert!(!valid(&r));
     }

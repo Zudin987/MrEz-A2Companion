@@ -826,7 +826,7 @@ function inputConfirm(start){
  const dialog=$("exp-confirm"),ack=$("exp-confirm-ack"),accept=$("exp-confirm-accept");
  if(dialog.open||inputBusy||start&&(!inputKnown||inputArmed))return;
  setText("exp-confirm-title",start?"Enable experimental automation?":"Disable experimental automation?");
- setText("exp-confirm-message",start?"Profile "+inputProfiles[inputProfile].name+" will send real keyboard or mouse input when its selected events complete.":"All pending inputs will be cancelled immediately when confirmed. Saved rules and profiles will be kept.");
+ setText("exp-confirm-message",start?"Profile "+inputProfiles[inputProfile].name+" will send synthetic keyboard or mouse input when its selected events complete.":"All pending inputs will be cancelled immediately when confirmed. Saved rules and profiles will be kept.");
  $("exp-confirm-risk").hidden=!start;$("exp-confirm-ack-row").hidden=!start;
  ack.checked=false;accept.disabled=start;accept.textContent=start?"Enable automation":"Disable automation";
  ack.onchange=()=>{accept.disabled=start&&!ack.checked};
@@ -850,6 +850,7 @@ function inputControls(){
  const edit=!inputKnown||inputArmed||inputBusy||!invoke,chosen=inputRules.filter(r=>r.enabled);
  $("exp-arm").disabled=edit||!chosen.length||!inputIdentity||chosen.some(r=>r.identity!==inputIdentity);
  $("exp-stop").disabled=!invoke||inputBusy||(!inputArmed&&inputKnown);
+ $("exp-method").disabled=edit;
  $("exp-arm").hidden=inputArmed;$("exp-stop").hidden=!inputArmed&&inputKnown;
  $("exp-builder").hidden=inputArmed;
  $("exp-probe").disabled=edit||!inputIdentity;
@@ -870,7 +871,7 @@ function inputRuleState(){
   const label=!rule.enabled?"Not enabled":inputIdentity&&rule.identity!==inputIdentity?"Other character":!inputArmed?"Inactive":live?.pending?"Input queued":live?.state||"Waiting for data";
   if(state.textContent!==label)state.textContent=label;
   state.dataset.state=live?.pending?"pending":inputArmed&&rule.enabled?"active":"off";
-  const outcome=inputArmed&&live?live.result+" - "+live.accepted+" accepted":"";
+  const outcome=inputArmed&&live?live.result+" - "+live.accepted+" accepted"+(live.unconfirmed?" / "+live.unconfirmed+" unconfirmed":""):"";
   if(result.textContent!==outcome)result.textContent=outcome;result.hidden=!outcome;
  }
 }
@@ -898,8 +899,8 @@ function inputDraw(){
  inputControls();inputRuleState();
 }
 async function inputCatalogRead(){if(!invoke||inputCatalogReading)return;inputCatalogReading=true;try{const s=await invoke("companion_input_catalog");if(s.identity!==inputIdentity){inputIdentity=s.identity||"";inputCatalog.skill.clear();inputCatalog.buff.clear();inputDraw()}for(const [kind,rows] of [["skill",s.skills],["buff",s.buffs]])for(const r of Array.isArray(rows)?rows:[]){if(!Number.isSafeInteger(r.id)||r.id<=0||typeof r.name!=="string")continue;const map=inputCatalog[kind];if(!map.has(r.id)&&map.size>=128)map.delete(map.keys().next().value);map.set(r.id,r)}inputEventOptions();const seconds=Math.max(0,Math.ceil((inputDiscoverUntil-Date.now())/1000));setText("exp-discovery",seconds?"Discovering - "+seconds+"s remaining. Use skills or gain buffs in game.":!inputIdentity?"Connect to your character to discover events.":inputCatalog.skill.size+inputCatalog.buff.size?"Choose a discovered event, or discover again.":"Click Discover skills & buffs, then use skills or gain buffs in game.")}catch(e){setText("exp-discovery","Discovery unavailable: "+String(e))}finally{inputCatalogReading=false}}
-async function inputStatus(){if(!invoke||inputReading||inputBusy)return;inputReading=true;try{const s=await invoke("companion_input_status");inputArmed=s.armed===true;inputKnown=true;inputLive=Array.isArray(s.rules)?s.rules:[];setText("exp-status",inputArmed?"Active - watching selected events":"Stopped - ready to configure");setText("exp-state",inputArmed?"Active":"Disabled");$("exp-state").dataset.state=inputArmed?"active":"off";setText("exp-sent",s.sent??0);setText("exp-pending",s.pending??0);setText("exp-skipped",s.skipped??0);setText("exp-outcome",s.outcome||"No activity yet.");inputRuleState()}catch(e){inputKnown=false;setText("exp-status","Engine status unavailable: "+String(e))}finally{inputReading=false;inputControls()}await inputCatalogRead()}
-async function inputAction(start){if(!invoke||inputBusy)return;inputBusy=true;inputControls();try{if(start){const rules=inputRules.filter(r=>r.enabled).map(({enabled,name,identity,...r})=>r);await invoke("companion_input_arm",{rules});inputArmed=true}else{await invoke("companion_input_stop");inputArmed=false}inputKnown=true;setText("exp-error","")}catch(e){setText("exp-error",String(e))}finally{inputBusy=false;await inputStatus();inputControls()}}
+async function inputStatus(){if(!invoke||inputReading||inputBusy)return;inputReading=true;try{const s=await invoke("companion_input_status");inputArmed=s.armed===true;inputKnown=true;inputLive=Array.isArray(s.rules)?s.rules:[];setText("exp-status",inputArmed?"Active - watching selected events":"Stopped - ready to configure");setText("exp-state",inputArmed?"Active":"Disabled");$("exp-state").dataset.state=inputArmed?"active":"off";setText("exp-sent",s.sent??0);setText("exp-pending",s.pending??0);setText("exp-skipped",s.skipped??0);setText("exp-unconfirmed",s.unconfirmed??0);setText("exp-outcome",s.outcome||"No activity yet.");inputRuleState()}catch(e){inputKnown=false;setText("exp-status","Engine status unavailable: "+String(e))}finally{inputReading=false;inputControls()}await inputCatalogRead()}
+async function inputAction(start){if(!invoke||inputBusy)return;inputBusy=true;inputControls();try{if(start){const rules=inputRules.filter(r=>r.enabled).map(({enabled,name,identity,...r})=>({...r,method:$("exp-method").value}));await invoke("companion_input_arm",{rules});inputArmed=true}else{await invoke("companion_input_stop");inputArmed=false}inputKnown=true;setText("exp-error","")}catch(e){setText("exp-error",String(e))}finally{inputBusy=false;await inputStatus();inputControls()}}
 $("exp-device").onchange=inputOptions;
 $("exp-kind").onchange=inputEventOptions;
 $("exp-event").onchange=inputConditionOptions;

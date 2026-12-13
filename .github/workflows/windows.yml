@@ -272,6 +272,12 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.9.4'){$notes=@'
+          - Added a selectable comparison of standard Windows keyboard input APIs.
+          - Legacy input is reported separately as unconfirmed.
+          - No game input restrictions are bypassed; skill activation remains unverified.
+          '@
+          }
           if($version -ceq '1.9.3'){$notes=@'
           - Improved standard Windows keyboard compatibility for Experimental rules.
           - Retained opt-in warnings, focus guards and default-disabled behavior.

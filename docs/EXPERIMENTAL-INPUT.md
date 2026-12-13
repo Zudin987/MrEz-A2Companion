@@ -17,3 +17,7 @@ The Windows input sender uses a conventional 60 ms key/button press rather than 
 ## Standard keyboard compatibility (v1.9.3)
 
 Keyboard rules now use documented Windows scan-code input with the foreground thread's keyboard layout, rather than virtual-key-only input. The standard SendInput API, focus checks, 60 ms hold, opt-in warnings and manual arming remain unchanged. Extended keys use the documented extended-key flag; unmappable keys fail with an explicit diagnostic. No drivers, game hooks or filtering bypasses are added. Acceptance remains distinct from successful in-game action; if the game rejects synthetic gameplay input, this change does not override that restriction.
+
+## Standard API comparison (v1.9.4)
+
+Choose one keyboard method before starting a session: SendInput scan code (default), SendInput virtual key, or the deprecated keybd_event API. The latter has no success return and counts as issued/unconfirmed, never Windows accepted. All three are synthetic Windows input; none is an assurance of game response. Mouse rules keep their existing path. No automatic fallback, direct window injection, driver, game hook or anti-cheat bypass is included. Changing method requires stopping and re-acknowledging the risk warning. Existing profiles remain compatible.
