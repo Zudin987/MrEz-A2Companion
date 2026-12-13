@@ -29,7 +29,7 @@ Open **DPS Meter → History**, select an encounter and expand **Combat analysis
 - Failed saves retry while Companion is open. At most 12 pending fights are held in memory. Use **Retry saves** after correcting a storage problem. Closing the app before a failed write succeeds can lose pending results. A missing skill checkpoint is marked as partial and excluded from matching comparisons.
 - **Preferences → Recent configuration** previews previous assistant enable and visibility settings. It does not restore individual overlay customizations or combat history. Keep separate backups of encounter data.
 
-## Private combat review (1.6.0 release candidate)
+## Private combat review
 
 Open player details for **Rotation**, **Survival**, and **Timeline**. Personal timeline ranges use observed five-second buckets; edge buckets can be partial, and all-hit crit includes periodic damage. Rotation is self-observed cast starts, limited to the last 256 entries. Death recaps contain observed focused-boss incoming damage, not verified killing blows. Optional dungeon party HP frames are enabled under Combat tracking; unknown or stale values stay unknown. They are not saved. Cooldown and Buff Tracker each have a separate compact tile or list layout.
 
@@ -42,3 +42,13 @@ The dedicated Visuals tab offers Companion Original plus Glacier, Gilded Vanguar
 Optional automatic themes may select a built-in or saved custom theme for dungeon, dummy, Abyss, open-world or standby using existing encounter state only. Standby respects the selected profile's compatible opacity/scale, while combat styling remains independent. Preview scenes and player counts do not change the actual game capture.
 
 Training dummies use the selected player scope (self, confirmed party, or identified nearby players), even if Open world tracking is disabled. Each dummy entity is a separate encounter; All PvE or Bosses only allows a confirmed non-self direct hit to start an encounter. Current target still follows the player's own direct attack. Timed runs retain their cutoff. Missing network observations are not fabricated; unconfirmed identities remain excluded. Standby card controls and crop editor now live under Visuals, with the existing Settings shortcuts routing there.
+
+### Editing and saving an appearance
+
+Use **Visuals** to preview your base appearance. The same controls style the combat overlay and the sample. Class gradients follow the direction of bar growth. Use **Class gradient** for custom endpoints, **Stripe** or **Segment** for texture strength, and **Glass**, **Gloss** or **Metal** for sheen. On narrow meters, some secondary numbers use compact notation. Hover for exact values.
+
+Choose **Standby card** to adjust the photo, typography, panel and visible readings. Turn off either follow option for independent opacity or scale. Resting and hover opacity multiply the selected overall opacity. Photo cropping stays local. The photo itself stays separate from shared presets.
+
+Under **Manage custom presets**, save up to 12 appearances. Duplicate one to edit a copy. Renaming keeps its automatic assignments. Deleting it restores the base appearance in affected views. **Undo** reverses an appearance reset or application. Automatic profiles affect the live display while the editor continues to show your base settings.
+
+In **Timeline**, drag across buckets or select a start and end. The 30s and 60s buttons use elapsed time. Use Home, End or the arrow keys for individual observations. Averages use retained five-second buckets, so they can differ from whole-fight DPS. Gaps in new captures stay blank. Older records retain their original samples.

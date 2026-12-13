@@ -113,3 +113,21 @@ console.log("PASS archive recovery: preserved prior skill checkpoint and 250 rec
 assert.equal(m.appearance({barBrightness:900}).barBrightness,180);assert.equal(m.appearance({barFill:"metal",fontFamily:"bahnschrift"}).barFill,"metal");assert.equal(m.appearance({accentColor:"url(bad)"}).accentColor,undefined);assert.equal(m.appearance({accentColor:"#AABBCC"}).accentColor,"#aabbcc");assert.equal(m.appearance({barFill:"bad"}).barFill,undefined);assert.match(m.visualColor("cleric",{...m.appearanceDefaults,barBrightness:145}),/^#[0-9a-f]{6}$/);assert.equal(m.appearance({animation:"gentle"}).animation,"gentle");console.log("PASS visual token validation and palette");
 
 const chart=m.timelineSeries({...fight,timeline:[[0,100],[5000,200],[15000,300]],ownTimeline:[[0,50,1,1],[15000,75,2,1]]},0,20000,"both","dps");assert.equal(chart.points.length,3);assert.equal(chart.points[0].self,10);assert.equal(chart.points[1].self,0);assert.equal(chart.peak,60);assert.equal(chart.partial,true);assert.equal(m.timelineSeries({...fight,timeline:[[0,100]],ownTimelinePartial:true},0,5000,"self"),null);assert.equal(m.timelineSeries({...fight,timeline:[[0,100],[0,200]]},0,5000),null);console.log("PASS timeline series, gaps, partial capture and bounded buckets");
+
+const migrated=m.completeLook({barFill:'glass',record:false,lock:true,overlay:false,standbyScale:900,standbyAccent:'bad',standbyEnergy:'false'});
+assert.equal(migrated.standbyScale,125);
+assert.equal(migrated.standbyAccent,'#e8cc9c');
+assert.equal(migrated.standbyEnergy,true);
+assert.equal(migrated.numberFont,'default');
+for(const key of ['record','overlay','lock','dummySeconds','width'])assert(!Object.hasOwn(migrated,key));
+assert.equal(m.completeLook({lock:true}),null);
+assert.equal(m.completeLook({motion:false}).animation,'instant');
+assert.deepEqual(m.completeLook(JSON.parse(JSON.stringify(migrated))),migrated);
+assert.equal(m.timelineSeries({timeline:[[0,2],[4999,3]]},0,10000),null);
+assert.equal(m.timelineSeries({timeline:[[0,2],[5000,null]]},0,10000),null);
+assert.equal(m.timelineSeries({...fight,timeline:[[0,25]],ownTimeline:[]},0,5000,'self'),null);
+const single=m.timelineSeries({...fight,timeline:[[0,25]],ownTimeline:[[0,17,1,0]]},0,5000,'both','damage');
+assert.equal(single.selfAverage,17);assert.equal(single.selfPeak,17);assert.equal(single.peak,25);
+const longChart=m.timelineSeries({timeline:Array.from({length:180},(_,i)=>[i*5000,i])},0,900000);
+assert.equal(longChart.points.length,120);assert.equal(longChart.from,300000);
+console.log('PASS appearance migration, input bounds and sparse timeline cases');

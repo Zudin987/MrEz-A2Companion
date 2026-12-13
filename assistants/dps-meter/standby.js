@@ -67,7 +67,7 @@ const StandbyCard = (() => {
     stats.append(energy.group, ping.group, averagePing.group);
     card.append(portrait, stats);
     root.append(card);
-    const nodes = { wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild };
+    const nodes = { card,portrait,identity,stats,energyGroup:energy.group,wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild };
     cards.set(root, nodes);
     return nodes;
   }
@@ -88,9 +88,41 @@ const StandbyCard = (() => {
     };
   }
 
+  function applyCard(root,nodes,prefs){
+    const look={...MeterLogic.appearanceDefaults,...prefs};
+    const opacity=look.standbyFollowOpacity?prefs.opacity:look.standbyOpacity;
+    const scale=look.standbyFollowScale?prefs.scale:look.standbyScale;
+    MeterRender.applyAppearance(root,{...prefs,scale,opacity,overall:look.standbyFollowOpacity?prefs.overall:100});
+    root.classList.toggle("no-motion",prefs.motion===false||prefs.animation==="instant");
+    const signature=Object.keys(MeterLogic.standbySpecs).map(k=>look[k]).join("|");
+    if(nodes.signature===signature)return;
+    nodes.signature=signature;
+    const vars={
+      radius:look.standbyRadius+"px",accent:look.standbyAccent,panel:look.standbyPanel,
+      brightness:look.standbyBrightness/100,tint:look.standbyTint,amount:look.standbyTintAmount+"%",
+      photo:look.standbyImageOpacity/100,idle:look.standbyIdleOpacity/100,hover:look.standbyHoverOpacity/100,
+      icon:look.standbyIcon+"px",name:look.standbyNameSize/100,power:look.standbyPowerSize/100,
+      "name-font":look.standbyNameFont==="default"?"":MeterRender.fonts[look.standbyNameFont],
+      "power-font":look.standbyPowerFont==="default"?"":MeterRender.fonts[look.standbyPowerFont]
+    };
+    for(const [key,value] of Object.entries(vars))nodes.card.style.setProperty("--card-"+key,String(value));
+    nodes.card.classList.toggle("custom-panel",look.standbyPanel!=="#191f29");
+    nodes.card.classList.toggle("custom-accent",look.standbyAccent!=="#e8cc9c");
+    nodes.wallpaper.hidden=!look.standbyPhoto;
+    nodes.identity.hidden=!look.standbyIdentity;
+    nodes.energyGroup.hidden=!look.standbyEnergy;
+    nodes.ping.parentNode.hidden=nodes.averagePing.parentNode.hidden=!look.standbyPerformance;
+    nodes.stats.hidden=!look.standbyEnergy&&!look.standbyPerformance;
+    nodes.stats.classList.toggle("limited",!look.standbyEnergy||!look.standbyPerformance);
+    nodes.portrait.classList.toggle("no-photo",!look.standbyPhoto);
+    nodes.portrait.classList.toggle("stats-only",!look.standbyPhoto&&!look.standbyIdentity&&!nodes.stats.hidden);
+    root.style.setProperty("--standby-radius",vars.radius);
+    root.style.setProperty("--standby-idle",String(vars.idle));
+    root.style.setProperty("--standby-hover",String(vars.hover));
+  }
   function render(root, data, prefs, onSettings) {
-    MeterRender.applyAppearance(root, prefs);
     const nodes = cards.get(root) || create(root);
+    applyCard(root,nodes,prefs);
     put(nodes.name, data.name || "Your character");
     nodes.name.title = data.name || "";
     const label = classLabel(data.classId, data.job);

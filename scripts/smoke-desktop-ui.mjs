@@ -592,6 +592,40 @@ try{
  assert.equal(await appearance.getAttribute('data-bar-shape'),'original');
  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
  assert(await appearance.locator('.meter-head').isVisible());
+ // Check real profile lifecycle and routing, including non-appearance exclusions.
+ await meter.locator('#standbyFollowOpacity').uncheck();
+ await meter.locator('#standbyOpacity').fill('81');
+ await meter.locator('#standbyOpacity').dispatchEvent('change');
+ await meter.locator('#standbyEnergy').uncheck();
+ assert.equal(await standby.locator('.standby-energy-value').isVisible(),false);
+ await meter.locator('#visual-preview-state').selectOption('standby');
+ await meter.locator('#visual-standby-preview .standby-name').waitFor();
+ await meter.locator('#preset-name').fill('Practice');
+ await meter.locator('#preset-save').click();
+ await meter.locator('#preset-rename:enabled').waitFor();
+ const auto=meter.locator('details').filter({has:meter.locator('#theme-dummy')});
+ await auto.locator('summary').click();
+ for(const scope of ['dummy','standby','world','dungeon','abyss'])await meter.locator('#theme-'+scope).selectOption('custom:Practice');
+ await meter.locator('#preset-name').fill('Renamed');
+ await meter.locator('#preset-rename').click();
+ await meter.locator('#preset-rename:enabled').waitFor();
+ for(const scope of ['dummy','standby','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'custom:Renamed');
+ await meter.locator('#card-options .category-reset').click();
+ assert(await meter.locator('#standbyEnergy').isChecked());
+ await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===false&&window.testMeterPayload.prefs.standbyOpacity===81);
+ await meter.locator('#preset-delete').click();
+ await meter.locator('#preset-save:enabled').waitFor();
+ for(const scope of ['dummy','standby','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'');
+ await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
+ await meter.locator('#visual-preview-state').selectOption('normal');
+ for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
+  await meter.locator('#theme-'+scope).selectOption('competitive');
+  await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
+  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='vivid',scope);
+  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
+  await meter.locator('#theme-'+scope).selectOption('');
+  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.meterStyle==='standard');
+ }
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:false,ping:90,averagePing:91}});
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:2',targetName:'Tracked boss',rows:[]}});
@@ -795,6 +829,11 @@ try{
   const rangePanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Timeline · selected encounter damage'})});
   await rangePanel.locator('summary').click();
   await rangePanel.getByText(/all-hit crit 60.0%/).waitFor();await rangePanel.locator('svg').waitFor();await rangePanel.getByRole('combobox',{name:'Timeline series'}).selectOption('both');await rangePanel.locator('svg').focus();await rangePanel.locator('svg').press('ArrowRight');await rangePanel.locator('.timeline-readout').getByText(/Group .*Self/).waitFor();
+  await rangePanel.getByRole('combobox',{name:'Timeline metric'}).selectOption('damage');
+  await rangePanel.getByText('Self peak damage',{exact:true}).waitFor();
+  await rangePanel.locator('svg').press('End');
+  await rangePanel.locator('.timeline-readout').getByText(/Group .*Self .* damage/).waitFor();
+  await rangePanel.screenshot({path:path.join(output,'timeline-combined.png')});
   await rangePanel.locator('summary').click();
   const survivalPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Survival · observed incoming damage'})});
   await survivalPanel.locator('summary').click();

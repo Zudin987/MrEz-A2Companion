@@ -191,8 +191,22 @@ impl Meter {
   }else{a.omitted=a.omitted.saturating_add(i64::from(h.amount));}
   if self.pending_misses.range((h.target,h.actor,i32::MIN)..=(h.target,h.actor,i32::MAX)).next().is_some(){
   self.pending_misses.retain(|&(target,actor,skill), (at,miss,resist)|{if h.at.saturating_sub(*at)>PENDING_MS{return false;}if target==h.target&&actor==h.actor&&h.at>=*at{a.misses=a.misses.saturating_add(*miss);a.resists=a.resists.saturating_add(*resist);if a.skills.contains_key(&(skill,false))||a.skills.len()<(if priority==0{24}else{SKILLS}){let s=a.skills.entry((skill,false)).or_default();s.misses=s.misses.saturating_add(*miss);s.resists=s.resists.saturating_add(*resist);}return false;}true});}
-  let bucket=h.at.div_euclid(5000)*5000;if f.timeline.back().is_some_and(|(t,_)|*t==bucket){if let Some((_,d))=f.timeline.back_mut(){*d=d.saturating_add(i64::from(h.amount));}}else if f.timeline.back().is_none_or(|(t,_)|*t<bucket){let first=f.timeline.back().map(|(t,_)|t.saturating_add(5000)).unwrap_or(bucket).max(bucket.saturating_sub(595000));for t in (first..bucket).step_by(5000){if f.timeline.len()>=120{f.timeline.pop_front();}f.timeline.push_back((t,0));}if f.timeline.len()>=120{f.timeline.pop_front();}f.timeline.push_back((bucket,i64::from(h.amount)));}else if let Some((_,d))=f.timeline.iter_mut().rev().find(|(t,_)|*t==bucket){*d=d.saturating_add(i64::from(h.amount));}
-  if h.own&&!self.compact_only{let cutoff=f.last.div_euclid(5000)*5000-595000;while f.own_timeline.first_key_value().is_some_and(|(at,_)|*at<cutoff){f.own_timeline.pop_first();}if bucket>=cutoff{let v=f.own_timeline.entry(bucket).or_default();v.0=v.0.saturating_add(i64::from(h.amount));v.1=v.1.saturating_add(1);v.2=v.2.saturating_add(u64::from(h.crit));}}
+  // Keep only observed buckets. A gap in capture is not a measured zero.
+  let bucket=h.at.div_euclid(5000)*5000;
+  let cutoff=f.last.div_euclid(5000)*5000-595000;
+  while f.timeline.front().is_some_and(|(t,_)|*t<cutoff){f.timeline.pop_front();}
+  if bucket>=cutoff {
+   let amount=i64::from(h.amount);
+   if f.timeline.back().is_none_or(|(t,_)|*t<bucket){
+    f.timeline.push_back((bucket,amount));
+   }else if let Some((_,d))=f.timeline.iter_mut().rev().find(|(t,_)|*t==bucket){
+    *d=d.saturating_add(amount);
+   }else{
+    let i=f.timeline.partition_point(|(t,_)|*t<bucket);
+    f.timeline.insert(i,(bucket,amount));
+   }
+  }
+  if h.own&&!self.compact_only{while f.own_timeline.first_key_value().is_some_and(|(at,_)|*at<cutoff){f.own_timeline.pop_first();}if bucket>=cutoff{let v=f.own_timeline.entry(bucket).or_default();v.0=v.0.saturating_add(i64::from(h.amount));v.1=v.1.saturating_add(1);v.2=v.2.saturating_add(u64::from(h.crit));}}
   let keep=self.focus.filter(|id|*id!=h.target).and_then(|id|self.fights.get(&id)).is_some_and(|old|old.boss&&!boss&&!old.ended&&h.at.saturating_sub(old.last)<IDLE);
   if h.own{self.own_at=h.at;if self.locked.is_none()&&((self.policy.targets==1&&!h.dot)||self.policy.targets!=1&&!keep||self.focus.is_none()){self.focus=Some(h.target);}}else if self.locked.is_none()&&(self.focus.is_none()||h.at.saturating_sub(self.own_at)>IDLE){self.focus=Some(h.target);}
  }
@@ -495,4 +509,19 @@ mod companion_roadmap_replay {
  p.scope=2;m.set_policy(p);m.note_scoped(h(2,3000,false,1),0,false,false);m.note_scoped(h(1,3100,false,1),2,false,false);m.note_scoped(h(3,3200,false,1),0,false,false);m.note_scoped(h(3,3300,false,2),0,false,false);
  let v=m.snapshot(3300).unwrap();assert_eq!(v["total"],300);assert_eq!(v["rows"].as_array().unwrap().len(),3);assert!(m.select(Some(2)));assert_eq!(m.snapshot(3300).unwrap()["total"],100);
  p.dummy_seconds=60;m.set_policy(p);m.note_scoped(h(2,10000,false,1),0,false,false);m.note_scoped(h(1,11000,false,1),2,false,false);m.note_scoped(h(2,70000,false,1),0,false,false);let v=m.snapshot(70000).unwrap();assert_eq!(v["total"],200);assert_eq!(v["outcome"],"timed");
+}
+
+#[cfg(test)]
+#[test]
+fn companion_timeline_keeps_gaps_and_accepts_late_buckets() {
+ let mut meter=Meter::default();
+ let mut p=Policy::default();
+ p.dummy_seconds=60;
+ meter.set_policy(p);
+ let hit=|at|Hit{target:9,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at,skill:1,dot:false,amount:100,crit:false,dummy:true};
+ meter.note(hit(1000));
+ meter.note(hit(11000));
+ assert_eq!(meter.snapshot(11000).unwrap()["timeline"],json!([[0,100],[10000,100]]));
+ meter.note(hit(6100));
+ assert_eq!(meter.snapshot(11000).unwrap()["timeline"],json!([[0,100],[5000,100],[10000,100]]));
 }

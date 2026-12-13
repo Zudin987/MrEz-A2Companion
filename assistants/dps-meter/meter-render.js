@@ -4,7 +4,8 @@ const MeterRender=(()=>{
  const missing=new Set(),states=new WeakMap();
  const ns="http://www.w3.org/2000/svg";const glyphs={lock:"M5 10V7a3 3 0 016 0v3M4 10h8v6H4z",unlock:"M5 10V7a3 3 0 015.5-1.7M4 10h8v6H4z",settings:"M8 2v2m0 8v2M2 8h2m8 0h2M3.8 3.8l1.4 1.4m5.6 5.6 1.4 1.4m0-8.4-1.4 1.4m-5.6 5.6-1.4 1.4M8 5a3 3 0 100 6 3 3 0 000-6z",collapse:"M3 8h10",expand:"M3 8h10M8 3v10",hide:"M4 4l8 8m0-8-8 8",metric:"M3 5h10M3 8h7M3 11h4",reset:"M3 8a5 5 0 115 5M3 3v5h5"};
  function glyph(key){const s=document.createElementNS(ns,"svg");s.setAttribute("viewBox","0 0 16 18");s.setAttribute("aria-hidden","true");const p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({d:glyphs[key],fill:"none",stroke:"currentColor","stroke-width":"1.5","stroke-linecap":"round","stroke-linejoin":"round"}))p.setAttribute(k,v);s.append(p);return s;}
- function motion(p){return p.animation!=="instant"&&p.motion!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches;}
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+ function motion(p){return p.animation!=="instant"&&p.motion!==false&&!reduced.matches;}
  const put=(n,v)=>{v=String(v);if(n.textContent!==v)n.textContent=v;};
  function numberCell(className){
   const cell=el("span",className);
@@ -12,8 +13,10 @@ const MeterRender=(()=>{
   return cell;
  }
  function updateNumber(cell,value,format){
+  if(cell.lastNumber===value&&cell.lastFormat===format)return;
+  cell.lastNumber=value;cell.lastFormat=format;
   const label=MeterLogic.format(value,format);
-  const long=format==="full"&&label.length>8;
+  const long=format==="full"&&label.length>7;
   put(cell.firstChild,label);
   put(cell.lastChild,long?MeterLogic.fmt(value):"");
   cell.classList.toggle("long-number",long);
@@ -99,9 +102,16 @@ const MeterRender=(()=>{
  }
  function updateRow(entry,r,i,metric,leader,prefs){
   entry.data=r;entry.line.classList.toggle("own",r.own===true);entry.line.classList.toggle("dead",r.dead===true);entry.line.title=r.dead?"Dead · "+(r.deaths||0)+" deaths":(r.deaths||0)+" deaths";
-  const job=MeterLogic.job(r.job),visual=MeterLogic.visualColor(job,prefs);if(entry.visual!==visual){entry.visual=visual;entry.line.style.setProperty("--job",visual);}if(job!==entry.job){entry.job=job;entry.icon.title=job||"Unknown class";entry.icon.textContent=job.slice(0,1).toUpperCase()||"?";
+  const job=MeterLogic.job(r.job);
+  const key=Object.hasOwn(iconFiles,job)?job:"unknown";
+  const visual=prefs.palette[key]??=MeterLogic.visualColor(key,prefs);if(entry.visual!==visual){entry.visual=visual;entry.line.style.setProperty("--job",visual);}if(job!==entry.job){entry.job=job;entry.icon.title=job||"Unknown class";entry.icon.textContent=job.slice(0,1).toUpperCase()||"?";
    if(iconFiles[job]&&!missing.has(job)){const img=el("img");img.alt=job;img.decoding="async";img.onload=()=>{if(entry.job===job)entry.icon.replaceChildren(img)};img.onerror=()=>missing.add(job);img.src="assets/classes/"+iconFiles[job]+".png";}}
-  if(entry.place!==undefined&&entry.place!==i&&r.own&&prefs.highlightAnimation==="rank"&&motion(prefs))entry.line.animate([{outline:"1px solid "+prefs.highlightColor},{outline:"1px solid transparent"}],{duration:400});entry.place=i;put(entry.rank,String(i+1));entry.rank.dataset.place=String(i+1);
+  if(r.dead||!r.own||!motion(prefs)||prefs.ownHighlight==="off"||prefs.highlightAnimation!=="rank")entry.flash?.cancel();
+  else if(entry.place!==undefined&&entry.place!==i&&r.own){
+   entry.flash?.cancel();
+   entry.flash=entry.line.animate([{outline:"2px solid var(--mark)",outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],{duration:400});
+  }
+  if(entry.place!==i){entry.place=i;put(entry.rank,String(i+1));entry.rank.dataset.place=String(i+1);}
   put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";
   put(entry.power,r.cp?((r.cp>=1e6?(r.cp/1e6).toFixed(1)+"M":(r.cp/1000).toFixed(1)+"K")):"");
   if(Number.isFinite(r.cp))entry.power.title=Math.round(r.cp).toLocaleString("en-US")+" combat power";
@@ -117,8 +127,14 @@ const MeterRender=(()=>{
   entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Party damage contribution";
   const fill=String(MeterLogic.ratio(r,metric,leader,prefs.barBasis));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);
  }
+ const fonts={default:'"Segoe UI Variable","Segoe UI",system-ui,sans-serif',segoe:'"Segoe UI",sans-serif',arial:'Arial,sans-serif',bahnschrift:'Bahnschrift,"Segoe UI",sans-serif',trebuchet:'"Trebuchet MS",sans-serif',georgia:'Georgia,serif',verdana:'Verdana,sans-serif',tahoma:'Tahoma,sans-serif',consolas:'Consolas,monospace'};
+ const layout=new WeakMap();
  function applyAppearance(root,prefs){
-  const opacity=Number(prefs.opacity),overall=Number(prefs.overall),scale=Number(prefs.scale);root.style.setProperty("--alpha",String(Math.max(.1,Math.min(1,(Number.isFinite(opacity)?opacity:72)/100))));root.style.setProperty("--overall",String(Math.max(.2,Math.min(1,(Number.isFinite(overall)?overall:100)/100))));root.style.setProperty("--scale",String(Math.max(.65,Math.min(1.25,(Number.isFinite(scale)?scale:100)/100))));
+  const opacity=Number(prefs.opacity),overall=Number(prefs.overall),scale=Number(prefs.scale);
+  const sig=[opacity,overall,scale,prefs.width,prefs.lock].join("/");
+  if(layout.get(root)===sig)return Math.max(320,Math.min(640,Number(prefs.width)||398));
+  layout.set(root,sig);
+  root.style.setProperty("--alpha",String(Math.max(.1,Math.min(1,(Number.isFinite(opacity)?opacity:72)/100))));root.style.setProperty("--overall",String(Math.max(.2,Math.min(1,(Number.isFinite(overall)?overall:100)/100))));root.style.setProperty("--scale",String(Math.max(.65,Math.min(1.25,(Number.isFinite(scale)?scale:100)/100))));
   const width=Math.max(320,Math.min(640,Number(prefs.width)||398));
   root.style.setProperty("--width",width+"px");root.classList.toggle("narrow",width<=352);root.classList.toggle("is-locked",prefs.lock===true);
   return width;
@@ -129,20 +145,39 @@ const MeterRender=(()=>{
   const nearby=view?.captureScope==="nearby",selfOnly=view?.captureScope==="self";put(state.partyLabel,nearby?"Observed DPS":selfOnly?"Personal DPS":"Party DPS");state.scopeNote.hidden=!(nearby||view?.truncated);put(state.scopeNote,view?.truncated?"Partial capture · tracking limit reached":nearby?"Observed damage only":"");
   const trackedTargets=Array.isArray(view?.targets)?view.targets.slice(0,8):[],targetSignature=JSON.stringify(trackedTargets);state.targetSelect.hidden=!onAction||prefs.historyView===true||trackedTargets.length<2&&!view?.targetLocked;if(state.targetSelect.dataset.key!==targetSignature){state.targetSelect.dataset.key=targetSignature;state.targetSelect.replaceChildren(new Option("Follow target",""),...trackedTargets.map(t=>new Option((t.name||"Target")+" · "+t.id,String(t.id))));}state.targetSelect.value=view?.targetLocked?String(view.target):"";
   const columns=MeterLogic.visibleColumns(root.offsetWidth||width,prefs);
-  const style={...MeterLogic.appearanceDefaults,...MeterLogic.appearance(prefs)};
+  // One sanitized appearance and at most ten class colors per root.
+  let style=state.style;
+  if(!style||MeterLogic.appearanceKeys.some(k=>state.tokens[k]!==prefs[k])){
+   state.tokens=Object.fromEntries(MeterLogic.appearanceKeys.map(k=>[k,prefs[k]]));
+   style=state.style={...MeterLogic.appearanceDefaults,...MeterLogic.appearance(prefs),palette:Object.create(null)};
   for(const k of ["meterStyle","barShape","barDirection","barFill","ownHighlight","numberFormat","animation","rowStyle","deadStyle","barEdge","headerStyle","footerStyle","iconStyle","textShadow","highlightAnimation","panelShadow","barColorMode"])if(root.dataset[k]!==style[k])root.dataset[k]=style[k];
-  const themeSig=JSON.stringify(MeterLogic.appearance(style));if(state.themeSig!==themeSig){state.themeSig=themeSig;
- const fonts={default:'"Segoe UI Variable","Segoe UI",system-ui,sans-serif',segoe:'"Segoe UI",sans-serif',arial:'Arial,sans-serif',bahnschrift:'Bahnschrift,"Segoe UI",sans-serif',trebuchet:'"Trebuchet MS",sans-serif',georgia:'Georgia,serif',verdana:'Verdana,sans-serif',tahoma:'Tahoma,sans-serif',consolas:'Consolas,monospace'};
- const weights={normal:400,medium:500,semibold:600,bold:750},angles={horizontal:"90deg",reverse:"270deg",vertical:"180deg",diagonal:"135deg"};
- const vars={"--v-font":style.fontFamily==="default"?"":fonts[style.fontFamily],"--v-number-font":style.numberFont==="default"?"":fonts[style.numberFont],"--v-weight":weights[style.fontWeight]||"","--v-num-weight":weights[style.numberWeight]||"","--v-name-size":style.nameSize/100,"--v-number-size":style.numberSize/100,"--v-small-size":style.smallSize/100,"--v-header-size":style.headerSize/100,"--v-letter":style.letterSpacing/100+"em","--v-text":style.textContrast/100,"--v-angle":angles[style.gradientDirection],"--v-intensity":style.barIntensity/100,"--v-texture":style.barTexture/100,"--v-sheen":style.barSheen/100,"--v-border":style.barBorder+"px","--v-bar-radius":style.barRadius<0?"":style.barRadius+"px","--v-row-opacity":style.rowOpacity/100,"--v-row-gap":style.rowGap<0?"":style.rowGap+"px","--v-row-radius":style.rowRadius<0?"":style.rowRadius+"px","--v-row-border":style.rowBorder+"px","--v-hover":style.hoverBrightness/100,"--v-highlight":style.highlightColor,"--v-highlight-strength":style.highlightStrength+"%","--v-panel":style.panelColor,"--v-panel-tint":style.panelTint+"%","--v-panel-radius":style.panelRadius<0?"":style.panelRadius+"px","--v-panel-border":style.panelBorder<0?"":style.panelBorder+"px","--v-panel-edge":style.panelBorderColor,"--v-accent":style.accentColor,"--v-accent-strength":style.accentStrength+"%","--v-darkness":Math.abs(style.backgroundDarkness-100)*2+"%","--v-dark-target":style.backgroundDarkness>100?"black":"#d7e0e8","--v-icon":style.iconSize/100,"--v-gradient-start":style.gradientStart,"--v-gradient-end":style.gradientEnd};
- for(const [key,value] of Object.entries(vars))root.style.setProperty(key,String(value));root.classList.toggle("v-panel-radius",style.panelRadius>=0);root.classList.toggle("v-panel-border",style.panelBorder>=0);root.classList.toggle("v-row-gap",style.rowGap>=0);root.classList.toggle("v-gradient-direction",style.gradientDirection!=="horizontal");root.classList.toggle("v-custom-gradient",style.customGradient);root.classList.toggle("v-panel-tinted",style.panelTint>0);root.classList.toggle("v-protect",style.lowOpacityProtection);root.classList.toggle("v-typography",style.fontFamily!=="default"||style.numberFont!=="default"||style.fontWeight!=="original"||style.numberWeight!=="original"||style.nameSize!==100||style.numberSize!==100||style.smallSize!==100||style.headerSize!==100||style.letterSpacing!==0);root.classList.toggle("v-custom-font",style.fontFamily!=="default");root.classList.toggle("v-custom-number",style.numberFont!=="default");root.classList.toggle("v-custom-accent",style.accentColor!=="#dcc896"||style.accentStrength!==100);root.classList.toggle("v-intense",style.barIntensity!==100);root.classList.toggle("v-styled-row",style.rowOpacity!==100||style.rowBorder>0||style.rowRadius>=0);root.classList.toggle("v-dark-panel",style.backgroundDarkness!==100);root.classList.toggle("v-adjusted-text",style.textContrast!==100);root.classList.toggle("v-bar-border",style.barBorder>0);root.classList.toggle("v-bar-radius",style.barRadius>=0);}
+
+
+ const rtl=style.barDirection==="right";
+ const weights={normal:400,medium:500,semibold:600,bold:750},angles={horizontal:rtl?"270deg":"90deg",reverse:rtl?"90deg":"270deg",vertical:"180deg",diagonal:rtl?"225deg":"135deg"};
+ const vars={"--v-font":style.fontFamily==="default"?"":fonts[style.fontFamily],"--v-number-font":style.numberFont==="default"?"":fonts[style.numberFont],"--v-weight":weights[style.fontWeight]||"","--v-num-weight":weights[style.numberWeight]||"","--v-name-size":style.nameSize/100,"--v-number-size":style.numberSize/100,"--v-small-size":style.smallSize/100,"--v-header-size":style.headerSize/100,"--v-letter":style.letterSpacing/100+"em","--v-text":style.textContrast/100,"--v-angle":angles[style.gradientDirection],"--v-intensity":style.barIntensity/100,"--v-texture":style.barTexture/100,"--v-sheen":style.barSheen/100,"--v-border":style.barBorder+"px","--v-bar-radius":style.barRadius<0?"":style.barRadius+"px","--v-row-opacity":style.rowOpacity/100,"--v-row-gap":style.rowGap<0?"":style.rowGap+"px","--v-row-radius":style.rowRadius<0?"":style.rowRadius+"px","--v-row-border":style.rowBorder+"px","--v-hover":style.hoverBrightness/100,"--v-highlight":style.highlightColor,"--v-highlight-strength":style.highlightStrength+"%","--v-panel":style.panelColor,"--v-panel-tint":style.panelTint+"%","--v-panel-radius":style.panelRadius<0?"":style.panelRadius+"px","--v-panel-border":style.panelBorder<0?"":style.panelBorder+"px","--v-panel-edge":style.panelBorderColor,"--v-accent":style.accentColor,"--v-accent-strength":style.accentStrength+"%","--v-darkness":Math.abs(style.backgroundDarkness-100)*2+"%","--v-dark-target":style.backgroundDarkness>100?"black":"#d7e0e8","--v-icon":style.iconSize/100,"--v-gradient-start":MeterLogic.visualColor("",style,style.gradientStart),"--v-gradient-end":MeterLogic.visualColor("",style,style.gradientEnd)};
+ for(const [key,value] of Object.entries(vars))root.style.setProperty(key,String(value));root.classList.toggle("v-panel-radius",style.panelRadius>=0);root.classList.toggle("v-panel-border",style.panelBorder>=0);root.classList.toggle("v-row-gap",style.rowGap>=0);root.classList.toggle("v-custom-gradient",style.customGradient);root.classList.toggle("v-panel-tinted",style.panelTint>0);root.classList.toggle("v-protect",style.lowOpacityProtection);root.classList.toggle("v-typography",style.fontFamily!=="default"||style.numberFont!=="default"||style.fontWeight!=="original"||style.numberWeight!=="original"||style.nameSize!==100||style.numberSize!==100||style.smallSize!==100||style.headerSize!==100||style.letterSpacing!==0);root.classList.toggle("v-custom-font",style.fontFamily!=="default");root.classList.toggle("v-custom-number",style.numberFont!=="default");root.classList.toggle("v-custom-accent",style.accentColor!=="#dcc896"||style.accentStrength!==100);root.classList.toggle("v-dark-panel",style.backgroundDarkness!==100);root.classList.toggle("v-adjusted-text",style.textContrast!==100);root.classList.toggle("v-bar-border",style.barBorder>0);root.classList.toggle("v-bar-radius",style.barRadius>=0&&!["angle","bevel"].includes(style.barShape));
+  root.classList.toggle("custom-edge",style.panelBorderColor!=="#68778a");
+  root.classList.toggle("custom-mark",style.highlightColor!=="#e5c48e"||style.highlightStrength!==65);
+  root.classList.toggle("wide-type",style.numberSize>105||style.smallSize>105||style.letterSpacing>3||style.numberFont==="consolas");
+  root.classList.toggle("v-row-border",style.rowBorder>0);
+  root.classList.toggle("v-row-radius",style.rowRadius>=0);
+  root.classList.toggle("v-row-opacity",style.rowOpacity!==100);
+  root.classList.toggle("v-hover",style.hoverBrightness!==100);
+  root.classList.toggle("v-numbers",style.numberWeight!=="original");
+  root.classList.toggle("v-custom-size",style.numberSize!==100);
+  root.style.setProperty("--mark-alpha",String(style.highlightStrength/100));
+  root.style.setProperty("--bar-side",rtl?"2px":"-2px");
+  root.style.setProperty("--bar-axis",rtl?"270deg":"90deg");
  root.classList.toggle("hide-header",style.showHeader===false);
   root.classList.toggle("hide-column-labels",style.showColumnLabels===false);
-  root.classList.toggle("has-actions",!!onAction);
+
   root.style.setProperty("--custom-row",style.rowHeight?style.rowHeight+"px":"");
   root.style.setProperty("--bar-opacity",style.barOpacity<0?"calc(var(--alpha)*.84)":String(style.barOpacity/100));
   const duration=style.animation==="gentle"?600:style.animation==="instant"?0:350;
   root.style.setProperty("--bar-duration",duration+"ms");
+  }
+  root.classList.toggle("has-actions",!!onAction);
   root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs));
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
   const historical=prefs.historyView===true;const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);
@@ -250,7 +285,7 @@ const MeterRender=(()=>{
   if(animate&&state.ghosts.size<16){const y=e.line.offsetTop;e.line.classList.add("is-exiting");e.line.style.top=y+"px";e.line.setAttribute("aria-hidden","true");e.line.tabIndex=-1;state.ghosts.add(e.line);const a=e.line.animate([{opacity:1},{opacity:0,transform:"translateX(5px)"}],{duration:style.animation==="gentle"?300:150,easing:"ease-out",fill:"forwards"});a.onfinish=()=>{e.line.remove();state.ghosts.delete(e.line);};}else e.line.remove();state.rows.delete(id);}
  rows.forEach(r=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(animate)e.anim=e.line.animate([{opacity:0,transform:"translateY(3px)"},{opacity:1,transform:"none"}],{duration:style.animation==="gentle"?380:190,easing:"ease-out"});}updateRow(e,r,places.get(r.id),metric,leader,style);});
  if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);state.list.append(...nodes);state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate([{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:style.animation==="gentle"?560:280,easing:"cubic-bezier(.2,.7,.2,1)"});}}}
- if(!animate)for(const e of state.rows.values())if(e.anim)e.anim.cancel();state.empty.hidden=rows.length>0;
+ if(!animate)for(const e of state.rows.values())if(e.anim){e.anim.cancel();e.anim=null;}state.empty.hidden=rows.length>0;
  if(state.metric!==null&&state.metric!==metric&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="gentle"?360:180,easing:"ease-out"});}if(!animate)state.metricAnim?.cancel();state.metric=metric;
   const avg=historical?view?.performance:MeterLogic.rollingPerformance(view,prefs.performanceWindow);
   const ping=historical?null:view?.ping,fps=historical?null:view?.fps;
@@ -266,13 +301,14 @@ const MeterRender=(()=>{
   state.foot.title=view?.truncated?"Partial data: actor limit reached":MeterLogic.rows(view).some(r=>r.omitted>0)?"Partial skill breakdown: skill limit reached":"";
  }
  function resize(root,width){
+  layout.delete(root);
   root.style.setProperty("--width",width+"px");
   root.classList.toggle("narrow",width<=352);
   const state=states.get(root);
   if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
- return {render,el,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
+ return {fonts,render,el,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
 })();
 const MeterDetails=(()=>{
  const E=MeterRender.el,fmt=MeterLogic.fmt,rate=x=>Number.isFinite(x)?x.toFixed(1)+"%":"—",num=x=>Number.isFinite(x)?Math.round(x).toLocaleString("en-US"):"—";
@@ -400,9 +436,17 @@ const MeterDetails=(()=>{
   st.castBox=E("details","analysis-casts");st.castBox.append(E("summary","","Own observed skill starts"));st.castList=E("div","");st.castBox.append(st.castList);root.append(st.castBox);root.append(E("p","analysis-note","Damage events count packets, not skill casts or individual hit components. Healing and boss damage taken are observed for tracked actors during the focused fight; missing events are not estimated."));
   st.rotation=E("details","analysis-casts");st.rotation.append(E("summary","","Rotation · observed self casts"));st.rotationFilter=E("select","review-range-select");st.rotationFilter.setAttribute("aria-label","Opening rotation range");for(const [n,label] of [[0,"All retained"],[15,"Opening 15s"],[30,"Opening 30s"],[60,"Opening 60s"]])st.rotationFilter.append(new Option(label,String(n)));st.rotationRows=E("div","");st.rotation.append(st.rotationFilter,st.rotationRows);root.append(st.rotation);
   st.survival=E("details","analysis-casts");st.survival.append(E("summary","","Survival · observed incoming damage"));st.survivalRows=E("div","");st.survival.append(st.survivalRows);root.append(st.survival);
-  st.range=E("details","analysis-casts");st.range.append(E("summary","","Timeline · selected encounter damage"));st.rangeStart=E("select","review-range-select");st.rangeEnd=E("select","review-range-select");st.rangeStart.setAttribute("aria-label","First bucket");st.rangeEnd.setAttribute("aria-label","Last bucket");st.rangeRows=E("p","analysis-note");st.personalRangeRows=E("p","analysis-note");st.rangeReset=button("Reset range",()=>{st.rangeKey=null;renderRoadmap(st);});st.rangeLast=button("Last ~30s",()=>{st.rangeEnd.selectedIndex=st.rangeEnd.options.length-1;st.rangeStart.selectedIndex=Math.max(0,st.rangeStart.options.length-6);renderRoadmap(st);});st.chartMode=E("select","review-range-select");st.chartMode.setAttribute("aria-label","Timeline series");for(const [v,l] of [["group","Tracked group"],["self","Personal"],["both","Group + personal"]])st.chartMode.append(new Option(l,v));
+  st.range=E("details","analysis-casts");st.range.append(E("summary","","Timeline · selected encounter damage"));st.rangeStart=E("select","review-range-select");st.rangeEnd=E("select","review-range-select");st.rangeStart.setAttribute("aria-label","First bucket");st.rangeEnd.setAttribute("aria-label","Last bucket");st.rangeRows=E("p","analysis-note");st.personalRangeRows=E("p","analysis-note");st.rangeReset=button("Reset range",()=>{st.rangeKey=null;renderRoadmap(st);});const lastWindow=seconds=>button("Last "+seconds+"s",()=>{
+   const end=st.rangeEnd.options.length-1;if(end<0)return;
+   st.rangeEnd.selectedIndex=end;
+   const min=Number(st.rangeEnd.value)+5000-seconds*1000;
+   st.rangeStart.selectedIndex=Array.from(st.rangeStart.options).findIndex(option=>Number(option.value)>=min);
+   renderRoadmap(st);
+  });
+  st.rangeLast=lastWindow(30);st.rangeMinute=lastWindow(60);
+  st.chartMode=E("select","review-range-select");st.chartMode.setAttribute("aria-label","Timeline series");for(const [v,l] of [["group","Tracked group"],["self","Personal"],["both","Group + personal"]])st.chartMode.append(new Option(l,v));
  st.chartMetric=E("select","review-range-select");st.chartMetric.setAttribute("aria-label","Timeline metric");st.chartMetric.append(new Option("DPS","dps"),new Option("Damage per bucket","damage"));
- const chartTools=E("div","timeline-tools");chartTools.append(st.chartMode,st.chartMetric,st.rangeStart,st.rangeEnd,st.rangeReset,st.rangeLast);
+ const chartTools=E("div","timeline-tools");chartTools.append(st.chartMode,st.chartMetric,st.rangeStart,st.rangeEnd,st.rangeReset,st.rangeLast,st.rangeMinute);
  st.timelineChart=E("div","timeline-chart");st.chartStats=E("div","timeline-stats");st.chartHint=E("p","analysis-note","Hover or use Left/Right on the chart to inspect a bucket.");st.chartReadout=E("div","timeline-readout");st.chartReadout.setAttribute("aria-live","polite");
  st.range.append(chartTools,st.timelineChart,st.chartStats,st.chartReadout,st.chartHint,st.rangeRows,st.personalRangeRows);root.append(st.range);st.chartMode.onchange=st.chartMetric.onchange=()=>{st.chartSig=null;renderRoadmap(st);};
   st.rotationFilter.onchange=st.rangeStart.onchange=st.rangeEnd.onchange=()=>renderRoadmap(st);for(const box of [st.rotation,st.survival,st.range])box.ontoggle=()=>{if(box.open)renderRoadmap(st);};
@@ -414,34 +458,109 @@ const MeterDetails=(()=>{
   st.rotation.hidden=!r.own;st.survival.hidden=!r.own;
   if(st.rotation.open&&r.own){const entries=MeterLogic.rotation(v,Number(st.rotationFilter.value)||Infinity);putRows(st.rotationRows,[v.castOrderPartial?"Earlier casts omitted by retention limit.":"Observed starts only; not damage events or cast completion.",...entries.map(c=>"+"+(c.ms/1000).toFixed(2)+"s · "+c.name+(c.gap===null?"":" · gap "+(c.gap/1000).toFixed(2)+"s")), ...(!entries.length?["No ordered casts available in this range."]:[])]);}
   if(st.survival.open&&r.own){const recaps=Array.isArray(v.deathRecaps)?v.deathRecaps.slice(-8):[];const lines=["Only observed focused-boss damage; skill name or code when decoded. No verified killing blow, HP, shield or healing attribution."];for(const recap of recaps){if(!Array.isArray(recap)||!Number.isFinite(recap[0])||!Array.isArray(recap[2]))continue;const [at,partial,events]=recap;lines.push("Death at +"+((at-v.start)/1000).toFixed(1)+"s"+(partial?" · buffer limited":""));for(const x of events.slice(-128))if(Array.isArray(x)&&Number.isFinite(x[0])&&Number.isFinite(x[2]))lines.push("−"+((at-x[0])/1000).toFixed(2)+"s · "+num(x[2])+" damage · source #"+String(x[1])+(Number.isInteger(x[3])&&x[3]>0?" · "+(typeof v.deathSkillNames?.[x[3]]==="string"?v.deathSkillNames[x[3]]:"skill #"+x[3]):""));}if(!recaps.length)lines.push("No retained death recap.");putRows(st.survivalRows,lines);}
-  if(st.range.open){const buckets=(Array.isArray(v.timeline)?v.timeline:[]).filter(b=>Array.isArray(b)&&Number.isSafeInteger(b[0])).slice(-120);const key=String(v.id);const changed=st.rangeKey!==key;const oldStart=st.rangeStart.value,oldEnd=st.rangeEnd.value,followEnd=st.rangeEnd.selectedIndex===st.rangeEnd.options.length-1;const signature=JSON.stringify(buckets.map(b=>b[0]));if(changed||st.rangeSignature!==signature){st.rangeKey=key;st.rangeSignature=signature;for(const select of [st.rangeStart,st.rangeEnd]){select.replaceChildren(...buckets.map(b=>new Option(((b[0]-v.start)/1000).toFixed(0)+"s",String(b[0]))));}if(!changed&&buckets.some(b=>String(b[0])===oldStart))st.rangeStart.value=oldStart;else st.rangeStart.selectedIndex=0;if(!changed&&!followEnd&&buckets.some(b=>String(b[0])===oldEnd))st.rangeEnd.value=oldEnd;else st.rangeEnd.selectedIndex=buckets.length-1;}
-   const x=buckets.length?MeterLogic.reviewRange(v,Number(st.rangeStart.value),Number(st.rangeEnd.value)+5000):null;put(st.rangeRows,x?fmt(x.damage)+" observed encounter damage · "+fmt(x.dps)+" per bucket second · "+x.seconds+"s"+(x.partial?" · gaps":"")+" · not personal DPS; edge buckets may be partial.":"Select a valid range of retained buckets.");const own=r.own&&x?MeterLogic.personalRange(v,Number(st.rangeStart.value),Number(st.rangeEnd.value)+5000):null;put(st.personalRangeRows,own?"Self · "+fmt(own.damage)+" damage · "+fmt(own.dps)+" DPS · "+num(own.hits)+" observed hits · all-hit crit "+rate(own.crit)+(own.partial?" · partial":""):r.own?"Personal range data unavailable for this capture.":"Personal range currently available for self only.");
- const hasSelf=r.own&&x&&MeterLogic.personalRange(v,Number(st.rangeStart.value),Number(st.rangeEnd.value)+5000);for(const opt of st.chartMode.options)opt.disabled=opt.value!=="group"&&!hasSelf;if(!hasSelf)st.chartMode.value="group";drawTimeline(st,v);}
-
+  if(st.selecting&&st.rangeKey!==String(v.id))st.selecting=null;
+  if(!st.range.open||st.selecting)return;
+  const buckets=(Array.isArray(v.timeline)?v.timeline:[]).slice(-120)
+   .filter(b=>Array.isArray(b)&&Number.isSafeInteger(b[0])&&Number.isFinite(b[1])&&b[1]>=0)
+   .sort((a,b)=>a[0]-b[0]);
+  const key=String(v.id),changed=st.rangeKey!==key;
+  const origin=Number.isFinite(v.start)?v.start:buckets[0]?.[0]??0;
+  const signature=JSON.stringify([origin,buckets.map(b=>b[0])]);
+  if(changed||st.rangeSignature!==signature){
+   st.rangeKey=key;st.rangeSignature=signature;
+   const first=st.rangeStart.value,last=st.rangeEnd.value;
+   const follow=st.rangeEnd.selectedIndex===st.rangeEnd.options.length-1;
+   for(const select of [st.rangeStart,st.rangeEnd]){
+    const offset=select===st.rangeEnd?5000:0;
+    select.replaceChildren(...buckets.map(([at])=>new Option(MeterLogic.elapsed(Math.max(0,at+offset-origin)),String(at))));
+    select.disabled=!buckets.length;
+   }
+   if(!changed&&buckets.some(b=>String(b[0])===first))st.rangeStart.value=first;
+   if(!changed&&!follow&&buckets.some(b=>String(b[0])===last))st.rangeEnd.value=last;
+   else st.rangeEnd.selectedIndex=buckets.length-1;
+   for(const control of [st.rangeReset,st.rangeLast,st.rangeMinute])control.disabled=!buckets.length;
+  }
+  const from=Number(st.rangeStart.value),to=Number(st.rangeEnd.value)+5000;
+  const x=buckets.length?MeterLogic.reviewRange(v,from,to):null;
+  const own=r.own&&x?MeterLogic.personalRange(v,from,to):null;
+  put(st.rangeRows,x?fmt(x.damage)+" tracked damage · "+x.seconds+"s of buckets"+(x.partial?" · gaps":""):buckets.length?"Choose an end after the start.":"No buckets retained for this encounter.");
+  put(st.personalRangeRows,!x?"":own?"Self · "+fmt(own.damage)+" damage · "+fmt(own.dps)+" DPS · "+num(own.hits)+" observed hits · all-hit crit "+rate(own.crit)+(own.partial?" · partial":""):r.own?"Personal data unavailable for this capture.":"Personal data is available for your character only.");
+  for(const opt of st.chartMode.options)opt.disabled=opt.value!=="group"&&!own;
+  if(!own)st.chartMode.value="group";
+  drawTimeline(st,v,origin);
  }
- function drawTimeline(st,v){
- const from=Number(st.rangeStart.value),to=Number(st.rangeEnd.value)+5000,mode=st.chartMode.value,metric=st.chartMetric.value,series=MeterLogic.timelineSeries(v,from,to,mode,metric),start=Number.isFinite(v.start)?v.start:from;
+ function drawTimeline(st,v,start){
+ const from=Number(st.rangeStart.value),to=Number(st.rangeEnd.value)+5000,mode=st.chartMode.value,metric=st.chartMetric.value,series=MeterLogic.timelineSeries(v,from,to,mode,metric);
  const marks=[];for(const recap of (Array.isArray(v.deathRecaps)?v.deathRecaps.slice(-8):[])){if(Number.isFinite(recap?.[0]))marks.push({at:recap[0],label:"Observed death",kind:"death"});}
  for(const mark of (Array.isArray(v.review?.markers)?v.review.markers.slice(0,4):[])){if(Number.isFinite(mark?.ms)&&Number.isFinite(mark.threshold))marks.push({at:start+mark.ms,label:"Boss HP crossed "+mark.threshold+"%",kind:"hp"});}
  for(const mark of (Array.isArray(v.review?.buffMarkers)?v.review.buffMarkers.slice(-24):[])){if(Number.isFinite(mark?.ms)&&typeof mark.label==="string")marks.push({at:start+mark.ms,label:mark.label.slice(0,90),kind:"buff"});}
- const markers=marks.filter(x=>x.at>=from&&x.at<=to).sort((a,b)=>a.at-b.at);
- const sig=JSON.stringify([mode,metric,series,markers,start]);if(sig===st.chartSig)return;const focusHeld=st.timelineChart.contains(document.activeElement),inspectAt=st.chartInspectId===String(v.id)?st.chartInspectAt:null;st.chartSig=sig;st.timelineChart.replaceChildren();st.chartStats.replaceChildren();st.chartReadout.textContent="";
- if(!series){st.timelineChart.textContent="No observed data for this range.";return;}
+ const markers=marks.filter(x=>x.at>=from&&x.at<to).sort((a,b)=>a.at-b.at);
+ const sig=JSON.stringify([v.id,mode,metric,series,markers,start]);if(sig===st.chartSig)return;const focusHeld=st.timelineChart.contains(document.activeElement),inspectAt=st.chartInspectId===String(v.id)?st.chartInspectAt:null;st.chartSig=sig;st.timelineChart.replaceChildren();st.chartStats.replaceChildren();st.chartReadout.textContent="";
+ st.timelineChart.hidden=st.chartHint.hidden=st.chartStats.hidden=!series;if(!series)return;
  const ns="http://www.w3.org/2000/svg",make=(tag,attrs={},text)=>{const e=document.createElementNS(ns,tag);for(const [k,val] of Object.entries(attrs))e.setAttribute(k,String(val));if(text!==undefined)e.textContent=text;return e;};
- const W=440,H=180,L=53,R=13,T=14,B=31,plotW=W-L-R,plotH=H-T-B,span=Math.max(5000,series.to-series.from),X=at=>L+(at-series.from)/span*plotW,Y=n=>T+plotH*(1-n/series.axis);
+ const W=440,H=180,L=60,R=15,T=14,B=31,plotW=W-L-R,plotH=H-T-B,span=Math.max(5000,series.to-series.from),X=at=>L+(at-series.from)/span*plotW,Y=n=>T+plotH*(1-n/series.axis);
  const svg=make("svg",{viewBox:"0 0 "+W+" "+H,role:"img",tabindex:0,"aria-label":"Observed combat timeline. Use left and right arrows to inspect buckets."});
- const grid=make("g",{class:"timeline-grid"});for(let i=0;i<=4;i++){const val=series.axis*i/4,y=Y(val);grid.append(make("line",{x1:L,y1:y,x2:W-R,y2:y}),make("text",{x:L-6,y:y+3,"text-anchor":"end"},fmt(val)));}for(let i=0;i<=4;i++){const at=series.from+span*i/4;grid.append(make("text",{x:X(at),y:H-12,"text-anchor":i===0?"start":i===4?"end":"middle"},MeterLogic.elapsed(Math.max(0,at-start))));}svg.append(grid);
+ const grid=make("g",{class:"timeline-grid"});for(let i=0;i<=4;i++){const val=series.axis*i/4,y=Y(val);grid.append(make("line",{x1:L,y1:y,x2:W-R,y2:y}),make("text",{x:L-6,y:y+3,"text-anchor":"end"},val>0&&val<10?String(+val.toFixed(2)):fmt(val)));}const ticks=Math.min(4,Math.ceil(span/5000));for(let i=0;i<=ticks;i++){const at=series.from+span*i/ticks;grid.append(make("text",{x:X(at),y:H-12,"text-anchor":i===0?"start":i===ticks?"end":"middle"},MeterLogic.elapsed(Math.max(0,at-start))));}svg.append(grid);
  const draw=(key,klass)=>{let chunks=[],chunk=[];for(const point of series.points){const val=point[key];if(!Number.isFinite(val)){if(chunk.length)chunks.push(chunk);chunk=[];continue;}if(chunk.length&&point.at-chunk.at(-1).at!==5000){chunks.push(chunk);chunk=[];}chunk.push(point);}if(chunk.length)chunks.push(chunk);
  for(const part of chunks){const coords=part.map(point=>[X(point.at+2500),Y(point[key])]);if(coords.length===1){svg.append(make("circle",{cx:coords[0][0],cy:coords[0][1],r:3,class:klass+" timeline-point"}));continue;}
  const line=coords.map(([x,y],i)=>(i?"L":"M")+x+" "+y).join(" ");svg.append(make("path",{d:line+" L"+coords.at(-1)[0]+" "+(H-B)+" L"+coords[0][0]+" "+(H-B)+" Z",class:klass+" timeline-area"}),make("path",{d:line,class:klass+" timeline-line"}));}};
  if(mode!=="self")draw("group","timeline-group");if(mode!=="group"&&series.ownAvailable)draw("self","timeline-self");
  const markGroup=make("g",{class:"timeline-markers"});for(const mark of markers){const x=X(mark.at),node=make("g",{class:"timeline-mark-"+mark.kind});node.append(make("line",{x1:x,x2:x,y1:T,y2:H-B}),make("circle",{cx:x,cy:T+4,r:2.8}),make("title",{},mark.label));markGroup.append(node);}svg.append(markGroup);
  const cursor=make("g",{class:"timeline-cursor",visibility:"hidden"}),line=make("line",{y1:T,y2:H-B}),dot=make("circle",{r:3.5});cursor.append(line,dot);svg.append(cursor);st.timelineChart.append(svg);
- const summary=(label,value)=>{const n=E("div","timeline-stat");n.append(E("small","",label),E("strong","",value));st.chartStats.append(n);};const which=mode==="self"?"Self ":"Group ";summary(which+(metric==="damage"?"avg / bucket":"avg DPS"),fmt(series.average));summary(which+(metric==="damage"?"peak damage":"peak DPS"),fmt(series.peak));summary("Observed window",series.seconds+"s");
+ const summary=(label,value)=>{const n=E("div","timeline-stat");n.append(E("small","",label),E("strong","",value));st.chartStats.append(n);};const which=mode==="self"?"Self ":"Group ";summary(which+(metric==="damage"?"avg / bucket":"avg DPS"),fmt(series.average));summary(which+(metric==="damage"?"peak damage":"peak DPS"),fmt(series.peak));summary("Bucket time",series.seconds+"s");
+ if(mode==="both"&&series.ownAvailable){
+  summary(metric==="damage"?"Self avg / bucket":"Self avg DPS",fmt(series.selfAverage));
+  summary(metric==="damage"?"Self peak damage":"Self peak DPS",fmt(series.selfPeak));
+  summary("Buckets",String(series.points.length));
+ }
  const info=E("div","timeline-legend");if(mode!=="self")info.append(E("span","timeline-group","● Tracked group"));if(mode!=="group")info.append(E("span","timeline-self","● Personal"));for(const [kind,label] of [["death","Death"],["hp","Boss HP"],["buff","Buff"]])if(markers.some(x=>x.kind===kind))info.append(E("span","timeline-"+kind,"│ "+label));st.timelineChart.append(info);
- let index=-1;function inspect(i){index=Math.max(0,Math.min(series.points.length-1,i));const q=series.points[index],x=X(q.at+2500);st.chartInspectId=String(v.id);st.chartInspectAt=q.at;cursor.setAttribute("visibility","visible");line.setAttribute("x1",x);line.setAttribute("x2",x);dot.setAttribute("cx",x);dot.setAttribute("cy",Y(mode==="self"?q.self:q.group));const events=markers.filter(m=>m.at>=q.at&&m.at<q.at+5000).map(m=>m.label);const label=MeterLogic.elapsed(Math.max(0,q.at-start))+"–"+MeterLogic.elapsed(Math.max(0,q.at+5000-start));put(st.chartReadout,label+" · "+(mode==="self"?"Self "+fmt(q.self):"Group "+fmt(q.group))+(mode==="both"?" · Self "+fmt(q.self):"")+(metric==="dps"?" DPS":" damage")+(events.length?" · "+events.join("; "):""));}
- svg.addEventListener("pointermove",e=>{const rect=svg.getBoundingClientRect();if(!rect.width)return;const at=series.from+((e.clientX-rect.left)/rect.width*W-L)/plotW*span;let best=0;for(let i=1;i<series.points.length;i++)if(Math.abs(series.points[i].at+2500-at)<Math.abs(series.points[best].at+2500-at))best=i;inspect(best);});svg.addEventListener("pointerleave",()=>{if(document.activeElement!==svg){cursor.setAttribute("visibility","hidden");st.chartReadout.textContent="";}});svg.addEventListener("focus",()=>inspect(index<0?0:index));svg.addEventListener("keydown",e=>{if(["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){e.preventDefault();inspect(e.key==="Home"?0:e.key==="End"?series.points.length-1:index+(e.key==="ArrowRight"?1:-1));}});svg.addEventListener("pointerdown",e=>e.stopPropagation());if(inspectAt!=null){const i=series.points.findIndex(q=>q.at===inspectAt);if(i>=0)inspect(i);}if(focusHeld)svg.focus({preventScroll:true});
- st.chartHint.textContent=(series.partial?"Partial observation. ":"")+"Five-second buckets; first and last may be partial. Hover or use arrow keys. Missing intervals are not interpolated.";
+ let index=-1;function inspect(i){const next=Math.max(0,Math.min(series.points.length-1,i));if(index===next)return;index=next;const q=series.points[index],x=X(q.at+2500);st.chartInspectId=String(v.id);st.chartInspectAt=q.at;cursor.setAttribute("visibility","visible");line.setAttribute("x1",x);line.setAttribute("x2",x);dot.setAttribute("cx",x);dot.setAttribute("cy",Y(mode==="self"?q.self:q.group));const events=markers.filter(m=>m.at>=q.at&&m.at<q.at+5000).map(m=>m.label);const label=MeterLogic.elapsed(Math.max(0,q.at-start))+"–"+MeterLogic.elapsed(Math.max(0,q.at+5000-start));put(st.chartReadout,label+" · "+(mode==="self"?"Self "+fmt(q.self):"Group "+fmt(q.group))+(mode==="both"?" · Self "+fmt(q.self):"")+(metric==="dps"?" DPS":" damage")+(events.length?" · "+events.join("; "):""));}
+ const selection=make("rect",{y:T,height:plotH,fill:"#8dd4f12a",visibility:"hidden"});
+ svg.insertBefore(selection,cursor);
+ function bucketAt(e){
+  const ctm=svg.getScreenCTM();if(!ctm)return -1;
+  const at=series.from+((e.clientX-ctm.e)/ctm.a-L)/plotW*span;
+  return series.points.findIndex(p=>at>=p.at&&at<p.at+5000);
+ }
+ function clearCursor(){
+  index=-1;st.chartInspectAt=null;cursor.setAttribute("visibility","hidden");put(st.chartReadout,"");
+ }
+ svg.addEventListener("pointermove",e=>{
+  const i=bucketAt(e);
+  if(i<0){if(!st.selecting)clearCursor();return;}
+  inspect(i);
+  if(!st.selecting)return;
+  const a=st.selecting.at,b=series.points[i].at;
+  selection.setAttribute("x",X(Math.min(a,b)));
+  selection.setAttribute("width",X(Math.max(a,b)+5000)-X(Math.min(a,b)));
+  selection.setAttribute("visibility","visible");
+ });
+ svg.addEventListener("pointerleave",()=>{if(!st.selecting&&document.activeElement!==svg)clearCursor();});
+ svg.addEventListener("focus",()=>inspect(index<0?0:index));
+ svg.addEventListener("keydown",e=>{
+  if(["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){
+   e.preventDefault();inspect(e.key==="Home"?0:e.key==="End"?series.points.length-1:index+(e.key==="ArrowRight"?1:-1));
+  }
+ });
+ svg.addEventListener("pointerdown",e=>{
+  e.stopPropagation();const i=bucketAt(e);
+  if(e.button!==0||i<0||st.selecting)return;
+  svg.setPointerCapture(e.pointerId);st.selecting={id:e.pointerId,at:series.points[i].at};
+  inspect(i);
+ });
+ function finish(e){
+  if(e.pointerId!==st.selecting?.id)return;
+  const a=st.selecting.at,b=series.points[index]?.at;st.selecting=null;
+  selection.setAttribute("visibility","hidden");
+  if(e.type==="pointerup"&&a!==b&&b!=null&&st.v.id===v.id){
+   st.rangeStart.value=String(Math.min(a,b));st.rangeEnd.value=String(Math.max(a,b));
+  }
+  renderRoadmap(st);
+ }
+ for(const event of ["pointerup","pointercancel","lostpointercapture"])svg.addEventListener(event,finish);
+ if(inspectAt!=null){const i=series.points.findIndex(q=>q.at===inspectAt);if(i>=0)inspect(i);}
+ if(focusHeld)svg.focus({preventScroll:true});
+ st.chartHint.textContent=(series.partial?"Partial observation. ":"")+"Five-second buckets. Edges may be partial. Drag to select a range or use the arrow keys to inspect.";
  }
  function createSkill(st,k){
   const item=E("div","analysis-skill premium-skill"),b=E("button","skill-row");b.type="button";b.setAttribute("aria-expanded","false");
