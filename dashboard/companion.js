@@ -235,6 +235,7 @@ function syncFrames(){
  }
  syncVisibility();
 }
+$("check-overlays").onclick=async()=>{const b=$("check-overlays");b.disabled=true;try{const rows=await invoke("companion_layout_snapshot");if(!Array.isArray(rows))throw Error("No visibility result.");const names=rows.map(row=>specs.find(s=>typeof row.label==="string"&&row.label.startsWith("pw_"+s.id+"_"))?.name).filter(Boolean);setText("overlay-check-result",names.length?"Visible now: "+[...new Set(names)].join(", ")+". Shop badges are checked separately in Black Cloud Shop.":"No supported overlay windows are visible now. An enabled assistant may be waiting for an event or hidden by a rule. Shop badges are checked separately.");}catch(e){setText("overlay-check-result","Could not check visibility: "+String(e.message||e));}finally{b.disabled=false;}};
 function receive(payload){if(payload?.plugin){frames.get(payload.plugin)?.frame.receive(payload)}else for(const entry of frames.values())entry.frame.receive(payload)}
 
 function render({label:focused,scope:focusScope}=controlFocus()){
@@ -269,7 +270,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   const icon=make("div","glyph");icon.append(iconFor(s.tab));icon.setAttribute("aria-hidden","true");
   top.append(icon,name);
   const bottom=make("div","actions"),open=make("button","","Configure");
-  open.setAttribute("aria-label","Configure "+s.name);open.addEventListener("click",()=>nav(s.tab));bottom.append(switchFor(s),open);
+  open.setAttribute("aria-label","Configure "+s.name);open.addEventListener("click",()=>nav(s.tab));const test=make("button","","Test / preview");test.type="button";test.disabled=!enabled(s.id);test.setAttribute("aria-label","Test "+s.name);test.onclick=()=>openResult({tab:s.tab,name:s.name,task:"preview"});bottom.append(switchFor(s),open,test);
   c.append(top,bottom);if(previous)previous.replaceWith(c);else cards.append(c);
   const helpOpen=page.querySelector("details")?.open;
   page.replaceChildren();
@@ -368,6 +369,12 @@ const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assist
  {tab:"raid",name:"Change raid voice and warnings",desc:"sound audio bingo mechanics callout"},
  {tab:"combat",name:"Add skill or buff",desc:"cooldown timer popup voice alert"},
  {tab:"utility",name:"Black Cloud badge setup",desc:"calibrate shop purchase panel align"},
+ {tab:"meter",name:"DPS history, compare and export",desc:"saved encounters clears wipes dummy reports",task:"meter-history"},
+ {tab:"meter",name:"Player damage and skills",desc:"crit accuracy damage combat timeline",task:"meter-live"},
+ {tab:"raid",name:"Test raid warning",desc:"preview callout voice text",task:"preview"},
+ {tab:"objective",name:"Test boss HP overlay",desc:"preview objective boss health",task:"preview"},
+ {tab:"cube",name:"Test cube radar",desc:"preview cube keys chime",task:"preview"},
+ {tab:"timers",name:"Test event reminder",desc:"preview timer sound",task:"preview"},
  {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
  {tab:"meter",name:"Boss enrage timers",desc:"DPS pace",task:"meter-history-config"},
  {tab:"meter",name:"Appearance presets",desc:"meter bars",task:"meter-appearance"},

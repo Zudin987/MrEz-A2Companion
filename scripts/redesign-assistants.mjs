@@ -27,7 +27,7 @@ const radio=(name,opts,label=name)=>'<fieldset class="segments" aria-label="'+la
 const raid=shell(
  '<div class="raid-quick"><div><strong>Test raid alerts</strong><p><span class="testStatus" role="status">Preview alerts with your current settings.</span></p></div>'+tools(btn('test','Test callout',false,true)+btn('bingoPreview','Test Bingo grid'))+'</div>'+
  tabs([['bosses','Mechanics'],['look','Overlay'],['voice','Voice & audio']],true)+
- pane('bosses',section('Mechanic library','Search for an encounter or mechanic. Advanced users can also search by skill ID.',
+ pane('bosses',section('Mechanic library','Search for an encounter or mechanic. Advanced users can also search by skill ID. Expand an encounter below to inspect available mechanics.',
  tools('<input class="filter" type="search" placeholder="Search mechanics" aria-label="Search mechanics">'+btn('allOn','Enable all')+btn('allOff','Disable all'))+
  '<details class="callout-options" open><summary>Live callout settings</summary><div class="compact-settings">'+
  check('enabled','Live mechanic detection','Controls live alerts and callout tests.')+check('widget','On-screen mechanic text')+check('tts','Spoken callouts')+check('bingoGrid','Ludra Bingo grid')+
@@ -65,14 +65,14 @@ const smart=module('smart',
  '<details class="maintenance"><summary>Reset notification settings</summary><p>Restore the default sound, reminder and overlay settings.</p>'+btn('reset','Restore defaults',true)+'</details><p id="save-status" role="status"></p>');
 const combat=shell('<section id="host-smart"></section>'+smart,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
 const objective=shell(
- section('Tracked objectives','','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
+ section('Tracked objectives','Fresh HP is observed nearby; last-known readings may be stale.','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
  '<div class="layout-grid">'+section('Live tracking','',
  check('autoBoss','Automatically track nearby bosses','Track nearby bosses when their HP is observed.',true)+
  '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP is only updated when your game receives nearby boss data; pinning does not track it remotely.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Dismiss current bosses',true)+btn('resume-discovery','Show dismissed bosses again',true)))+
  section('Overlay controls','',
  check('overlay','Show overlay','',true)+check('age','Show HP update age','',true)+check('locked','Allow clicks through overlay','Send mouse clicks to the game beneath the overlay.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
  '<div class="layout-grid">'+section('Appearance','',
- field('Layout',select('mode',[['compact','Compact'],['pvp','Minimal'],['standard','Detailed']],true))+
+ field('Layout',select('mode',[['compact','Compact'],['pvp','Minimal'],['standard','Detailed']],true))+'<p class="muted">Compact: name + HP bar · Minimal: shorter display · Detailed: HP and timing information. Use Test overlay to see the selected layout.</p>'+
  field('Visible objectives','<span class="range-value">'+range('visible',1,4,1,true)+'<output aria-live="off" id="visible-value"></output></span>')+
  field('Size','<span class="range-value">'+range('scale',.8,1.4,.05,true)+'<output aria-live="off" id="scale-value"></output></span>')+
  field('Background opacity','<span class="range-value">'+range('opacity',0,1,.05,true)+'<output aria-live="off" id="opacity-value"></output></span>')+field('Accent',color('accent',true))+tools(btn('reset-settings','Reset appearance',true)))+

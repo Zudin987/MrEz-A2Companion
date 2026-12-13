@@ -11,6 +11,7 @@
    if(input){const value=input.value+"%";if(out.textContent!==value)out.textContent=value}
   }
  }
+ window.a2?.on?.("companionTask",task=>{if(task!=="preview")return;const selectors=["#appearance-preview",".test","#preview","#test-alert","#test","#overlay","#add-skill"];const control=selectors.flatMap(selector=>roots().map(root=>root.querySelector(selector))).find(node=>node&&node.getClientRects().length);if(!control)return;if(!control.disabled)control.focus({preventScroll:true});control.scrollIntoView({block:"center",behavior:"instant"});control.dispatchEvent(new Event("companion-reveal",{bubbles:true,composed:true}));});
  let reveal=null;
  document.addEventListener("companion-reveal",e=>{
   reveal=e.target;

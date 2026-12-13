@@ -190,9 +190,9 @@ a2.on("game",value=>{
  paint();
 });
 function paintAppearance(overrides={}){
- const look={...prefs,...overrides};
+ const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look={...prefs,...(comparing?undoLook.values:{}),...overrides};
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
- $("effective-theme").textContent="Editing base · "+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,"")):"base appearance");
+ $("effective-theme").textContent=(comparing?"Previewing previous look · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,"")):"base appearance");
  const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,performanceWindow:look.performanceWindow},look);StandbyCard.setWallpaper(preview,wallpaper);return;}
  const demo=previewDemos[previewFrame],count=Number($("visual-preview-size").value),list=count===3?[demo.rows[0],demo.rows[1],demo.rows.find(x=>x.own)]:demo.rows.slice(0,count);for(let i=list.length;i<count;i++){const row=demo.rows[i%demo.rows.length];list.push({...row,id:100+i,name:"Sample "+(i+1),own:false,damage:Math.round(row.damage*.48),dps:Math.round(row.dps*.48)});}const total=list.reduce((n,row)=>n+row.damage,0);$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;MeterRender.render($("appearance-live-preview"),{...demo,rows:list.map(row=>({...row,share:total?100*row.damage/total:0,...($("visual-preview-state").value==="dead"&&row.own?{dead:true,deaths:1}:{})})),total,partySize:count,partyCurrentDps:list.reduce((n,row)=>n+(row.currentDps||0),0),partyAverageDps:list.reduce((n,row)=>n+row.dps,0)},{...look,enrageDurations:{"1:42":$("visual-preview-state").value==="warning"?Math.floor(demo.duration/1000)+15:465}});
 }
@@ -299,10 +299,11 @@ resetCategory($("bar-options"),"bar layout");
 resetCategory($("card-options"),"standby appearance");
 const standbyLayouts={full:[true,true,true],simple:[true,false,true],photo:[true,false,false]};const standbyLayoutKeys=["standbyIdentity","standbyEnergy","standbyPerformance"];function syncStandbyLayout(){const key=Object.keys(standbyLayouts).find(k=>standbyLayoutKeys.every((x,i)=>prefs[x]===standbyLayouts[k][i]));$("standby-layout-preset").value=key||"custom";} $("standby-layout-preset").onchange=()=>{const choice=standbyLayouts[$("standby-layout-preset").value];if(choice)applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(standbyLayoutKeys.map((k,i)=>[k,choice[i]]))},appearanceBase);};
 const standbyAdvanced=document.createElement("details");standbyAdvanced.className="ux-advanced";const standbySummary=document.createElement("summary");standbySummary.textContent="Advanced standby appearance";standbyAdvanced.append(standbySummary);for(const key of Object.keys(cardLabels)){if(["standbyPhoto","standbyIdentity","standbyEnergy","standbyPerformance","standbyFollowOpacity","standbyFollowScale","standbyOpacity","standbyScale"].includes(key))continue;const el=$(key).closest(".setting");standbyAdvanced.append(el);}$("card-options").append(standbyAdvanced);
-const visualOptions=document.querySelector(".appearance-options");function visualMode(advanced){$("visual-quick-fields").hidden=advanced;$("quick-text-size-field").hidden=advanced;visualOptions.classList.toggle("ux-quick-visual",!advanced);$("visual-quick").setAttribute("aria-pressed",String(!advanced));$("visual-advanced").setAttribute("aria-pressed",String(advanced));} $("visual-quick").onclick=()=>visualMode(false);$("visual-advanced").onclick=()=>visualMode(true);visualMode(false);
+const visualOptions=document.querySelector(".appearance-options");function visualMode(advanced){$("visual-quick-fields").hidden=advanced;$("quick-text-size-field").hidden=advanced;$("style-samples").hidden=advanced;visualOptions.classList.toggle("ux-quick-visual",!advanced);$("visual-quick").setAttribute("aria-pressed",String(!advanced));$("visual-advanced").setAttribute("aria-pressed",String(advanced));} $("visual-quick").onclick=()=>visualMode(false);$("visual-advanced").onclick=()=>visualMode(true);visualMode(false);
 const quickVisualFields=[["barFill","Bar fill"],["barBrightness","Bar brightness"],["fontFamily","Font"],["ownHighlight","Highlight my character"]];const quickVisualMap=new Map();for(const [id,title] of quickVisualFields){const original=$(id),label=document.createElement("label"),caption=document.createElement("b"),copy=original.cloneNode(true);copy.id="quick-"+id;copy.removeAttribute("name");label.className="setting";caption.textContent=title;label.append(caption,copy);if(copy.type==="range"){const readout=document.createElement("output");readout.textContent=copy.value;label.append(readout);copy.addEventListener("input",()=>{readout.textContent=copy.value;original.value=copy.value;original.dispatchEvent(new Event("input",{bubbles:true}));});}copy.addEventListener("change",()=>{original.value=copy.value;original.dispatchEvent(new Event("change",{bubbles:true}));});quickVisualMap.set(id,copy);$("visual-quick-fields").append(label);}
 const textSizeKeys=["nameSize","numberSize","smallSize","headerSize"];function syncQuickTextSize(){const sizes=textSizeKeys.map(k=>String(prefs[k]));const value=sizes.every(x=>x===sizes[0])&&["85","100","115","125"].includes(sizes[0])?sizes[0]:"custom";$("quick-text-size").value=value;}
 $("quick-text-size").onchange=()=>{const n=Number($("quick-text-size").value);if(![85,100,115,125].includes(n))return;applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(textSizeKeys.map(k=>[k,n]))},appearanceBase);appearanceFeedback("Text size updated. Undo restores your previous sizes.");};
+const styleExamples=$("style-samples");for(const [v,title] of [["solid","Solid"],["gradient","Gradient"],["glass","Glass"],["metal","Metal"],["stripe","Stripe"],["segment","Segment"],["minimal","Minimal"],["outline","Outline"]]){const b=document.createElement("button"),swatch=document.createElement("span");b.type="button";b.dataset.fill=v;swatch.className="ux-fill-swatch";b.append(swatch,document.createTextNode(title));b.onclick=()=>{const control=$("barFill");control.value=v;control.dispatchEvent(new Event("change",{bubbles:true}));};styleExamples.append(b);}
 $("crop-center").onclick=()=>{for(const id of ["crop-x","crop-y"]){$(id).value="0";$(id).dispatchEvent(new Event("input",{bubbles:true}));}};
 let pendingPreview=0;
 function schedulePreview(key,value){
@@ -314,6 +315,7 @@ function schedulePreview(key,value){
  });
 }
 function changePreference(key,value){
+ $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
  cancelAnimationFrame(pendingPreview);
  if(MeterLogic.appearanceKeys.includes(key)){const valid=MeterLogic.appearance({[key]:value});if(!Object.hasOwn(valid,key))return;value=valid[key];}
  prefs={...prefs,[key]:value};
@@ -326,7 +328,7 @@ function changePreference(key,value){
  if(key==="retention"){pruneCutoff=null;prune();}if(key==="preserveEncounter"&&!value)retained=null;
  if(key==="barOpacity"||key==="opacity")syncBarOpacity(prefs.barOpacity);
  if(key==="opacity"||key==="overall"||key==="scale")$(key+"-value").textContent=value+"%";
- syncAppearancePreset();syncRelevant();
+ syncAppearancePreset();syncRelevant();syncQuickTextSize();syncStandbyLayout();for(const [id,copy] of quickVisualMap){copy.value=$(id).value;const out=copy.parentElement.querySelector("output");if(out)out.textContent=copy.value;}
  if($(key+"-visual-value"))$(key+"-visual-value").textContent=visualValue(key,value);
  storePrefs();
  paint(true);
@@ -458,6 +460,7 @@ function syncControls(){
  syncStandbyLayout();syncQuickTextSize();for(const [id,node] of quickVisualMap){node.value=$(id).value;const out=node.parentElement.querySelector("output");if(out)out.textContent=node.value;}
 }
 let undoLook=null;
+$("appearance-before").onclick=()=>{const b=$("appearance-before");b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));b.textContent=b.getAttribute("aria-pressed")==="true"?"Return to current look":"Compare previous look";paintAppearance();};
 function jumpToSettings(id){
  const tab=["meter-standby","meter-appearance","saved-looks"].includes(id)?"appearance":"settings";if(activeMeterTab!==tab)selectMeterTab(tab);
  const group=$(id);if(group.closest("details"))group.closest("details").open=true;
@@ -482,6 +485,7 @@ visualIndex.onchange=()=>{
 for(const b of document.querySelectorAll("[data-jump]"))b.onclick=()=>jumpToSettings(b.dataset.jump);
 $("appearance-undo").onclick=()=>{if(!undoLook)return;const previous=undoLook;undoLook=null;applyLook(previous.values,previous.base,false);$("appearance-undo").hidden=true;appearanceFeedback("Previous appearance restored.");};
 function applyLook(values,base="",remember=true){
+ $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
  const clean=MeterLogic.completeLook(values);
  if(!clean){appearanceFeedback("No valid appearance settings found.");return;}
  if(remember){undoLook={values:MeterLogic.appearance(prefs),base:appearanceBase};$("appearance-undo").hidden=false;}
@@ -568,6 +572,7 @@ async function start(){await a2.ready();captureSync(await a2.storage.get("meter-
  prune();ready=true;if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
 start().catch(e=>feedback(String(e)));
 a2.on("companionTask",id=>{
+ if(id==="meter-history"){selectMeterTab("history");return;}if(id==="meter-live"){selectMeterTab("live");return;}if(id==="preview"){selectMeterTab("live");if(!previewMode)$("appearance-preview").click();return;}
  if(!["meter-standby","meter-appearance","meter-history-config","meter-tracking","meter-general"].includes(id))return;
  selectMeterTab(["meter-appearance","meter-standby"].includes(id)?"appearance":"settings");
  jumpToSettings(id);

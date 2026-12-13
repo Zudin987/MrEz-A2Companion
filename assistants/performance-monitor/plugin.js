@@ -78,7 +78,7 @@ function render() {
       waiting: "Waiting for game frames.",
       off: "FPS sampling is off. Enable Sample game FPS for this panel and the DPS Meter."
     }[live.fpsState] || "";
-    Companion.put($("fps-note"), note);
+    Companion.put($("fps-note"), note);Companion.put($("performance-summary"),!live.game?"Start AION 2 to see live readings.":live.transition?"Loading after map change.":[Number.isFinite(live.ping)?"Ping "+Math.round(live.ping)+" ms":"Waiting for ping",Number.isFinite(live.fps)?Math.round(live.fps)+" FPS":"FPS unavailable",Number.isFinite(live.jitter)?"Ping variation "+Math.round(live.jitter)+" ms":"Ping variation unavailable"].join(" · "));
     $("admin").hidden = live.fpsState !== "needsAdmin";
     if (!configBusy) { $("record-fps").checked = captureFps; $("record-daily").checked = recordDaily; }
     renderHistory();
