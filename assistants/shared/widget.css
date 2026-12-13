@@ -12,3 +12,5 @@ body { margin: 0; background: transparent; color: #f1f4f8; user-select: none; }
 .hud-alert { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f3d6a4; }
 
 html,body { background: transparent !important; color-scheme: light; }
+.hud :is(strong,small,span,output){text-shadow:0 1px 3px #000,0 0 2px #000}
+@media(prefers-reduced-motion:reduce){.hud *{transition:none!important;animation:none!important}}

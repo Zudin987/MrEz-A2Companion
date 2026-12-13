@@ -123,17 +123,20 @@ try{
     return structuredClone(view);
    }
    if(command==='plugin_set_enabled'){if(window.failEnable)throw Error('Simulated settings failure');view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
+   if(command==='companion_overlay_status')return ids.map(id=>({id,open:id==='dps-meter'?1:0,visible:id==='dps-meter'?1:0,hidden:0}));
    if(command==='get_capture_status'){if(window.testGameState==='error')throw Error('Simulated capture failure');return {locked:window.testGameState==='connected',characterName:'Test character',companionMap:1010,serverId:1506}}
    if(command==='debug_status')return {aion2Window:window.testGameState!=='offline',isAdmin:true,ping:87,device:'Test network adapter'};
    if(command==='companion_update_status')return window.testUpdateStatus?structuredClone(window.testUpdateStatus):{phase:'current',message:'No newer release',auto:true};
    if(command==='companion_update_unsigned'){window.testUpdateStatus.unsignedOptIn=args.enabled;return null;}
    if(command==='companion_probe_result')return {state:'idle'};
+   if(command==='companion_workspace_export')return 'MrEz-workspace-123.json';
    if(command==='get_settings')return {};
    return null;
   }}};
  },{ids:names,manifests});
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('.mark').waitFor();
+ await shell.locator('#setup-dialog').waitFor({state:'visible'});await shell.locator('#setup-done').click();
  // Escape/cancel do not exit, tray and exit route to the existing native commands.
  await shell.locator('#quit').click();await shell.locator('#exit-dialog').waitFor();
  assert.equal(await shell.locator('#exit-cancel').evaluate(e=>e===document.activeElement),true);
@@ -152,10 +155,18 @@ try{
  await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);
  await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
- assert(!await shell.locator('.connection-guide').isVisible());
+ assert(!await shell.locator('.connection-guide').isVisible());await shell.locator('#check-overlays').click();await shell.locator('#overlay-check-result').getByText(/Visible at last check: DPS Meter/).waitFor();
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();await shell.locator('nav button[data-tab="overview"]').click();
+ await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();
+ await shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('#performance-preview[open] > summary').waitFor();
+ const performanceHelp=shell.locator('#performance .compact-panel > button');
+ await performanceHelp.press('Enter');await shell.locator('#performance .compact-panel > button[aria-expanded=true]').waitFor();
+ await shell.locator('#performance .overlay-help').getByText('Visibility rules',{exact:true}).click();
+ assert(await shell.locator('#visibility-custom').evaluate(e=>e.open));
+ await shell.locator('#visibility-custom > summary').click();
+ await shell.locator('nav button[data-tab="overview"]').click();
  await shell.locator('#setup-open').click();await shell.locator('#setup-dialog').waitFor();await shell.locator('#setup-test').click();
  await shell.waitForFunction(()=>window.setupPreviewSent);
  await shell.locator('#setup-confirm').click();
@@ -167,7 +178,7 @@ try{
  await shell.locator('#cards .assistant-state').filter({hasText:'game closed'}).first().waitFor();
  await shell.evaluate(()=>window.testGameState='error');
  await shell.locator('#guide-title').filter({hasText:'Connection unavailable'}).waitFor();
- assert(await shell.locator('#cards input[aria-label="Enable Hidden Cube"]').isEnabled(),'Capture failure disabled settings');
+ assert(await shell.locator('#cards input[aria-label="Enable Hidden Cube Radar"]').isEnabled(),'Capture failure disabled settings');
  await shell.evaluate(()=>window.testGameState='connected');
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());
@@ -181,7 +192,7 @@ try{
  await shell.locator('nav button[data-tab="overview"]').click();
 
  const stableMeter=await shell.locator('#cards input[aria-label="Enable DPS Meter"]').elementHandle();
- const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube"]');
+ const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube Radar"]');
  assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');assert(await stableMeter.evaluate(e=>e.isConnected),'Unchanged assistant should retain its DOM control');
  await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
@@ -193,7 +204,10 @@ try{
  await shell.locator('#update-unsigned').check();await shell.waitForFunction(()=>document.querySelector('#update-unsigned').checked&&!document.querySelector('#update-install').disabled);
  await shell.locator('#update-unsigned').uncheck();await shell.waitForFunction(()=>!document.querySelector('#update-unsigned').checked&&document.querySelector('#update-install').disabled);
  await shell.evaluate(()=>window.testUpdateStatus={phase:'current',message:'Signed installation',auto:false,unsignedInstallation:false,unsignedOptIn:false,unsignedUpdate:false});await shell.locator('#update-unsigned-row').waitFor({state:'hidden',timeout:15000});
- await shell.locator('#workspace-backup summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();
+ await shell.locator('#workspace-backup > summary').click();
+ await shell.locator('#backup-download').click();
+ await shell.locator('#backup-status').getByText(/Saved to Downloads/).waitFor();
+ await shell.locator('#backup-manual summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();
  const changedBackup=JSON.parse(backupText);
  changedBackup.assistants.find(a=>a.id==='hidden-cube-radar').hideUnfocused=true;
  changedBackup.assistants.find(a=>a.id==='performance-monitor').hideClosed=true;
@@ -255,6 +269,9 @@ try{
  await cloud.getByText('Visual detection active.',{exact:false}).waitFor({state:'attached'});
  await cloud.getByRole('button',{name:'Capture shop grid'}).waitFor({state:'visible'});
  await cloud.getByRole('button',{name:'Test badge layout'}).waitFor({state:'visible'});
+ await cloud.getByText('Reset visual detection',{exact:true}).click();
+ await cloud.locator('#shop-vision-reset').click();await cloud.locator('#shop-reset-keep').click();
+ assert(await cloud.locator('#shop-vision-reset').isEnabled(),'Cancel removed saved calibration');
  const shopIdle=await shell.evaluate(()=>window.shopCaptures);
  await shell.waitForTimeout(250);
  assert.equal(await shell.evaluate(()=>window.shopCaptures),shopIdle,'Shop visual capture ran without a live shop');
@@ -288,9 +305,16 @@ try{
  // readings. An updated activity row must keep the same keyboard action.
  await shell.locator('nav button[data-tab="objective"]').click();
  const objective=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('show hp update age');await shell.locator('#quick-query').press('Enter');
+ await objective.locator('#age:focus').waitFor();
+ assert(await objective.locator('#age').isChecked(),'Search modified the HP update age switch');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('No-such-setting');await shell.locator('#quick-query').press('Escape');
+ await shell.locator('#quick-dialog').waitFor({state:'hidden'});
  await shell.evaluate(()=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map:20},seq:1,at:Date.now()}));
  await objective.locator('#session-status').filter({hasText:'Abyss'}).waitFor();
   await objective.locator('#overlay').uncheck();await objective.locator('#age').uncheck();await objective.locator('#locked').check();
+  await objective.locator('[data-layout-mode=standard]').click();
+  assert.equal(await objective.locator('#mode').inputValue(),'standard');
   await objective.locator('#reset-settings').click();
   assert(!await objective.locator('#overlay').isChecked()&&!await objective.locator('#age').isChecked()&&await objective.locator('#locked').isChecked(),'Appearance reset changed overlay behavior');
   await objective.locator('#overlay').check();await objective.locator('#age').check();await objective.locator('#locked').uncheck();
@@ -362,7 +386,12 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1507}}));
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
  await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('show timers');await shell.locator('#quick-query').press('Enter');
+ await timers.locator('.event-tabs [aria-pressed=true]:focus, #view:focus').waitFor();
  await timers.locator('#options').click();
+ await timers.locator('#size').selectOption('small');await timers.locator('#settings .advanced > summary').click();
+ await timers.locator('#reset-display').click();assert.equal(await timers.locator('#size').inputValue(),'normal');
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames,'Rotten Kutar'].sort());
  await timers.locator('#test').click();await timers.locator('#reminder-result').filter({hasText:'sound off'}).waitFor();
  await shell.locator('nav button[data-tab="performance"]').click();
  const perf=shell.locator('.embedded-panel:visible').frameLocator('iframe');
@@ -373,6 +402,9 @@ try{
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
  await perf.locator('#record-daily').uncheck();
  await shell.waitForFunction(()=>window.testDaily===false);
+ await perf.locator('#overlay').check();
+ await perf.locator('summary').filter({hasText:'Reset standalone overlay'}).click();await perf.locator('#reset-display').click();
+ assert(!await perf.locator('#overlay').isChecked()&&!await perf.locator('#record-daily').isChecked());
  assert.equal(await perf.locator('#record-fps').isChecked(),true);
  await perf.locator('#fps').getByText('60 FPS',{exact:true}).waitFor();
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();await perf.locator('#days').getByText('57–60 · 120 samples',{exact:true}).waitFor();
@@ -380,13 +412,19 @@ try{
  await perf.locator('#export-csv').focus();
  await shell.keyboard.press('Control+k');await shell.locator('#quick-query').fill('CSV');await shell.locator('#quick-query').press('Enter');
  await perf.locator('#export-csv:focus').waitFor();
- const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});
+ assert(await perf.locator('#history-actions').evaluate(e=>e.open));const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});
  await exportCsv.waitFor({state:'visible'});await exportCsv.click();
  await perf.locator('#csv-output').waitFor({state:'visible'});
  await perf.locator('#copy-csv').click();await perf.locator('#copy-status').filter({hasText:/CSV copied|Ctrl\+C/}).waitFor();
  assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
  await shell.locator('nav button[data-tab="combat"]').click();
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await tracker.locator('#tracker-preview-toggle').click();
+ await tracker.locator('#tracker-layout-preview .ux-sample').first().waitFor();
+ await tracker.locator('#cooldown-layout').selectOption('tiles');
+ assert.equal(await tracker.locator('.tracker-samples.tiles').count(),1);
+ await tracker.locator('#tracker-reset').click();
+ assert.equal(await tracker.locator('#cooldown-layout').inputValue(),'list');
  const cooldownToggle=tracker.locator('#cooldown-enabled'),buffToggle=tracker.locator('#buff-enabled');
  assert.equal(await cooldownToggle.isChecked(),false);
  assert.equal(await buffToggle.isChecked(),false);
@@ -429,6 +467,13 @@ try{
  await secondBuff.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
  await shell.evaluate(buffState,{buffs:[],endedBuffs:[2,3]});
  await shell.waitForFunction(()=>window.buffNotices.at(-1)==='Sample buff ended · Second buff ended');
+ await secondBuff.getByText('Expired',{exact:true}).waitFor();
+ const noticeCount=await shell.evaluate(()=>window.buffNotices.length);
+ await shell.evaluate(buffState,{buffs:[],endedBuffs:[2,3]});
+ await tracker.locator('#buffs-count').getByText('2 / 8 selected',{exact:true}).waitFor();
+ assert.equal(await shell.evaluate(()=>window.buffNotices.length),noticeCount);
+ await tracker.locator('#copy-buff-alerts').click();
+ assert(await secondBuff.getByRole('checkbox',{name:'Popup alert for Second buff'}).isChecked());
  await cooldownToggle.uncheck();
  await tracker.locator('#cooldown-options').waitFor({state:'hidden'});
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).isVisible(),true);
@@ -451,17 +496,26 @@ try{
   assert(await heading.evaluate(e=>e===document.activeElement&&e.matches(':focus')),selector+' must retain keyboard focus');
  }
  await checkJump('#meter-standby h3:focus');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('training duration');await shell.locator('#quick-query').press('Enter');await meter.locator('#capture-dummySeconds:focus').waitFor();
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('history start date');await shell.locator('#quick-query').press('Enter');
+ await meter.locator('#history-period:focus').waitFor();
+ assert.equal(await meter.locator('#history-period').inputValue(),'all','Guided search changed the date filter');
+ await meter.locator('#history-filter-more[open] > summary').click();
+ await meter.locator('#history-period').waitFor({state:'hidden'});
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('history retention');await shell.locator('#quick-query').press('Enter');
+ await meter.locator('#retention:focus').waitFor();await meter.locator('#retention').selectOption('day');await meter.locator('#retention-keep').click();
+ assert.equal(await meter.locator('#retention').inputValue(),'never');
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('enrage');await shell.locator('#quick-query').press('Enter');
  await checkJump('#meter-history-config[open] summary:focus');
  await meter.locator('#meter-history-config summary').click();
- await meter.locator('#meter-tab-settings').click();await meter.locator('#capture-scope').selectOption('nearby');await meter.locator('#capture-abyss').check();await meter.locator('#capture-warning').waitFor({state:'visible'});await meter.locator('#capture-save').click();await meter.locator('#capture-status').getByText(/Tracking settings saved/).waitFor();await meter.locator('#capture-scope').selectOption('party');await meter.locator('#capture-abyss').uncheck();await meter.locator('#capture-save').click();await meter.locator('#capture-warning').waitFor({state:'hidden'});await meter.locator('#meter-tab-live').click();
+ await meter.locator('#meter-tab-settings').click();await meter.locator('#capture-preset').selectOption('dummy');assert.equal(await meter.locator('#capture-scope').inputValue(),'self');await meter.locator('#capture-cancel').click();assert.equal(await meter.locator('#capture-scope').inputValue(),'party');await meter.locator('#capture-custom summary').click();await meter.locator('#capture-scope').selectOption('nearby');await meter.locator('#capture-abyss').check();await meter.locator('#capture-warning').waitFor({state:'visible'});await meter.locator('#capture-save').click();await meter.locator('#capture-status').getByText(/Tracking settings saved/).waitFor();await meter.locator('#capture-scope').selectOption('party');await meter.locator('#capture-abyss').uncheck();await meter.locator('#capture-save').click();await meter.locator('#capture-warning').waitFor({state:'hidden'});await meter.locator('#meter-tab-live').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
- const liveMeter=meter.locator('#meter-panel-live');await liveMeter.getByText('Test Cleric',{exact:true}).waitFor();await liveMeter.getByText('323.0K',{exact:true}).waitFor();await liveMeter.getByText('Test Cleric',{exact:true}).click();await liveMeter.getByText('Test Skill',{exact:true}).waitFor();await liveMeter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-search').fill('nonexistent');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-search').fill('Test boss');await meter.locator('#history-period').selectOption('all');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-pin').click();assert.match(await meter.locator('#history-comparison').textContent(),/Baseline/);await meter.locator('#history-unpin').click();
+ const liveMeter=meter.locator('#meter-panel-live');await liveMeter.getByText('Test Cleric',{exact:true}).waitFor();await liveMeter.getByText('323.0K',{exact:true}).waitFor();await liveMeter.getByText('Test Cleric',{exact:true}).click();await liveMeter.getByRole('button',{name:'Skills',exact:true}).click();await liveMeter.getByText('Test Skill',{exact:true}).waitFor();await liveMeter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-search').fill('nonexistent');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-search').fill('Test boss');await meter.locator('#history-filter-more summary').first().click();await meter.locator('#history-period').selectOption('all');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-pin').click();assert.match(await meter.locator('#history-comparison').textContent(),/Baseline/);await meter.locator('#history-unpin').click();
  await meter.locator('#review-panel > summary').click();
  await meter.locator('#review-body').getByText(/Elapsed DPS/).waitFor();
  await meter.locator('#review-session').fill('Training A');
  await meter.locator('#review-panel > summary').click();
- await meter.locator('#history-skills').getByText('Test Skill',{exact:true}).waitFor();assert.equal(await meter.locator('#meter-panel-live').isVisible(),false);await meter.locator('#live').click();await meter.locator('#meter-panel-live').waitFor({state:'visible'});
+ await meter.locator('#history-skills').getByRole('button',{name:'Skills',exact:true}).click();await meter.locator('#history-skills').getByText('Test Skill',{exact:true}).waitFor();assert.equal(await meter.locator('#meter-panel-live').isVisible(),false);await meter.locator('#live').click();await meter.locator('#meter-panel-live').waitFor({state:'visible'});
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'details',id:1}}}));
  await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric');
@@ -530,7 +584,7 @@ try{
  await choosePhoto();
  await meter.locator('#standby-crop').waitFor({state:'visible'});
  assert(await meter.locator('#crop-canvas').evaluate(canvas=>canvas.width>1&&canvas.height>1),'crop frame unavailable');
- await meter.locator('#crop-zoom').press('Escape');
+ await meter.locator('#crop-fit').selectOption('fit');await meter.locator('#crop-zoom').press('Escape');
  await meter.locator('#standby-crop').waitFor({state:'hidden'});
  assert(await meter.locator('#standby-image').evaluate(e=>e===document.activeElement),'cropper did not restore focus');
  await choosePhoto(null);
@@ -559,7 +613,7 @@ try{
   return label.bottom<=row.top&&Math.abs(label.right-row.right)<1;
  }), 'meter preview column header overlaps or misaligns with the first row');
  assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
- await meter.locator('#percentBasis').selectOption('leader');
+ await meter.locator('#quick-text-size').selectOption('115');assert.equal(await meter.locator('#nameSize').inputValue(),'115');await meter.locator('#appearance-undo').click();await meter.locator('#visual-advanced').click();await meter.locator('#percentBasis').selectOption('leader');
  assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier (Modified)');
  await meter.locator('#preset-reapply').click();
@@ -614,6 +668,9 @@ try{
  assert(await meter.locator('#standbyEnergy').isChecked());
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===false&&window.testMeterPayload.prefs.standbyOpacity===81);
  await meter.locator('#preset-delete').click();
+ await meter.locator('#preset-keep').click();
+ assert.equal(await meter.locator('#theme-dummy').inputValue(),'custom:Renamed');
+ await meter.locator('#preset-delete').click();await meter.locator('#preset-confirm').click();
  await meter.locator('#preset-save:enabled').waitFor();
  for(const scope of ['dummy','standby','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'');
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
@@ -636,6 +693,10 @@ try{
  await shell.locator('#profiles-shortcut').click();await shell.locator('#profile-select').selectOption('0');
  await shell.locator('#profile-items').filter({hasText:'Saved · DPS Meter'}).waitFor();
  assert.equal(await shell.locator('#profile-name').inputValue(),'Raid');
+ await shell.locator('#profile-delete').click();await shell.locator('#profile-keep').click();
+ assert.equal(await shell.locator('#profile-select').inputValue(),'0');
+ await shell.locator('#profile-delete').click();await shell.locator('#profile-confirm').click();
+ await shell.locator('#profile-status').filter({hasText:'Raid deleted'}).waitFor();
  await shell.context().tracing.stop();
  await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
@@ -667,6 +728,8 @@ try{
   if(name==='boss-telegraph'){
    await frame.locator('.raidModes').filter({hasText:/Text .*Voice .*Bingo/}).waitFor();
    assert.equal(await frame.locator('.groups').evaluate(e=>getComputedStyle(e).overflowY),'auto');
+   assert.equal(await frame.locator('#supported-encounters li').count(),8);
+   assert.match(await frame.locator('#supported-encounters').textContent(),/Ludra Hard/);
    const library=frame.locator('.groups');
    await library.evaluate(node=>node.querySelectorAll('details').forEach(d=>d.open=true));
    await library.locator('.group:last-child .boss').first().waitFor({state:'attached'});
@@ -681,7 +744,7 @@ try{
    await mechanics.press('ArrowRight');
    assert.equal(await tabs.getByRole('tab',{name:'Overlay'}).getAttribute('aria-selected'),'true');
    await tabs.getByRole('tab',{name:'Overlay'}).press('Home');
-   await frame.locator('.callout-options summary').click();
+   await frame.locator('.callout-options').evaluate(node=>node.open=true);
    await frame.locator('#recent-raid-log > summary').waitFor({state:'attached'});
   }
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
@@ -804,7 +867,11 @@ try{
   });
   assert.deepEqual(await page.locator(".driver-impact").allTextContents(),["+23.3 pp","−16.4 pp"]);
   assert.deepEqual(await page.locator(".detail-number strong").allTextContents(),["42,261","53.3%","98.4%"]);
-  assert.match(await page.locator(".driver-note").first().textContent(),/30.0%/);
+  await page.getByRole("button",{name:"Advanced",exact:true}).click();
+  await page.getByText("More hit statistics",{exact:true}).click();
+  await page.locator(".ux-stat-details .driver-note").waitFor();
+  assert.match(await page.locator(".ux-stat-details .driver-note").textContent(),/Without Condemnation, direct crit is 30.0%/);
+  await page.getByRole("button",{name:"Skills",exact:true}).click();
   for(const [name,tab] of [["damage","Damage"],["crit","Crit impact"],["accuracy","Accuracy"]]){
    await page.getByRole("button",{name:tab,exact:true}).click();
    await fits(page.locator(".hud"),page,"Player details "+name);
@@ -813,20 +880,21 @@ try{
  });
  await widget('dps-meter','player-details',500,800,async page=>{
   await page.evaluate(()=>emitWidget({view:{id:'detail-test',targetName:'Training Scarecrow',duration:12000,performance:{ping:42,fps:92,accuracyStat:2100,criticalStat:1850}},detail:{id:0,name:'Krynel',job:'templar',own:true,damage:164700,dps:13725,hits:180,crits:90,misses:18,resists:0,effectsV1:[180,180,90,36,18,54,36,108,0,0,0,144700,20000,0,90000,54700,0],skills:Array.from({length:18},(_,i)=>({name:'Sample Skill '+(i+1),code:i+1,damage:10000-i*100,hits:10,crits:5,misses:1,resists:0,max:2000,effectsV1:[10,10,5,2,1,3,2,6,0,0,0,9000-i*100,1000,0,5000,4000-i*100,0]}))}}));
-  await page.getByText('Sample Skill 1',{exact:true}).waitFor();await page.getByText('42 ms',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),18);await fits(page.locator('.hud'),page,'standalone player details');await page.locator('.skill-row').first().click();assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');await page.locator('.skill-expanded .analysis-effect').first().getByText('Double / Smite',{exact:true}).waitFor();assert.equal(await page.locator('.skill-expanded .analysis-effect .effect-cell').nth(1).locator('strong').textContent(),'20.0%');await page.locator('.skill-row').first().click();await page.getByRole('button',{name:'Hide chart'}).click();assert.equal(await page.locator('.analysis-distribution').isVisible(),false);await page.getByRole('button',{name:'Show chart'}).click();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.locator('.skill-row').first().click();
+  await page.getByText('42 ms',{exact:true}).waitFor();await page.getByRole('button',{name:'Skills',exact:true}).click();await page.getByText('Sample Skill 1',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),18);await fits(page.locator('.hud'),page,'standalone player details');await page.locator('.skill-row').first().click();assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');await page.locator('.skill-expanded .analysis-effect').first().getByText('Double / Smite',{exact:true}).waitFor();assert.equal(await page.locator('.skill-expanded .analysis-effect .effect-cell').nth(1).locator('strong').textContent(),'20.0%');await page.locator('.skill-row').first().click();await page.getByRole('button',{name:'Hide chart'}).click();assert.equal(await page.locator('.analysis-distribution').isVisible(),false);await page.getByRole('button',{name:'Show chart'}).click();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.locator('.skill-row').first().click();
   await page.getByRole('button',{name:'Crit impact',exact:true}).click();
   await page.evaluate(()=>emitWidget({view:{id:'next',detailStatus:'Live',start:1000,duration:30000,targetName:'Another target',rows:[{id:99,own:true,damage:600000}],castOrder:[[1100,12],[2100,13]],ownCasts:[{code:12,name:'Rotation sample'}],timeline:[[5000,1000],[10000,2000]],ownTimeline:[[5000,400,2,1],[10000,600,3,2]],deathRecaps:[[15000,false,[[14000,7,1000,42]]]],deathSkillNames:{42:'Observed attack'}},
    detail:{id:99,name:'Krynel',own:true,job:'templar',hits:100,crits:52,misses:3,resists:1,damage:600000,dps:20000,
     skills:[{code:12,name:'Sample Skill 12',hits:40,crits:40,damage:300000,misses:3,resists:1},{code:13,name:'Other',hits:60,crits:12,damage:300000,misses:0,resists:0}]}}));
   assert.equal(await page.locator('.skill-search').inputValue(),'Sample Skill 12');
   assert.equal(await page.locator('.skill-sort').inputValue(),'impact');
-  const rotationPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Rotation · observed self casts'})});
+  await page.getByRole('button',{name:'Timeline',exact:true}).click();
+  const rotationPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Skill rotation (your observed casts)'})});
   await rotationPanel.locator('summary').click();
   await rotationPanel.getByRole('combobox',{name:'Opening rotation range'}).waitFor();
   await rotationPanel.getByRole('combobox',{name:'Opening rotation range'}).selectOption('15');
   await rotationPanel.getByText(/Rotation sample/).waitFor();
   await rotationPanel.locator('summary').click();
-  const rangePanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Timeline · selected encounter damage'})});
+  const rangePanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Damage timeline'})});
   await rangePanel.locator('summary').click();
   await rangePanel.getByText(/all-hit crit 60.0%/).waitFor();await rangePanel.locator('svg').waitFor();await rangePanel.getByRole('combobox',{name:'Timeline series'}).selectOption('both');await rangePanel.locator('svg').focus();await rangePanel.locator('svg').press('ArrowRight');await rangePanel.locator('.timeline-readout').getByText(/Group .*Self/).waitFor();
   await rangePanel.getByRole('combobox',{name:'Timeline metric'}).selectOption('damage');
@@ -835,10 +903,11 @@ try{
   await rangePanel.locator('.timeline-readout').getByText(/Group .*Self .* damage/).waitFor();
   await rangePanel.screenshot({path:path.join(output,'timeline-combined.png')});
   await rangePanel.locator('summary').click();
-  const survivalPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Survival · observed incoming damage'})});
+  const survivalPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Deaths & survival (observed damage)'})});
   await survivalPanel.locator('summary').click();
   await survivalPanel.getByText(/Observed attack/).waitFor();
   await survivalPanel.locator('summary').click();
+  await page.getByRole('button',{name:'Skills',exact:true}).click();
   assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');
   assert.equal(await page.locator('.skill-row .skill-share').textContent(),'+32.0 pp');
   await page.getByRole('button',{name:'Accuracy',exact:true}).click();
@@ -887,6 +956,10 @@ try{
   await page.locator('.meter-header').hover();await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'visible'});
   await page.locator('.meter-footer').hover();
   assert.equal(await page.locator('.meter-actions').evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+  await page.keyboard.press('Shift+Tab');
+  await page.locator('.meter-actions button:focus-visible').waitFor();
+  assert.equal(await page.locator('.meter-actions').evaluate(e=>getComputedStyle(e).pointerEvents),'auto');
+  await page.locator('.meter-actions button:focus-visible').blur();
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'],d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);await page.waitForTimeout(450);
   await page.screenshot({path:path.join(output,'overlay-meter-minimal-8.png'),omitBackground:true});
   await page.setViewportSize({width:630,height:800});

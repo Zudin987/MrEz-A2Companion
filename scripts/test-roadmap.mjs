@@ -157,3 +157,15 @@ assert.equal(m.groupPace({...pace,smoothedDps:1000,groupCurrentDps:0},{"600081:7
 assert.equal(m.coverage({...clear,unresolvedActors:1}),"Partial");
 assert.equal(m.enrage({...pace,unresolvedActors:1},{"600081:7":60}),null);
 assert.equal(m.coverage({...clear,detailsLimited:true}),"Limited");
+
+const visitA={...runBase,runLabel:""},visitB={...runB,runLabel:""};
+assert.equal(m.suggestedVisit([visitB,visitA],visitA).dps,200);
+assert.equal(visitA.runLabel,"");
+assert.equal(m.suggestedVisit([visitA,visitB],visitA,visitB.id),null);
+for(const mismatch of [{serverId:3},{ownName:"Other"},{ownClass:"other"},{importOrigin:"external"},{runLabel:"manual"},{mapId:600003},{start:606001,last:609000}]){
+ assert.equal(m.suggestedVisit([visitA,{...visitB,...mismatch}],visitA),null);
+}
+for(const incomplete of [{unresolvedActors:1},{observedOnly:true},{captureScope:"nearby"}]){
+ assert.deepEqual(Array.from(m.runSummary([runBase,{...runB,...incomplete}],runBase).included),[runBase]);
+}
+console.log("PASS suggested dungeon visits are isolated, read-only and exclude partial capture");

@@ -6,17 +6,19 @@ const $=id=>document.getElementById(id);
 const specs=[
  {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."},
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
- {id:"heal-alert",tab:"combat",name:"Cooldown & Buff Tracker",icon:"◉",desc:"Track your own skill cooldowns, charges and timed buffs."},
- {id:"objective-tracker",tab:"objective",name:"Objective Overlay",icon:"◎",desc:"Track boss and Corridor Core HP."},
+ {id:"heal-alert",tab:"combat",name:"Cooldowns & Buffs",icon:"◉",desc:"Track your own skill cooldowns, charges and timed buffs."},
+ {id:"objective-tracker",tab:"objective",name:"Boss HP Tracker",icon:"◎",desc:"Track nearby bosses and Corridor Cores."},
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"See item recommendations and skin ownership."},
- {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
+ {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube Radar",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
  {id:"event-timers",tab:"timers",name:"Event Timers",icon:"◷",desc:"See upcoming events and pin field boss respawns."},
- {id:"performance-monitor",tab:"performance",name:"Performance",icon:"⌁",desc:"View live ping, game FPS and daily averages."}
+ {id:"performance-monitor",tab:"performance",name:"Ping & FPS",icon:"⌁",desc:"Performance monitor: live ping, game FPS and daily averages."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
-const frames=new Map(),scrollPositions=new Map();let meterSettingsPending=false;
+const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map();let meterSettingsPending=false;
 let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
+ timers:"Pin an event and enable reminders in Timer settings. Automatic server selection follows your character.",
+ performance:"Start AION 2 to see ping. Enable FPS sampling if you also want FPS in the meter.",
  meter:"Turn on the meter to collect confirmed party PvE damage. Disable it to discard live meter state. History is local.",
  raid:"Enter a supported raid to receive mechanic callouts automatically. Use Test callout to check your voice and overlay before the fight.",
  combat:"Enable cooldowns or buffs independently, then select discovered skills or effects.",
@@ -29,7 +31,7 @@ const guidance={
 const raidMaps=new Set([600081,600082,600083,620011,620021,620022,600053,600055,600058,610052,600063,600065,600068,610062,610010,610011,610012,610013,610020,610021,610022,610023,610070,610071,610072,610073]);
 const objectiveMaps=new Set([20,21,22,23,600081,600082,600083,620021,620022]);
 function readiness(id,map){
- if(id==="dps-meter")return ["PvE · own and identified party members","good"];
+ if(id==="dps-meter")return ["Ready for eligible PvE hits","good"];
  if(id==="event-timers")return ["Server schedules and boss-map timers","good"];
  if(id==="performance-monitor")return ["Recording available measurements","good"];
  if(!Number.isInteger(map)||map<=0)return ["Waiting for map","neutral"];
@@ -46,7 +48,7 @@ function updateConnectionGuide(){
  offline:["Start AION 2","Log in to your character to activate enabled assistants."],
  waiting:["Enter the game","Enter a map so Companion can identify your character."],
  connected:["Ready to play",""],
- error:["Connection unavailable","Open Diagnostics to reconnect or copy engine details."]
+ error:["Connection unavailable","Open Troubleshooting to reconnect or copy support information."]
  }[gameState];
  $("connection").dataset.state=gameState;
  $("guide-title").closest("section").hidden=gameState==="connected";
@@ -59,6 +61,7 @@ function updateConnectionGuide(){
   node.classList.toggle("statusgood",on&&!failed&&gameState==="connected"&&eligibility[1]==="good");
   node.classList.toggle("statusbad",!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
  }
+ setText("diag-suggestion",gameState==="offline"?"Start AION 2, sign in, then reopen Companion.":gameState==="waiting"?"Enter a map and perform an in-game action. If no data appears, reconnect.":gameState==="error"?"Use Reconnect to game. If it still fails, copy diagnostics for support.":gameState==="connected"?"Game data is connected. If an overlay is missing, check its assistant settings and visibility rules.":"Checking connection…");
  const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";probe.title=gameState!=="connected"?"Connect to AION 2 before recording.":"";
 }
 
@@ -84,7 +87,9 @@ function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createE
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 function nav(tab){
  const target=document.querySelector(".rail [data-tab='"+tab+"']");
- if(!target||tab===activeTab)return;
+ if(!target)return;
+ if(tab===activeTab){$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
+ cancelLayoutDelete();
  const main=$("workspace-content");
  scrollPositions.set(activeTab,main.scrollTop);
  activeTab=tab;
@@ -157,6 +162,7 @@ async function action(fn,success="Settings saved."){
  if(busy||!invoke)return;
  const focus=controlFocus();
  busy=true;epoch++;
+ overlayCheck=null;setText("overlay-check-result","");
  for(const control of document.querySelectorAll(" #cards input,.modulehead input,#visibility input,#visibility-reset,#visibility-undo"))control.disabled=true;
  try{await fn();say(success)}
  catch(e){say(String(e?.message||e),true)}
@@ -170,6 +176,20 @@ function clearBackupReview(){reviewedBackup=null;$("backup-review").hidden=true;
 function backupStatus(s){setText("backup-status",s);}
 $("backup-json").addEventListener("input",()=>{clearBackupReview();backupStatus("");});
 $("backup-cancel").onclick=()=>{clearBackupReview();backupStatus("Restore cancelled.");};
+$("backup-download").onclick=async()=>{
+ if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}
+ const button=$("backup-download");button.disabled=true;
+ backupStatus("Saving to Downloads…");
+ try{
+  const name=await invoke("companion_workspace_export");
+  if(typeof name!=="string"||!/^MrEz-workspace-\d+\.json$/.test(name))throw Error("No file confirmation.");
+  backupStatus("Saved to Downloads · "+name);
+ }catch(error){
+  $("backup-manual").open=true;
+  backupStatus("Could not save the file. "+String(error?.message||error)+" Use Export configuration and Copy JSON below.");
+ }finally{button.disabled=false;}
+};
+$("backup-file").onchange=async()=>{const file=$("backup-file").files?.[0];if(!file)return;clearBackupReview();try{if(file.size>16384)throw Error("Backup file is too large.");$("backup-json").value=await file.text();clearBackupReview();$("backup-inspect").click();}catch(e){backupStatus(String(e.message||e));}finally{$("backup-file").value="";}};
 $("backup-export").onclick=()=>{if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}clearBackupReview();$("backup-json").value=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);$("backup-json").focus();$("backup-json").select();backupStatus("Configuration ready. Copy the selected text to a safe place.");};
 $("backup-copy").onclick=async()=>{
  const out=$("backup-json");
@@ -201,7 +221,7 @@ function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){
   const old=frames.get(s.id);
-  if(!enabled(s.id)){if(old){old.frame.destroy();old.container.remove();frames.delete(s.id)}continue}
+  if(!enabled(s.id)){if(old){old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);continue}
   if(old)continue;
   const container=make("div","embedded-panel"),loading=make("p","loading","Loading assistant controls…");
   loading.setAttribute("role","status");
@@ -215,12 +235,12 @@ function syncFrames(){
    retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()});
    container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onSize:(h,sectionTop)=>{
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;assistantReports.set(s.id,message);for(const node of document.querySelectorAll(".assistant-report"))if(node.dataset.assistant===s.id)node.textContent=message?"Last assistant report: "+message:"";},onSize:(h,sectionTop)=>{
    const el=container.querySelector("iframe");
    if(!el)return;
    el.title=s.name+" settings";
    if(Math.abs((parseInt(el.style.height)||0)-h)>2)el.style.height=h+"px";
-   if(Number.isFinite(sectionTop)&&sectionTop>=0&&sectionTop<h&&s.tab===activeTab&&!container.hidden){
+   if(document.activeElement===el&&Number.isFinite(sectionTop)&&sectionTop>=0&&sectionTop<h&&s.tab===activeTab&&!container.hidden){
     const main=$("workspace-content");
     main.scrollTop+=el.getBoundingClientRect().top-main.getBoundingClientRect().top+sectionTop-18;
    }
@@ -231,6 +251,56 @@ function syncFrames(){
  }
  syncVisibility();
 }
+let overlayCheck=null;
+function overlayReading(id){
+ if(!overlayCheck||Date.now()-overlayCheck.at>=30000||overlayCheck.game!==gameState||overlayCheck.map!==currentMap)return null;
+ return overlayCheck.rows.find(row=>row.id===id);
+}
+function explainOverlay(spec){
+ const id=spec.id,row=overlayReading(id);
+ if(plugin(id)?.error||frames.get(id)?.failed)return "Controls failed to load. Retry loading this assistant.";
+ if(!enabled(id))return "Turn on this assistant above to use its overlay.";
+ const hints=[];
+ if(row?.outside)hints.push("A window has no display. Try Recover missing overlays.");
+ if(row?.visible)hints.push("Visible at last check"+(row.locked?" · locked, so clicks go to the game.":"."));
+ if(row?.closed)hints.push("Hidden while the game is closed.");
+ if(row?.menu)hints.push("A game menu is hiding an overlay.");
+ if(row?.focus)hints.push("Focus AION 2 to bring the overlay back.");
+ if(row?.minimized)hints.push("An overlay is minimized.");
+ if(!row?.visible){
+  if(gameState!=="connected")hints.push("Start AION 2 and enter your character.");
+  else if(readiness(id,currentMap)[1]==="neutral")hints.push(readiness(id,currentMap)[0]+".");
+  if(!row?.open)hints.push(guidance[spec.tab]);
+  if(!row?.focus&&view?.hideUnfocused?.includes(id))hints.push("Your rules hide this overlay when the game loses focus.");
+  if(!row?.menu&&id!=="black-cloud-cards"&&!view?.showInMenus?.includes(id))hints.push("Your rules hide it in game menus.");
+ }
+ return hints.join(" ")||"Check overlay settings and try the preview.";
+}
+const expandedHelp=new Set();
+function overlayHelp(panel,s){
+ const why=make("button","","Why is my overlay missing?"),reason=make("div","overlay-help");
+ why.type="button";reason.id="overlay-help-"+s.tab;reason.hidden=!expandedHelp.has(s.id);why.setAttribute("aria-controls",reason.id);why.setAttribute("aria-expanded",String(!reason.hidden));
+ const copy=make("p","muted");copy.dataset.reason=s.id;copy.setAttribute("role","status");reason.append(copy);
+ const add=(label,action)=>{const button=make("button","",label);button.type="button";button.onclick=action;reason.append(button);};
+ add("Check again",()=>$("check-overlays").click());
+ add("Visibility rules",()=>{nav("overlay-visibility");$("visibility-custom").open=true;$("visibility").querySelector('tr[data-assistant="'+s.id+'"] input')?.focus();});
+ if(s.tab!=="utility")add("Recover missing overlays",()=>$("home-recover").click());
+ if(enabled(s.id))add("Overlay settings",()=>openResult({tab:s.tab,name:s.name,task:({meter:"meter-general",combat:"control-id:overlay",raid:"focus:raid-look",objective:"control-id:overlay",timers:"focus:timer-options",cube:"control-id:radar",utility:"focus:shop-align",performance:"control-id:overlay"})[s.tab]}));
+ why.onclick=()=>{
+  reason.hidden=!reason.hidden;why.setAttribute("aria-expanded",String(!reason.hidden));
+  if(!reason.hidden){expandedHelp.add(s.id);copy.textContent=explainOverlay(s);$("check-overlays").click();}
+  else expandedHelp.delete(s.id);
+ };
+ panel.append(why,reason);
+}
+
+function renderOverlayCheck(){const fresh=overlayCheck&&Date.now()-overlayCheck.at<30000&&overlayCheck.map===currentMap&&overlayCheck.game===gameState;for(const node of document.querySelectorAll("[data-reason]"))if(!node.parentElement.hidden){
+ const spec=specs.find(s=>s.id===node.dataset.reason);
+ const message=explainOverlay(spec);if(node.textContent!==message)node.textContent=message;
+}
+if(!fresh&&overlayCheck)setText("overlay-check-result","Visibility may have changed. Check again for current windows.");
+for(const node of document.querySelectorAll(".overlay-window-state")){const id=node.dataset.assistant,row=fresh?overlayCheck.rows.find(x=>x.id===id):null;const next=row?row.visible?("Visible at last check · "+row.visible+" window"+(row.visible===1?"":"s")):row.hidden?"Hidden at last check":"No open overlay at last check":"";if(node.textContent!==next)node.textContent=next;}}
+$("check-overlays").onclick=async()=>{const b=$("check-overlays");b.disabled=true;const map=currentMap,game=gameState,revision=epoch;try{const rows=await readNative("companion_overlay_status");if(map!==currentMap||game!==gameState||epoch!==revision)throw Error("Settings or connection changed. Check again.");if(!Array.isArray(rows)||rows.length!==specs.length||new Set(rows.map(r=>r.id)).size!==specs.length||!rows.every(row=>specs.some(s=>s.id===row.id)&&Number.isInteger(row.visible)&&Number.isInteger(row.hidden)&&row.visible>=0&&row.hidden>=0))throw Error("No complete visibility result.");overlayCheck={rows,at:Date.now(),map:currentMap,game:gameState};renderOverlayCheck();const names=rows.filter(row=>row.visible>0).map(row=>specs.find(s=>s.id===row.id).name);setText("overlay-check-result",names.length?"Visible at last check: "+names.join(", ")+". Recheck after changing game focus or settings.":"No overlay windows visible at last check. Enabled assistants may be waiting for data or hidden by rules.");}catch(e){overlayCheck=null;renderOverlayCheck();setText("overlay-check-result","Could not check visibility: "+String(e.message||e));}finally{b.disabled=false;}};
 function receive(payload){if(payload?.plugin){frames.get(payload.plugin)?.frame.receive(payload)}else for(const entry of frames.values())entry.frame.receive(payload)}
 
 function render({label:focused,scope:focusScope}=controlFocus()){
@@ -261,11 +331,11 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   }
   const c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");c.dataset.assistant=s.id;c.dataset.signature=signature;
   const summary=make("small","assistant-state",status(s.id));summary.dataset.assistant=s.id;
-  name.append(make("h2","",s.name),make("p","",s.desc),summary);
+  const windowState=make("small","overlay-window-state","");windowState.dataset.assistant=s.id;const report=make("small","assistant-report",enabled(s.id)&&assistantReports.get(s.id)?"Last assistant report: "+assistantReports.get(s.id):"");report.dataset.assistant=s.id;name.append(make("h2","",s.name),make("p","",s.desc),summary,windowState,report);
   const icon=make("div","glyph");icon.append(iconFor(s.tab));icon.setAttribute("aria-hidden","true");
   top.append(icon,name);
   const bottom=make("div","actions"),open=make("button","","Configure");
-  open.setAttribute("aria-label","Configure "+s.name);open.addEventListener("click",()=>nav(s.tab));bottom.append(switchFor(s),open);
+  open.setAttribute("aria-label","Configure "+s.name);open.addEventListener("click",()=>nav(s.tab));const test=make("button","",s.tab==="performance"?"Preview readings":"Test / preview");test.type="button";test.disabled=!enabled(s.id);test.setAttribute("aria-label","Test "+s.name);test.onclick=()=>openResult({tab:s.tab,name:s.name,task:"preview"});bottom.append(switchFor(s),open,test);
   c.append(top,bottom);if(previous)previous.replaceWith(c);else cards.append(c);
   const helpOpen=page.querySelector("details")?.open;
   page.replaceChildren();
@@ -276,6 +346,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   info.append(make("b","",enabled(s.id)?"Assistant on":"Assistant off"),state);
   toggle.append(info,switchFor(s));panel.append(toggle);
   if(p?.error)panel.append(make("p","statusbad",p.error));
+  overlayHelp(panel,s);
   page.append(panel);
   if(enabled(s.id)){
    const guide=make("details","assistant-guide");guide.open=Boolean(helpOpen);
@@ -291,7 +362,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   }
   if(previousRow)previousRow.replaceWith(row);else body.append(row);
  }
- syncFrames();updateConnectionGuide();
+ syncFrames();updateConnectionGuide();renderOverlayCheck();
  if(focused&&focusScope===activeTab){const scope=$(focusScope);const next=Array.from(scope.querySelectorAll("[aria-label]")).find(e=>e.getAttribute("aria-label")===focused);if(next&&!next.disabled)next.focus({preventScroll:true})}
 }
 const nativeReads=new Map();
@@ -332,7 +403,7 @@ async function refresh(){
    const conn=$("connection"),locked=!!capture.locked&&!!debug.aion2Window;
    const connectionText=locked?"Connected":debug.aion2Window?"Waiting for game data":"Game not detected";if(conn.querySelector("span").textContent!==connectionText)conn.querySelector("span").textContent=connectionText;
    setText("character",locked?(capture.characterName||"Identifying…"):"—");
-   if(gameState==="error"&&lastNotice==="trueConnection unavailable. Open Diagnostics to reconnect.")dismissNotice();
+   if(gameState==="error"&&lastNotice==="trueConnection unavailable. Open Troubleshooting to reconnect.")dismissNotice();
    gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
    const m=locked&&capture.companionMap>0?capture.companionMap:null;currentMap=m;setText("map",m==null?"—":"Map "+m);
    setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":[600081,600082,600083].includes(m)?"Ludra":[620021,620022].includes(m)?"Sanctuary":m>=600000?"Instance":"Field / town");
@@ -343,9 +414,9 @@ async function refresh(){
    if(closed||workspaceHidden||document.hidden)return;
    const enteringError=gameState!=="error";gameState="error";currentMap=null;const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
    for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
-   setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Diagnostics to reconnect.",true);
+   setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Troubleshooting to reconnect.",true);
   }
-  updateConnectionGuide();
+  updateConnectionGuide();renderOverlayCheck();
   if(activeTab==="diagnostics")await readProbe();
   if(activeTab==="preferences")await readUpdate();
  }finally{refreshing=false}
@@ -356,7 +427,34 @@ $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
-const quickPages=[{tab:"overview",name:"Overview",desc:"Session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Preferences",desc:"Updates and background operation"},{tab:"diagnostics",name:"Diagnostics",desc:"Connection and support"},
+const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
+ {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
+ {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
+ {tab:"meter",name:"Quick text size",desc:"DPS Meter font all sizes",task:"control-id:quick-text-size"},
+ {tab:"meter",name:"Change DPS font color bar opacity",desc:"visual appearance brightness text size theme",task:"meter-appearance"},
+ {tab:"raid",name:"Change raid voice and warnings",desc:"sound audio bingo mechanics callout",task:"focus:raid-voice"},
+ {tab:"combat",name:"Add skill or buff",desc:"select skill cooldown timer popup voice alert early",task:"focus:cooldown"},
+ {tab:"utility",name:"Black Cloud badge setup",desc:"calibrate shop purchase panel align",task:"focus:shop-align"},
+ {tab:"meter",name:"DPS history, compare and export",desc:"saved encounters clears wipes dummy reports",task:"meter-history"},
+ {tab:"meter",name:"Player damage and skills",desc:"crit accuracy damage combat timeline",task:"meter-live"},
+ {tab:"raid",name:"Test raid warning",desc:"preview callout voice text",task:"preview"},
+ {tab:"objective",name:"Test boss HP overlay",desc:"preview objective boss health",task:"preview"},
+ {tab:"cube",name:"Test cube radar",desc:"preview cube keys chime",task:"preview"},
+ {tab:"timers",name:"Test event reminder",desc:"preview timer sound",task:"preview"},
+ {"tab":"meter","name":"DPS display columns and averaging","desc":"CP party damage current DPS percent ping FPS","task":"meter-combat"},
+ {"tab":"meter","name":"DPS saved appearance presets","desc":"custom profiles import export JSON themes","task":"saved-looks"},
+ {"tab":"raid","name":"Raid voice, volume and speed","desc":"audio offline yandere tsundere demon butler","task":"focus:raid-voice"},
+ {"tab":"raid","name":"Raid overlay appearance","desc":"callout size color text lock contrast","task":"focus:raid-look"},
+ {"tab":"combat","name":"Cooldown alert configuration","desc":"skill cooldown timer list tiles popup sound","task":"focus:cooldown"},
+ {"tab":"combat","name":"Buff alert configuration","desc":"buff expiry selection tracked effect voice early","task":"focus:buffs"},
+ {"tab":"objective","name":"Automatic boss tracking","desc":"objective types scope auto nearby HP","task":"focus:boss-auto"},
+ {"tab":"objective","name":"Boss HP overlay layout","desc":"opacity size compact detailed lock","task":"focus:boss-layout"},
+ {"tab":"utility","name":"Align shop badges","desc":"card layout calibration purchase","task":"focus:shop-align"},
+ {"tab":"utility","name":"Shop visibility and filter","desc":"owned skin dim recommendations automatic badges","task":"focus:shop-filter"},
+ {"tab":"cube","name":"Radar detection and keys","desc":"cube keys inventory sound volume","task":"focus:cube-detect"},
+ {"tab":"cube","name":"Radar appearance","desc":"compact radar size lock opacity","task":"focus:cube-look"},
+ {"tab":"timers","name":"Event reminders and server settings","desc":"pin sound chime lead minutes community manual server","task":"focus:timer-options"},
+ {"tab":"performance","name":"Performance recording and overlay","desc":"FPS sample daily stats ping lock administrator","task":"focus:perf-record"},
  {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
  {tab:"meter",name:"Boss enrage timers",desc:"DPS pace",task:"meter-history-config"},
  {tab:"meter",name:"Appearance presets",desc:"meter bars",task:"meter-appearance"},
@@ -376,22 +474,27 @@ function openResult(s){
   return;
  }
  const entry=frames.get(specs.find(x=>x.tab===s.tab)?.id);
- if(!entry||entry.failed){say("Enable or retry this assistant to use "+s.name+".",true);return;}
+ if(!entry||entry.failed){
+  const toggle=$(s.tab).querySelector(".modulehead input");
+  if(toggle&&!toggle.disabled)toggle.focus();
+  say("Enable or retry this assistant to use "+s.name+".",true);return;
+ }
  // Hand focus to the sandbox while the user's search action is still active.
  const panel=entry.container.querySelector("iframe");
  panel?.scrollIntoView({block:"start",behavior:"instant"});
  panel?.focus({preventScroll:true});
  entry.frame.deliver("companionTask",s.task);
 }
+const staticSettingsIndex=[];
 let quickIndex=0;
 function drawQuick(){
- const q=query.value.trim().toLowerCase(),items=quickPages.filter(s=>(s.name+" "+s.desc).toLowerCase().includes(q));
- const results=$("quick-results");results.replaceChildren();quickIndex=Math.max(0,Math.min(quickIndex,items.length-1));
- for(const [i,s] of items.entries()){const b=make("button","quick-result");b.type="button";b.id="quick-option-"+i;b.tabIndex=-1;b.setAttribute("role","option");b.setAttribute("aria-selected",String(i===quickIndex));b.classList.toggle("selected",i===quickIndex);b.append(iconFor(s.tab),make("span","",s.name));b.onclick=()=>{quickDialog.close();openResult(s)};results.append(b);}
- setText("quick-count",items.length+" results");
+ const q=query.value.trim().toLowerCase(),matches=s=>q.split(/\s+/).every(word=>(s.name+" "+s.desc).toLowerCase().includes(word)),groups=quickPages.filter(matches),individual=q.length>=2?staticSettingsIndex.filter(matches):[],exact=s=>s.name.toLowerCase().endsWith(" · "+q),items=[...individual.filter(exact),...groups,...individual.filter(s=>!exact(s))].slice(0,60);
+ const results=$("quick-results");results.replaceChildren();results.scrollTop=0;quickIndex=Math.max(0,Math.min(quickIndex,items.length-1));
+ for(const [i,s] of items.entries()){const b=make("button","quick-result");b.type="button";b.id="quick-option-"+i;b.tabIndex=-1;b.setAttribute("role","option");b.setAttribute("aria-selected",String(i===quickIndex));b.classList.toggle("selected",i===quickIndex);b.append(iconFor(s.tab),make("span","",s.name));if(s.desc)b.title=s.desc;b.onclick=()=>{quickDialog.close();openResult(s)};results.append(b);}
+ setText("quick-count",items.length+" results"+(groups.length+individual.length>items.length?" · refine your search for more":""));
  if(items.length)query.setAttribute("aria-activedescendant","quick-option-"+quickIndex);
  else query.removeAttribute("aria-activedescendant");
- if(!items.length)results.append(make("p","muted","No matching page."));
+ if(!items.length)results.append(make("p","muted","No matching setting or page. Try a shorter keyword."));
 }
 function openQuick(){if(quickDialog.open||setupDialog.open||$("exit-dialog").open)return;quickIndex=0;query.value="";drawQuick();quickDialog.showModal();query.focus();}
 window.addEventListener("message",event=>{
@@ -401,7 +504,7 @@ window.addEventListener("message",event=>{
 });
 $("quick-open").onclick=openQuick;$("quick-close").onclick=()=>quickDialog.close();
 query.addEventListener("input",()=>{quickIndex=0;drawQuick()});
-query.addEventListener("keydown",e=>{const buttons=[...$("quick-results").querySelectorAll("button")];if(!buttons.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();quickIndex=(quickIndex+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;drawQuick();$("quick-results").querySelector(".selected")?.scrollIntoView({block:"nearest"});}else if(e.key==="Enter"){e.preventDefault();buttons[quickIndex]?.click();}});
+query.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();quickDialog.close();return;}const buttons=[...$("quick-results").querySelectorAll("button")];if(!buttons.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();quickIndex=(quickIndex+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;drawQuick();$("quick-results").querySelector(".selected")?.scrollIntoView({block:"nearest"});}else if(e.key==="Enter"){e.preventDefault();buttons[quickIndex]?.click();}});
 document.addEventListener("keydown",e=>{
  const items=[...document.querySelectorAll(".rail [data-tab]")].filter(node=>!node.disabled&&!node.hidden);
  const i=items.indexOf(e.target);
@@ -410,14 +513,19 @@ document.addEventListener("keydown",e=>{
 });
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openQuick();}});
 $("setup-open").onclick=()=>{
+ setupProfileReview=null;setText("setup-profile-note","Only assistant on/off choices change. Your history and settings stay saved.");
  $("setup-confirm").hidden=true;
- setText("setup-result","Try a 10-second Objective preview. You can skip this check.");
+ setText("setup-result","Preview an enabled assistant. You can skip this check.");
  setupDialog.showModal();
 };
 $("setup-test").onclick=()=>{
  const entry=frames.get("objective-tracker");
  $("setup-confirm").hidden=true;
- if(!entry||entry.failed){setText("setup-result","Enable or retry Objective Overlay under Manage assistants, then try again.");return;}
+ if(!entry||entry.failed){
+  const ready=specs.find(s=>enabled(s.id)&&frames.has(s.id)&&!frames.get(s.id).failed);
+  if(!ready){setText("setup-result","Choose an assistant under Manage assistants, then try again.");return;}
+  setupDialog.close();openResult({...ready,task:"preview"});return;
+ }
  entry.frame.deliver("companionPreview",true);
  setText("setup-result","Look for the Objective preview or your existing live objectives. If missing, check visibility.");
  $("setup-confirm").hidden=false;
@@ -429,6 +537,15 @@ $("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("s
 $("visibility-shortcut").onclick=$("visibility-preferences-shortcut").onclick=()=>nav("overlay-visibility");
 const visibilityDefaults={"hideClosed":["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","event-timers","performance-monitor"],"hideUnfocused":["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","performance-monitor"],"showInMenus":["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]};
 let visibilityUndo=null;
+let setupProfileReview=null;
+$("setup-profile").onchange=()=>{setupProfileReview=null;setText("setup-profile-note","Only assistant on/off choices change. Your history and settings stay saved.");};
+const uxProfiles={recommended:["dps-meter","boss-telegraph","objective-tracker","event-timers","performance-monitor"],meter:["dps-meter"],raid:["dps-meter","boss-telegraph","heal-alert","objective-tracker","performance-monitor"],world:["black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]};
+$("setup-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const ids=uxProfiles[$("setup-profile").value];if(!ids)return setText("setup-profile-note","Current choices kept.");const plan=workspaceBackup(view,specs.map(s=>s.id)).assistants.flatMap(s=>s.enabled===ids.includes(s.id)?[]:[{id:s.id,key:"enabled",previous:s.enabled,value:ids.includes(s.id)}]);if(!plan.length)return setText("setup-profile-note","Your assistants already match this setup.");const signature=JSON.stringify(plan);if(setupProfileReview!==signature){setupProfileReview=signature;setText("setup-profile-note","Review: "+plan.map(c=>specs.find(x=>x.id===c.id).name+" → "+(c.value?"On":"Off")).join(" · ")+". Click Apply setup again to confirm. Turning off stops live tracking; history and preferences are kept.");return;}setupProfileReview=null;void action(async()=>{try{view=await invoke("companion_workspace_restore",{changes:plan});}
+ catch(e){setText("setup-profile-note","Setup failed. "+String(e?.message||e));throw e;}
+ setText("setup-profile-note","Setup applied. "+(ids.includes("heal-alert")?"Choose tracked skills under Cooldowns & Buffs. ":ids.includes("black-cloud-cards")?"Align your cards in Black Cloud Shop. ":"Go to DPS Meter to choose combat tracking. "));},"Assistant setup applied.");};
+$("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){$("visibility-custom").open=true;return;}const target=key==="smart"?visibilityDefaults:key==="game"?{hideClosed:ids,hideUnfocused:ids,showInMenus:["black-cloud-cards"]}:{hideClosed:ids,hideUnfocused:[],showInMenus:ids};const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
+for(const id of ["home-recover","diag-recover"])$(id).onclick=()=>{nav("preferences");$("layout-profiles").open=true;$("profile-recover").focus();$("profile-recover").click();};
+$("diag-technical").onclick=()=>{const on=$("diag-technical").getAttribute("aria-expanded")!=="true";$("diag-technical").setAttribute("aria-expanded",String(on));$("diag-technical").textContent=on?"Hide technical readings":"Show technical readings";$("diagnostics").classList.toggle("ux-show-technical",on);};
 function visibilityPlan(target){
  const current=workspaceBackup(view,specs.map(s=>s.id)).assistants;
  return current.flatMap(s=>["hideClosed","hideUnfocused",...(s.id==="black-cloud-cards"?[]:["hideMenus"])].flatMap(key=>{
@@ -475,7 +592,10 @@ let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
 const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Event timers","Performance"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
+let pendingLayoutDelete=null;
+function cancelLayoutDelete(){pendingLayoutDelete=null;$("profile-review").hidden=true;}
 function profileControls(selected=""){
+ cancelLayoutDelete();
  const select=$("profile-select");select.replaceChildren(new Option("Choose saved layout",""),...profiles.map((p,i)=>new Option(p.name+" · "+p.positions.length+" overlays",String(i))));select.value=selected;
  const saved=selectedLayout()?.positions.map(p=>labelNames.get(p.label))||[];
  const hidden=overlayNames.filter(name=>!saved.includes(name));
@@ -512,10 +632,21 @@ $("profile-update").onclick=()=>void layoutAction(async()=>{
  persistProfiles(profiles.map(profile=>profile===selected?{...profile,positions:[...positions.values()]}:profile));
  profileMessage(selected.name+" updated · "+current.length+" visible overlay positions.");
 });
-$("profile-delete").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");});
+$("profile-delete").onclick=()=>{
+ const p=selectedLayout();if(!p||profileBusy)return;
+ pendingLayoutDelete=p;setText("profile-warning","Delete the saved layout “"+p.name+"”? Current overlay positions will stay in place.");
+ $("profile-review").hidden=false;$("profile-keep").focus();
+};
+$("profile-keep").onclick=()=>{cancelLayoutDelete();$("profile-delete").focus();};
+$("profile-confirm").onclick=()=>{
+ const p=pendingLayoutDelete;if(!p||p!==selectedLayout()||profileBusy)return;
+ void layoutAction(async()=>{persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");}).then(()=>$("profile-select").focus());
+};
+$("layout-profiles").addEventListener("toggle",()=>{if(!$("layout-profiles").open)cancelLayoutDelete();});
 $("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
  profileMessage("Applied "+r.moved+" · not visible "+r.skipped+names(r.skippedLabels)+" · failed "+r.failed+names(r.failedLabels)+"."+(r.skipped?" Show those overlays and apply again.":""));});
 $("profile-recover").onclick=()=>void layoutAction(async()=>{const r=await invoke("companion_layout_recover");profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened.");});
+for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{const panel=$(b.dataset.settingsJump);if(panel.tagName==="DETAILS")panel.open=true;const heading=panel.querySelector("h2,summary");heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:"start"});};
 $("profiles-shortcut").onclick=()=>{nav("preferences");$("layout-profiles").open=true;$("layout-profiles").scrollIntoView({block:"start"});};
 profileControls();
 let arranging=false,layoutEpoch=0;
@@ -572,6 +703,10 @@ async function readUpdate(){
   const u=await readNative("companion_update_status");
   if(updateBusy||revision!==updateEpoch)return;
   setText("update-status",u.gameOpen&&u.available&&["available","retry"].includes(u.phase)?"Close AION 2 to install version "+u.available+".":u.message);
+  $("update-status").dataset.phase=u.phase;
+  $("update-check").textContent=u.phase==="checking"?"Checking…":"Check for updates";
+  $("update-install").textContent=u.phase==="retry"||u.phase==="error"?"Retry installation":"Install update";
+  $("update-install").title=u.gameOpen?"Close AION 2 before installing.":u.unsignedUpdate&&!u.unsignedOptIn?"Requires explicit unsigned update permission.":"";
   setText("update-version",u.available?"v"+u.available:"");
   $("update-auto").checked=!!u.auto;
   $("update-unsigned-row").hidden=u.unsignedInstallation!==true;
@@ -631,7 +766,7 @@ async function start(){
  try{const section=await invoke("take_settings_section");if(section&&!closed)nav(section==="plugins"?"overview":"preferences");else if(!closed&&activeTab==="overview"){let last;try{last=localStorage.getItem("mrez.workspace.lastPage")}catch{}if(quickPages.some(p=>p.tab===last))nav(last);}}catch{}
  if(closed)return;
  try{await invoke("tool_window_ready",{label:"settings"})}catch(e){if(!closed)say(String(e),true)}
- if(!closed){bootReady=true;refresh()}
+ if(!closed){bootReady=true;refresh();try{if(!localStorage.getItem("mrez.workspace.uxWelcome.v1")&&!localStorage.getItem("mrez.workspace.lastPage")){localStorage.setItem("mrez.workspace.uxWelcome.v1","1");$("setup-profile").value="recommended";$("setup-open").click();}}catch{}}
 }
 void start();const timer=setInterval(refresh,3000);
 document.addEventListener("visibilitychange",()=>{syncVisibility();if(!document.hidden){lastList=0;refresh()}});

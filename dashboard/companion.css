@@ -244,3 +244,22 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 :where(button,input,textarea,select,summary,a):focus-visible{outline:2px solid #f3d8a4;outline-offset:2px}
 .workspace #notice:not([hidden]){position:static;flex:none;max-width:none;max-height:25vh;overflow:auto;padding:6px var(--gutter);border:0;border-top:1px solid var(--border);border-radius:0;box-shadow:none}
 #notice-dismiss{margin-left:auto;min-width:30px;min-height:30px}
+
+/* Beginner-first controls retain existing desktop layout and state. */
+.ux-quick{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0 16px}.ux-quick p{flex-basis:100%;margin:0}.ux-profile{display:grid;gap:6px;margin:8px 0}.ux-profile select,.ux-quick select{max-width:100%;min-width:0;padding:8px;border:1px solid #81796866;border-radius:6px;background:var(--surface,#1b2430);color:inherit}.ux-technical{display:none!important}.ux-show-technical .ux-technical{display:block!important}#visibility-custom summary{cursor:pointer;margin:10px 0}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #e5c48e;outline-offset:2px}
+
+.ux-home-check{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 12px}.ux-home-check small{flex:1 1 180px}.card .actions{flex-wrap:wrap}.card .actions button{min-width:0;white-space:normal}
+
+.ux-settings-links{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.overlay-window-state{display:block;margin-top:3px;font-size:11px;color:var(--muted,#a7b3c1)}
+
+.assistant-report{display:block;overflow-wrap:anywhere;color:var(--muted,#a7b3c1);font-size:11px}.assistant-report:empty{display:none}
+
+.overlay-help{margin-block-start:10px;border-inline-start:2px solid #d4ae70;padding-inline-start:12px}
+.overlay-help button{margin:4px 6px 0 0}
+.overlay-window-state:empty,.assistant-report:empty{display:none}
+#update-status[data-phase=error],#update-status[data-phase=retry]{color:#ffb9a6}
+#backup-manual{margin-block:12px}
+#backup-file{max-width:100%;min-width:0}
+#backup-status,.assistant-report,#profile-status{overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}}
+@media(forced-colors:active){:focus-visible{outline-color:Highlight!important}.switch{appearance:auto!important}.switch::before,.switch::after{display:none!important}button[aria-current=page]{border:2px solid Highlight}}

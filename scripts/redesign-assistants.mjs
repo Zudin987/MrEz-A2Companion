@@ -18,25 +18,32 @@ const section=(title,sub,body)=>'<section class="surface"><div class="section-he
 const tools=body=>'<div class="toolbar">'+body+'</div>';
 const tabs=(items,raid=false)=>'<nav class="tabs" role="tablist" aria-label="Raid settings">'+items.map(([id,label],i)=>'<button type="button" role="tab" data-tab="'+id+'" aria-selected="'+(!i)+'" '+(raid?'class="tab'+(!i?' isActive':'')+'" id="tab-'+id+'" aria-controls="pane-'+id+'"':'aria-controls="host-'+id+'"')+'>'+label+'</button>').join('')+'</nav>';
 const pane=(id,body,hide=false)=>'<section class="pane" data-pane="'+id+'" id="pane-'+id+'" aria-labelledby="tab-'+id+'" role="tabpanel"'+(hide?' hidden':'')+'>'+body+'</section>';
-const shell=(body,scripts,headScripts='')=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Companion assistant</title><link rel="stylesheet" href="assistant.css">'+headScripts+'</head><body class="desktop-assistant">'+body+scripts+'<script src="assistant-layout.js"></script></body></html>';
+const shell=(body,scripts)=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Companion assistant</title><link rel="stylesheet" href="assistant.css"></head><body class="desktop-assistant">'+body+scripts+'<script src="assistant-layout.js"></script></body></html>';
 const module=(id,body)=>'<template id="'+id+'-panel"><link rel="stylesheet" href="assistant.css"><div class="module-html"><div class="module-body">'+body+'</div></div></template>';
 const id=(key,text='',cls='')=>'<p id="'+key+'" class="'+cls+'" role="status">'+text+'</p>';
 const scripts=files=>files.map(f=>'<script src="'+f+'"></script>').join('');
-const headScripts=files=>files.map(f=>'<script defer src="'+f+'"></script>').join('');
 const radio=(name,opts,label=name)=>'<fieldset class="segments" aria-label="'+label+'">'+opts.map(([v,l])=>'<label><input type="radio" name="'+name+'" value="'+v+'"><span>'+l+'</span></label>').join('')+'</fieldset>';
+const catalog=JSON.parse(fs.readFileSync(path.join(root,'objective-tracker/catalog.js'),'utf8').split('globalThis.CATALOG = ')[1].trim().replace(/;$/,''));
+const calls=JSON.parse(fs.readFileSync(path.join(root,'boss-telegraph/bosses.js'),'utf8').split('window.BOSS_CALLOUTS = ')[1].trim().replace(/;$/,''));
+const supported=Object.values(calls.groups).map(group=>{
+ const levels=group.maps.map(map=>[...new Set(Object.values(catalog).filter(r=>r.map===map&&r.difficulty).map(r=>r.difficulty))]);
+ const labels=levels.flatMap((names,i)=>names.length?names:['Map '+group.maps[i]]);
+ return '<li><b>'+esc(calls.texts[group.n].en)+'</b> · '+esc([...new Set(labels)].join(', '))+'</li>';
+}).join('');
 const raid=shell(
+ '<details class="callout-options" open><summary>Live callout settings</summary><div class="compact-settings">'+
+ check('enabled','Live mechanic detection','Controls live alerts and callout tests.')+check('widget','On-screen mechanic text')+check('tts','Spoken callouts')+check('bingoGrid','Ludra Bingo grid')+
+ '</div><p class="mapStatus status-line" role="status"></p></details>' +
  '<div class="raid-quick"><div><strong>Test raid alerts</strong><p><span class="testStatus" role="status">Preview alerts with your current settings.</span></p></div>'+tools(btn('test','Test callout',false,true)+btn('bingoPreview','Test Bingo grid'))+'</div>'+
  tabs([['bosses','Mechanics'],['look','Overlay'],['voice','Voice & audio']],true)+
- pane('bosses',section('Mechanic library','Search for an encounter, mechanic or skill ID.',
+ pane('bosses',section('Mechanic library','Search for an encounter or mechanic. Advanced users can also search by skill ID. Expand an encounter below to inspect available mechanics.',
  tools('<input class="filter" type="search" placeholder="Search mechanics" aria-label="Search mechanics">'+btn('allOn','Enable all')+btn('allOff','Disable all'))+
- '<details class="callout-options"><summary>Live callout settings</summary><div class="compact-settings">'+
- check('enabled','Live mechanic detection','Controls live alerts and callout tests.')+check('widget','On-screen mechanic text')+check('tts','Spoken callouts')+check('bingoGrid','Ludra Bingo grid')+
- '</div><p class="mapStatus status-line" role="status"></p></details><div class="groups"></div>'))+
+ '<details id="supported-encounters"><summary>Supported encounters and difficulties</summary><p>Only catalogued difficulty names are shown. A map number identifies a variant with no verified name.</p><ul>'+supported+'</ul></details><div class="groups"></div>'))+
  pane('look','<div class="layout-grid">'+section('Overlay layout','Drag the preview to place the overlay, then lock it.',
- check('lock','Lock overlay position')+field('Text size',select('size',[['24','Compact'],['32','Small'],['44','Medium'],['60','Large'],['80','Extra large']]))+field('Background opacity',percent('bgOpacity'))+tools(btn('resetAppearance','Reset appearance')))+
+ check('lock','Lock overlay','Unlock to drag. Lock to pass clicks to the game.')+field('Text size',select('size',[['24','Compact'],['32','Small'],['44','Medium'],['60','Large'],['80','Extra large']]))+field('Background opacity',percent('bgOpacity'))+tools(btn('resetAppearance','Reset appearance')))+
  section('Colors & readability','Change the overlay colors or enlarge the mechanic library text.',
  field('Library text size',select('menuSize',[['1','Normal'],['1.25','Large'],['1.5','Larger'],['1.75','Largest']]))+field('Text color',color('fg'))+field('Safe indicator',color('safe'))+field('Background color',color('bg'))+tools(btn('contrast','High contrast')))+ '</div>',true)+
- pane('voice','<div class="layout-grid">'+section('Playback','Choose a voice and listen to a sample.',
+ pane('voice','<div class="layout-grid">'+section('Playback','Try 1× speed and 65% volume. Select a voice to save it and hear a sample.',
  field('Voice', '<select class="voiceName"></select>')+field('Volume',percent('volume'))+field('Playback speed',select('rate',[['0.8','0.8×'],['1','1×'],['1.2','1.2×'],['1.5','1.5×'],['1.8','1.8×']]))+
  '<p class="voiceNote status-line"></p><p class="catalogState status-line"></p>'+tools(btn('previewVoice','Play selected voice',false,true)))+
  section('Offline voice packs','Available without an internet connection.',
@@ -59,27 +66,27 @@ const smart=module('smart',
  '<label id="custom-sound" class="field" hidden>Audio clip<input id="sound-file" type="file" accept="audio/*"></label>'+
  '<details><summary>Repeat & do not disturb</summary>'+radio('repeat',[['0','Once'],['3','3 s'],['5','5 s'],['10','10 s']],'Reminder interval')+check('final','Final reminder','3 seconds before expiry.',true)+check('dnd','Do not disturb','',true)+'</details>')+
  section('In-game overlay','',
- check('overlay','Show overlay','',true)+check('countdown','Show countdown','',true)+check('locked','Allow clicks through overlay','Send mouse clicks to the game beneath the overlay.',true)+
+ check('overlay','Show overlay','',true)+check('countdown','Show countdown','',true)+check('locked','Lock overlay','Unlock to drag. Lock to pass clicks to the game.',true)+
  field('Size','<span class="range-value">'+range('scale',.8,1.4,.05,true)+'<output aria-live="off" id="scale-value"></output></span>')+
  field('Background opacity','<span class="range-value">'+range('opacity',0,1,.05,true)+'<output aria-live="off" id="opacity-value"></output></span>')+tools(btn('reset-overlay','Reset position',true)))+'</div>'+
  '<details class="maintenance"><summary>Reset notification settings</summary><p>Restore the default sound, reminder and overlay settings.</p>'+btn('reset','Restore defaults',true)+'</details><p id="save-status" role="status"></p>');
 const combat=shell('<section id="host-smart"></section>'+smart,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
 const objective=shell(
- section('Tracked objectives','','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
+ section('Tracked objectives','Live readings come from nearby HP updates.','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
  '<div class="layout-grid">'+section('Live tracking','',
- check('autoBoss','Auto-discover bosses','Track nearby bosses when their HP is observed.',true)+
- '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP updates only from your own game client; out-of-range readings become stale.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Clear tracked',true)+btn('resume-discovery','Resume discovery',true)))+
+ check('autoBoss','Automatically track nearby bosses','Track nearby bosses when their HP is observed.',true)+
+ '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP is only updated when your game receives nearby boss data; pinning does not track it remotely.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Dismiss current bosses',true)+btn('resume-discovery','Show dismissed bosses again',true)))+
  section('Overlay controls','',
- check('overlay','Show overlay','',true)+check('age','Show HP update age','',true)+check('locked','Allow clicks through overlay','Send mouse clicks to the game beneath the overlay.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
+ check('overlay','Show overlay','',true)+check('age','Show HP update age','',true)+check('locked','Lock overlay','Unlock to drag. Lock to pass clicks to the game.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
  '<div class="layout-grid">'+section('Appearance','',
- field('Layout',select('mode',[['compact','Compact'],['pvp','Minimal'],['standard','Detailed']],true))+
+ field('Layout',select('mode',[['compact','Compact'],['pvp','Minimal'],['standard','Detailed']],true))+'<p class="muted">Sample layouts · select one to apply it</p><div class="layout-thumbnails"><button type="button" data-layout-mode="compact">Compact<span>Boss · 64%</span><i></i></button><button type="button" data-layout-mode="pvp">Minimal<span>64%</span></button><button type="button" data-layout-mode="standard">Detailed<span>Boss · 64%</span><i></i><span>Est. 2m</span></button></div>'+
  field('Visible objectives','<span class="range-value">'+range('visible',1,4,1,true)+'<output aria-live="off" id="visible-value"></output></span>')+
  field('Size','<span class="range-value">'+range('scale',.8,1.4,.05,true)+'<output aria-live="off" id="scale-value"></output></span>')+
  field('Background opacity','<span class="range-value">'+range('opacity',0,1,.05,true)+'<output aria-live="off" id="opacity-value"></output></span>')+field('Accent',color('accent',true))+tools(btn('reset-settings','Reset appearance',true)))+
  section('Tracking scope','',
  check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+check('type-dungeon','Ludra and Sanctuary bosses','',true)+'<div hidden>'+check('feed','Community reports','Disabled in local-only mode.',true)+'</div>'+
  '<details><summary>Advanced tracking & prediction</summary>'+field('Tracking limit',num('limit',1,8))+field('Short trend (s)',num('short',5,30))+field('Long trend (s)',num('medium',5,60))+'</details>')+'</div><p id="save-status" role="status"></p>',
- '',headScripts(['/_sdk/a2.js','diagnostics.js','ui.js','catalog.js','logic.js','render.js','plugin.js'])
+ scripts(['/_sdk/a2.js','diagnostics.js','ui.js','catalog.js','logic.js','render.js','plugin.js'])
 );
 const shop=module('shop','<div class="layout-grid">'+section('Badges & collection','',
  '<p id="status" class="status-line">Waiting for live shop stock</p>'+'<p id="closet-status" class="status-line">Skin collection: waiting to sync</p>'+
@@ -91,11 +98,11 @@ const shop=module('shop','<div class="layout-grid">'+section('Badges & collectio
  '<details><summary>Live badge controls</summary>'+tools('<button id="match" type="button" disabled>Match cards</button><button id="show" type="button" disabled>Show overlay</button>')+'</details>'+id('hint','','status-line'))+'</div>'+
  section('Current shop stock','','<ol class="cards" id="cards" aria-label="Black Cloud Merchant stock"></ol><p class="empty" id="empty">Open Black Cloud Merchant and switch to Special, Pets or Skins.</p>'));
 const cube=module('cube','<div class="layout-grid">'+section('Detection & keys','',
- id('status','Waiting for Aion 2','status')+'<p class="muted" id="key-status" hidden></p>'+
- check('radar-enabled','Live cube detection','Pause radar alerts without unloading the assistant.',true)+check('radar','Show radar','',true)+check('sound','Play chime','',true)+field('Volume','<span class="range-value">'+range('volume',0,100,1,true)+'<output aria-live="off" data-readout="volume" data-readout-type="id"></output></span>')+
- tools(btn('test-alert','Test alert',true,true)))+
+ '<div class="key-summary">'+id('status','Waiting for AION 2','status')+'<p class="muted" id="key-status" hidden></p></div>'+
+ check('radar-enabled','Live cube detection','Find nearby cubes when you have enough keys. Turning this off pauses radar alerts.',true)+check('radar','Show radar','',true)+check('sound','Play chime','',true)+field('Volume','<span class="range-value">'+range('volume',0,100,1,true)+'<output aria-live="off" data-readout="volume" data-readout-type="id"></output></span>')+
+ tools(btn('test-alert','Test alert',true,true))+'<details id="radar-sample"><summary>Preview radar without a cube</summary><div class="ux-sample">Sample · Hidden Cube · ↗ 28 m · 1 key</div><p>Example only. The live overlay waits for enough compatible keys and pauses in the Abyss.</p></details>' )+
  section('Radar appearance','',
- check('compact','Compact radar','Show only distance, direction and keys.',true)+check('lock','Lock radar position','',true)+
+ check('compact','Compact radar','Show only distance, direction and keys.',true)+check('lock','Lock overlay','Unlock to drag. Lock to pass clicks to the game.',true)+
  field('Background opacity','<span class="range-value">'+range('opacity',0,100,5,true)+'<span id="opacity-value"></span></span>')+
  field('Radar size','<span class="range-value">'+range('size',75,175,5,true)+'<span id="size-value"></span></span>')+tools(btn('reset-cube','Reset appearance',true)))+'</div>'+
  '<details class="maintenance"><summary>Dismissed cubes</summary>'+

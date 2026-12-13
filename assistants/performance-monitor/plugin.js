@@ -70,7 +70,7 @@ function render() {
   if (visible) {
     Companion.put($("ping"), live.transition?"Loading…":label(live.ping, "ms"));
     Companion.put($("fps"), label(live.fps, "FPS"));
-    Companion.put($("jitter"), label(live.jitter, "ms"));
+    Companion.put($("jitter"), label(live.jitter, "ms"));$("jitter").title="Variation in ping, measured in milliseconds. Lower variation generally means a more stable connection.";
     const note = {
       needsAdmin: "Windows administrator access is required to sample game FPS.",
       unsupported: "Game FPS tracking is unavailable on this system.",
@@ -78,7 +78,7 @@ function render() {
       waiting: "Waiting for game frames.",
       off: "FPS sampling is off. Enable Sample game FPS for this panel and the DPS Meter."
     }[live.fpsState] || "";
-    Companion.put($("fps-note"), note);
+    Companion.put($("fps-note"), note);Companion.put($("performance-summary"),!live.game?"Start AION 2 to see live readings.":live.transition?"Loading after map change.":[Number.isFinite(live.ping)?"Ping "+Math.round(live.ping)+" ms":"Waiting for ping",Number.isFinite(live.fps)?Math.round(live.fps)+" FPS":"FPS unavailable",Number.isFinite(live.jitter)?"Ping variation "+Math.round(live.jitter)+" ms":"Ping variation unavailable"].join(" · "));
     $("admin").hidden = live.fpsState !== "needsAdmin";
     if (!configBusy) { $("record-fps").checked = captureFps; $("record-daily").checked = recordDaily; }
     renderHistory();
@@ -140,6 +140,17 @@ $("lock").addEventListener("change", async event => {
   if(value!==null){prefs.lock=value;void savePrefs(prefs);}
 });
 
+$("reset-display").onclick=async()=>{
+  if(!ready||$("lock").disabled)return;
+  $("overlay").disabled=$("lock").disabled=$("reset-display").disabled=true;
+  try{
+    if(prefs.lock)await a2.widgets.lock(false);
+    prefs={overlay:false,lock:false};
+    $("lock").checked=$("overlay").checked=false;
+    void savePrefs(prefs);render();
+  }catch(error){feedback("Could not unlock the overlay. "+String(error.message||error));}
+  finally{$("overlay").disabled=$("lock").disabled=$("reset-display").disabled=false;}
+};
 async function start() {
   await a2.ready();
   const saved = await a2.storage.get("appearance").catch(() => null);
@@ -148,6 +159,7 @@ async function start() {
   $("lock").checked = prefs.lock;
   if (prefs.overlay) await a2.widgets.lock(prefs.lock).catch(() => {});
   ready = true;
+  $("reset-display").disabled=false;
   render();
 }
 start().catch(error => feedback(String(error.message || error)));
@@ -161,6 +173,7 @@ $("copy-csv").onclick=async()=>{
 };
 a2.on("companionTask",task=>{
  if(task!=="csv")return;
+ $("history-actions").open=true;
  const button=$("export-csv");
  const target=button.disabled?$("empty"):button;
  if(button.disabled)target.tabIndex=-1;

@@ -490,7 +490,7 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
  .meter .return-live{min-height:23px;padding:2px 7px;border:1px solid #9e8db9;border-radius:4px;background:#272238;color:#f1e9fb;font:inherit;cursor:pointer}
  .meter .return-live:focus-visible{outline:1px solid var(--gold);outline-offset:1px}
  .meter .return-live:disabled{opacity:.55;cursor:default}
-.meter.hide-header .meter-header .meter-actions:focus-within{opacity:1;pointer-events:auto}
+.meter.hide-header .meter-header .meter-actions:has(:focus-visible){opacity:1;pointer-events:auto}
 .appearance-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,1fr);align-items:start;gap:18px}
 .appearance-preview-panel{min-width:0;position:sticky;top:12px;padding:10px;border:1px solid #8b9bb329;border-radius:7px;background:#151b24}
 .appearance-preview-panel h4{margin:0;color:#d9dfe8;font-size:12px}
@@ -1061,3 +1061,25 @@ body>.hud.detail-window.player-report{
 #save-state[data-tracking-pending] [data-save-status]{display:none}
 #save-state[data-tracking-pending]:not([data-state="error"])::before{content:"Tracking changes still need Apply";color:#ffcd81}
 #save-state[data-tracking-pending][data-state="error"] [data-save-status]{display:inline}
+
+/* Progressive disclosure: keep all original controls and values. */
+.ux-mode{display:flex;gap:6px;position:sticky;top:0;z-index:2;background:var(--surface,#17202c);padding:5px 0}.ux-mode button[aria-pressed=true]{border-color:#e5c48e;color:#e5c48e}.ux-quick-visual details.visual-group{display:none}.ux-quick-visual .visual-index{display:none}.ux-quick-visual #panel-options .setting:has(#opacity){display:none}.ux-quick-visual #bar-options .setting:has(#barOpacity),.ux-quick-visual #bar-options .setting:has(#bar-opacity-auto),.ux-quick-visual #bar-options .setting:has(#barBasis),.ux-quick-visual #bar-options .setting:has(#percentBasis){display:none}.ux-advanced{margin:12px 0}.ux-advanced summary{cursor:pointer;padding:6px 0}.ux-apply{position:sticky;bottom:0;background:var(--surface,#17202c);padding:8px 0;z-index:2}.ux-apply p{margin:4px 0}.ux-apply button{margin-right:6px}
+
+.ux-history-tabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}.ux-history-tabs button[aria-pressed=true]{border-color:#e5c48e;color:#e5c48e}.ux-stat-details{margin:8px 0}.ux-stat-details summary{cursor:pointer}.ux-stat-details .detail-drivers{margin-top:8px}
+
+.ux-style-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px;margin:8px 0}.ux-style-samples button{display:grid;gap:4px;text-align:left;font-size:11px;min-width:0}.ux-fill-swatch{height:8px;border-radius:2px;background:#749cb9}.ux-style-samples [data-fill=gradient] span{background:linear-gradient(90deg,#273746,#9bc1df)}.ux-style-samples [data-fill=glass] span{background:linear-gradient(#b3d6ed,#476881)}.ux-style-samples [data-fill=metal] span{background:linear-gradient(#60788e,#d3e3ef,#506c81)}.ux-style-samples [data-fill=stripe] span{background:repeating-linear-gradient(130deg,#789db8 0 4px,#435e74 4px 8px)}.ux-style-samples [data-fill=segment] span{background:repeating-linear-gradient(90deg,#789db8 0 12px,transparent 12px 14px)}.ux-style-samples [data-fill=minimal] span{height:3px;align-self:center}.ux-style-samples [data-fill=outline] span{background:none;border:1px solid #9bbbd0}
+
+.ux-analysis-nav{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}.ux-analysis-nav button{flex:1;min-width:0;padding:5px}.ux-analysis-nav button[aria-pressed=true]{border-color:#e5c48e;color:#e5c48e}.ux-analysis-section[hidden]{display:none!important}.ux-analysis-section{min-width:0}
+
+.ux-first-hint{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid #81796855;border-radius:6px}.ux-first-hint span{flex:1 1 180px}.ux-first-hint[hidden]{display:none!important}.history-manage summary{cursor:pointer;margin-bottom:6px}
+
+#style-samples [aria-pressed=true]{border-color:#e5c48e;color:#ffe4b1}
+#preset-review{padding:8px 12px;border-inline-start:3px solid #d8b373;overflow-wrap:anywhere}
+#tracking-reason:empty{display:none}
+.metric-help{overflow-wrap:anywhere}
+.metric-help strong{color:#edd4a2}
+.meter :is(button,select,[tabindex]):focus-visible,.player-report :focus-visible{outline:2px solid #ffda92;outline-offset:-2px}
+.appearance-options .visual-index{top:46px}
+.appearance-options :is(input,select,button,summary){scroll-margin-block:100px 12px}
+.appearance-options .ux-mode{flex-wrap:wrap;z-index:4}
+@media(max-width:480px){.appearance-options .visual-index,.appearance-options .ux-mode{position:static}.ux-analysis-nav button{flex:1 1 40%}}

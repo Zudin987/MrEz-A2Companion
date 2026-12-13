@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";import vm from "node:vm";import fs from "node:fs";
 const s=fs.readFileSync(new URL("../assistants/dps-meter/meter-logic.js",import.meta.url),"utf8");
-const m=vm.runInNewContext(s+"\nMeterLogic");assert.equal(m.fmt(323000),"323K");assert.equal(m.elapsed(272000),"04:32");assert.equal(m.job("Elementalist"),"elementalist");assert.equal(m.job("Guardian"),"templar");assert.notEqual(m.color("Fighter"),m.color("Gladiator"));
+const m=vm.runInNewContext(s+"\nMeterLogic");assert.equal(m.retentionStart("invalid"),0);
+assert.equal(m.retentionStart("never"),0);
+const wednesday=new Date(2026,11,9,13,30);
+assert.equal(m.retentionStart("week",+wednesday),+new Date(2026,11,7));
+assert.equal(m.retentionStart("day",+wednesday),+new Date(2026,11,9));
+assert.equal(m.fmt(323000),"323K");assert.equal(m.elapsed(272000),"04:32");assert.equal(m.job("Elementalist"),"elementalist");assert.equal(m.job("Guardian"),"templar");assert.notEqual(m.color("Fighter"),m.color("Gladiator"));
 assert.equal(m.rows({rows:Array.from({length:100},(_,id)=>({id,damage:100}))}).length,16);
 let h=[];for(let i=0;i<100;i++)h=m.archive(h,{id:String(i),rows:[{damage:100}]});assert.equal(h.length,30);
 h=m.archive(h,{id:"99",rows:[{damage:200}]});assert.equal(h.length,30);assert.equal(h[0].rows[0].damage,200);
@@ -155,3 +160,7 @@ await import("./test-roadmap.mjs");
  watch.clear();assert.equal(watch.update(v),null);
  console.log("PASS detail card: direct and periodic events, weighted impact, missing data, player identity and new pulls");
 }
+
+{const source=fs.readFileSync(new URL("../assistants/dps-meter/plugin.js",import.meta.url),"utf8");const start=source.indexOf("const captureDefaults="),end=source.indexOf("function syncTrackingPreset",start);const p=new Function(source.slice(start,end)+"return {captureDefaults,trackingPresets,trackingPreset}")();assert.equal(Object.keys(p.trackingPresets).length,6);for(const [key,policy] of Object.entries(p.trackingPresets)){assert.equal(p.trackingPreset(policy),key);assert.equal(policy.protect,true);}assert.equal(p.trackingPresets.dummy.scope,"self");assert.equal(p.trackingPresets.friends.scope,"party");assert.equal(p.trackingPresets.abyss.abyss,true);assert.equal(p.trackingPresets.abyss.scope,"nearby");assert.equal(p.trackingPresets.all.abyss,false);console.log("PASS tracking presets preserve safety and map to distinct capture policies");}
+
+{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const os=await import("node:os"),path=await import("node:path");const dir=fs.mkdtempSync(path.join(os.tmpdir(),"companion-ux-index-"));try{fs.mkdirSync(path.join(dir,"dps-meter"));fs.writeFileSync(path.join(dir,"dps-meter","index.html"),'<label><span><b>Training duration</b><small>Reset after a trial</small></span><select id="capture-dummySeconds"></select></label><label><b>Invalid</b><input id="a.b"></label><button id="preview">Preview</button><label for="barOpacity">Bar opacity</label><input id="barOpacity"><label>Abyss<input id="capture-abyss"></label><label>Abyss<select id="theme-abyss"></select></label><button id="retention-confirm">Apply retention</button>');fs.writeFileSync(path.join(dir,"dps-meter","plugin.js"),'const cardLabels={standbyPhoto:"Show photo"};');const idx=buildSettingsIndex(dir);assert(idx.some(x=>x.task==="control-id:capture-dummySeconds"&&x.name.includes("Training duration")));assert(idx.some(x=>x.task==="control-id:standbyPhoto"));assert(!idx.some(x=>x.task.includes("a.b")||x.task.includes("retention-confirm")));assert(idx.some(x=>x.task==="control-id:barOpacity"));assert.equal(idx.filter(x=>x.name.includes("Abyss")).length,2);assert.equal(new Set(idx.map(x=>x.name)).size,idx.length);console.log("PASS static settings search indexes safe packaged control labels");}finally{fs.rmSync(dir,{recursive:true,force:true});}}

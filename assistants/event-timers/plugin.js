@@ -160,7 +160,7 @@ function star(item) {
   const name = document.createElement("strong");
   name.textContent = item.name;
   const info = document.createElement("small");
-  head.append(name, info);
+  const reminder=document.createElement("small");reminder.className="event-reminder-state";head.append(name, info,reminder);
   const time = document.createElement("time");
   time.className = "timer-time";
   const pin = document.createElement("button");
@@ -175,9 +175,16 @@ function star(item) {
     if (!row.isConnected) (document.querySelector(".event-tabs button[aria-pressed=true]")?.offsetWidth?document.querySelector(".event-tabs button[aria-pressed=true]"):$("view")).focus();
   });
   row.append(icon, head, time, pin);
-  return {row, info, time, pin, icon};
+  return {row, info, time, pin, icon, reminder};
 }
 function render(list, now) {
+  let next=null;
+  for(const {item,state} of list){
+   const prep=state.phase==="prep";
+   const at=state.at;
+   if(Number.isFinite(at)&&at>now&&(!next||at<next.at))next={item,state,at,phase:prep?" · Preparation":item.id==="artifact"?" · Battle starts":""};
+  }
+  Companion.put($("next-event"),next?"Next: "+next.item.name+next.phase+" · "+TimerLogic.countdown(next.at,now)+" · "+next.state.source:"No upcoming time available yet.");
   const words = $("search").value.trim().toLowerCase();
   const selected = $("view").value;
   const shown = list.filter(({item, state}) => {
@@ -185,6 +192,7 @@ function render(list, now) {
     if (selected === "pinned") return isPinned(item.id);
     return EventArt.category(item)===selected;
   });
+  shown.sort((a,b)=>Number(isPinned(b.item.id))-Number(isPinned(a.item.id)));
   const wanted = shown.map(({item}) => item.id);
   if (wanted.join() !== order.join()) {
     const container = $("timers");
@@ -200,10 +208,11 @@ function render(list, now) {
   for (const {item, state} of shown) {
     const row = rows.get(item.id);
     const pinned = isPinned(item.id);
+    Companion.put(row.reminder,pinned?(prefs.alerts?"Pinned · reminders on":"Pinned · reminders off"):"");row.reminder.hidden=!pinned;
     EventArt.update(row.icon,EventArt.icon(item,state.active===true));
-    Companion.put(row.pin, pinned ? "★" : "☆");
+    Companion.put(row.pin, pinned ? "Unpin" : "Pin");
     row.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${item.name}`);
-    row.pin.setAttribute("aria-pressed", String(pinned));
+    row.pin.setAttribute("aria-pressed", String(pinned));row.pin.title=pinned?"Unpin event; reminders follow your reminder settings":"Pin event for quick access and optional reminders";
     Companion.put(row.time, state.label ?? TimerLogic.countdown(state.at, now));
     row.time.title = state.at ? when.format(state.at) : "";
     const age = state.seen ? ` · read ${TimerLogic.countdown(now + Math.max(0, now - state.seen), now)} ago` : "";
@@ -330,6 +339,7 @@ $("options").addEventListener("click", event => {
   event.target.setAttribute("aria-expanded", String(!settings.hidden));
   if (!settings.hidden) $("show-overlay").focus();
 });
+a2.on("companionTask",task=>{if(task!=="preview")return;if($("settings").hidden)$("options").click();$("test").focus({preventScroll:true});$("test").dispatchEvent(new Event("companion-reveal",{bubbles:true}));});
 const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound", community:"community",motion:"motion",size:"size",chime:"chime",volume:"volume","lead-minutes":"leadMinutes"};
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
@@ -343,6 +353,11 @@ for (const [id, key] of Object.entries(fields)) {
     tick();
   });
 }
+$("reset-display").onclick=()=>{
+  prefs.size=defaults.size;prefs.motion=defaults.motion;
+  $("size").value=prefs.size;$("motion").checked=prefs.motion;
+  void savePrefs(prefs);tick();
+};
 $("volume").addEventListener("input",()=>{prefs.volume=Number($("volume").value);$("volume-value").textContent=prefs.volume+"%";});
 $("preview-chime").addEventListener("click",()=>void playChime(true));
 $("test").addEventListener("click", async () => {

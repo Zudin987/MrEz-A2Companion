@@ -178,3 +178,16 @@ change('black-cloud-cards','widget.js',s=>once(s,"  if (card.pvpTier === 'S' || 
  "  if (card.pvpTier === 'S' || card.pvpTier === 'S+') {"
 ].join('\n')));
 change('objective-tracker','index.html',s=>once(s,'<section id="rows"', '<p class="muted">Primary appears first. Pin to keep an objective on the list. Last known HP may be out of date.</p><section id="rows"'));
+
+// Beginner-first radar controls reflect the saved sound switch.
+change("hidden-cube-radar","panel.js",s=>once(s,'    setText("status", status);','    $("volume").disabled=!preferences.sound;\n    setText("status", status);'));
+
+// A last reading is not a live measurement. Keep preview and reported sources distinct.
+change("objective-tracker","render.js",source=>{
+ let s=once(source,'Live: ["Local HP", "current"]','Live: ["Live", "current"]');
+ s=once(s,'const reading = age && Number.isFinite(row.age) ? `${elapsed(row.age)} ago` : "";',
+   'const reading = age && Number.isFinite(row.age) ? (state[1] === "old" ? "Last seen " : "") + elapsed(row.age) + " ago" : "";');
+ return s;
+});
+append("objective-tracker","design.css",".overlay .monitor-card{text-shadow:0 1px 3px #000,0 0 2px #000}");
+append("hidden-cube-radar","cube-style.css","#radar-card{text-shadow:0 1px 3px #000,0 0 2px #000}");

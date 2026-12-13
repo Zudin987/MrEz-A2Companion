@@ -184,22 +184,22 @@ const StandbyCard = (() => {
       const panel=get("standby-crop"),canvas=get("crop-canvas"),ctx=canvas.getContext("2d"),zoom=get("crop-zoom"),x=get("crop-x"),y=get("crop-y"),rotate=get("crop-rotate"),reset=get("crop-reset"),cancel=get("crop-cancel"),apply=get("crop-apply"),error=get("crop-error");
       const ratio=(Math.max(320,Math.min(640,Number(width)||398))-2)/102;
       canvas.width=640;canvas.height=Math.round(canvas.width/ratio);
-      let turn=0,drag=null;
+      let turn=0,drag=null;const fit=get("crop-fit");
       function geometry(w,h){
         const odd=turn%2===1,iw=odd?image.naturalHeight:image.naturalWidth,ih=odd?image.naturalWidth:image.naturalHeight;
-        const scale=Math.max(w/iw,h/ih)*Number(zoom.value);
-        const dx=(iw*scale-w)/2,dy=(ih*scale-h)/2;
+        const scale=(fit.value==="fit"?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih))*Number(zoom.value);
+        const dx=Math.max(0,(iw*scale-w)/2),dy=Math.max(0,(ih*scale-h)/2);
         return {scale,dx,dy};
       }
       function draw(target,w,h){
         const {scale,dx,dy}=geometry(w,h);
-        target.setTransform(1,0,0,1,0,0);target.clearRect(0,0,w,h);target.save();
+        target.setTransform(1,0,0,1,0,0);target.clearRect(0,0,w,h);if(fit.value==="fit"){target.fillStyle="#17202a";target.fillRect(0,0,w,h);}target.save();
         target.translate(w/2+dx*Number(x.value)/100,h/2+dy*Number(y.value)/100);
         target.rotate(turn*Math.PI/2);target.scale(scale,scale);
         target.drawImage(image,-image.naturalWidth/2,-image.naturalHeight/2);target.restore();
       }
       function paint(){draw(ctx,canvas.width,canvas.height);}
-      function resetValues(){zoom.value="1";x.value=y.value="0";turn=0;paint();}
+      function resetValues(){fit.value="fill";zoom.value="1";x.value=y.value="0";turn=0;paint();}
       function encode(){
         const out=document.createElement("canvas"),c=out.getContext("2d");
         for(const size of [960,720,520,360,240]){
@@ -211,16 +211,16 @@ const StandbyCard = (() => {
       return await new Promise(resolve=>{
         const controller=new AbortController(),listen=(node,event,fn,options={})=>node.addEventListener(event,fn,{...options,signal:controller.signal});
         const finish=value=>{controller.abort();drag=null;panel.hidden=true;canvas.width=canvas.height=1;resolve(value);};
-        for(const node of [zoom,x,y])listen(node,"input",paint);
+        for(const node of [zoom,x,y])listen(node,"input",paint);listen(fit,"change",()=>{zoom.value="1";x.value=y.value="0";paint();});
         listen(rotate,"click",()=>{turn=(turn+1)%4;x.value=y.value="0";paint();});
         listen(reset,"click",resetValues);listen(cancel,"click",()=>finish(null));
         listen(apply,"click",()=>{try{finish(encode());}catch(e){error.textContent=e.message;}});
-        listen(panel,"keydown",e=>{if(e.key==="Escape"){e.preventDefault();finish(null);}});
+        listen(panel,"keydown",e=>{if(e.key==="Escape"){e.preventDefault();finish(null);}if(e.key==="Tab"){const controls=[...panel.querySelectorAll("button:not([disabled]),input:not([disabled]),select:not([disabled])")];if(e.shiftKey&&document.activeElement===controls[0]){e.preventDefault();controls.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===controls.at(-1)){e.preventDefault();controls[0].focus();}}});
         listen(canvas,"wheel",e=>{e.preventDefault();zoom.value=String(Math.max(1,Math.min(4,Number(zoom.value)-Math.sign(e.deltaY)*.1)));paint();},{passive:false});
         listen(canvas,"pointerdown",e=>{if(e.button!==0)return;const rect=canvas.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:Number(x.value),sy:Number(y.value),factor:canvas.width/rect.width};canvas.setPointerCapture(e.pointerId);});
         listen(canvas,"pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const {dx,dy}=geometry(canvas.width,canvas.height);if(dx>0)x.value=String(Math.max(-100,Math.min(100,drag.sx+(e.clientX-drag.x)*drag.factor/dx*100)));if(dy>0)y.value=String(Math.max(-100,Math.min(100,drag.sy+(e.clientY-drag.y)*drag.factor/dy*100)));paint();});
         for(const event of ["pointerup","pointercancel","lostpointercapture"])listen(canvas,event,()=>{drag=null;});
-        panel.hidden=false;error.textContent="";resetValues();zoom.focus({preventScroll:true});panel.scrollIntoView({block:"center",behavior:"instant"});
+        panel.hidden=false;error.textContent="";resetValues();zoom.focus({preventScroll:true});panel.scrollIntoView({block:"center",behavior:"instant"});panel.dispatchEvent(new Event("companion-reveal",{bubbles:true}));
       });
     }finally{image.removeAttribute("src");}
   }

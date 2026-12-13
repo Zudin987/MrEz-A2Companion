@@ -57,6 +57,6 @@ if(fs.existsSync(path.join(root,'src-tauri/companion-bundle')))for(const id of r
  assert(fs.existsSync(path.join(root,'src-tauri/companion-bundle',id,'index.html')),'Missing assistant page '+id);
 }
 assert(read('src-tauri/src/plugins/mod.rs').includes('ids.push("black-cloud-cards".into());'),'Shop menu visibility override missing');
-console.log('Verified canonical seven-assistant installer/runtime registry and shop visibility.');
+console.log('Verified canonical eight-assistant installer/runtime registry and shop visibility.');
 
 // Bridge runtime regression runs immediately after prepare.mjs in Build-Windows.ps1.

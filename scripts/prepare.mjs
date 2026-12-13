@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {brandRuntime} from './brand-runtime.mjs';
+import {buildSettingsIndex} from './ux-settings-index.mjs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -322,6 +323,8 @@ for(const f of ['LICENSE','THIRD-PARTY-NOTICES.md'])fs.copyFileSync(path.join(ro
 for (const file of ['companion.html','companion.css','companion.js','companion-idle.html']) {
   prepared.set('public/'+file,fs.readFileSync(path.join(root,'dashboard',file),'utf8'));
 }
+const uxSearchIndex=buildSettingsIndex(path.join(upstream,'src-tauri/companion-bundle'));
+prepared.set('public/companion.js',prepared.get('public/companion.js').replace('const staticSettingsIndex=[];', 'const staticSettingsIndex='+JSON.stringify(uxSearchIndex)+';'));
 prepared.set('public/companion-icon.png',fs.readFileSync(path.join(root,'dashboard/companion-icon.png')));
 // The application shell is independent. Upstream Vite filters public/ to
 // Git-tracked files, which excluded our newly added dashboard in v0.1.1.
@@ -434,11 +437,11 @@ prepared.set('src-tauri/src/boss_report.rs',boss);
 const framePath='public/src/js/pluginFrame.js';
 let frame=fs.readFileSync(path.join(upstream,framePath),'utf8').replace(/\r\n/g,'\n');
 frame=replaceOnce(frame,'toast = () => {}, onFit = () => {}','toast = () => {}, onFit = () => {}, onSize = () => {}','desktop sizing option');
-frame=replaceOnce(frame,'      const msg = event.data;\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','      const msg = event.data;\n      if(msg?.a2===1 && Number.isFinite(msg.companionHeight)){ onSize(Math.max(120,Math.min(16000,Math.ceil(msg.companionHeight))),msg.sectionTop); return; }\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','sandbox content sizing');
+frame=replaceOnce(frame,'      const msg = event.data;\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','      const msg = event.data;\n      if(msg?.a2===1 && typeof msg.companionStatus==="string"){ onStatus(msg.companionStatus.slice(0,240)); return; }\n      if(msg?.a2===1 && Number.isFinite(msg.companionHeight)){ onSize(Math.max(120,Math.min(16000,Math.ceil(msg.companionHeight))),msg.sectionTop); return; }\n      if (!msg || msg.a2 !== 1 || !msg.id || typeof msg.call !== "string") return;','sandbox content sizing');
 
 // Bound startup queues and stop a late asynchronous hello from reviving a
 // frame that was already destroyed by the user's disable action.
-frame=replaceOnce(frame,'onSize = () => {}','onSize = () => {}, onFailure = () => {}','frame failure callback');
+frame=replaceOnce(frame,'onSize = () => {}','onSize = () => {}, onFailure = () => {}, onStatus = () => {}','frame failure callback');
 frame=replaceOnce(frame,'    let ready = false;\n    // Never ready:','    let ready = false, disposed = false, failed = false;\n    const fail = message => { if(disposed || failed) return; failed=true; onFailure(message); };\n    // Never ready:','frame lifecycle flags');
 frame=replaceOnce(frame,'    setTimeout(() => {\n      if (!ready) call("plugin_log", { message: "its page has not called a2.ready() 15 s after opening (a script error at start?)" }).catch(() => {});\n    }, 15000);','    const readyTimer=setTimeout(() => {\n      if (!ready && !disposed) { call("plugin_log", { message: "Assistant did not become ready within 15 seconds" }).catch(() => {}); fail("Assistant startup timed out. Retry loading its controls."); }\n    }, 15000);','bounded startup timeout');
 frame=replaceOnce(frame,'      if (ready) send(msg);\n      else queue.push(msg);','      if (disposed || failed) return;\n      if (ready) send(msg);\n      else if (queue.length < 256) queue.push(msg);\n      else { queue.length=0; fail("Assistant startup event queue exceeded its limit. Retry loading."); }','bounded startup delivery');
@@ -1184,7 +1187,7 @@ prepared.set(pluginPath,replaceOnce(plugins,'    result["queueDrops"]=serde_json
 const profilePath="src-tauri/src/plugins/widgets.rs";
 prepared.set(profilePath,prepared.get(profilePath)+"\n"+fs.readFileSync(path.join(root,"native/companion_layout_profiles.rs"),"utf8"));
 mainApp=prepared.get(appKey);
-prepared.set(appKey,replaceOnce(mainApp,'            crate::layout::layout_edit_start,','            crate::layout::layout_edit_start,\n            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::widgets::companion_layout_apply,\n            crate::plugins::widgets::companion_layout_recover,','register scoped layout profile commands'));
+prepared.set(appKey,replaceOnce(mainApp,'            crate::layout::layout_edit_start,','            crate::layout::layout_edit_start,\n            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::widgets::companion_layout_apply,\n            crate::plugins::widgets::companion_layout_recover,\n            crate::plugins::widgets::companion_overlay_status,','register scoped layout profile commands'));
 // Count queue bytes once per event without allocating a serialized payload.
 prepared.set("src-tauri/src/plugins/companion_dispatch.rs",fs.readFileSync(path.join(root,"native/companion_dispatch.rs"),"utf8"));
 plugins=prepared.get(pluginPath);
@@ -1239,7 +1242,7 @@ plugins=replaceOnce(plugins,"pub fn plugin_set_hide(app: tauri::AppHandle, id: S
 plugins=replaceOnce(plugins,'    state.settings.set(key, &serde_json::to_string(&ids).unwrap_or_default());\n    sync_game_hiding(&app);','    let value = serde_json::to_string(&ids).map_err(|e| e.to_string())?;\n    state.settings.set_batch_durable(&[(key,value)]).map_err(|e| format!("Could not save visibility. Previous settings retained. {e}"))?;\n    sync_game_hiding(&app);\n    crate::game_menus::apply(&app);',"durable visibility switch");
 prepared.set(pluginPath,plugins);
 mainApp=prepared.get(appKey);
-prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::companion_layout_snapshot,","            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::companion_workspace::companion_workspace_restore,","register transactional restore"));
+prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::companion_layout_snapshot,","            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::companion_workspace::companion_workspace_restore,\n            crate::plugins::companion_workspace::companion_workspace_export,","register transactional restore"));
 // Distinguish an absent fight file from an unreadable one during journal recovery.
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,`    Ok(std::fs::read_to_string(data_file(&app, &id, &key)?).ok())`,`    let file=data_file(&app,&id,&key)?;

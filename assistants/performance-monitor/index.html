@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Performance</title>
+  <title>Ping &amp; FPS</title>
   <link rel="stylesheet" href="assistant.css">
   <link rel="stylesheet" href="tools.css">
   <style>.perf-sample-range{display:block;font-size:11px;opacity:.72;white-space:normal;overflow-wrap:anywhere}.perf-sample-range[hidden]{display:none}.trend-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:10px}.trend-day{min-width:0;padding:6px 3px;background:#151b25;border:1px solid #364253;border-radius:5px;text-align:center}.trend-day strong,.trend-day small{display:block;font-size:11px;overflow-wrap:anywhere}.trend-day small{color:#b3bfd0}.trend-day .ping-value{color:#e5c48e}.trend-day .fps-value{color:#92ddbe}@media(max-width:460px){.trend-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}</style>
@@ -14,10 +14,10 @@
     <div class="live-metrics">
       <div><small>Ping</small><output id="ping" aria-live="off">—</output></div>
       <div><small>Game FPS</small><output id="fps" aria-live="off">—</output></div>
-      <div><small>Jitter</small><output id="jitter" aria-live="off">—</output></div>
+      <div><small>Ping stability (jitter)</small><output id="jitter" aria-live="off">—</output></div>
     </div>
     <div class="toolbar">
-      <p id="fps-note" role="status"></p>
+      <p id="performance-summary" aria-live="off"></p><p id="fps-note" role="status"></p>
       <button type="button" id="admin" hidden>Restart as administrator</button>
     </div>
   </section>
@@ -27,16 +27,19 @@
     <label class="setting"><span><b>Save daily statistics</b><small>Save daily ping and available FPS on this PC. Live readings continue when recording is paused.</small></span><input id="record-daily" type="checkbox" role="switch" checked></label>
     <label class="setting"><span><b>Show standalone performance overlay</b><small>Hide this overlay without stopping sampling or the DPS Meter readout.</small></span><input id="overlay" type="checkbox" role="switch"></label>
     <label class="setting"><span><b>Lock overlay</b><small>Unlock to drag. Locked overlays pass clicks to the game.</small></span><input id="lock" type="checkbox" role="switch"></label>
+    <details id="performance-preview"><summary>Preview readings</summary><p>Example only · standalone overlay</p>
+    <div class="ux-sample">42 ms　·　60 FPS</div><p>Lower ping means less delay. Lower jitter means steadier ping. A dash means there is no sample.</p></details>
+    <details><summary>Reset standalone overlay</summary><p>Hide and unlock this overlay. Recording, daily history and the DPS Meter stay the same.</p><button type="button" id="reset-display" disabled>Reset standalone overlay</button></details>
     <p class="status-line" id="feedback" role="status"></p><div class="save-state" id="save-state" data-state="idle"><span data-save-status role="status"></span><button type="button" data-save-retry hidden>Retry save</button></div>
   </section>
   <section class="surface">
     <div class="section-head"><h2>Daily history</h2><p>Up to 60 days, grouped by your PC’s local date.</p></div><details class="advanced" id="weekly-trend"><summary>Last seven calendar days</summary><div id="trend-grid" class="trend-grid" aria-label="Daily average ping and FPS"></div></details>
-    <div class="toolbar"><button type="button" id="export-csv" disabled>Prepare CSV</button></div>
+    <details id="history-actions"><summary>History actions</summary><div class="toolbar"><button type="button" id="export-csv" disabled>Prepare CSV</button></div>
     <div id="history-export" hidden>
       <label for="csv-output">Daily statistics CSV</label>
       <p id="csv-help">Only daily measurements are included.</p><button type="button" id="copy-csv">Copy CSV</button><p role="status" id="copy-status"></p>
       <textarea id="csv-output" aria-describedby="csv-help" readonly rows="5" style="box-sizing:border-box;width:100%"></textarea>
-    </div><p class="empty" id="empty">No measurements yet. Start AION 2 to collect ping and FPS samples.</p>
+    </div></details><p class="empty" id="empty">No measurements yet. Start AION 2 to collect ping and FPS samples.</p>
     <table class="tool-table" id="history" hidden>
       <thead><tr><th scope="col">Day</th><th scope="col">Ping</th><th scope="col">FPS</th></tr></thead>
       <tbody id="days"></tbody>

@@ -5,7 +5,7 @@ const source=fs.readFileSync(path.join(process.argv[2],'public/companion.js'),'u
 const section=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert(i>=0&&j>i);return source.slice(i,j)};
 const makeHarness=(code,expose,invoke)=>{
  const fields=new Map(),notices=[];
- const $=id=>{if(!fields.has(id))fields.set(id,{checked:false,disabled:false,hidden:false,textContent:""});return fields.get(id)};
+ const $=id=>{if(!fields.has(id))fields.set(id,{dataset:{},checked:false,disabled:false,hidden:false,textContent:""});return fields.get(id)};
  const api=new Function('$','setText','say','invoke','readNative','updateConnectionGuide','activeTab',code+'\nreturn '+expose)($,(id,v)=>{$(id).textContent=v},(m,e)=>notices.push([m,e]),invoke,invoke,()=>{},'preferences');
  return {api,$,notices};
 };
@@ -24,6 +24,7 @@ releaseOld({phase:'available',message:'Obsolete status',available:'9.0.0',auto:t
 await pending;
 for(let i=0;i<5;i++)await Promise.resolve();
 assert.equal(update.$('update-status').textContent,'Fresh status');
+assert.equal(update.$('update-status').dataset.phase,'current');
 assert.equal(update.$('update-auto').checked,false);
 assert.equal(update.$('update-install').hidden,true);
 let unsignedPermission=false;
