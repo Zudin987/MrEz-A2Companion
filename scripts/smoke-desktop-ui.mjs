@@ -342,9 +342,23 @@ try{
   data:{server:1506,map:1010,bosses:{101002:{state:'dead',reportedAt:Math.floor(Date.now()/1000),nextSpawn:Math.floor(Date.now()/1000)+120}}}}));
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'second',data:Date.now()}));
  await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
+ // Fresh installs now begin with thirteen pinned timers. Verify their identities
+ // rather than assuming an empty list, and ensure the new pin is additive.
+ const defaultTimerNames=['Dimensional Invasion','Shugo Festival','Watcher Kaira','Soul Ruler Kashapa','Silent Dartan','Eternal Gartua','High Commander Lagta','Guardian Lord Nahma','Argo, the Spirit King','Artifact Siege','Executor Argo','Executor Kaira','Executor Tamasa'].sort();
+ const pinnedNames=async()=> (await timers.locator('.timer-row strong').allTextContents()).sort();
+ const selectTimerView=async value=>timers.locator('#view').evaluate((e,value)=>{e.value=value;e.dispatchEvent(new Event('change'));},value);
+ await selectTimerView('pinned');
+ assert.deepEqual(await pinnedNames(),defaultTimerNames,'Fresh timer defaults must contain the thirteen intended pins');
+ await selectTimerView('elyos');
  await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
- await timers.locator('#view').evaluate(e=>{e.value='pinned';e.dispatchEvent(new Event('change'));});
- assert.equal(await timers.locator('.timer-row').count(),1);
+ await selectTimerView('pinned');
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames,'Rotten Kutar'].sort(),'Adding a pin must preserve every default pin');
+ await timers.getByRole('button',{name:'Unpin Rotten Kutar',exact:true}).click();
+ assert.deepEqual(await pinnedNames(),defaultTimerNames,'Removing a pin must preserve every default pin');
+ await selectTimerView('elyos');
+ await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
+ await selectTimerView('pinned');
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames,'Rotten Kutar'].sort());
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1507}}));
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
  await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
