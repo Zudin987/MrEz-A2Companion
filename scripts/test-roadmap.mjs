@@ -89,5 +89,8 @@ assert.equal(run.included.length,2);assert.equal(run.overlap,1);assert.equal(run
 assert.equal(m.runSummary([runBase,{...runB,runHealing:undefined}],runBase).healing,null);
 assert.equal(m.reviewRange({timeline:[[0,10],[0,10]]},0,5000),null);
 console.log("PASS manual run totals: identity isolation, overlaps, missing values and active denominator");
+const pr=m.personalRange({...fight,timeline:[[0,100],[5000,100]],ownTimeline:[[0,50,2,1],[5000,75,3,2]]},0,10000);
+assert.equal(pr.damage,125);assert.equal(pr.dps,12.5);assert.equal(pr.crit,60);assert.equal(m.personalRange({...fight,timeline:[[0,100]],ownTimelinePartial:true,ownTimeline:[]},0,5000),null);
+console.log("PASS personal range: aligned damage, observed hits and all-hit crit");
 console.log("PASS roadmap foundations: selected buckets, ordered casts, anonymous report fields, cast retention validation");
 console.log("PASS archive recovery: preserved prior skill checkpoint and 250 records at count limit");

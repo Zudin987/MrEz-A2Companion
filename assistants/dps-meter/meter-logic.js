@@ -195,6 +195,14 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const damage=chosen.reduce((a,b)=>a+b[1],0),seconds=chosen.length*5;
   return {damage,seconds,dps:damage/seconds,from:chosen[0][0],to:chosen.at(-1)[0]+5000,partial:chosen.length*5000!==chosen.at(-1)[0]+5000-chosen[0][0]};
  }
+ function personalRange(v,from,to){
+  const group=reviewRange(v,from,to);if(!group||v.ownTimelinePartial||!Array.isArray(v.ownTimeline)||!rows(v).some(r=>r.own))return null;
+  const valid=v.ownTimeline.slice(-120).filter(b=>Array.isArray(b)&&b.length===4&&b.every(Number.isSafeInteger)&&b[1]>=0&&b[2]>=0&&b[3]>=0&&b[3]<=b[2]);
+  if(valid.length!==v.ownTimeline.length||new Set(valid.map(b=>b[0])).size!==valid.length)return null;
+  const selected=new Set(v.timeline.filter(b=>Array.isArray(b)&&b[0]>=group.from&&b[0]+5000<=group.to).map(b=>b[0]));const x=valid.filter(b=>selected.has(b[0]));
+  const damage=x.reduce((n,b)=>n+b[1],0),hits=x.reduce((n,b)=>n+b[2],0),crits=x.reduce((n,b)=>n+b[3],0);
+  return {damage,dps:damage/group.seconds,hits,crit:hits?100*crits/hits:null,seconds:group.seconds,partial:group.partial||v.truncated===true};
+ }
  function rotation(v,seconds=Infinity){
   if(!Number.isFinite(v?.start)||!Array.isArray(v?.castOrder))return [];
   const names=new Map((v.ownCasts||[]).map(c=>[c.code,c.name]));
@@ -216,5 +224,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {reviewRange,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {reviewRange,personalRange,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
