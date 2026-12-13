@@ -163,6 +163,8 @@ const CompanionHistory = (() => {
         check(typeof row?.name==="string"&&row.name.length<=128&&Number.isFinite(row.damage)&&row.damage>=0);
         check(Array.isArray(row.skills)&&row.skills.length<=96&&row.skills.every(s=>s&&Number.isFinite(s.damage)&&Number.isInteger(s.code)));
       }
+      check(v.castOrder==null||Array.isArray(v.castOrder)&&v.castOrder.length<=256&&v.castOrder.every(x=>Array.isArray(x)&&x.length===2&&Number.isSafeInteger(x[0])&&Number.isInteger(x[1])));
+      check(v.deathRecaps==null||Array.isArray(v.deathRecaps)&&v.deathRecaps.length<=8&&v.deathRecaps.every(x=>Array.isArray(x)&&x.length===3&&Number.isSafeInteger(x[0])&&typeof x[1]==="boolean"&&Array.isArray(x[2])&&x[2].length<=128&&x[2].every(e=>Array.isArray(e)&&e.length===3&&Number.isSafeInteger(e[0])&&Number.isInteger(e[1])&&Number.isFinite(e[2])&&e[2]>=0)));
       check(JSON.stringify(v).length<=1048576);
     }
     return data.records;

@@ -129,17 +129,17 @@ function paint(force=false){if(!ready)return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(!prefs.overlay||(!shown&&!quickFight)){void overlay(null);return;}
- const displayed=quickFight||shown,{review,notes,session,timeline,ownCasts,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...prefs,canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,{review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...prefs,canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
 function paintDetails(current){
  if(!current){void detailOverlay(null);return;}
  const {row:detail,view:v,status:detailStatus}=current;
- const {id,targetName,duration,performance,truncated,captureScope,observedOnly,timeline}=v;
+ const {id,start,targetName,duration,performance,truncated,captureScope,observedOnly,timeline}=v;
  const rows=MeterLogic.rows(v).map(({id,damage})=>({id,damage}));
- void detailOverlay({detail,view:{id,targetName,duration,performance:detail.own?performance:null,
-  truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],rows,detailStatus}});
+ void detailOverlay({detail,view:{id,start,targetName,duration,performance:detail.own?performance:null,
+  truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],rows,detailStatus}});
 }
 let buffSample=null;
 a2.on("companionBuffSample",data=>{buffSample={...data,at:Date.now()};});
@@ -429,6 +429,9 @@ $("review-copy").onclick=async()=>{
  try{await navigator.clipboard.writeText(summary);$("review-status").textContent="Anonymous summary copied.";}
  catch{const out=document.createElement("textarea");out.readOnly=true;out.value=summary;out.setAttribute("aria-label","Anonymous summary");$("review-status").textContent="Press Ctrl+C to copy."; $("review-status").append(out);out.select();}
 };
+function publicReportText(){if(!selected)return "";const v=MeterLogic.publicReport(selected);return ["Encounter · "+MeterLogic.elapsed(v.duration),...v.players.map(r=>r.label+" · "+(r.dps===null?"—":Math.round(r.dps))+" DPS · "+(r.hps===null?"—":Math.round(r.hps))+" HPS · "+(r.deaths??"—")+" deaths")].join("\n");}
+$("report-preview-button").onclick=()=>{$("report-preview").textContent=publicReportText();};
+$("report-html").onclick=()=>{if(!selected)return;const report=MeterLogic.publicReport(selected),escape=x=>String(x??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const content='<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;"><title>Anonymous encounter</title><style>body{background:#101a2a;color:#e5d4ac;font:16px system-ui;padding:24px;max-width:860px;margin:auto}details{padding:12px;border-bottom:1px solid #46536a}summary{cursor:pointer}p{color:#eee}</style><h1>Anonymous encounter</h1><p>Duration '+escape(MeterLogic.elapsed(report.duration))+'</p>'+report.players.map(r=>'<details><summary>'+escape(r.label)+' · '+escape(r.dps===null?null:Math.round(r.dps))+' DPS</summary><p>Damage '+escape(r.damage)+' · HPS '+escape(r.hps===null?null:Math.round(r.hps))+' · Deaths '+escape(r.deaths)+'</p></details>').join("")+'</html>';const url=URL.createObjectURL(new Blob([content],{type:"text/html;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="anonymous-encounter.html";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$("review-status").textContent="Anonymous HTML prepared; check your downloads.";}
 function transfer(action){
  const status=$("transfer-state"),box=$("transfer-text");
  $("transfer-in").disabled=$("transfer-out").disabled=true;

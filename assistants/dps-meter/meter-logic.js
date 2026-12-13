@@ -184,5 +184,24 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   }
   return {select,clear,update,id:()=>player?.id??null};
  }
-return {breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+ // Range totals use complete native five-second buckets only. No per-player attribution.
+ function reviewRange(v,from,to){
+  const raw=Array.isArray(v?.timeline)?v.timeline.slice(-120):[];
+  const buckets=raw.filter(b=>Array.isArray(b)&&Number.isSafeInteger(b[0])&&Number.isFinite(b[1])&&b[1]>=0).sort((a,b)=>a[0]-b[0]);
+  if(!buckets.length||!Number.isFinite(from)||!Number.isFinite(to)||from>=to)return null;
+  const chosen=buckets.filter(b=>b[0]>=from&&b[0]+5000<=to);
+  if(!chosen.length)return null;
+  const damage=chosen.reduce((a,b)=>a+b[1],0),seconds=chosen.length*5;
+  return {damage,seconds,dps:damage/seconds,from:chosen[0][0],to:chosen.at(-1)[0]+5000,partial:chosen.length*5000!==chosen.at(-1)[0]+5000-chosen[0][0]};
+ }
+ function rotation(v,seconds=Infinity){
+  if(!Number.isFinite(v?.start)||!Array.isArray(v?.castOrder))return [];
+  const names=new Map((v.ownCasts||[]).map(c=>[c.code,c.name]));
+  return v.castOrder.slice(-256).filter(x=>Array.isArray(x)&&Number.isSafeInteger(x[0])&&Number.isInteger(x[1])&&x[0]>=v.start&&x[0]-v.start<seconds*1000).sort((a,b)=>a[0]-b[0]).map(([at,code],i,a)=>({ms:at-v.start,code,name:names.get(code)||String(code),gap:i?at-a[i-1][0]:null}));
+ }
+ function publicReport(v){
+  const value=x=>Number.isFinite(x)&&x>=0?x:null;
+  return {duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
+ }
+return {reviewRange,rotation,publicReport,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
