@@ -501,8 +501,8 @@ try{
  await meter.getByText('Broadcast Contrast applied.',{exact:true}).waitFor();
  assert.equal(await meter.locator('#opacity').inputValue(),'100');
  await appearancePreset.selectOption('original');
- await meter.locator('#meter-tab-settings').click();
- const standby= meter.locator('#standby-preview');
+ await meter.locator('#meter-tab-appearance').click();
+ const standby= meter.locator('#meter-panel-appearance #standby-preview');assert.equal(await meter.locator('#meter-panel-settings #standby-preview').count(),0);
  await standby.getByText('Test Cleric',{exact:true}).waitFor();
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  assert.equal(await standby.locator('.standby-charge').textContent(),' +90');
@@ -511,11 +511,11 @@ try{
  assert.equal(await standby.getByText('FPS',{exact:true}).count(),0);
  assert(await standby.locator('.reading-now').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=18));
  for(const [period,label,ping] of [['30','30 s',75],['60','1 min',82],['300','5 min',86],['600','10 min',91]]){
-  await meter.locator('#performanceWindow').selectOption(period);
+  await meter.locator('#meter-tab-settings').click();await meter.locator('#performanceWindow').selectOption(period);await meter.locator('#meter-tab-appearance').click();
   await standby.getByText(label+' avg ping',{exact:true}).waitFor();
   await standby.getByText(ping+' ms',{exact:true}).waitFor();
   await shell.waitForFunction(seconds=>window.testMeterPayload?.standby?.performanceWindow===seconds&&!('fps' in window.testMeterPayload.standby),Number(period));
-  await meter.locator('#meter-tab-appearance').click();await meter.locator('#appearance-live-preview .telemetry-heading').getByText('Now / '+label+' avg',{exact:true}).waitFor();await meter.locator('#meter-tab-settings').click();
+  await meter.locator('#appearance-live-preview .telemetry-heading').getByText('Now / '+label+' avg',{exact:true}).waitFor();
  }
  const photoFixture=fs.readFileSync(path.join(bundle,'dps-meter','assets','standby.webp')).toString('base64');
  const choosePhoto=async (base64=photoFixture,key)=>{

@@ -20,7 +20,7 @@ impl Policy{
  pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:v["protect"].as_bool().unwrap_or(true),frames:v["frames"].as_bool().unwrap_or(false),dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|60|180|300)).unwrap_or(0) as u32}}
  pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if (600_000..700_000).contains(&m){self.dungeon}else{self.world&&super::is_open_world_map(m)},_=>false}}
  pub fn eligible(self,map:Option<i32>,dummy:bool,boss:bool)->bool{self.area(map,dummy)&&(dummy||boss||self.targets!=0)}
- pub fn actor(self,own:bool,party:bool,known:bool,dummy:bool)->bool{own||(!dummy&&((self.scope>=1&&party)||(self.scope==2&&known)))}
+ pub fn actor(self,own:bool,party:bool,known:bool,_dummy:bool)->bool{own||(self.scope>=1&&party)||(self.scope==2&&known)}
  pub fn label(self)->&'static str{match self.scope{0=>"self",2=>"nearby",_=>"party"}}
 }
 pub(super) fn allowed(map:Option<i32>,dummy:bool)->bool{map.is_some_and(|m| m>0 && !(20..=23).contains(&m) && ((600_000..700_000).contains(&m)||dummy))}
@@ -159,7 +159,7 @@ impl Meter {
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|!f.ended&&h.at.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000){if let Some(f)=self.fights.get_mut(&h.target){f.ended=true;f.outcome=Some("timed");}return;}
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|f.outcome==Some("timed")){return;}
 
-  if h.amount<=0 || (h.dummy && (!h.own || (h.dot && !self.fights.contains_key(&h.target)))){return}
+  if h.amount<=0 || (!h.own&&(self.policy.scope==0||self.policy.scope==1&&priority==0)) || (h.dummy && h.dot && !self.fights.contains_key(&h.target)){return}
   if h.dummy && self.policy.dummy_seconds==0 && !h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){self.fights.remove(&h.target);}
   if h.dummy && self.policy.dummy_seconds==0 && h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){return}
   let focus=self.focus;let locked=self.locked;self.fights.retain(|id,f|Some(*id)==focus||Some(*id)==locked||*id==h.target||h.at.saturating_sub(f.last)<2*IDLE);
@@ -342,7 +342,7 @@ mod tests{
 
 #[cfg(test)] #[test] fn companion_extended_policy_bounds(){
  let mut p=Policy::default();assert!(!p.area(Some(20),false));assert!(!p.area(Some(100001),false));p.world=true;p.abyss=true;p.scope=2;p.targets=2;
- assert!(p.eligible(Some(20),false,true));assert!(p.eligible(Some(100001),false,false));assert!(!p.eligible(None,false,true));assert!(!p.actor(false,false,false,false));assert!(p.actor(false,false,true,false));assert!(!p.actor(false,true,true,true));
+ assert!(p.eligible(Some(20),false,true));assert!(p.eligible(Some(100001),false,false));assert!(!p.eligible(None,false,true));assert!(!p.actor(false,false,false,false));assert!(p.actor(false,false,true,false));assert!(p.actor(false,true,true,true));assert!(p.actor(false,false,true,true));assert!(!p.actor(false,false,false,true));
  let mut m=Meter::default();m.set_policy(p);
  let hit=|actor,own,at|Hit{target:1,npc:7,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own,at,skill:1,dot:false,amount:100,crit:false,dummy:false};
  for i in 2..2000{m.note_scoped(hit(i,false,1000+i as i64),0,true,true);}
@@ -480,4 +480,18 @@ mod companion_roadmap_replay {
   assert_eq!(final_view["rows"][0]["skills"][0]["damage"],1500);
   m.note(event(1,8000));assert_eq!(m.snapshot(8000).unwrap()["attempt"],2);
  }
+}
+
+// Dummy policy follows actor scope, target identity and timed training limits.
+#[cfg(test)] #[test] fn companion_dummy_multi_actor_scopes(){
+ let h=|actor,at,dot,target|Hit{target,npc:7,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own:actor==1,at,skill:1,dot,amount:100,crit:false,dummy:true};
+ let mut m=Meter::default();let mut p=Policy::default();p.targets=2;p.scope=0;m.set_policy(p);
+ m.note_scoped(h(2,1000,false,1),1,false,false);assert!(m.snapshot(1000).is_none());
+ m.note_scoped(h(1,1100,false,1),2,false,false);m.note_scoped(h(2,1200,false,1),1,false,false);assert_eq!(m.snapshot(1200).unwrap()["total"],100);
+ p.scope=1;m.set_policy(p);assert!(p.actor(false,true,true,true));assert!(!p.actor(false,false,true,true));
+ m.note_scoped(h(2,2000,true,1),1,false,false);assert!(m.snapshot(2000).is_none());
+ m.note_scoped(h(2,2100,false,1),1,false,false);m.note_scoped(h(1,2200,false,1),2,false,false);m.note_scoped(h(3,2300,false,1),0,false,false);let v=m.snapshot(2300).unwrap();assert_eq!(v["total"],200);assert_eq!(v["rows"].as_array().unwrap().len(),2);
+ p.scope=2;m.set_policy(p);m.note_scoped(h(2,3000,false,1),0,false,false);m.note_scoped(h(1,3100,false,1),2,false,false);m.note_scoped(h(3,3200,false,1),0,false,false);m.note_scoped(h(3,3300,false,2),0,false,false);
+ let v=m.snapshot(3300).unwrap();assert_eq!(v["total"],300);assert_eq!(v["rows"].as_array().unwrap().len(),3);assert!(m.select(Some(2)));assert_eq!(m.snapshot(3300).unwrap()["total"],100);
+ p.dummy_seconds=60;m.set_policy(p);m.note_scoped(h(2,10000,false,1),0,false,false);m.note_scoped(h(1,11000,false,1),2,false,false);m.note_scoped(h(2,70000,false,1),0,false,false);let v=m.snapshot(70000).unwrap();assert_eq!(v["total"],200);assert_eq!(v["outcome"],"timed");
 }

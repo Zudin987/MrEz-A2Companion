@@ -115,8 +115,8 @@ function paint(force=false){if(!ready)return;
  if(panelData)MeterDetails.render($("skills"),panelData.row,{...panelData.view,detailStatus:panelData.status});}}if(visible&&activeMeterTab==="history"&&(historyDirty||force)){showHistory();renderHistoryReport(false);}
  if(visible&&(activeMeterTab==="settings"||activeMeterTab==="appearance")){
   const sig=JSON.stringify([MeterLogic.appearance(prefs),prefs.metric,prefs.width,prefs.cp,prefs.share,prefs.showNow,prefs.showDamage,prefs.showParty,prefs.showPrediction,prefs.playerFilter,prefs.performanceWindow,previewFrame]);
-  if(activeMeterTab==="appearance"&&(force||sig!==appearanceSig)){appearanceSig=sig;paintAppearance();}
-  if(activeMeterTab==="settings"){paintStandby(prefs);updateColumnNotes();}
+  if(activeMeterTab==="appearance"){if(force||sig!==appearanceSig||$("visual-preview-state").value==="standby"){appearanceSig=sig;paintAppearance();}paintStandby(prefs);}
+  if(activeMeterTab==="settings"){updateColumnNotes();}
  }
  // Keep the same widget and screen position when switching between views.
  const eligible=prefs.overlay&&prefs.standby&&gameRunning&&!quickFight&&(!shown||shown.idle)&&
@@ -157,7 +157,7 @@ a2.on("character",value=>{
 a2.on("companionStandby",value=>{
  const wasOutside=standbyTelemetry?.outside===true;
  standbyTelemetry=value;
- if(value?.outside||wasOutside||activeMeterTab==="settings"||(!live&&retained))paint();
+ if(value?.outside||wasOutside||activeMeterTab==="appearance"||(!live&&retained))paint();
 });
 a2.on("game",value=>{
  gameRunning=value?.running===true;
@@ -172,7 +172,7 @@ function paintAppearance(overrides={}){
 function paintStandby(look){
  const preview=$("standby-preview");
  StandbyCard.render(preview,StandbyCard.profile(character,standbyTelemetry,look.performanceWindow),resolveTheme("standby",look));
- StandbyCard.setWallpaper(preview,wallpaper);
+ StandbyCard.setWallpaper(preview,wallpaper);if($("visual-preview-state").value==="standby")StandbyCard.setWallpaper($("visual-standby-preview"),wallpaper);
 }
 function updateColumnNotes(){
  const currentMinWidth=MeterLogic.currentDpsMinWidth(prefs);
@@ -325,6 +325,7 @@ function syncControls(){
 }
 let undoLook=null;
 function jumpToSettings(id){
+ const tab=["meter-standby","meter-appearance"].includes(id)?"appearance":"settings";if(activeMeterTab!==tab)selectMeterTab(tab);
  const group=$(id);
  if(group.tagName==="DETAILS")group.open=true;
  const heading=group.querySelector("h3,summary")||group;
@@ -409,7 +410,7 @@ async function start(){await a2.ready();captureSync(await a2.storage.get("meter-
 start().catch(e=>feedback(String(e)));
 a2.on("companionTask",id=>{
  if(!["meter-standby","meter-appearance","meter-history-config"].includes(id))return;
- selectMeterTab(id==="meter-appearance"?"appearance":"settings");
+ selectMeterTab(["meter-appearance","meter-standby"].includes(id)?"appearance":"settings");
  jumpToSettings(id);
 });
 function renderRun(){
