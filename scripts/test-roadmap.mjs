@@ -109,3 +109,5 @@ assert.equal(pr.damage,125);assert.equal(pr.dps,12.5);assert.equal(pr.crit,60);a
 console.log("PASS personal range: aligned damage, observed hits and all-hit crit");
 console.log("PASS roadmap foundations: selected buckets, ordered casts, anonymous report fields, cast retention validation");
 console.log("PASS archive recovery: preserved prior skill checkpoint and 250 records at count limit");
+
+assert.equal(m.appearance({barBrightness:900}).barBrightness,180);assert.equal(m.appearance({barFill:"metal",fontFamily:"bahnschrift"}).barFill,"metal");assert.equal(m.appearance({accentColor:"url(bad)"}).accentColor,undefined);assert.equal(m.appearance({accentColor:"#AABBCC"}).accentColor,"#aabbcc");assert.equal(m.appearance({barFill:"bad"}).barFill,undefined);assert.match(m.visualColor("cleric",{...m.appearanceDefaults,barBrightness:145}),/^#[0-9a-f]{6}$/);console.log("PASS visual token validation and palette");

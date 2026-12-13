@@ -495,11 +495,13 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'player-details',data:{action:'close-details'}}}));
  await shell.waitForFunction(()=>detailTraffic.closes===1);
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeterReset',data:null}));
+ await meter.locator('#meter-tab-appearance').click();
  const appearancePreset=meter.locator('#appearance-preset');
  await appearancePreset.selectOption('high-contrast');
- await meter.getByText('High contrast applied.',{exact:true}).waitFor();
+ await meter.getByText('Broadcast Contrast applied.',{exact:true}).waitFor();
  assert.equal(await meter.locator('#opacity').inputValue(),'100');
  await appearancePreset.selectOption('original');
+ await meter.locator('#meter-tab-settings').click();
  const standby= meter.locator('#standby-preview');
  await standby.getByText('Test Cleric',{exact:true}).waitFor();
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
@@ -513,7 +515,7 @@ try{
   await standby.getByText(label+' avg ping',{exact:true}).waitFor();
   await standby.getByText(ping+' ms',{exact:true}).waitFor();
   await shell.waitForFunction(seconds=>window.testMeterPayload?.standby?.performanceWindow===seconds&&!('fps' in window.testMeterPayload.standby),Number(period));
-  await meter.locator('#appearance-live-preview .telemetry-heading').getByText('Now / '+label+' avg',{exact:true}).waitFor();
+  await meter.locator('#meter-tab-appearance').click();await meter.locator('#appearance-live-preview .telemetry-heading').getByText('Now / '+label+' avg',{exact:true}).waitFor();await meter.locator('#meter-tab-settings').click();
  }
  const photoFixture=fs.readFileSync(path.join(bundle,'dps-meter','assets','standby.webp')).toString('base64');
  const choosePhoto=async (base64=photoFixture,key)=>{
@@ -546,6 +548,7 @@ try{
  await meter.getByRole('button',{name:'Restore default background'}).click();
  await meter.locator('#standby-restore').waitFor({state:'hidden'});
  assert.equal(await standby.locator('.standby-wallpaper').getAttribute('src'),'assets/standby.webp');
+ await meter.locator('#meter-tab-appearance').click();
  await meter.locator('#appearance-preset').selectOption('rounded');
  const appearance=meter.locator('#appearance-live-preview');
  assert.equal(await appearance.getAttribute('data-bar-shape'),'rounded');
@@ -558,17 +561,19 @@ try{
  assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
  await meter.locator('#percentBasis').selectOption('leader');
  assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
- assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Rounded Compact (Modified)');
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier (Modified)');
  await meter.locator('#preset-reapply').click();
- assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Rounded Compact');
- await meter.locator('#playerFilter').selectOption('mine');
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier');
+ await meter.locator('#meter-tab-settings').click();await meter.locator('#playerFilter').selectOption('mine');await meter.locator('#meter-tab-appearance').click();
  assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),1);
- await meter.locator('#playerFilter').selectOption('all');
+ await meter.locator('#meter-tab-settings').click();await meter.locator('#playerFilter').selectOption('all');await meter.locator('#meter-tab-appearance').click();
  await meter.getByRole('button',{name:'Replay sample changes'}).click();
  await appearance.locator('.meter-row:not(.is-exiting)').first().getByText('Sielva',{exact:true}).waitFor();
+ await meter.locator('#appearance-preset').selectOption('aurora');assert.equal(await appearance.getAttribute('data-bar-fill'),'metal');
+ await meter.locator('.visual-group').filter({hasText:'Bars & color'}).locator('summary').click();await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
  await meter.locator('#appearance-preset').selectOption('combat');
  assert.equal(await appearance.getAttribute('data-meter-style'),'combat');
- assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Rounded Combat');
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Gilded Vanguard');
  assert.equal(await appearance.locator('.meter-head').isVisible(),false);
  assert.match(await appearance.locator('.meter-row .share').first().textContent(),/^\d+\.\d%$/);
  assert(await appearance.locator('.meter-row .metric').first().evaluate(e=>getComputedStyle(e,'::after').content.includes('/s')));
