@@ -120,6 +120,7 @@ pub fn companion_input_arm(window: tauri::WebviewWindow, rules: Vec<Rule>) -> Re
     s.rules = rules.into_iter().map(|rule| Entry { rule, pending: None, previous: Observation::Unknown }).collect();
     s.random = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64).max(1);
     s.sent = 0; s.skipped = 0; s.last = None; s.last_sent = None;
+    tracker::experimental_prepare_arm();
     s.armed = true;
     let app = window.app_handle().clone();
     if let Err(e) = std::thread::Builder::new().name("companion-event-input".into()).spawn(move || worker(app, generation, identity)) {
@@ -187,11 +188,16 @@ fn worker(app: tauri::AppHandle, generation: u64, identity:(i64,String)) {
         let next = s.rules.iter().enumerate().filter_map(|(i, r)| r.pending.as_ref().map(|p| (i, p.due))).min_by_key(|(_, due)| *due);
         if let Some((i, due)) = next {
             if due <= now {
+                // Keep all five pending events, serializing simultaneous inputs.
+                // Preserve the original due time so stale actions cannot build up.
+                if let Some(last)=s.last_sent.filter(|last|now.duration_since(*last)<Duration::from_millis(50)){
+                    let wait=(last+Duration::from_millis(50)).saturating_duration_since(now).min(Duration::from_millis(10));
+                    s=WAKE.wait_timeout(s,wait).unwrap_or_else(|p|p.into_inner()).0;
+                    continue;
+                }
                 let p = s.rules[i].pending.take().unwrap();
                 let rule = s.rules[i].rule;
-                // Serialize stop and injection. Coalesce floods and discard stale actions.
-                let rate_limited = s.last_sent.is_some_and(|last| now.duration_since(last) < Duration::from_millis(50));
-                if !rate_limited && now.duration_since(due) <= Duration::from_millis(250)
+                if now.duration_since(due) <= Duration::from_millis(250)
                     && foreground() == Some(p.hwnd) && send(rule, p.hwnd) {
                     s.sent = s.sent.saturating_add(1);
                     s.last_sent = Some(Instant::now());

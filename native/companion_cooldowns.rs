@@ -421,9 +421,14 @@ pub(super) fn experimental_discover(){
  if !super::companion_event_input::active() && DISCOVER_UNTIL.load(Ordering::Relaxed)<now{*s=State::default();}
  DISCOVER_UNTIL.store(now.saturating_add(60_000),Ordering::Release);
 }
+pub(super) fn experimental_prepare_arm(){
+ if DISCOVER_UNTIL.load(Ordering::Acquire)<=wall_ms(){
+  *experimental().lock().unwrap_or_else(|p|p.into_inner())=State::default();
+ }
+}
 pub(super) fn experimental_wanted(op:&[u8])->bool{
- (super::companion_event_input::active() || DISCOVER_UNTIL.load(Ordering::Relaxed)>wall_ms()) &&
- (op==[2,0x38]||op==[0x47,0x38]||op==[0x2a,0x38]||op==[0x2b,0x38]||op==[0x2c,0x38]||op==[0x33,0x36])
+ (op==[2,0x38]||op==[0x47,0x38]||op==[0x2a,0x38]||op==[0x2b,0x38]||op==[0x2c,0x38]||op==[0x33,0x36]) &&
+ (super::companion_event_input::active() || DISCOVER_UNTIL.load(Ordering::Relaxed)>wall_ms())
 }
 pub(super) fn experimental_observe(op:&[u8],body:&[u8],packet:&[u8],actor:i64,identity:&str){
  if actor<=0||actor>i32::MAX as i64||identity.is_empty(){return}
