@@ -490,7 +490,7 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
  .meter .return-live{min-height:23px;padding:2px 7px;border:1px solid #9e8db9;border-radius:4px;background:#272238;color:#f1e9fb;font:inherit;cursor:pointer}
  .meter .return-live:focus-visible{outline:1px solid var(--gold);outline-offset:1px}
  .meter .return-live:disabled{opacity:.55;cursor:default}
-.meter.hide-header .meter-header .meter-actions:focus-within{opacity:1;pointer-events:auto}
+.meter.hide-header .meter-header .meter-actions:has(:focus-visible){opacity:1;pointer-events:auto}
 .appearance-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,1fr);align-items:start;gap:18px}
 .appearance-preview-panel{min-width:0;position:sticky;top:12px;padding:10px;border:1px solid #8b9bb329;border-radius:7px;background:#151b24}
 .appearance-preview-panel h4{margin:0;color:#d9dfe8;font-size:12px}
@@ -1079,7 +1079,6 @@ body>.hud.detail-window.player-report{
 .metric-help{overflow-wrap:anywhere}
 .metric-help strong{color:#edd4a2}
 .meter :is(button,select,[tabindex]):focus-visible,.player-report :focus-visible{outline:2px solid #ffda92;outline-offset:-2px}
-.meter:focus-within .meter-actions{visibility:visible;opacity:1;pointer-events:auto}
 .appearance-options .visual-index{top:46px}
 .appearance-options :is(input,select,button,summary){scroll-margin-block:100px 12px}
 .appearance-options .ux-mode{flex-wrap:wrap;z-index:4}

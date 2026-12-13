@@ -353,6 +353,11 @@ for (const [id, key] of Object.entries(fields)) {
     tick();
   });
 }
+$("reset-display").onclick=()=>{
+  prefs.size=defaults.size;prefs.motion=defaults.motion;
+  $("size").value=prefs.size;$("motion").checked=prefs.motion;
+  void savePrefs(prefs);tick();
+};
 $("volume").addEventListener("input",()=>{prefs.volume=Number($("volume").value);$("volume-value").textContent=prefs.volume+"%";});
 $("preview-chime").addEventListener("click",()=>void playChime(true));
 $("test").addEventListener("click", async () => {

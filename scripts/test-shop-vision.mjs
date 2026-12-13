@@ -32,7 +32,7 @@ console.log("Black Cloud pixel matching, capture guards and normalized viewport 
 
  // Exercise the actual capture controller with deterministic timers.
  const nodes=new Map(), timers=new Map();let timerId=0, reads=0,writes=0;
- const get=id=>{if(!nodes.has(id))nodes.set(id,{textContent:"",hidden:false,disabled:false});return nodes.get(id)};
+ const get=id=>{if(!nodes.has(id))nodes.set(id,{textContent:"",hidden:false,disabled:false,closest:()=>null,focus(){}});return nodes.get(id)};
  const schedule=(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;};
  const clear=id=>timers.delete(id);
  const fakeWindow={CompanionShopVision:vision};
@@ -49,4 +49,7 @@ console.log("Black Cloud pixel matching, capture guards and normalized viewport 
  await tick();assert.equal(controller.allowed(),false);
  await tick();assert.equal(controller.allowed(),true);assert.match(get("shop-live-status").textContent,/grid confirmed/i);
  controller.watch(false);assert.equal(timers.size,0);
+ get("shop-vision-reset").onclick();assert.equal(get("shop-reset-review").hidden,false);
+ get("shop-reset-keep").onclick();await get("shop-reset-confirm").onclick();assert.equal(writes,0);assert(controller.enabled());
+ get("shop-vision-reset").onclick();await get("shop-reset-confirm").onclick();assert.equal(writes,1);assert(!controller.enabled());
  console.log("PASS shop cancel preserves saved calibration; actual polling stops when idle");

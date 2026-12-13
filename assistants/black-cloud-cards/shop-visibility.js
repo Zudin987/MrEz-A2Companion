@@ -12,7 +12,9 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const status=text=>{get("shop-vision-status").textContent=text;};
  const liveStatus=text=>{const node=get("shop-live-status");if(node&&node.textContent!==text)node.textContent=text;};
+ function cancelReset(){get("shop-reset-review").hidden=true;}
  function controls(){
+  cancelReset();
   const progress=get("shop-progress");
   if(progress)progress.textContent=!loaded?"Loading calibration…":training?"1/2 · Capture the purchase panel next":enabled()?"2/2 · Verify badges on the grid and purchase panel":"0/2 · Align cards, then capture the shop grid";
   get("shop-vision-grid").disabled=!loaded||trainingBusy;
@@ -117,8 +119,15 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  const cancel=get("shop-vision-cancel");if(cancel)cancel.onclick=()=>{if((!trainingBusy&&!training)||committing)return;trainingEpoch++;trainingBusy=false;training=null;status("Capture cancelled. Existing saved detection is unchanged.");controls();restart();};
  get("shop-vision-grid").onclick=()=>void train("grid");
  get("shop-vision-purchase").onclick=()=>{if(training)void train("purchase");};
- get("shop-vision-reset").onclick=async()=>{
-  if(trainingBusy)return;
+ get("shop-vision-reset").onclick=()=>{
+  if(trainingBusy||!profile)return;
+  get("shop-reset-review").hidden=false;get("shop-reset-keep").focus();
+ };
+ get("shop-reset-keep").onclick=()=>{cancelReset();get("shop-vision-reset").focus();};
+ const resetSection=get("shop-vision-reset").closest("details");
+ resetSection?.addEventListener("toggle",()=>{if(!resetSection.open)cancelReset();});
+ get("shop-reset-confirm").onclick=async()=>{
+  if(trainingBusy||!profile||get("shop-reset-review").hidden)return;
   trainingBusy=true;committing=true;
   controls();
   try{

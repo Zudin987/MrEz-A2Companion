@@ -140,6 +140,17 @@ $("lock").addEventListener("change", async event => {
   if(value!==null){prefs.lock=value;void savePrefs(prefs);}
 });
 
+$("reset-display").onclick=async()=>{
+  if(!ready||$("lock").disabled)return;
+  $("overlay").disabled=$("lock").disabled=$("reset-display").disabled=true;
+  try{
+    if(prefs.lock)await a2.widgets.lock(false);
+    prefs={overlay:false,lock:false};
+    $("lock").checked=$("overlay").checked=false;
+    void savePrefs(prefs);render();
+  }catch(error){feedback("Could not unlock the overlay. "+String(error.message||error));}
+  finally{$("overlay").disabled=$("lock").disabled=$("reset-display").disabled=false;}
+};
 async function start() {
   await a2.ready();
   const saved = await a2.storage.get("appearance").catch(() => null);
@@ -148,6 +159,7 @@ async function start() {
   $("lock").checked = prefs.lock;
   if (prefs.overlay) await a2.widgets.lock(prefs.lock).catch(() => {});
   ready = true;
+  $("reset-display").disabled=false;
   render();
 }
 start().catch(error => feedback(String(error.message || error)));

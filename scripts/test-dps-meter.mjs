@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";import vm from "node:vm";import fs from "node:fs";
 const s=fs.readFileSync(new URL("../assistants/dps-meter/meter-logic.js",import.meta.url),"utf8");
-const m=vm.runInNewContext(s+"\nMeterLogic");assert.equal(m.fmt(323000),"323K");assert.equal(m.elapsed(272000),"04:32");assert.equal(m.job("Elementalist"),"elementalist");assert.equal(m.job("Guardian"),"templar");assert.notEqual(m.color("Fighter"),m.color("Gladiator"));
+const m=vm.runInNewContext(s+"\nMeterLogic");assert.equal(m.retentionStart("invalid"),0);
+assert.equal(m.retentionStart("never"),0);
+const wednesday=new Date(2026,11,9,13,30);
+assert.equal(m.retentionStart("week",+wednesday),+new Date(2026,11,7));
+assert.equal(m.retentionStart("day",+wednesday),+new Date(2026,11,9));
+assert.equal(m.fmt(323000),"323K");assert.equal(m.elapsed(272000),"04:32");assert.equal(m.job("Elementalist"),"elementalist");assert.equal(m.job("Guardian"),"templar");assert.notEqual(m.color("Fighter"),m.color("Gladiator"));
 assert.equal(m.rows({rows:Array.from({length:100},(_,id)=>({id,damage:100}))}).length,16);
 let h=[];for(let i=0;i<100;i++)h=m.archive(h,{id:String(i),rows:[{damage:100}]});assert.equal(h.length,30);
 h=m.archive(h,{id:"99",rows:[{damage:200}]});assert.equal(h.length,30);assert.equal(h[0].rows[0].damage,200);

@@ -161,7 +161,8 @@ try{
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();await shell.locator('nav button[data-tab="overview"]').click();
  await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();
  await shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('#performance-preview[open] > summary').waitFor();
- await shell.locator('#performance .compact-panel > button').click();
+ const performanceHelp=shell.locator('#performance .compact-panel > button');
+ await performanceHelp.press('Enter');await shell.locator('#performance .compact-panel > button[aria-expanded=true]').waitFor();
  await shell.locator('#performance .overlay-help').getByText('Visibility rules',{exact:true}).click();
  assert(await shell.locator('#visibility-custom').evaluate(e=>e.open));
  await shell.locator('#visibility-custom > summary').click();
@@ -268,6 +269,9 @@ try{
  await cloud.getByText('Visual detection active.',{exact:false}).waitFor({state:'attached'});
  await cloud.getByRole('button',{name:'Capture shop grid'}).waitFor({state:'visible'});
  await cloud.getByRole('button',{name:'Test badge layout'}).waitFor({state:'visible'});
+ await cloud.getByText('Reset visual detection',{exact:true}).click();
+ await cloud.locator('#shop-vision-reset').click();await cloud.locator('#shop-reset-keep').click();
+ assert(await cloud.locator('#shop-vision-reset').isEnabled(),'Cancel removed saved calibration');
  const shopIdle=await shell.evaluate(()=>window.shopCaptures);
  await shell.waitForTimeout(250);
  assert.equal(await shell.evaluate(()=>window.shopCaptures),shopIdle,'Shop visual capture ran without a live shop');
@@ -301,6 +305,11 @@ try{
  // readings. An updated activity row must keep the same keyboard action.
  await shell.locator('nav button[data-tab="objective"]').click();
  const objective=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('show hp update age');await shell.locator('#quick-query').press('Enter');
+ await objective.locator('#age:focus').waitFor();
+ assert(await objective.locator('#age').isChecked(),'Search modified the HP update age switch');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('No-such-setting');await shell.locator('#quick-query').press('Escape');
+ await shell.locator('#quick-dialog').waitFor({state:'hidden'});
  await shell.evaluate(()=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map:20},seq:1,at:Date.now()}));
  await objective.locator('#session-status').filter({hasText:'Abyss'}).waitFor();
   await objective.locator('#overlay').uncheck();await objective.locator('#age').uncheck();await objective.locator('#locked').check();
@@ -378,6 +387,9 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'event-timers',event:'character',data:{serverId:1506}}));
  await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
  await timers.locator('#options').click();
+ await timers.locator('#size').selectOption('small');await timers.locator('#settings .advanced > summary').click();
+ await timers.locator('#reset-display').click();assert.equal(await timers.locator('#size').inputValue(),'normal');
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames,'Rotten Kutar'].sort());
  await timers.locator('#test').click();await timers.locator('#reminder-result').filter({hasText:'sound off'}).waitFor();
  await shell.locator('nav button[data-tab="performance"]').click();
  const perf=shell.locator('.embedded-panel:visible').frameLocator('iframe');
@@ -388,6 +400,9 @@ try{
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
  await perf.locator('#record-daily').uncheck();
  await shell.waitForFunction(()=>window.testDaily===false);
+ await perf.locator('#overlay').check();
+ await perf.locator('summary').filter({hasText:'Reset standalone overlay'}).click();await perf.locator('#reset-display').click();
+ assert(!await perf.locator('#overlay').isChecked()&&!await perf.locator('#record-daily').isChecked());
  assert.equal(await perf.locator('#record-fps').isChecked(),true);
  await perf.locator('#fps').getByText('60 FPS',{exact:true}).waitFor();
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();await perf.locator('#days').getByText('57–60 · 120 samples',{exact:true}).waitFor();
@@ -480,6 +495,9 @@ try{
  }
  await checkJump('#meter-standby h3:focus');
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('training duration');await shell.locator('#quick-query').press('Enter');await meter.locator('#capture-dummySeconds:focus').waitFor();
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('history retention');await shell.locator('#quick-query').press('Enter');
+ await meter.locator('#retention:focus').waitFor();await meter.locator('#retention').selectOption('day');await meter.locator('#retention-keep').click();
+ assert.equal(await meter.locator('#retention').inputValue(),'never');
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('enrage');await shell.locator('#quick-query').press('Enter');
  await checkJump('#meter-history-config[open] summary:focus');
  await meter.locator('#meter-history-config summary').click();
@@ -668,6 +686,10 @@ try{
  await shell.locator('#profiles-shortcut').click();await shell.locator('#profile-select').selectOption('0');
  await shell.locator('#profile-items').filter({hasText:'Saved · DPS Meter'}).waitFor();
  assert.equal(await shell.locator('#profile-name').inputValue(),'Raid');
+ await shell.locator('#profile-delete').click();await shell.locator('#profile-keep').click();
+ assert.equal(await shell.locator('#profile-select').inputValue(),'0');
+ await shell.locator('#profile-delete').click();await shell.locator('#profile-confirm').click();
+ await shell.locator('#profile-status').filter({hasText:'Raid deleted'}).waitFor();
  await shell.context().tracing.stop();
  await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  for(const name of names){
@@ -927,6 +949,10 @@ try{
   await page.locator('.meter-header').hover();await page.getByRole('button',{name:'Collapse or expand meter'}).click();await page.locator('.meter-list').waitFor({state:'visible'});
   await page.locator('.meter-footer').hover();
   assert.equal(await page.locator('.meter-actions').evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+  await page.keyboard.press('Shift+Tab');
+  await page.locator('.meter-actions button:focus-visible').waitFor();
+  assert.equal(await page.locator('.meter-actions').evaluate(e=>getComputedStyle(e).pointerEvents),'auto');
+  await page.locator('.meter-actions button:focus-visible').blur();
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'],d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);await page.waitForTimeout(450);
   await page.screenshot({path:path.join(output,'overlay-meter-minimal-8.png'),omitBackground:true});
   await page.setViewportSize({width:630,height:800});

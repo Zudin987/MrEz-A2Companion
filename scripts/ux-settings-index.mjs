@@ -5,7 +5,7 @@ const modules=[["dps-meter","meter","DPS Meter"],["boss-telegraph","raid","Raid 
 const safe=/^[A-Za-z][A-Za-z0-9_-]{0,79}$/;
 const text=s=>s.replace(/<[^>]*>/g," ").replace(/&(?:amp|quot|lt|gt|nbsp|#39);/g,e=>({"&amp;":"&","&quot;":'"',"&lt;":"<","&gt;":">","&nbsp;":" ","&#39;":"'" }[e]||" ")).replace(/\s+/g," ").trim();
 // Transient confirmations are not settings and must never be search destinations.
-const transient=/^(?:preset-(?:confirm|keep)|clear-(?:accept|cancel)|history-delete-(?:accept|cancel)|crop-(?:apply|cancel|reset|rotate|center)|shop-vision-cancel|meter-hint-dismiss|history-retry|admin|capture-cancel|history-prev|history-next)$/;
+const transient=/^(?:(?:retention|shop-reset|preset)-(?:confirm|keep)|clear-(?:accept|cancel)|history-delete-(?:accept|cancel)|crop-(?:apply|cancel|reset|rotate|center)|shop-vision-cancel|meter-hint-dismiss|history-retry|admin|capture-cancel|history-prev|history-next)$/;
 const attr=(s,k)=>s.match(new RegExp("\\b"+k+"\\s*=\\s*(['\"])(.*?)\\1","i"))?.[2]||"";
 export function buildSettingsIndex(bundle){
  const rows=[],seen=new Set();
@@ -19,7 +19,11 @@ export function buildSettingsIndex(bundle){
   const page=fs.readFileSync(file,"utf8");
   for(const m of page.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label>/gi)){
    const body=m[2],control=body.match(/<(?:input|select|textarea)\b[^>]*>/i),label=body.match(/<b\b[^>]*>([\s\S]*?)<\/b>/i);
-   if(!control)continue;
+   if(!control){
+    const target=attr(m[1],"for");
+    if(safe.test(target)&&page.includes('id="'+target+'"'))add(tab,module,text(label?.[1]||body),target);
+    continue;
+   }
    const caption=text(label?.[1]||body.slice(0,control.index)||body.slice(control.index+control[0].length));
    const target=attr(control[0],"id")||attr(m[1],"for");
    const help=body.match(/<small\b[^>]*>([\s\S]*?)<\/small>/i);

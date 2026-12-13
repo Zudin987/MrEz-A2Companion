@@ -8,7 +8,7 @@
   if(!shown())return;
   const trees=roots();
   const find=sel=>trees.map(root=>root.querySelector(sel)).find(Boolean);
-  const indicator=find("#shop-vision-status,#tracking-status,.mapStatus,#session-status,#status,#fps-note,#source,#active-tracking-preset");
+  const indicator=find("#shop-vision-status")||find("#tracking-status,.mapStatus,#session-status,#status,#fps-note,#source,#active-tracking-preset");
   const keys=find("#key-status");
   const report=[indicator?.textContent,keys&&!keys.hidden?keys.textContent:""].filter(Boolean).join(" · ").trim().slice(0,240);
   if(report!==lastReport){lastReport=report;window.parent.postMessage({a2:1,companionStatus:report},"*");}
@@ -83,6 +83,10 @@
    message="This control appears when the relevant data or options are available.";
   }
   if(!target)return;
+  if(target.id==="barOpacity"&&target.disabled&&find("bar-opacity-auto")?.checked){
+   target=find("bar-opacity-auto");
+   message="Turn off Auto to choose a fixed bar opacity.";
+  }
   if(target.disabled){
    message=target.title||"This option is currently unavailable. Check the settings above it.";
    target=target.closest("label,.toolbar,.surface")||target.parentElement;

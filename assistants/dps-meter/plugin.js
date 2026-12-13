@@ -11,7 +11,14 @@ let previewFrame=0,appearanceBase="";
 for(const [height,label] of [[20,"Dense"],[22,"Compact"],[25,"Standard"],[28,"Roomy"],[32,"Large"],[36,"Tall"]])$("rowHeight").add(new Option(label+" ("+height+" px)",String(height)));
 const WALLPAPER_KEY="meter-standby-wallpaper";
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={};
-const savePrefs=Companion.preference(v=>a2.storage.set("meter-prefs",v),$("save-state"));
+let savedRetention=defaults.retention;
+const savePrefs=Companion.preference(async v=>{
+ await a2.storage.set("meter-prefs",v);
+ if(v.retention!==savedRetention){
+  savedRetention=v.retention;
+  if(prefs.retention===savedRetention){pruneCutoff=null;prune();}
+ }
+},$("save-state"));
 const captureDefaults={dungeon:true,dummy:true,world:false,abyss:false,scope:"party",targets:"boss",protect:true,frames:false,dummySeconds:0};
 const captureKeys=Object.keys(captureDefaults);
 const trackingPresets={party:{...captureDefaults},self:{...captureDefaults,scope:"self"},dummy:{...captureDefaults,dungeon:false,scope:"self",targets:"all"},friends:{...captureDefaults,dungeon:false,scope:"party",targets:"all"},all:{...captureDefaults,world:true,targets:"all"},abyss:{...captureDefaults,dungeon:false,dummy:false,abyss:true,scope:"nearby"}};
@@ -99,7 +106,7 @@ function remember(view,force=false){
  if(saves.add(view,force)){lastSaved=sig;lastArchive=Date.now();}
 }
 function details(r){const v=previewMode?MeterLogic.demo():live||retained;embedded.select(v,r);syncDetailWatch();$("detail").textContent="";MeterDetails.render($("skills"),r,v);}
-function prune(){const cutoff=MeterLogic.retentionStart(prefs.retention);if(cutoff===pruneCutoff)return;pruneCutoff=cutoff;if(!cutoff)return;void queueHistory(async()=>{const old=history.filter(f=>(f.last||f.start||0)<cutoff);if(selected&&old.some(f=>f.id===selected.id)){selected=null;historyDetailId=null;renderHistoryReport(true);}await removeHistory(old);}).catch(()=>{});}
+function prune(){if(prefs.retention!==savedRetention)return;const cutoff=MeterLogic.retentionStart(savedRetention);if(cutoff===pruneCutoff)return;pruneCutoff=cutoff;if(!cutoff)return;void queueHistory(async()=>{if(savedRetention!==prefs.retention||cutoff!==MeterLogic.retentionStart(savedRetention))return;const old=history.filter(f=>(f.last||f.start||0)<cutoff);if(selected&&old.some(f=>f.id===selected.id)){selected=null;historyDetailId=null;renderHistoryReport(true);}await removeHistory(old);}).catch(()=>{});}
 const historyMetadataCache=new Map();let historyIndexBusy=false,comparisonBase=null;
 const historyFilterIds=["history-search","history-sort","history-outcome","history-period","history-from","history-to","history-player","history-class"];
 let historyQuick="recent";
@@ -119,7 +126,7 @@ function renderHistoryReport(force=false){
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,{...selected,detailStatus:"History"});else $("history-skills").replaceChildren();
 }
-function selectMeterTab(tab){if(!["live","history","settings","appearance"].includes(tab))return;if(tab!=="appearance")cancelPresetReview();if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
+function selectMeterTab(tab){if(!["live","history","settings","appearance"].includes(tab))return;if(tab!=="settings")cancelRetention();if(tab!=="appearance")cancelPresetReview();if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
 for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selectMeterTab(b.dataset.meterTab);
 $("open-visuals").onclick=()=>selectMeterTab("appearance");
 $("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-search").focus({preventScroll:true});};
@@ -316,6 +323,15 @@ function schedulePreview(key,value){
   if(Object.hasOwn(MeterLogic.standbySpecs,key)||["opacity","scale","overall"].includes(key))paintStandby({...prefs,[key]:value});
  });
 }
+let proposedRetention=null;
+function cancelRetention(){proposedRetention=null;$("retention-review").hidden=true;}
+$("retention-keep").onclick=()=>{cancelRetention();$("retention").focus();};
+$("retention-confirm").onclick=()=>{
+ if(!proposedRetention)return;
+ const mode=proposedRetention;cancelRetention();$("retention").value=mode;
+ changePreference("retention",mode);$("retention").focus();
+};
+$("meter-history-config").addEventListener("toggle",()=>{if(!$("meter-history-config").open)cancelRetention();});
 function changePreference(key,value){
  $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
  cancelAnimationFrame(pendingPreview);
@@ -327,7 +343,7 @@ function changePreference(key,value){
  if(["standby","standbyAfterIdle","visibilityMode"].includes(key))standbyForIdle=false;
  if(["overlay","visibilityMode","preserveEncounter","standbyAfterIdle","standby"].includes(key))describeIdle();
  if(key==="animation"&&value!=="legacy")prefs.motion=value!=="instant";
- if(key==="retention"){pruneCutoff=null;prune();}if(key==="preserveEncounter"&&!value)retained=null;
+ if(key==="preserveEncounter"&&!value)retained=null;
  if(key==="barOpacity"||key==="opacity")syncBarOpacity(prefs.barOpacity);
  if(key==="opacity"||key==="overall"||key==="scale")$(key+"-value").textContent=value+"%";
  syncAppearancePreset();syncRelevant();syncQuickTextSize();syncStandbyLayout();for(const [id,copy] of quickVisualMap){copy.value=$(id).value;const out=copy.parentElement.querySelector("output");if(out)out.textContent=copy.value;}
@@ -339,6 +355,18 @@ for(const [key,initial] of Object.entries(defaults)){
  const node=$(key);if(!node)continue;
  node.addEventListener("change",async()=>{
   const value=typeof initial==="number"?Number(node.value):typeof initial==="boolean"?node.checked:node.value;
+  if(key==="retention"){
+   cancelRetention();
+   if(value===prefs.retention)return;
+   if(["week","day"].includes(value)){
+    proposedRetention=value;
+    const cutoff=MeterLogic.retentionStart(value);
+    const count=history.filter(f=>(f.last||f.start||0)<cutoff).length;
+    node.value=prefs.retention;
+    $("retention-note").textContent=(value==="day"?"Keep only today’s fights and reset at midnight.":"Keep only this week’s fights and reset every Monday.")+" "+count+" older saved fight"+(count===1?"":"s")+" will be removed now. Back up history first if needed.";
+    $("retention-review").hidden=false;$("retention-keep").focus();return;
+   }
+  }
   if(key==="lock"){if(await Companion.lock(node,prefs.lock,feedback)===null)return;}
   changePreference(key,value);
  });
@@ -583,6 +611,8 @@ $("preset-export").onclick=()=>{$("preset-json").value=JSON.stringify({version:1
 $("preset-import").onclick=()=>{try{const raw=$("preset-json").value;if(raw.length>8192)throw Error("Preset is too large.");const data=JSON.parse(raw);if(data?.version!==1||!data.appearance||typeof data.appearance!=="object"||Array.isArray(data.appearance))throw Error("Invalid appearance preset.");applyLook(data.appearance);}catch(e){appearanceFeedback(e.message||String(e));}};
 $("meter-hint-dismiss").onclick=()=>{$("meter-first-hint").hidden=true;void a2.storage.set("meter-ui-hint-v1",true).catch(()=>{});};
 async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;captureSync(await a2.storage.get("meter-capture-policy").catch(()=>null));const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(p&&typeof p==="object"){prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyAfterIdle=p.standbyAfterIdle===true;delete prefs.idle;}
+ if(!["never","day","week"].includes(prefs.retention))prefs.retention="never";
+ savedRetention=prefs.retention;
  if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50)contentThemes[scope]=value;}}
  appearanceBase=p&&Object.hasOwn(p,"appearanceBase")
   ?(p.appearanceBase==="original"||p.visualStudioVersion===1&&Object.hasOwn(builtins,p.appearanceBase)?p.appearanceBase:"")

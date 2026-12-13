@@ -18,11 +18,10 @@ const section=(title,sub,body)=>'<section class="surface"><div class="section-he
 const tools=body=>'<div class="toolbar">'+body+'</div>';
 const tabs=(items,raid=false)=>'<nav class="tabs" role="tablist" aria-label="Raid settings">'+items.map(([id,label],i)=>'<button type="button" role="tab" data-tab="'+id+'" aria-selected="'+(!i)+'" '+(raid?'class="tab'+(!i?' isActive':'')+'" id="tab-'+id+'" aria-controls="pane-'+id+'"':'aria-controls="host-'+id+'"')+'>'+label+'</button>').join('')+'</nav>';
 const pane=(id,body,hide=false)=>'<section class="pane" data-pane="'+id+'" id="pane-'+id+'" aria-labelledby="tab-'+id+'" role="tabpanel"'+(hide?' hidden':'')+'>'+body+'</section>';
-const shell=(body,scripts,headScripts='')=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Companion assistant</title><link rel="stylesheet" href="assistant.css">'+headScripts+'</head><body class="desktop-assistant">'+body+scripts+'<script src="assistant-layout.js"></script></body></html>';
+const shell=(body,scripts)=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Companion assistant</title><link rel="stylesheet" href="assistant.css"></head><body class="desktop-assistant">'+body+scripts+'<script src="assistant-layout.js"></script></body></html>';
 const module=(id,body)=>'<template id="'+id+'-panel"><link rel="stylesheet" href="assistant.css"><div class="module-html"><div class="module-body">'+body+'</div></div></template>';
 const id=(key,text='',cls='')=>'<p id="'+key+'" class="'+cls+'" role="status">'+text+'</p>';
 const scripts=files=>files.map(f=>'<script src="'+f+'"></script>').join('');
-const headScripts=files=>files.map(f=>'<script defer src="'+f+'"></script>').join('');
 const radio=(name,opts,label=name)=>'<fieldset class="segments" aria-label="'+label+'">'+opts.map(([v,l])=>'<label><input type="radio" name="'+name+'" value="'+v+'"><span>'+l+'</span></label>').join('')+'</fieldset>';
 const catalog=JSON.parse(fs.readFileSync(path.join(root,'objective-tracker/catalog.js'),'utf8').split('globalThis.CATALOG = ')[1].trim().replace(/;$/,''));
 const calls=JSON.parse(fs.readFileSync(path.join(root,'boss-telegraph/bosses.js'),'utf8').split('window.BOSS_CALLOUTS = ')[1].trim().replace(/;$/,''));
@@ -87,7 +86,7 @@ const objective=shell(
  section('Tracking scope','',
  check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+check('type-dungeon','Ludra and Sanctuary bosses','',true)+'<div hidden>'+check('feed','Community reports','Disabled in local-only mode.',true)+'</div>'+
  '<details><summary>Advanced tracking & prediction</summary>'+field('Tracking limit',num('limit',1,8))+field('Short trend (s)',num('short',5,30))+field('Long trend (s)',num('medium',5,60))+'</details>')+'</div><p id="save-status" role="status"></p>',
- '',headScripts(['/_sdk/a2.js','diagnostics.js','ui.js','catalog.js','logic.js','render.js','plugin.js'])
+ scripts(['/_sdk/a2.js','diagnostics.js','ui.js','catalog.js','logic.js','render.js','plugin.js'])
 );
 const shop=module('shop','<div class="layout-grid">'+section('Badges & collection','',
  '<p id="status" class="status-line">Waiting for live shop stock</p>'+'<p id="closet-status" class="status-line">Skin collection: waiting to sync</p>'+

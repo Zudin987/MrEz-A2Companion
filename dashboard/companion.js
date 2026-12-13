@@ -89,6 +89,7 @@ function nav(tab){
  const target=document.querySelector(".rail [data-tab='"+tab+"']");
  if(!target)return;
  if(tab===activeTab){$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
+ cancelLayoutDelete();
  const main=$("workspace-content");
  scrollPositions.set(activeTab,main.scrollTop);
  activeTab=tab;
@@ -161,6 +162,7 @@ async function action(fn,success="Settings saved."){
  if(busy||!invoke)return;
  const focus=controlFocus();
  busy=true;epoch++;
+ overlayCheck=null;setText("overlay-check-result","");
  for(const control of document.querySelectorAll(" #cards input,.modulehead input,#visibility input,#visibility-reset,#visibility-undo"))control.disabled=true;
  try{await fn();say(success)}
  catch(e){say(String(e?.message||e),true)}
@@ -238,7 +240,7 @@ function syncFrames(){
    if(!el)return;
    el.title=s.name+" settings";
    if(Math.abs((parseInt(el.style.height)||0)-h)>2)el.style.height=h+"px";
-   if(Number.isFinite(sectionTop)&&sectionTop>=0&&sectionTop<h&&s.tab===activeTab&&!container.hidden){
+   if(document.activeElement===el&&Number.isFinite(sectionTop)&&sectionTop>=0&&sectionTop<h&&s.tab===activeTab&&!container.hidden){
     const main=$("workspace-content");
     main.scrollTop+=el.getBoundingClientRect().top-main.getBoundingClientRect().top+sectionTop-18;
    }
@@ -274,9 +276,10 @@ function explainOverlay(spec){
  }
  return hints.join(" ")||"Check overlay settings and try the preview.";
 }
+const expandedHelp=new Set();
 function overlayHelp(panel,s){
  const why=make("button","","Why is my overlay missing?"),reason=make("div","overlay-help");
- why.type="button";reason.hidden=true;why.setAttribute("aria-expanded","false");
+ why.type="button";reason.id="overlay-help-"+s.tab;reason.hidden=!expandedHelp.has(s.id);why.setAttribute("aria-controls",reason.id);why.setAttribute("aria-expanded",String(!reason.hidden));
  const copy=make("p","muted");copy.dataset.reason=s.id;copy.setAttribute("role","status");reason.append(copy);
  const add=(label,action)=>{const button=make("button","",label);button.type="button";button.onclick=action;reason.append(button);};
  add("Check again",()=>$("check-overlays").click());
@@ -285,7 +288,8 @@ function overlayHelp(panel,s){
  if(enabled(s.id))add("Overlay settings",()=>openResult({tab:s.tab,name:s.name,task:({meter:"meter-general",combat:"control-id:overlay",raid:"focus:raid-look",objective:"control-id:overlay",timers:"focus:timer-options",cube:"control-id:radar",utility:"focus:shop-align",performance:"control-id:overlay"})[s.tab]}));
  why.onclick=()=>{
   reason.hidden=!reason.hidden;why.setAttribute("aria-expanded",String(!reason.hidden));
-  if(!reason.hidden){copy.textContent=explainOverlay(s);$("check-overlays").click();}
+  if(!reason.hidden){expandedHelp.add(s.id);copy.textContent=explainOverlay(s);$("check-overlays").click();}
+  else expandedHelp.delete(s.id);
  };
  panel.append(why,reason);
 }
@@ -426,9 +430,10 @@ const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick
 const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
  {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
  {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
+ {tab:"meter",name:"Quick text size",desc:"DPS Meter font all sizes",task:"control-id:quick-text-size"},
  {tab:"meter",name:"Change DPS font color bar opacity",desc:"visual appearance brightness text size theme",task:"meter-appearance"},
  {tab:"raid",name:"Change raid voice and warnings",desc:"sound audio bingo mechanics callout",task:"focus:raid-voice"},
- {tab:"combat",name:"Add skill or buff",desc:"cooldown timer popup voice alert",task:"focus:cooldown"},
+ {tab:"combat",name:"Add skill or buff",desc:"select skill cooldown timer popup voice alert early",task:"focus:cooldown"},
  {tab:"utility",name:"Black Cloud badge setup",desc:"calibrate shop purchase panel align",task:"focus:shop-align"},
  {tab:"meter",name:"DPS history, compare and export",desc:"saved encounters clears wipes dummy reports",task:"meter-history"},
  {tab:"meter",name:"Player damage and skills",desc:"crit accuracy damage combat timeline",task:"meter-live"},
@@ -441,7 +446,7 @@ const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assist
  {"tab":"raid","name":"Raid voice, volume and speed","desc":"audio offline yandere tsundere demon butler","task":"focus:raid-voice"},
  {"tab":"raid","name":"Raid overlay appearance","desc":"callout size color text lock contrast","task":"focus:raid-look"},
  {"tab":"combat","name":"Cooldown alert configuration","desc":"skill cooldown timer list tiles popup sound","task":"focus:cooldown"},
- {"tab":"combat","name":"Buff alert configuration","desc":"buff expiry selection tracked effect voice","task":"focus:buffs"},
+ {"tab":"combat","name":"Buff alert configuration","desc":"buff expiry selection tracked effect voice early","task":"focus:buffs"},
  {"tab":"objective","name":"Automatic boss tracking","desc":"objective types scope auto nearby HP","task":"focus:boss-auto"},
  {"tab":"objective","name":"Boss HP overlay layout","desc":"opacity size compact detailed lock","task":"focus:boss-layout"},
  {"tab":"utility","name":"Align shop badges","desc":"card layout calibration purchase","task":"focus:shop-align"},
@@ -483,7 +488,7 @@ function openResult(s){
 const staticSettingsIndex=[];
 let quickIndex=0;
 function drawQuick(){
- const q=query.value.trim().toLowerCase(),matches=s=>q.split(/\s+/).every(word=>(s.name+" "+s.desc).toLowerCase().includes(word)),groups=quickPages.filter(matches),individual=q.length>=2?staticSettingsIndex.filter(matches):[],items=[...groups,...individual].slice(0,60);
+ const q=query.value.trim().toLowerCase(),matches=s=>q.split(/\s+/).every(word=>(s.name+" "+s.desc).toLowerCase().includes(word)),groups=quickPages.filter(matches),individual=q.length>=2?staticSettingsIndex.filter(matches):[],exact=s=>s.name.toLowerCase().endsWith(" · "+q),items=[...individual.filter(exact),...groups,...individual.filter(s=>!exact(s))].slice(0,60);
  const results=$("quick-results");results.replaceChildren();results.scrollTop=0;quickIndex=Math.max(0,Math.min(quickIndex,items.length-1));
  for(const [i,s] of items.entries()){const b=make("button","quick-result");b.type="button";b.id="quick-option-"+i;b.tabIndex=-1;b.setAttribute("role","option");b.setAttribute("aria-selected",String(i===quickIndex));b.classList.toggle("selected",i===quickIndex);b.append(iconFor(s.tab),make("span","",s.name));if(s.desc)b.title=s.desc;b.onclick=()=>{quickDialog.close();openResult(s)};results.append(b);}
  setText("quick-count",items.length+" results"+(groups.length+individual.length>items.length?" · refine your search for more":""));
@@ -499,7 +504,7 @@ window.addEventListener("message",event=>{
 });
 $("quick-open").onclick=openQuick;$("quick-close").onclick=()=>quickDialog.close();
 query.addEventListener("input",()=>{quickIndex=0;drawQuick()});
-query.addEventListener("keydown",e=>{const buttons=[...$("quick-results").querySelectorAll("button")];if(!buttons.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();quickIndex=(quickIndex+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;drawQuick();$("quick-results").querySelector(".selected")?.scrollIntoView({block:"nearest"});}else if(e.key==="Enter"){e.preventDefault();buttons[quickIndex]?.click();}});
+query.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();quickDialog.close();return;}const buttons=[...$("quick-results").querySelectorAll("button")];if(!buttons.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();quickIndex=(quickIndex+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;drawQuick();$("quick-results").querySelector(".selected")?.scrollIntoView({block:"nearest"});}else if(e.key==="Enter"){e.preventDefault();buttons[quickIndex]?.click();}});
 document.addEventListener("keydown",e=>{
  const items=[...document.querySelectorAll(".rail [data-tab]")].filter(node=>!node.disabled&&!node.hidden);
  const i=items.indexOf(e.target);
@@ -510,13 +515,17 @@ document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 $("setup-open").onclick=()=>{
  setupProfileReview=null;setText("setup-profile-note","Only assistant on/off choices change. Your history and settings stay saved.");
  $("setup-confirm").hidden=true;
- setText("setup-result","Try a 10-second Objective preview. You can skip this check.");
+ setText("setup-result","Preview an enabled assistant. You can skip this check.");
  setupDialog.showModal();
 };
 $("setup-test").onclick=()=>{
  const entry=frames.get("objective-tracker");
  $("setup-confirm").hidden=true;
- if(!entry||entry.failed){setText("setup-result","Enable or retry Boss HP Tracker under Manage assistants, then try again.");return;}
+ if(!entry||entry.failed){
+  const ready=specs.find(s=>enabled(s.id)&&frames.has(s.id)&&!frames.get(s.id).failed);
+  if(!ready){setText("setup-result","Choose an assistant under Manage assistants, then try again.");return;}
+  setupDialog.close();openResult({...ready,task:"preview"});return;
+ }
  entry.frame.deliver("companionPreview",true);
  setText("setup-result","Look for the Objective preview or your existing live objectives. If missing, check visibility.");
  $("setup-confirm").hidden=false;
@@ -583,7 +592,10 @@ let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
 const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Event timers","Performance"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
+let pendingLayoutDelete=null;
+function cancelLayoutDelete(){pendingLayoutDelete=null;$("profile-review").hidden=true;}
 function profileControls(selected=""){
+ cancelLayoutDelete();
  const select=$("profile-select");select.replaceChildren(new Option("Choose saved layout",""),...profiles.map((p,i)=>new Option(p.name+" · "+p.positions.length+" overlays",String(i))));select.value=selected;
  const saved=selectedLayout()?.positions.map(p=>labelNames.get(p.label))||[];
  const hidden=overlayNames.filter(name=>!saved.includes(name));
@@ -620,7 +632,17 @@ $("profile-update").onclick=()=>void layoutAction(async()=>{
  persistProfiles(profiles.map(profile=>profile===selected?{...profile,positions:[...positions.values()]}:profile));
  profileMessage(selected.name+" updated · "+current.length+" visible overlay positions.");
 });
-$("profile-delete").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");});
+$("profile-delete").onclick=()=>{
+ const p=selectedLayout();if(!p||profileBusy)return;
+ pendingLayoutDelete=p;setText("profile-warning","Delete the saved layout “"+p.name+"”? Current overlay positions will stay in place.");
+ $("profile-review").hidden=false;$("profile-keep").focus();
+};
+$("profile-keep").onclick=()=>{cancelLayoutDelete();$("profile-delete").focus();};
+$("profile-confirm").onclick=()=>{
+ const p=pendingLayoutDelete;if(!p||p!==selectedLayout()||profileBusy)return;
+ void layoutAction(async()=>{persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");}).then(()=>$("profile-select").focus());
+};
+$("layout-profiles").addEventListener("toggle",()=>{if(!$("layout-profiles").open)cancelLayoutDelete();});
 $("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
  profileMessage("Applied "+r.moved+" · not visible "+r.skipped+names(r.skippedLabels)+" · failed "+r.failed+names(r.failedLabels)+"."+(r.skipped?" Show those overlays and apply again.":""));});
 $("profile-recover").onclick=()=>void layoutAction(async()=>{const r=await invoke("companion_layout_recover");profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened.");});
