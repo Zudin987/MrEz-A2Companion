@@ -27,9 +27,9 @@ const radio=(name,opts,label=name)=>'<fieldset class="segments" aria-label="'+la
 const raid=shell(
  '<div class="raid-quick"><div><strong>Test raid alerts</strong><p><span class="testStatus" role="status">Preview alerts with your current settings.</span></p></div>'+tools(btn('test','Test callout',false,true)+btn('bingoPreview','Test Bingo grid'))+'</div>'+
  tabs([['bosses','Mechanics'],['look','Overlay'],['voice','Voice & audio']],true)+
- pane('bosses',section('Mechanic library','Search for an encounter, mechanic or skill ID.',
+ pane('bosses',section('Mechanic library','Search for an encounter or mechanic. Advanced users can also search by skill ID.',
  tools('<input class="filter" type="search" placeholder="Search mechanics" aria-label="Search mechanics">'+btn('allOn','Enable all')+btn('allOff','Disable all'))+
- '<details class="callout-options"><summary>Live callout settings</summary><div class="compact-settings">'+
+ '<details class="callout-options" open><summary>Live callout settings</summary><div class="compact-settings">'+
  check('enabled','Live mechanic detection','Controls live alerts and callout tests.')+check('widget','On-screen mechanic text')+check('tts','Spoken callouts')+check('bingoGrid','Ludra Bingo grid')+
  '</div><p class="mapStatus status-line" role="status"></p></details><div class="groups"></div>'))+
  pane('look','<div class="layout-grid">'+section('Overlay layout','Drag the preview to place the overlay, then lock it.',
@@ -67,8 +67,8 @@ const combat=shell('<section id="host-smart"></section>'+smart,scripts(['/_sdk/a
 const objective=shell(
  section('Tracked objectives','','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
  '<div class="layout-grid">'+section('Live tracking','',
- check('autoBoss','Auto-discover bosses','Track nearby bosses when their HP is observed.',true)+
- '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP updates only from your own game client; out-of-range readings become stale.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Clear tracked',true)+btn('resume-discovery','Resume discovery',true)))+
+ check('autoBoss','Automatically track nearby bosses','Track nearby bosses when their HP is observed.',true)+
+ '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP is only updated when your game receives nearby boss data; pinning does not track it remotely.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Dismiss current bosses',true)+btn('resume-discovery','Show dismissed bosses again',true)))+
  section('Overlay controls','',
  check('overlay','Show overlay','',true)+check('age','Show HP update age','',true)+check('locked','Allow clicks through overlay','Send mouse clicks to the game beneath the overlay.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
  '<div class="layout-grid">'+section('Appearance','',
@@ -92,7 +92,7 @@ const shop=module('shop','<div class="layout-grid">'+section('Badges & collectio
  section('Current shop stock','','<ol class="cards" id="cards" aria-label="Black Cloud Merchant stock"></ol><p class="empty" id="empty">Open Black Cloud Merchant and switch to Special, Pets or Skins.</p>'));
 const cube=module('cube','<div class="layout-grid">'+section('Detection & keys','',
  id('status','Waiting for Aion 2','status')+'<p class="muted" id="key-status" hidden></p>'+
- check('radar-enabled','Live cube detection','Pause radar alerts without unloading the assistant.',true)+check('radar','Show radar','',true)+check('sound','Play chime','',true)+field('Volume','<span class="range-value">'+range('volume',0,100,1,true)+'<output aria-live="off" data-readout="volume" data-readout-type="id"></output></span>')+
+ check('radar-enabled','Live cube detection','Find nearby cubes when you have enough keys. Turning this off pauses radar alerts.',true)+check('radar','Show radar','',true)+check('sound','Play chime','',true)+field('Volume','<span class="range-value">'+range('volume',0,100,1,true)+'<output aria-live="off" data-readout="volume" data-readout-type="id"></output></span>')+
  tools(btn('test-alert','Test alert',true,true)))+
  section('Radar appearance','',
  check('compact','Compact radar','Show only distance, direction and keys.',true)+check('lock','Lock radar position','',true)+

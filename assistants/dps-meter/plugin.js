@@ -14,19 +14,26 @@ let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wa
 const savePrefs=Companion.preference(v=>a2.storage.set("meter-prefs",v),$("save-state"));
 const captureDefaults={dungeon:true,dummy:true,world:false,abyss:false,scope:"party",targets:"boss",protect:true,frames:false,dummySeconds:0};
 const captureKeys=Object.keys(captureDefaults);
+const trackingPresets={party:{...captureDefaults},self:{...captureDefaults,scope:"self"},dummy:{...captureDefaults,dungeon:false,scope:"self",targets:"all"},friends:{...captureDefaults,dungeon:false,scope:"party",targets:"all"},all:{...captureDefaults,world:true,targets:"all"},abyss:{...captureDefaults,dungeon:false,dummy:false,abyss:true,scope:"nearby"}};
+const trackingNames={party:"Dungeon & raid",self:"My damage only",dummy:"Training dummy — solo",friends:"Training dummy — with friends",all:"All PvE combat",abyss:"Abyss bosses",custom:"Custom tracking"};
+function trackingPreset(v){return Object.keys(trackingPresets).find(k=>captureKeys.every(key=>key==="dummySeconds"||v[key]===trackingPresets[k][key]))||"custom";}
+function syncTrackingPreset(){const current=captureRead();$("capture-preset").value=trackingPreset(current);if(appliedPolicy)Companion.put($("active-tracking-preset"),"Tracking: "+trackingNames[trackingPreset(appliedPolicy)]);}
+$("capture-preset").onchange=()=>{const v=trackingPresets[$("capture-preset").value];if(!v){$("capture-custom").open=true;return;}for(const k of captureKeys){if(k==="dummySeconds")continue;const e=$("capture-"+k);if(typeof v[k]==="boolean")e.checked=v[k];else e.value=v[k];}captureWarning();pendingTracking();};
+$("capture-cancel").onclick=()=>{if(appliedPolicy){captureSync(appliedPolicy);pendingTracking();}};
 function captureRead(){return Object.fromEntries(captureKeys.map(k=>[k,typeof captureDefaults[k]==="boolean"?$("capture-"+k).checked:k==="dummySeconds"?Number($("capture-"+k).value):$("capture-"+k).value]));}
 let appliedPolicy=null;
 function captureWarning(){const v=captureRead();$("capture-warning").hidden=!(v.abyss||v.scope==="nearby");}
-function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),value=v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}appliedPolicy=captureRead();captureWarning();}
+function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),value=v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}appliedPolicy=captureRead();captureWarning();syncTrackingPreset();}
 function pendingTracking(){
  const pending=JSON.stringify(appliedPolicy)!==JSON.stringify(captureRead());
+ $("capture-cancel").hidden=!pending;syncTrackingPreset();
  $("capture-save").textContent=pending?"Apply pending tracking changes":"Apply tracking settings";
  $("meter-tab-settings").toggleAttribute("data-pending",pending);$("save-state").toggleAttribute("data-tracking-pending",pending);
  Companion.put($("capture-status"),pending?"Tracking changes are pending. Applying them starts a new encounter.":"");
  return pending;
 }
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();pendingTracking();});
-$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
+$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();if(live&&!live.idle&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&!confirm("Apply tracking changes and end this active encounter?"))return;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
 const historyKey=CompanionHistory.fightKey;
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
@@ -286,6 +293,9 @@ for(const box of document.querySelectorAll(".appearance-options details.visual-g
 resetCategory($("panel-options"),"opacity and scale");
 resetCategory($("bar-options"),"bar layout");
 resetCategory($("card-options"),"standby appearance");
+const standbyAdvanced=document.createElement("details");standbyAdvanced.className="ux-advanced";const standbySummary=document.createElement("summary");standbySummary.textContent="Advanced standby appearance";standbyAdvanced.append(standbySummary);for(const key of Object.keys(cardLabels)){if(["standbyPhoto","standbyIdentity","standbyEnergy","standbyPerformance","standbyFollowOpacity","standbyFollowScale","standbyOpacity","standbyScale"].includes(key))continue;const el=$(key).closest(".setting");standbyAdvanced.append(el);}$("card-options").append(standbyAdvanced);
+const visualOptions=document.querySelector(".appearance-options");function visualMode(advanced){visualOptions.classList.toggle("ux-quick-visual",!advanced);$("visual-quick").setAttribute("aria-pressed",String(!advanced));$("visual-advanced").setAttribute("aria-pressed",String(advanced));} $("visual-quick").onclick=()=>visualMode(false);$("visual-advanced").onclick=()=>visualMode(true);visualMode(false);
+$("crop-center").onclick=()=>{for(const id of ["crop-x","crop-y"]){$(id).value="0";$(id).dispatchEvent(new Event("input",{bubbles:true}));}};
 let pendingPreview=0;
 function schedulePreview(key,value){
  cancelAnimationFrame(pendingPreview);
@@ -454,6 +464,7 @@ visualGroups.forEach((box,i)=>visualIndex.add(new Option(box.querySelector("summ
 visualIndex.onchange=()=>{
  const list=visualIndex.parentElement.parentElement;
  if(!visualIndex.value){list.scrollTop=0;return;}
+ visualMode(true);
  const box=visualGroups[Number(visualIndex.value)];box.open=true;
  list.scrollTop+=box.getBoundingClientRect().top-list.getBoundingClientRect().top-visualIndex.parentElement.offsetHeight-4;
  box.querySelector("summary").focus({preventScroll:true});visualIndex.value="";

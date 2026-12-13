@@ -17,6 +17,8 @@ let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=f
 const frames=new Map(),scrollPositions=new Map();let meterSettingsPending=false;
 let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
+ timers:"Pin an event to receive reminders. Automatic server selection follows your character.",
+ performance:"Start AION 2 to see ping. Enable FPS sampling if you also want FPS in the meter.",
  meter:"Turn on the meter to collect confirmed party PvE damage. Disable it to discard live meter state. History is local.",
  raid:"Enter a supported raid to receive mechanic callouts automatically. Use Test callout to check your voice and overlay before the fight.",
  combat:"Enable cooldowns or buffs independently, then select discovered skills or effects.",
@@ -276,6 +278,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   info.append(make("b","",enabled(s.id)?"Assistant on":"Assistant off"),state);
   toggle.append(info,switchFor(s));panel.append(toggle);
   if(p?.error)panel.append(make("p","statusbad",p.error));
+  const why=make("button","","Why is my overlay missing?");why.type="button";const reason=make("p","muted");reason.hidden=true;why.onclick=()=>{reason.hidden=!reason.hidden;if(reason.hidden)return;const hints=[];if(!enabled(s.id))hints.push("Assistant is off. Turn it on above.");else if(gameState!=="connected")hints.push("Connect to your character first.");else hints.push(readiness(s.id,currentMap)[0]+".");if(view?.hideUnfocused?.includes(s.id))hints.push("Hidden when you switch away from AION 2.");if(s.id!=="black-cloud-cards"&&!view?.showInMenus?.includes(s.id))hints.push("Hidden in game menus.");if(s.id==="black-cloud-cards")hints.push("Complete Badge setup first.");hints.push("Check Show overlay in the assistant, then use Recover missing overlays if needed.");reason.textContent=hints.join(" ");};panel.append(why,reason);
   page.append(panel);
   if(enabled(s.id)){
    const guide=make("details","assistant-guide");guide.open=Boolean(helpOpen);
@@ -357,6 +360,12 @@ function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),tr
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
 const quickPages=[{tab:"overview",name:"Overview",desc:"Session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Preferences",desc:"Updates and background operation"},{tab:"diagnostics",name:"Diagnostics",desc:"Connection and support"},
+ {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
+ {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
+ {tab:"meter",name:"Change DPS font color bar opacity",desc:"visual appearance brightness text size theme",task:"meter-appearance"},
+ {tab:"raid",name:"Change raid voice and warnings",desc:"sound audio bingo mechanics callout"},
+ {tab:"combat",name:"Add skill or buff",desc:"cooldown timer popup voice alert"},
+ {tab:"utility",name:"Black Cloud badge setup",desc:"calibrate shop purchase panel align"},
  {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
  {tab:"meter",name:"Boss enrage timers",desc:"DPS pace",task:"meter-history-config"},
  {tab:"meter",name:"Appearance presets",desc:"meter bars",task:"meter-appearance"},
@@ -385,7 +394,7 @@ function openResult(s){
 }
 let quickIndex=0;
 function drawQuick(){
- const q=query.value.trim().toLowerCase(),items=quickPages.filter(s=>(s.name+" "+s.desc).toLowerCase().includes(q));
+ const q=query.value.trim().toLowerCase(),items=quickPages.filter(s=>q.split(/\s+/).every(word=>(s.name+" "+s.desc).toLowerCase().includes(word)));
  const results=$("quick-results");results.replaceChildren();quickIndex=Math.max(0,Math.min(quickIndex,items.length-1));
  for(const [i,s] of items.entries()){const b=make("button","quick-result");b.type="button";b.id="quick-option-"+i;b.tabIndex=-1;b.setAttribute("role","option");b.setAttribute("aria-selected",String(i===quickIndex));b.classList.toggle("selected",i===quickIndex);b.append(iconFor(s.tab),make("span","",s.name));b.onclick=()=>{quickDialog.close();openResult(s)};results.append(b);}
  setText("quick-count",items.length+" results");
@@ -429,6 +438,11 @@ $("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("s
 $("visibility-shortcut").onclick=$("visibility-preferences-shortcut").onclick=()=>nav("overlay-visibility");
 const visibilityDefaults={"hideClosed":["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","event-timers","performance-monitor"],"hideUnfocused":["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","performance-monitor"],"showInMenus":["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]};
 let visibilityUndo=null;
+const uxProfiles={recommended:["dps-meter","boss-telegraph","objective-tracker","event-timers","performance-monitor"],meter:["dps-meter"],raid:["dps-meter","boss-telegraph","heal-alert","objective-tracker","performance-monitor"],world:["black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]};
+$("setup-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const ids=uxProfiles[$("setup-profile").value];if(!ids)return say("Current choices kept.");const plan=workspaceBackup(view,specs.map(s=>s.id)).assistants.flatMap(s=>s.enabled===ids.includes(s.id)?[]:[{id:s.id,key:"enabled",previous:s.enabled,value:ids.includes(s.id)}]);if(!plan.length)return say("Setup already matches.");if(!confirm("Apply this assistant setup? Turning off an assistant stops its live tracking. Saved settings and history are kept."))return;void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});setText("setup-profile-note","Assistant setup applied. Some assistants need additional setup.");},"Assistant setup applied.");};
+$("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){$("visibility-custom").open=true;return;}const target=key==="smart"?visibilityDefaults:key==="game"?{hideClosed:ids,hideUnfocused:ids,showInMenus:["black-cloud-cards"]}:{hideClosed:ids,hideUnfocused:[],showInMenus:ids};const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
+for(const id of ["home-recover","diag-recover"])$(id).onclick=()=>{nav("preferences");$("layout-profiles").open=true;$("profile-recover").focus();$("profile-recover").click();};
+$("diag-technical").onclick=()=>{const on=$("diag-technical").getAttribute("aria-expanded")!=="true";$("diag-technical").setAttribute("aria-expanded",String(on));$("diag-technical").textContent=on?"Hide technical readings":"Show technical readings";$("diagnostics").classList.toggle("ux-show-technical",on);};
 function visibilityPlan(target){
  const current=workspaceBackup(view,specs.map(s=>s.id)).assistants;
  return current.flatMap(s=>["hideClosed","hideUnfocused",...(s.id==="black-cloud-cards"?[]:["hideMenus"])].flatMap(key=>{
@@ -631,7 +645,7 @@ async function start(){
  try{const section=await invoke("take_settings_section");if(section&&!closed)nav(section==="plugins"?"overview":"preferences");else if(!closed&&activeTab==="overview"){let last;try{last=localStorage.getItem("mrez.workspace.lastPage")}catch{}if(quickPages.some(p=>p.tab===last))nav(last);}}catch{}
  if(closed)return;
  try{await invoke("tool_window_ready",{label:"settings"})}catch(e){if(!closed)say(String(e),true)}
- if(!closed){bootReady=true;refresh()}
+ if(!closed){bootReady=true;refresh();try{if(!localStorage.getItem("mrez.workspace.uxWelcome.v1")&&!localStorage.getItem("mrez.workspace.lastPage")){localStorage.setItem("mrez.workspace.uxWelcome.v1","1");$("setup-profile").value="recommended";$("setup-open").click();}}catch{}}
 }
 void start();const timer=setInterval(refresh,3000);
 document.addEventListener("visibilitychange",()=>{syncVisibility();if(!document.hidden){lastList=0;refresh()}});

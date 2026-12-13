@@ -14,7 +14,7 @@
     <div class="live-metrics">
       <div><small>Ping</small><output id="ping" aria-live="off">—</output></div>
       <div><small>Game FPS</small><output id="fps" aria-live="off">—</output></div>
-      <div><small>Jitter</small><output id="jitter" aria-live="off">—</output></div>
+      <div><small>Ping stability (jitter)</small><output id="jitter" aria-live="off">—</output></div>
     </div>
     <div class="toolbar">
       <p id="fps-note" role="status"></p>
@@ -31,7 +31,7 @@
   </section>
   <section class="surface">
     <div class="section-head"><h2>Daily history</h2><p>Up to 60 days, grouped by your PC’s local date.</p></div><details class="advanced" id="weekly-trend"><summary>Last seven calendar days</summary><div id="trend-grid" class="trend-grid" aria-label="Daily average ping and FPS"></div></details>
-    <div class="toolbar"><button type="button" id="export-csv" disabled>Prepare CSV</button></div>
+    <div class="toolbar"><button type="button" id="export-csv" disabled>Prepare history CSV</button></div>
     <div id="history-export" hidden>
       <label for="csv-output">Daily statistics CSV</label>
       <p id="csv-help">Only daily measurements are included.</p><button type="button" id="copy-csv">Copy CSV</button><p role="status" id="copy-status"></p>
