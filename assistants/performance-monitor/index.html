@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Performance</title>
+  <title>Ping &amp; FPS</title>
   <link rel="stylesheet" href="assistant.css">
   <link rel="stylesheet" href="tools.css">
   <style>.perf-sample-range{display:block;font-size:11px;opacity:.72;white-space:normal;overflow-wrap:anywhere}.perf-sample-range[hidden]{display:none}.trend-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:10px}.trend-day{min-width:0;padding:6px 3px;background:#151b25;border:1px solid #364253;border-radius:5px;text-align:center}.trend-day strong,.trend-day small{display:block;font-size:11px;overflow-wrap:anywhere}.trend-day small{color:#b3bfd0}.trend-day .ping-value{color:#e5c48e}.trend-day .fps-value{color:#92ddbe}@media(max-width:460px){.trend-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}</style>
@@ -17,7 +17,7 @@
       <div><small>Ping stability (jitter)</small><output id="jitter" aria-live="off">—</output></div>
     </div>
     <div class="toolbar">
-      <p id="performance-summary" role="status"></p><p id="fps-note" role="status"></p>
+      <p id="performance-summary" aria-live="off"></p><p id="fps-note" role="status"></p>
       <button type="button" id="admin" hidden>Restart as administrator</button>
     </div>
   </section>
@@ -27,6 +27,8 @@
     <label class="setting"><span><b>Save daily statistics</b><small>Save daily ping and available FPS on this PC. Live readings continue when recording is paused.</small></span><input id="record-daily" type="checkbox" role="switch" checked></label>
     <label class="setting"><span><b>Show standalone performance overlay</b><small>Hide this overlay without stopping sampling or the DPS Meter readout.</small></span><input id="overlay" type="checkbox" role="switch"></label>
     <label class="setting"><span><b>Lock overlay</b><small>Unlock to drag. Locked overlays pass clicks to the game.</small></span><input id="lock" type="checkbox" role="switch"></label>
+    <details id="performance-preview"><summary>Preview readings</summary><p>Example only · standalone overlay</p>
+    <div class="ux-sample">42 ms　·　60 FPS</div><p>Lower ping means less delay. Lower jitter means steadier ping. A dash means there is no sample.</p></details>
     <p class="status-line" id="feedback" role="status"></p><div class="save-state" id="save-state" data-state="idle"><span data-save-status role="status"></span><button type="button" data-save-retry hidden>Retry save</button></div>
   </section>
   <section class="surface">

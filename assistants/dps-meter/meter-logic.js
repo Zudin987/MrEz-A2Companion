@@ -272,13 +272,29 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const names=new Map((Array.isArray(v.ownCasts)?v.ownCasts:[]).filter(c=>c&&typeof c==="object").map(c=>[c.code,c.name]));
   return v.castOrder.slice(-256).filter(x=>Array.isArray(x)&&Number.isSafeInteger(x[0])&&Number.isInteger(x[1])&&x[0]>=v.start&&x[0]-v.start<seconds*1000).sort((a,b)=>a[0]-b[0]).map(([at,code],i,a)=>({ms:at-v.start,code,name:names.get(code)||String(code),gap:i?at-a[i-1][0]:null}));
  }
- // Manually assigned dungeon runs; no inference across reconnects or ambiguous identities.
+ // A visit is a suggestion, never a persistent assignment or a confirmed run.
+ // Stop on any intervening different area, import, manual assignment or long gap.
+ function suggestedVisit(history,selected,liveId){
+  if(!selected?.ownClass||!selected.ownName||!(selected.serverId>0)||!(selected.mapId>=600000&&selected.mapId<700000))return null;
+  const ordered=history.filter(x=>Number.isFinite(x.start)).sort((a,b)=>a.start-b.start);
+  const index=ordered.findIndex(x=>x.id===selected.id);
+  const valid=x=>x&&!x.runLabel&&!x.dummy&&!x.importOrigin&&x.id!==liveId&&x.serverId===selected.serverId&&
+   x.ownName===selected.ownName&&x.ownClass===selected.ownClass&&x.mapId===selected.mapId&&Number.isFinite(x.last)&&x.last>=x.start;
+  if(!valid(ordered[index]))return null;
+  const adjacent=(x,y)=>valid(x)&&valid(y)&&y.start>=x.last&&y.start-x.last<=600000;
+  let first=index,last=index;
+  while(adjacent(ordered[first-1],ordered[first]))first--;
+  while(adjacent(ordered[last],ordered[last+1]))last++;
+  if(first===last)return null;
+  const candidates=ordered.slice(first,last+1).map(x=>({...x,runLabel:"suggested"}));
+  return runSummary(candidates,candidates[0]);
+ }
  function runSummary(history,selected){
   if(!selected?.runLabel||!selected.serverId||!selected.ownName||!selected.mapId||selected.dummy||selected.mapId<600000||selected.mapId>=700000)return null;
   const records=history.filter(x=>x.runLabel===selected.runLabel&&x.serverId===selected.serverId&&x.ownName===selected.ownName&&x.ownClass===selected.ownClass&&x.mapId===selected.mapId&&!x.dummy).sort((a,b)=>a.start-b.start);
   if(!records.length)return null;
   const seen=new Set(),included=[];let overlap=0,last=-Infinity;
-  for(const x of records){if(seen.has(x.id)||!Number.isFinite(x.start)||!Number.isFinite(x.last)||x.last<x.start||!Number.isFinite(x.duration)||x.duration<=0||x.truncated||x.groupCoverage===false||x.detailsLimited||x.skillDetailsComplete===false||lateStart(x)||x.start<last){overlap++;continue;}seen.add(x.id);included.push(x);last=x.last;}
+  for(const x of records){if(seen.has(x.id)||!Number.isFinite(x.start)||!Number.isFinite(x.last)||x.last<x.start||!Number.isFinite(x.duration)||x.duration<=0||x.truncated||x.unresolvedActors>0||x.observedOnly||x.captureScope==="nearby"||x.groupCoverage===false||x.detailsLimited||x.skillDetailsComplete===false||lateStart(x)||x.start<last){overlap++;continue;}seen.add(x.id);included.push(x);last=x.last;}
   if(!included.length)return {records,included,overlap};
   const sum=key=>included.every(x=>Number.isFinite(x[key])&&x[key]>=0)?included.reduce((n,x)=>n+x[key],0):null;
   const active=sum("duration"),elapsed=included.at(-1).last-included[0].start,damage=sum("ownDamage");
@@ -288,5 +304,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

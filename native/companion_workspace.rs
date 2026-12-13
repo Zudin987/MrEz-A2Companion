@@ -123,9 +123,71 @@ pub(crate) async fn companion_workspace_restore(
     }).await.map_err(|err| err.to_string())?
 }
 
+// Export only the same four switches the reviewed restore accepts. Neither
+// filenames nor file contents come from the webview.
+fn export_file(dir: &std::path::Path, rows: Vec<serde_json::Value>, stamp: u128) -> Result<String,String> {
+    use std::io::Write;
+    if rows.is_empty() { return Err("No installed assistants to back up.".into()); }
+    let bytes = serde_json::to_vec_pretty(&serde_json::json!({
+        "format": "mrez-workspace", "version": 1, "assistants": rows
+    })).map_err(|e| e.to_string())?;
+    let name = format!("MrEz-workspace-{stamp}.json");
+    let path = dir.join(&name);
+    let mut out = std::fs::OpenOptions::new().write(true).create_new(true)
+        .open(&path).map_err(|e| format!("Cannot create a file in Downloads. {e}"))?;
+    if let Err(e) = out.write_all(&bytes).and_then(|_| out.sync_all()) {
+        drop(out);
+        let _ = std::fs::remove_file(path);
+        return Err(format!("Cannot finish saving the backup. {e}"));
+    }
+    Ok(name)
+}
+
+#[tauri::command]
+pub(crate) async fn companion_workspace_export(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<String,String> {
+    if window.label() != "settings" { return Err("Open Companion Settings to export.".into()); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+        let state = {
+            let _mutation = mutation()?;
+            let host = host(&app)?;
+            view(&app, &host)
+        };
+        let rows = state.plugins.iter().filter(|p| p.error.is_none() && known(&p.id)).map(|p| {
+            let mut item = serde_json::json!({
+                "id": &p.id, "enabled": !state.disabled.contains(&p.id),
+                "hideClosed": state.hide_closed.contains(&p.id),
+                "hideUnfocused": state.hide_unfocused.contains(&p.id)
+            });
+            if p.id != "black-cloud-cards" {
+                item["hideMenus"] = (!state.show_in_menus.contains(&p.id)).into();
+            }
+            item
+        }).collect();
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?.as_millis();
+        export_file(&dir, rows, stamp)
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn companion_backup_is_readable_and_never_overwrites() {
+        let dir = std::env::temp_dir().join(format!("mrez-ux-{}-{}",std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir(&dir).unwrap();
+        let row = serde_json::json!({"id":"dps-meter","enabled":true,"hideClosed":false,"hideUnfocused":true,"hideMenus":false});
+        let file = export_file(&dir, vec![row.clone()], 1).unwrap();
+        assert!(export_file(&dir, vec![serde_json::json!({})], 1).is_err());
+        let raw = std::fs::read(dir.join(file)).unwrap();
+        let backup: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(backup["assistants"][0], row);
+        assert_eq!(backup["format"], "mrez-workspace");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     fn lists() -> [Vec<String>; 4] {
         [vec!["dps-meter".into()], vec![], vec![], vec!["black-cloud-cards".into()]]
     }

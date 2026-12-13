@@ -296,6 +296,7 @@ const MeterRender=(()=>{
  rows.forEach(r=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(animate)e.anim=e.line.animate([{opacity:0,transform:"translateY(3px)"},{opacity:1,transform:"none"}],{duration:style.animation==="gentle"?380:190,easing:"ease-out"});}updateRow(e,r,places.get(r.id),metric,leader,style);});
  if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);state.list.append(...nodes);state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate([{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:style.animation==="gentle"?560:280,easing:"cubic-bezier(.2,.7,.2,1)"});}}}
  if(!animate)for(const e of state.rows.values())if(e.anim){e.anim.cancel();e.anim=null;}state.empty.hidden=rows.length>0;
+ if(!rows.length)put(state.empty,view&&prefs.playerFilter==="mine"?"No identified damage from your character":view?.unresolvedActors>0?"Waiting for player identities":"Waiting for damage on a tracked target");
  if(state.metric!==null&&state.metric!==metric&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="gentle"?360:180,easing:"ease-out"});}if(!animate)state.metricAnim?.cancel();state.metric=metric;
   const avg=historical?view?.performance:MeterLogic.rollingPerformance(view,prefs.performanceWindow);
   const ping=historical?null:view?.ping,fps=historical?null:view?.fps;
@@ -380,6 +381,20 @@ const MeterDetails=(()=>{
    return {line,skill,count,impact};
   });
   st.explanation=E("small","driver-note");box.append(st.explanation);advanced.append(box);
+  const glossary=E("details","analysis-effect metric-help");
+  glossary.append(E("summary","","How to read these numbers"));
+  const definitions=[
+   ["Avg DPS","Total observed damage divided by encounter seconds. Now uses a rolling five-second window."],
+   ["Direct crit","Critical direct hits divided by landed direct hits. All-hit crit also counts periodic ticks."],
+   ["Hit rate","Landed hits divided by hits, misses and resists. Older records can include periodic ticks. A block or parry can still deal damage."],
+   ["Crit impact","The change in percentage points (pp) when a skill is included. This describes the sample, not a class target."],
+   ["Damage share","A player’s share of tracked damage. Skill shares use that player’s total."],
+   ["Healing","Observed healing and healing per second (HPS) may include overhealing. Effective healing is unavailable."],
+   ["Flags","Double, multi-hit, perfect and positional effects can overlap. They are not separate attacks to add together."],
+   ["Missing values","A dash means unavailable. Only recorded samples are shown. A partial fight can omit players or skills."]
+  ];
+  for(const [term,description] of definitions){const line=E("p","analysis-note");line.append(E("strong","",term+" · "),document.createTextNode(description));glossary.append(line);}
+  st.glossary=glossary;
  }
  function updateSummary(st,r,v){
   const {flags,all,crit,direct,crits,partial,up,down}=st.analysis;
@@ -466,7 +481,7 @@ const MeterDetails=(()=>{
  st.range.append(chartTools,st.timelineChart,st.chartStats,st.chartReadout,st.chartHint,st.rangeRows,st.personalRangeRows);root.append(st.range);st.chartMode.onchange=st.chartMetric.onchange=()=>{st.chartSig=null;renderRoadmap(st);};
   st.rotationFilter.onchange=st.rangeStart.onchange=st.rangeEnd.onchange=()=>renderRoadmap(st);for(const box of [st.rotation,st.survival,st.range])box.ontoggle=()=>{if(box.open)renderRoadmap(st);};
   const sections={overview:E("section","ux-analysis-section"),skills:E("section","ux-analysis-section"),timeline:E("section","ux-analysis-section"),advanced:E("section","ux-analysis-section")};
-  const nav=E("div","ux-analysis-nav");nav.setAttribute("role","group");nav.setAttribute("aria-label","Player analysis sections");st.topSkills=E("p","analysis-note");st.topSkills.setAttribute("aria-label","Top damage skills");sections.overview.append(st.topSkills,E("small","analysis-note","Avg DPS is the fight average. Direct crit and hit rate use observed direct events when available."),st.connection);sections.skills.append(modes,st.guide,heading,st.distribution,tools,st.columns,st.list,st.other);sections.timeline.append(st.range,st.rotation,st.survival,st.castBox);sections.advanced.append(st.hitDetails,st.effects.box,st.effectUnavailable,more);const note=root.querySelector(":scope > p.analysis-note");if(note)sections.advanced.append(note);const tabs2=[];st.chooseSection=value=>{st.section=value;for(const [key,section] of Object.entries(sections))section.hidden=key!==value;for(const b of tabs2)b.setAttribute("aria-pressed",String(b.dataset.section===value));if(value==="timeline"&&st.r)renderRoadmap(st);if(value==="skills"&&st.r)draw(st);};for(const [key,label] of Object.entries({overview:"Overview",skills:"Skills",timeline:"Timeline",advanced:"Advanced"})){const b=button(label,()=>st.chooseSection(key));b.dataset.section=key;tabs2.push(b);nav.append(b);}root.append(nav,...Object.values(sections));st.chooseSection("overview");
+  const nav=E("div","ux-analysis-nav");nav.setAttribute("role","group");nav.setAttribute("aria-label","Player analysis sections");st.topSkills=E("p","analysis-note");st.topSkills.setAttribute("aria-label","Top damage skills");sections.overview.append(st.topSkills,st.connection,st.glossary);sections.skills.append(modes,st.guide,heading,st.distribution,tools,st.columns,st.list,st.other);sections.timeline.append(st.range,st.rotation,st.survival,st.castBox);sections.advanced.append(st.hitDetails,st.effects.box,st.effectUnavailable,more);const note=root.querySelector(":scope > p.analysis-note");if(note)sections.advanced.append(note);const tabs2=[];st.chooseSection=value=>{st.section=value;for(const [key,section] of Object.entries(sections))section.hidden=key!==value;for(const b of tabs2)b.setAttribute("aria-pressed",String(b.dataset.section===value));if(value==="timeline"&&st.r)renderRoadmap(st);if(value==="skills"&&st.r)draw(st);};for(const [key,label] of Object.entries({overview:"Overview",skills:"Skills",timeline:"Timeline",advanced:"Advanced"})){const b=button(label,()=>st.chooseSection(key));b.dataset.section=key;tabs2.push(b);nav.append(b);}root.append(nav,...Object.values(sections));st.chooseSection("overview");
   select.onchange=search.oninput=()=>draw(st);states.set(root,st);return st;
  }
  function renderRoadmap(st){

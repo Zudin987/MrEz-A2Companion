@@ -1072,3 +1072,15 @@ body>.hud.detail-window.player-report{
 .ux-analysis-nav{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}.ux-analysis-nav button{flex:1;min-width:0;padding:5px}.ux-analysis-nav button[aria-pressed=true]{border-color:#e5c48e;color:#e5c48e}.ux-analysis-section[hidden]{display:none!important}.ux-analysis-section{min-width:0}
 
 .ux-first-hint{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid #81796855;border-radius:6px}.ux-first-hint span{flex:1 1 180px}.ux-first-hint[hidden]{display:none!important}.history-manage summary{cursor:pointer;margin-bottom:6px}
+
+#style-samples [aria-pressed=true]{border-color:#e5c48e;color:#ffe4b1}
+#preset-review{padding:8px 12px;border-inline-start:3px solid #d8b373;overflow-wrap:anywhere}
+#tracking-reason:empty{display:none}
+.metric-help{overflow-wrap:anywhere}
+.metric-help strong{color:#edd4a2}
+.meter :is(button,select,[tabindex]):focus-visible,.player-report :focus-visible{outline:2px solid #ffda92;outline-offset:-2px}
+.meter:focus-within .meter-actions{visibility:visible;opacity:1;pointer-events:auto}
+.appearance-options .visual-index{top:46px}
+.appearance-options :is(input,select,button,summary){scroll-margin-block:100px 12px}
+.appearance-options .ux-mode{flex-wrap:wrap;z-index:4}
+@media(max-width:480px){.appearance-options .visual-index,.appearance-options .ux-mode{position:static}.ux-analysis-nav button{flex:1 1 40%}}

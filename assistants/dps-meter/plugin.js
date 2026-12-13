@@ -33,7 +33,7 @@ function pendingTracking(){
  return pending;
 }
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();pendingTracking();});
-$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();if(live&&!live.idle&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&confirmedTracking!==JSON.stringify(next)){confirmedTracking=JSON.stringify(next);Companion.put($("capture-status"),"A fight is in progress. Click Apply again to end it and change tracking, or Cancel.");return;}confirmedTracking=null;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
+$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();if(JSON.stringify(next)===JSON.stringify(appliedPolicy)){Companion.put($("capture-status"),"Tracking already matches these settings.");return;}if(live&&!live.idle&&!live.ended&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&confirmedTracking!==JSON.stringify(next)){confirmedTracking=JSON.stringify(next);Companion.put($("capture-status"),"A fight is in progress. Click Apply again to end it and change tracking, or Cancel.");return;}confirmedTracking=null;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
 const historyKey=CompanionHistory.fightKey;
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
@@ -119,13 +119,13 @@ function renderHistoryReport(force=false){
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,{...selected,detailStatus:"History"});else $("history-skills").replaceChildren();
 }
-function selectMeterTab(tab){if(!["live","history","settings","appearance"].includes(tab))return;if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
+function selectMeterTab(tab){if(!["live","history","settings","appearance"].includes(tab))return;if(tab!=="appearance")cancelPresetReview();if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
 for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selectMeterTab(b.dataset.meterTab);
 $("open-visuals").onclick=()=>selectMeterTab("appearance");
 $("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-search").focus({preventScroll:true});};
 let detailWatchSignature="";function syncDetailWatch(){if(typeof a2.meterDetails!=="function")return;const ids=prefs.record?[null,null]:[visible&&activeMeterTab==="live"&&!previewMode?embedded.id():null,prefs.overlay&&!quickFight?detached.id():null];const sig=JSON.stringify([live?.id,ids,prefs.record]);if(sig===detailWatchSignature)return;detailWatchSignature=sig;void a2.meterDetails(ids).catch(()=>{if(detailWatchSignature===sig)detailWatchSignature="";});}
 function paint(force=false){if(!ready)return;
- if(visible&&activeMeterTab==="live"&&$("tracking-info").open)trackingEvidence();
+ if(visible&&activeMeterTab==="live")trackingEvidence();
  const shown=currentDisplay(),v=previewMode?MeterLogic.demo():live||retained;
  if(!prefs.overlay)detached.clear();
  const windowData=detached.update(quickFight||live||retained,!!quickFight);
@@ -171,10 +171,10 @@ function paintDetails(current){
 }
 let buffSample=null;
 a2.on("companionBuffSample",data=>{buffSample={...data,at:Date.now()};});
-a2.on("companionMeter",v=>{if(!ready)return;if(v&&(!v.idle||live?.id!==v.id))standbyForIdle=false;if(live?.id&&live.id!==v?.id){remember(live,true);if(!v&&prefs.preserveEncounter){retained=MeterLogic.freezeEncounter(live);idleSince??=Date.now();}else{retained=null;idleSince=null;}}if(live?.id!==v?.id)peak=0;if(live?.id!==v?.id){quickFight=null;quickToken++;acc=null;const key=v?.mapId+":"+v?.npc;$("enrage-seconds").value=String(enrageDurations[key]||0);}live=v&&typeof v==="object"?CombatReview.ingest(v,live,buffSample):null;if(live){retained=null;if(live.idle)idleSince??=Date.now();else idleSince=null;}prune();if(live){acc=MeterLogic.sample(acc,live);live={...live,performance:MeterLogic.averages(acc)};const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);}paint();});
+a2.on("companionMeter",v=>{if(!ready)return;if(v&&(!v.idle||live?.id!==v.id))standbyForIdle=false;if(live?.id&&live.id!==v?.id){remember(live,true);if(!v&&prefs.preserveEncounter){retained=MeterLogic.freezeEncounter(live);idleSince??=Date.now();}else{retained=null;idleSince=null;}}if(live?.id!==v?.id){peak=0;confirmedTracking=null;}if(live?.id!==v?.id){quickFight=null;quickToken++;acc=null;const key=v?.mapId+":"+v?.npc;$("enrage-seconds").value=String(enrageDurations[key]||0);}live=v&&typeof v==="object"?CombatReview.ingest(v,live,buffSample):null;if(live){retained=null;if(live.idle)idleSince??=Date.now();else idleSince=null;}prune();if(live){acc=MeterLogic.sample(acc,live);live={...live,performance:MeterLogic.averages(acc)};const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);}paint();});
 a2.on("companionMeterReset",()=>{forgetEncounter(true);paint(true);});
 a2.on("companionOpenSettings",()=>selectMeterTab("settings"));
-a2.on("visible",v=>{visible=v!==false;if(visible)paint(true);else{cancelClear();cancelSingleDelete()}});
+a2.on("visible",v=>{visible=v!==false;if(visible)paint(true);else{cancelClear();cancelSingleDelete();cancelPresetReview();confirmedTracking=null;}});
 a2.on("character",value=>{
  if(character?.name&&value?.name&&(character.name!==value.name||character.serverId&&value.serverId&&character.serverId!==value.serverId)){
   forgetEncounter();buffSample=null;
@@ -411,7 +411,7 @@ $("live").onclick=()=>{historyLoad++;previewMode=false;selectMeterTab("live");$(
 for(const id of historyFilterIds){const el=$(id);el.addEventListener(el.tagName==="SELECT"?"change":"input",()=>{historyPage=0;showHistory();});}
 $("history-reset").addEventListener("click",()=>{historyQuick="recent";for(const b of document.querySelectorAll("[data-history-quick]"))b.setAttribute("aria-pressed",String(b.dataset.historyQuick==="recent"));});
 $("history-reset").onclick=()=>{for(const id of historyFilterIds){const e=$(id);if(e.tagName==="SELECT")e.selectedIndex=0;else e.value="";}historyPage=0;showHistory();};
-$("history-compare-select").onchange=async()=>{const token=++compareRequest,selectedId=selected?.id,id=$("history-compare-select").value;if(!id){comparisonBase=null;renderHistoryReport(true);return;}const meta=history.find(f=>String(f.id)===id&&f.id!==selectedId&&f.id!==live?.id);if(!meta)return;try{const fight=await a2.storage.get(meta.key);if(token!==compareRequest||selected?.id!==selectedId)return;if(!fight||!Array.isArray(fight.rows))throw Error("Saved comparison details are unavailable.");comparisonBase=fight;renderHistoryReport(true);}catch(e){if(token===compareRequest)Companion.put($("history-comparison"),String(e.message||e));}};
+$("history-compare-select").onchange=async()=>{const token=++compareRequest,selectedId=selected?.id,id=$("history-compare-select").value;if(!id){comparisonBase=null;renderHistoryReport(true);return;}const meta=history.find(f=>String(f.id)===id&&f.id!==selectedId&&f.id!==live?.id);if(!meta)return;try{const fight=await a2.storage.get(meta.key);if(token!==compareRequest||selected?.id!==selectedId)return;if(!fight||fight.id!==meta.id||!history.some(f=>f.id===meta.id)||!Array.isArray(fight.rows))throw Error("Saved comparison details are unavailable.");comparisonBase=fight;renderHistoryReport(true);}catch(e){if(token===compareRequest&&selected?.id===selectedId){comparisonBase=null;drawComparison();Companion.put($("history-comparison"),String(e.message||e));}}};
 $("history-pin").onclick=()=>{compareRequest++;if(selected){comparisonBase=selected;renderHistoryReport(true);}};
 $("history-unpin").onclick=()=>{compareRequest++;comparisonBase=null;renderHistoryReport(true);};
 $("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,250)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
@@ -433,6 +433,7 @@ const builtins=Object.fromEntries(Object.entries({
 const presetLabels={"original":"Companion Original","rounded":"Glacier","combat":"Gilded Vanguard","minimal":"Obsidian Minimal","competitive":"Prism Competitive","high-contrast":"Broadcast Contrast","aurora":"Arcane Alloy"};
 function matchesLook(look){return Object.entries(look).every(([key,value])=>prefs[key]===value);}
 function syncAppearancePreset(){
+ for(const b of styleExamples.children)b.setAttribute("aria-pressed",String(b.dataset.fill===prefs.barFill));
  const select=$("appearance-preset");
  const modified=!!appearanceBase&&!matchesLook(builtins[appearanceBase]);
  for(const option of select.options){
@@ -518,7 +519,20 @@ $("appearance-reset").onclick=()=>{
  applyBuiltin("original");
  appearanceFeedback("Default appearance restored.");
 };
+let presetReview=null;
+function cancelPresetReview(){
+ presetReview=null;$("preset-review").hidden=true;
+}
+function reviewPreset(text,confirm,origin,commit){
+ presetReview={origin,commit};
+ $("preset-review-text").textContent=text;$("preset-confirm").textContent=confirm;
+ $("preset-review").hidden=false;$("preset-keep").focus();
+}
+$("preset-keep").onclick=()=>{const origin=presetReview?.origin;cancelPresetReview();origin?.focus();};
+$("preset-confirm").onclick=()=>{const review=presetReview;cancelPresetReview();if(review&&!presetBusy)review.commit();};
+$("preset-name").addEventListener("input",cancelPresetReview);
 function syncPresetActions(){
+ cancelPresetReview();
  const disabled=presetBusy||chosenPreset()<0;
  for(const key of ["preset-load","preset-rename","preset-delete","preset-copy"])$(key).disabled=disabled;
  $("preset-save").disabled=presetBusy;
@@ -545,7 +559,10 @@ async function storePresets(next,index="",renameFrom=null){
  catch(e){appearanceFeedback(String(e));}
  finally{presetBusy=false;syncPresetActions();}
 }
-$("preset-save").onclick=()=>{const name=presetName();if(!name)return appearanceFeedback("Enter a preset name.");const next=customPresets.slice(),i=next.findIndex(p=>p.name===name),item={name,values:MeterLogic.appearance(prefs)};if(i>=0)next[i]=item;else{if(next.length>=12)return appearanceFeedback("Maximum 12 custom presets.");next.push(item);}void storePresets(next,String(i>=0?i:next.length-1));};
+$("preset-save").onclick=()=>{const name=presetName();if(!name)return appearanceFeedback("Enter a preset name.");const next=customPresets.slice(),i=next.findIndex(p=>p.name===name),item={name,values:MeterLogic.appearance(prefs)};if(i>=0){
+ next[i]=item;
+ return reviewPreset("Replace the saved appearance “"+name+"” with the current look?","Replace preset",$("preset-save"),()=>storePresets(next,String(i)));
+ }else{if(next.length>=12)return appearanceFeedback("Maximum 12 custom presets.");next.push(item);}void storePresets(next,String(i>=0?i:next.length-1));};
 $("preset-load").onclick=()=>{const item=customPresets[chosenPreset()];if(item){applyLook(item.values);appearanceFeedback(item.name+" applied.");}};
 $("preset-rename").onclick=()=>{const i=chosenPreset(),name=presetName();if(i<0||!name)return appearanceFeedback("Choose a preset and enter a new name.");if(customPresets.some((p,j)=>j!==i&&p.name===name))return appearanceFeedback("That preset name already exists.");const next=customPresets.map((p,j)=>j===i?{...p,name}:p);void storePresets(next,String(i),customPresets[i].name);};
 $("preset-copy").onclick=()=>{
@@ -557,7 +574,10 @@ $("preset-copy").onclick=()=>{
  $("preset-name").value=name;
  void storePresets([...customPresets,{...item,name}],String(customPresets.length));
 };
-$("preset-delete").onclick=()=>{const i=chosenPreset();if(i>=0)void storePresets(customPresets.filter((_,j)=>i!==j));};
+$("preset-delete").onclick=()=>{const i=chosenPreset();if(i<0)return;
+ const name=customPresets[i].name;
+ const used=Object.keys(contentThemes).filter(k=>contentThemes[k]==="custom:"+name);
+ reviewPreset("Delete “"+name+"”?"+(used.length?" These activities will use the base appearance: "+used.join(", ")+".":""),"Delete preset",$("preset-delete"),()=>storePresets(customPresets.filter((_,j)=>i!==j)));};
 $("custom-preset").onchange=()=>{const item=customPresets[chosenPreset()];if(item)$("preset-name").value=item.name;syncPresetActions();};
 $("preset-export").onclick=()=>{$("preset-json").value=JSON.stringify({version:1,appearance:MeterLogic.appearance(prefs)},null,2);$("preset-json").focus();$("preset-json").select();};
 $("preset-import").onclick=()=>{try{const raw=$("preset-json").value;if(raw.length>8192)throw Error("Preset is too large.");const data=JSON.parse(raw);if(data?.version!==1||!data.appearance||typeof data.appearance!=="object"||Array.isArray(data.appearance))throw Error("Invalid appearance preset.");applyLook(data.appearance);}catch(e){appearanceFeedback(e.message||String(e));}};
@@ -581,14 +601,19 @@ a2.on("companionTask",id=>{
  selectMeterTab(["meter-appearance","meter-standby","saved-looks"].includes(id)?"appearance":"settings");
  jumpToSettings(id);
 });
+$("manage-storage").onclick=()=>{
+ jumpToSettings("meter-history-config");
+ $("retention").focus();
+};
 function renderRun(){
  const node=$("run-summary"),input=$("run-label");const key=String(selected?.id??"");if(input.dataset.id!==key){input.dataset.id=key;input.value=selected?.runLabel||"";}
  const own=selected&&MeterLogic.rows(selected).find(r=>r.own);const can=selected&&selected.id!==live?.id&&!selected.dummy&&selected.mapId>=600000&&selected.mapId<700000&&selected.serverId&&own?.name&&own?.job;
  $("run-save").disabled=!can;input.disabled=!can;node.replaceChildren();if(!can){node.textContent="Select a saved dungeon encounter with verified character and server.";return;}
- const group=MeterLogic.runSummary(history,summarize(selected));if(!group){node.textContent="Assign the same unique run label to each fight in one dungeon visit. Clear the label to remove a fight.";return;}
- const line=x=>{const el=document.createElement("p");el.textContent=x;node.append(el);};line(group.records.length+" manually grouped attempts · "+group.included.length+" counted · "+group.overlap+" overlapping, partial or invalid excluded");
+ const manual=!!selected.runLabel;
+ const group=manual?MeterLogic.runSummary(history,summarize(selected)):MeterLogic.suggestedVisit(history,summarize(selected),live?.id);if(!group){node.textContent="Assign the same unique run label to each fight in one dungeon visit. Clear the label to remove a fight.";return;}
+ const line=x=>{const el=document.createElement("p");el.textContent=x;node.append(el);};line(group.records.length+(manual?" manually grouped attempts":" possible attempts · same map and character, gaps up to 10 minutes. Estimate only, no assignments saved")+" · "+group.included.length+" counted · "+group.overlap+" overlapping, partial or invalid excluded");
  if(group.included.length){line(group.clears+" clears · "+group.wipes+" wipes · elapsed "+MeterLogic.elapsed(group.elapsed)+" · encounter time "+MeterLogic.elapsed(group.active)+" · estimated downtime "+MeterLogic.elapsed(group.downtime));line("Personal damage "+MeterLogic.fmt(group.damage)+" · observed healing "+MeterLogic.fmt(group.healing)+" · deaths "+(group.deaths??"—")+" · active encounter DPS "+MeterLogic.fmt(group.dps));for(const f of group.included)line((f.targetName||"Encounter")+" · "+(f.outcome||"Unknown outcome")+" · "+MeterLogic.elapsed(f.duration));}
- line("DPS divides personal damage by included encounter durations. Grouping is manual; overlap and incomplete capture are excluded, and missing metrics remain unavailable.");
+ line("DPS divides personal damage by included encounter durations. Overlaps and known incomplete captures are excluded. Use the same run label on saved fights to group them manually.");
 }
 $("run-save").onclick=()=>{const fight=selected,label=$("run-label").value.trim().slice(0,48);if(!fight||$("run-save").disabled)return;void queueHistory(async()=>{if(fight.id===live?.id||!history.some(h=>h.id===fight.id))throw Error("Select a finalized encounter.");const stored=await a2.storage.get(historyKey(fight.id));if(stored?.id!==fight.id)throw Error("Could not read encounter.");const revised={...stored,runLabel:label};await persistFight(revised);if(selected?.id===revised.id){selected=revised;renderHistoryReport(true);}}).catch(()=>{});};
 $("review-save").onclick=()=>{
@@ -648,6 +673,10 @@ $("transfer-out").onclick=()=>transfer("out");
 
 function trackingEvidence(){
  const p=appliedPolicy||captureDefaults,v=live;
+ const reason=$("tracking-reason");
+ const warning=previewMode?"Sample encounter · return to live to see your combat.":!v?"":v.unresolvedActors>0?"Some player identities are still pending.":v.groupCoverage===false?"Incomplete party data. Only observed members are shown.":v.truncated?"Actor limit reached. The ranking is incomplete.":v.idle?"Showing the previous encounter.":"";
+ if(v||previewMode){Companion.put(reason,warning);reason.hidden=!warning;}
+ if(v&&!$("tracking-info").open)return;
  const lines=[({party:"Self and party",self:"Self only",nearby:"Observed nearby"})[p.scope],
   ({boss:"Bosses and dummies",current:"Current target follows your direct hit",all:"All PvE targets tracked separately"})[p.targets]];
  if(!p.dummy)lines.push("Training dummy tracking off");
@@ -661,7 +690,9 @@ function trackingEvidence(){
   if(v.dummy&&v.dummySeconds)lines.push(v.outcome==="timed"?"Timed run complete":MeterLogic.trialRemaining(v)!=null?MeterLogic.trialRemaining(v)+"s left":"Trial inactive");
   if(v.targets?.length>1)lines.push(v.targets.length+" separate targets");
   if(v.unresolvedActors>0)lines.push(v.unresolvedActors+" identities pending");
- }else {const map=standbyTelemetry?.mapId;if(!gameRunning)lines.push("Start AION 2 and enter your character");else if(!Number.isInteger(map))lines.push("Waiting for map and character data");else if(map>=20&&map<=23&&!p.abyss)lines.push("Abyss tracking is off");else if(map>=600000&&map<700000&&!p.dungeon)lines.push("Dungeon tracking is off");else if(!(map>=600000&&map<700000)&&!(map>=20&&map<=23)&&!p.world)lines.push(p.dummy?"Field tracking off; training dummies only":"Open-world tracking is off");else lines.push("Waiting for an eligible damaging hit");}
+ }else {const map=standbyTelemetry?.mapId;if(!gameRunning)lines.push("Start AION 2 and enter your character");else if(!Number.isInteger(map))lines.push("Waiting for map and character data");else if(map>=20&&map<=23&&!p.abyss)lines.push("Abyss tracking is off");else if(map>=600000&&map<700000&&!p.dungeon)lines.push("Dungeon tracking is off");else if(!(map>=600000&&map<700000)&&!(map>=20&&map<=23)&&!p.world)lines.push(p.dummy?"Field tracking off; training dummies only":"Open-world tracking is off");else lines.push(p.targets==="boss"?"Waiting for a boss"+(p.dummy?" or training dummy":"")+" hit":"Waiting for an eligible damaging hit");
+  if(!previewMode){reason.hidden=false;Companion.put(reason,lines.at(-1));}
+ }
  if(p.scope!=="self")lines.push("On a dummy, only identified players on the same target appear"+(p.scope==="party"?" after party confirmation.":"."));
  Companion.put($("tracking-evidence"),lines.join(" · "));
 }

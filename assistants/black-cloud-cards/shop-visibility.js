@@ -17,8 +17,8 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   if(progress)progress.textContent=!loaded?"Loading calibration…":training?"1/2 · Capture the purchase panel next":enabled()?"2/2 · Verify badges on the grid and purchase panel":"0/2 · Align cards, then capture the shop grid";
   get("shop-vision-grid").disabled=!loaded||trainingBusy;
   get("shop-vision-purchase").disabled=!loaded||trainingBusy||!training;
-  get("shop-vision-reset").disabled=!loaded||trainingBusy||(!profile&&!training);
-  const cancel=get("shop-vision-cancel");if(cancel)cancel.hidden=!trainingBusy||committing;
+  get("shop-vision-reset").disabled=!loaded||trainingBusy||!profile;
+  const cancel=get("shop-vision-cancel");if(cancel)cancel.hidden=(!trainingBusy&&!training)||committing;
    const fallback=get("shop-fallback");if(fallback)fallback.hidden=enabled();
  }
  async function read(){
@@ -28,6 +28,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  function useState(next,frameRect=null){
   const moved=frameRect&&!model.sameRect(frameRect,rect);
   if(moved){
+   if(rect&&dimensions(rect)!==dimensions(frameRect))verifyReset();
    rect=frameRect;
    state="unknown";
    streak=0;
@@ -38,7 +39,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   const altered=nextVisible!==visible||moved;
   visible=nextVisible;
   if(nextVisible&&!verifiedGrid){verifiedGrid=true;const n=get("shop-verify-grid");if(n)n.textContent="Grid: confirmed · badges eligible";}if(next==="purchase"&&streak>=2&&!verifiedPurchase){verifiedPurchase=true;const n=get("shop-verify-purchase");if(n)n.textContent="Purchase: confirmed · badges hidden";}
-  liveStatus(next==="purchase"?"Purchase panel · badges hidden":nextVisible?"Shop grid confirmed · badges visible":next==="grid"?"Confirming shop grid…":"Unknown view · badges hidden");
+  liveStatus(next==="purchase"?"Purchase panel · badges hidden":nextVisible?"Shop grid confirmed · badges eligible":next==="grid"?"Confirming shop grid…":"Unknown view · badges hidden");
   if(altered)change(frameRect);
  }
  function restart(){
@@ -66,6 +67,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  }
  function watch(next){
   if(live===next)return;
+  if(next)verifyReset();
   live=next;
   restart();
  }
@@ -112,7 +114,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   }catch(error){if(run===trainingEpoch)status(error.message||String(error));}
   finally{if(run===trainingEpoch){trainingBusy=false;committing=false;controls();restart();}}
  }
- const cancel=get("shop-vision-cancel");if(cancel)cancel.onclick=()=>{if(!trainingBusy||committing)return;trainingEpoch++;trainingBusy=false;training=null;status("Capture cancelled. Existing saved detection is unchanged.");controls();restart();};
+ const cancel=get("shop-vision-cancel");if(cancel)cancel.onclick=()=>{if((!trainingBusy&&!training)||committing)return;trainingEpoch++;trainingBusy=false;training=null;status("Capture cancelled. Existing saved detection is unchanged.");controls();restart();};
  get("shop-vision-grid").onclick=()=>void train("grid");
  get("shop-vision-purchase").onclick=()=>{if(training)void train("purchase");};
  get("shop-vision-reset").onclick=async()=>{

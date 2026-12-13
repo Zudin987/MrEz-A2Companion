@@ -1242,7 +1242,7 @@ plugins=replaceOnce(plugins,"pub fn plugin_set_hide(app: tauri::AppHandle, id: S
 plugins=replaceOnce(plugins,'    state.settings.set(key, &serde_json::to_string(&ids).unwrap_or_default());\n    sync_game_hiding(&app);','    let value = serde_json::to_string(&ids).map_err(|e| e.to_string())?;\n    state.settings.set_batch_durable(&[(key,value)]).map_err(|e| format!("Could not save visibility. Previous settings retained. {e}"))?;\n    sync_game_hiding(&app);\n    crate::game_menus::apply(&app);',"durable visibility switch");
 prepared.set(pluginPath,plugins);
 mainApp=prepared.get(appKey);
-prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::companion_layout_snapshot,","            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::companion_workspace::companion_workspace_restore,","register transactional restore"));
+prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::companion_layout_snapshot,","            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::companion_workspace::companion_workspace_restore,\n            crate::plugins::companion_workspace::companion_workspace_export,","register transactional restore"));
 // Distinguish an absent fight file from an unreadable one during journal recovery.
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,`    Ok(std::fs::read_to_string(data_file(&app, &id, &key)?).ok())`,`    let file=data_file(&app,&id,&key)?;

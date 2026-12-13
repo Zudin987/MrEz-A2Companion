@@ -86,12 +86,23 @@ pub fn companion_overlay_status(app:tauri::AppHandle,window:tauri::WebviewWindow
     for id in IDS {
         let prefix=format!("pw_{id}_");
         let mut open=0;let mut visible=0;let mut hidden=0;
+        let mut menu=false;let mut focus=false;let mut minimized=false;let mut outside=false;
         for (label,widget) in &widgets {
             if !label.starts_with(&prefix)||is_closed(label){continue;}
             open+=1;
-            if profile_visible(widget){visible+=1;}else{hidden+=1;}
+            if profile_visible(widget) {
+                visible+=1;
+                outside |= matches!(widget.current_monitor(), Ok(None));
+            } else {
+                hidden+=1;
+                menu |= crate::game_menus::menu_hides(&app,label);
+                focus |= crate::app::widget_needs_focus_hold(&app,label);
+                minimized |= widget.is_minimized().unwrap_or(false);
+            }
         }
-        result.push(serde_json::json!({"id":id,"open":open,"visible":visible,"hidden":hidden}));
+        result.push(serde_json::json!({"id":id,"open":open,"visible":visible,"hidden":hidden,
+            "menu":menu,"focus":focus,"minimized":minimized,"outside":outside,
+            "closed":crate::plugins::game_hides(&app,id),"locked":is_locked(&app,id)}));
     }
     Ok(serde_json::json!(result))
 }

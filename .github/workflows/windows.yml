@@ -33,6 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --check scripts/ux-settings-index.mjs
+      - run: node scripts/test-dps-meter.mjs
       - run: node scripts/test-roadmap.mjs
       - run: node scripts/test-shop-vision.mjs
   build:
@@ -270,6 +272,12 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.8.0'){$notes=@'
+          - Choose a quick setup, find settings with Ctrl+K and troubleshoot missing overlays.
+          - Preview meter styles, compare saved fights and see what combat statistics mean.
+          - Customize cooldown alerts, check boss HP freshness and back up workspace settings to Downloads.
+          '@
+          }
           if($version -ceq '1.7.2'){$notes=@'
           - Timed dummy trials show time remaining and ignore misses and deaths after the cutoff.
           - Improved capture warnings, history indicators and party pace when damage stops.

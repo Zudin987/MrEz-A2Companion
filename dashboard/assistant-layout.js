@@ -6,16 +6,114 @@
  let lastReport="";
  function readouts(){
   if(!shown())return;
-  const statusSelectors=["#shop-vision-status","#tracking-status",".mapStatus","#session-status","#key-status","#fps-note","#source","#active-tracking-preset","#status"];const report=statusSelectors.flatMap(selector=>roots().map(root=>root.querySelector(selector))).map(node=>node?.textContent?.trim()).find(Boolean)?.slice(0,240)||"";if(report!==lastReport){lastReport=report;window.parent.postMessage({a2:1,companionStatus:report},"*");}
-  const library=document.querySelector(".groups");if(library&&!document.getElementById("supported-encounters")){const groups=[...library.querySelectorAll(".group > summary")].map(x=>x.textContent.trim()).filter(Boolean);if(groups.length){const details=document.createElement("details"),summary=document.createElement("summary"),list=document.createElement("ul");details.id="supported-encounters";summary.textContent="Supported encounter groups ("+groups.length+")";for(const group of groups){const li=document.createElement("li");li.textContent=group;list.append(li);}details.append(summary,list);library.before(details);}}
-  const voice=document.querySelector("select.voiceName"),voiceList=document.querySelector(".voice-list");if(voice&&voiceList&&voice.options.length){for(const row of voiceList.children){if(row.querySelector("button"))continue;const name=row.querySelector("b")?.textContent?.trim().toLowerCase();const option=[...voice.options].find(o=>name&&(o.textContent.toLowerCase().includes(name)||o.value.toLowerCase().includes(name)));if(!option)continue;const button=document.createElement("button");button.type="button";button.textContent="Select & preview";button.onclick=()=>{voice.value=option.value;voice.dispatchEvent(new Event("change",{bubbles:true}));document.querySelector(".previewVoice")?.click();};row.append(button);}}
-  for(const root of roots())for(const out of root.querySelectorAll("output[data-readout]")){
+  const trees=roots();
+  const find=sel=>trees.map(root=>root.querySelector(sel)).find(Boolean);
+  const indicator=find("#shop-vision-status,#tracking-status,.mapStatus,#session-status,#status,#fps-note,#source,#active-tracking-preset");
+  const keys=find("#key-status");
+  const report=[indicator?.textContent,keys&&!keys.hidden?keys.textContent:""].filter(Boolean).join(" · ").trim().slice(0,240);
+  if(report!==lastReport){lastReport=report;window.parent.postMessage({a2:1,companionStatus:report},"*");}
+  const voice=find("select.voiceName");
+  if(voice?.options.length)for(const row of document.querySelectorAll(".voice-list > div")){
+   const name=row.querySelector("b")?.textContent.trim().toLowerCase();
+   const option=[...voice.options].find(o=>name&&o.textContent.toLowerCase().includes(name));
+   if(!option)continue;
+   let button=row.querySelector("button");
+   if(!button){
+    button=document.createElement("button");button.type="button";button.textContent="Select & preview";
+    button.setAttribute("aria-label","Select and preview "+name);
+    button.onclick=()=>{
+     voice.value=option.value;voice.dispatchEvent(new Event("change",{bubbles:true}));
+     document.querySelector(".previewVoice")?.click();
+    };
+    row.append(button);
+   }
+   button.disabled=option.disabled;
+  }
+  const mode=find("#mode");
+  if(mode)for(const b of document.querySelectorAll("[data-layout-mode]")){
+   const selected=String(mode.value===b.dataset.layoutMode);
+   if(b.getAttribute("aria-pressed")!==selected)b.setAttribute("aria-pressed",selected);
+  }
+  for(const root of trees)for(const out of root.querySelectorAll("output[data-readout]")){
    const key=out.dataset.readout;
    const input=out.dataset.readoutType==="id"?root.getElementById(key):root.querySelector("input."+key);
    if(input){const value=input.value+"%";if(out.textContent!==value)out.textContent=value}
   }
  }
- window.a2?.on?.("companionTask",task=>{const direct=typeof task==="string"&&task.match(/^control-(id|class):([A-Za-z][A-Za-z0-9_-]{0,79})$/);if(direct){const selector=(direct[1]==="id"?"#":".")+direct[2];const target=roots().map(root=>root.querySelector(selector)).find(Boolean);if(!target)return;const panel=target.closest("[role=tabpanel]");if(panel?.hidden){const tabId=panel.getAttribute("aria-labelledby");if(tabId)document.getElementById(tabId)?.click();}if(target.closest("#settings")?.hidden)document.getElementById("options")?.click();if(target.closest(".appearance-options")&&!target.getClientRects().length)document.getElementById("visual-advanced")?.click();for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;const focus=target.getClientRects().length&&!target.disabled?target:target.closest(".setting,.field,details")?.querySelector("summary")||target.closest(".setting,.field")||target;if(!focus.matches("button,input,select,textarea,summary"))focus.tabIndex=-1;focus.focus({preventScroll:true});focus.scrollIntoView({block:"center",behavior:"instant"});focus.dispatchEvent(new Event("companion-reveal",{bubbles:true,composed:true}));return;}const targets={"raid-voice":["#tab-voice","select.voiceName"],"raid-look":["#tab-look",".size"],cooldown:[null,"#cooldown-enabled"],buffs:[null,"#buff-enabled"],"boss-auto":[null,"#autoBoss"],"boss-layout":[null,"#mode"],"shop-align":[null,"#align"],"shop-filter":[null,"#badge-filter"],"cube-detect":[null,"#radar-enabled"],"cube-look":[null,"#compact"],"timer-options":["#options","#show-overlay"],"perf-record":[null,"#record-fps"]};if(typeof task==="string"&&task.startsWith("focus:")){const target=targets[task.slice(6)];if(!target)return;const [tab,selector]=target;const find=selector=>roots().map(root=>root.querySelector(selector)).find(Boolean);const control=find(selector);if(!control)return;if(tab&&!control.getClientRects().length)find(tab)?.click();for(let p=control.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;control.focus({preventScroll:true});control.scrollIntoView({block:"center",behavior:"instant"});control.dispatchEvent(new Event("companion-reveal",{bubbles:true,composed:true}));return;}if(task!=="preview")return;const selectors=["#appearance-preview",".test","#preview","#test-alert","#test","#overlay","#add-skill"];const control=selectors.flatMap(selector=>roots().map(root=>root.querySelector(selector))).find(node=>node&&node.getClientRects().length);if(!control)return;if(!control.disabled)control.focus({preventScroll:true});control.scrollIntoView({block:"center",behavior:"instant"});control.dispatchEvent(new Event("companion-reveal",{bubbles:true,composed:true}));});
+ document.addEventListener("click",event=>{
+  const b=event.target.closest("[data-layout-mode]"),mode=document.getElementById("mode");
+  if(!mode||!b||mode.disabled)return;
+  mode.value=b.dataset.layoutMode;
+  mode.dispatchEvent(new Event("change",{bubbles:true}));
+ });
+ const shortcuts={
+  "raid-voice":"select.voiceName","raid-look":".size",cooldown:"#cooldown-enabled",buffs:"#buff-enabled",
+  "boss-auto":"#autoBoss","boss-layout":"#mode","shop-align":"#align","shop-filter":"#badge-filter",
+  "cube-detect":"#radar-enabled","cube-look":"#compact","timer-options":"#show-overlay","perf-record":"#record-fps"
+ };
+ // Search must never enable tracking, change a preset, start a capture or confirm an action.
+ const requires={
+  "sound-options":"sound","cooldown-options":"cooldown-enabled","buff-options":"buff-enabled",
+  "history-export":"export-csv","standby-crop":"standby-image","history-delete-confirm":"history-delete",
+  "clear-confirm":"clear","quick-text-size-field":"visual-quick",
+  barTexture:"barFill",barSheen:"barFill",customGradient:"barFill",gradientDirection:"barFill",
+  gradientStart:"customGradient",gradientEnd:"customGradient",singleColor:"barColorMode",iconSize:"iconStyle",
+  barRadius:"barShape",highlightAnimation:"ownHighlight",highlightColor:"ownHighlight",highlightStrength:"ownHighlight",
+  headerStyle:"showHeader",footerStyle:"showPerformance",standbyScale:"standbyFollowScale",standbyOpacity:"standbyFollowOpacity",
+  standbyBrightness:"standbyPhoto",standbyTint:"standbyPhoto",standbyTintAmount:"standbyPhoto",standbyImageOpacity:"standbyPhoto",
+  standbyNameFont:"standbyIdentity",standbyNameSize:"standbyIdentity",standbyPowerFont:"standbyIdentity",standbyPowerSize:"standbyIdentity",standbyIcon:"standbyIdentity"
+ };
+ function revealControl(target){
+  const root=target.getRootNode(),find=id=>root.getElementById(id);
+  const panel=target.closest("[role=tabpanel]");
+  if(panel?.hidden)find(panel.getAttribute("aria-labelledby"))?.click();
+  if(target.closest("#settings")?.hidden)find("options")?.click();
+  if(target.closest("#quick-text-size-field"))find("visual-quick")?.click();
+  else if(target.closest(".appearance-options")&&!target.getClientRects().length)find("visual-advanced")?.click();
+  let message="";
+  for(let depth=0;depth<4;depth++){
+   for(let p=target.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
+   if(target.getClientRects().length)break;
+   const parent=target.closest("[hidden]"),key=requires[target.id]||requires[parent?.id];
+   if(!key||!find(key))break;
+   target=find(key);message="This setting depends on the highlighted option. Your settings are unchanged.";
+  }
+  if(!target.getClientRects().length){
+   target=panel?.querySelector("h2,h3,summary")||root.querySelector("h2,summary");
+   message="This control appears when the relevant data or options are available.";
+  }
+  if(!target)return;
+  if(target.disabled){
+   message=target.title||"This option is currently unavailable. Check the settings above it.";
+   target=target.closest("label,.toolbar,.surface")||target.parentElement;
+  }
+  root.querySelector(".jump-note")?.remove();
+  if(message){
+   const note=document.createElement("p");note.className="jump-note";note.setAttribute("role","status");note.textContent=message;
+   (target.closest("label,.toolbar")||target).after(note);
+  }
+  if(!target.matches("button,input,select,textarea,summary"))target.tabIndex=-1;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:"center",behavior:"instant"});
+  target.dispatchEvent(new Event("companion-reveal",{bubbles:true,composed:true}));
+ }
+ window.a2?.on?.("companionTask",task=>{
+  if(typeof task!=="string")return;
+  const direct=task.match(/^control-(id|class):([A-Za-z][A-Za-z0-9_-]{0,79})$/);
+  const selector=direct?(direct[1]==="id"?"#":".")+direct[2]:
+   task==="preview"?".test,#preview,#test-alert,#tracker-preview-toggle,#performance-preview > summary":
+   task.startsWith("focus:")?shortcuts[task.slice(6)]:"";
+  if(!selector)return;
+  let target=roots().map(root=>root.querySelector(selector)).find(Boolean);
+  if(task==="preview"&&target?.id==="test-alert"&&target.disabled){
+   const sample=target.getRootNode().getElementById("radar-sample");
+   if(sample){sample.open=true;target=sample.querySelector("summary");}
+  }
+  if(!target)return;
+  if(task==="preview"&&target.id==="tracker-preview-toggle"&&target.getAttribute("aria-expanded")!=="true")target.click();
+  if(task==="preview"&&target.parentElement.id==="performance-preview")target.parentElement.open=true;
+  revealControl(target);
+ });
  let reveal=null;
  document.addEventListener("companion-reveal",e=>{
   reveal=e.composedPath()[0]||e.target;

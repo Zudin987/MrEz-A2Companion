@@ -178,8 +178,13 @@ function star(item) {
   return {row, info, time, pin, icon, reminder};
 }
 function render(list, now) {
-  const next=list.filter(({state})=>Number.isFinite(state.at)&&state.at>now).reduce((best,entry)=>!best||entry.state.at<best.state.at?entry:best,null);
-  Companion.put($("next-event"),next?"Next: "+next.item.name+" · "+TimerLogic.countdown(next.state.at,now)+" · "+next.state.source:"No upcoming time available yet.");
+  let next=null;
+  for(const {item,state} of list){
+   const prep=state.phase==="prep";
+   const at=state.at;
+   if(Number.isFinite(at)&&at>now&&(!next||at<next.at))next={item,state,at,phase:prep?" · Preparation":item.id==="artifact"?" · Battle starts":""};
+  }
+  Companion.put($("next-event"),next?"Next: "+next.item.name+next.phase+" · "+TimerLogic.countdown(next.at,now)+" · "+next.state.source:"No upcoming time available yet.");
   const words = $("search").value.trim().toLowerCase();
   const selected = $("view").value;
   const shown = list.filter(({item, state}) => {
@@ -205,7 +210,7 @@ function render(list, now) {
     const pinned = isPinned(item.id);
     Companion.put(row.reminder,pinned?(prefs.alerts?"Pinned · reminders on":"Pinned · reminders off"):"");row.reminder.hidden=!pinned;
     EventArt.update(row.icon,EventArt.icon(item,state.active===true));
-    Companion.put(row.pin, pinned ? "★" : "☆");
+    Companion.put(row.pin, pinned ? "Unpin" : "Pin");
     row.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${item.name}`);
     row.pin.setAttribute("aria-pressed", String(pinned));row.pin.title=pinned?"Unpin event; reminders follow your reminder settings":"Pin event for quick access and optional reminders";
     Companion.put(row.time, state.label ?? TimerLogic.countdown(state.at, now));

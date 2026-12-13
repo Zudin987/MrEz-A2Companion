@@ -123,3 +123,29 @@ button[data-save-retry]{min-height:30px;padding-inline:12px}
 .monitor-heading .monitor-status{flex-shrink:0;max-width:58%;white-space:normal;text-align:right;line-height:1.22}
 
 #supported-encounters{margin:8px 0}#supported-encounters ul{padding-left:18px;margin:8px 0;color:var(--muted)}.voice-list button{white-space:normal;min-width:0}
+
+/* Shared desktop interaction and contrast, including shop and radar shadow roots. */
+:where(button,select,input,textarea,summary,[tabindex]):focus-visible{
+ outline:2px solid #ffda92!important;outline-offset:2px;scroll-margin-block:56px
+}
+:where(button,select,input,textarea,summary){max-width:100%;min-width:0}
+:where(button,summary){overflow-wrap:anywhere}
+.jump-note,.key-summary,.ux-sample{display:block;padding:8px 10px;background:#101620;border:1px solid #3b4758;color:#e7edf5;border-radius:8px;overflow-wrap:anywhere}
+.jump-note{border-inline-start:3px solid #e5c48e}
+.key-summary p{margin:0}
+.layout-thumbnails,.tracker-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));gap:6px;margin-block:8px}
+.layout-thumbnails button{display:flex;flex-direction:column;align-items:stretch;gap:6px;white-space:normal;padding:8px 5px;font-size:12px}
+.layout-thumbnails button span{font-size:11px;color:#d7e2f1}
+.layout-thumbnails i{height:4px;border-radius:4px;background:linear-gradient(90deg,#8edecc 64%,#4e5d70 64%)}
+.layout-thumbnails button[aria-pressed=true]{border-color:#edc886;color:#ffdc9e;background:#302a22}
+.tracker-samples.list{grid-template-columns:1fr}
+.tracker-samples.tiles .ux-sample{text-align:center;border-top-color:#91ceb8}
+.channel-options:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0}
+.channel-options .setting{flex:1 1 134px;min-width:0;gap:8px;padding:8px;border:1px solid #394656;border-radius:7px}
+.channel-options .setting:has(:checked){background:#e5c48e10;border-color:#aa8f64}
+.channel-options details,.tracker-outcome{flex-basis:100%;min-width:0}
+.voice-list>div{flex-wrap:wrap}
+.voice-list button{margin-inline-start:auto}
+@media(max-width:440px){.voice-list button{width:100%}.channel-options .setting{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}}
+@media(forced-colors:active){:focus-visible{outline-color:Highlight!important}input[type=checkbox]{appearance:auto!important}input[type=checkbox]::before,input[type=checkbox]::after{display:none!important}[aria-pressed=true],[aria-selected=true]{border:2px solid Highlight!important}}

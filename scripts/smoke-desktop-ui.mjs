@@ -129,6 +129,7 @@ try{
    if(command==='companion_update_status')return window.testUpdateStatus?structuredClone(window.testUpdateStatus):{phase:'current',message:'No newer release',auto:true};
    if(command==='companion_update_unsigned'){window.testUpdateStatus.unsignedOptIn=args.enabled;return null;}
    if(command==='companion_probe_result')return {state:'idle'};
+   if(command==='companion_workspace_export')return 'MrEz-workspace-123.json';
    if(command==='get_settings')return {};
    return null;
   }}};
@@ -158,6 +159,13 @@ try{
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();await shell.locator('nav button[data-tab="overview"]').click();
+ await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();
+ await shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('#performance-preview[open] > summary').waitFor();
+ await shell.locator('#performance .compact-panel > button').click();
+ await shell.locator('#performance .overlay-help').getByText('Visibility rules',{exact:true}).click();
+ assert(await shell.locator('#visibility-custom').evaluate(e=>e.open));
+ await shell.locator('#visibility-custom > summary').click();
+ await shell.locator('nav button[data-tab="overview"]').click();
  await shell.locator('#setup-open').click();await shell.locator('#setup-dialog').waitFor();await shell.locator('#setup-test').click();
  await shell.waitForFunction(()=>window.setupPreviewSent);
  await shell.locator('#setup-confirm').click();
@@ -195,7 +203,10 @@ try{
  await shell.locator('#update-unsigned').check();await shell.waitForFunction(()=>document.querySelector('#update-unsigned').checked&&!document.querySelector('#update-install').disabled);
  await shell.locator('#update-unsigned').uncheck();await shell.waitForFunction(()=>!document.querySelector('#update-unsigned').checked&&document.querySelector('#update-install').disabled);
  await shell.evaluate(()=>window.testUpdateStatus={phase:'current',message:'Signed installation',auto:false,unsignedInstallation:false,unsignedOptIn:false,unsignedUpdate:false});await shell.locator('#update-unsigned-row').waitFor({state:'hidden',timeout:15000});
- await shell.locator('#workspace-backup summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();
+ await shell.locator('#workspace-backup > summary').click();
+ await shell.locator('#backup-download').click();
+ await shell.locator('#backup-status').getByText(/Saved to Downloads/).waitFor();
+ await shell.locator('#backup-manual summary').click();await shell.locator('#backup-export').click();const backupText=await shell.locator('#backup-json').inputValue();assert.equal(JSON.parse(backupText).assistants.length,8);await shell.locator('#backup-inspect').click();await shell.locator('#backup-status').getByText('No changes needed.').waitFor();
  const changedBackup=JSON.parse(backupText);
  changedBackup.assistants.find(a=>a.id==='hidden-cube-radar').hideUnfocused=true;
  changedBackup.assistants.find(a=>a.id==='performance-monitor').hideClosed=true;
@@ -293,6 +304,8 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map:20},seq:1,at:Date.now()}));
  await objective.locator('#session-status').filter({hasText:'Abyss'}).waitFor();
   await objective.locator('#overlay').uncheck();await objective.locator('#age').uncheck();await objective.locator('#locked').check();
+  await objective.locator('[data-layout-mode=standard]').click();
+  assert.equal(await objective.locator('#mode').inputValue(),'standard');
   await objective.locator('#reset-settings').click();
   assert(!await objective.locator('#overlay').isChecked()&&!await objective.locator('#age').isChecked()&&await objective.locator('#locked').isChecked(),'Appearance reset changed overlay behavior');
   await objective.locator('#overlay').check();await objective.locator('#age').check();await objective.locator('#locked').uncheck();
@@ -389,6 +402,12 @@ try{
  assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
  await shell.locator('nav button[data-tab="combat"]').click();
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await tracker.locator('#tracker-preview-toggle').click();
+ await tracker.locator('#tracker-layout-preview .ux-sample').first().waitFor();
+ await tracker.locator('#cooldown-layout').selectOption('tiles');
+ assert.equal(await tracker.locator('.tracker-samples.tiles').count(),1);
+ await tracker.locator('#tracker-reset').click();
+ assert.equal(await tracker.locator('#cooldown-layout').inputValue(),'list');
  const cooldownToggle=tracker.locator('#cooldown-enabled'),buffToggle=tracker.locator('#buff-enabled');
  assert.equal(await cooldownToggle.isChecked(),false);
  assert.equal(await buffToggle.isChecked(),false);
@@ -431,6 +450,13 @@ try{
  await secondBuff.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
  await shell.evaluate(buffState,{buffs:[],endedBuffs:[2,3]});
  await shell.waitForFunction(()=>window.buffNotices.at(-1)==='Sample buff ended · Second buff ended');
+ await secondBuff.getByText('Expired',{exact:true}).waitFor();
+ const noticeCount=await shell.evaluate(()=>window.buffNotices.length);
+ await shell.evaluate(buffState,{buffs:[],endedBuffs:[2,3]});
+ await tracker.locator('#buffs-count').getByText('2 / 8 selected',{exact:true}).waitFor();
+ assert.equal(await shell.evaluate(()=>window.buffNotices.length),noticeCount);
+ await tracker.locator('#copy-buff-alerts').click();
+ assert(await secondBuff.getByRole('checkbox',{name:'Popup alert for Second buff'}).isChecked());
  await cooldownToggle.uncheck();
  await tracker.locator('#cooldown-options').waitFor({state:'hidden'});
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).isVisible(),true);
@@ -617,6 +643,9 @@ try{
  assert(await meter.locator('#standbyEnergy').isChecked());
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===false&&window.testMeterPayload.prefs.standbyOpacity===81);
  await meter.locator('#preset-delete').click();
+ await meter.locator('#preset-keep').click();
+ assert.equal(await meter.locator('#theme-dummy').inputValue(),'custom:Renamed');
+ await meter.locator('#preset-delete').click();await meter.locator('#preset-confirm').click();
  await meter.locator('#preset-save:enabled').waitFor();
  for(const scope of ['dummy','standby','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'');
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
@@ -670,6 +699,8 @@ try{
   if(name==='boss-telegraph'){
    await frame.locator('.raidModes').filter({hasText:/Text .*Voice .*Bingo/}).waitFor();
    assert.equal(await frame.locator('.groups').evaluate(e=>getComputedStyle(e).overflowY),'auto');
+   assert.equal(await frame.locator('#supported-encounters li').count(),8);
+   assert.match(await frame.locator('#supported-encounters').textContent(),/Ludra Hard/);
    const library=frame.locator('.groups');
    await library.evaluate(node=>node.querySelectorAll('details').forEach(d=>d.open=true));
    await library.locator('.group:last-child .boss').first().waitFor({state:'attached'});
@@ -807,7 +838,10 @@ try{
   });
   assert.deepEqual(await page.locator(".driver-impact").allTextContents(),["+23.3 pp","−16.4 pp"]);
   assert.deepEqual(await page.locator(".detail-number strong").allTextContents(),["42,261","53.3%","98.4%"]);
-  assert.match(await page.locator(".driver-note").first().textContent(),/30.0%/);
+  await page.getByRole("button",{name:"Advanced",exact:true}).click();
+  await page.getByText("More hit statistics",{exact:true}).click();
+  await page.locator(".ux-stat-details .driver-note").waitFor();
+  assert.match(await page.locator(".ux-stat-details .driver-note").textContent(),/Without Condemnation, direct crit is 30.0%/);
   await page.getByRole("button",{name:"Skills",exact:true}).click();
   for(const [name,tab] of [["damage","Damage"],["crit","Crit impact"],["accuracy","Accuracy"]]){
    await page.getByRole("button",{name:tab,exact:true}).click();
