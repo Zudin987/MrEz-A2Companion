@@ -6,12 +6,12 @@ const $=id=>document.getElementById(id);
 const specs=[
  {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."},
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
- {id:"heal-alert",tab:"combat",name:"Cooldown & Buff Tracker",icon:"◉",desc:"Track your own skill cooldowns, charges and timed buffs."},
- {id:"objective-tracker",tab:"objective",name:"Objective Overlay",icon:"◎",desc:"Track boss and Corridor Core HP."},
+ {id:"heal-alert",tab:"combat",name:"Cooldowns & Buffs",icon:"◉",desc:"Track your own skill cooldowns, charges and timed buffs."},
+ {id:"objective-tracker",tab:"objective",name:"Boss HP Tracker",icon:"◎",desc:"Objective overlay: track boss and Corridor Core HP."},
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"See item recommendations and skin ownership."},
- {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
+ {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube Radar",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
  {id:"event-timers",tab:"timers",name:"Event Timers",icon:"◷",desc:"See upcoming events and pin field boss respawns."},
- {id:"performance-monitor",tab:"performance",name:"Performance",icon:"⌁",desc:"View live ping, game FPS and daily averages."}
+ {id:"performance-monitor",tab:"performance",name:"Ping & FPS",icon:"⌁",desc:"Performance monitor: live ping, game FPS and daily averages."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map(),scrollPositions=new Map();let meterSettingsPending=false;
@@ -361,7 +361,7 @@ $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
-const quickPages=[{tab:"overview",name:"Overview",desc:"Session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Preferences",desc:"Updates and background operation"},{tab:"diagnostics",name:"Diagnostics",desc:"Connection and support"},
+const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
  {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
  {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
  {tab:"meter",name:"Change DPS font color bar opacity",desc:"visual appearance brightness text size theme",task:"meter-appearance"},

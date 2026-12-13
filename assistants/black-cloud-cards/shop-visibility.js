@@ -79,8 +79,9 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   closeBadges();
   restart();
   try{
-   status("Switch back to AION 2 with the "+labels[kind]+" visible. Sampling in 4 seconds.");
-   await sleep(([4,8,12].includes(Number(get("shop-capture-delay")?.value))?Number(get("shop-capture-delay").value):4)*1000);
+   const delay=[4,8,12].includes(Number(get("shop-capture-delay")?.value))?Number(get("shop-capture-delay").value):4;
+   status("Switch back to AION 2 with the "+labels[kind]+" visible. Sampling in "+delay+" seconds.");
+   await sleep(delay*1000);
    if(run!==trainingEpoch)return;
    if(!eligible())throw new Error("Open the shop in the foreground and try again.");
    const first=await read();

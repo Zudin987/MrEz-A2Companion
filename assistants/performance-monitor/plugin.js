@@ -70,7 +70,7 @@ function render() {
   if (visible) {
     Companion.put($("ping"), live.transition?"Loading…":label(live.ping, "ms"));
     Companion.put($("fps"), label(live.fps, "FPS"));
-    Companion.put($("jitter"), label(live.jitter, "ms"));
+    Companion.put($("jitter"), label(live.jitter, "ms"));$("jitter").title="Variation in ping, measured in milliseconds. Lower variation generally means a more stable connection.";
     const note = {
       needsAdmin: "Windows administrator access is required to sample game FPS.",
       unsupported: "Game FPS tracking is unavailable on this system.",

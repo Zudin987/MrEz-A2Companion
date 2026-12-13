@@ -351,7 +351,7 @@ const MeterDetails=(()=>{
   el.append(caption,value,note);parent.append(el);return {el,caption,value,note};
  }
  function mode(st,value){
-  st.mode=value;st.root.dataset.skillMode=value;st.accuracyNote.hidden=value!=="hit";
+  st.mode=value;st.root.dataset.skillMode=value;st.accuracyNote.hidden=value!=="hit";if(value==="crit"||value==="hit")st.hitDetails.open=true;
   for(const tab of st.tabs)tab.setAttribute("aria-pressed",String(tab.dataset.mode===value));
   const labels={damage:["Skill","Crit","Damage","Share"],crit:["Skill","Crits / hits","Crit","Impact"],hit:["Skill","Hit rate","Miss","Resist"]}[value];
   st.columns.replaceChildren(...labels.map(text=>E("span","",text)));
@@ -368,10 +368,10 @@ const MeterDetails=(()=>{
   const defense=E("div","detail-defense");
   st.defense=["Misses","Resists","Parries","Shield blocks"].map(text=>metric(defense,text));
   defense.title="Parry and shield block are observed flags on direct damage. They can overlap. Zero-damage blocks are unavailable.";
-  root.append(defense,st.accuracyNote);
+  const advanced=E("details","analysis-effect ux-stat-details");advanced.append(E("summary","","More hit statistics"));advanced.append(defense,st.accuracyNote);root.append(advanced);st.hitDetails=advanced;
   st.sheet=E("div","detail-sheet");
   st.accuracy=E("strong","");st.critical=E("strong","");
-  st.sheet.append(E("span","","Avg Accuracy Bonus"),st.accuracy,E("span","","Avg Critical Hit"),st.critical);root.append(st.sheet);
+  st.sheet.append(E("span","","Avg Accuracy Bonus"),st.accuracy,E("span","","Avg Critical Hit"),st.critical);advanced.append(st.sheet);
   const box=E("section","detail-drivers"),head=E("div","driver-title");
   st.driverLabel=E("strong","","Crit drivers");st.sample=E("span","");head.append(st.driverLabel,st.sample);box.append(head);
   st.drivers=["Raises","Lowers"].map((name,i)=>{
@@ -379,7 +379,7 @@ const MeterDetails=(()=>{
    line.dataset.dir=i?"down":"up";line.append(tag,skill,count,impact);box.append(line);
    return {line,skill,count,impact};
   });
-  st.explanation=E("small","driver-note");box.append(st.explanation);root.append(box);
+  st.explanation=E("small","driver-note");box.append(st.explanation);advanced.append(box);
  }
  function updateSummary(st,r,v){
   const {flags,all,crit,direct,crits,partial,up,down}=st.analysis;
@@ -399,7 +399,7 @@ const MeterDetails=(()=>{
   const ranked=MeterLogic.rows(v).sort((a,b)=>b.damage-a.damage),rank=ranked.findIndex(x=>x.id===r.id);
   put(st.record,[rank>=0&&!v.truncated?"#"+(rank+1):null,v.truncated?"Partial":null,Number.isFinite(r.share)?rate(r.share)+(v.captureScope==="nearby"?" observed":" share"):null,
    MeterLogic.elapsed(v.duration),Number.isFinite(r.deaths)?num(r.deaths)+(r.deaths===1?" death":" deaths"):null].filter(Boolean).join("  ·  "));
-  st.heals.hidden=!(r.healing>0);put(st.heals,fmt(r.hps)+" HPS");
+  st.heals.hidden=!(r.healing>0);put(st.heals,fmt(r.hps)+" observed HPS");st.heals.title="Observed healing may include overheal; not verified effective healing.";
   [r.misses,r.resists,flags?r.effectsV1[9]:null,flags?r.effectsV1[8]:null].forEach((value,i)=>{
    put(st.defense[i],num(value));st.defense[i].classList.toggle("has-events",value>0);
   });
@@ -450,7 +450,7 @@ const MeterDetails=(()=>{
   st.ping=E("strong","");st.fps=E("strong","");st.connection.append(E("span","","Avg ping"),st.ping,E("span","","Avg FPS"),st.fps);root.append(st.connection);
   st.castBox=E("details","analysis-casts");st.castBox.append(E("summary","","Own observed skill starts"));st.castList=E("div","");st.castBox.append(st.castList);root.append(st.castBox);root.append(E("p","analysis-note","Damage events count packets, not skill casts or individual hit components. Healing and boss damage taken are observed for tracked actors during the focused fight; missing events are not estimated."));
   st.rotation=E("details","analysis-casts");st.rotation.append(E("summary","","Skill rotation (your observed casts)"));st.rotationFilter=E("select","review-range-select");st.rotationFilter.setAttribute("aria-label","Opening rotation range");for(const [n,label] of [[0,"All retained"],[15,"Opening 15s"],[30,"Opening 30s"],[60,"Opening 60s"]])st.rotationFilter.append(new Option(label,String(n)));st.rotationRows=E("div","");st.rotation.append(st.rotationFilter,st.rotationRows);root.append(st.rotation);
-  st.survival=E("details","analysis-casts");st.survival.append(E("summary","","Survival · observed incoming damage"));st.survivalRows=E("div","");st.survival.append(st.survivalRows);root.append(st.survival);
+  st.survival=E("details","analysis-casts");st.survival.append(E("summary","","Deaths & survival (observed damage)"));st.survivalRows=E("div","");st.survival.append(st.survivalRows);root.append(st.survival);
   st.range=E("details","analysis-casts");st.range.append(E("summary","","Damage timeline"));st.rangeStart=E("select","review-range-select");st.rangeEnd=E("select","review-range-select");st.rangeStart.setAttribute("aria-label","First bucket");st.rangeEnd.setAttribute("aria-label","Last bucket");st.rangeRows=E("p","analysis-note");st.personalRangeRows=E("p","analysis-note");st.rangeReset=button("Entire fight",()=>{st.rangeKey=null;renderRoadmap(st);});const lastWindow=seconds=>button("Last "+seconds+"s",()=>{
    const end=st.rangeEnd.options.length-1;if(end<0)return;
    st.rangeEnd.selectedIndex=end;

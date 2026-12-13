@@ -168,7 +168,7 @@ try{
  await shell.locator('#cards .assistant-state').filter({hasText:'game closed'}).first().waitFor();
  await shell.evaluate(()=>window.testGameState='error');
  await shell.locator('#guide-title').filter({hasText:'Connection unavailable'}).waitFor();
- assert(await shell.locator('#cards input[aria-label="Enable Hidden Cube"]').isEnabled(),'Capture failure disabled settings');
+ assert(await shell.locator('#cards input[aria-label="Enable Hidden Cube Radar"]').isEnabled(),'Capture failure disabled settings');
  await shell.evaluate(()=>window.testGameState='connected');
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());
@@ -182,7 +182,7 @@ try{
  await shell.locator('nav button[data-tab="overview"]').click();
 
  const stableMeter=await shell.locator('#cards input[aria-label="Enable DPS Meter"]').elementHandle();
- const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube"]');
+ const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube Radar"]');
  assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');assert(await stableMeter.evaluate(e=>e.isConnected),'Unchanged assistant should retain its DOM control');
  await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();

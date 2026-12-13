@@ -185,6 +185,7 @@ function render(list, now) {
     if (selected === "pinned") return isPinned(item.id);
     return EventArt.category(item)===selected;
   });
+  shown.sort((a,b)=>Number(isPinned(b.item.id))-Number(isPinned(a.item.id)));
   const wanted = shown.map(({item}) => item.id);
   if (wanted.join() !== order.join()) {
     const container = $("timers");
@@ -203,7 +204,7 @@ function render(list, now) {
     EventArt.update(row.icon,EventArt.icon(item,state.active===true));
     Companion.put(row.pin, pinned ? "★" : "☆");
     row.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${item.name}`);
-    row.pin.setAttribute("aria-pressed", String(pinned));
+    row.pin.setAttribute("aria-pressed", String(pinned));row.pin.title=pinned?"Unpin event; reminders follow your reminder settings":"Pin event for quick access and optional reminders";
     Companion.put(row.time, state.label ?? TimerLogic.countdown(state.at, now));
     row.time.title = state.at ? when.format(state.at) : "";
     const age = state.seen ? ` · read ${TimerLogic.countdown(now + Math.max(0, now - state.seen), now)} ago` : "";
