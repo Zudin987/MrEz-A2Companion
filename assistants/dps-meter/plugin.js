@@ -20,7 +20,7 @@ function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),valu
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",captureWarning);
 $("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{await a2.storage.set("meter-capture-policy",captureRead());Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
 const historyKey=CompanionHistory.fightKey;
-function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
+function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
 function showCommittedHistory(next){
  if(next===history)return;
@@ -34,6 +34,7 @@ function queueHistory(task){
 }
 async function persistFight(view){
  const {rollingPerformance,partyFrames,...saved}=view;
+ if(saved.review){const {buffPrevious,buffLastIdentity,buffLastAt,...review}=saved.review;saved.review=review;}
  showCommittedHistory(await archive.save(saved));
 }
 async function removeHistory(entries){
@@ -72,7 +73,7 @@ const saves=CompanionHistory.writer((view,current)=>queueHistory(async()=>{
 $("history-retry").onclick=()=>saves.retry();
 function saveSignature(view){
  return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.attempt,view.skillDetailsComplete,
-  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0]]);
+  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms]);
 }
 function remember(view,force=false){
  if(!prefs.record||!view?.id||!MeterLogic.rows(view).length)return;
@@ -464,9 +465,11 @@ function transfer(action){
   const records=CompanionHistory.parseBackup(box.value);
   let added=0;
   for(const record of records){
-   if(history.some(h=>h.id===record.id)||live?.id===record.id)continue;
    if(record.last<MeterLogic.retentionStart(prefs.retention))continue;
-   await persistFight(record);added++;
+   const existing=live?[...history,summarize(live)]:history;
+   const candidate=CompanionHistory.importCandidate(record,existing,MeterLogic.job);
+   if(!candidate)continue;
+   await persistFight(candidate);added++;
   }
   status.textContent=added+" added. "+(records.length-added)+" existing or outside retention.";
  }).catch(e=>{status.textContent=String(e.message||e);}).finally(()=>{$("transfer-in").disabled=$("transfer-out").disabled=false;});

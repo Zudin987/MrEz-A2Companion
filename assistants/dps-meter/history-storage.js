@@ -145,6 +145,20 @@ const CompanionHistory = (() => {
       size:()=>pending.size
     };
   }
+  // Import records under a stable local key when two observers used the same fight ID.
+  // Match the source ID plus observer identity; never overwrite a saved or live capture.
+  function importCandidate(record,existing,normalizeJob=x=>String(x??"").toLowerCase()){
+    const observer=record.rows.find(r=>r.own),identity=JSON.stringify([record.serverId??null,observer?.name??null,observer?.job??null]);
+    const origin=record.importOrigin||record.id;
+    const original=existing.find(e=>e.id===record.id||fightKey(e.id)===fightKey(record.id));
+    const same=e=>JSON.stringify([e.serverId??null,e.ownName??null,normalizeJob(e.ownClass)])===JSON.stringify([record.serverId??null,observer?.name??null,normalizeJob(observer?.job)]);
+    if(existing.some(e=>(e.importOrigin||e.id)===origin&&same(e)))return null;
+    if(!original)return record;
+    let hash=2166136261;for(const ch of JSON.stringify([origin,identity]))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
+    const prefix="import-"+(hash>>>0).toString(16)+"-"+String(origin).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,26);
+    for(let i=0;i<=250;i++){const id=prefix+(i?"-"+i:"");if(!existing.some(e=>fightKey(e.id)===fightKey(id)))return {...record,id,importOrigin:origin};}
+    throw Error("Could not allocate a distinct encounter ID.");
+  }
   function parseBackup(text){
     if(text.length>12*1024*1024)throw Error("Backup exceeds the batch limit.");
     const data=JSON.parse(text);
@@ -159,6 +173,7 @@ const CompanionHistory = (() => {
       check(Array.isArray(v.rows)&&v.rows.length>0&&v.rows.length<=32);
       check([v.timeline,v.ownCasts,v.review?.buffs,v.review?.events,v.review?.markers].every(list=>list==null||Array.isArray(list)&&list.length<=120&&list.every(x=>x&&typeof x==="object")));
       check([v.notes,v.session,v.targetName,v.runLabel].every(x=>x==null||typeof x==="string"&&x.length<=500));
+      check(v.importOrigin==null||typeof v.importOrigin==="string"&&/^[a-zA-Z0-9:_-]{1,55}$/.test(v.importOrigin));
       for(const row of v.rows){
         check(typeof row?.name==="string"&&row.name.length<=128&&Number.isFinite(row.damage)&&row.damage>=0);
         check(Array.isArray(row.skills)&&row.skills.length<=96&&row.skills.every(s=>s&&Number.isFinite(s.damage)&&Number.isInteger(s.code)));
@@ -171,5 +186,5 @@ const CompanionHistory = (() => {
     }
     return data.records;
   }
-  return {open,fightKey,writer,parseBackup};
+  return {open,fightKey,writer,parseBackup,importCandidate};
 })();

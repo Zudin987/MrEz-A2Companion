@@ -209,7 +209,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
  }
  function rotation(v,seconds=Infinity){
   if(!Number.isFinite(v?.start)||!Array.isArray(v?.castOrder))return [];
-  const names=new Map((v.ownCasts||[]).map(c=>[c.code,c.name]));
+  const names=new Map((Array.isArray(v.ownCasts)?v.ownCasts:[]).filter(c=>c&&typeof c==="object").map(c=>[c.code,c.name]));
   return v.castOrder.slice(-256).filter(x=>Array.isArray(x)&&Number.isSafeInteger(x[0])&&Number.isInteger(x[1])&&x[0]>=v.start&&x[0]-v.start<seconds*1000).sort((a,b)=>a[0]-b[0]).map(([at,code],i,a)=>({ms:at-v.start,code,name:names.get(code)||String(code),gap:i?at-a[i-1][0]:null}));
  }
  // Manually assigned dungeon runs; no inference across reconnects or ambiguous identities.

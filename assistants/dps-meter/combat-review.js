@@ -17,7 +17,8 @@ const CombatReview=(()=>{
   const t=v.sampleAt??v.last;
   const r=v.review=prev?.review||{events:[],buffs:[],buffTicks:0,ticks:0,initial:{},markers:[]};
   if(prev?.notes!=null){v.notes=prev.notes;v.session=prev.session;}
-  if(v.idle||r.tick===t)return v;
+  if(prev?.runLabel!=null)v.runLabel=prev.runLabel;
+  if(v.idle||v.ended||!Number.isFinite(t)||r.tick!=null&&t<=r.tick)return v;
   const continuous=r.tick!=null&&t>r.tick&&t-r.tick<3500;
   r.tick=t;r.ticks++;
   if(Number.isFinite(v.groupCurrentDps)&&v.groupCoverage&&!v.truncated){
@@ -41,7 +42,9 @@ const CombatReview=(()=>{
    }
   }
   const player=own(v);
-  if(buff&&v.serverId&&buff.identity===v.serverId+":"+player?.name&&Math.abs(t-buff.at)<2000&&Array.isArray(buff.buffs)){
+  if(buff&&v.serverId&&player&&buff.identity===v.serverId+":"+player.name&&Math.abs(t-buff.at)<2000&&Array.isArray(buff.buffs)){
+   if(r.buffLastIdentity===buff.identity&&Number.isFinite(r.buffLastAt)&&buff.at<=r.buffLastAt){delete r.buffPrevious;return v;}
+   r.buffLastIdentity=buff.identity;r.buffLastAt=buff.at;
    r.buffTicks++;
    const observed=new Map(buff.buffs.slice(0,64).filter(b=>b&&Number.isSafeInteger(b.id)).map(b=>[b.id,b]));
    const prior=r.buffPrevious,paired=continuous&&prior?.identity===buff.identity&&prior.tick<t&&t-prior.tick<3500&&buff.at>prior.sampleAt&&buff.at-prior.sampleAt<3500&&Number.isFinite(player.damage)&&Number.isFinite(prior.damage)&&player.damage>=prior.damage;

@@ -270,6 +270,13 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.6.0'){$notes=@'
+          - Added private rotation and encounter comparisons, timeline ranges and observed death recaps.
+          - Added optional dungeon party HP frames and compact cooldown/buff layouts.
+          - Added local dungeon run grouping, anonymous PNG/HTML reports and safer imports.
+          - Improved sampled buff analysis and bounded recording. No public rankings or combat-log uploads.
+          '@
+          }
           if($version -ceq '1.5.3'){$notes=@'
           - Updated default DPS Meter and Event Timer settings.
           - Corrected Asia siege and boss timers.

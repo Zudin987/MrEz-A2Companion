@@ -42,6 +42,14 @@ assert.equal(sample.review.buffs.find(b=>b.id===1).observedEnds,1);
 assert.equal(sample.review.buffs.find(b=>b.id===2).observedStarts,1);
 sample=sampleBuff(1000,9000,[2],sample);assert.equal(sample.review.buffs.find(b=>b.id===2).alignedDamage,100);
 const friend={...fight,id:"friend",rows:[{...me,name:"Friend"}]};assert.equal(m.compareFights(fight,friend).comparable,false);assert.equal(m.rotationComparable(fight,friend),true);assert.equal(m.rotationComparable(fight,{...friend,serverId:3}),false);
+const oldSample=sampleBuff(100,1000,[1],null);
+const repeat=review.ingest({...fight,sampleAt:1500},oldSample,{identity:"2:PrivateName",at:1000,buffs:[{id:1,name:"Buff 1"}]});
+assert.equal(repeat.review.buffTicks,1);
+const existing=[{id:fight.id,ownName:me.name,ownClass:"cleric",serverId:2}];
+assert.equal(history.importCandidate(fight,existing,m.job),null);
+const friendRecord={...fight,rows:[{...me,name:"Friend"}]};
+const distinct=history.importCandidate(friendRecord,existing,m.job);assert.notEqual(distinct.id,fight.id);assert.equal(distinct.importOrigin,fight.id);
+assert.equal(history.importCandidate(friendRecord,[...existing,{id:distinct.id,importOrigin:distinct.importOrigin,ownName:"Friend",ownClass:"cleric",serverId:2}],m.job),null);
 let current=null;
 for(let i=0;i<28800;i++){
  const sampleAt=1000*i+100;
