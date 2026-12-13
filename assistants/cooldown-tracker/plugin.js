@@ -64,7 +64,7 @@ function entryState(g,id,r){
 }
 const discoverPending=new Map(),latestDiscovered=new Map();
 function discoveryUi(g){const button=$(g.key==="buffs"?"add-buff":"add-skill"),note=$(g.key==="buffs"?"buff-discovery":"skill-discovery");button.onclick=()=>{discoverPending.set(g.key,true);$(g.search).value="";$(g.list+"-selected-only").checked=false;settings(g,true);Companion.put(note,g.key==="buffs"?"Gain a timed buff in game. Its name will appear here.":"Use the skill in game. Its name will appear here.");};}
-for(const g of groups)discoveryUi(g);
+for(const g of groups){discoveryUi(g);$(g.key==="buffs"?"copy-buff-alerts":"copy-skill-alerts").onclick=()=>{const entries=selected(g);if(entries.length<2){feedback("Select at least two entries first.");return;}const [sourceId,source]=entries[0],keys=["popup","tts","lead","message","timer"];let count=0;for(const [id] of entries.slice(1)){const target=config(g)[id];for(const k of keys){if(Object.hasOwn(source,k))target[k]=source[k];else delete target[k];}count++;}if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));settings(g,true);feedback("Copied alert options to "+count+" selected entries.");};}
 function settings(g,force=false){
  if(!visible&&!force)return;
  const query=$(g.search).value.toLowerCase(),c=config(g),rows=active(g),only=$(g.list+"-selected-only").checked;Companion.put($(g.list+"-count"),selected(g).length+" / 8 selected");

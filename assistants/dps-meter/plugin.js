@@ -145,6 +145,7 @@ function paint(force=false){if(!ready)return;
   (standbyTelemetry?.outside===true||(!live||live.idle)&&Number.isInteger(standbyTelemetry?.mapId)&&!(standbyTelemetry.mapId>=600000&&standbyTelemetry.mapId<700000))&&
   !(prefs.standbyHideAbyss&&Number.isInteger(standbyTelemetry?.mapId)&&standbyTelemetry.mapId>=20&&standbyTelemetry.mapId<=23);
  const standby=eligible?StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow):null;
+ if(visible&&activeMeterTab==="appearance"){const reason=!prefs.overlay?"Show overlay is off.":!prefs.standby?"Standby card is off.":!gameRunning?"Waiting for AION 2.":quickFight?"Viewing a saved fight.":shown&&!shown.idle?"Combat is active.":!eligible?"Standby is not eligible in this area or context.":!standby?.name?"Waiting for character information.":shown&&!prefs.standbyAfterIdle&&!standbyForIdle?"Keeping the last combat results. Enable Replace idle results to show standby.":"Standby is eligible. Workspace visibility rules may still hide it.";Companion.put($("standby-eligibility"),reason);}
  if(standby?.name&&(!shown||prefs.standbyAfterIdle||standbyForIdle)){
    const look=resolveTheme("standby");
    const {width,scale,lock,opacity,overall,animation,motion}=look;
@@ -296,9 +297,12 @@ for(const box of document.querySelectorAll(".appearance-options details.visual-g
 resetCategory($("panel-options"),"opacity and scale");
 resetCategory($("bar-options"),"bar layout");
 resetCategory($("card-options"),"standby appearance");
+const standbyLayouts={full:[true,true,true],simple:[true,false,true],photo:[true,false,false]};const standbyLayoutKeys=["standbyIdentity","standbyEnergy","standbyPerformance"];function syncStandbyLayout(){const key=Object.keys(standbyLayouts).find(k=>standbyLayoutKeys.every((x,i)=>prefs[x]===standbyLayouts[k][i]));$("standby-layout-preset").value=key||"custom";} $("standby-layout-preset").onchange=()=>{const choice=standbyLayouts[$("standby-layout-preset").value];if(choice)applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(standbyLayoutKeys.map((k,i)=>[k,choice[i]]))},appearanceBase);};
 const standbyAdvanced=document.createElement("details");standbyAdvanced.className="ux-advanced";const standbySummary=document.createElement("summary");standbySummary.textContent="Advanced standby appearance";standbyAdvanced.append(standbySummary);for(const key of Object.keys(cardLabels)){if(["standbyPhoto","standbyIdentity","standbyEnergy","standbyPerformance","standbyFollowOpacity","standbyFollowScale","standbyOpacity","standbyScale"].includes(key))continue;const el=$(key).closest(".setting");standbyAdvanced.append(el);}$("card-options").append(standbyAdvanced);
-const visualOptions=document.querySelector(".appearance-options");function visualMode(advanced){$("visual-quick-fields").hidden=advanced;visualOptions.classList.toggle("ux-quick-visual",!advanced);$("visual-quick").setAttribute("aria-pressed",String(!advanced));$("visual-advanced").setAttribute("aria-pressed",String(advanced));} $("visual-quick").onclick=()=>visualMode(false);$("visual-advanced").onclick=()=>visualMode(true);visualMode(false);
+const visualOptions=document.querySelector(".appearance-options");function visualMode(advanced){$("visual-quick-fields").hidden=advanced;$("quick-text-size-field").hidden=advanced;visualOptions.classList.toggle("ux-quick-visual",!advanced);$("visual-quick").setAttribute("aria-pressed",String(!advanced));$("visual-advanced").setAttribute("aria-pressed",String(advanced));} $("visual-quick").onclick=()=>visualMode(false);$("visual-advanced").onclick=()=>visualMode(true);visualMode(false);
 const quickVisualFields=[["barFill","Bar fill"],["barBrightness","Bar brightness"],["fontFamily","Font"],["ownHighlight","Highlight my character"]];const quickVisualMap=new Map();for(const [id,title] of quickVisualFields){const original=$(id),label=document.createElement("label"),caption=document.createElement("b"),copy=original.cloneNode(true);copy.id="quick-"+id;copy.removeAttribute("name");label.className="setting";caption.textContent=title;label.append(caption,copy);if(copy.type==="range"){const readout=document.createElement("output");readout.textContent=copy.value;label.append(readout);copy.addEventListener("input",()=>{readout.textContent=copy.value;original.value=copy.value;original.dispatchEvent(new Event("input",{bubbles:true}));});}copy.addEventListener("change",()=>{original.value=copy.value;original.dispatchEvent(new Event("change",{bubbles:true}));});quickVisualMap.set(id,copy);$("visual-quick-fields").append(label);}
+const textSizeKeys=["nameSize","numberSize","smallSize","headerSize"];function syncQuickTextSize(){const sizes=textSizeKeys.map(k=>String(prefs[k]));const value=sizes.every(x=>x===sizes[0])&&["85","100","115","125"].includes(sizes[0])?sizes[0]:"custom";$("quick-text-size").value=value;}
+$("quick-text-size").onchange=()=>{const n=Number($("quick-text-size").value);if(![85,100,115,125].includes(n))return;applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(textSizeKeys.map(k=>[k,n]))},appearanceBase);appearanceFeedback("Text size updated. Undo restores your previous sizes.");};
 $("crop-center").onclick=()=>{for(const id of ["crop-x","crop-y"]){$(id).value="0";$(id).dispatchEvent(new Event("input",{bubbles:true}));}};
 let pendingPreview=0;
 function schedulePreview(key,value){
@@ -451,7 +455,7 @@ function syncControls(){
  for(const key of ["opacity","overall","scale"])$(key+"-value").textContent=prefs[key]+"%";
  syncBarOpacity(prefs.barOpacity);
  syncAppearancePreset();
- for(const [id,node] of quickVisualMap){node.value=$(id).value;const out=node.parentElement.querySelector("output");if(out)out.textContent=node.value;}
+ syncStandbyLayout();syncQuickTextSize();for(const [id,node] of quickVisualMap){node.value=$(id).value;const out=node.parentElement.querySelector("output");if(out)out.textContent=node.value;}
 }
 let undoLook=null;
 function jumpToSettings(id){

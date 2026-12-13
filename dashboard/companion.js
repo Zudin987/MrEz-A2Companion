@@ -48,7 +48,7 @@ function updateConnectionGuide(){
  offline:["Start AION 2","Log in to your character to activate enabled assistants."],
  waiting:["Enter the game","Enter a map so Companion can identify your character."],
  connected:["Ready to play",""],
- error:["Connection unavailable","Open Diagnostics to reconnect or copy engine details."]
+ error:["Connection unavailable","Open Troubleshooting to reconnect or copy support information."]
  }[gameState];
  $("connection").dataset.state=gameState;
  $("guide-title").closest("section").hidden=gameState==="connected";

@@ -18,7 +18,7 @@ export function stageShopVision(bundle){
  page=replace(page,'<h2>Overlay setup</h2><p>Align badges to your shop layout and run a preview.</p>','<h2>Badge setup</h2><h3>1. Align the cards</h3><p>Open the Black Cloud shop and align the badges to the grid.</p>');
  const preview='<button type="button" id="preview">Test badge layout</button>';
  page=replace(page,preview,'');
- page=replace(page,'<details><summary>Live badge controls</summary>',controls+'<h3>3. Verify placement</h3><div class="toolbar">'+preview+'</div><details><summary>Live badge controls</summary>');
+ page=replace(page,'<details><summary>Live badge controls</summary>',controls+'<h3>3. Verify placement</h3><p>Open the grid, then an item purchase panel. The checks below update only when those views are detected.</p><p id="shop-verify-grid" role="status">Grid: not yet verified</p><p id="shop-verify-purchase" role="status">Purchase: not yet verified</p><div class="toolbar">'+preview+'</div><details><summary>Live badge controls</summary>');
  fs.writeFileSync(html,page);
  let source=fs.readFileSync(panel,'utf8');
  source=replace(source,'  const mappingFor = (view)',`  const vision = window.createShopVisibility({

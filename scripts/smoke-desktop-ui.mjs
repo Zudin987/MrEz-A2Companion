@@ -381,7 +381,7 @@ try{
  await perf.locator('#export-csv').focus();
  await shell.keyboard.press('Control+k');await shell.locator('#quick-query').fill('CSV');await shell.locator('#quick-query').press('Enter');
  await perf.locator('#export-csv:focus').waitFor();
- await perf.locator('#history-actions summary').click();const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});
+ assert(await perf.locator('#history-actions').evaluate(e=>e.open));const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});
  await exportCsv.waitFor({state:'visible'});await exportCsv.click();
  await perf.locator('#csv-output').waitFor({state:'visible'});
  await perf.locator('#copy-csv').click();await perf.locator('#copy-status').filter({hasText:/CSV copied|Ctrl\+C/}).waitFor();
@@ -560,7 +560,7 @@ try{
   return label.bottom<=row.top&&Math.abs(label.right-row.right)<1;
  }), 'meter preview column header overlaps or misaligns with the first row');
  assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
- await meter.locator('#visual-advanced').click();await meter.locator('#percentBasis').selectOption('leader');
+ await meter.locator('#quick-text-size').selectOption('115');assert.equal(await meter.locator('#nameSize').inputValue(),'115');await meter.locator('#appearance-undo').click();await meter.locator('#visual-advanced').click();await meter.locator('#percentBasis').selectOption('leader');
  assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier (Modified)');
  await meter.locator('#preset-reapply').click();
@@ -821,13 +821,13 @@ try{
     skills:[{code:12,name:'Sample Skill 12',hits:40,crits:40,damage:300000,misses:3,resists:1},{code:13,name:'Other',hits:60,crits:12,damage:300000,misses:0,resists:0}]}}));
   assert.equal(await page.locator('.skill-search').inputValue(),'Sample Skill 12');
   assert.equal(await page.locator('.skill-sort').inputValue(),'impact');
-  const rotationPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Rotation · observed self casts'})});
+  const rotationPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Skill rotation (your observed casts)'})});
   await rotationPanel.locator('summary').click();
   await rotationPanel.getByRole('combobox',{name:'Opening rotation range'}).waitFor();
   await rotationPanel.getByRole('combobox',{name:'Opening rotation range'}).selectOption('15');
   await rotationPanel.getByText(/Rotation sample/).waitFor();
   await rotationPanel.locator('summary').click();
-  const rangePanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Timeline · selected encounter damage'})});
+  const rangePanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Damage timeline'})});
   await rangePanel.locator('summary').click();
   await rangePanel.getByText(/all-hit crit 60.0%/).waitFor();await rangePanel.locator('svg').waitFor();await rangePanel.getByRole('combobox',{name:'Timeline series'}).selectOption('both');await rangePanel.locator('svg').focus();await rangePanel.locator('svg').press('ArrowRight');await rangePanel.locator('.timeline-readout').getByText(/Group .*Self/).waitFor();
   await rangePanel.getByRole('combobox',{name:'Timeline metric'}).selectOption('damage');
@@ -836,7 +836,7 @@ try{
   await rangePanel.locator('.timeline-readout').getByText(/Group .*Self .* damage/).waitFor();
   await rangePanel.screenshot({path:path.join(output,'timeline-combined.png')});
   await rangePanel.locator('summary').click();
-  const survivalPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Survival · observed incoming damage'})});
+  const survivalPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Deaths & survival (observed damage)'})});
   await survivalPanel.locator('summary').click();
   await survivalPanel.getByText(/Observed attack/).waitFor();
   await survivalPanel.locator('summary').click();

@@ -160,7 +160,7 @@ function star(item) {
   const name = document.createElement("strong");
   name.textContent = item.name;
   const info = document.createElement("small");
-  head.append(name, info);
+  const reminder=document.createElement("small");reminder.className="event-reminder-state";head.append(name, info,reminder);
   const time = document.createElement("time");
   time.className = "timer-time";
   const pin = document.createElement("button");
@@ -175,9 +175,11 @@ function star(item) {
     if (!row.isConnected) (document.querySelector(".event-tabs button[aria-pressed=true]")?.offsetWidth?document.querySelector(".event-tabs button[aria-pressed=true]"):$("view")).focus();
   });
   row.append(icon, head, time, pin);
-  return {row, info, time, pin, icon};
+  return {row, info, time, pin, icon, reminder};
 }
 function render(list, now) {
+  const next=list.filter(({state})=>Number.isFinite(state.at)&&state.at>now).reduce((best,entry)=>!best||entry.state.at<best.state.at?entry:best,null);
+  Companion.put($("next-event"),next?"Next: "+next.item.name+" · "+TimerLogic.countdown(next.state.at,now)+" · "+next.state.source:"No upcoming time available yet.");
   const words = $("search").value.trim().toLowerCase();
   const selected = $("view").value;
   const shown = list.filter(({item, state}) => {
@@ -201,6 +203,7 @@ function render(list, now) {
   for (const {item, state} of shown) {
     const row = rows.get(item.id);
     const pinned = isPinned(item.id);
+    Companion.put(row.reminder,pinned?(prefs.alerts?"Pinned · reminders on":"Pinned · reminders off"):"");row.reminder.hidden=!pinned;
     EventArt.update(row.icon,EventArt.icon(item,state.active===true));
     Companion.put(row.pin, pinned ? "★" : "☆");
     row.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${item.name}`);

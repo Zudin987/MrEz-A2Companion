@@ -4,6 +4,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  let profiles=[];
  const dimensions=rect=>rect.width+"x"+rect.height;
  let profile=null,loaded=false,training=null,trainingBusy=false,pending=null,trainingEpoch=0,committing=false;
+ let verifiedGrid=false,verifiedPurchase=false;function verifyReset(){verifiedGrid=verifiedPurchase=false;for(const [id,label] of [["shop-verify-grid","Grid"],["shop-verify-purchase","Purchase"]]){const n=get(id);if(n)n.textContent=label+": not yet verified";}}
  let live=false,visible=false,state="unknown",streak=0,rect=null,timer=null,epoch=0,unknownSince=null;
  const enabled=()=>profile!==null;
  const allowed=()=>!live||(loaded&&!trainingBusy&&(!enabled()||visible));
@@ -36,6 +37,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   const nextVisible=next==="grid"&&streak>=2;
   const altered=nextVisible!==visible||moved;
   visible=nextVisible;
+  if(nextVisible&&!verifiedGrid){verifiedGrid=true;const n=get("shop-verify-grid");if(n)n.textContent="Grid: confirmed · badges eligible";}if(next==="purchase"&&streak>=2&&!verifiedPurchase){verifiedPurchase=true;const n=get("shop-verify-purchase");if(n)n.textContent="Purchase: confirmed · badges hidden";}
   liveStatus(next==="purchase"?"Purchase panel · badges hidden":nextVisible?"Shop grid confirmed · badges visible":next==="grid"?"Confirming shop grid…":"Unknown view · badges hidden");
   if(altered)change(frameRect);
  }
@@ -104,7 +106,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
    const saved=[{size,profile:next},...profiles.filter(p=>p.size!==size)].slice(0,4);
    committing=true;controls();await storage.set(key,{...next,profiles:saved});
    profiles=saved;
-   profile=next;
+   profile=next;verifyReset();
    training=null;
    status("Visual detection active. Badges show only on the confirmed shop grid.");
   }catch(error){if(run===trainingEpoch)status(error.message||String(error));}
@@ -120,7 +122,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   try{
    await storage.set(key,null);
    training=null;
-   profile=null;profiles=[];
+   profile=null;profiles=[];verifyReset();
    status("Pixel detection cleared. The existing shop controls are active.");
   }catch(error){status(error.message||String(error));}
   finally{trainingBusy=false;committing=false;controls();restart();}

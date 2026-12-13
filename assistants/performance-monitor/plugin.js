@@ -161,6 +161,7 @@ $("copy-csv").onclick=async()=>{
 };
 a2.on("companionTask",task=>{
  if(task!=="csv")return;
+ $("history-actions").open=true;
  const button=$("export-csv");
  const target=button.disabled?$("empty"):button;
  if(button.disabled)target.tabIndex=-1;
