@@ -743,7 +743,7 @@ $("watchdog").addEventListener("change",()=>saveLogging($("watchdog"),"update_se
 $("debug").addEventListener("change",()=>saveLogging($("debug"),"set_debug_logging",{enabled:$("debug").checked}));
 
 // Session-only native input engine; configuration is local, never automatically armed.
-const inputStorage="mrez.experimental.input.v2";
+const inputStorage="mrez.experimental.profiles.v3";
 const inputModes={fast:"10 ms",one_second:"1 second",random:"Random 10 ms–2 s"};
 const inputKeys=[
  ["Backspace",8],["Tab",9],["Enter",13],["Escape",27],["Space",32],
@@ -761,14 +761,81 @@ let inputIdentity="",inputDiscoverUntil=0,inputCatalogReading=false;
 function validCondition(kind,c){return c&&((kind==="buff"&&c.type==="ended")||(kind==="skill"&&(["ready","full"].includes(c.type)||c.type==="charge"&&Number.isInteger(c.count)&&Number.isInteger(c.max)&&c.count>0&&c.count<c.max&&c.max<=255)))}
 function validInputRule(r){return r&&Number.isSafeInteger(r.id)&&r.id>0&&r.id<=0xffffffff&&["skill","buff"].includes(r.kind)&&typeof r.name==="string"&&typeof r.identity==="string"&&validCondition(r.kind,r.condition)&&["keyboard","mouse"].includes(r.device)&&inputChoices(r.device).some(x=>x[1]===r.code)&&Object.hasOwn(inputModes,r.delay)&&typeof r.enabled==="boolean"}
 let inputRules=[],inputArmed=false,inputKnown=false,inputBusy=false,inputReading=false;
-try{const saved=JSON.parse(localStorage.getItem(inputStorage)||"[]");if(Array.isArray(saved))inputRules=saved.filter(validInputRule).slice(0,5)}catch{}
-function inputSave(){try{localStorage.setItem(inputStorage,JSON.stringify(inputRules));setText("exp-error","")}catch{setText("exp-error","Rules could not be saved locally. They will be lost on restart.")}}
+const MAX_INPUT_PROFILES=20;
+let inputProfiles=[{name:"Default",rules:[]}],inputProfile=0;
+function cleanInputProfiles(raw){
+ if(!raw||!Array.isArray(raw.profiles))return null;
+ const seen=new Set(),profiles=[];
+ for(const p of raw.profiles.slice(0,MAX_INPUT_PROFILES)){
+  if(!p||typeof p.name!=="string"||!Array.isArray(p.rules))continue;
+  const name=p.name.trim().slice(0,40),key=name.toLowerCase();if(!name||seen.has(key))continue;
+  seen.add(key);profiles.push({name,rules:p.rules.filter(validInputRule).slice(0,5)});
+ }
+ if(!profiles.length)return null;
+ const selected=typeof raw.selected==="string"?profiles.findIndex(p=>p.name===raw.selected):-1;
+ return {profiles,index:Math.max(0,selected)};
+}
+try{
+ const saved=cleanInputProfiles(JSON.parse(localStorage.getItem(inputStorage)||"null"));
+ if(saved){inputProfiles=saved.profiles;inputProfile=saved.index}
+ else {const previous=JSON.parse(localStorage.getItem("mrez.experimental.input.v2")||"[]");if(Array.isArray(previous))inputProfiles[0].rules=previous.filter(validInputRule).slice(0,5)}
+}catch{}
+inputRules=inputProfiles[inputProfile].rules;
+function inputSave(){try{localStorage.setItem(inputStorage,JSON.stringify({profiles:inputProfiles,selected:inputProfiles[inputProfile].name}));setText("exp-error","")}catch{setText("exp-error","Profiles could not be saved locally. Changes may be lost on restart.")}}
+function inputProfileDraw(){
+ const select=$("exp-profile");
+ select.replaceChildren(...inputProfiles.map((p,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent=p.name+" · "+p.rules.length+"/5";return o}));
+ select.value=String(inputProfile);
+}
+function inputSelectProfile(index){
+ if(!Number.isInteger(index)||index<0||index>=inputProfiles.length||inputArmed||inputBusy)return;
+ inputProfile=index;inputRules=inputProfiles[index].rules;$("exp-profile-name").value="";inputSave();inputDraw();setText("exp-profile-status","Selected "+inputProfiles[index].name+". Automation remains off.");
+}
+function inputProfileName(){
+ const name=$("exp-profile-name").value.trim();
+ if(!name||name.length>40){setText("exp-profile-status","Enter a profile name (1–40 characters).");return null}
+ return name;
+}
+function inputProfileChange(mode){
+ if(!inputKnown||inputArmed||inputBusy)return;
+ const current=inputProfiles[inputProfile];
+ if(mode==="delete"){
+  if(inputProfiles.length===1)return;
+  if(!window.confirm("Delete profile "+current.name+" and its rules?"))return;
+  inputProfiles.splice(inputProfile,1);inputSelectProfile(Math.min(inputProfile,inputProfiles.length-1));return;
+ }
+ const name=inputProfileName();if(!name)return;
+ if(inputProfiles.some((p,i)=>p.name.toLowerCase()===name.toLowerCase()&&(mode!=="rename"||i!==inputProfile))){setText("exp-profile-status","Choose a unique profile name.");return}
+ if(mode==="rename"){current.name=name;inputSelectProfile(inputProfile);return}
+ if(inputProfiles.length>=MAX_INPUT_PROFILES){setText("exp-profile-status","Profile limit reached (20).");return}
+ inputProfiles.push({name,rules:mode==="copy"?structuredClone(current.rules):[]});inputSelectProfile(inputProfiles.length-1);
+}
+function inputConfirm(start){
+ const dialog=$("exp-confirm"),ack=$("exp-confirm-ack"),accept=$("exp-confirm-accept");
+ if(dialog.open||inputBusy||start&&(!inputKnown||inputArmed))return;
+ setText("exp-confirm-title",start?"Enable experimental automation?":"Disable experimental automation?");
+ setText("exp-confirm-message",start?"Profile "+inputProfiles[inputProfile].name+" will send real keyboard or mouse input when its selected events complete.":"All pending inputs will be cancelled immediately when confirmed. Saved rules and profiles will be kept.");
+ $("exp-confirm-risk").hidden=!start;$("exp-confirm-ack-row").hidden=!start;
+ ack.checked=false;accept.disabled=start;accept.textContent=start?"Enable automation":"Disable automation";
+ ack.onchange=()=>{accept.disabled=start&&!ack.checked};
+ accept.onclick=()=>{if(start&&!ack.checked)return;dialog.close();void inputAction(start)};
+ $("exp-confirm-cancel").onclick=()=>dialog.close();dialog.showModal();
+}
+async function inputSwitchProfile(index){
+ if(inputBusy||!inputKnown||index===inputProfile||!Number.isInteger(index)||!inputProfiles[index])return;
+ if(inputArmed){
+  if(!window.confirm("Switch profile? This disables automation and cancels pending inputs. You must enable the new profile manually.")){$("exp-profile").value=String(inputProfile);return}
+  await inputAction(false);
+  if(inputArmed||!inputKnown){$("exp-profile").value=String(inputProfile);return}
+ }
+ inputSelectProfile(index);
+}
 function inputOptions(){const list=$("exp-code");list.replaceChildren(...inputChoices($("exp-device").value).map(([label,code])=>{const opt=document.createElement("option");opt.value=String(code);opt.textContent=label;return opt}));if($("exp-device").value==="keyboard")list.value="65"}
 function conditionLabel(c){return c.type==="ended"?"Buff ended":c.type==="ready"?"Cooldown finished":c.type==="full"?"Maximum charges":c.count+"/"+c.max+" charges recovered"}
 function inputConditionOptions(){const row=inputCatalog[$("exp-kind").value].get(Number($("exp-event").value)),select=$("exp-condition"),prior=select.value;const choices=!row?[]:$("exp-kind").value==="buff"?[{type:"ended"}]:!row.charge?[{type:"ready"}]:Number.isInteger(row.max)&&row.max>0&&row.max<=255?[...Array.from({length:row.max-1},(_,i)=>({type:"charge",count:i+1,max:row.max})),{type:"full"}]:[];const sig=JSON.stringify(choices);if(select.dataset.sig!==sig){select.dataset.sig=sig;select.replaceChildren(...choices.map(c=>{const opt=document.createElement("option");opt.value=JSON.stringify(c);opt.textContent=conditionLabel(c);return opt}));if(choices.some(c=>JSON.stringify(c)===prior))select.value=prior}setText("exp-condition-note",!row?"Select a discovered skill or buff.":!choices.length?"Charge capacity unknown. Use the skill and wait for recharge data.":row.charge?"Triggers only on an upward recovery to the selected charge count. Estimated recovery may differ from the server.":"Triggers once on the selected completion, not continuously.");inputControls()}
 function inputEventOptions(){const list=$("exp-event"),prior=list.value;const rows=[...inputCatalog[$("exp-kind").value].values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id-b.id);const sig=JSON.stringify(rows.map(r=>[r.id,r.name,r.max,r.charge]));if(list.dataset.sig!==sig){list.dataset.sig=sig;const first=document.createElement("option");first.value="";first.textContent=rows.length?"Choose a skill or buff":"No events discovered";list.replaceChildren(first,...rows.map(r=>{const opt=document.createElement("option");opt.value=String(r.id);opt.textContent=r.name+(r.charge&&r.max?" · "+r.max+" charges":"")+" · "+r.id;return opt}));if(rows.some(r=>String(r.id)===prior))list.value=prior}inputConditionOptions()}
-function inputControls(){const edit=!inputKnown||inputArmed||inputBusy||!invoke;const chosen=inputRules.filter(r=>r.enabled);$("exp-arm").disabled=edit||!chosen.length||!inputIdentity||chosen.some(r=>r.identity!==inputIdentity);$("exp-stop").disabled=!invoke||inputBusy||(!inputArmed&&inputKnown);$("exp-probe").disabled=edit;for(const id of ["exp-kind","exp-event","exp-condition","exp-device","exp-code","exp-delay","exp-add"])$(id).disabled=edit||id==="exp-add"&&(inputRules.length>=5||!$("exp-event").value||!$("exp-condition").value);for(const el of $("exp-rules").querySelectorAll("input,button"))el.disabled=edit}
-function inputDraw(){const list=$("exp-rules");list.replaceChildren();setText("exp-count",inputRules.length+"/5");if(!inputRules.length){const p=document.createElement("p");p.className="muted";p.textContent="No rules yet. Discover a skill or buff to add one.";list.append(p)}for(const [i,r] of inputRules.entries()){const row=document.createElement("div");row.className="setting experimental-rule";const label=document.createElement("label"),check=document.createElement("input");check.type="checkbox";check.checked=r.enabled;check.setAttribute("aria-label","Enable rule "+(i+1));check.onchange=()=>{r.enabled=check.checked;inputSave();inputControls()};const desc=document.createElement("span");desc.textContent=r.name+" · "+conditionLabel(r.condition)+" → "+inputChoices(r.device).find(x=>x[1]===r.code)[0]+" · "+inputModes[r.delay]+(inputIdentity&&r.identity!==inputIdentity?" · Other character":"");label.append(check,desc);const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.setAttribute("aria-label","Remove rule "+(i+1));remove.onclick=()=>{inputRules.splice(i,1);inputSave();inputDraw()};row.append(label,remove);list.append(row)}inputControls()}
+function inputControls(){const edit=!inputKnown||inputArmed||inputBusy||!invoke;const chosen=inputRules.filter(r=>r.enabled);$("exp-arm").disabled=edit||!chosen.length||!inputIdentity||chosen.some(r=>r.identity!==inputIdentity);$("exp-stop").disabled=!invoke||inputBusy||(!inputArmed&&inputKnown);$("exp-probe").disabled=edit;for(const id of ["exp-kind","exp-event","exp-condition","exp-device","exp-code","exp-delay","exp-add"])$(id).disabled=edit||id==="exp-add"&&(inputRules.length>=5||!$("exp-event").value||!$("exp-condition").value);for(const el of $("exp-rules").querySelectorAll("input,button"))el.disabled=edit;$("exp-profile").disabled=!inputKnown||inputBusy;$("exp-profile-name").disabled=edit;for(const id of ["exp-profile-new","exp-profile-copy","exp-profile-rename","exp-profile-delete"])$(id).disabled=edit||((id==="exp-profile-new"||id==="exp-profile-copy")&&inputProfiles.length>=MAX_INPUT_PROFILES)||(id==="exp-profile-delete"&&inputProfiles.length<=1)}
+function inputDraw(){inputProfileDraw();const list=$("exp-rules");list.replaceChildren();setText("exp-count",inputRules.length+"/5");if(!inputRules.length){const p=document.createElement("p");p.className="muted";p.textContent="No rules yet. Discover a skill or buff to add one.";list.append(p)}for(const [i,r] of inputRules.entries()){const row=document.createElement("div");row.className="setting experimental-rule";const label=document.createElement("label"),check=document.createElement("input");check.type="checkbox";check.checked=r.enabled;check.setAttribute("aria-label","Enable rule "+(i+1));check.onchange=()=>{r.enabled=check.checked;inputSave();inputControls()};const desc=document.createElement("span");desc.textContent=r.name+" · "+conditionLabel(r.condition)+" → "+inputChoices(r.device).find(x=>x[1]===r.code)[0]+" · "+inputModes[r.delay]+(inputIdentity&&r.identity!==inputIdentity?" · Other character":"");label.append(check,desc);const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.setAttribute("aria-label","Remove rule "+(i+1));remove.onclick=()=>{inputRules.splice(i,1);inputSave();inputDraw()};row.append(label,remove);list.append(row)}inputControls()}
 async function inputCatalogRead(){if(!invoke||inputCatalogReading)return;inputCatalogReading=true;try{const s=await invoke("companion_input_catalog");if(s.identity!==inputIdentity){inputIdentity=s.identity||"";inputCatalog.skill.clear();inputCatalog.buff.clear();inputDraw()}for(const [kind,rows] of [["skill",s.skills],["buff",s.buffs]])for(const r of Array.isArray(rows)?rows:[]){if(!Number.isSafeInteger(r.id)||r.id<=0||typeof r.name!=="string")continue;const map=inputCatalog[kind];if(!map.has(r.id)&&map.size>=128)map.delete(map.keys().next().value);map.set(r.id,r)}inputEventOptions();const seconds=Math.max(0,Math.ceil((inputDiscoverUntil-Date.now())/1000));setText("exp-discovery",seconds?"Discovering · "+seconds+"s remaining. Use skills or gain buffs in game.":!inputIdentity?"Connect to your character to discover events.":inputCatalog.skill.size+inputCatalog.buff.size?"Choose a discovered event, or discover again.":"Click Discover skills & buffs, then use skills or gain buffs in game.")}catch(e){setText("exp-discovery","Discovery unavailable: "+String(e))}finally{inputCatalogReading=false}}
 async function inputStatus(){if(!invoke||inputReading||inputBusy)return;inputReading=true;try{const s=await invoke("companion_input_status");inputArmed=s.armed===true;inputKnown=true;setText("exp-status",inputArmed?"Active · "+s.sent+" sent · "+s.pending+" pending · "+s.skipped+" skipped":"Stopped · "+s.sent+" inputs sent this session")}catch(e){inputKnown=false;setText("exp-status","Engine status unavailable: "+String(e))}finally{inputReading=false;inputControls()}await inputCatalogRead()}
 async function inputAction(start){if(!invoke||inputBusy)return;inputBusy=true;inputControls();try{if(start){const rules=inputRules.filter(r=>r.enabled).map(({enabled,name,identity,...r})=>r);await invoke("companion_input_arm",{rules});inputArmed=true}else{await invoke("companion_input_stop");inputArmed=false}inputKnown=true;setText("exp-error","")}catch(e){setText("exp-error",String(e))}finally{inputBusy=false;await inputStatus();inputControls()}}
@@ -776,8 +843,10 @@ $("exp-device").onchange=inputOptions;
 $("exp-kind").onchange=inputEventOptions;
 $("exp-event").onchange=inputConditionOptions;
 $("exp-form").onsubmit=e=>{e.preventDefault();if(inputArmed||inputBusy||!inputKnown||inputRules.length>=5)return;const kind=$("exp-kind").value,row=inputCatalog[kind].get(Number($("exp-event").value));if(!row||!inputIdentity)return;let condition;try{condition=JSON.parse($("exp-condition").value)}catch{return}const rule={id:row.id,kind,name:row.name,identity:inputIdentity,condition,device:$("exp-device").value,code:Number($("exp-code").value),delay:$("exp-delay").value,enabled:true};if(!validInputRule(rule))return;if(inputRules.some(r=>r.id===rule.id&&r.kind===rule.kind&&r.identity===rule.identity&&JSON.stringify(r.condition)===JSON.stringify(rule.condition)&&r.device===rule.device&&r.code===rule.code&&r.delay===rule.delay)){setText("exp-error","This rule already exists.");return}inputRules.push(rule);inputSave();inputDraw()};
-$("exp-arm").onclick=()=>inputAction(true);
-$("exp-stop").onclick=()=>inputAction(false);
+$("exp-arm").onclick=()=>inputConfirm(true);
+$("exp-stop").onclick=()=>inputConfirm(false);
+$("exp-profile").onchange=()=>void inputSwitchProfile(Number($("exp-profile").value));
+for(const mode of ["new","copy","rename","delete"])$("exp-profile-"+mode).onclick=()=>inputProfileChange(mode);
 $("exp-probe").onclick=async()=>{if(!invoke||inputBusy)return;try{await invoke("companion_input_discover");inputDiscoverUntil=Date.now()+60000;await inputCatalogRead()}catch(e){setText("exp-error",String(e))}};
 inputOptions();inputEventOptions();inputDraw();
 const inputPoll=setInterval(()=>{if(activeTab==="experimental"&&!document.hidden&&!workspaceHidden)inputStatus()},500);
