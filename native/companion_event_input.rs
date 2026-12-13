@@ -4,7 +4,7 @@ use std::sync::{atomic::{AtomicBool, Ordering}, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 
-const MAX_RULES: usize = 32;
+const MAX_RULES: usize = 5;
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static STATE: Mutex<State> = Mutex::new(State {
     generation: 0, armed: false, rules: Vec::new(), random: 1, sent: 0,
@@ -19,17 +19,55 @@ enum Delay { Fast, OneSecond, Random }
 #[serde(rename_all = "snake_case")]
 enum Device { Keyboard, Mouse }
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
-pub struct Rule { opcode: u16, device: Device, code: u16, delay: Delay }
+pub struct Rule { id: u32, kind: Kind, condition: Condition, device: Device, code: u16, delay: Delay }
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Kind { Skill, Buff }
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case", tag = "type")]
+enum Condition { Ended, Ready, Full, Charge { count: u8, max: u8 } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Observation { Buff(bool), Cooldown(bool), Charges(u8,u8), Unknown }
+use super::companion_cooldowns as tracker;
+pub(super) fn active()->bool { ACTIVE.load(Ordering::Acquire) }
+fn observation(rule:Rule,s:&tracker::ExperimentalSample)->Observation{
+ if rule.kind==Kind::Buff{return Observation::Buff(s.buffs.contains(&rule.id))}
+ let Some(row)=s.rows.iter().find(|r|r.id==rule.id)else{return Observation::Unknown};
+ if !row.charge_tracked{return Observation::Cooldown(row.remaining==0)}
+ match (row.charges,row.max){(Some(n),Some(max)) if max>0&&n<=max=>Observation::Charges(n,max),_=>Observation::Unknown}
+}
+fn reached(condition:Condition,old:Observation,new:Observation,ended:bool)->bool{
+ match (condition,old,new){
+  (Condition::Ended,Observation::Buff(true),Observation::Buff(false))=>ended,
+  (Condition::Ready,Observation::Cooldown(false),Observation::Cooldown(true))=>true,
+  (Condition::Full,Observation::Charges(a,m),Observation::Charges(b,n))=>m==n&&a<b&&b==n,
+  (Condition::Charge{count,max},Observation::Charges(a,m),Observation::Charges(b,n))=>m==max&&n==max&&a<count&&b==count,
+  _=>false,
+ }
+}
+fn still_ready(condition:Condition,new:Observation)->bool{
+ match (condition,new){
+  (Condition::Ended,Observation::Buff(false))|(Condition::Ready,Observation::Cooldown(true))=>true,
+  (Condition::Full,Observation::Charges(a,m))=>a==m,
+  (Condition::Charge{count,max},Observation::Charges(a,m))=>m==max&&a>=count,
+  _=>false,
+ }
+}
 struct Pending { due: Instant, hwnd: usize }
-struct Entry { rule: Rule, pending: Option<Pending> }
+struct Entry { rule: Rule, pending: Option<Pending>, previous: Observation }
 struct State {
     generation: u64, armed: bool, rules: Vec<Entry>, random: u64,
-    sent: u64, skipped: u64, last: Option<u16>, last_sent: Option<Instant>,
+    sent: u64, skipped: u64, last: Option<u32>, last_sent: Option<Instant>,
 }
 fn lock() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|p| p.into_inner())
 }
 fn valid(r: &Rule) -> bool {
+    if r.id==0 || !match (r.kind,r.condition) {
+        (Kind::Buff,Condition::Ended)|(Kind::Skill,Condition::Ready)|(Kind::Skill,Condition::Full)=>true,
+        (Kind::Skill,Condition::Charge{count,max})=>count>0&&count<max,
+        _=>false,
+    } { return false; }
     match r.device {
         Device::Keyboard => matches!(r.code, 0x08 | 0x09 | 0x0D | 0x1B | 0x20..=0x28 | 0x2D..=0x2E | 0x30..=0x39 | 0x41..=0x5A | 0x60..=0x69 | 0x70..=0x87),
         Device::Mouse => matches!(r.code, 1..=5),
@@ -55,10 +93,13 @@ fn stop(s: &mut State) {
     ACTIVE.store(false, Ordering::Release);
     WAKE.notify_all();
 }
-fn connected(app: &tauri::AppHandle) -> bool {
-    app.try_state::<crate::app::AppState>().is_some_and(|s| {
-        s.port_detector.current_port().is_some() && s.data_storage.local_player_id().is_some()
-    })
+fn character(app:&tauri::AppHandle)->Option<(i64,String)> {
+    let s=app.try_state::<crate::app::AppState>()?;
+    s.port_detector.current_port()?;
+    let actor=s.data_storage.local_player_id()?;
+    let name=s.data_storage.local_character_name()?;
+    if name.is_empty()||s.data_storage.own_hp().is_some_and(|(hp,_)|hp==0){return None}
+    Some((actor,format!("{}:{}",s.data_storage.own_server(),name)))
 }
 fn check_window(window: &tauri::WebviewWindow) -> Result<(), String> {
     if window.label() != "settings" { return Err("Open the Experimental tab in Companion.".into()); }
@@ -69,19 +110,19 @@ pub fn companion_input_arm(window: tauri::WebviewWindow, rules: Vec<Rule>) -> Re
     check_window(&window)?;
     if !cfg!(target_os = "windows") { return Err("Input rules require Windows.".into()); }
     if rules.is_empty() || rules.len() > MAX_RULES || !rules.iter().all(valid) {
-        return Err("Choose 1–32 valid input rules.".into());
+        return Err("Choose 1–5 valid skill or buff rules.".into());
     }
-    if !connected(window.app_handle()) { return Err("Connect to a signed-in AION 2 character first.".into()); }
+    let Some(identity)=character(window.app_handle()) else {return Err("Connect to a living AION 2 character first.".into())};
     let mut s = lock();
     if s.armed { return Err("Stop the current session before changing rules.".into()); }
     s.generation = s.generation.wrapping_add(1);
     let generation = s.generation;
-    s.rules = rules.into_iter().map(|rule| Entry { rule, pending: None }).collect();
+    s.rules = rules.into_iter().map(|rule| Entry { rule, pending: None, previous: Observation::Unknown }).collect();
     s.random = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64).max(1);
     s.sent = 0; s.skipped = 0; s.last = None; s.last_sent = None;
     s.armed = true;
     let app = window.app_handle().clone();
-    if let Err(e) = std::thread::Builder::new().name("companion-event-input".into()).spawn(move || worker(app, generation)) {
+    if let Err(e) = std::thread::Builder::new().name("companion-event-input".into()).spawn(move || worker(app, generation, identity)) {
         stop(&mut s); return Err(e.to_string());
     }
     ACTIVE.store(true, Ordering::Release);
@@ -100,31 +141,49 @@ pub fn companion_input_status(window: tauri::WebviewWindow) -> Result<serde_json
     Ok(serde_json::json!({
         "armed": s.armed, "sent": s.sent, "skipped": s.skipped,
         "pending": s.rules.iter().filter(|r| r.pending.is_some()).count(),
-        "last": s.last.map(|v| format!("{v:04X}"))
+        "last": s.last
     }))
 }
-pub fn observe(opcode: &[u8]) {
-    if !ACTIVE.load(Ordering::Acquire) || opcode.len() != 2 { return; }
-    let id = u16::from_be_bytes([opcode[0], opcode[1]]);
-    let mut s = lock();
-    if !s.armed || !s.rules.iter().any(|r| r.rule.opcode == id && r.pending.is_none()) { return; }
-    let Some(hwnd) = foreground() else { return; };
-    let now = Instant::now();
-    for i in 0..s.rules.len() {
-        if s.rules[i].rule.opcode != id || s.rules[i].pending.is_some() { continue; }
-        let mode = s.rules[i].rule.delay;
-        let due = now + delay(mode, &mut s.random);
-        s.rules[i].pending = Some(Pending { due, hwnd });
-    }
-    s.last = Some(id);
-    WAKE.notify_one();
+#[tauri::command]
+pub fn companion_input_discover(window:tauri::WebviewWindow)->Result<(),String>{
+    check_window(&window)?;
+    if character(window.app_handle()).is_none(){return Err("Connect to a character first.".into())}
+    tracker::experimental_discover();Ok(())
 }
-fn worker(app: tauri::AppHandle, generation: u64) {
+#[tauri::command]
+pub fn companion_input_catalog(window:tauri::WebviewWindow)->Result<serde_json::Value,String>{
+    check_window(&window)?;
+    let app=window.app_handle();
+    let Some((actor,identity))=character(app)else{return Ok(serde_json::json!({"identity":"","skills":[],"buffs":[]}))};
+    let sample=tracker::experimental_sample(actor,&identity,&[],false);
+    let state=app.try_state::<crate::app::AppState>().ok_or("Engine unavailable")?;
+    let skills:Vec<_>=sample.rows.iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"charge":r.charge_tracked,"max":r.max,"charges":r.charges,"remaining":r.remaining,"estimated":r.estimated})).collect();
+    let buffs:Vec<_>=sample.buffs.iter().map(|&id|serde_json::json!({"id":id,"name":tracker::experimental_buff_name(id)})).collect();
+    Ok(serde_json::json!({"identity":identity,"skills":skills,"buffs":buffs}))
+}
+fn worker(app: tauri::AppHandle, generation: u64, identity:(i64,String)) {
     let mut s = lock();
+    let ids:Vec<_>=s.rules.iter().map(|r|r.rule.id).collect();
     loop {
         if !s.armed || s.generation != generation { return; }
-        if !connected(&app) { stop(&mut s); return; }
+        if character(&app).as_ref()!=Some(&identity) { stop(&mut s); return; }
         let now = Instant::now();
+        let sample=tracker::experimental_sample(identity.0,&identity.1,&ids,true);
+        for i in 0..s.rules.len(){
+            let rule=s.rules[i].rule;
+            let current=observation(rule,&sample);
+            let trigger=reached(rule.condition,s.rules[i].previous,current,sample.ended.contains(&rule.id));
+            s.rules[i].previous=current;
+            if s.rules[i].pending.is_some()&&!still_ready(rule.condition,current){
+                s.rules[i].pending=None;s.skipped=s.skipped.saturating_add(1);
+            }
+            if trigger&&s.rules[i].pending.is_none(){
+                if let Some(hwnd)=foreground(){
+                    let due=now+delay(rule.delay,&mut s.random);
+                    s.rules[i].pending=Some(Pending{due,hwnd});s.last=Some(rule.id);
+                }else{s.skipped=s.skipped.saturating_add(1);}
+            }
+        }
         let next = s.rules.iter().enumerate().filter_map(|(i, r)| r.pending.as_ref().map(|p| (i, p.due))).min_by_key(|(_, due)| *due);
         if let Some((i, due)) = next {
             if due <= now {
@@ -151,8 +210,8 @@ fn worker(app: tauri::AppHandle, generation: u64) {
             }
             s.skipped = s.skipped.saturating_add(cancelled);
         }
-        let wait = next.map(|(_, due)| due.saturating_duration_since(Instant::now()).min(Duration::from_millis(25)))
-            .unwrap_or(Duration::from_millis(500));
+        let wait = next.map(|(_, due)| due.saturating_duration_since(Instant::now()).min(Duration::from_millis(10)))
+            .unwrap_or(Duration::from_millis(10));
         s = WAKE.wait_timeout(s, wait).unwrap_or_else(|p| p.into_inner()).0;
     }
 }
@@ -239,10 +298,27 @@ mod tests {
         assert!(seen.len() > 100);
     }
     #[test]
-    fn accepts_any_opcode_but_only_supported_inputs() {
-        for opcode in [0, 0xffff, 0x0238] {
-            assert!(valid(&Rule { opcode, device: Device::Keyboard, code: 0x41, delay: Delay::Fast }));
+    fn five_rules_and_typed_conditions() {
+        assert_eq!(MAX_RULES,5);
+        let mut r=Rule{id:123,kind:Kind::Skill,condition:Condition::Charge{count:1,max:3},device:Device::Keyboard,code:0x41,delay:Delay::Fast};
+        assert!(valid(&r));r.condition=Condition::Charge{count:3,max:3};assert!(!valid(&r));
+        r.kind=Kind::Buff;r.condition=Condition::Ready;assert!(!valid(&r));
+    }
+    #[test]
+    fn only_matching_transitions_fire() {
+        use Observation::*;
+        assert!(reached(Condition::Ended,Buff(true),Buff(false),true));
+        assert!(!reached(Condition::Ended,Buff(true),Buff(false),false));
+        assert!(reached(Condition::Ready,Cooldown(false),Cooldown(true),false));
+        assert!(!reached(Condition::Ready,Unknown,Cooldown(true),false));
+        assert!(!reached(Condition::Ready,Cooldown(true),Cooldown(true),false));
+        for (count,max) in [(1,2),(1,3),(2,3)]{
+            let c=Condition::Charge{count,max};
+            assert!(reached(c,Charges(count-1,max),Charges(count,max),false));
+            assert!(!reached(c,Charges(count,max),Charges(count,max),false));
+            assert!(!reached(c,Charges(count+1,max),Charges(count,max),false));
         }
-        assert!(!valid(&Rule { opcode: 1, device: Device::Mouse, code: 6, delay: Delay::Fast }));
+        assert!(reached(Condition::Full,Charges(2,3),Charges(3,3),false));
+        assert!(!reached(Condition::Full,Charges(1,2),Charges(2,3),false));
     }
 }
