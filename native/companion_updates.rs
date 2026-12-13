@@ -116,11 +116,11 @@ fn auto(app:&tauri::AppHandle)->bool {
 fn game_open() -> bool {
  crate::platform::window_detector::find_aion2_window()
 }
-const WAIT_FOR_GAME: &str = "Close AION 2 to install this update.";
+const WAIT_FOR_GAME: &str = "Automatic installation waits until AION 2 closes. You can install manually now."
 const AUTO_DISABLED: &str = "Automatic installation is off. Select Install update when ready.";
 
 fn launch_allowed(game_open: bool, automatic: bool, auto_enabled: bool) -> bool {
- !game_open && (!automatic || auto_enabled)
+ !automatic || (auto_enabled && !game_open)
 }
 
 fn set_attempt(settings: &crate::config::settings::Settings, version: Option<&str>) {
@@ -296,11 +296,7 @@ fn launch(_:&std::path::Path,_:&Candidate,_:impl Fn()->bool,_:impl Fn()->bool)->
 async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let _busy=Busy::claim()?;
  let candidate=lock().candidate.clone().ok_or("Check for an available release first.")?;
- if game_open() {
-  if automatic { return Ok(()); }
-  message("available", WAIT_FOR_GAME);
-  return Err(WAIT_FOR_GAME.into());
- }
+ if automatic && game_open() { return Ok(()); }
  let state=app.try_state::<AppState>().ok_or("Application is not ready.")?;
  if !consent_allowed(candidate.kind,unsigned_opt_in(app)){if automatic{return Ok(())}return Err(UNSIGNED_CONSENT.into())}
  let prior_attempt=state.settings.get(ATTEMPT);
@@ -309,7 +305,7 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
   return Ok(());
  }
  let can_launch = || launch_allowed(game_open(),automatic,auto(app))&&consent_allowed(candidate.kind,unsigned_opt_in(app));
- let deferred = || message("available", if game_open() { WAIT_FOR_GAME } else if !consent_allowed(candidate.kind,unsigned_opt_in(app)){UNSIGNED_CONSENT}else { AUTO_DISABLED });
+ let deferred = || message("available", if !consent_allowed(candidate.kind,unsigned_opt_in(app)){UNSIGNED_CONSENT}else if automatic && game_open() { WAIT_FOR_GAME } else { AUTO_DISABLED });
  let result=async {
   // Re-read release metadata so a changed asset cannot replace the checked candidate.
   let Latest::Available(c)=latest(app).await? else{return Err("The available release has changed.".into())};
@@ -402,9 +398,11 @@ pub fn start(app:tauri::AppHandle){
 mod tests{
  use super::*;
  #[test]
- fn companion_updater_install_requires_closed_game_and_auto_permission() {
+ fn companion_updater_manual_allowed_with_game_open_and_auto_waits() {
   assert!(!Status::default().auto);
-  assert!(!launch_allowed(true,false,true));
+  assert!(launch_allowed(true,false,true));
+  assert!(launch_allowed(true,false,false));
+  assert!(!launch_allowed(true,true,false));
   assert!(!launch_allowed(true,true,true));
   assert!(!launch_allowed(false,true,false));
   assert!(launch_allowed(false,false,false));

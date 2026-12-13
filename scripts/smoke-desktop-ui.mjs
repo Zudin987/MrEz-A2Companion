@@ -128,6 +128,7 @@ try{
    if(command==='debug_status')return {aion2Window:window.testGameState!=='offline',isAdmin:true,ping:87,device:'Test network adapter'};
    if(command==='companion_update_status')return window.testUpdateStatus?structuredClone(window.testUpdateStatus):{phase:'current',message:'No newer release',auto:true};
    if(command==='companion_update_unsigned'){window.testUpdateStatus.unsignedOptIn=args.enabled;return null;}
+   if(command==='companion_update_install'){window.testUpdateInstallCalls=(window.testUpdateInstallCalls||0)+1;return null;}
    if(command==='companion_input_status')return {armed:!!window.experimentalArmed,sent:0,pending:0,skipped:0};
    if(command==='companion_input_catalog')return {identity:'1506:Test',skills:[{id:123,name:'Test skill',charge:true,max:3,charges:1,remaining:1000}],buffs:[{id:456,name:'Test buff'}]};
    if(command==='companion_input_discover')return null;
@@ -203,10 +204,12 @@ try{
  await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.evaluate(()=>window.failEnable=true);await cubeToggle.click();await shell.locator('#notice-text').getByText('Simulated settings failure',{exact:true}).waitFor();assert(await cubeToggle.isChecked(),'Failed switch must roll back');await shell.evaluate(()=>window.failEnable=false);await shell.locator('#notice-dismiss').click();
  await shell.locator('#notice').waitFor({state:'hidden'});
- await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
+ await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,gameOpen:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
  await shell.locator('nav button[data-tab="preferences"]').click();
  await shell.locator('#update-unsigned').waitFor({state:'visible'});assert.equal(await shell.locator('#update-unsigned').isChecked(),false);assert.equal(await shell.locator('#update-install').isDisabled(),true);
  await shell.locator('#update-unsigned').check();await shell.waitForFunction(()=>document.querySelector('#update-unsigned').checked&&!document.querySelector('#update-install').disabled);
+ await shell.locator('#update-install').click();await shell.waitForFunction(()=>window.testUpdateInstallCalls===1&&!document.querySelector('#update-install').disabled);
+ assert.equal(await shell.locator('#update-install').getAttribute('title'),'Only Companion restarts; AION 2 can stay open.');
  await shell.locator('#update-unsigned').uncheck();await shell.waitForFunction(()=>!document.querySelector('#update-unsigned').checked&&document.querySelector('#update-install').disabled);
  await shell.evaluate(()=>window.testUpdateStatus={phase:'current',message:'Signed installation',auto:false,unsignedInstallation:false,unsignedOptIn:false,unsignedUpdate:false});await shell.locator('#update-unsigned-row').waitFor({state:'hidden',timeout:15000});
  await shell.locator('#workspace-backup > summary').click();

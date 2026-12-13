@@ -703,18 +703,18 @@ async function readUpdate(){
  try{
   const u=await readNative("companion_update_status");
   if(updateBusy||revision!==updateEpoch)return;
-  setText("update-status",u.gameOpen&&u.available&&["available","retry"].includes(u.phase)?"Close AION 2 to install version "+u.available+".":u.message);
+  setText("update-status",u.message);
   $("update-status").dataset.phase=u.phase;
   $("update-check").textContent=u.phase==="checking"?"Checking…":"Check for updates";
   $("update-install").textContent=u.phase==="retry"||u.phase==="error"?"Retry installation":"Install update";
-  $("update-install").title=u.gameOpen?"Close AION 2 before installing.":u.unsignedUpdate&&!u.unsignedOptIn?"Requires explicit unsigned update permission.":"";
+  $("update-install").title=u.unsignedUpdate&&!u.unsignedOptIn?"Requires explicit unsigned update permission.":u.gameOpen?"Only Companion restarts; AION 2 can stay open.":"";
   setText("update-version",u.available?"v"+u.available:"");
   $("update-auto").checked=!!u.auto;
   $("update-unsigned-row").hidden=u.unsignedInstallation!==true;
   $("update-unsigned").checked=u.unsignedOptIn===true;
   $("update-unsigned").disabled=u.phase==="installing"||u.unsignedInstallation!==true;
   const running=["checking","downloading","installing"].includes(u.phase);
-  $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running||u.gameOpen===true||(u.unsignedUpdate===true&&u.unsignedOptIn!==true);
+  $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running||(u.unsignedUpdate===true&&u.unsignedOptIn!==true);
   $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available;
  }catch(e){if(revision===updateEpoch&&!updateBusy){setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;$("update-check").disabled=false}}
  finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy&&activeTab==="preferences")readUpdate()}

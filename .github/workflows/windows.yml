@@ -272,6 +272,12 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.9.1'){$notes=@'
+          - Manually update Companion without closing AION 2.
+          - Automatic installation still waits until the game closes to avoid interrupting combat.
+          - Older installed versions may require one final manual installer or game-closed update.
+          '@
+          }
           if($version -ceq '1.9.0'){$notes=@'
           - Added Experimental skill cooldown and buff input rules, with up to five simultaneous events per profile.
           - Save and switch named profiles; automation is off at launch and requires a fresh risk confirmation.
