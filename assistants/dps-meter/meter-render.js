@@ -141,7 +141,7 @@ const MeterRender=(()=>{
   root.classList.toggle("has-actions",!!onAction);
   root.style.setProperty("--custom-row",style.rowHeight?style.rowHeight+"px":"");
   root.style.setProperty("--bar-opacity",style.barOpacity<0?"calc(var(--alpha)*.84)":String(style.barOpacity/100));
-  const duration=style.animation==="slow"?600:style.animation==="instant"?0:350;
+  const duration=style.animation==="gentle"?600:style.animation==="instant"?0:350;
   root.style.setProperty("--bar-duration",duration+"ms");
   root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs));
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
@@ -247,11 +247,11 @@ const MeterRender=(()=>{
  if(changed||!animate){for(const ghost of state.ghosts){for(const animation of ghost.getAnimations())animation.cancel();ghost.remove();}state.ghosts.clear();}
  const ids=new Set(rows.map(r=>r.id));for(const [id,e] of state.rows)if(!ids.has(id)){
   if(e.anim)e.anim.cancel();
-  if(animate&&state.ghosts.size<16){const y=e.line.offsetTop;e.line.classList.add("is-exiting");e.line.style.top=y+"px";e.line.setAttribute("aria-hidden","true");e.line.tabIndex=-1;state.ghosts.add(e.line);const a=e.line.animate([{opacity:1},{opacity:0,transform:"translateX(5px)"}],{duration:style.animation==="slow"?300:150,easing:"ease-out",fill:"forwards"});a.onfinish=()=>{e.line.remove();state.ghosts.delete(e.line);};}else e.line.remove();state.rows.delete(id);}
- rows.forEach(r=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(animate)e.anim=e.line.animate([{opacity:0,transform:"translateY(3px)"},{opacity:1,transform:"none"}],{duration:style.animation==="slow"?380:190,easing:"ease-out"});}updateRow(e,r,places.get(r.id),metric,leader,style);});
- if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);state.list.append(...nodes);state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate([{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:style.animation==="slow"?560:280,easing:"cubic-bezier(.2,.7,.2,1)"});}}}
+  if(animate&&state.ghosts.size<16){const y=e.line.offsetTop;e.line.classList.add("is-exiting");e.line.style.top=y+"px";e.line.setAttribute("aria-hidden","true");e.line.tabIndex=-1;state.ghosts.add(e.line);const a=e.line.animate([{opacity:1},{opacity:0,transform:"translateX(5px)"}],{duration:style.animation==="gentle"?300:150,easing:"ease-out",fill:"forwards"});a.onfinish=()=>{e.line.remove();state.ghosts.delete(e.line);};}else e.line.remove();state.rows.delete(id);}
+ rows.forEach(r=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(animate)e.anim=e.line.animate([{opacity:0,transform:"translateY(3px)"},{opacity:1,transform:"none"}],{duration:style.animation==="gentle"?380:190,easing:"ease-out"});}updateRow(e,r,places.get(r.id),metric,leader,style);});
+ if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);state.list.append(...nodes);state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate([{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:style.animation==="gentle"?560:280,easing:"cubic-bezier(.2,.7,.2,1)"});}}}
  if(!animate)for(const e of state.rows.values())if(e.anim)e.anim.cancel();state.empty.hidden=rows.length>0;
- if(state.metric!==null&&state.metric!==metric&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="slow"?360:180,easing:"ease-out"});}if(!animate)state.metricAnim?.cancel();state.metric=metric;
+ if(state.metric!==null&&state.metric!==metric&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="gentle"?360:180,easing:"ease-out"});}if(!animate)state.metricAnim?.cancel();state.metric=metric;
   const avg=historical?view?.performance:MeterLogic.rollingPerformance(view,prefs.performanceWindow);
   const ping=historical?null:view?.ping,fps=historical?null:view?.fps;
   updateTelemetry(state.ping,"ping",ping,Number.isFinite(avg?.ping)?"":" ms");
