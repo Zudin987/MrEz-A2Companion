@@ -249,3 +249,5 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 .ux-quick{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0 16px}.ux-quick p{flex-basis:100%;margin:0}.ux-profile{display:grid;gap:6px;margin:8px 0}.ux-profile select,.ux-quick select{max-width:100%;min-width:0;padding:8px;border:1px solid #81796866;border-radius:6px;background:var(--surface,#1b2430);color:inherit}.ux-technical{display:none!important}.ux-show-technical .ux-technical{display:block!important}#visibility-custom summary{cursor:pointer;margin:10px 0}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #e5c48e;outline-offset:2px}
 
 .ux-home-check{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 12px}.ux-home-check small{flex:1 1 180px}.card .actions{flex-wrap:wrap}.card .actions button{min-width:0;white-space:normal}
+
+.ux-settings-links{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.overlay-window-state{display:block;margin-top:3px;font-size:11px;color:var(--muted,#a7b3c1)}

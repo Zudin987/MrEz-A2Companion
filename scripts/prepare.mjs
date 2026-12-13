@@ -1184,7 +1184,7 @@ prepared.set(pluginPath,replaceOnce(plugins,'    result["queueDrops"]=serde_json
 const profilePath="src-tauri/src/plugins/widgets.rs";
 prepared.set(profilePath,prepared.get(profilePath)+"\n"+fs.readFileSync(path.join(root,"native/companion_layout_profiles.rs"),"utf8"));
 mainApp=prepared.get(appKey);
-prepared.set(appKey,replaceOnce(mainApp,'            crate::layout::layout_edit_start,','            crate::layout::layout_edit_start,\n            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::widgets::companion_layout_apply,\n            crate::plugins::widgets::companion_layout_recover,','register scoped layout profile commands'));
+prepared.set(appKey,replaceOnce(mainApp,'            crate::layout::layout_edit_start,','            crate::layout::layout_edit_start,\n            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::widgets::companion_layout_apply,\n            crate::plugins::widgets::companion_layout_recover,\n            crate::plugins::widgets::companion_overlay_status,','register scoped layout profile commands'));
 // Count queue bytes once per event without allocating a serialized payload.
 prepared.set("src-tauri/src/plugins/companion_dispatch.rs",fs.readFileSync(path.join(root,"native/companion_dispatch.rs"),"utf8"));
 plugins=prepared.get(pluginPath);

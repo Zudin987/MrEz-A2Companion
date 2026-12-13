@@ -78,6 +78,24 @@ fn profile_visible(window:&tauri::WebviewWindow) -> bool {
     !is_closed(window.label()) && window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) && !crate::platform::window::is_hidden_in_place(window)
 }
 #[tauri::command]
+pub fn companion_overlay_status(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<Value,String>{
+    profile_guard(&window)?;
+    const IDS:[&str;8]=["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"];
+    let widgets=app.webview_windows();
+    let mut result=Vec::new();
+    for id in IDS {
+        let prefix=format!("pw_{id}_");
+        let mut open=0;let mut visible=0;let mut hidden=0;
+        for (label,widget) in &widgets {
+            if !label.starts_with(&prefix)||is_closed(label){continue;}
+            open+=1;
+            if profile_visible(widget){visible+=1;}else{hidden+=1;}
+        }
+        result.push(serde_json::json!({"id":id,"open":open,"visible":visible,"hidden":hidden}));
+    }
+    Ok(serde_json::json!(result))
+}
+#[tauri::command]
 pub fn companion_layout_snapshot(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<Vec<CompanionProfilePosition>,String>{
     profile_guard(&window)?;
     Ok(profile_labels().filter_map(|label|{

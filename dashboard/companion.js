@@ -61,6 +61,7 @@ function updateConnectionGuide(){
   node.classList.toggle("statusgood",on&&!failed&&gameState==="connected"&&eligibility[1]==="good");
   node.classList.toggle("statusbad",!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
  }
+ setText("diag-suggestion",gameState==="offline"?"Start AION 2, sign in, then reopen Companion.":gameState==="waiting"?"Enter a map and perform an in-game action. If no data appears, reconnect.":gameState==="error"?"Use Reconnect to game. If it still fails, copy diagnostics for support.":gameState==="connected"?"Game data is connected. If an overlay is missing, check its assistant settings and visibility rules.":"Checking connection…");
  const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";probe.title=gameState!=="connected"?"Connect to AION 2 before recording.":"";
 }
 
@@ -235,7 +236,9 @@ function syncFrames(){
  }
  syncVisibility();
 }
-$("check-overlays").onclick=async()=>{const b=$("check-overlays");b.disabled=true;try{const rows=await invoke("companion_layout_snapshot");if(!Array.isArray(rows))throw Error("No visibility result.");const names=rows.map(row=>specs.find(s=>typeof row.label==="string"&&row.label.startsWith("pw_"+s.id+"_"))?.name).filter(Boolean);setText("overlay-check-result",names.length?"Visible now: "+[...new Set(names)].join(", ")+". Shop badges are checked separately in Black Cloud Shop.":"No supported overlay windows are visible now. An enabled assistant may be waiting for an event or hidden by a rule. Shop badges are checked separately.");}catch(e){setText("overlay-check-result","Could not check visibility: "+String(e.message||e));}finally{b.disabled=false;}};
+let overlayCheck=null;
+function renderOverlayCheck(){const fresh=overlayCheck&&Date.now()-overlayCheck.at<30000&&overlayCheck.map===currentMap&&overlayCheck.game===gameState;for(const node of document.querySelectorAll(".overlay-window-state")){const id=node.dataset.assistant,row=fresh?overlayCheck.rows.find(x=>x.id===id):null;node.textContent=row?row.visible?("Visible at last check · "+row.visible+" window"+(row.visible===1?"":"s")):row.hidden?"Hidden at last check":"No open overlay at last check":"Visibility not recently checked";}}
+$("check-overlays").onclick=async()=>{const b=$("check-overlays");b.disabled=true;try{const rows=await readNative("companion_overlay_status");if(!Array.isArray(rows)||rows.length!==specs.length||!rows.every(row=>specs.some(s=>s.id===row.id)&&Number.isInteger(row.visible)&&Number.isInteger(row.hidden)&&row.visible>=0&&row.hidden>=0))throw Error("No complete visibility result.");overlayCheck={rows,at:Date.now(),map:currentMap,game:gameState};renderOverlayCheck();const names=rows.filter(row=>row.visible>0).map(row=>specs.find(s=>s.id===row.id).name);setText("overlay-check-result",names.length?"Visible at last check: "+names.join(", ")+". Recheck after changing game focus or settings.":"No overlay windows visible at last check. Enabled assistants may be waiting for data or hidden by rules.");}catch(e){overlayCheck=null;renderOverlayCheck();setText("overlay-check-result","Could not check visibility: "+String(e.message||e));}finally{b.disabled=false;}};
 function receive(payload){if(payload?.plugin){frames.get(payload.plugin)?.frame.receive(payload)}else for(const entry of frames.values())entry.frame.receive(payload)}
 
 function render({label:focused,scope:focusScope}=controlFocus()){
@@ -266,7 +269,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   }
   const c=make("article","card"),top=make("div","cardtop"),name=make("div","cardname");c.dataset.assistant=s.id;c.dataset.signature=signature;
   const summary=make("small","assistant-state",status(s.id));summary.dataset.assistant=s.id;
-  name.append(make("h2","",s.name),make("p","",s.desc),summary);
+  const windowState=make("small","overlay-window-state","Visibility not recently checked");windowState.dataset.assistant=s.id;name.append(make("h2","",s.name),make("p","",s.desc),summary,windowState);
   const icon=make("div","glyph");icon.append(iconFor(s.tab));icon.setAttribute("aria-hidden","true");
   top.append(icon,name);
   const bottom=make("div","actions"),open=make("button","","Configure");
@@ -351,7 +354,7 @@ async function refresh(){
    for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
    setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Diagnostics to reconnect.",true);
   }
-  updateConnectionGuide();
+  updateConnectionGuide();renderOverlayCheck();
   if(activeTab==="diagnostics")await readProbe();
   if(activeTab==="preferences")await readUpdate();
  }finally{refreshing=false}
@@ -542,6 +545,7 @@ $("profile-delete").onclick=()=>void layoutAction(async()=>{const p=selectedLayo
 $("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
  profileMessage("Applied "+r.moved+" · not visible "+r.skipped+names(r.skippedLabels)+" · failed "+r.failed+names(r.failedLabels)+"."+(r.skipped?" Show those overlays and apply again.":""));});
 $("profile-recover").onclick=()=>void layoutAction(async()=>{const r=await invoke("companion_layout_recover");profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened.");});
+for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{const panel=$(b.dataset.settingsJump);if(panel.tagName==="DETAILS")panel.open=true;const heading=panel.querySelector("h2,summary");heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:"start"});};
 $("profiles-shortcut").onclick=()=>{nav("preferences");$("layout-profiles").open=true;$("layout-profiles").scrollIntoView({block:"start"});};
 profileControls();
 let arranging=false,layoutEpoch=0;

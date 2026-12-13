@@ -123,6 +123,7 @@ try{
     return structuredClone(view);
    }
    if(command==='plugin_set_enabled'){if(window.failEnable)throw Error('Simulated settings failure');view.disabled=view.disabled.filter(id=>id!==args.id);if(!args.enabled)view.disabled.push(args.id);return structuredClone(view)}
+   if(command==='companion_overlay_status')return ids.map(id=>({id,open:id==='dps-meter'?1:0,visible:id==='dps-meter'?1:0,hidden:0}));
    if(command==='get_capture_status'){if(window.testGameState==='error')throw Error('Simulated capture failure');return {locked:window.testGameState==='connected',characterName:'Test character',companionMap:1010,serverId:1506}}
    if(command==='debug_status')return {aion2Window:window.testGameState!=='offline',isAdmin:true,ping:87,device:'Test network adapter'};
    if(command==='companion_update_status')return window.testUpdateStatus?structuredClone(window.testUpdateStatus):{phase:'current',message:'No newer release',auto:true};
@@ -153,7 +154,7 @@ try{
  await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);
  await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
- assert(!await shell.locator('.connection-guide').isVisible());
+ assert(!await shell.locator('.connection-guide').isVisible());await shell.locator('#check-overlays').click();await shell.locator('#overlay-check-result').getByText(/Visible at last check: DPS Meter/).waitFor();
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();await shell.locator('nav button[data-tab="overview"]').click();

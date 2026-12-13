@@ -155,3 +155,5 @@ await import("./test-roadmap.mjs");
  watch.clear();assert.equal(watch.update(v),null);
  console.log("PASS detail card: direct and periodic events, weighted impact, missing data, player identity and new pulls");
 }
+
+{const source=fs.readFileSync(new URL("../assistants/dps-meter/plugin.js",import.meta.url),"utf8");const start=source.indexOf("const captureDefaults="),end=source.indexOf("function syncTrackingPreset",start);const p=new Function(source.slice(start,end)+"return {captureDefaults,trackingPresets,trackingPreset}")();assert.equal(Object.keys(p.trackingPresets).length,6);for(const [key,policy] of Object.entries(p.trackingPresets)){assert.equal(p.trackingPreset(policy),key);assert.equal(policy.protect,true);}assert.equal(p.trackingPresets.dummy.scope,"self");assert.equal(p.trackingPresets.friends.scope,"party");assert.equal(p.trackingPresets.abyss.abyss,true);assert.equal(p.trackingPresets.abyss.scope,"nearby");assert.equal(p.trackingPresets.all.abyss,false);console.log("PASS tracking presets preserve safety and map to distinct capture policies");}
