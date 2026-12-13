@@ -453,6 +453,7 @@ try{
   assert(await heading.evaluate(e=>e===document.activeElement&&e.matches(':focus')),selector+' must retain keyboard focus');
  }
  await checkJump('#meter-standby h3:focus');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('training duration');await shell.locator('#quick-query').press('Enter');await meter.locator('#capture-dummySeconds:focus').waitFor();
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('enrage');await shell.locator('#quick-query').press('Enter');
  await checkJump('#meter-history-config[open] summary:focus');
  await meter.locator('#meter-history-config summary').click();

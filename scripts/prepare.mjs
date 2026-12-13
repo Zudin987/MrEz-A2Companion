@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {brandRuntime} from './brand-runtime.mjs';
+import {buildSettingsIndex} from './ux-settings-index.mjs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -322,6 +323,8 @@ for(const f of ['LICENSE','THIRD-PARTY-NOTICES.md'])fs.copyFileSync(path.join(ro
 for (const file of ['companion.html','companion.css','companion.js','companion-idle.html']) {
   prepared.set('public/'+file,fs.readFileSync(path.join(root,'dashboard',file),'utf8'));
 }
+const uxSearchIndex=buildSettingsIndex(path.join(upstream,'src-tauri/companion-bundle'));
+prepared.set('public/companion.js',prepared.get('public/companion.js').replace('const staticSettingsIndex=[];', 'const staticSettingsIndex='+JSON.stringify(uxSearchIndex)+';'));
 prepared.set('public/companion-icon.png',fs.readFileSync(path.join(root,'dashboard/companion-icon.png')));
 // The application shell is independent. Upstream Vite filters public/ to
 // Git-tracked files, which excluded our newly added dashboard in v0.1.1.

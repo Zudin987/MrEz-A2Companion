@@ -4,7 +4,7 @@ Base: v1.7.2. Scope: UX01–UX145 from the source-based usability review. This i
 
 | Review IDs | Implemented or retained | Outstanding / needs confirmation |
 |---|---|---|
-| UX01–08 | First-launch setup; four explicit assistant presets; existing preview and arrangement; missing-overlay recovery; search keywords and tracking/visual destinations | Home test shortcuts, expanded grouped search and last assistant-reported setup status implemented; exhaustive control-level indexing remains |
+| UX01–08 | First-launch setup; four explicit assistant presets; existing preview and arrangement; missing-overlay recovery; search keywords and tracking/visual destinations | Home test shortcuts, grouped and build-time control-label search, last assistant-reported setup status implemented |
 | UX09–12 | Visibility presets; custom matrix; reset and undo; basic per-assistant reason guidance | Native read-only on-demand visibility state now includes all assistants and shop windows. Automatic full causal diagnosis and uniform per-overlay drag/resize remain |
 | UX13–22 | Existing icon tooltips, return to live, target selection, pace labels and reset retained; clearer waiting and player-click guidance | One-time overlay hint; consistent expanded toolbar; live specific missing-damage reasons; verify width and pace behavior |
 | UX23–30 | Six tracking presets plus custom, examples, pending/cancel, active configuration label, active-fight two-click confirmation, protection under advanced controls | Preset mappings covered by added unit test; live dummy/party/Abyss validation remains |
@@ -12,7 +12,7 @@ Base: v1.7.2. Scope: UX01–UX145 from the source-based usability review. This i
 | UX42–52 | Basic summary and skill list retained, extra hit stats collapsed, mode-specific sorting retained, plain-language labels, observed healing warning, timeline range and survival labels | Independent analysis sections and death recap access implemented; per-metric explanations and live persistence verification remain |
 | UX53–61 | Recent/clear/wipe/dummy filters; clearer comparison, management labels; existing anonymous reports and comparable PB guard | Direct saved-fight comparison, collapsed additional filters and history management implemented; manual run grouping retained because no reliable automatic run identity is established |
 | UX62–68 | Standby advanced controls collapsed; photo/crop retained; center photo; shared scale/opacity settings retained | Focused crop section, fit/fill, three standby layout shortcuts, eligibility and opacity relationship explanations implemented |
-| UX69–76 | Raid callout controls expanded by default, clearer library search; current voice/overlay tests retained | Per-voice select-and-preview buttons use real available voices; supported-content/difficulty coverage and in-game verification remain |
+| UX69–76 | Raid callout controls expanded by default, clearer library search; current voice/overlay tests retained | Per-voice select-and-preview buttons and supported encounter group summary derive from actual available UI; live content/difficulty verification remains |
 | UX77–86 | Add skill/buff discovery guidance, newest detected entry highlight, clearer alert messages, existing per-character selection limits and tests retained | Sample layout preview, copy options and clearer observed states added; richer discovery and per-channel design remain |
 | UX87–94 | Boss HP Tracker name, clearer pin/local HP description and dismiss/resume labels | Freshness labels, preview thumbnails, live boss tracking validation |
 | UX95–104 | Existing alignment and two-view capture stages, sample validation and up-to-four resolution profiles; adjustable countdown; clearer setup and errors | Illustrative shop views and observed grid/purchase verification implemented; actual live per-window validation remains |
@@ -42,3 +42,6 @@ Base: v1.7.2. Scope: UX01–UX145 from the source-based usability review. This i
 ## Fifth implementation pass
 - Browser run 49107668971 identified changed charge-counter text. Restored the original charge and inactive labels while keeping clearer ordinary cooldown and active buff states.
 - Added last assistant-reported setup status, grouped setting deep links, per-voice select-and-preview buttons, collapsed history filters and history management, and a dismissible meter help hint. No new background polling. Latest revision requires CI verification.
+
+## Sixth implementation pass
+- Build-time settings index reads static packaged labels and controls, including generated standby labels, with sanitized IDs/classes and bounded result count. Direct search opens owning tabs/disclosures without altering preferences. Added fixture and browser regression coverage. Supported raid group summary derives from the actual mechanics library. New revision needs CI verification.

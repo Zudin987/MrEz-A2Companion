@@ -418,15 +418,16 @@ function openResult(s){
  panel?.focus({preventScroll:true});
  entry.frame.deliver("companionTask",s.task);
 }
+const staticSettingsIndex=[];
 let quickIndex=0;
 function drawQuick(){
- const q=query.value.trim().toLowerCase(),items=quickPages.filter(s=>q.split(/\s+/).every(word=>(s.name+" "+s.desc).toLowerCase().includes(word)));
+ const q=query.value.trim().toLowerCase(),matches=s=>q.split(/\s+/).every(word=>(s.name+" "+s.desc).toLowerCase().includes(word)),groups=quickPages.filter(matches),individual=q.length>=2?staticSettingsIndex.filter(matches):[],items=[...groups,...individual].slice(0,60);
  const results=$("quick-results");results.replaceChildren();quickIndex=Math.max(0,Math.min(quickIndex,items.length-1));
  for(const [i,s] of items.entries()){const b=make("button","quick-result");b.type="button";b.id="quick-option-"+i;b.tabIndex=-1;b.setAttribute("role","option");b.setAttribute("aria-selected",String(i===quickIndex));b.classList.toggle("selected",i===quickIndex);b.append(iconFor(s.tab),make("span","",s.name));b.onclick=()=>{quickDialog.close();openResult(s)};results.append(b);}
- setText("quick-count",items.length+" results");
+ setText("quick-count",items.length+" results"+(groups.length+individual.length>items.length?" · refine your search for more":""));
  if(items.length)query.setAttribute("aria-activedescendant","quick-option-"+quickIndex);
  else query.removeAttribute("aria-activedescendant");
- if(!items.length)results.append(make("p","muted","No matching page."));
+ if(!items.length)results.append(make("p","muted","No matching setting or page. Try a shorter keyword."));
 }
 function openQuick(){if(quickDialog.open||setupDialog.open||$("exit-dialog").open)return;quickIndex=0;query.value="";drawQuick();quickDialog.showModal();query.focus();}
 window.addEventListener("message",event=>{

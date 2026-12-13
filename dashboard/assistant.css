@@ -121,3 +121,5 @@ button[data-save-retry]{min-height:30px;padding-inline:12px}
 .raidModes{display:block;color:#e7d3ae;font-weight:600;margin-bottom:4px}
 .tracker-outcome{display:block;padding-block:5px;color:#e7d3ae}
 .monitor-heading .monitor-status{flex-shrink:0;max-width:58%;white-space:normal;text-align:right;line-height:1.22}
+
+#supported-encounters{margin:8px 0}#supported-encounters ul{padding-left:18px;margin:8px 0;color:var(--muted)}.voice-list button{white-space:normal;min-width:0}
