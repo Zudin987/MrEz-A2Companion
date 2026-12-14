@@ -10,7 +10,7 @@ function paint(){if(!current)return;root.hidden=false;
  root.classList.toggle("collapsed",!standby&&collapsed);
  const prefs={...current.prefs,...(drag?{width:drag.width}:{})};
  if(standby){
-  StandbyCard.render(root,standby,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"settings"}).catch(()=>{});});
+  StandbyCard.render(root,standby,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"settings"}).catch(()=>{});},prefs.canShowLast?()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"last-encounter"}).catch(()=>{});}:null);
   const revision=current.wallpaperRevision||0;
   if(revision!==wallpaperRequest){
    wallpaperRequest=revision;
@@ -28,10 +28,12 @@ function paint(){if(!current)return;root.hidden=false;
  }
 }
 document.addEventListener("keydown",e=>{
- if(e.repeat||e.defaultPrevented||!current?.view||meterLocked||current.prefs?.lock||e.ctrlKey||e.metaKey||e.target.closest?.("input,select,textarea,[contenteditable]"))return;
+ if(e.repeat||e.defaultPrevented||!current||meterLocked||current.prefs?.lock||e.ctrlKey||e.metaKey||e.target.closest?.("input,select,textarea,[contenteditable]"))return;
  const keys=current.prefs?.meterKeys,v=current.view;
  if(!(keys==="alt"&&e.altKey&&!e.shiftKey||keys==="shift"&&e.shiftKey&&!e.altKey))return;
  const post=data=>a2.widget.post(data).catch(()=>{});
+ if(current.standby){if(e.code==="KeyS"&&current.prefs.canShowLast){e.preventDefault();post({action:"last-encounter"});}return;}
+ if(!v)return;
  if(e.code==="KeyV")post({action:"history",value:""});
  else if(e.code==="KeyP"){const own=v.rows?.find(r=>r.own);if(own)post({action:"details",id:own.id});}
  else if(current.prefs.historyView)return;

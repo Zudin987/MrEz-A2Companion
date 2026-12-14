@@ -171,11 +171,17 @@ assert.equal(cosmetic.barShape,"rounded");
 for(const key of ["barBasis","percentBasis","scale","overall","opacity","showHeader","showColumnLabels","showPerformance","standbyEnergy","standbyOpacity","iconStyle","record","scope"])assert(!Object.hasOwn(cosmetic,key),key+" must never enter cosmetic patch");
 assert(m.cosmeticKeys.every(k=>m.appearanceKeys.includes(k)));console.log("PASS explicit cosmetic allowlist preserves protected settings");
 
-const idleBase={prefs:{overlay:true,standby:true,standbyHideAbyss:true,standbyAfterIdle:false},gameRunning:true,hasIdentity:true,telemetry:{mapId:101},live:null,shown:null,quickFight:null,standbyForIdle:false};
+const idleBase={prefs:{overlay:true,standby:true,standbyHideAbyss:true},gameRunning:true,hasIdentity:true,telemetry:{mapId:101},live:null,shown:null,quickFight:null,standbyForIdle:false};
 for(const [label,patch,expected] of [
- ["idle field",{},"standby"],["Abyss",{telemetry:{mapId:20,outside:true}},"hidden"],["unknown map",{telemetry:null},"hidden"],["dungeon",{telemetry:{mapId:600081}},"hidden"],["no character",{hasIdentity:false},"hidden"],["game closed",{gameRunning:false},"hidden"],["overlay off",{prefs:{...idleBase.prefs,overlay:false}},"hidden"],["live fight",{shown:{idle:false},live:{idle:false}},"fight"],["retained",{shown:{idle:true}},"fight"],["replacement",{shown:{idle:true},prefs:{...idleBase.prefs,standbyAfterIdle:true}},"standby"],["manual standby",{shown:{idle:true},standbyForIdle:true},"standby"],["saved encounter",{quickFight:{id:1}},"fight"]
+ ["idle field",{},"standby"],["Abyss",{telemetry:{mapId:20,outside:true}},"hidden"],["unknown map",{telemetry:null},"hidden"],["dungeon",{telemetry:{mapId:600081}},"standby"],["hidden dungeon",{telemetry:{mapId:600081},prefs:{...idleBase.prefs,standbyHideDungeon:true}},"hidden"],["hidden world",{prefs:{...idleBase.prefs,standbyHideWorld:true}},"hidden"],["disabled standby",{prefs:{...idleBase.prefs,standby:false}},"hidden"],["Abyss allowed",{telemetry:{mapId:20},prefs:{...idleBase.prefs,standbyHideAbyss:false}},"standby"],["no character",{hasIdentity:false},"hidden"],["game closed",{gameRunning:false},"hidden"],["overlay off",{prefs:{...idleBase.prefs,overlay:false}},"hidden"],["live fight",{shown:{idle:false},live:{idle:false}},"fight"],["retained",{shown:{idle:true}},"fight"],["manual standby",{shown:{idle:true},standbyForIdle:true},"standby"],["saved encounter",{quickFight:{id:1}},"fight"]
 ])assert.equal(m.meterOutput({...idleBase,...patch}).kind,expected,label);
-console.log("PASS effective meter output truth table");
+assert.equal(m.visibilityMode(undefined),"30");
+for(const mode of ["full","energy","energy-ping","energy-average","ping","average","both","identity"]){
+ const look=m.standbyLook({...m.appearanceDefaults,standbyInfo:mode,standbyPhoto:false,standbyIdentity:false,standbyRadius:0,standbyFollowScale:false});
+ assert.equal(look.standbyInfo,mode);assert.equal(look.standbyPhoto,true);assert.equal(look.standbyIdentity,true);assert.equal(look.standbyRadius,9);assert.equal(look.standbyFollowScale,true);
+}
+assert.equal(m.standbyMode(undefined,{standbyEnergy:false,standbyPerformance:true}),"both");
+console.log("PASS effective meter output truth table and simple standby configuration");
 
 // New activity looks are cosmetic. Preserve explicit or migrated full assignments only.
 const baseActivity={...m.appearanceDefaults,barBasis:"leader",percentBasis:"leader",opacity:77,overall:81,scale:115,showHeader:false,showColumnLabels:false,showPerformance:false,standbyEnergy:false,standbyIdentity:true,standbyOpacity:81,standbyFollowOpacity:false,record:false,scope:"self"};

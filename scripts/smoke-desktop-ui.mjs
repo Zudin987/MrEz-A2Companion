@@ -651,7 +651,7 @@ try{
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();await meter.locator('#settings-pages-general-tab').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'details',id:1}}}));
  await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric');
- assert.equal(await meter.locator('#visibilityMode').inputValue(),'always');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);
+ assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);await meter.locator('#visibilityMode').selectOption('always');
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
@@ -665,8 +665,11 @@ try{
  await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true&&window.testMeterPayload?.view?.id==='test:1'&&window.testMeterPayload?.prefs?.canShowStandby===true);
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'standby'}}}));
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
- await meter.locator('#standbyAfterIdle').check();await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
- await meter.locator('#standbyAfterIdle').uncheck();await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true);
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'last-encounter'}}}));
+ await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true);
+ await meter.locator('#visibilityMode').selectOption('immediate');
+ await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
+ await meter.locator('#visibilityMode').selectOption('30');
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeterReset',data:null}));
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  // A monitored player survives standby, a reset, a gap and a fresh pull.
@@ -800,11 +803,14 @@ try{
  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
  assert(await appearance.locator('.meter-head').isVisible());
  // Check real profile lifecycle and routing, including non-appearance exclusions.
- await appearancePage('standby');await meter.locator('#standbyFollowOpacity').uncheck();
- await meter.locator('#standbyOpacity').fill('81');
- await meter.locator('#standbyOpacity').dispatchEvent('change');
- await meter.locator('#standbyEnergy').uncheck();await chooseLook('original');assert.equal(await meter.locator('#standbyOpacity').inputValue(),'81');assert(!await meter.locator('#standbyEnergy').isChecked());
- await appearancePage('standby');assert.equal(await standby.locator('.standby-energy-value').isVisible(),false);await appearancePage('profiles');
+ await appearancePage('standby');await meter.locator('#standbyInfo').selectOption('ping');
+ assert.equal(await meter.locator('#standbyOpacity').count(),0);
+ await chooseLook('original');await appearancePage('standby');
+ assert.equal(await meter.locator('#standbyInfo').inputValue(),'ping');
+ assert.equal(await standby.locator('.standby-energy-value').isVisible(),false);
+ assert.equal(await standby.locator('.reading-average').isVisible(),false);
+ assert.equal(await standby.locator('.reading-now').isVisible(),true);
+ await appearancePage('profiles');
  await meter.locator('#visual-preview-state').selectOption('standby');
  await meter.locator('#visual-standby-preview .standby-name').waitFor();
  await meter.locator('#preset-name').fill('Practice');
@@ -812,23 +818,20 @@ try{
  await meter.locator('#preset-rename:enabled').waitFor();
  await meter.locator('#theme-dummy').waitFor({state:'visible'});
  assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1,'Activity configuration must be the only open category');
- for(const scope of ['dummy','standby','world','dungeon','abyss'])await meter.locator('#theme-'+scope).selectOption('custom:Practice');
+ for(const scope of ['dummy','world','dungeon','abyss'])await meter.locator('#theme-'+scope).selectOption('custom:Practice');
  await meter.locator('#preset-name').fill('Renamed');
  await meter.locator('#preset-rename').click();
  await meter.locator('#preset-rename:enabled').waitFor();
- for(const scope of ['dummy','standby','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'custom:Renamed');
- await appearancePage('standby');await meter.locator('#card-options .category-reset').click();
- assert(await meter.locator('#standbyEnergy').isChecked());
+ for(const scope of ['dummy','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'custom:Renamed');
+ await appearancePage('standby');await meter.locator('#standbyInfo').selectOption('full');
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
- await appearancePage('profiles');assert(!await meter.locator('#theme-full-standby').isChecked());
- await meter.locator('#theme-full-standby').check();
- await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===false&&window.testMeterPayload.prefs.standbyOpacity===81);
+ await appearancePage('profiles');assert.equal(await meter.locator('#theme-full-standby').count(),0);
  await meter.locator('#preset-delete').click();
  await meter.locator('#preset-keep').click();
  assert.equal(await meter.locator('#theme-dummy').inputValue(),'custom:Renamed');
  await meter.locator('#preset-delete').click();await meter.locator('#preset-confirm').click();
  await meter.locator('#preset-save:enabled').waitFor();
- for(const scope of ['dummy','standby','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'');
+ for(const scope of ['dummy','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'');
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
  await meter.locator('#visual-preview-state').selectOption('normal');
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
