@@ -61,7 +61,15 @@
   if(get("pane-bosses")){
    const control=q(".callout-options");plain(control);
    // Native encounter tabs already switch the editor in place; no outer disclosure.
-   const nav=q("nav.tabs");nav.classList.add("ux-page-tabs");
+   const nav=q("nav.tabs"),quick=q(".raid-quick"),nativeTabs=[...nav.querySelectorAll('[role="tab"]')],panes=[...root.querySelectorAll(".pane")];nav.classList.add("ux-page-tabs");
+   const overview=make("button","Overview");overview.id="tab-raid-overview";overview.type="button";overview.setAttribute("role","tab");overview.setAttribute("aria-controls","raid-overview");
+   const overviewPane=make("section","");overviewPane.id="raid-overview";overviewPane.setAttribute("role","tabpanel");overviewPane.setAttribute("aria-labelledby",overview.id);
+   control.before(nav,overviewPane);overviewPane.append(control,quick);nav.prepend(overview);
+   function showOverview(){overviewPane.hidden=false;overview.setAttribute("aria-selected","true");for(const b of nativeTabs)b.setAttribute("aria-selected","false");for(const pane of panes)pane.hidden=true;}
+   overview.onclick=showOverview;
+   for(const b of nativeTabs)b.addEventListener("click",()=>{overviewPane.hidden=true;overview.setAttribute("aria-selected","false");});
+   pageRoutes.set(root,target=>{if(overviewPane.contains(target))overview.click();});
+   showOverview();
    const voice=make("button","Voice settings");voice.type="button";voice.className="voice-shortcut";
    voice.onclick=()=>{get("tab-voice").click();revealControl(q(".voiceName"))};
    q(".raid-quick .toolbar").append(voice);
@@ -77,7 +85,7 @@
    const cooldown=field("cooldown-enabled").closest(".surface"),buff=field("buff-enabled").closest(".surface"),display=field("overlay").closest(".surface");
    // Both master switches remain on the overview so users can see and change each mode at once.
    const overview=make("section","");overview.className="surface";cooldown.before(overview);
-   overview.append(field("cooldown-enabled"),field("buff-enabled"),get("tracking-status"));
+   overview.append(field("cooldown-enabled"),field("buff-enabled"),field("overlay"),get("tracking-status"),get("feedback"),get("save-state"),get("buff-save-state"));
    const preview=get("tracker-preview-toggle");if(get("tracker-layout-preview").hidden)preview.click();preview.hidden=true;
    pages("tracker-pages",cooldown,[["cooldowns","Cooldowns",[cooldown]],["buffs","Buffs",[buff]],["appearance","Appearance",[display]]]);
   }else if(get("record-fps")){
