@@ -82,6 +82,7 @@ try{
    if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',character:{serverId:1506},companionMap:1010,
      companionPerformance:{captureFps:true,live:{game:true,day:'2026-12-11',ping:87,fps:61,fpsState:'ok',captureFps:true,jitter:2.1},
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
+   if(command==='companion_meter_practice'){window.practiceCalls=(window.practiceCalls||0)+1;return args.enabled?{active:true,scope:args.scope,seconds:args.seconds}:{active:false};}
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
    if(command==='plugin_storage_set'){if(args.plugin==='dps-meter'&&args.key==='meter-capture-policy')window.capturePolicyWrites=(window.capturePolicyWrites||0)+1;storage.set(args.plugin+'/'+args.key,args.value);return true}
    if(command==='plugin_widget_send'&&args.plugin==='objective-tracker'&&args.data?.view?.rows?.[0]?.status==='Preview')window.setupPreviewSent=true;
@@ -543,6 +544,7 @@ try{
   assert(await heading.evaluate(e=>e===document.activeElement&&e.matches(':focus')),selector+' must retain keyboard focus');
  }
  await checkJump('#meter-standby h3:focus');
+ await meter.locator('#meter-tab-live').click();await meter.locator('#practice').click();const practiceWrites=await shell.evaluate(()=>window.capturePolicyWrites||0);await meter.locator('#practice-duration').selectOption('60');await meter.locator('#practice-session-action').click();await meter.locator('#practice-session-status').getByText(/Active/).waitFor();assert.match(await meter.locator('#tracking-mode-summary').textContent(),/saved tracking paused/);await meter.locator('#practice-session-action').click();await meter.locator('#practice-session-status').getByText('No temporary practice session.').waitFor();assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),practiceWrites);assert.equal(await shell.evaluate(()=>window.practiceCalls),2);await meter.locator('#practice').click();
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('training duration');await shell.locator('#quick-query').press('Enter');await meter.locator('#capture-dummySeconds:focus').waitFor();
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('history start date');await shell.locator('#quick-query').press('Enter');
  await meter.locator('#history-period:focus').waitFor();

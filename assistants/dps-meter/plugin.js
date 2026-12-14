@@ -30,7 +30,7 @@ function syncTrackingPreset(){const current=captureRead();$("capture-preset").va
 $("capture-preset").onchange=()=>{const v=trackingPresets[$("capture-preset").value];if(!v){$("capture-custom").open=true;return;}for(const k of captureKeys){if(k==="dummySeconds")continue;const e=$("capture-"+k);if(typeof v[k]==="boolean")e.checked=v[k];else e.value=v[k];}captureWarning();pendingTracking();};
 $("capture-cancel").onclick=()=>{confirmedTracking=null;if(appliedPolicy){captureSync(appliedPolicy);pendingTracking();}};
 function captureRead(){return Object.fromEntries(captureKeys.map(k=>[k,typeof captureDefaults[k]==="boolean"?$("capture-"+k).checked:k==="dummySeconds"?Number($("capture-"+k).value):$("capture-"+k).value]));}
-let appliedPolicy=null,confirmedTracking=null;
+let appliedPolicy=null,confirmedTracking=null,practiceState={active:false},practiceBusy=false;
 function captureWarning(){const v=captureRead();$("capture-warning").hidden=!(v.abyss||v.scope==="nearby");}
 function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),value=v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}appliedPolicy=captureRead();$("capture-save").hidden=true;captureWarning();syncTrackingPreset();trackingSummary();}
 function pendingTracking(){
@@ -43,7 +43,7 @@ function pendingTracking(){
  trackingSummary();return pending;
 }
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();pendingTracking();});
-$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();if(JSON.stringify(next)===JSON.stringify(appliedPolicy)){Companion.put($("capture-status"),"Tracking already matches these settings.");return;}if(live&&!live.idle&&!live.ended&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&confirmedTracking!==JSON.stringify(next)){confirmedTracking=JSON.stringify(next);b.textContent="End encounter and apply tracking";Companion.put($("capture-status"),"A fight is in progress. Confirm to end it and change tracking, or Cancel to keep the current fight.");return;}confirmedTracking=null;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
+$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{if(practiceState.active||practiceBusy){Companion.put($("capture-status"),"End the practice session before changing saved tracking.");return;}const next=captureRead();if(JSON.stringify(next)===JSON.stringify(appliedPolicy)){Companion.put($("capture-status"),"Tracking already matches these settings.");return;}if(live&&!live.idle&&!live.ended&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&confirmedTracking!==JSON.stringify(next)){confirmedTracking=JSON.stringify(next);b.textContent="End encounter and apply tracking";Companion.put($("capture-status"),"A fight is in progress. Confirm to end it and change tracking, or Cancel to keep the current fight.");return;}confirmedTracking=null;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
 const historyKey=CompanionHistory.fightKey;
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
@@ -194,11 +194,12 @@ a2.on("character",value=>{
 a2.on("companionStandby",value=>{
  const wasOutside=standbyTelemetry?.outside===true;
  standbyTelemetry=value;
+ if(Object.hasOwn(value||{},"practice"))syncPractice(value.practice);
  if(value?.outside||wasOutside||activeMeterTab==="appearance"||(!live&&retained))paint();
 });
 a2.on("game",value=>{
  gameRunning=value?.running===true;
- if(!gameRunning){buffSample=null;standbyTelemetry=null;forgetEncounter();}
+ if(!gameRunning){syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
  paint();
 });
 function paintAppearance(overrides={}){
@@ -673,7 +674,7 @@ function trackingSummary(){
   {boss:"Bosses",current:"Current target",all:"All PvE targets"}[p.targets],[p.dungeon&&"Dungeons",p.dummy&&"Training dummies",p.world&&"Open world",p.abyss&&"Abyss"].filter(Boolean).join(", ")||"No eligible maps"].filter(Boolean).join(" · ");
  trackingLine.textContent=base;
  trackingEditor.querySelector("summary").textContent=$("capture-save").hidden?"Edit tracking":"Edit tracking · pending changes";
- const status=$("tracking-mode-summary");if(status)status.textContent=base;
+ const status=$("tracking-mode-summary");if(status)status.textContent=practiceState.active?"Practice · "+(practiceState.scope==="party"?"Self and party":"My damage")+" · "+(practiceState.seconds?practiceState.seconds+" seconds":"Untimed")+" · saved tracking paused":base;
 }
 const practice=document.createElement("button");
 practice.textContent="Practice";practice.type="button";practice.id="practice";
@@ -683,8 +684,30 @@ $("tracking-info").before(modeLine,practice);
 trackingSummary();
 const practiceFields=$("practice-delay").closest("label");
 const cue=disclosure("practice-cue","Optional countdown",[practiceFields,$("practice-start"),$("practice-clock"),$("tracking-info").querySelector("p:last-child")]);
-$("meter-tracking").append(cue);
-practice.onclick=()=>{jumpToSettings("meter-tracking");cue.open=true;Companion.put($("capture-status"),"Countdown only: no tracking settings change until you apply. Applying a different target, scope or duration changes your saved tracking settings.");$("capture-preset").focus()};
+const practicePanel=document.createElement("section");practicePanel.className="meter-settings-group";practicePanel.id="practice-panel";practicePanel.hidden=true;practice.setAttribute("aria-controls","practice-panel");practice.setAttribute("aria-expanded","false");
+const practiceHeading=MeterRender.el("h3","","Practice session");practiceHeading.tabIndex=-1;
+const practiceNote=MeterRender.el("p","muted","Track training dummies temporarily. Dungeon, field and Abyss tracking are paused for this session; saved tracking is unchanged. Finish the trial or reset before ending. Leaving the map, logging in again, disabling the meter or closing the game restores normal tracking.");
+const practiceScope=document.createElement("select");practiceScope.id="practice-scope";practiceScope.setAttribute("aria-label","Practice players");practiceScope.add(new Option("My damage only","self"));practiceScope.add(new Option("Self and party","party"));
+const practiceDuration=document.createElement("select");practiceDuration.id="practice-duration";practiceDuration.setAttribute("aria-label","Practice duration");for(const [value,label] of [[0,"Untimed"],[60,"1 minute"],[180,"3 minutes"],[300,"5 minutes"]])practiceDuration.add(new Option(label,String(value)));
+const practiceLabel=(label,control)=>{const node=MeterRender.el("label","setting");node.append(MeterRender.el("span","",label),control);return node;};
+const sessionAction=MeterRender.el("button","","Start practice");sessionAction.type="button";sessionAction.id="practice-session-action";
+const sessionStatus=MeterRender.el("p","muted","");sessionStatus.id="practice-session-status";sessionStatus.setAttribute("role","status");
+practicePanel.append(practiceHeading,practiceNote,practiceLabel("Players",practiceScope),practiceLabel("Duration",practiceDuration),sessionAction,sessionStatus,cue);
+practice.after(practicePanel);
+function renderPractice(){
+ practiceScope.disabled=practiceState.active||practiceBusy;practiceDuration.disabled=practiceState.active||practiceBusy;sessionAction.disabled=practiceBusy||typeof a2.meterPractice!=="function";sessionAction.textContent=practiceState.active?"End practice":"Start practice";
+ practice.textContent=practiceState.active?"Practice active":"Practice";
+ if(practiceState.active){practiceScope.value=practiceState.scope;practiceDuration.value=String(practiceState.seconds);Companion.put(sessionStatus,"Active · attack a training dummy when ready. Saved tracking is unchanged.");}
+ else if(!practiceBusy)Companion.put(sessionStatus,"No temporary practice session.");
+ trackingSummary();
+}
+function syncPractice(value){
+ if(!value||typeof value.active!=="boolean"||value.active&&(!["self","party"].includes(value.scope)||![0,60,180,300].includes(value.seconds)))return;
+ if(JSON.stringify(value)===JSON.stringify(practiceState))return;
+ practiceState=value;renderPractice();
+}
+practice.onclick=()=>{practicePanel.hidden=!practicePanel.hidden;practice.setAttribute("aria-expanded",String(!practicePanel.hidden));if(!practicePanel.hidden){renderPractice();practiceHeading.focus();practiceHeading.dispatchEvent(new Event("companion-reveal",{bubbles:true}));}};
+sessionAction.onclick=async()=>{if(practiceBusy||typeof a2.meterPractice!=="function")return;practiceBusy=true;renderPractice();try{syncPractice(await a2.meterPractice(!practiceState.active,practiceScope.value,Number(practiceDuration.value)));}catch(e){practiceBusy=false;renderPractice();Companion.put(sessionStatus,String(e?.message||e));return;}finally{practiceBusy=false;}renderPractice();};
 $("meter-general").querySelector("h3").textContent="In-game meter";
 $("visibilityMode").closest("label").before($("playerFilter").closest("label"));
 const idleEffective=MeterRender.el("p","muted");idleEffective.id="idle-effective";$("idle-summary").after(idleEffective);
@@ -701,7 +724,7 @@ record.querySelector("b").textContent="Record fights and full detail";
 record.querySelector("span").append(MeterRender.el("small","","Turning off limits live analysis and clears some detail from this pull. Saved fights stay on this PC."));
 $("meter-history-config").querySelector("summary").textContent="Recording, retention and boss enrage";
 const advancedTracking=disclosure("practice-options","Training duration",[$("capture-dummySeconds").closest("label")]);
-practice.addEventListener("click",()=>{advancedTracking.open=true});
+// Persistent training duration remains searchable separately from session practice.
 $("appearance-heading").textContent="Appearance";
 $("meter-tab-appearance").textContent="Appearance";
 const testScene=disclosure("preview-scenes","Test scenes",[document.querySelector(".visual-preview-tools"),$("appearance-replay"),$("appearance-before")]);
@@ -892,7 +915,7 @@ $("practice-start").onclick=()=>{
  const end=Date.now()+Number($("practice-delay").value)*1000;
  button.textContent="Cancel";
  function tick(){
-  if(!visible||!["live","settings"].includes(activeMeterTab)){stop("");return;}
+  if(!visible||activeMeterTab!=="live"||practicePanel.hidden){stop("");return;}
   if(live?.dummy&&!live.idle){stop("Trial in progress");return;}
   const n=Math.ceil((end-Date.now())/1000);
   if(n<=0){stop("Go");return;}

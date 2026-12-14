@@ -46,3 +46,6 @@ The Home action budget now adapts session slots to connection, meter-start and m
 
 ### Damaged settings recovery
 Valid settings and explicit updater consent remain unchanged on normal upgrades. If settings are unreadable, empty with established profile evidence, or missing with established profile evidence, recover known values only after preserving recovery inputs locally. Keep the original backup and archive the damaged input; in this exceptional state turn off automatic collection and updater consent until reviewed. If preserving the original fails, block settings persistence. This is not a reset of history, calibration, or assistant-specific data. Manual update while AION 2 stays open remains the normal supported flow.
+
+### Temporary practice
+Practice opens its own live-combat panel. The temporary native session captures only training dummy damage for self or confirmed party, with an optional 1/3/5-minute trial. It refuses transitions during an active fight, does not write the saved tracking policy, and restores normal capture on explicit end, map load, identity/login change, meter disable or game closure. The durable custom training duration remains available in Settings. Native and mocked browser checks cover the saved policy boundary; actual in-game practice remains a release verification requirement.
