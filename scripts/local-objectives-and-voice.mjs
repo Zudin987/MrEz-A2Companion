@@ -44,6 +44,8 @@ s=s.slice(0,a)+[
 '      }',
 '      if(!def)continue;',
 '      const key=entity;',
+'      // A pinned card remains an explicit override. Otherwise the active meter owns matching live dungeon HP.',
+'      if(inRaid&&data.meterTarget===entity&&!tracker.items.get(key)?.pinned){dirty=tracker.items.delete(key)||dirty;tracker.candidates.delete(key);continue;}',
 '      if(dismissed.has(key))continue;',
 '      const prev=seenLocal.get(key);',
 '      if(prev&&(at<prev.at||at===prev.at&&(prev.npc!==npc||tracker.items.has(key))))continue;',

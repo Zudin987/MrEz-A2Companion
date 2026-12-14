@@ -282,7 +282,9 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
     }
     // Jitter is calculated from accepted samples only.
     let jitter=if ping.is_some(){let mut it=journal.rolling_ping.samples.iter().rev().filter(|(at,_)|*at>=threshold).take(10);let mut previous=it.next().map(|(_,v)|*v);let(mut total,mut n)=(0u64,0u64);for (_,v) in it{if let Some(p)=previous{total+=u64::from(p.abs_diff(*v));n+=1;}previous=Some(*v);}if n>0{Some(total as f64/n as f64)}else{None}}else{None};
+    let meter=super::widgets::meter_coverage(app);
     let data = json!({
+        "meterPing":meter.ping,"meterFps":meter.fps,
         "game": game, "day": today, "transition":paused&&game, "ping": ping.map(|(value, _)| value), "jitter": jitter,
         "fps": fps, "fpsState": fps_state, "captureFps": capture_fps, "recordDaily": record_daily,
         "today": journal.history.get(&today).map(|data| view(today, data)), "extra": extra

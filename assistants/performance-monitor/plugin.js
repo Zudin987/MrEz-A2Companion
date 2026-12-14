@@ -77,7 +77,8 @@ function render() {
     if (!configBusy) { $("record-fps").checked = captureFps; $("record-daily").checked = recordDaily; }
     renderHistory();
   }
-  if (ready) void overlay(prefs.overlay && live.game ? {ping: live.transition?"Loading…":label(live.ping, "ms"), fps: label(live.fps, "FPS"), captureFps} : null);
+  const showPing=live.meterPing!==true,showFps=captureFps&&live.meterFps!==true;
+  if (ready) void overlay(prefs.overlay && live.game && (showPing||showFps) ? {ping: live.transition?"Loading…":label(live.ping, "ms"), fps: label(live.fps, "FPS"), captureFps:showFps,showPing} : null);
 }
 
 function sample(data) {

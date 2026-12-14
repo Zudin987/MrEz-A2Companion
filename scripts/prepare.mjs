@@ -546,9 +546,10 @@ plugins=replaceOnce(plugins,'fn plugin_target(_app: &tauri::AppHandle, _id: &str
 '            if !plugin_on(&app,"objective-tracker") { continue; }',
 '            let Some(state)=app.try_state::<AppState>() else {continue};',
 '            let (map,rows)=state.data_storage.companion_objective_snapshot();',
+'            let meter_target=widgets::meter_coverage(&app).target;',
 '            if rows.is_empty() {continue;}',
 '            let rows:Vec<_>=rows.into_iter().map(|(entity,npc,hp,max,at,encounter)|serde_json::json!({"encounter":encounter,"entity":entity,"npc":npc,"hp":hp,"max":max,"at":at,"name":state.npc_lookup.get_npc_name(npc),"boss":state.npc_lookup.is_boss(npc)&&!state.npc_lookup.is_training_dummy(npc)})).collect();',
-'            emit_plugin(&app,"objective-tracker",serde_json::json!({"plugin":"objective-tracker","event":"companionObjectiveHp","data":{"map":map,"rows":rows}}));',
+'            emit_plugin(&app,"objective-tracker",serde_json::json!({"plugin":"objective-tracker","event":"companionObjectiveHp","data":{"map":map,"rows":rows,"meterTarget":meter_target}}));',
 '        }',
 '    });',
 '}'
@@ -1299,6 +1300,7 @@ pub(crate) async fn plugin_widget_recover(app: tauri::AppHandle, window: tauri::
 
 `;
 prepared.set(profilePath,replaceOnce(preparedWidgets,'/// Hand widget `name` data from its plugin:',widgetRecover+'/// Hand widget `name` data from its plugin:',"register recovery implementation"));
+prepared.set(profilePath,replaceOnce(prepared.get(profilePath),'    let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });','    if id=="dps-meter" && name=="meter" && data["action"].as_str()==Some("companion-coverage"){note_meter_coverage(&data);return Ok(());}\n    let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });',"local overlay coverage heartbeat"));
 mainApp=prepared.get(appKey);
 prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::plugin_widget_send,","            crate::plugins::widgets::plugin_widget_send,\n            crate::plugins::widgets::plugin_widget_recover,","register overlay recovery"));
 frame=prepared.get(framePath);

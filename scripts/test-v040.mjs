@@ -59,7 +59,7 @@ let handler,draws=0;const dismissed=new Set();
 new Function('a2','tracker','settings','Objective','CATALOG','dismissed','changed','let running=true,lastOwnHp=0;\n'+localCode.slice(start,end))(
  {on:(name,fn)=>handler=fn},local,settings,ctx.Objective,ctx.CATALOG,dismissed,()=>draws++);
 const reading={entity:7,npc:2600068,hp:700,max:1000,at:T};
-handler({map:20,rows:[reading]});
+handler({map:20,rows:[reading],meterTarget:reading.entity});
 assert.equal(local.items.size,1);assert.equal(local.items.get(7).hp,700);assert(local.items.get(7).pinned);
 handler({map:20,rows:[reading]});assert.equal(draws,1);
 handler({map:20,rows:[{...reading,npc:999999,boss:true,name:'Older NPC',hp:1,at:T-100}]});

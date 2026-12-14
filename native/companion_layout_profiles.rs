@@ -220,3 +220,28 @@ mod companion_profile_tests{
         assert!(validate_profile_positions(&[]).is_err());
     }
 }
+
+
+// The meter reports which live readings its renderer is actually displaying.
+// This bounded heartbeat never contains player identities or combat history.
+#[derive(Clone, Copy, Default)]
+pub(super) struct MeterCoverage { pub target: Option<i32>, pub ping: bool, pub fps: bool }
+fn meter_coverage_slot() -> &'static std::sync::Mutex<Option<(std::time::Instant,MeterCoverage)>> {
+    static SLOT: std::sync::OnceLock<std::sync::Mutex<Option<(std::time::Instant,MeterCoverage)>>> = std::sync::OnceLock::new();
+    SLOT.get_or_init(||std::sync::Mutex::new(None))
+}
+fn note_meter_coverage(data: &Value) {
+    let coverage=MeterCoverage {
+        target:data["target"].as_i64().and_then(|v|i32::try_from(v).ok()).filter(|v|*v>0),
+        ping:data["ping"].as_bool().unwrap_or(false),
+        fps:data["fps"].as_bool().unwrap_or(false),
+    };
+    *meter_coverage_slot().lock().unwrap_or_else(|p|p.into_inner())=Some((std::time::Instant::now(),coverage));
+}
+pub(super) fn meter_coverage(app:&tauri::AppHandle) -> MeterCoverage {
+    if crate::layout::editing() || super::disabled(app).iter().any(|id|id=="dps-meter") {return MeterCoverage::default();}
+    let Some(window)=app.get_webview_window(&label("dps-meter","meter")) else{return MeterCoverage::default();};
+    if !profile_visible(&window) {return MeterCoverage::default();}
+    let slot=meter_coverage_slot().lock().unwrap_or_else(|p|p.into_inner());
+    slot.as_ref().filter(|(at,_)|at.elapsed()<std::time::Duration::from_secs(6)).map(|(_,v)|*v).unwrap_or_default()
+}

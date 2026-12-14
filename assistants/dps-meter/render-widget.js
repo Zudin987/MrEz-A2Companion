@@ -4,6 +4,7 @@ document.documentElement.classList.add("meter-overlay-document");
 const detailWindow=a2.widget.name==="player-details";
 if(detailWindow){root.className="hud detail-window analysis";root.setAttribute("aria-label","Player combat details");let resize=null,width=500,locked=false;const grip=document.createElement("span");grip.className="detail-resize";grip.setAttribute("role","button");grip.tabIndex=0;grip.setAttribute("aria-label","Resize details width");grip.title="Drag or use arrow keys to resize";const setWidth=x=>{width=Math.max(380,Math.min(720,Math.round(x)));root.style.setProperty("--detail-width",width+"px");};grip.addEventListener("pointerdown",e=>{if(locked||e.button!==0)return;e.stopPropagation();e.preventDefault();resize={id:e.pointerId,x:e.screenX,width};grip.setPointerCapture(e.pointerId);});grip.addEventListener("pointermove",e=>{if(resize?.id===e.pointerId)setWidth(resize.width+e.screenX-resize.x);});for(const type of ["pointerup","pointercancel"])grip.addEventListener(type,()=>resize=null);grip.onkeydown=e=>{if(!locked&&["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();setWidth(width+(e.key==="ArrowRight"?20:-20));}};a2.on("locked",v=>{locked=v===true;if(locked)resize=null;});a2.on("widget",data=>{if(!data?.detail)return;root.hidden=false;MeterDetails.render(root,data.detail,data.view,()=>a2.widget.post({action:"close-details"}).catch(()=>{}));if(!grip.isConnected)root.append(grip);});root.addEventListener("pointerdown",e=>{if(e.target.closest("button,input,select,option,textarea,summary,[role=button]"))e.stopPropagation();});root.addEventListener("dblclick",e=>{if(e.target.closest("button,input,select,option,textarea,summary,[role=button]"))e.stopPropagation();});}
 else {
+let lastCoverage="";function reportCoverage(force=false){const v=current?.view,p=current?.prefs||{},standby=current?.standby,combat=!!v&&!collapsed&&!p.historyView&&!v.idle&&!v.ended&&!v.retained&&!v.outcome,liveFooter=!!v&&!collapsed&&!p.historyView&&p.showPerformance!==false;const target=combat&&p.showHeader!==false&&v.mapId>=600000&&v.mapId<700000&&Number.isSafeInteger(v.target)&&v.target>0&&Number.isFinite(v.hpPercent)&&v.hpPercent>=0&&v.hpPercent<=100&&Number.isFinite(v.hpAgeMs)&&v.hpAgeMs<=5000&&v.hpStale!==true?v.target:null;const ping=standby? p.standbyPerformance!==false&&Number.isFinite(standby.ping):liveFooter&&Number.isFinite(v.ping);const fps=liveFooter&&Number.isFinite(v.fps);const data={action:"companion-coverage",target,ping:!!ping,fps:!!fps},signature=JSON.stringify(data);if(force||signature!==lastCoverage){lastCoverage=signature;void a2.widget.post(data).catch(()=>{if(lastCoverage===signature)lastCoverage="";});}};setInterval(()=>{if(current)reportCoverage(true);},2000);
 function paint(){if(!current)return;root.hidden=false;
  const standby=current.standby;
  root.classList.toggle("is-standby",!!standby);
@@ -18,7 +19,7 @@ function paint(){if(!current)return;root.hidden=false;
    if(revision)void a2.widget.post({action:"standby-wallpaper",revision}).catch(()=>{if(wallpaperRequest===revision)wallpaperRequest=null;});
   }
  }else MeterRender.render(root,current.view,prefs,r=>{if(!meterLocked&&!prefs.lock)a2.widget.post({action:"details",id:r.id}).catch(()=>{});},(action,value)=>{
-  if(action==="collapse"){collapsed=!collapsed;MeterRender.collapse(root,collapsed);return;}
+  if(action==="collapse"){collapsed=!collapsed;MeterRender.collapse(root,collapsed);reportCoverage();return;}
   a2.widget.post({action,value}).catch(()=>{});
  });
  if(!grip){grip=document.createElement("span");grip.className="meter-resize";grip.title="Drag to resize overlay";root.append(grip);
@@ -52,7 +53,7 @@ a2.on("widget",data=>{
  }
  const sig=JSON.stringify(data);
  if(sig===previous&&!(data.standby&&wallpaperRequest===null))return;
- previous=sig;current=data;paint();
+ previous=sig;current=data;paint();reportCoverage();
 });
 
 }
