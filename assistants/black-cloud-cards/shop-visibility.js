@@ -3,11 +3,11 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  const key="shop-appearance-samples";
  let profiles=[];
  const dimensions=rect=>rect.width+"x"+rect.height;
- let profile=null,loaded=false,training=null,trainingBusy=false,pending=null,trainingEpoch=0,committing=false;
+ let profile=null,loaded=false,loadError=false,loading=false,training=null,trainingBusy=false,pending=null,trainingEpoch=0,committing=false;
  let verifiedGrid=false,verifiedPurchase=false;function verifyReset(){verifiedGrid=verifiedPurchase=false;for(const [id,label] of [["shop-verify-grid","Grid"],["shop-verify-purchase","Purchase"]]){const n=get(id);if(n)n.textContent=label+": not yet verified";}}
  let live=false,visible=false,state="unknown",streak=0,rect=null,timer=null,epoch=0,unknownSince=null,confirmedSession=false;
  const enabled=()=>profile!==null;
- const allowed=()=>!live||(loaded&&!trainingBusy&&(!enabled()||visible));
+ const allowed=()=>!live||(loaded&&!loadError&&!trainingBusy&&(!enabled()||visible));
  const labels={grid:"shop grid",purchase:"purchase window"};
  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const status=text=>{get("shop-vision-status").textContent=text;};
@@ -16,12 +16,13 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  function controls(){
   cancelReset();
   const progress=get("shop-progress");
-  if(progress){const phase=!loaded?"loading":training?"purchase":enabled()?"ready":"grid";progress.dataset.phase=phase;progress.textContent=({loading:"Loading...",purchase:"Step 2 of 2 - Capture purchase window",ready:"Setup complete",grid:"Step 1 of 2 - Capture shop grid"})[phase];}
+  if(progress){const phase=loadError?"error":!loaded?"loading":training?"purchase":enabled()?"ready":"grid";progress.dataset.phase=phase;progress.textContent=({loading:"Loading...",error:"Saved setup unavailable — retry",purchase:"Step 2 of 2 - Capture purchase window",ready:"Setup complete",grid:"Step 1 of 2 - Capture shop grid"})[phase];}
   get("shop-vision-grid").disabled=!loaded||trainingBusy;
   get("shop-vision-purchase").disabled=!loaded||trainingBusy||!training;
   get("shop-vision-reset").disabled=!loaded||trainingBusy||!profile;
   const cancel=get("shop-vision-cancel");if(cancel)cancel.hidden=(!trainingBusy&&!training)||committing;
-   const fallback=get("shop-fallback");if(fallback)fallback.hidden=enabled();
+   const fallback=get("shop-fallback");if(fallback)fallback.hidden=enabled()||loadError;
+   const retry=get("shop-vision-retry");if(retry){retry.hidden=!loadError;retry.disabled=loading;}
  }
  async function read(){
   pending??=Promise.resolve().then(sample).catch(()=>null).finally(()=>{pending=null;});
@@ -51,6 +52,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   timer=null;
   rect=null;state="unknown";streak=0;visible=false;unknownSince=null;
   change(null);
+  if(loadError){liveStatus("Automatic badges paused — saved setup unavailable");return;}
   if(!enabled()||!live||trainingBusy||!eligible()){liveStatus(trainingBusy?"Capturing reference views…":!enabled()?"Fallback visibility active":!live?"Detection idle - open the shop normally":"Paused - game unavailable");return;}
   const poll=async()=>{
    const frame=await read();
@@ -82,6 +84,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   return true;
  }
  async function train(kind){
+  if(!loaded||loadError||loading){status("Read the saved setup successfully before changing calibration.");return;}
   if(trainingBusy||!eligible()){status("Align cards first, then open Black Cloud outside the Abyss.");return;}
   trainingBusy=true;const run=++trainingEpoch;committing=false;
   controls();
@@ -126,14 +129,14 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  get("shop-vision-grid").onclick=()=>void train("grid");
  get("shop-vision-purchase").onclick=()=>{if(training)void train("purchase");};
  get("shop-vision-reset").onclick=()=>{
-  if(trainingBusy||!profile)return;
+  if(!loaded||loadError||trainingBusy||!profile)return;
   get("shop-reset-review").hidden=false;get("shop-reset-keep").focus();
  };
  get("shop-reset-keep").onclick=()=>{cancelReset();get("shop-vision-reset").focus();};
  const resetSection=get("shop-vision-reset").closest("details");
  resetSection?.addEventListener("toggle",()=>{if(!resetSection.open)cancelReset();});
  get("shop-reset-confirm").onclick=async()=>{
-  if(trainingBusy||!profile||get("shop-reset-review").hidden)return;
+  if(!loaded||loadError||trainingBusy||!profile||get("shop-reset-review").hidden)return;
   trainingBusy=true;committing=true;
   controls();
   try{
@@ -145,11 +148,18 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
   finally{trainingBusy=false;committing=false;controls();restart();}
  };
  async function load(){
-  const saved=await storage.get(key).catch(()=>null);
-  if(model.validProfile(saved)){profile=saved;
-   profiles=Array.isArray(saved.profiles)?saved.profiles.slice(0,4).filter(p=>typeof p?.size==="string"&&model.validProfile(p.profile)):[];status("Visual detection active. Setup complete.");}else status("Not set up yet. Align cards, then capture both views.");
-  loaded=true;controls();restart();
+  if(loading||trainingBusy)return;
+  loading=true;controls();
+  try{
+   const saved=await storage.get(key);
+   if(saved!=null&&!model.validProfile(saved))throw Error("Saved calibration is invalid.");
+   if(saved?.profiles!==undefined&&(!Array.isArray(saved.profiles)||saved.profiles.length>4||saved.profiles.some(p=>!/^\d+x\d+$/.test(p?.size||"")||!model.validProfile(p.profile))))throw Error("Saved size profiles are invalid.");
+   profile=saved??null;profiles=saved?.profiles??[];loadError=false;loaded=true;
+   status(profile?"Visual detection active. Setup complete.":"Not set up yet. Align cards, then capture both views.");
+  }catch(error){loadError=true;loaded=false;status(String(error?.message||error)+" Saved setup has not been changed. Retry before configuring automatic badges.");closeBadges();}
+  finally{loading=false;controls();restart();}
  }
+ get("shop-vision-retry").onclick=()=>void load();
  controls();
  return {allowed,enabled,invalidate,load,watch};
 };

@@ -233,14 +233,15 @@ try{
  const changedBackup=JSON.parse(backupText);
  changedBackup.assistants.find(a=>a.id==='hidden-cube-radar').hideUnfocused=true;
  changedBackup.assistants.find(a=>a.id==='performance-monitor').hideClosed=true;
- await shell.locator('#backup-json').fill(JSON.stringify(changedBackup));
- await shell.locator('#backup-inspect').click();
+ await shell.locator('#backup-manual > summary').click();await shell.locator('#backup-file').setInputFiles({name:'changed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(changedBackup))});
+ await shell.locator('#backup-review').waitFor({state:'visible'});
  await shell.evaluate(()=>window.failRestore=true);
  await shell.locator('#backup-apply').click();
  await shell.locator('#backup-status').getByText(/Restore failed/).waitFor();
  assert.equal((await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'))).hideUnfocused.length,0);
  await shell.evaluate(()=>window.failRestore=false);
- await shell.locator('#backup-inspect').click();
+ await shell.locator('#backup-retry').click();
+ await shell.locator('#backup-review').waitFor({state:'visible'});
  await shell.locator('#backup-apply').click();
  await shell.locator('#backup-status').getByText('2 changes restored.',{exact:true}).waitFor();
  assert.equal((await shell.evaluate(()=>window.testRestorePlan)).length,2);
