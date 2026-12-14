@@ -404,15 +404,15 @@ const MeterDetails=(()=>{
   put(st.damage.value,num(r.dps));put(st.damage.note,fmt(r.damage)+" damage");
   st.damage.value.title=num(r.damage)+" total damage";
   put(st.crit.caption,flags?"Direct crit":"All-hit crit");
-  put(st.crit.value,rate(crit));put(st.crit.note,crit==null?"No sample":num(crits)+" / "+num(direct)+" hits");
+  put(st.crit.value,rate(crit));put(st.crit.note,crit==null?"No sample":num(crits)+" / "+num(direct)+" landed hits");
   const directKnown=st.analysis.attempts!=null;
   const landed=directKnown?direct:all.hits,attempts=directKnown?st.analysis.attempts:all.hits+all.misses+all.resists;
   const accuracy=directKnown?st.analysis.directHit:all.hit;
   put(st.hit.caption,directKnown?"Direct hit rate":"Event hit rate");
-  put(st.hit.value,rate(accuracy));put(st.hit.note,accuracy==null?"Unavailable":num(landed)+" / "+num(attempts)+" landed");
+  put(st.hit.value,rate(accuracy));put(st.hit.note,accuracy==null?"Unavailable":num(landed)+" landed / "+num(attempts)+" attempts");
   put(st.accuracyNote,"All events · Hit "+rate(all.hit)+" · Crit "+rate(all.crit)+(flags?" · Periodic crit "+rate(st.analysis.periodicCrit)+" ("+num(st.analysis.periodic)+" ticks) · Direct miss "+rate(st.analysis.missRate)+" · Resist "+rate(st.analysis.resistRate):" · Direct split unavailable"));
   const ranked=MeterLogic.rows(v).sort((a,b)=>b.damage-a.damage),rank=ranked.findIndex(x=>x.id===r.id);
-  put(st.record,[rank>=0&&!v.truncated?"#"+(rank+1):null,v.truncated?"Partial":null,Number.isFinite(r.share)?rate(r.share)+(v.captureScope==="nearby"?" observed":" share"):null,
+  put(st.record,[MeterLogic.coverage(v)+" coverage",rank>=0&&!v.truncated?"#"+(rank+1):null,v.truncated?"Partial":null,Number.isFinite(r.share)?rate(r.share)+(v.captureScope==="nearby"?" observed":" share"):null,
    MeterLogic.elapsed(v.duration),Number.isFinite(r.deaths)?num(r.deaths)+(r.deaths===1?" death":" deaths"):null].filter(Boolean).join("  ·  "));
   st.heals.hidden=!(r.healing>0);put(st.heals,fmt(r.hps)+" observed HPS");st.heals.title="Observed healing may include overheal; not verified effective healing.";
   [r.misses,r.resists,flags?r.effectsV1[9]:null,flags?r.effectsV1[8]:null].forEach((value,i)=>{

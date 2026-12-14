@@ -263,3 +263,31 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 #backup-status,.assistant-report,#profile-status{overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){:focus-visible{outline-color:Highlight!important}.switch{appearance:auto!important}.switch::before,.switch::after{display:none!important}button[aria-current=page]{border:2px solid Highlight}}
+
+/* The permanent rail stays stable while a tool is open. */
+#session-list{display:grid;gap:8px;margin:14px 0}
+.session-row{display:grid;grid-template-columns:22px minmax(110px,1fr) minmax(0,2fr) 12px;align-items:center;gap:12px;text-align:left;padding:16px;background:var(--panel);border:1px solid var(--border)}
+.session-row svg{width:20px;stroke:var(--accent);fill:none;stroke-width:1.6}
+.session-row small{color:var(--muted);margin:0}
+.session-row:hover{border-color:var(--accent)}
+#quiet{margin-top:16px;background:transparent;color:var(--muted)}
+#quiet[aria-pressed=true],.off-sample{color:var(--accent)}
+#directory .overview-intro,#directory .sectionhead,#overview .overview-intro{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#directory .card .actions,.context-tools{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.context-tools button{font-size:12px;min-height:29px}
+.compact-panel .context-tools{margin-left:auto}
+#directory .assistant-report,.page-description:empty,#visibility-review:empty{display:none}
+#directory .sectionhead h2{display:none}
+#session-note:empty{margin:0}
+#support-tools>details{margin:12px 0}
+#overlay-locks{padding:10px 0}
+#first-start p{margin:13px 0}
+#first-start .update-actions{gap:8px}
+#first-error:empty{display:none}
+#overlay-visibility .session-tools{margin-top:16px}
+@media(max-width:720px){
+ .session-row{grid-template-columns:20px 1fr 12px;gap:6px 10px;padding:12px}
+ .session-row small{grid-column:2;grid-row:2}
+ .session-row span:last-child{grid-column:3;grid-row:1}
+ .context-tools{width:100%}
+}

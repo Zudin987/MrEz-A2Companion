@@ -86,12 +86,16 @@ pub fn companion_overlay_status(app:tauri::AppHandle,window:tauri::WebviewWindow
     for id in IDS {
         let prefix=format!("pw_{id}_");
         let mut open=0;let mut visible=0;let mut hidden=0;
+        let mut meter_visible=false;
         let mut menu=false;let mut focus=false;let mut minimized=false;let mut outside=false;
         for (label,widget) in &widgets {
             if !label.starts_with(&prefix)||is_closed(label){continue;}
             open+=1;
             if profile_visible(widget) {
                 visible+=1;
+                if label=="pw_dps-meter_meter" && matches!(widget.current_monitor(),Ok(Some(_))) {
+                    meter_visible=true;
+                }
                 outside |= matches!(widget.current_monitor(), Ok(None));
             } else {
                 hidden+=1;
@@ -100,7 +104,7 @@ pub fn companion_overlay_status(app:tauri::AppHandle,window:tauri::WebviewWindow
                 minimized |= widget.is_minimized().unwrap_or(false);
             }
         }
-        result.push(serde_json::json!({"id":id,"open":open,"visible":visible,"hidden":hidden,
+        result.push(serde_json::json!({"id":id,"open":open,"visible":visible,"hidden":hidden,"meterVisible":meter_visible,
             "menu":menu,"focus":focus,"minimized":minimized,"outside":outside,
             "closed":crate::plugins::game_hides(&app,id),"locked":is_locked(&app,id)}));
     }

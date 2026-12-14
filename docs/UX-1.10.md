@@ -1,0 +1,39 @@
+# Companion 1.10 interface and release checks
+
+This page supersedes earlier navigation and setup examples. Existing task IDs, saved layouts and assistant identifiers stay stable. Home pins and the last page are independent of game settings. A missing settings file alone does not qualify a returning player for onboarding.
+
+## Daily tasks
+
+- Choose **Assistants → Set up several** to review a set before applying. Switching off an assistant stops its runtime. Closing a settings page leaves enabled collectors running.
+- Use **Combat → Live combat → Practice** to choose training scope and duration. A countdown is a cue. Measurement starts on the first eligible hit. Applying tracking changes ends the current encounter. Changing displayed rows does not.
+- Under **After combat**, choose how long to keep results. Standby replacement can take over on eligible maps. A locked overlay can be unlocked from Overlays or Combat. Click the player in the desktop meter to inspect skills.
+- A cosmetic preview keeps the meter scale, opacity, bar and percentage meanings, display fields and standby options. Full looks and per-activity overrides can change those fields. Use **Undo** to restore the preceding applied look. Photo data stays separate.
+- **Show changed** compares the main controls with defaults. The appearance editor compares styles with the selected base. The comparison excludes saved entries, custom alerts and calibration. Use Ctrl+K to reach specific controls.
+- A hidden overlay can still collect information or play alerts. Check the assistant's own switches and **Why is my overlay missing?** for the last window check. Home can mute non-raid reminders for this session. Raid alerts stay independent.
+- **Settings → Switches and visibility** excludes encounters, themes, layouts, photos, calibration, tracked entries and update permissions. Review each restore. Never replace files in the live data directory during a downgrade.
+
+## Verification
+
+The browser suite runs against the staged assistant code with a simulated host. The Windows workflow uploads screenshots and control-counts.json. Counts include visible form fields, buttons and disclosure summaries at the default desktop size. Each added primary decision needs a user task, an explanation of why a disclosure is insufficient and a regression check.
+
+| Owner | Primary limit | Check one | Check two |
+| --- | ---: | --- | --- |
+| Raid | 10 | Disable and undo mechanics | Move between tabs by keyboard |
+| Cooldowns and buffs | 8 | Repair a silent selection | Confirm alert expiry and charge readings |
+| Boss HP | 10 | Jump to update age | Preserve pinned and distinct entities |
+| Black Cloud | 12 | Show calibration actions on first use | Keep calibration after cancelling reset |
+| Radar | 10 | Start compact with chime off | Verify full and compact geometry |
+| Timers | 24 | Open pinned events | Keep thirteen legacy pins through edits |
+| Performance | 10 | Reset the panel independently | Export recorded days |
+| DPS Meter | 16 | Start the meter alone | Preview, cancel and apply a scoped look |
+
+Shop setup includes countdown, capture and alignment actions before calibration. Completed calibration collapses these controls. Timer budgets include per-row pin buttons, which vary with detected faction and data. The full legacy list remains an upgrade fixture.
+
+## Windows and player verification
+
+Record the game build, display scale, observed outcome and any failures separately from automated results. No player-study results are assumed.
+
+1. Install over a saved profile. Check optional switches, history, custom presets, calibration and positions. Repeat with a clean Windows user and verify Skip.
+2. Change maps, wipe at Ludra and encounter a replacement boss. Duplicate suppression is optional and requires a recent match for map, entity and NPC plus a visible meter. Confirm that manual and stale targets stay.
+3. While a real callout is active, try a preview and mute non-raid alerts. Confirm the call finishes. Quit during a fight and verify the warning.
+4. Check dragging at mixed display scales and after monitor removal. Test with a crowded Abyss and inspect the local support sample. Automatic installation must wait for game closure.

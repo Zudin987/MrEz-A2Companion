@@ -1,5 +1,5 @@
 //! Companion's own system tray.
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
@@ -10,8 +10,10 @@ pub fn present(app: &tauri::AppHandle) -> bool { app.tray_by_id(ID).is_some() }
 fn menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(app, &[
         &MenuItem::with_id(app, "open", "Open Companion", true, None::<&str>)?,
+        &MenuItem::with_id(app, "arrange", "Arrange overlays", true, None::<&str>)?,
         &PredefinedMenuItem::separator(app)?,
-        &MenuItem::with_id(app, "quit", "Quit Companion immediately", true, None::<&str>)?,
+        &MenuItem::with_id(app, "request-quit", "Quit Companion", true, None::<&str>)?,
+        &MenuItem::with_id(app, "quit", "Force quit if unresponsive", true, None::<&str>)?,
     ])
 }
 fn open(app: &tauri::AppHandle) {
@@ -29,6 +31,12 @@ pub fn spawn(app: &tauri::AppHandle) {
         .icon(icon).tooltip("MrEz A2Companion").menu(&menu).show_menu_on_left_click(false)
         .on_menu_event(|app,event| match event.id().as_ref() {
             "open" => open(app),
+            "arrange" => { if !crate::layout::editing() { crate::layout::toggle(app); } },
+            "request-quit" => {
+                if let Some(settings)=app.get_webview_window("settings") {
+                    if settings.emit_to("settings","companion-request-quit",()).is_err() {open(app);}
+                } else { crate::app::quit_app(app.clone()); }
+            },
             "quit" => crate::app::quit_app(app.clone()),
             _ => {}
         })

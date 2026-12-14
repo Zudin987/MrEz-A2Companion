@@ -89,3 +89,23 @@ await radarTest.syncWidget({size:100,compact:false});assert.equal(opens,0);asser
 radarTest.retry();await radarTest.syncWidget({size:100,compact:false});
 assert.equal(opens,1);assert.equal(sends,1);
 console.log('PASS actual radar sync: missing acknowledgement closes the stale widget, stays paused and permits explicit recovery.');
+
+// Only fresh native HP evidence may suppress an automatic row. Never infer
+// identity from a display name, recycled ID, saved encounter or pinned slot.
+const matchStart=localCode.indexOf('const sameBoss=row=>');
+const matchEnd=localCode.indexOf('let shown = rows.filter',matchStart);
+assert(matchStart>0&&matchEnd>matchStart);
+const sameBoss=new Function('needProof','meterProof','tracker','settings','seenLocal','now',
+ localCode.slice(matchStart,matchEnd)+'return sameBoss;');
+const proof={entity:61,npc:410,map:600081,until:T+500};
+const seen=new Map([[61,{npc:410,generation:7,at:T-500}]]);
+const verify=(patch={},row={},primary='',opted=true)=>sameBoss(opted,{...proof,...patch},
+ {map:600081,generation:7},{primary},seen,T)({key:61,pinned:false,...row});
+assert(verify());
+for(const patch of [{entity:62},{npc:411},{map:600082},{until:T}])assert(!verify(patch));
+assert(!verify({},{pinned:true}));
+assert(!verify({},{},61));
+assert(!verify({},{},'',false));
+seen.get(61).generation=6;assert(!verify());
+seen.get(61).generation=7;seen.get(61).at=T-5000;assert(!verify());
+console.log('PASS Boss HP duplicate filter requires an exact live match and keeps manual objectives.');

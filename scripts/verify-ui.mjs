@@ -42,7 +42,7 @@ assert(read('src-tauri/src/app.rs').includes('companion-hidden'));
 console.log('Verified single-workspace shell, embedded assistant bridge, native event routing and idle root.');
 
 assert(!html.includes('update-token'),'Public updates must not require credentials');
-assert(html.includes('data-tab="cube"'),'Radar sidebar missing');
+assert(html.includes('data-tab="directory"')&&html.includes('id="cube"'),'Radar and assistant directory missing');
 
 const native=read('src-tauri/src/app.rs');
 const ids=/const COMPANION_ASSISTANT_IDS: \[&str; 8\] = \[([^\]]+)\];/.exec(native);

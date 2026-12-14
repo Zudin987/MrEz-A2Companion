@@ -4,15 +4,102 @@
  const roots=()=>[document,...Array.from(document.querySelectorAll('[id^="host-"]')).map(e=>e.shadowRoot).filter(Boolean)];
  const shown=()=>!stopped&&visible&&!document.hidden&&document.documentElement.clientWidth>=30;
  let lastReport="";
+ // These reports describe local preferences, never proof of a visible native window.
+ window.reportAssistant=value=>{
+  const message=value?"State · "+String(value).slice(0,200):"";
+  if(lastReport===message)return;
+  lastReport=message;window.parent.postMessage({a2:1,companionStatus:message},"*");
+ };
+ window.a2?.on?.("companionQuiet",value=>{window.companionQuiet=value===true});
+ function organize(root){
+  const q=sel=>root.querySelector(sel),get=id=>root.getElementById(id);
+  const make=(tag,label)=>Object.assign(document.createElement(tag),{textContent:label});
+  const field=id=>get(id)?.closest("label");
+  function fold(id,label,...nodes){
+   const box=make("details","");box.id=id;box.className="surface ux-fold";
+   nodes[0].before(box);box.append(make("summary",label),...nodes);
+   return box;
+  }
+  if(get("pane-bosses")){
+   const control=q(".callout-options");control.open=true;
+   const customize=fold("raid-options","Customize mechanics, overlay and audio",q("nav.tabs"),...root.querySelectorAll(".pane"));
+   const voice=make("button","Voice settings");voice.type="button";voice.className="voice-shortcut";
+   voice.onclick=()=>{customize.open=true;get("tab-voice").click();revealControl(q(".voiceName"))};
+   q(".raid-quick .toolbar").append(voice);
+   const update=()=>{voice.hidden=!q(".tts").checked};
+   q(".tts").addEventListener("change",update);update();
+  }else if(get("autoBoss")){
+   field("mode").hidden=true;
+   const grid=field("mode").closest(".layout-grid");
+   const box=fold("hp-options","Customize HP layout and controls",grid);
+   box.querySelector("summary").after(field("avoidDuplicate"),field("age"),field("locked"));
+  }else if(get("tracker-preview-toggle")){
+   const box=fold("tracker-custom","Customize tracker layout",...["lock","opacity","cooldown-layout","buff-layout"].map(field));
+   get("tracker-preview-toggle").addEventListener("click",()=>{if(!get("tracker-layout-preview").hidden)box.open=true});
+  }else if(get("record-fps")){
+   const link=make("button","Change meter averaging window");link.type="button";
+   link.onclick=()=>window.parent.postMessage("companion:rolling-window","*");
+   const note=make("p","The meter has its own performance footer. Use a separate panel only if you want a second readout.");
+   note.className="muted";
+   field("record-fps").before(field("overlay"),note,link);
+   fold("sampling-options","Sampling, daily recording and panel lock",field("record-fps"),field("record-daily"),field("lock"));
+  }else if(get("radar-enabled")){
+   const box=fold("radar-options","Customize radar and dismissed locations",get("compact").closest(".surface"),q(".maintenance"));
+   const update=()=>{field("volume").hidden=!get("sound").checked};
+   get("sound").addEventListener("change",update);update();
+   box.style.alignSelf="start";
+  }else if(get("shop-progress")){
+   const section=get("align").closest(".surface");
+   const box=fold("shop-adjust","Set up shop badges",section);
+   box.style.alignSelf="start";
+   let previous="";
+   const sync=()=>{
+    const step=get("shop-progress").textContent;
+    const ready=step==="Setup complete",next=ready?"ready":step.startsWith("Step")?"open":"loading";
+    if(previous!==next&&next!=="loading"&&!section.contains(root.activeElement))box.open=!ready;
+    previous=next;
+    box.querySelector("summary").textContent=ready?"Calibration ready · Adjust":step;
+    const purchase=step.startsWith("Step 2");
+    get("shop-vision-reset").closest("details").hidden=!ready&&!purchase;
+    for(const node of section.querySelectorAll(".shop-calibration ~ h3,.shop-calibration ~ p[id^=shop-verify],.shop-calibration ~ h3 + p"))node.hidden=!ready;
+    get("shop-vision-purchase").hidden=!ready&&!purchase;
+    get("shop-vision-grid").hidden=step.startsWith("Step 2");
+   };
+   new MutationObserver(sync).observe(get("shop-progress"),{childList:true});sync();
+  }
+  const folders=[...root.querySelectorAll(".ux-fold")];
+  if(folders.length){
+   const collapse=make("button","Collapse all");collapse.type="button";collapse.hidden=true;
+   const update=()=>{collapse.hidden=!folders.some(box=>box.open)};
+   collapse.onclick=()=>{
+    for(const box of folders){box.open=false;for(const child of box.querySelectorAll("details[open]"))child.open=false}
+    folders[0].querySelector("summary").focus();update();
+   };
+   for(const box of folders)box.addEventListener("toggle",update);
+   folders.at(-1).append(collapse);update();
+  }
+ }
+ for(const root of roots())organize(root);
  function readouts(){
   if(!shown())return;
   const trees=roots();
   const find=sel=>trees.map(root=>root.querySelector(sel)).find(Boolean);
   const indicator=find("#shop-vision-status")||find("#tracking-status,.mapStatus,#session-status,#status,#fps-note,#source,#active-tracking-preset");
   const keys=find("#key-status");
-  const report=[indicator?.textContent,keys&&!keys.hidden?keys.textContent:""].filter(Boolean).join(" · ").trim().slice(0,240);
-  if(report!==lastReport){lastReport=report;window.parent.postMessage({a2:1,companionStatus:report},"*");}
   const voice=find("select.voiceName");
+  if(voice){
+   const shortcut=find(".voice-shortcut");
+   if(shortcut)shortcut.hidden=!find(".tts").checked;
+   window.reportAssistant(!find(".enabled").checked?"Detection paused · turn it on in Raid":
+    !find(".tts").checked&&!find(".widget").checked?"Text and voice off · choose an output":indicator?.textContent||"Waiting for a mechanic");
+  }else if(find("#radar-enabled")){
+   const on=find("#radar-enabled").checked;
+   find("#volume").closest("label").hidden=!find("#sound").checked;
+   window.reportAssistant(!on?"Detection paused · enable detection":!find("#radar").checked?"Radar hidden · check sound":keys?.textContent||indicator?.textContent);
+  }else if(find("#shop-progress"))window.reportAssistant(!find("#auto").checked?"Automatic badges off":find("#shop-progress").textContent==="Setup complete"?(find("#shop-live-status").textContent||"Calibrated · waiting for the shop"):find("#shop-progress").textContent);
+  else if(find("#record-fps"))window.reportAssistant((find("#overlay").checked?"Panel enabled":"Panel off")+" · FPS sampling "+(find("#record-fps").checked?"on":"off"));
+  else if(find("#autoBoss"))window.reportAssistant(!find("#overlay").checked?"HP overlay off":indicator?.textContent||"Waiting for local HP");
+  else if(find("#meter-general"))window.reportAssistant(!find("#overlay").checked?"Meter hidden · enable display":"");
   if(voice?.options.length)for(const row of document.querySelectorAll(".voice-list > div")){
    const name=row.querySelector("b")?.textContent.trim().toLowerCase();
    const option=[...voice.options].find(o=>name&&o.textContent.toLowerCase().includes(name));
@@ -46,6 +133,38 @@
   mode.value=b.dataset.layoutMode;
   mode.dispatchEvent(new Event("change",{bubbles:true}));
  });
+ // Uses a small preference allowlist. Never read custom messages or user profiles.
+ function inspectChanges(){
+  for(const root of roots()){
+   const get=id=>id.startsWith(".")?root.querySelector(id):root.getElementById(id);
+   if(get("meter-general"))return;
+   const standards=get("autoBoss")?{autoBoss:true,overlay:true,age:true,locked:false,avoidDuplicate:false,mode:"compact",visible:2,opacity:.95,scale:1,accent:"#dfc08a"}:
+    get("radar-enabled")?{"radar-enabled":true,radar:true,sound:false,compact:true,lock:false,volume:65,opacity:100,size:100}:
+    get("cooldown-enabled")?{"cooldown-enabled":false,"buff-enabled":false,overlay:false,lock:false,opacity:90,"cooldown-layout":"list","buff-layout":"list"}:
+    get("shop-progress")?{auto:true,"badge-filter":"needed","hide-after":15}:
+    get("record-fps")?{overlay:false,lock:false,"record-fps":true,"record-daily":false}:
+    get("show-overlay")?{"show-overlay":true,lock:false,alerts:true,sound:false,community:false,motion:true,size:"normal",chime:"chime",volume:65,"lead-minutes":5,"server-select":0}:
+    get("pane-bosses")?{".enabled":true,".widget":true,".tts":false,".bingoGrid":true,".size":44,".volume":65,".rate":1,".menuSize":1,".bgOpacity":85}:null;
+   if(!standards)continue;
+   get("changes-summary")?.remove();
+   const box=Object.assign(document.createElement("section"),{id:"changes-summary",className:"surface"});
+   const title=document.createElement("h3");title.textContent="Changed controls";box.append(title);
+   const list=document.createElement("div");list.className="toolbar";box.append(list);
+   for(const [id,value] of Object.entries(standards)){
+    const control=get(id);
+    if(!control||String(control.type==="checkbox"?control.checked:control.value)===String(value))continue;
+    const b=document.createElement("button");b.type="button";
+    b.textContent=control.closest("label")?.querySelector("b")?.textContent||control.getAttribute("aria-label")||id;
+    b.onclick=()=>revealControl(control);list.append(b);
+   }
+   const note=document.createElement("p");note.className="muted";
+   note.textContent=(list.childElementCount?"":"No changes here. ")+"Compares main switches and display settings with new-install defaults. Excludes saved entries, calibration and custom alerts.";
+   const close=document.createElement("button");close.textContent="Close";close.onclick=()=>box.remove();
+   box.append(note,close);
+   (root===document?document.body:root.querySelector(".module-body")).prepend(box);
+   revealControl(close);return;
+  }
+ }
  const shortcuts={
   "raid-voice":"select.voiceName","raid-look":".size",cooldown:"#cooldown-enabled",buffs:"#buff-enabled",
   "boss-auto":"#autoBoss","boss-layout":"#mode","shop-align":"#align","shop-filter":"#badge-filter",
@@ -65,11 +184,13 @@
  };
  function revealControl(target){
   const root=target.getRootNode(),find=id=>root.getElementById(id);
+  if(target.id==="mode"&&root.querySelector("[data-layout-mode]"))target=root.querySelector('[data-layout-mode][aria-pressed="true"]')||root.querySelector("[data-layout-mode]");
   if(target.matches('[role=tab][aria-selected=false]'))target.click();
   const panel=target.closest("[role=tabpanel]");
   if(panel?.hidden)find(panel.getAttribute("aria-labelledby"))?.click();
   if(target.closest("#settings")?.hidden)find("options")?.click();
-  if(target.closest("#quick-text-size-field"))find("visual-quick")?.click();
+  if(target.id==="appearance-preset")target=find("all-looks");
+  if(target.closest("#quick-text-size-field"))find("visual-advanced")?.click();
   else if(target.closest(".appearance-options")&&!target.getClientRects().length)find("visual-advanced")?.click();
   let message="";
   function guide(id,why){
@@ -77,7 +198,7 @@
    if(parent){target=parent;message=why;}
   }
   if(target.id==="view"&&!target.getClientRects().length){
-   target=root.querySelector(".event-tabs [aria-pressed=true]")||target;
+   target=root.querySelector(".event-tabs:not([hidden]) [aria-pressed=true]")||root.querySelector("#event-browse")||target;
   }
   if(target.closest(".history-browser")&&find("history-back")?.getClientRects().length&&!target.closest(".history-browser").getClientRects().length){
    guide("history-back","Return to Encounters to use the history filters. Your selected fight is unchanged.");
@@ -98,9 +219,9 @@
   }else if(target.id==="standby-restore"&&target.hidden){
    guide("standby-image","The default background is already in use.");
   }else if(target.id==="preset-reapply"&&!target.getClientRects().length){
-   guide("appearance-preset","Reapply becomes available after changing a preset.");
+   guide("all-looks","Reapply becomes available after changing a preset.");
   }else if((target.id==="appearance-undo"||target.id==="appearance-before")&&(target.hidden||target.disabled)){
-   guide("appearance-preset","Change the appearance first to compare or undo it.");
+   guide("all-looks","Change the appearance first to compare or undo it.");
   }else if(["clear-all","resume-discovery"].includes(target.id)&&target.hidden){
    guide("autoBoss",target.id==="clear-all"?"There are no tracked bosses to dismiss.":"There are no dismissed bosses to show.");
   }else if(["undo-dismissed","clear-dismissed"].includes(target.id)&&target.hidden){
@@ -144,6 +265,7 @@
  }
  window.a2?.on?.("companionTask",task=>{
   if(typeof task!=="string")return;
+  if(task==="changes"){inspectChanges();return;}
   const direct=task.match(/^control-(id|class):([A-Za-z][A-Za-z0-9_-]{0,79})$/);
   const selector=direct?(direct[1]==="id"?"#":".")+direct[2]:
    task==="preview"?".test,#preview,#test-alert,#tracker-preview-toggle,#performance-preview > summary":

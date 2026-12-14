@@ -44,6 +44,18 @@ document.addEventListener("keydown",e=>{
  e.preventDefault();
 });
 a2.on("locked",v=>{meterLocked=v===true;if(meterLocked)drag=null;});
+let lastProof="",proofAt=0;
+function reportBoss(){
+ const v=current?.view,p=current?.prefs;
+ const ok=!collapsed&&p?.reportBoss&&!document.hidden&&!p.historyView&&p.showHeader!==false&&v&&!v.idle&&!v.ended&&!v.retained&&!v.dummy&&
+   Number.isSafeInteger(v.target)&&Number.isSafeInteger(v.npc)&&Number.isSafeInteger(v.mapId)&&
+   Number.isFinite(v.hpPercent)&&v.hpPercent>0&&v.hpPercent<=100&&!v.hpStale&&v.hpAgeMs!=null&&v.hpAgeMs<=5000;
+ const key=ok?[v.target,v.npc,v.mapId].join("/"):"";
+ if(key===lastProof&&(!key||Date.now()-proofAt<1100))return;
+ lastProof=key;proofAt=Date.now();
+ void a2.widget.post({action:"boss-proof",entity:ok?v.target:null,map:ok?v.mapId:null,npc:ok?v.npc:null}).catch(()=>{});
+}
+document.addEventListener("visibilitychange",reportBoss);
 a2.on("widget",data=>{
  if(!data)return;
  if(Object.hasOwn(data,"standbyWallpaper")){
@@ -52,7 +64,7 @@ a2.on("widget",data=>{
  }
  const sig=JSON.stringify(data);
  if(sig===previous&&!(data.standby&&wallpaperRequest===null))return;
- previous=sig;current=data;paint();
+ previous=sig;current=data;paint();reportBoss();
 });
 
 }

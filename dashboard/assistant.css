@@ -149,3 +149,9 @@ button[data-save-retry]{min-height:30px;padding-inline:12px}
 @media(max-width:440px){.voice-list button{width:100%}.channel-options .setting{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){:focus-visible{outline-color:Highlight!important}input[type=checkbox]{appearance:auto!important}input[type=checkbox]::before,input[type=checkbox]::after{display:none!important}[aria-pressed=true],[aria-selected=true]{border:2px solid Highlight!important}}
+.ux-fold { min-width:0; margin:12px 0; }
+.ux-fold > summary { cursor:pointer; font-weight:600; color:inherit; padding:8px 0; }
+.ux-fold[open] > summary { margin-bottom:10px; }
+.ux-fold > .surface { background:none; border:0; padding:4px 0; }
+.ux-fold > button:last-child { margin-top:12px; }
+.event-tabs[hidden],label[hidden],button[hidden]{display:none!important}

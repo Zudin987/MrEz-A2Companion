@@ -10,8 +10,10 @@ const previewDemos=[MeterLogic.demo(),MeterLogic.demo(true)];
 let previewFrame=0,appearanceBase="";
 for(const [height,label] of [[20,"Dense"],[22,"Compact"],[25,"Standard"],[28,"Roomy"],[32,"Large"],[36,"Tall"]])$("rowHeight").add(new Option(label+" ("+height+" px)",String(height)));
 const WALLPAPER_KEY="meter-standby-wallpaper";
+let reportBoss=false;
+a2.on("companionReportBoss",value=>{reportBoss=value===true;if(ready)paint(true)});
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={};
-let savedRetention=defaults.retention;
+let savedRetention=defaults.retention,previousPrefs={};
 const savePrefs=Companion.preference(async v=>{
  await a2.storage.set("meter-prefs",v);
  if(v.retention!==savedRetention){
@@ -30,14 +32,14 @@ $("capture-cancel").onclick=()=>{confirmedTracking=null;if(appliedPolicy){captur
 function captureRead(){return Object.fromEntries(captureKeys.map(k=>[k,typeof captureDefaults[k]==="boolean"?$("capture-"+k).checked:k==="dummySeconds"?Number($("capture-"+k).value):$("capture-"+k).value]));}
 let appliedPolicy=null,confirmedTracking=null;
 function captureWarning(){const v=captureRead();$("capture-warning").hidden=!(v.abyss||v.scope==="nearby");}
-function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),value=v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}appliedPolicy=captureRead();captureWarning();syncTrackingPreset();}
+function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),value=v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}appliedPolicy=captureRead();$("capture-save").hidden=true;captureWarning();syncTrackingPreset();trackingSummary();}
 function pendingTracking(){
  const pending=JSON.stringify(appliedPolicy)!==JSON.stringify(captureRead());
- $("capture-cancel").hidden=!pending;syncTrackingPreset();if(confirmedTracking!==JSON.stringify(captureRead()))confirmedTracking=null;
+ $("capture-save").hidden=!pending;$("capture-cancel").hidden=!pending;syncTrackingPreset();if(confirmedTracking!==JSON.stringify(captureRead()))confirmedTracking=null;
  $("capture-save").textContent=pending?"Apply pending tracking changes":"Apply tracking settings";
  $("meter-tab-settings").toggleAttribute("data-pending",pending);$("save-state").toggleAttribute("data-tracking-pending",pending);
  Companion.put($("capture-status"),pending?"Tracking changes are pending. Applying them starts a new encounter.":"");
- return pending;
+ trackingSummary();return pending;
 }
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();pendingTracking();});
 $("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();if(JSON.stringify(next)===JSON.stringify(appliedPolicy)){Companion.put($("capture-status"),"Tracking already matches these settings.");return;}if(live&&!live.idle&&!live.ended&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&confirmedTracking!==JSON.stringify(next)){confirmedTracking=JSON.stringify(next);Companion.put($("capture-status"),"A fight is in progress. Click Apply again to end it and change tracking, or Cancel.");return;}confirmedTracking=null;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
@@ -114,9 +116,9 @@ function filteredHistory(){return MeterLogic.historyFilter(history.map(f=>Array.
 for(const button of document.querySelectorAll("[data-history-quick]"))button.onclick=()=>{historyQuick=button.dataset.historyQuick;for(const b of document.querySelectorAll("[data-history-quick]"))b.setAttribute("aria-pressed",String(b===button));$("history-outcome").value=["kill","wipe"].includes(historyQuick)?historyQuick:"all";$("history-sort").value="recent";historyPage=0;showHistory();};
 $("history-outcome").addEventListener("change",()=>{historyQuick=["kill","wipe"].includes($("history-outcome").value)?$("history-outcome").value:"recent";for(const b of document.querySelectorAll("[data-history-quick]"))b.setAttribute("aria-pressed",String(b.dataset.historyQuick===historyQuick));});
 let compareRequest=0;
-function syncCompareChoices(){const select=$("history-compare-select"),choices=history.filter(f=>f.id!==selected?.id&&f.id!==live?.id),signature=JSON.stringify(choices.map(f=>[f.id,f.last,f.targetName]));if(select.dataset.signature!==signature){select.dataset.signature=signature;select.replaceChildren(new Option("Select a comparison",""),...choices.map(f=>new Option((f.targetName||"Encounter")+" · "+(Number.isFinite(f.last)?new Date(f.last).toLocaleString():"Saved fight"),String(f.id))));}select.value=comparisonBase&&comparisonBase.id!==selected?.id?String(comparisonBase.id):"";select.disabled=!selected||!choices.length;}
+function syncCompareChoices(){const select=$("history-compare-select"),choices=history.filter(f=>f.id!==selected?.id&&f.id!==live?.id),signature=JSON.stringify(choices.map(f=>[f.id,f.last,f.targetName]));if(select.dataset.signature!==signature){select.dataset.signature=signature;select.replaceChildren(new Option("Select a comparison",""),...choices.map(f=>new Option((f.targetName||"Encounter")+" · "+(Number.isFinite(f.last)?new Date(f.last).toLocaleString():"Saved fight"),String(f.id))));}select.value=comparisonBase&&comparisonBase.id!==selected?.id?String(comparisonBase.id):"";select.disabled=!selected||!choices.length;select.hidden=select.disabled;document.querySelector('label[for="history-compare-select"]').hidden=select.disabled;}
 function drawComparison(){syncCompareChoices();const node=$("history-comparison");$("history-unpin").hidden=!comparisonBase;$("history-pin").disabled=!selected;node.textContent="";if(!comparisonBase||!selected)return;if(comparisonBase.id===selected.id){node.textContent="Baseline: "+(comparisonBase.targetName||"Encounter")+". Select another saved encounter to compare.";return;}const c=MeterLogic.compareFights(comparisonBase,selected);if(!c){node.textContent="Personal combat data is unavailable for one encounter.";return;}const delta=n=>Number.isFinite(n)?(n>=0?"+":"−")+MeterLogic.fmt(Math.abs(n)):"—";node.textContent="Compared with "+(comparisonBase.targetName||"Encounter")+" · DPS "+delta(c.dps)+" · Damage "+delta(c.damage)+" · Duration "+(Number.isFinite(c.duration)?(c.duration>=0?"+":"−")+MeterLogic.elapsed(Math.abs(c.duration)):"—")+(c.comparable?"":" · Different encounter conditions or partial capture; not a like-for-like comparison.");const pairs=Object.entries(c.changes);if(pairs.length){const grid=document.createElement("div");grid.className="effect-compare";const labels={crit:"Direct crit",double:"Double",perfect:"Perfect",multi:"Multi-hit",front:"Front",back:"Back",shield:"Shield block",parry:"Parry",perfectBlock:"Perfect block"};for(const [k,v] of pairs){const row=document.createElement("span");row.textContent=labels[k]+": "+(v>=0?"+":"−")+Math.abs(v).toFixed(1)+" pp";grid.append(row);}node.append(grid);}if(c.training){const note=document.createElement("small");note.textContent=c.comparable&&c.sameDuration?"Matching dummy duration. Keep gear, buffs, rotation and target conditions controlled when testing a stat.":"For meaningful dummy testing, compare the same character, target, capture scope and duration.";const a=comparisonBase.performance||{},b=selected.performance||{};for(const [key,label] of [["accuracyStat","Accuracy bonus"],["criticalStat","Critical Hit"]])if(Number.isFinite(a[key])&&Number.isFinite(b[key]))note.textContent+=" · "+label+" "+Math.round(a[key])+" → "+Math.round(b[key]);node.append(note);}}
-function showHistory(){const sort=$("history-sort").value,personal=f=>Number.isFinite(f.ownDps)?f.ownDps:null,list=filteredHistory();$("history-custom").hidden=$("history-period").value!=="custom";const unknown=history.filter(f=>!Array.isArray(f.players)&&!historyMetadataCache.has(f.id)).length;Companion.put($("history-filter-count"),list.length+" of "+history.length+" fights");$("history-index").hidden=!unknown;Companion.put($("history-index-note"),unknown?unknown+" older fights can be indexed for player filters.":"");const pages=Math.max(1,Math.ceil(list.length/12));historyPage=Math.min(historyPage,pages-1);const nodes=[];let day="";for(const f of list.slice(historyPage*12,historyPage*12+12)){const date=f.last?new Date(f.last).toLocaleDateString(): "Unknown date";if((sort==="recent"||sort==="oldest")&&date!==day){nodes.push(MeterRender.el("h3","history-date",date));day=date;}const b=MeterRender.el("button","history-card");b.type="button";b.dataset.coverage=MeterLogic.coverage(f);b.title=b.dataset.coverage+" coverage";b.setAttribute("aria-current",String(selected?.id===f.id));b.append(MeterRender.el("strong","",f.targetName||"Encounter"),MeterRender.el("strong","history-score",MeterLogic.fmt(personal(f))+" DPS"),MeterRender.el("small","",(f.attempt?"Try "+f.attempt+" · ":"")+(f.outcome==="wipe"?"Wipe · ":f.outcome==="kill"?"Clear · ":f.outcome==="timed"?"Timed · ":"")+MeterLogic.elapsed(f.duration)+" · "+MeterLogic.fmt(f.total)+" total · "+(f.last?new Date(f.last).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"")),MeterRender.el("small","history-score",(Number.isFinite(f.performance?.ping)?Math.round(f.performance.ping)+" ms":"—")+" · "+(Number.isFinite(f.performance?.fps)?Math.round(f.performance.fps)+" FPS":"—")));b.onclick=async()=>{const token=++historyLoad;try{const fight=await a2.storage.get(f.key);if(token!==historyLoad)return;if(!fight||!Array.isArray(fight.rows)){feedback("Saved encounter details are unavailable.");return;}cancelSingleDelete();selected=fight;historyDetailId=MeterLogic.rows(fight).find(r=>r.own)?.id??MeterLogic.rows(fight)[0]?.id??null;historyDirty=true;renderHistoryReport(true);showHistory();if(matchMedia("(max-width: 800px)").matches)$("history-back").focus({preventScroll:true});}catch(e){feedback(String(e));}};nodes.push(b);}if(!nodes.length)nodes.push(MeterRender.el("p","empty","No recorded fights match."));$("history").replaceChildren(...nodes);$("history-page").textContent=(historyPage+1)+" / "+pages+" · "+list.length+" fights";$("history-prev").disabled=historyPage===0;$("history-next").disabled=historyPage>=pages-1;historyDirty=false;drawComparison();}
+function showHistory(){const sort=$("history-sort").value,personal=f=>Number.isFinite(f.ownDps)?f.ownDps:null,list=filteredHistory();$("history-custom").hidden=$("history-period").value!=="custom";const unknown=history.filter(f=>!Array.isArray(f.players)&&!historyMetadataCache.has(f.id)).length;Companion.put($("history-filter-count"),list.length+" of "+history.length+" fights");$("history-index").hidden=!unknown;Companion.put($("history-index-note"),unknown?unknown+" older fights can be indexed for player filters.":"");const pages=Math.max(1,Math.ceil(list.length/12));$("history-page").parentElement.hidden=pages<2;historyPage=Math.min(historyPage,pages-1);const nodes=[];let day="";for(const f of list.slice(historyPage*12,historyPage*12+12)){const date=f.last?new Date(f.last).toLocaleDateString(): "Unknown date";if((sort==="recent"||sort==="oldest")&&date!==day){nodes.push(MeterRender.el("h3","history-date",date));day=date;}const b=MeterRender.el("button","history-card");b.type="button";b.dataset.coverage=MeterLogic.coverage(f);b.title=b.dataset.coverage+" coverage";b.setAttribute("aria-current",String(selected?.id===f.id));b.append(MeterRender.el("strong","",f.targetName||"Encounter"),MeterRender.el("strong","history-score",MeterLogic.fmt(personal(f))+" DPS"),MeterRender.el("small","",(f.attempt?"Try "+f.attempt+" · ":"")+(f.outcome==="wipe"?"Wipe · ":f.outcome==="kill"?"Clear · ":f.outcome==="timed"?"Timed · ":"")+MeterLogic.elapsed(f.duration)+" · "+MeterLogic.fmt(f.total)+" total · "+(f.last?new Date(f.last).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"")),MeterRender.el("small","history-score",(Number.isFinite(f.performance?.ping)?Math.round(f.performance.ping)+" ms":"—")+" · "+(Number.isFinite(f.performance?.fps)?Math.round(f.performance.fps)+" FPS":"—")));b.onclick=async()=>{const token=++historyLoad;try{const fight=await a2.storage.get(f.key);if(token!==historyLoad)return;if(!fight||!Array.isArray(fight.rows)){feedback("Saved encounter details are unavailable.");return;}cancelSingleDelete();selected=fight;historyDetailId=MeterLogic.rows(fight).find(r=>r.own)?.id??MeterLogic.rows(fight)[0]?.id??null;historyDirty=true;renderHistoryReport(true);showHistory();if(matchMedia("(max-width: 800px)").matches)$("history-back").focus({preventScroll:true});}catch(e){feedback(String(e));}};nodes.push(b);}if(!nodes.length)nodes.push(MeterRender.el("p","empty","No recorded fights match."));$("history").replaceChildren(...nodes);$("history-page").textContent=(historyPage+1)+" / "+pages+" · "+list.length+" fights";$("history-prev").disabled=historyPage===0;$("history-next").disabled=historyPage>=pages-1;historyDirty=false;drawComparison();}
 function renderHistoryReport(force=false){
  drawComparison();if(selected)CombatReview.render(selected,comparisonBase,history);if($("report-preview").dataset.id!==String(selected?.id??"")){$("report-preview").dataset.id=String(selected?.id??"");$("report-preview").textContent="";}renderRun();const report=$("history-report"),workspace=$("history-workspace");report.hidden=!selected;$("history-empty").hidden=!!selected;workspace.classList.toggle("has-report",!!selected);$("history-back").hidden=!selected;
  const deletable=!!selected&&selected.id!==live?.id&&history.some(f=>f.id===selected.id);$("history-delete").hidden=!deletable||!!deleteEntry;$("history-delete").disabled=deleteBusy;if(!deletable&&deleteEntry)cancelSingleDelete();
@@ -126,7 +128,7 @@ function renderHistoryReport(force=false){
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,{...selected,detailStatus:"History"});else $("history-skills").replaceChildren();
 }
-function selectMeterTab(tab){if(!["live","history","settings","appearance"].includes(tab))return;if(tab!=="settings")cancelRetention();if(tab!=="appearance")cancelPresetReview();if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
+function selectMeterTab(tab){if(!["live","history","settings","appearance"].includes(tab))return;if(tab!=="settings")cancelRetention();if(tab!=="appearance"){cancelPresetReview();discardDraft(false)}if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
 for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selectMeterTab(b.dataset.meterTab);
 $("open-visuals").onclick=()=>selectMeterTab("appearance");
 $("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-search").focus({preventScroll:true});};
@@ -164,7 +166,7 @@ function paint(force=false){if(!ready)return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(!prefs.overlay||(!shown&&!quickFight)){void overlay(null);return;}
- const displayed=quickFight||shown,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),reportBoss,canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -199,7 +201,7 @@ a2.on("game",value=>{
  paint();
 });
 function paintAppearance(overrides={}){
- const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look={...prefs,...(comparing?undoLook.values:{}),...overrides};
+ const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look={...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...overrides};
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
  $("effective-theme").textContent=(comparing?"Previewing previous look · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,"")):"base appearance");
  const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,performanceWindow:look.performanceWindow},look);StandbyCard.setWallpaper(preview,wallpaper);return;}
@@ -225,7 +227,7 @@ function syncBarOpacity(value){
  $("barOpacity").value=String(automatic?Math.round(prefs.opacity*.84):value);
  $("bar-opacity-value").textContent=automatic?"Auto":value+"%";
 }
-function storePrefs(){void savePrefs({...prefs,appearanceBase,visualStudioVersion:1,contentThemes});}
+function storePrefs(){void savePrefs({...previousPrefs,...prefs,appearanceBase,visualStudioVersion:1,contentThemes});}
 function resolveTheme(scope,look=prefs){const key=contentThemes[scope];if(!key)return look;const preset=key.startsWith("custom:")?customPresets.find(x=>x.name===key.slice(7))?.values:builtins[key];return preset?{...look,...preset}:look;}
 const combatCache=new Map();
 function combatPrefs(view){
@@ -237,7 +239,7 @@ function combatPrefs(view){
  return look;
 }
 function themeScope(view){if(view?.dummy)return "dummy";const map=view?.mapId??standbyTelemetry?.mapId;if(Number.isInteger(map)&&map>=600000&&map<700000)return "dungeon";if(Number.isInteger(map)&&map>=20&&map<=23)return "abyss";return "world";}
-function syncContentThemes(){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const node=$("theme-"+scope);node.replaceChildren(new Option("Use current appearance",""),...Object.entries(presetLabels).map(([key,label])=>new Option(label,key)),...customPresets.map(x=>new Option(x.name,"custom:"+x.name)));node.value=contentThemes[scope]||"";if(!node.value)delete contentThemes[scope];node.onchange=()=>{contentThemes={...contentThemes,[scope]:node.value};storePrefs();paint(true);};}}
+function syncContentThemes(){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const node=$("theme-"+scope);node.replaceChildren(new Option("Use current appearance",""),...Object.entries(presetLabels).map(([key,label])=>new Option(label,key)),...customPresets.map(x=>new Option(x.name,"custom:"+x.name)));node.value=contentThemes[scope]||"";if(!node.value)delete contentThemes[scope];node.title="Activity overrides use the full saved appearance, including display and standby settings.";node.onchange=()=>{contentThemes={...contentThemes,[scope]:node.value};storePrefs();paint(true);};}}
 // Build card controls from the same bounds used for storage and imports.
 const cardLabels={
  standbyFollowOpacity:"Use same background opacity as combat",standbyOpacity:"Separate standby background opacity",
@@ -308,8 +310,18 @@ resetCategory($("bar-options"),"bar layout");
 resetCategory($("card-options"),"standby appearance");
 const standbyLayouts={full:[true,true,true],simple:[true,false,true],photo:[true,false,false]};const standbyLayoutKeys=["standbyIdentity","standbyEnergy","standbyPerformance"];function syncStandbyLayout(){const key=Object.keys(standbyLayouts).find(k=>standbyLayoutKeys.every((x,i)=>prefs[x]===standbyLayouts[k][i]));$("standby-layout-preset").value=key||"custom";} $("standby-layout-preset").onchange=()=>{const choice=standbyLayouts[$("standby-layout-preset").value];if(choice)applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(standbyLayoutKeys.map((k,i)=>[k,choice[i]]))},appearanceBase);};
 const standbyAdvanced=document.createElement("details");standbyAdvanced.className="ux-advanced";const standbySummary=document.createElement("summary");standbySummary.textContent="Advanced standby appearance";standbyAdvanced.append(standbySummary);for(const key of Object.keys(cardLabels)){if(["standbyPhoto","standbyIdentity","standbyEnergy","standbyPerformance","standbyFollowOpacity","standbyFollowScale","standbyOpacity","standbyScale"].includes(key))continue;const el=$(key).closest(".setting");standbyAdvanced.append(el);}$("card-options").append(standbyAdvanced);
-const visualOptions=document.querySelector(".appearance-options");function visualMode(advanced){$("visual-quick-fields").hidden=advanced;$("quick-text-size-field").hidden=advanced;$("style-samples").hidden=advanced;visualOptions.classList.toggle("ux-quick-visual",!advanced);$("visual-quick").setAttribute("aria-pressed",String(!advanced));$("visual-advanced").setAttribute("aria-pressed",String(advanced));} $("visual-quick").onclick=()=>visualMode(false);$("visual-advanced").onclick=()=>visualMode(true);visualMode(false);
-const quickVisualFields=[["barFill","Bar fill"],["barBrightness","Bar brightness"],["fontFamily","Font"],["ownHighlight","Highlight my character"]];const quickVisualMap=new Map();for(const [id,title] of quickVisualFields){const original=$(id),label=document.createElement("label"),caption=document.createElement("b"),copy=original.cloneNode(true);copy.id="quick-"+id;copy.removeAttribute("name");label.className="setting";caption.textContent=title;label.append(caption,copy);if(copy.type==="range"){const readout=document.createElement("output");readout.textContent=copy.value;label.append(readout);copy.addEventListener("input",()=>{readout.textContent=copy.value;original.value=copy.value;original.dispatchEvent(new Event("input",{bubbles:true}));});}copy.addEventListener("change",()=>{original.value=copy.value;original.dispatchEvent(new Event("change",{bubbles:true}));});quickVisualMap.set(id,copy);$("visual-quick-fields").append(label);}
+const visualOptions=document.querySelector(".appearance-options");
+function visualMode(advanced){
+ $("visual-quick").removeAttribute("aria-pressed");$("visual-advanced").removeAttribute("aria-pressed");
+ $("quick-text-size-field").hidden=!advanced;
+ $("style-samples").hidden=!advanced;
+ visualOptions.classList.toggle("ux-quick-visual",!advanced);
+ $("visual-quick").hidden=!advanced;
+ $("visual-advanced").hidden=advanced;
+}
+$("visual-quick").onclick=()=>visualMode(false);
+$("visual-advanced").onclick=()=>visualMode(true);
+visualMode(false);
 const textSizeKeys=["nameSize","numberSize","smallSize","headerSize"];function syncQuickTextSize(){const sizes=textSizeKeys.map(k=>String(prefs[k]));const value=sizes.every(x=>x===sizes[0])&&["85","100","115","125"].includes(sizes[0])?sizes[0]:"custom";$("quick-text-size").value=value;}
 $("quick-text-size").onchange=()=>{const n=Number($("quick-text-size").value);if(![85,100,115,125].includes(n))return;applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(textSizeKeys.map(k=>[k,n]))},appearanceBase);appearanceFeedback("Text size updated. Undo restores your previous sizes.");};
 const styleExamples=$("style-samples");for(const [v,title] of [["original","Original"],["solid","Solid"],["gradient","Gradient"],["gloss","Gloss"],["glass","Glass"],["metal","Metal"],["stripe","Stripe"],["segment","Segment"],["energy","Energy"],["pulse","Pulse"],["minimal","Minimal"],["outline","Outline"]]){const b=document.createElement("button"),swatch=document.createElement("span");b.type="button";b.dataset.fill=v;swatch.className="ux-fill-swatch";b.append(swatch,document.createTextNode(title));b.onclick=()=>{const control=$("barFill");control.value=v;control.dispatchEvent(new Event("change",{bubbles:true}));};styleExamples.append(b);}
@@ -333,6 +345,7 @@ $("retention-confirm").onclick=()=>{
 };
 $("meter-history-config").addEventListener("toggle",()=>{if(!$("meter-history-config").open)cancelRetention();});
 function changePreference(key,value){
+ discardDraft(false);
  $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
  cancelAnimationFrame(pendingPreview);
  if(MeterLogic.appearanceKeys.includes(key)){const valid=MeterLogic.appearance({[key]:value});if(!Object.hasOwn(valid,key))return;value=valid[key];}
@@ -346,7 +359,7 @@ function changePreference(key,value){
  if(key==="preserveEncounter"&&!value)retained=null;
  if(key==="barOpacity"||key==="opacity")syncBarOpacity(prefs.barOpacity);
  if(key==="opacity"||key==="overall"||key==="scale")$(key+"-value").textContent=value+"%";
- syncAppearancePreset();syncRelevant();syncQuickTextSize();syncStandbyLayout();for(const [id,copy] of quickVisualMap){copy.value=$(id).value;const out=copy.parentElement.querySelector("output");if(out)out.textContent=copy.value;}
+ syncAppearancePreset();syncRelevant();syncQuickTextSize();syncStandbyLayout();
  if($(key+"-visual-value"))$(key+"-visual-value").textContent=visualValue(key,value);
  storePrefs();
  paint(true);
@@ -459,7 +472,7 @@ const builtins=Object.fromEntries(Object.entries({
  "aurora":{"meterStyle":"arcane","barShape":"bevel","barBasis":"leader","rowHeight":28,"barOpacity":76,"barFill":"metal","ownHighlight":"glow","barBrightness":108,"barSaturation":125,"barContrast":110,"fontFamily":"georgia","numberFont":"bahnschrift","numberWeight":"bold","rowStyle":"card","rowGap":3,"rowRadius":5,"barSheen":32,"accentColor":"#e3c3f7","highlightColor":"#e2c4ff","panelColor":"#251c2b","panelTint":55,"panelRadius":8,"headerStyle":"original","footerStyle":"boxed","panelBorderColor":"#9478a9","textShadow":"soft"}
 }).map(([key,value])=>[key,{...originalLook,...value}]));
 const presetLabels={"original":"Companion Original","rounded":"Glacier","combat":"Gilded Vanguard","minimal":"Obsidian Minimal","competitive":"Prism Competitive","high-contrast":"Broadcast Contrast","aurora":"Arcane Alloy"};
-function matchesLook(look){return Object.entries(look).every(([key,value])=>prefs[key]===value);}
+function matchesLook(look){return Object.entries(visualPatch(look)).every(([key,value])=>prefs[key]===value);}
 function syncAppearancePreset(){
  for(const b of styleExamples.children)b.setAttribute("aria-pressed",String(b.dataset.fill===prefs.barFill));
  const select=$("appearance-preset");
@@ -489,13 +502,13 @@ function syncControls(){
  for(const key of ["opacity","overall","scale"])$(key+"-value").textContent=prefs[key]+"%";
  syncBarOpacity(prefs.barOpacity);
  syncAppearancePreset();
- syncStandbyLayout();syncQuickTextSize();for(const [id,node] of quickVisualMap){node.value=$(id).value;const out=node.parentElement.querySelector("output");if(out)out.textContent=node.value;}
+ syncStandbyLayout();syncQuickTextSize();
 }
 let undoLook=null;
 $("appearance-before").onclick=()=>{const b=$("appearance-before");b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));b.textContent=b.getAttribute("aria-pressed")==="true"?"Return to current look":"Compare previous look";paintAppearance();};
 function jumpToSettings(id){
  const tab=["meter-standby","meter-appearance","saved-looks"].includes(id)?"appearance":"settings";if(activeMeterTab!==tab)selectMeterTab(tab);
- const group=$(id);if(group.closest("details"))group.closest("details").open=true;
+ const group=$(id);for(let parent=group.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
  if(group.tagName==="DETAILS")group.open=true;
  const heading=group.querySelector("h3,summary")||group;
  if(id==="saved-looks"){visualMode(true);heading.scrollIntoView({block:"nearest"});}
@@ -517,6 +530,7 @@ visualIndex.onchange=()=>{
 for(const b of document.querySelectorAll("[data-jump]"))b.onclick=()=>jumpToSettings(b.dataset.jump);
 $("appearance-undo").onclick=()=>{if(!undoLook)return;const previous=undoLook;undoLook=null;applyLook(previous.values,previous.base,false);$("appearance-undo").hidden=true;appearanceFeedback("Previous appearance restored.");};
 function applyLook(values,base="",remember=true){
+ discardDraft(false);
  $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
  const clean=MeterLogic.completeLook(values);
  if(!clean){appearanceFeedback("No valid appearance settings found.");return;}
@@ -529,24 +543,57 @@ function applyLook(values,base="",remember=true){
  storePrefs();
  paint(true);
 }
+// A preview is disposable UI state. Saved full looks and activity overrides
+// keep their legacy schema. Never send a draft to the overlay or to storage.
+let lookDraft=null;
+const protectedLookKeys=new Set(["barBasis","percentBasis","showHeader","showColumnLabels","showPerformance","scale","overall","opacity"]);
+function visualPatch(values){
+ const keys=Object.keys(originalLook).filter(k=>!protectedLookKeys.has(k)&&!k.startsWith("standby"));
+ return Object.fromEntries(keys.filter(k=>Object.hasOwn(values,k)).map(k=>[k,values[k]]));
+}
+function previewLook(values,base,title){
+ const checked=MeterLogic.completeLook(values);
+ if(!checked)return appearanceFeedback("No valid appearance settings found.");
+ lookDraft={values:checked,base,title};
+ $("appearance-before").setAttribute("aria-pressed","false");
+ $("appearance-before").textContent="Compare previous look";
+ $("draft-full").checked=false;
+ $("look-review").hidden=false;
+ updateDraft();
+ $("apply-look").focus({preventScroll:true});
+}
+function updateDraft(){
+ if(!lookDraft)return;
+ const full=$("draft-full").checked;
+ lookDraft.patch=full?lookDraft.values:visualPatch(lookDraft.values);
+ const changed=Object.keys(lookDraft.patch).filter(k=>lookDraft.patch[k]!==prefs[k]);
+ const extra=changed.filter(k=>protectedLookKeys.has(k)||k.startsWith("standby"));
+ $("look-status").textContent=lookDraft.title+" · "+changed.length+" changes. "+
+  (full?(extra.length?"Also changes "+extra.map(k=>$(k)?.closest("label")?.querySelector("b")?.textContent||k).join(", ")+".":"No extra fields change."):"Keeps bar meaning, columns, size, panel opacity, overall opacity and standby.");
+ paintAppearance();
+}
+function discardDraft(redraw=true){
+ if(!lookDraft)return;
+ lookDraft=null;$("look-review").hidden=true;syncAppearancePreset();
+ if(redraw)paintAppearance();
+}
+$("cancel-look").onclick=()=>{discardDraft();$("all-looks").focus()};
+$("draft-full").onchange=updateDraft;
+$("apply-look").onclick=()=>{
+ if(!lookDraft)return;
+ const {patch,base,title}=lookDraft;
+ discardDraft(false);
+ applyLook({...MeterLogic.appearance(prefs),...patch},base);
+ appearanceFeedback(title+" applied.");
+ $("appearance-undo").focus({preventScroll:true});
+};
 function applyBuiltin(key){
- if(Object.hasOwn(builtins,key)){applyLook(builtins[key],key);appearanceFeedback(presetLabels[key]+" applied.");}
+ if(Object.hasOwn(builtins,key))previewLook(builtins[key],key,presetLabels[key]);
 }
 for(const b of document.querySelectorAll("[data-theme-key]"))b.onclick=()=>applyBuiltin(b.dataset.themeKey);
-$("appearance-preset").onchange=()=>{
- const key=$("appearance-preset").value;
- if(key)applyBuiltin(key);
- else {appearanceBase="";syncAppearancePreset();storePrefs();appearanceFeedback("");}
-};
-$("preset-reapply").onclick=()=>{
- // Move focus before the modified-preset action is hidden.
- $("appearance-preset").focus({preventScroll:true});
- applyBuiltin(appearanceBase);
-};
-$("appearance-reset").onclick=()=>{
- applyBuiltin("original");
- appearanceFeedback("Default appearance restored.");
-};
+$("appearance-preset").onchange=()=>applyBuiltin($("appearance-preset").value);
+$("preset-reapply").onclick=()=>applyBuiltin(appearanceBase);
+$("appearance-reset").onclick=()=>applyBuiltin("original");
 let presetReview=null;
 function cancelPresetReview(){
  presetReview=null;$("preset-review").hidden=true;
@@ -591,7 +638,7 @@ $("preset-save").onclick=()=>{const name=presetName();if(!name)return appearance
  next[i]=item;
  return reviewPreset("Replace the saved appearance “"+name+"” with the current look?","Replace preset",$("preset-save"),()=>storePresets(next,String(i)));
  }else{if(next.length>=12)return appearanceFeedback("Maximum 12 custom presets.");next.push(item);}void storePresets(next,String(i>=0?i:next.length-1));};
-$("preset-load").onclick=()=>{const item=customPresets[chosenPreset()];if(item){applyLook(item.values);appearanceFeedback(item.name+" applied.");}};
+$("preset-load").onclick=()=>{const item=customPresets[chosenPreset()];if(item){previewLook(item.values,"",item.name);}};
 $("preset-rename").onclick=()=>{const i=chosenPreset(),name=presetName();if(i<0||!name)return appearanceFeedback("Choose a preset and enter a new name.");if(customPresets.some((p,j)=>j!==i&&p.name===name))return appearanceFeedback("That preset name already exists.");const next=customPresets.map((p,j)=>j===i?{...p,name}:p);void storePresets(next,String(i),customPresets[i].name);};
 $("preset-copy").onclick=()=>{
  const item=customPresets[chosenPreset()];
@@ -608,9 +655,111 @@ $("preset-delete").onclick=()=>{const i=chosenPreset();if(i<0)return;
  reviewPreset("Delete “"+name+"”?"+(used.length?" These activities will use the base appearance: "+used.join(", ")+".":""),"Delete preset",$("preset-delete"),()=>storePresets(customPresets.filter((_,j)=>i!==j)));};
 $("custom-preset").onchange=()=>{const item=customPresets[chosenPreset()];if(item)$("preset-name").value=item.name;syncPresetActions();};
 $("preset-export").onclick=()=>{$("preset-json").value=JSON.stringify({version:1,appearance:MeterLogic.appearance(prefs)},null,2);$("preset-json").focus();$("preset-json").select();};
-$("preset-import").onclick=()=>{try{const raw=$("preset-json").value;if(raw.length>8192)throw Error("Preset is too large.");const data=JSON.parse(raw);if(data?.version!==1||!data.appearance||typeof data.appearance!=="object"||Array.isArray(data.appearance))throw Error("Invalid appearance preset.");applyLook(data.appearance);}catch(e){appearanceFeedback(e.message||String(e));}};
+$("preset-import").onclick=()=>{try{const raw=$("preset-json").value;if(raw.length>8192)throw Error("Preset is too large.");const data=JSON.parse(raw);if(data?.version!==1||!data.appearance||typeof data.appearance!=="object"||Array.isArray(data.appearance))throw Error("Invalid appearance preset.");previewLook(data.appearance,"","Imported look");}catch(e){appearanceFeedback(e.message||String(e));}};
 $("meter-hint-dismiss").onclick=()=>{$("meter-first-hint").hidden=true;void a2.storage.set("meter-ui-hint-v1",true).catch(()=>{});};
-async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;captureSync(await a2.storage.get("meter-capture-policy").catch(()=>null));const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(p&&typeof p==="object"){prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyAfterIdle=p.standbyAfterIdle===true;delete prefs.idle;}
+function disclosure(id,label,nodes){
+ const section=document.createElement("details"),summary=document.createElement("summary");
+ section.id=id;section.className="ux-advanced";summary.textContent=label;
+ nodes[0].before(section);section.append(summary,...nodes);
+ return section;
+}
+const trackingEditor=disclosure("tracking-editor","Edit tracking",[$("meter-tracking")]);
+const trackingLine=MeterRender.el("p","muted");
+trackingEditor.before(trackingLine);
+function trackingSummary(){
+ const p=appliedPolicy||captureDefaults;
+ const base=[{self:"Solo",party:"Self and party",nearby:"Observed nearby"}[p.scope],
+  {boss:"Bosses",current:"Current target",all:"All PvE targets"}[p.targets],p.dummy?"Training dummies":""].filter(Boolean).join(" · ");
+ trackingLine.textContent=base;
+ trackingEditor.querySelector("summary").textContent=$("capture-save").hidden?"Edit tracking":"Edit tracking · pending changes";
+ const status=$("tracking-mode-summary");if(status)status.textContent=base;
+}
+const practice=document.createElement("button");
+practice.textContent="Practice";practice.type="button";practice.id="practice";
+$("active-tracking-preset").hidden=true;
+const modeLine=MeterRender.el("p","muted");modeLine.id="tracking-mode-summary";
+$("tracking-info").before(modeLine,practice);
+trackingSummary();
+const practiceFields=$("practice-delay").closest("label");
+const cue=disclosure("practice-cue","Optional countdown",[practiceFields,$("practice-start"),$("practice-clock"),$("tracking-info").querySelector("p:last-child")]);
+$("meter-tracking").append(cue);
+practice.onclick=()=>{jumpToSettings("meter-tracking");cue.open=true;$("capture-preset").focus()};
+$("meter-general").querySelector("h3").textContent="In-game meter";
+$("visibilityMode").closest("label").before($("playerFilter").closest("label"));
+const idle=disclosure("after-combat-more","After combat options",["preserveEncounter","standbyAfterIdle"].map(k=>$(k).closest("label")));
+$("lock").closest("label").querySelector("b").textContent="Lock position and pass clicks through";
+idle.prepend($("standby").closest("label"),$("standbyHideAbyss").closest("label"));
+idle.prepend(idle.querySelector("summary"));
+const afterLink=MeterRender.el("button","","After combat settings");
+afterLink.onclick=()=>{selectMeterTab("settings");idle.open=true;$("visibilityMode").focus();$("visibilityMode").dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
+$("standby-eligibility").after(afterLink);
+const display=disclosure("display-custom","Customize display and columns",[$("meter-combat")]);
+const record=$("record").closest("label");
+record.querySelector("b").textContent="Record fights and full detail";
+record.querySelector("span").append(MeterRender.el("small","","Turning off limits live analysis and clears some detail from this pull. Saved fights stay on this PC."));
+$("meter-history-config").querySelector("summary").textContent="Recording, retention and boss enrage";
+const advancedTracking=disclosure("practice-options","Training duration",[$("capture-dummySeconds").closest("label")]);
+practice.addEventListener("click",()=>{advancedTracking.open=true});
+$("appearance-heading").textContent="Appearance";
+$("meter-tab-appearance").textContent="Appearance";
+const testScene=disclosure("preview-scenes","Test scenes",[document.querySelector(".visual-preview-tools"),$("appearance-replay"),$("appearance-before")]);
+$("appearance-live-preview").after(testScene);
+const standbySection=disclosure("standby-editor","Standby card and photo",[$("meter-standby")]);
+const gallery=document.querySelector(".theme-gallery");
+const allLooks=$("all-looks");
+function expandLooks(yes){
+ allLooks.setAttribute("aria-expanded",String(yes));allLooks.textContent=yes?"Show featured":"All 7 looks";
+ for(const b of gallery.querySelectorAll("[data-theme-key]"))b.hidden=!yes&&!["original","minimal","high-contrast"].includes(b.dataset.themeKey);
+}
+allLooks.onclick=()=>expandLooks(allLooks.getAttribute("aria-expanded")!=="true");
+expandLooks(false);
+$("appearance-preset").closest("label").hidden=true;
+$("appearance-preset").closest("label").after(gallery,allLooks);
+gallery.after($("look-review"));
+$("meter-panel-settings").querySelector(".settings-jump").hidden=true;
+$("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidden=true;
+const standbyJump=MeterRender.el("button","","Standby card");
+standbyJump.onclick=()=>jumpToSettings("meter-standby");
+const savedJump=MeterRender.el("button","","My looks");
+savedJump.onclick=()=>jumpToSettings("saved-looks");
+$("visual-advanced").after(standbyJump,savedJump);
+$("visual-advanced").textContent="Customize";
+$("visual-quick").textContent="Done customizing";
+const changed=MeterRender.el("details","ux-advanced");
+changed.id="look-changes";
+changed.append(MeterRender.el("summary","","Show changed settings"));
+changed.ontoggle=()=>{if(changed.open)showChanges()};
+function showChanges(){
+ const baseline={...defaults,...(builtins[appearanceBase]||{})};
+ const list=MeterRender.el("div","toolbar");
+ for(const key of Object.keys(defaults)){
+  const node=$(key);
+  if(!node||!Object.hasOwn(baseline,key)||prefs[key]===baseline[key])continue;
+  const b=MeterRender.el("button","",node.closest("label")?.querySelector("b")?.textContent||key);
+  b.onclick=()=>{visualMode(true);const tab=node.closest("[role=tabpanel]");if(tab)selectMeterTab(tab.id.replace("meter-panel-",""));for(let el=node.parentElement;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;node.focus();node.dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
+  list.append(b);
+ }
+
+ for(const key of captureKeys){
+  if(appliedPolicy?.[key]===captureDefaults[key])continue;
+  const node=$("capture-"+key),b=MeterRender.el("button","",node.closest("label")?.querySelector("b")?.textContent||key);
+  b.onclick=()=>{jumpToSettings("meter-tracking");for(let el=node.parentElement;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;node.focus();node.dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
+  list.append(b);
+ }
+ if(!list.childElementCount)list.textContent="No changes from "+(presetLabels[appearanceBase]||"defaults")+".";
+ changed.querySelector(".toolbar")?.remove();changed.append(list);
+}
+$("quick-text-size-field").before(changed);
+changed.parentNode.addEventListener("change",()=>{if(changed.open)showChanges()});
+$("visual-advanced").addEventListener("click",()=>{expandLooks(true)});
+$("visual-quick").addEventListener("click",()=>{expandLooks(false);for(const box of visualGroups)box.open=false});
+$("preset-import").textContent="Preview import";
+$("preset-load").textContent="Preview saved";
+$("appearance-reset").textContent="Restore default appearance";
+$("meter-panel-settings").querySelector(".section-head p").textContent="Display changes save immediately. Apply tracking changes separately.";
+$("meter-panel-history").querySelector(".section-head")?.append(Object.assign(document.createElement("button"),{textContent:"Recording and storage",onclick:()=>jumpToSettings("meter-history-config")}));
+
+async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;captureSync(await a2.storage.get("meter-capture-policy").catch(()=>null));const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(!p)prefs.standbyHideAbyss=true;if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyAfterIdle=p.standbyAfterIdle===true;delete prefs.idle;}
  if(!["never","day","week"].includes(prefs.retention))prefs.retention="never";
  savedRetention=prefs.retention;
  if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50)contentThemes[scope]=value;}}
@@ -626,6 +775,10 @@ async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.s
  prune();ready=true;if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
 start().catch(e=>feedback(String(e)));
 a2.on("companionTask",id=>{
+ if(id==="changes"){
+  selectMeterTab("appearance");visualMode(true);changed.open=true;showChanges();
+  const focus=changed.querySelector("summary");focus.focus();focus.dispatchEvent(new Event("companion-reveal",{bubbles:true}));return;
+ }
  if(id==="meter-history"){selectMeterTab("history");return;}if(id==="meter-live"){selectMeterTab("live");return;}if(id==="preview"){selectMeterTab("live");if(!previewMode)$("appearance-preview").click();return;}
  if(!["meter-standby","meter-appearance","meter-history-config","meter-tracking","meter-general","meter-combat","saved-looks"].includes(id))return;
  selectMeterTab(["meter-appearance","meter-standby","saved-looks"].includes(id)?"appearance":"settings");

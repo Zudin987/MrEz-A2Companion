@@ -158,10 +158,10 @@ const restoreTimers=new Function("CHIMES","byId","items",
  timerSource.slice(timerSource.indexOf("function validServer"),timerSource.indexOf("function switchServer"))+
  "\nreturn restore")({},new Map(),[]);
 assert.equal(restoreTimers(null).community,false);
-assert.equal(restoreTimers(null).pins.length,13);
+assert.deepEqual(restoreTimers(null).pins,["festival-elyos","invasion-elyos"]);
 assert.equal(restoreTimers(null).autoFactionPins,true);
 assert.equal(restoreTimers({pins:[]}).autoFactionPins,false);
-assert.equal(new Set(restoreTimers(null).pins).size,13);
+assert.equal(new Set(restoreTimers(null).pins).size,2);
 assert.equal(restoreTimers({pins:[]}).pins.length,0);
 assert.equal(restoreTimers({visualVersion:1}).community,true);
 assert.equal(restoreTimers({communityVersion:1,community:true}).community,true);

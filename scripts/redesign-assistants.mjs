@@ -77,7 +77,7 @@ const objective=shell(
  check('autoBoss','Automatically track nearby bosses','Track nearby bosses when their HP is observed.',true)+
  '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP is only updated when your game receives nearby boss data; pinning does not track it remotely.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Dismiss current bosses',true)+btn('resume-discovery','Show dismissed bosses again',true)))+
  section('Overlay controls','',
- check('overlay','Show overlay','',true)+check('age','Show HP update age','',true)+check('locked','Lock overlay','Unlock to drag. Lock to pass clicks to the game.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
+ check('overlay','Show overlay','',true)+check('avoidDuplicate','Hide duplicate boss HP','Only for an exact, live match on the visible meter. Pinned and primary bosses stay.',true)+check('age','Show HP update age','',true)+check('locked','Lock overlay','Unlock to drag. Lock to pass clicks to the game.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
  '<div class="layout-grid">'+section('Appearance','',
  field('Layout',select('mode',[['compact','Compact'],['pvp','Minimal'],['standard','Detailed']],true))+'<p class="muted">Sample layouts · select one to apply it</p><div class="layout-thumbnails"><button type="button" data-layout-mode="compact">Compact<span>Boss · 64%</span><i></i></button><button type="button" data-layout-mode="pvp">Minimal<span>64%</span></button><button type="button" data-layout-mode="standard">Detailed<span>Boss · 64%</span><i></i><span>Est. 2m</span></button></div>'+
  field('Visible objectives','<span class="range-value">'+range('visible',1,4,1,true)+'<output aria-live="off" id="visible-value"></output></span>')+
@@ -118,3 +118,60 @@ for(const [name,html] of Object.entries({'boss-telegraph':raid,'heal-alert':comb
  m.version={'boss-telegraph':'0.1.16','heal-alert':'1.7.5','objective-tracker':'0.2.5','black-cloud-cards':'0.4.5','hidden-cube-radar':'0.4.5'}[name];fs.writeFileSync(p,JSON.stringify(m,null,2)+'\n');
 }
 console.log('Replaced five assistant settings pages with desktop layouts; preserved runtime scripts and widgets.');
+
+// Extend the vendored runtimes at stable anchors. Fail staging on upstream drift.
+function adjustRuntime(file, edits){
+ const target=path.join(root,file);
+ let code=fs.readFileSync(target,'utf8');
+ for(const [before,after] of edits){
+  if(code.split(before).length!==2)throw Error(file+" missing unique anchor "+before);
+  code=code.replace(before,()=>after);
+ }
+ fs.writeFileSync(target,code);
+}
+adjustRuntime("hidden-cube-radar/panel.js",[
+ ['if (Array.isArray(dismissed)) model.dismiss(dismissed, false);',`if(saved==null){
+      if(!editedPreferences.has("sound"))preferences.sound=false;
+      if(!editedPreferences.has("compact"))preferences.compact=true;
+    }
+    if (Array.isArray(dismissed)) model.dismiss(dismissed, false);`],
+ ['function chime() {','function chime() { if(window.companionQuiet)return;']
+]);
+adjustRuntime("boss-telegraph/plugin.js",[
+ ['prefs = {...DEFAULTS};','prefs = stored==null?{...DEFAULTS,tts:false,volume:65}:{...DEFAULTS};'],
+ ['$(".allOff").addEventListener("click", () => {',`const undoOff=document.createElement("button");
+  undoOff.type="button";undoOff.textContent="Undo disable all";undoOff.hidden=true;
+  $(".allOff").after(undoOff);
+  $(".allOn").addEventListener("click",()=>{undoOff.hidden=true});
+  $(".groups").addEventListener("change",()=>{undoOff.hidden=true});
+  $(".allOff").addEventListener("click", () => {
+    if(!undoOff.hidden)return;
+    const saved={...prefs.offBoss};
+    undoOff.hidden=false;undoOff.onclick=()=>{
+      prefs.offBoss=saved;saveCallPreferences();renderBosses();undoOff.hidden=true;$(".allOff").focus();
+    };`],
+ ['stopVoice(); say(MC.preview, "urgent");',`if(!engine.canPreview()||playing&&!playing.test||waiting&&!waiting.test){
+    $(".voiceNote").textContent="A live callout is active. Try again when it ends.";return;
+   }
+   stopVoice(); say(MC.preview, "low",()=>engine.canPreview(),true);`]
+]);
+
+adjustRuntime("objective-tracker/plugin.js",[
+ ['age: bool(src.age, true),','age: bool(src.age, true), avoidDuplicate: bool(src.avoidDuplicate,false),'],
+ ['function render() {',`let meterProof=null, requested=false;
+  a2.on("companionMeterProof",value=>{meterProof=value;render()});
+  function render() {`],
+ ['let shown = rows.slice(0, settings.visible).map(row => {',`const needProof=!!(settings.avoidDuplicate&&settings.overlay&&rows.length);
+    if(requested!==needProof){
+      requested=needProof;
+      if(!needProof)meterProof=null;
+      window.parent.postMessage({companionNeedsMeter:needProof},"*");
+    }
+    const sameBoss=row=>{
+      if(!needProof||!meterProof||meterProof.until<=now||meterProof.map!==tracker.map||
+         row.pinned||row.key===settings.primary||row.key!==meterProof.entity)return false;
+      const seen=seenLocal.get(row.key);
+      return seen?.generation===tracker.generation&&seen.npc===meterProof.npc&&now-seen.at<4000;
+    };
+    let shown = rows.filter(row=>!sameBoss(row)).slice(0, settings.visible).map(row => {`]
+]);

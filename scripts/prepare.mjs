@@ -1212,7 +1212,15 @@ if(!visibilitySource)throw Error("Visibility defaults definition missing");
 const visibilityDefaults=JSON.parse(visibilitySource[1]);
 const visibilityKeys={hideClosed:"dpsMeter.pluginsHideClosed",hideUnfocused:"dpsMeter.pluginsHideUnfocused",showInMenus:"dpsMeter.pluginsShowInMenus"};
 const freshVisibility=Object.entries(visibilityKeys).map(([k,key])=>`            values.insert("${key}".into(), r#"${JSON.stringify(visibilityDefaults[k])}"#.into());`).join("\n");
-settingsSource=replaceOnce(settingsSource,"        let missing = !file_path.exists();",`        let missing = !file_path.exists();\n        if missing && values.is_empty() {\n${freshVisibility}\n        }`,"fresh install visibility defaults");
+settingsSource=replaceOnce(settingsSource,"        let missing = !file_path.exists();",`        let missing = !file_path.exists();\n        if missing && values.is_empty() {\n${freshVisibility}
+            // A missing file alone is not evidence of a new player.
+            if !app_data_dir.join("plugin-data").exists() && !app_data_dir.join("plugins").exists()
+                && !file_path.with_extension("last-good.json").exists() {
+                values.insert("companion.performance.daily".into(),"false".into());
+                values.insert("companion.firstRun.v2".into(),"true".into());
+                values.insert("dpsMeter.pluginsDisabled".into(), r#"["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]"#.into());
+            }
+        }`,"fresh install visibility defaults");
 prepared.set(settingsPath, replaceOnce(settingsSource,'Ok(text) => serde_json::from_str(&text).unwrap_or_default(),','Ok(text) => companion_read_settings(&file_path,&text),','recover malformed settings from previous verified launch')+"\n"+fs.readFileSync(path.join(root,"native/companion_settings.rs"),"utf8"));
 prepared.set("src-tauri/src/plugins/companion_workspace.rs",fs.readFileSync(path.join(root,"native/companion_workspace.rs"),"utf8"));
 plugins=prepared.get(pluginPath);

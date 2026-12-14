@@ -14,7 +14,7 @@ export function simplifyAssistants(bundle) {
  };
  edit("objective-tracker","plugin.js",[
   ['limit: num(src.limit, 1, 8, 4), visible: num(src.visible, 1, 4, 2),','limit: Math.max(num(src.limit, 1, 8, 4), num(src.visible, 1, 4, 2)), visible: num(src.visible, 1, 4, 2),'],
-  ['const settingsIds = ["mode", "limit", "visible",\n    "scale", "opacity", "accent", "short", "medium", "overlay", "age", "locked", "autoBoss", "feed"];','const settingsIds = ["mode", "visible", "scale", "opacity", "accent", "overlay", "age", "locked", "autoBoss"];'],
+  ['const settingsIds = ["mode", "limit", "visible",\n    "scale", "opacity", "accent", "short", "medium", "overlay", "age", "locked", "autoBoss", "feed"];','const settingsIds = ["mode", "visible", "scale", "opacity", "accent", "overlay", "age", "locked", "autoBoss", "avoidDuplicate"];'],
   ['      $("refresh-feed").disabled = !settings.feed || !tracker.items.size || feedActive || !server || running !== true || !inAbyss;','      $("manual-tracking").hidden = !inAbyss;'],
   ['  $("refresh-feed").addEventListener("click", () => { if (feedActive || Date.now() - lastManualRefresh < 5000) return; lastManualRefresh = Date.now(); dismissed.clear(); for (const f of Object.values(feeds)) f.next = 0; poll(Date.now()); changed(); });',''],
   ['accent: "#dfc08a", age: true, overlay: true, locked: false }); tracker.configure(settings); output.lock(false); fill();','accent: "#dfc08a" }); tracker.configure(settings); fill();'],

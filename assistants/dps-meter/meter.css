@@ -1083,3 +1083,21 @@ body>.hud.detail-window.player-report{
 .appearance-options :is(input,select,button,summary){scroll-margin-block:100px 12px}
 .appearance-options .ux-mode{flex-wrap:wrap;z-index:4}
 @media(max-width:480px){.appearance-options .visual-index,.appearance-options .ux-mode{position:static}.ux-analysis-nav button{flex:1 1 40%}}
+/* Daily controls and the full editor use the same underlying fields. */
+.ux-quick-visual #bar-options,.ux-quick-visual #appearance-reset,
+.ux-quick-visual #look-changes,.ux-quick-visual #panel-options .category-reset,
+.ux-quick-visual #panel-options small,#meter-appearance>p.muted:not([role]),
+#meter-appearance .settings-jump[hidden],.meter-settings-group[hidden],
+.appearance-options [hidden],.history-pagination[hidden],.settings-jump[hidden]{display:none!important}
+#meter-appearance .ux-mode{flex-wrap:wrap}
+.ux-advanced>summary{color:#e6c995;cursor:pointer}
+#look-review{background:#222e3e;border:1px solid #85704c;padding:10px;border-radius:8px;line-height:1.5}
+#look-review .toolbar,#look-review label{margin-top:8px}
+#look-review .toolbar{display:flex;gap:8px}
+#practice{margin:6px 0}
+#standby-editor{border-top:1px solid #394354;padding-top:8px}
+#practice-cue label{display:flex;align-items:center;gap:8px}
+#look-changes .toolbar{display:flex;flex-wrap:wrap;gap:5px}
+#preview-scenes{margin-top:10px}
+#preview-scenes button{margin:6px 0}
+.theme-gallery button[hidden]{display:none!important}

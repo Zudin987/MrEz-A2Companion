@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:false, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos","boss-kaira","field:101023","field:101022","field:101021","field:101024","boss-nahma","field:2001","artifact","boss-executor-argo","boss-executor-kaira","boss-executor-tamasa"]};
+const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:false, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos"]};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -180,11 +180,13 @@ function star(item) {
 function render(list, now) {
   let next=null;
   for(const {item,state} of list){
+   if(!isPinned(item.id))continue;
    const prep=state.phase==="prep";
    const at=state.at;
    if(Number.isFinite(at)&&at>now&&(!next||at<next.at))next={item,state,at,phase:prep?" · Preparation":item.id==="artifact"?" · Battle starts":""};
   }
-  Companion.put($("next-event"),next?"Next: "+next.item.name+next.phase+" · "+TimerLogic.countdown(next.at,now)+" · "+next.state.source:"No upcoming time available yet.");
+  Companion.put($("reminder-summary"),effectivePins().length+" pinned · "+(prefs.alerts?"Reminders "+prefs.leadMinutes+" min before and at start":"Reminders off"));
+  Companion.put($("next-event"),next?"Next pinned · "+next.item.name+next.phase+" · "+TimerLogic.countdown(next.at,now)+" · "+next.state.source:"No upcoming pinned time. Browse events to add a pin.");
   const words = $("search").value.trim().toLowerCase();
   const selected = $("view").value;
   const shown = list.filter(({item, state}) => {
@@ -208,7 +210,7 @@ function render(list, now) {
   for (const {item, state} of shown) {
     const row = rows.get(item.id);
     const pinned = isPinned(item.id);
-    Companion.put(row.reminder,pinned?(prefs.alerts?"Pinned · reminders on":"Pinned · reminders off"):"");row.reminder.hidden=!pinned;
+    Companion.put(row.reminder,pinned?(prefs.alerts?"Pinned · reminders on":"Pinned · reminders off"):"");row.reminder.hidden=true;
     EventArt.update(row.icon,EventArt.icon(item,state.active===true));
     Companion.put(row.pin, pinned ? "Unpin" : "Pin");
     row.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${item.name}`);
@@ -232,6 +234,7 @@ async function enableSound() {
   } catch { feedback("Use Test reminder to enable sound in this session."); }
 }
 async function playChime(preview=false){
+  if(!preview&&window.companionQuiet)return;
  if((!prefs.sound&&!preview)||prefs.volume<=0)return;
  if(!preview&&Date.now()-lastChime<800)return;
  lastChime=Date.now();
@@ -257,7 +260,7 @@ function checkAlerts(pinned, now) {
     fired.set(key,now);
     const label=item.id==="artifact"?(phase==="before"?state.label:deadline===state.prepAt?"Preparation begins": "Battle begins"):phase==="before"?TimerLogic.countdown(state.at,now):state.source==="Possible window"?"May open now":state.source.includes("awaiting")?"Due · unconfirmed":"Starting now";
     notices.set(item.id,{end:phase==="before"?deadline:Math.max(now+7000,state.end||0),at:deadline,phase});
-    remind(item.name+" · "+label,now);
+    if(!window.companionQuiet)remind(item.name+" · "+label,now);
   }
 }
 function confidence(state){
@@ -281,6 +284,7 @@ function tick() {
   if(visible)list.sort((a,b)=>Number(isPinned(b.item.id))-Number(isPinned(a.item.id))||(a.state.at??Infinity)-(b.state.at??Infinity)||a.item.name.localeCompare(b.item.name));
   const pinned = effectivePins().flatMap(id => list.find(entry => entry.item.id === id) ?? []);
   if (visible) {render(list, now);$("sound-options").hidden=!prefs.sound;$("refresh-feed").hidden=!prefs.community;}
+  window.reportAssistant?.(!pinned.length?"No pins · browse events":pinned.length+" pinned · reminders "+(prefs.alerts?"on":"off"));
   checkAlerts(pinned, now);
   for(const [id,notice] of notices)if(notice.end<=now||!isPinned(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
   const isBoss=item=>mapBosses.has(item.id)||!!scheduledSpawns[item.id];
@@ -319,14 +323,26 @@ a2.on("decoded:timed-event", raw => {
   if (invasion?.id === id && invasion.at === at) return;
   invasion = {id, at, end:at + 180_000};
   if (prefs.alerts && game && isPinned(id)) {
-    const key=`${id}@${at}:start`;if(!fired.has(key)){fired.set(key,now);remind("Dimensional Invasion · opening confirmed", now);}notices.set(id,{end:at+180000,at,phase:"start"});
+    const key=`${id}@${at}:start`;if(!fired.has(key)){fired.set(key,now);if(!window.companionQuiet)remind("Dimensional Invasion · opening confirmed", now);}notices.set(id,{end:at+180000,at,phase:"start"});
   }
   tick();
 });
 $("search").addEventListener("input", tick);
+$("view").value="pinned";
 const tabs=document.querySelector(".event-tabs");
+const browse=document.createElement("button");
+browse.id="event-browse";browse.type="button";browse.textContent="Browse events";browse.setAttribute("aria-expanded","false");
+tabs.before(browse);
+function expandEvents(open){
+ browse.setAttribute("aria-expanded",String(open));
+ browse.textContent=open?"Show pinned":"Browse events";
+ tabs.hidden=!open;
+}
+browse.onclick=()=>{
+ $("view").value=tabs.hidden?"general":"pinned";categoryChanged();
+};
 for(const opt of $("view").options){const b=document.createElement("button");b.type="button";b.textContent=opt.textContent;b.dataset.category=opt.value;b.onclick=()=>{$("view").value=opt.value;$("view").dispatchEvent(new Event("change"));};tabs.append(b);}
-function categoryChanged(){for(const b of tabs.children)b.setAttribute("aria-pressed",String(b.dataset.category===$("view").value));tick();}
+function categoryChanged(){expandEvents($("view").value!=="pinned");for(const b of tabs.children)b.setAttribute("aria-pressed",String(b.dataset.category===$("view").value));tick();}
 $("view").addEventListener("change",categoryChanged);categoryChanged();
 const regionNames={1:"NA East",2:"NA West",3:"Europe",4:"South America",5:"Asia"};
 for(const [raw,name] of Object.entries(SERVERS)){const id=Number(raw);if(!validServer(id))continue;const o=document.createElement("option");o.value=raw;o.textContent=regionNames[Math.floor(id/100)%10]+" · "+name+" · "+(id<2000?"Elyos":"Asmodian");$("server-select").append(o);}
@@ -369,7 +385,7 @@ $("test").addEventListener("click", async () => {
 });
 async function start() {
   await a2.ready();
-  const [settings, remembered] = await Promise.all(["preferences","maps"].map(key => a2.storage.get(key).catch(() => null)));
+  const [settings, remembered] = await Promise.all(["preferences","maps"].map(key => a2.storage.get(key)));
   prefs = restore(settings);
   if(settings?.communityVersion!==1||settings?.visualVersion!==1||settings?.pins?.includes("boss-tamasa-argo-kaira"))void savePrefs(prefs);
   if(prefs.manualServer)switchServer(prefs.manualServer);

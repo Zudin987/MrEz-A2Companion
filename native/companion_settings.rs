@@ -77,3 +77,21 @@ fn companion_settings_recover_after_truncation(){
     assert_eq!(companion_read_settings(&file,"{")["layout"],"saved");
     let _=std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(test)]
+#[test]
+fn companion_upgrade_keeps_saved_switches_and_unknown_fields() {
+    let dir=std::env::temp_dir().join(format!("companion-upgrade-profile-{}",std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file=dir.join("settings.json");
+    let before=r#"{"dpsMeter.pluginsDisabled":"[\"heal-alert\"]","future.setting":"keep","companion.performance.daily":"true"}"#;
+    std::fs::write(&file,before).unwrap();
+    let settings=Settings::new(dir.clone());
+    assert!(settings.get("companion.firstRun.v2").is_none());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(),before);
+    settings.set_batch_durable(&[("companion.performance.daily","false".into())]).unwrap();
+    let after=Settings::new(dir.clone());
+    assert_eq!(after.get("future.setting").as_deref(),Some("keep"));
+    assert_eq!(after.get("dpsMeter.pluginsDisabled").as_deref(),Some(r#"["heal-alert"]"#));
+    let _=std::fs::remove_dir_all(dir);
+}

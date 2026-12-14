@@ -5,7 +5,7 @@ const modules=[["dps-meter","meter","DPS Meter"],["boss-telegraph","raid","Raid 
 const safe=/^[A-Za-z][A-Za-z0-9_-]{0,79}$/;
 const text=s=>s.replace(/<[^>]*>/g," ").replace(/&(?:amp|quot|lt|gt|nbsp|#39);/g,e=>({"&amp;":"&","&quot;":'"',"&lt;":"<","&gt;":">","&nbsp;":" ","&#39;":"'" }[e]||" ")).replace(/\s+/g," ").trim();
 // Transient confirmations are not settings and must never be search destinations.
-const transient=/^(?:(?:retention|shop-reset|preset)-(?:confirm|keep)|clear-(?:accept|cancel)|history-delete-(?:accept|cancel)|crop-(?:apply|cancel|reset|rotate|center)|shop-vision-cancel|meter-hint-dismiss|history-retry|admin|capture-cancel|history-prev|history-next)$/;
+const transient=/^(?:draft-full|apply-look|cancel-look|(?:retention|shop-reset|preset)-(?:confirm|keep)|clear-(?:accept|cancel)|history-delete-(?:accept|cancel)|crop-(?:apply|cancel|reset|rotate|center)|shop-vision-cancel|meter-hint-dismiss|history-retry|admin|capture-cancel|history-prev|history-next)$/;
 const attr=(s,k)=>s.match(new RegExp("\\b"+k+"\\s*=\\s*(['\"])(.*?)\\1","i"))?.[2]||"";
 export function buildSettingsIndex(bundle){
  const rows=[],seen=new Set();
@@ -13,7 +13,7 @@ export function buildSettingsIndex(bundle){
   "capture-abyss":"Track damage in the Abyss","skills-selected-only":"Selected skills only","buffs-selected-only":"Selected buffs only",
   "history-from":"History start date","history-to":"History end date","history-reset":"Reset history filters",
   "preset-delete":"Delete saved appearance","preset-copy":"Duplicate saved appearance","preset-rename":"Rename saved appearance",
-  "preset-save":"Save current appearance","preset-load":"Apply saved appearance","history-pin":"Compare with another fight"
+  "preset-save":"Save current appearance","preset-load":"Preview saved appearance","history-pin":"Compare with another fight"
  };
  function add(tab,module,label,target,kind="id",desc=""){
   if(transient.test(target)||!safe.test(target)||!label||label.length>110||rows.length>=512)return;
