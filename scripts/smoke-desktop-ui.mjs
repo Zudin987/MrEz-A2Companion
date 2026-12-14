@@ -862,7 +862,7 @@ try{
   const frame=page.frameLocator('iframe');await frame.locator('.surface').first().waitFor();
   const check=async()=>{
    const color=await frame.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor);
-   assert.equal(color,'rgb(17, 21, 28)',name+' body background');
+   assert.equal(color,'rgb(17, 23, 32)',name+' desktop canvas must match the shared #111720 palette');
    const result=await frame.locator('body').evaluate(e=>({width:e.scrollWidth,viewport:document.documentElement.clientWidth}));
    assert(result.width<=result.viewport+4,name+' horizontal overflow');
    assert.equal(await page.evaluate(()=>window.reported.length),0,name+' SDK errors');
