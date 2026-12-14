@@ -38,7 +38,8 @@ function pendingTracking(){
  $("capture-save").hidden=!pending;$("capture-cancel").hidden=!pending;syncTrackingPreset();if(confirmedTracking!==JSON.stringify(captureRead()))confirmedTracking=null;
  $("capture-save").textContent=pending?"Apply pending tracking changes":"Apply tracking settings";
  $("meter-tab-settings").toggleAttribute("data-pending",pending);$("save-state").toggleAttribute("data-tracking-pending",pending);
- Companion.put($("capture-status"),pending?"Tracking changes are pending. Applying them starts a new encounter.":"");
+ const next=captureRead(),diff=captureKeys.filter(k=>next[k]!==appliedPolicy?.[k]).map(k=>{const label=$("capture-"+k).closest("label")?.querySelector("b")?.textContent||k;const fmt=v=>typeof v==="boolean"?(v?"On":"Off"):String(v??"Unknown");return label+": "+fmt(appliedPolicy?.[k])+" → "+fmt(next[k]);});
+ Companion.put($("capture-status"),pending?"Pending: "+diff.join(" · ")+". Applying starts a new encounter.":"");
  trackingSummary();return pending;
 }
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();pendingTracking();});
@@ -203,7 +204,7 @@ a2.on("game",value=>{
 function paintAppearance(overrides={}){
  const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look={...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...overrides};
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
- $("effective-theme").textContent=(comparing?"Previewing previous look · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,"")):"base appearance");
+ $("effective-theme").textContent=(comparing?"Previewing previous look · ":lookDraft?"Previewing changes to base · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,""))+" (full activity override; base edits may not appear in game)":"base appearance");
  const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,performanceWindow:look.performanceWindow},look);StandbyCard.setWallpaper(preview,wallpaper);return;}
  const demo=previewDemos[previewFrame],count=Number($("visual-preview-size").value),list=count===3?[demo.rows[0],demo.rows[1],demo.rows.find(x=>x.own)]:demo.rows.slice(0,count);for(let i=list.length;i<count;i++){const row=demo.rows[i%demo.rows.length];list.push({...row,id:100+i,name:"Sample "+(i+1),own:false,damage:Math.round(row.damage*.48),dps:Math.round(row.dps*.48)});}const total=list.reduce((n,row)=>n+row.damage,0);$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;MeterRender.render($("appearance-live-preview"),{...demo,rows:list.map(row=>({...row,share:total?100*row.damage/total:0,...($("visual-preview-state").value==="dead"&&row.own?{dead:true,deaths:1}:{})})),total,partySize:count,partyCurrentDps:list.reduce((n,row)=>n+(row.currentDps||0),0),partyAverageDps:list.reduce((n,row)=>n+row.dps,0)},{...look,enrageDurations:{"1:42":$("visual-preview-state").value==="warning"?Math.floor(demo.duration/1000)+15:465}});
 }
@@ -546,10 +547,9 @@ function applyLook(values,base="",remember=true){
 // A preview is disposable UI state. Saved full looks and activity overrides
 // keep their legacy schema. Never send a draft to the overlay or to storage.
 let lookDraft=null;
-const protectedLookKeys=new Set(["barBasis","percentBasis","showHeader","showColumnLabels","showPerformance","scale","overall","opacity"]);
+const protectedLookKeys=new Set(MeterLogic.appearanceKeys.filter(k=>!MeterLogic.cosmeticKeys.includes(k)));
 function visualPatch(values){
- const keys=Object.keys(originalLook).filter(k=>!protectedLookKeys.has(k)&&!k.startsWith("standby"));
- return Object.fromEntries(keys.filter(k=>Object.hasOwn(values,k)).map(k=>[k,values[k]]));
+ return MeterLogic.cosmeticPatch(values);
 }
 function previewLook(values,base,title){
  const checked=MeterLogic.completeLook(values);
@@ -669,7 +669,7 @@ trackingEditor.before(trackingLine);
 function trackingSummary(){
  const p=appliedPolicy||captureDefaults;
  const base=[{self:"Solo",party:"Self and party",nearby:"Observed nearby"}[p.scope],
-  {boss:"Bosses",current:"Current target",all:"All PvE targets"}[p.targets],p.dummy?"Training dummies":""].filter(Boolean).join(" · ");
+  {boss:"Bosses",current:"Current target",all:"All PvE targets"}[p.targets],[p.dungeon&&"Dungeons",p.dummy&&"Training dummies",p.world&&"Open world",p.abyss&&"Abyss"].filter(Boolean).join(", ")||"No eligible maps"].filter(Boolean).join(" · ");
  trackingLine.textContent=base;
  trackingEditor.querySelector("summary").textContent=$("capture-save").hidden?"Edit tracking":"Edit tracking · pending changes";
  const status=$("tracking-mode-summary");if(status)status.textContent=base;
@@ -759,7 +759,7 @@ $("appearance-reset").textContent="Restore default appearance";
 $("meter-panel-settings").querySelector(".section-head p").textContent="Display changes save immediately. Apply tracking changes separately.";
 $("meter-panel-history").querySelector(".section-head")?.append(Object.assign(document.createElement("button"),{textContent:"Recording and storage",onclick:()=>jumpToSettings("meter-history-config")}));
 
-async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;captureSync(await a2.storage.get("meter-capture-policy").catch(()=>null));const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs").catch(()=>null);if(!p)prefs.standbyHideAbyss=true;if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyAfterIdle=p.standbyAfterIdle===true;delete prefs.idle;}
+async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;const capture=await a2.storage.get("meter-capture-policy");if(capture!=null&&(typeof capture!=="object"||Array.isArray(capture)))throw Error("Saved tracking policy is invalid; restart or restore before editing.");captureSync(capture);const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs");if(p!=null&&(typeof p!=="object"||Array.isArray(p)))throw Error("Saved meter preferences could not be read safely. Restart or restore the saved profile before editing.");if(!p)prefs.standbyHideAbyss=true;if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyAfterIdle=p.standbyAfterIdle===true;delete prefs.idle;}
  if(!["never","day","week"].includes(prefs.retention))prefs.retention="never";
  savedRetention=prefs.retention;
  if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50)contentThemes[scope]=value;}}
@@ -769,11 +769,11 @@ async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.s
  try{await loadHistory();}catch(e){showCommittedHistory(archive.current());feedback("History recovery: "+String(e.message||e));}
  const storedWallpaper=await a2.storage.get(WALLPAPER_KEY).catch(()=>null);
  if(StandbyCard.validWallpaper(storedWallpaper)){wallpaper=storedWallpaper;wallpaperRevision=Date.now();$("standby-restore").hidden=false;}
- const saved=await a2.storage.get("meter-appearance-presets").catch(()=>null);
+ const saved=await a2.storage.get("meter-appearance-presets");if(saved!=null&&!Array.isArray(saved))throw Error("Saved looks could not be read safely; restart or restore before editing.");
  if(Array.isArray(saved))customPresets=saved.filter(x=>x&&typeof x.name==="string"&&x.name.length<=40&&x.values&&typeof x.values==="object").slice(0,12).map(x=>({name:x.name,values:MeterLogic.completeLook(x.values)})).filter(x=>x.values&&x.name.trim());
  syncPresetList();syncControls();
  prune();ready=true;if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
-start().catch(e=>feedback(String(e)));
+start().catch(e=>{feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
 a2.on("companionTask",id=>{
  if(id==="changes"){
   selectMeterTab("appearance");visualMode(true);changed.open=true;showChanges();
@@ -889,7 +889,7 @@ $("practice-start").onclick=()=>{
  const end=Date.now()+Number($("practice-delay").value)*1000;
  button.textContent="Cancel";
  function tick(){
-  if(!visible||activeMeterTab!=="live"){stop("");return;}
+  if(!visible||!["live","settings"].includes(activeMeterTab)){stop("");return;}
   if(live?.dummy&&!live.idle){stop("Trial in progress");return;}
   const n=Math.ceil((end-Date.now())/1000);
   if(n<=0){stop("Go");return;}

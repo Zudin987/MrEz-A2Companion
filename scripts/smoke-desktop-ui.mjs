@@ -426,9 +426,12 @@ try{
   today:{day:'2026-12-11',ping:{average:82,min:70,max:96,count:3},fps:{average:59,min:57,max:60,count:120}}
  }}));
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
- await perf.locator('#sampling-options > summary').click();
+ assert(await perf.locator('#record-daily').isVisible(),'Daily recording must be directly available');
  await perf.locator('#record-daily').uncheck();
  await shell.waitForFunction(()=>window.testDaily===false);
+ assert(await perf.locator('#record-fps').isChecked(),'Recording must not disable sampling');
+ await perf.locator('#record-daily').check();await shell.waitForFunction(()=>window.testDaily===true);
+ await perf.locator('#record-daily').uncheck();await shell.waitForFunction(()=>window.testDaily===false);
  await perf.locator('#overlay').check();
  await perf.locator('summary').filter({hasText:'Reset standalone overlay'}).click();await perf.locator('#reset-display').click();
  assert(!await perf.locator('#overlay').isChecked()&&!await perf.locator('#record-daily').isChecked());
@@ -474,7 +477,7 @@ try{
  await shell.evaluate(sampleTrackedEffects,{charges:3,remaining:0,next:null});
  await tracker.getByText('3/3 charges · Ready',{exact:true}).waitFor();
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).count(),0);
-  const skillRow=tracker.locator('#skills section').filter({hasText:'Sample skill'});await skillRow.locator('input[type=checkbox]').first().check();assert(await skillRow.locator('input[type=checkbox]').first().isChecked(),'Selected skill must remain checked after rendering');await skillRow.getByRole('button',{name:'Show list'}).click();
+  const skillRow=tracker.locator('#skills section').filter({hasText:'Sample skill'});await skillRow.locator('input[type=checkbox]').first().check();assert(await skillRow.locator('input[type=checkbox]').first().isChecked(),'Selected skill must remain checked after rendering');await skillRow.getByRole('button',{name:/^Show list/}).click();
  assert(await tracker.locator('#overlay').isChecked());
  assert(!await skillRow.locator('label').filter({hasText:'Voice alert'}).locator('input').isChecked());
  await tracker.locator('#overlay').uncheck();
@@ -796,7 +799,7 @@ try{
    });
   });
   assert.deepEqual(duplicateIds,[],name+" controls should have one owner");
-  counts[name]={visible:count,limit:budget[name]};
+  counts[name]={visible:count,limit:budget[name],fixture:'isolated assistant (not whole workspace)',decisionCount:null};
   fs.writeFileSync(path.join(output,'control-counts.json'),JSON.stringify(counts,null,2));
   assert(count>0&&count<=budget[name],name+' has '+count+' primary controls. Document the use case before raising its budget.');
   await page.screenshot({path:path.join(output,name+'.png'),fullPage:true});

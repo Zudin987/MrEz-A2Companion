@@ -14,7 +14,7 @@ const active=g=>new Map((g.key==="cooldowns"?live.rows:live.buffs).map(r=>[Strin
 function change(g,id,key,value,name){
  if(!live.identity)return;
  const all=allConfig(g);
- if(!Object.hasOwn(all,live.identity)){if(Object.keys(all).length>=32)delete all[Object.keys(all)[0]];Object.defineProperty(all,live.identity,{value:{},enumerable:true,writable:true,configurable:true})}
+ if(!Object.hasOwn(all,live.identity)){if(Object.keys(all).length>=32){feedback("Saved character limit reached (32). Existing character settings are retained.");settings(g,true);return;}Object.defineProperty(all,live.identity,{value:{},enumerable:true,writable:true,configurable:true})}
  const c=all[live.identity];
  if(!Object.hasOwn(c,id)&&Object.keys(c).length>=128){
   const unused=Object.keys(c).find(k=>!c[k]?.selected&&!c[k]?.tts&&!c[k]?.popup&&!c[k]?.message&&!c[k]?.lead&&c[k]?.timer!==false);
@@ -100,7 +100,7 @@ function settings(g,force=false){
    for(const [key,label] of [["timer","Timer list"],["popup","Popup alert"],["tts","Voice alert"]]){const l=document.createElement("label"),input=document.createElement("input");l.className="setting";input.type="checkbox";input.checked=key==="timer"?v.timer!==false:!!v[key];input.setAttribute("aria-label",label+" for "+name);input.addEventListener("change",()=>change(g,id,key,input.checked));l.append(label,input);options.append(l)}
    const lead=document.createElement("input"),ll=document.createElement("label");lead.type="number";lead.min="0";lead.max="60";lead.value=v.lead||0;lead.setAttribute("aria-label",g.key==="buffs"?"Seconds before expiration":"Seconds before ready");lead.addEventListener("change",()=>change(g,id,"lead",Math.min(60,Math.max(0,Number(lead.value)||0))));ll.className="setting";ll.append(g.key==="buffs"?"Alert before buff expires (seconds)":"Alert before skill is ready (seconds)",lead);alertFields.append(ll);
    const msg=document.createElement("input");msg.type="text";msg.setAttribute("aria-label","Custom alert message for "+name);msg.maxLength=120;msg.placeholder="Optional custom message (default uses skill name)";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));alertFields.append(msg);const preview=document.createElement("button");preview.type="button";preview.textContent="Test alert";preview.addEventListener("click",()=>{const current=config(g)[id];if(!current?.selected||!modes[g.key]||!live.game||!live.identity){feedback("Connect to your character and select this entry before testing.");return;}if(!current.popup&&!current.tts){feedback("Enable a popup or voice alert first.");return;}announce(g,"Test · "+(current.message||(g.known.get(id)||current.name||id)+(g.key==="buffs"?" ended":" ready")),current);render();});options.append(preview);const outcome=document.createElement("small");outcome.className="tracker-outcome";const repair=document.createElement("button");
-   repair.type="button";repair.textContent="Show list";
+   repair.type="button";repair.textContent="Show list";repair.title="Enables the shared list overlay for selected entries, as well as this entry’s timer. Does not enable speech.";
    repair.onclick=()=>{
     if(!prefs.overlay)$("overlay").click();
     if(config(g)[id]?.timer===false)change(g,id,"timer",true);
@@ -117,9 +117,9 @@ function settings(g,force=false){
  for(const [id,ui] of g.controls){const row=rows.get(id),phase=row?(g.key==="buffs"?"Active":!isCharge(row)&&row.remaining>0?"Cooling down":""):"";Companion.put(ui.status,(latestDiscovered.get(g.key)===id?"Just discovered · ":"")+(phase?phase+" · ":"")+entryState(g,id,row));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts);ui.preview.disabled=ui.alertFields.hidden;
   if(ui.cb.checked){
    const v=c[id],channels=[prefs.overlay&&v.timer!==false&&"List",v.popup&&"Popup",v.tts&&"Voice"].filter(Boolean);
-   ui.repair.hidden=channels.length>0;
+   ui.repair.hidden=channels.length>0;ui.repair.textContent=prefs.overlay?"Show list":"Show list (shared overlay)";
    const event=g.key==="buffs"?"expiry":"ready";
-   Companion.put(ui.outcome,!channels.length?"No output · show the list or choose an alert":channels.join(" + ")+(ui.alertFields.hidden?" · no alert":(v.lead>0?" · "+v.lead+"s before and at ":" · at ")+event));
+   Companion.put(ui.outcome,!channels.length?"No output · show the list or choose an alert":channels.join(" + ")+(window.companionQuiet&&(v.popup||v.tts)?" · alerts muted for this session":"")+(ui.alertFields.hidden?" · no alert":(v.lead>0?" · "+v.lead+"s before and at ":" · at ")+event));
   }
  }
  $(g.empty).hidden=ids.length>0;Companion.put($(g.empty),only?"No selected entries match. Turn off Selected only to add one.":query?"No matching entries.":g.key==="buffs"?"Gain a timed buff in AION 2, then select it here.":"Use a skill in AION 2, then select it here.");
@@ -134,7 +134,7 @@ $("tracker-reset").onclick=()=>{
  void save(structuredClone(prefs));render();feedback("Display reset. Selections and alerts are unchanged.");
 };
 a2.on("companionQuiet",v=>{
- if(v){clearSpeech();for(const g of groups){g.notice=null;g.until=0;clearTimeout(g.noticeTimer)}}
+ if(v){clearSpeech();for(const g of groups){g.notice=null;g.until=0;clearTimeout(g.noticeTimer)}}render();
 });
 function render(){if(!ready)return;
  const enabledGroups=groups.filter(g=>modes[g.key]);

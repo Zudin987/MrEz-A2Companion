@@ -14,7 +14,7 @@ const specs=[
  {id:"performance-monitor",tab:"performance",name:"Ping & FPS",icon:"⌁",desc:"Performance monitor: live ping, game FPS and daily averages."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
-const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map();let meterSettingsPending=false;
+const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map(),assistantReportTimes=new Map();let meterSettingsPending=false;
 let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
  timers:"Pin an event and enable reminders in Timer settings. Automatic server selection follows your character.",
@@ -95,7 +95,7 @@ const pageOwner=tab=>tab==="diagnostics"?"preferences":
 const routeName=tab=>specs.find(x=>x.tab===tab)?.name||
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
-let quiet=false,sessionFight="",sessionLive=false;
+let quiet=false,sessionFight="",sessionLive=false,sessionAt=0;
 const sessionPins=new Set();
 try{
  const saved=JSON.parse(localStorage.getItem("mrez.home.pins")||"[]");
@@ -123,9 +123,9 @@ function sessionRows(){
    row.onclick=()=>nav(s.tab);return row;
   }));
  }
- $("home-start").hidden=!loaded||active.length>0;
+ $("home-start").hidden=!loaded||enabled("dps-meter")||!plugin("dps-meter")||!!plugin("dps-meter")?.error;
  $("quiet").hidden=!quiet&&!active.some(s=>["timers","cube","combat"].includes(s.tab));
- setText("browse",active.length>3?"All assistants · "+active.length+" on":"All assistants");
+ setText("browse","All assistants · "+active.length+" on");
  setText("session-note",!loaded?"Checking assistants…":!active.length?"No assistants running. The meter records party boss fights and dummy practice on this PC.":!enabled("dps-meter")?"DPS Meter is off. Open Combat to start it.":sessionFight);
 }
 function pinControl(s){
@@ -141,19 +141,19 @@ function pinControl(s){
  sync();return b;
 }
 function localReason(id){
- const report=assistantReports.get(id);
- if(!report?.includes("paused")&&["boss-telegraph","objective-tracker","black-cloud-cards","hidden-cube-radar"].includes(id)&&readiness(id,currentMap)[1]==="neutral")return "";
+ const report=Date.now()-(assistantReportTimes.get(id)||0)<12000?assistantReports.get(id):null;
+ if(!report?.toLowerCase().includes("paused")&&["boss-telegraph","objective-tracker","black-cloud-cards","hidden-cube-radar"].includes(id)&&readiness(id,currentMap)[1]==="neutral")return "";
  if(report?.startsWith("State · "))return report.slice(8);
- if(id==="dps-meter"&&sessionLive)return sessionFight;
+ if(id==="dps-meter"&&sessionLive&&Date.now()-sessionAt<12000)return sessionFight;
  return "";
 }
 $("quiet").onclick=()=>{
  quiet=!quiet;
  for(const entry of frames.values())entry.frame.deliver("companionQuiet",quiet);
  $("quiet").setAttribute("aria-pressed",String(quiet));
- setText("quiet",quiet?"Non-raid alerts muted · Resume":"Mute non-raid alerts");
+ setText("quiet",quiet?"Reminder sounds and tracker alerts muted · Resume":"Mute reminder sounds and tracker alerts");
 };
-$("quiet").title="Silence timer and radar sounds and cooldown or buff alerts until resumed or Companion restarts. Raid warnings continue.";
+$("quiet").title="Silence timer and radar sounds and cooldown/buff popups and voice for this session. Timer icons, tracker lists and raid warnings remain.";
 $("browse").onclick=()=>nav("directory");
 $("help-page").onclick=()=>nav("diagnostics");
 $("support-tools").ontoggle=()=>$("diagnostics").classList.toggle("ux-show-technical",$("support-tools").open);
@@ -325,7 +325,7 @@ function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){
   const old=frames.get(s.id);
-  if(!enabled(s.id)){if(old){old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);continue}
+  if(!enabled(s.id)){if(old){old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);assistantReportTimes.delete(s.id);continue}
   if(old)continue;
   const container=make("div","embedded-panel"),loading=make("p","loading","Loading assistant controls…");
   loading.setAttribute("role","status");
@@ -339,7 +339,7 @@ function syncFrames(){
    retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()});
    container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;assistantReports.set(s.id,message);updateConnectionGuide();for(const node of document.querySelectorAll(".assistant-report"))if(node.dataset.assistant===s.id)node.textContent=message?"Last assistant report: "+message:"";},onSize:(h,sectionTop)=>{
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());updateConnectionGuide();for(const node of document.querySelectorAll(".assistant-report"))if(node.dataset.assistant===s.id)node.textContent=message?"Last assistant report: "+message:"";},onSize:(h,sectionTop)=>{
    const el=container.querySelector("iframe");
    if(!el)return;
    el.title=s.name+" settings";
@@ -423,13 +423,14 @@ async function verifyMeter(proof){
  if(!entry)return;
  let valid=false;
  const until=Date.now()+2400;
- if(sessionLive&&proof?.entity>0&&proof.npc>0&&proof.map>0){
+ if(sessionLive&&Date.now()-sessionAt<12000&&proof?.entity>0&&proof.npc>0&&proof.map===currentMap&&gameState==="connected"){
   try{
    const state=await readNative("companion_overlay_status");
    valid=state.some(x=>x.id==="dps-meter"&&x.meterVisible===true&&!x.closed);
   }catch{}
  }
  if(revision!==proofEpoch||frames.get("objective-tracker")!==entry)return;
+ valid=valid&&sessionLive&&gameState==="connected"&&proof?.map===currentMap&&Date.now()<until;
  entry.frame.deliver("companionMeterProof",valid?{entity:proof.entity,npc:proof.npc,map:proof.map,until}:null);
 }
 function receive(payload){
@@ -438,6 +439,7 @@ function receive(payload){
  }
  if(payload?.event==="companionMeter"&&enabled("dps-meter")){
   const fight=payload.data;
+  sessionAt=Date.now();
   sessionLive=!!(fight&&!fight.idle&&!fight.ended&&fight.rows?.length);
   if(fight?.rows?.length){
    const next=(sessionLive?"Live":"Last fight")+" · "+String(fight.targetName||"Encounter").slice(0,72);
@@ -445,7 +447,7 @@ function receive(payload){
   }else if(sessionFight.startsWith("Live")){sessionFight=sessionFight.replace("Live","Last fight");setText("session-note",sessionFight)}
  }
  if(payload?.event==="companionMeterReset"||payload?.event==="game"&&payload.data?.running===false){
-  sessionLive=false;sessionFight="";if(enabled("dps-meter"))setText("session-note","");
+  sessionLive=false;sessionAt=0;sessionFight="";if(wantsMeterProof)void verifyMeter(null);if(enabled("dps-meter"))setText("session-note","");
  }
  if(payload?.plugin){frames.get(payload.plugin)?.frame.receive(payload)}else for(const entry of frames.values())entry.frame.receive(payload)}
 
@@ -562,14 +564,14 @@ async function refresh(){
    setText("character",locked?(capture.characterName||"Identifying…"):"—");
    if(gameState==="error"&&lastNotice==="trueConnection unavailable. Open Troubleshooting to reconnect.")dismissNotice();
    gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
-   const m=locked&&capture.companionMap>0?capture.companionMap:null;currentMap=m;setText("map",m==null?"—":"Map "+m);
+   const m=locked&&capture.companionMap>0?capture.companionMap:null;if(m!==currentMap){assistantReports.clear();assistantReportTimes.clear();if(wantsMeterProof)void verifyMeter(null);}currentMap=m;setText("map",m==null?"—":"Map "+m);
    setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":[600081,600082,600083].includes(m)?"Ludra":[620021,620022].includes(m)?"Sanctuary":m>=600000?"Instance":"Field / town");
    setText("ping",locked&&Number.isFinite(debug.ping)&&debug.ping>=0?debug.ping+" ms":"—");
    setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game closed");setText("diag-location",(m??"—")+" / "+(locked&&capture.serverId>0?capture.serverId:"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
    setText("details",JSON.stringify({captureLocked:locked,gameDetected:!!debug.aion2Window,map:m,server:locked&&capture.serverId>0?capture.serverId:null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
   }catch(e){
    if(closed||workspaceHidden||document.hidden)return;
-   const enteringError=gameState!=="error";gameState="error";currentMap=null;const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
+   const enteringError=gameState!=="error";gameState="error";currentMap=null;assistantReports.clear();assistantReportTimes.clear();if(wantsMeterProof)void verifyMeter(null);const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
    for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
    setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Troubleshooting to reconnect.",true);
   }
@@ -835,7 +837,7 @@ $("arrange").onclick=()=>void arrange();$("setup-arrange").onclick=()=>{setupDia
 const exitDialog=$("exit-dialog");
 let exitBusy=false;
 function setExitBusy(value){exitBusy=value;for(const id of ["exit-cancel","exit-tray","exit-confirm"])$(id).disabled=value;}
-function openExit(){if(exitBusy||exitDialog.open)return;$("exit-error").hidden=true;$("exit-error").textContent="";setText("exit-copy",sessionLive?"A fight is active. Quitting stops live tracking immediately.":"All assistants, gameplay tracking and overlays will stop.");exitDialog.showModal();$("exit-cancel").focus();}
+function openExit(){if(exitBusy||exitDialog.open)return;$("exit-error").hidden=true;$("exit-error").textContent="";setText("exit-copy",sessionLive?"A fight may be active. Quitting stops live tracking immediately.":enabled("dps-meter")&&gameState!=="offline"&&Date.now()-sessionAt>=12000?"Live fight status is unknown. Quitting stops tracking immediately.":"All assistants, gameplay tracking and overlays will stop.");exitDialog.showModal();$("exit-cancel").focus();}
 function closeExit(){if(!exitBusy&&exitDialog.open)exitDialog.close();}
 async function exitAction(command){
  if(exitBusy||!exitDialog.open)return;
@@ -942,7 +944,7 @@ async function start(){
   subscribe(listenOwn,"plugins-changed",()=>{lastList=0;refresh()}),
   subscribe(listenOwn,"companion-assistant",e=>{if(e.payload==="dps-meter-settings"){nav("meter");const entry=frames.get("dps-meter");if(entry&&!entry.failed)entry.frame.deliver("companionOpenSettings",true);else meterSettingsPending=true;return}const s=specs.find(x=>x.id===e.payload);if(s)nav(s.tab)}),
   subscribe(listenOwn,"companion-request-quit",async()=>{
-   if(!sessionLive){try{await invoke("quit_app")}catch(e){say(String(e),true)}return}
+   if(!sessionLive&&(!enabled("dps-meter")||Date.now()-sessionAt<12000||gameState==="offline")){try{await invoke("quit_app")}catch(e){say(String(e),true)}return}
    try{await window.__TAURI__?.webviewWindow?.getCurrentWebviewWindow()?.show()}catch{}
    try{await invoke("open_settings_window")}catch{}
    openExit();

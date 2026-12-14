@@ -37,3 +37,7 @@ Record the game build, display scale, observed outcome and any failures separate
 2. Change maps, wipe at Ludra and encounter a replacement boss. Duplicate suppression is optional and requires a recent match for map, entity and NPC plus a visible meter. Confirm that manual and stale targets stay.
 3. While a real callout is active, try a preview and mute non-raid alerts. Confirm the call finishes. Quit during a fight and verify the warning.
 4. Check dragging at mixed display scales and after monitor removal. Test with a crowded Abyss and inspect the local support sample. Automatic installation must wait for game closure.
+
+## Post-audit assurance branch
+
+Manual update installation remains available while AION 2 is running, with explicit unsigned permission where required. Automatic installation still waits for game closure. Never modify capture policy, history or consent to simplify navigation. The initial follow-up corrects the daily-recording route, protects cosmetic settings through an explicit allowlist, timestamps local status reports, clarifies the shared cooldown list repair, retains saved character configurations at capacity, and makes the practice countdown work from its settings route. Isolated assistant control counts are not a whole-workspace or human usability result. Release requires the complete staged regression, Windows clean/upgrade checks, a matched workspace measurement and live checks that are not available from CI alone.
