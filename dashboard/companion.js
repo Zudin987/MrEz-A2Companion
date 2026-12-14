@@ -189,12 +189,12 @@ $("backup-download").onclick=async()=>{
   try{const data=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="MrEz-workspace-"+Date.now()+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);backupStatus("Native save failed; a backup download was requested. Check your Downloads folder.");}catch{backupStatus("Could not save the file. "+String(error?.message||error));}
  }finally{button.disabled=false;}
 };
-$("backup-file").onchange=async()=>{const file=$("backup-file").files?.[0];if(!file)return;clearBackupReview();try{if(file.size>16384)throw Error("Backup file is too large.");reviewBackup(await file.text());}catch(e){backupStatus(String(e.message||e));}finally{$("backup-file").value="";}};
+$("backup-file").onchange=async()=>{const file=$("backup-file").files?.[0];if(!file)return;clearBackupReview();backupRaw="";$("backup-retry").hidden=true;try{if(file.size>16384)throw Error("Backup file is too large.");reviewBackup(await file.text());}catch(e){backupStatus(String(e.message||e));}finally{$("backup-file").value="";}};
 function reviewBackup(raw){backupRaw=raw;$("backup-retry").hidden=true;clearBackupReview();try{if(!loaded||busy)throw Error("Assistant list not ready.");const plan=backupPlan(raw,view,specs.map(s=>s.id));if(!plan.length){backupStatus("No changes needed.");return;}reviewedBackup={raw,signature:JSON.stringify(plan)};$("backup-changes").replaceChildren(...plan.map(op=>make("li","",specs.find(s=>s.id===op.id).name+" · "+({enabled:"Enabled",hideClosed:"Hide when game closed",hideUnfocused:"Hide when unfocused",hideMenus:"Hide in menus"}[op.key])+": "+(op.value?"On":"Off"))));setText("backup-summary",plan.length+" changes. Saved history is not modified.");$("backup-review").hidden=false;backupStatus("");}catch(e){backupStatus(String(e?.message||e));}};
 $("backup-apply").onclick=async()=>{
  if(!reviewedBackup||busy||!loaded)return;
  let plan;
- try{plan=backupPlan(backupRaw,view,specs.map(s=>s.id));if(reviewedBackup.raw!==backupRaw||reviewedBackup.signature!==JSON.stringify(plan))throw Error("Settings changed. Review the restore again.");}catch(e){clearBackupReview();backupStatus(String(e?.message||e));return;}
+ try{plan=backupPlan(backupRaw,view,specs.map(s=>s.id));if(reviewedBackup.raw!==backupRaw||reviewedBackup.signature!==JSON.stringify(plan))throw Error("Settings changed. Review the restore again.");}catch(e){clearBackupReview();$("backup-retry").hidden=false;backupStatus(String(e?.message||e));return;}
  clearBackupReview();for(const id of ["backup-apply","backup-download","backup-file","backup-retry"])$(id).disabled=true;
  try{await action(async()=>{
   try{view=await invoke("companion_workspace_restore",{changes:plan});}
