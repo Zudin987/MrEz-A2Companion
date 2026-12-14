@@ -915,6 +915,14 @@ try{
   await page.setViewportSize({width:680,height:950});await page.waitForTimeout(250);await check();
   const grid=frame.locator('.layout-grid').first();
   if(await grid.count()&&await grid.isVisible()){
+   // First-time calibration deliberately owns the full width; its overview still uses two columns.
+   if(name==='black-cloud-cards'&&await frame.locator('#shop-adjust[data-focused-view=true][open]').count()){
+    assert.equal(await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(/\s+/).length),1,'Focused calibration should use the full width');
+    assert(!await frame.locator('#auto').isVisible(),'Calibration must not show competing overview controls');
+    await frame.locator('#shop-adjust > summary').click();
+    await frame.locator('#auto').waitFor({state:'visible'});
+    await check();
+   }
    const columns=await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(/\s+/).length);
    assert.equal(columns,2,name+' unnecessarily collapsed at 680px');
   }
