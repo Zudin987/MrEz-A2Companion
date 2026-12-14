@@ -475,7 +475,7 @@ const builtins=Object.fromEntries(Object.entries({
 const presetLabels={"original":"Companion Original","rounded":"Glacier","combat":"Gilded Vanguard","minimal":"Obsidian Minimal","competitive":"Prism Competitive","high-contrast":"Broadcast Contrast","aurora":"Arcane Alloy"};
 function matchesLook(look){return Object.entries(visualPatch(look)).every(([key,value])=>prefs[key]===value);}
 function syncAppearancePreset(){
- for(const b of styleExamples.children)b.setAttribute("aria-pressed",String(b.dataset.fill===prefs.barFill));
+ // Bar fill has one canonical selector; no duplicate gallery to synchronize.
  const select=$("appearance-preset");
  const modified=!!appearanceBase&&!matchesLook(builtins[appearanceBase]);
  for(const option of select.options){
@@ -775,8 +775,8 @@ async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.s
  const saved=await a2.storage.get("meter-appearance-presets");if(saved!=null&&!Array.isArray(saved))throw Error("Saved looks could not be read safely; restart or restore before editing.");
  if(Array.isArray(saved))customPresets=saved.filter(x=>x&&typeof x.name==="string"&&x.name.length<=40&&x.values&&typeof x.values==="object").slice(0,12).map(x=>({name:x.name,values:MeterLogic.completeLook(x.values)})).filter(x=>x.values&&x.name.trim());
  syncPresetList();syncControls();
- prune();ready=true;if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
-start().catch(e=>{feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
+ prune();ready=true;document.body.dataset.meterReady="true";if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
+start().catch(e=>{document.body.dataset.meterReady="false";feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
 a2.on("companionTask",id=>{
  if(id==="changes"){
   selectMeterTab("appearance");visualMode(true);changed.open=true;showChanges();

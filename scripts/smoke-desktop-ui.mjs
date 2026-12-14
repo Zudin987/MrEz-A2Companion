@@ -524,6 +524,9 @@ try{
  assert.deepEqual(shellErrors,[],'workspace runtime errors');
  await route('meter');
  const meter=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await meter.locator('body[data-meter-ready]').waitFor();
+ assert.equal(await meter.locator('body').getAttribute('data-meter-ready'),'true', 'DPS Meter failed to initialize: '+await meter.locator('#feedback').textContent());
+ assert(await meter.locator('#meter-tab-settings').isEnabled(),'Settings navigation must be usable');
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('crop');await shell.locator('#quick-query').press('Enter');
  async function checkJump(selector){
   const heading=meter.locator(selector);
