@@ -1205,7 +1205,7 @@ prepared.set(pluginPath,plugins);
 
 // Restore the reviewed enable/visibility changes in one durable settings write.
 const settingsPath="src-tauri/src/config/settings.rs";
-let settingsSource=prepared.get(settingsPath)||fs.readFileSync(path.join(upstream,settingsPath),"utf8");
+let settingsSource=(prepared.get(settingsPath)||fs.readFileSync(path.join(upstream,settingsPath),"utf8")).replace(/\r\n/g,"\n");
 // Generate initial native values from the dashboard reset definition. Existing files, including missing optional keys, retain their prior behavior.
 const visibilitySource=fs.readFileSync(path.join(root,"dashboard/companion.js"),"utf8").match(/^const visibilityDefaults=(\{[^\n]+\});$/m);
 if(!visibilitySource)throw Error("Visibility defaults definition missing");
