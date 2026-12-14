@@ -27,6 +27,63 @@ const PveStatModel = (function buildModel(catalog){
   return {label:"Below estimate",kind:"warn",gap:round(r[0]-n)};
  }
 
+ // Limited, versioned Global equipped-effect reference. Match exact item ID AND name.
+ // Source: https://aion2data.com/best/wings and
+ // https://timesaver.gg/blog/aion-2-wings-guide (Global client data, Oct/Nov 2026).
+ // Owned/enhancement effects are deliberately NOT included. Unknown IDs are never zero.
+ const wingReference=[
+  {ids:[30100500,40100500],name:"Nightmare Wings",lines:["Accuracy Bonus +35","Critical Hit +35","Attack Bonus +60","Boss Damage Boost +3.5%"]},
+  {ids:[30101100,40101100],name:"Talisra Wings",lines:["Accuracy Bonus +35","Attack Bonus +60","Defense Bonus +400","Cooldown Reduction +4%"]},
+  {ids:[30201400,40201400],name:"Kromede Wings",lines:["Critical Hit +35","Attack Bonus +60","HP +500","Natural HP Regen +250"]},
+  {ids:[30101200,40101200],name:"Black Fragment Wings",lines:["Critical Hit +35","Critical Attack +95","HP +500","Natural HP Regen +250"]},
+  {ids:[30400500,40400500],name:"Springflower Butterfly Wings",lines:["Accuracy Bonus +35","Attack Bonus +60","Penetration +500","Block Penetration +60"]},
+  {ids:[30101000,40101000],name:"Forest Spirit Wings",lines:["Boss Damage Boost +3.5%","Boss Attack +95","Defense Bonus +400","Damage Tolerance +2.5%"]},
+  {ids:[30201900,40201900],name:"Dark Veil Wings",lines:["Attack Bonus +60","Damage Boost +2.5%","Boss Defense +500","Boss Damage Tolerance +3.5%"]},
+  {ids:[30100300,40100300],name:"Brawler Wings",lines:["HP +500","Defense Bonus +400","Status Effect Chance +3%","Status Effect Resist +3%"]},
+  {ids:[30202100,40202100],name:"Abyssal Waves Wings",lines:["Attack Bonus +60","PvE Damage Boost +3.5%","PvE Damage Tolerance +3.5%","Cooldown Reduction +4%"]}
+ ];
+ function wingEffects(wing){
+  if(!wing||!Number.isInteger(wing.id)||typeof wing.name!=="string")return null;
+  if(Array.isArray(wing.equipped)&&wing.equipped.length)return {lines:wing.equipped,source:"Official profile"};
+  const ref=wingReference.find(w=>w.ids.includes(wing.id)&&w.name===wing.name);
+  return ref?{lines:ref.lines,source:"Global reference · Oct/Nov 2026"}:null;
+ }
+ function effectRatings(lines){
+  const result={acc:0,crit:0,pve:0};
+  if(!Array.isArray(lines))return result;
+  for(const line of lines.slice(0,128)){
+   if(typeof line!=="string")continue;
+   const m=line.trim().match(/^(Critical Hit|PvE Accuracy|Accuracy Bonus|Weapon Accuracy|Accuracy)\s*(?:[:]\s*)?\+?\s*(\d{1,6}(?:\.\d{1,2})?)$/i);
+   if(!m)continue;
+   const n=Number(m[2]);if(n>10000)continue;
+   const key=m[1].toLowerCase();result[key==="critical hit"?"crit":key==="pve accuracy"?"pve":"acc"]+=n;
+  }
+  return result;
+ }
+ function equippedTitles(snapshot){
+  const titles=snapshot?.collections?.titles;
+  if(!Array.isArray(titles))return [];
+  const eligible=titles.filter(t=>typeof t?.category==="string"&&t.category.trim()&&Number.isInteger(t.id)&&Array.isArray(t.equipped)&&t.equipped.length);
+  // Ambiguous duplicate category or title: don't attribute either entry.
+  return eligible.filter(t=>eligible.filter(other=>other.category.toLowerCase()===t.category.toLowerCase()||other.id===t.id).length===1);
+ }
+ const manualKeys=["wingOwned","petOwned","titleOwned"];
+ function validateManual(input){
+  const out={};
+  for(const key of manualKeys){
+   const source=input?.[key];if(!source)continue;
+   const values={};for(const stat of ["acc","crit","pve"]){
+    const n=source[stat];if(valid(n)&&n>=0&&n<=10000)values[stat]=round(n);
+   }
+   if(Object.keys(values).length)out[key]=values;
+  }
+  return out;
+ }
+ function manualSources(input,stat){
+  const data=validateManual(input);
+  const labels={wingOwned:"Wings · owned effects (manual)",petOwned:"Pets / mounts · owned effects (manual)",titleOwned:"Titles · owned effects (manual)"};
+  return manualKeys.filter(k=>data[k]).map(k=>({name:labels[k],direct:data[k][stat]||0,pve:stat==="acc"?data[k].pve||0:0})).filter(x=>x.direct||x.pve);
+ }
  function armorySources(snapshot,stat){
   if(!snapshot||!Array.isArray(snapshot.items))return [];
   const buckets=new Map(), ids=stat==="crit"?["Critical"]:["Accuracy","WeaponAccuracy","PvEAccuracy"];
@@ -45,9 +102,18 @@ const PveStatModel = (function buildModel(catalog){
    if(typeof line!=="string")continue;const m=line.trim().match(/^(Critical Hit|PvE Accuracy|Accuracy Bonus|Accuracy)\s*(?:[:]\s*)?\+?\s*(\d{1,6}(?:\.\d{1,2})?)$/);
    if(m)add("Daevanion · listed aggregate effects",keys[m[1]],m[2]);
   }
+  function addEffects(name,lines){
+   const ratings=effectRatings(lines);
+   const direct=ratings[stat]||0,pve=stat==="acc"?ratings.pve:0;
+   if(direct||pve){const bucket=buckets.get(name)||{name,direct:0,pve:0};bucket.direct+=direct;bucket.pve+=pve;buckets.set(name,bucket);}
+  }
+  for(const title of equippedTitles(snapshot))addEffects("Titles · equipped effects",title.equipped);
+  const wing=snapshot.collections?.wing,wingData=wingEffects(wing);
+  // An item returned in the ordinary gear slots already owns its rating lines.
+  if(wingData&&!snapshot.items.some(item=>item.id===wing.id))addEffects("Wing · equipped effects",wingData.lines);
   return [...buckets.values()];
  }
- function distribution(base,genus,stat,armory){
+ function distribution(base,genus,stat,armory,manual){
   if(!base)return null;
   const isCrit=stat==="crit", raw=isCrit?base.crit:base.weapon+base.bonus, factor=isCrit?base.cf:base.af, pve=isCrit?0:base.pve;
   const rows=[];const allowed=isCrit?[128]:[104,318];
@@ -65,11 +131,16 @@ const PveStatModel = (function buildModel(catalog){
   const ext=armorySources(armory,stat);const ex=ext.reduce((s,x)=>s+x.direct,0),ep=ext.reduce((s,x)=>s+x.pve,0);
   const armoryConflict=ex>raw-g||ep>pve-gp;
   if(!armoryConflict)for(const e of ext)rows.push({name:e.name,value:e.direct+e.pve});
-  rows.push({name:"Unattributed raw ratings",value:raw-g+pve-gp-(armoryConflict?0:ex+ep)});
-  rows.push({name:"Rating multiplier",value:round(raw*(factor-1))});
-  return {rows,boards,total:round(raw*factor+pve),genusKnown:!!genus,armoryConflict,raw,pve,genusDirect:g,genusPve:gp};
+  const remainingDirect=raw-g-(armoryConflict?0:ex),remainingPve=pve-gp-(armoryConflict?0:ep);
+  const manualRows=manualSources(manual,stat),mx=manualRows.reduce((s,x)=>s+x.direct,0),mp=manualRows.reduce((s,x)=>s+x.pve,0);
+  const manualConflict=mx>remainingDirect+0.0001||mp>remainingPve+0.0001;
+  // Reject the set instead of silently clipping or modifying the live total.
+  if(!manualConflict&&!armoryConflict)for(const e of manualRows)rows.push({name:e.name,value:e.direct+e.pve});
+  rows.push({name:"Unattributed raw ratings",value:round(remainingDirect+remainingPve-(!manualConflict&&!armoryConflict?mx+mp:0))});
+  rows.push({name:stat==="crit"?"Critical Hit increase contribution":"Accuracy increase contribution",value:round(raw*(factor-1))});
+  return {rows,boards,total:round(raw*factor+pve),genusKnown:!!genus,armoryConflict,manualConflict,raw,pve,genusDirect:g,genusPve:gp};
  }
- return {catalog,decode,scenario,assessment,distribution,armorySources,mapTarget,compareAccuracy};
+ return {catalog,decode,scenario,assessment,distribution,armorySources,mapTarget,compareAccuracy,wingReference,wingEffects,effectRatings,equippedTitles,validateManual};
 })([
   {
     "id": "ludra-hm",
