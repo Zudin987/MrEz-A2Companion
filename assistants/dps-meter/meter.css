@@ -1101,3 +1101,13 @@ body>.hud.detail-window.player-report{
 #preview-scenes{margin-top:10px}
 #preview-scenes button{margin:6px 0}
 .theme-gallery button[hidden]{display:none!important}
+
+/* Desktop appearance editor category navigation, independent of in-game meter styles. */
+.appearance-options .visual-category-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr));gap:6px;margin:12px 0;padding:8px;border:1px solid #354454;border-radius:10px;background:#141c27}
+.appearance-options .visual-category-nav button{min-width:0;min-height:36px;padding:7px 9px;text-align:left;white-space:normal;border:1px solid transparent;border-radius:7px;background:transparent;color:#b7c3d1}
+.appearance-options .visual-category-nav button:hover{background:#263344;color:#f3f5f8}
+.appearance-options .visual-category-nav button[aria-pressed=true]{background:#293c52;border-color:#536b86;color:#b8d8ff}
+.appearance-options .visual-category-panel:not([open]),.ux-quick-visual .visual-category-nav{display:none}
+.appearance-options .visual-category-panel[open]{padding:14px;margin:12px 0;border:1px solid #354454;border-radius:10px;background:#1c2633}
+.appearance-options .visual-category-panel>summary{display:none!important}
+.appearance-options .visual-category-heading{margin:0 0 12px;font-size:15px;line-height:1.4;font-weight:650;color:#f3f5f8}
