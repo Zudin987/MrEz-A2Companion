@@ -12,7 +12,7 @@ for(const [height,label] of [[20,"Dense"],[22,"Compact"],[25,"Standard"],[28,"Ro
 const WALLPAPER_KEY="meter-standby-wallpaper";
 let reportBoss=false;
 a2.on("companionReportBoss",value=>{reportBoss=value===true;if(ready)paint(true)});
-let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={};
+let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={},contentThemeFull={};
 let savedRetention=defaults.retention,previousPrefs={};
 const savePrefs=Companion.preference(async v=>{
  await a2.storage.set("meter-prefs",v);
@@ -205,7 +205,7 @@ a2.on("game",value=>{
 function paintAppearance(overrides={}){
  const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look={...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...overrides};
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
- $("effective-theme").textContent=(comparing?"Previewing previous look · ":lookDraft?"Previewing changes to base · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,""))+" (full activity override; base edits may not appear in game)":"base appearance");
+ $("effective-theme").textContent=(comparing?"Previewing previous look · ":lookDraft?"Previewing changes to base · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,""))+" ("+themeScopeText(scope).toLowerCase()+" override; overridden base edits may not appear in game)":"base appearance");
  const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,performanceWindow:look.performanceWindow},look);StandbyCard.setWallpaper(preview,wallpaper);return;}
  const demo=previewDemos[previewFrame],count=Number($("visual-preview-size").value),list=count===3?[demo.rows[0],demo.rows[1],demo.rows.find(x=>x.own)]:demo.rows.slice(0,count);for(let i=list.length;i<count;i++){const row=demo.rows[i%demo.rows.length];list.push({...row,id:100+i,name:"Sample "+(i+1),own:false,damage:Math.round(row.damage*.48),dps:Math.round(row.dps*.48)});}const total=list.reduce((n,row)=>n+row.damage,0);$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;MeterRender.render($("appearance-live-preview"),{...demo,rows:list.map(row=>({...row,share:total?100*row.damage/total:0,...($("visual-preview-state").value==="dead"&&row.own?{dead:true,deaths:1}:{})})),total,partySize:count,partyCurrentDps:list.reduce((n,row)=>n+(row.currentDps||0),0),partyAverageDps:list.reduce((n,row)=>n+row.dps,0)},{...look,enrageDurations:{"1:42":$("visual-preview-state").value==="warning"?Math.floor(demo.duration/1000)+15:465}});
 }
@@ -229,19 +229,30 @@ function syncBarOpacity(value){
  $("barOpacity").value=String(automatic?Math.round(prefs.opacity*.84):value);
  $("bar-opacity-value").textContent=automatic?"Auto":value+"%";
 }
-function storePrefs(){void savePrefs({...previousPrefs,...prefs,appearanceBase,visualStudioVersion:1,contentThemes});}
-function resolveTheme(scope,look=prefs){const key=contentThemes[scope];if(!key)return look;const preset=key.startsWith("custom:")?customPresets.find(x=>x.name===key.slice(7))?.values:builtins[key];return preset?{...look,...preset}:look;}
+function storePrefs(){void savePrefs({...previousPrefs,...prefs,appearanceBase,visualStudioVersion:1,contentThemes,contentThemeFull});}
+function activityPreset(scope){const key=contentThemes[scope];if(!key)return null;return key.startsWith("custom:")?customPresets.find(x=>x.name===key.slice(7))?.values:builtins[key];}
+function resolveTheme(scope,look=prefs){return MeterLogic.activityLook(look,activityPreset(scope),scope,contentThemeFull[scope]===true);}
+function themeScopeText(scope){return contentThemeFull[scope]===true?"Full saved appearance":"Cosmetics only";}
 const combatCache=new Map();
 function combatPrefs(view){
  const scope=themeScope(view),cached=combatCache.get(scope);
- if(cached&&cached.base===prefs&&cached.presets===customPresets&&cached.theme===contentThemes[scope])return cached.look;
+ if(cached&&cached.base===prefs&&cached.presets===customPresets&&cached.theme===contentThemes[scope]&&cached.full===contentThemeFull[scope])return cached.look;
  const look={...resolveTheme(scope)};
  for(const key of Object.keys(MeterLogic.standbySpecs))delete look[key];
- combatCache.set(scope,{base:prefs,presets:customPresets,theme:contentThemes[scope],look});
+ combatCache.set(scope,{base:prefs,presets:customPresets,theme:contentThemes[scope],full:contentThemeFull[scope],look});
  return look;
 }
 function themeScope(view){if(view?.dummy)return "dummy";const map=view?.mapId??standbyTelemetry?.mapId;if(Number.isInteger(map)&&map>=600000&&map<700000)return "dungeon";if(Number.isInteger(map)&&map>=20&&map<=23)return "abyss";return "world";}
-function syncContentThemes(){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const node=$("theme-"+scope);node.replaceChildren(new Option("Use current appearance",""),...Object.entries(presetLabels).map(([key,label])=>new Option(label,key)),...customPresets.map(x=>new Option(x.name,"custom:"+x.name)));node.value=contentThemes[scope]||"";if(!node.value)delete contentThemes[scope];node.title="Activity overrides use the full saved appearance, including display and standby settings.";node.onchange=()=>{contentThemes={...contentThemes,[scope]:node.value};storePrefs();paint(true);};}}
+function syncContentThemes(){for(const scope of ["dungeon","dummy","abyss","world","standby"]){
+ const node=$("theme-"+scope),mode=$("theme-full-"+scope),note=$("theme-note-"+scope);
+ node.replaceChildren(new Option("Use current appearance",""),...Object.entries(presetLabels).map(([key,label])=>new Option(label,key)),...customPresets.map(x=>new Option(x.name,"custom:"+x.name)));
+ node.value=contentThemes[scope]||"";
+ if(!node.value){delete contentThemes[scope];delete contentThemeFull[scope];}
+ const sync=()=>{const selected=!!node.value;mode.closest("label").hidden=!selected;mode.checked=contentThemeFull[scope]===true;note.hidden=!selected;const preset=activityPreset(scope);const diff=preset?Object.keys(MeterLogic.appearance(preset)).filter(k=>!Object.hasOwn(MeterLogic.activityPatch(preset,scope,false),k)&&preset[k]!==prefs[k]):[];Companion.put(note,selected?themeScopeText(scope)+(diff.length?" · "+diff.length+" protected differences"+(mode.checked?" applied.":" kept at base values."):" · no protected differences."):"");};
+ sync();
+ node.onchange=()=>{contentThemes={...contentThemes,[scope]:node.value};contentThemeFull={...contentThemeFull,[scope]:false};sync();storePrefs();paint(true);};
+ mode.onchange=()=>{contentThemeFull={...contentThemeFull,[scope]:mode.checked};sync();storePrefs();paint(true);};
+}}
 // Build card controls from the same bounds used for storage and imports.
 const cardLabels={
  standbyFollowOpacity:"Use same background opacity as combat",standbyOpacity:"Separate standby background opacity",
@@ -788,7 +799,7 @@ $("meter-panel-history").querySelector(".section-head")?.append(Object.assign(do
 async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;const capture=await a2.storage.get("meter-capture-policy");if(capture!=null&&(typeof capture!=="object"||Array.isArray(capture)))throw Error("Saved tracking policy is invalid; restart or restore before editing.");captureSync(capture);const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs");if(p!=null&&(typeof p!=="object"||Array.isArray(p)))throw Error("Saved meter preferences could not be read safely. Restart or restore the saved profile before editing.");if(!p)prefs.standbyHideAbyss=true;if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyAfterIdle=p.standbyAfterIdle===true;delete prefs.idle;}
  if(!["never","day","week"].includes(prefs.retention))prefs.retention="never";
  savedRetention=prefs.retention;
- if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50)contentThemes[scope]=value;}}
+ if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world","standby"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50&&value){contentThemes[scope]=value;contentThemeFull[scope]=MeterLogic.legacyActivityFull(p,scope);}}}
  appearanceBase=p&&Object.hasOwn(p,"appearanceBase")
   ?(p.appearanceBase==="original"||p.visualStudioVersion===1&&Object.hasOwn(builtins,p.appearanceBase)?p.appearanceBase:"")
   :(Object.keys(builtins).find(key=>matchesLook(builtins[key]))||"");

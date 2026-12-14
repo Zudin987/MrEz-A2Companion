@@ -123,9 +123,10 @@ const examples={
  timers:"Shugo Festival  ·  Starts in 18 min",
  performance:"Ping 42 ms  ·  Game FPS 120  ·  Jitter 2 ms"
 };
+function rankSession(active,pins){const byId=new Map(active.map(s=>[s.id,s]));return [...[...pins].filter(id=>byId.has(id)).map(id=>byId.get(id)),...active.filter(s=>!pins.has(s.id))];}
 function sessionRows(){
  const active=specs.filter(s=>enabled(s.id));
- const ranked=active.slice().sort((a,b)=>Number(sessionPins.has(b.id))-Number(sessionPins.has(a.id)));
+ const ranked=rankSession(active,sessionPins);
  const showStart=loaded&&!enabled("dps-meter")&&!!plugin("dps-meter")&&!plugin("dps-meter").error;
  const showQuiet=quiet||active.some(s=>["timers","cube","combat"].includes(s.tab));
  // Two permanent body actions (Arrange and Browse), plus only relevant actions.
@@ -141,17 +142,17 @@ function sessionRows(){
  $("home-start").hidden=!showStart;
  $("quiet").hidden=!showQuiet;
  setText("browse","All assistants · "+active.length+" on");
- setText("session-note",!loaded?"Checking assistants…":!active.length?"No assistants running. The meter records party boss fights and dummy practice on this PC.":!enabled("dps-meter")?"DPS Meter is off. Open Combat to start it.":sessionFight);
+ setText("session-note",!loaded?"Checking assistants…":!active.length?"No assistants running. The meter records party boss fights and dummy practice on this PC.":!enabled("dps-meter")?"DPS Meter is off. Start it here or open Combat.":sessionFight);
 }
 function pinControl(s){
  const b=make("button","quiet");
  const sync=()=>{b.textContent=sessionPins.has(s.id)?"Unpin from Home":"Pin to Home";b.setAttribute("aria-pressed",String(sessionPins.has(s.id)));};
  b.onclick=()=>{
   if(sessionPins.has(s.id))sessionPins.delete(s.id);
-  else if(sessionPins.size===3)return say("Unpin an assistant first. Home has three slots.");
+  else if([...sessionPins].filter(enabled).length>=3)return say("Three enabled assistants are pinned. Unpin one first.");
   else sessionPins.add(s.id);
   try{localStorage.setItem("mrez.home.pins",JSON.stringify([...sessionPins]))}catch{say("Home pins could not be saved.",true)}
-  sync();sessionRows();updateConnectionGuide();
+  sync();sessionRows();updateConnectionGuide();if(!sessionPins.has(s.id))say("Home priority removed. An enabled assistant may still appear in a free slot.");
  };
  sync();return b;
 }
@@ -458,7 +459,10 @@ function receive(payload){
   sessionLive=!!(fight&&!fight.idle&&!fight.ended&&fight.rows?.length);
   if(wasLive&&!sessionLive&&wantsMeterProof)void verifyMeter(null);
   if(fight?.rows?.length){
-   const next=(sessionLive?"Live":"Last fight")+" · "+String(fight.targetName||"Encounter").slice(0,72);
+   const own=fight.rows.find(r=>r.own===true),dps=Number(own?.dps),seconds=Number(fight.duration)/1000;
+   const result=Number.isFinite(dps)&&dps>=0?" · My DPS "+new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:1}).format(dps):"";
+   const duration=Number.isFinite(seconds)&&seconds>0?" · "+Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0"):"";
+   const next=(sessionLive?"Live":"Last fight")+" · "+String(fight.targetName||"Encounter").slice(0,72)+result+duration;
    if(next!==sessionFight){sessionFight=next;setText("session-note",next)}
   }else if(sessionFight.startsWith("Live")){sessionFight=sessionFight.replace("Live","Last fight");setText("session-note",sessionFight)}
  }
@@ -501,7 +505,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   const bottom=make("div","actions"),open=make("button","","Open");
   open.dataset.route=s.tab;open.setAttribute("aria-label","Open "+s.name);open.addEventListener("click",()=>nav(s.tab));const test=make("button","",s.tab==="performance"?"Preview readings":"Test / preview");test.type="button";test.disabled=!enabled(s.id);test.setAttribute("aria-label","Test "+s.name);test.onclick=()=>openResult({tab:s.tab,name:s.name,task:"preview"});bottom.append(switchFor(s),open);
   c.append(top,bottom);if(previous)previous.replaceWith(c);else cards.append(c);
-  const helpOpen=page.querySelector("details")?.open;
+  const helpOpen=page.querySelector(".assistant-guide")?.open,toolsOpen=page.querySelector(".assistant-tools")?.open;
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
   page.append(heading);
@@ -517,13 +521,15 @@ function render({label:focused,scope:focusScope}=controlFocus()){
    const guide=make("details","assistant-guide");guide.open=Boolean(helpOpen);
    guide.append(make("summary","","Help"),make("p","",guidance[s.tab]));
    panel.querySelector(".overlay-help").append(guide);
+   const extra=make("details","assistant-tools");extra.open=Boolean(toolsOpen);
+   extra.append(make("summary","","More assistant actions"));
    const tools=make("div","context-tools");tools.append(pinControl(s),test);
    if(enabled(s.id)){
     const changed=make("button","","Show changed");changed.type="button";
     changed.onclick=()=>openResult({tab:s.tab,name:s.name,task:"changes"});
     tools.append(changed);
    }
-   panel.append(tools);
+   extra.append(tools);panel.append(extra);
   }
   if(loaded&&!p){const missing=make("div","panel missing-panel"),retry=make("button","","Refresh assistant status");missing.append(make("h2","","Assistant could not load"),make("p","","This built-in assistant is missing from the registered runtime. Check for an application update or reinstall the complete installer. Your saved preferences are not deleted."));retry.addEventListener("click",()=>{lastList=0;refresh()});missing.append(retry);page.append(missing)}else if(p&&!p.error&&!enabled(s.id)){page.append(make("div","panel off-sample","Example · "+examples[s.tab]),make("p","disabled-message","Off · Enable to use live data and saved controls."))}
   const row=make("tr"),th=make("th","",s.name);row.dataset.assistant=s.id;th.scope="row";row.append(th);

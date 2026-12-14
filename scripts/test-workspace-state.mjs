@@ -119,3 +119,5 @@ assert.equal(resolveStatus({...stateBase,windowState:{visible:1}}).tone,"good");
 assert.match(resolveStatus({...stateBase,windowState:{visible:1},local:"Overlay off"}).text,/check overlay again/);
 assert.equal(resolveStatus({...stateBase,on:false,windowState:{visible:1}}).text,"Disabled");
 console.log("PASS assistant status separates local preference and native window evidence");
+
+const rankSession=new Function(section("function rankSession(","function sessionRows(){")+"return rankSession")();const candidates=[{id:"a"},{id:"b"},{id:"c"}];assert.deepEqual(rankSession(candidates,new Set(["disabled","c","b"])).map(s=>s.id),["c","b","a"]);assert.deepEqual(rankSession(candidates,new Set(["disabled"])).map(s=>s.id),["a","b","c"]);console.log("PASS Home prioritizes enabled pins without reserving disabled slots");

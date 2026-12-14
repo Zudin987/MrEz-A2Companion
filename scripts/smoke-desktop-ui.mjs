@@ -177,7 +177,7 @@ try{
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();
- await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();
+ assert(!await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).isVisible(),'Secondary actions stay collapsed');await shell.locator('#performance .assistant-tools > summary').click();await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();await shell.locator('#performance .assistant-tools > summary').click();
  await shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('#performance-preview[open] > summary').waitFor();
  const performanceHelp=shell.locator('#performance .compact-panel > button');
  await performanceHelp.press('Enter');await shell.locator('#performance .compact-panel > button[aria-expanded=true]').waitFor();
@@ -458,7 +458,7 @@ try{
  assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
  await route('combat');
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
- await shell.locator('#combat .context-tools').getByText('Show changed',{exact:true}).click();
+ await shell.locator('#combat .assistant-tools:not([open]) > summary').click();await shell.locator('#combat .context-tools').getByText('Show changed',{exact:true}).click();
  await tracker.locator('#changes-summary').getByRole('button',{name:'Close'}).click();
  await tracker.locator('#tracker-preview-toggle').click();
  await tracker.locator('#tracker-layout-preview .ux-sample').first().waitFor();
@@ -728,6 +728,9 @@ try{
  for(const scope of ['dummy','standby','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'custom:Renamed');
  await meter.locator('#card-options .category-reset').click();
  assert(await meter.locator('#standbyEnergy').isChecked());
+ await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
+ assert(!await meter.locator('#theme-full-standby').isChecked());
+ await meter.locator('#theme-full-standby').check();
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===false&&window.testMeterPayload.prefs.standbyOpacity===81);
  await meter.locator('#preset-delete').click();
  await meter.locator('#preset-keep').click();
@@ -738,9 +741,10 @@ try{
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
  await meter.locator('#visual-preview-state').selectOption('normal');
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
-  await meter.locator('#theme-'+scope).selectOption('competitive');
+  await meter.locator('#theme-'+scope).selectOption('competitive');assert(!await meter.locator('#theme-full-'+scope).isChecked());
   await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
   await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='vivid',scope);
+  assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),await meter.locator('#barBasis').inputValue());assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
   assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
   await meter.locator('#theme-'+scope).selectOption('');
   await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.meterStyle==='standard');
