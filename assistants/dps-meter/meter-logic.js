@@ -106,7 +106,7 @@ const MeterLogic=(()=>{
    !(v.unresolvedActors>0)&&v.hpStale!==true&&!(v.hpAgeMs>5000)&&v.boss!==false&&Number.isFinite(v.elapsed??v.duration);
  }
  function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!predictionReady(view)||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
- function visibilityMode(value,legacy=false){return ["always","30","60","180","300","immediate"].includes(value)?value:legacy===true?"immediate":"always";}
+ function visibilityMode(value,legacy=false){return ["always","30","60","180","300","immediate"].includes(value)?value:legacy===true?"immediate":"30";}
  function freezeEncounter(v){return v?{...v,idle:true,retained:true,elapsed:v.duration,killEta:null,partyCurrentDps:0,groupCurrentDps:null,targets:[],targetLocked:false,rows:rows(v).map(r=>({...r,currentDps:0}))}:null;}
  function visibleEncounter(live,last,prefs,idleSince,now=Date.now()){
   const v=live||last;if(!v)return null;if(live&&!live.idle)return live;
@@ -116,14 +116,32 @@ const MeterLogic=(()=>{
   return Number.isFinite(idleSince)&&now-idleSince<Number(mode)*1000?v:null;
  }
  // The same decision drives the widget and the explanation of its effective state.
+ function standbyAllowed(prefs,telemetry){
+  const map=telemetry?.mapId;
+  if(Number.isInteger(map)&&map>0){
+   if(map>=600000&&map<700000)return !prefs.standbyHideDungeon;
+   if(map>=20&&map<=23)return !prefs.standbyHideAbyss;
+   return !prefs.standbyHideWorld;
+  }
+  return telemetry?.outside===true&&!prefs.standbyHideWorld;
+ }
+ const standbyModes=["full","energy","energy-ping","energy-average","ping","average","both","identity"];
+ function standbyMode(value,legacy={}){
+  if(standbyModes.includes(value))return value;
+  return legacy.standbyEnergy===false?(legacy.standbyPerformance===false?"identity":"both"):legacy.standbyPerformance===false?"energy":"full";
+ }
+ function standbyLook(prefs){
+  const mode=standbyMode(prefs.standbyInfo,prefs);
+  const fixed=Object.fromEntries(Object.entries(standbySpecs).map(([k,[v]])=>[k,v]));
+  return {...prefs,...fixed,standbyInfo:mode,standbyEnergy:["full","energy","energy-ping","energy-average"].includes(mode),standbyPerformance:["full","energy-ping","energy-average","ping","average","both"].includes(mode)};
+ }
  function meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry,hasIdentity,standbyForIdle}){
   if(!prefs.overlay)return {kind:"hidden",reason:"Show overlay is off."};
   if(quickFight)return {kind:"fight",reason:"Viewing a saved fight."};
   if(shown&&!shown.idle)return {kind:"fight",reason:"Combat is active."};
-  const map=telemetry?.mapId;
-  const eligible=prefs.standby&&gameRunning&&(telemetry?.outside===true||(!live||live.idle)&&Number.isInteger(map)&&!(map>=600000&&map<700000))&&!(prefs.standbyHideAbyss&&Number.isInteger(map)&&map>=20&&map<=23);
-  if(eligible&&hasIdentity&&(!shown||prefs.standbyAfterIdle||standbyForIdle))return {kind:"standby",reason:"Standby is eligible. Workspace visibility rules may still hide it."};
-  const reason=!prefs.standby?"Standby card is off.":!gameRunning?"Waiting for AION 2.":!eligible?"Standby is not eligible in this area or context.":!hasIdentity?"Waiting for character information.":"Keeping the last combat results. Enable Replace idle results to show standby.";
+  const eligible=prefs.standby&&gameRunning&&(!live||live.idle)&&standbyAllowed(prefs,telemetry);
+  if(eligible&&hasIdentity&&(!shown||standbyForIdle))return {kind:"standby",reason:"Standby is eligible. Workspace visibility rules may still hide it."};
+  const reason=!prefs.standby?"Standby card is off. The overlay hides when results expire.":!gameRunning?"Waiting for AION 2.":!eligible?"Standby is hidden for this area or waiting for map data.":!hasIdentity?"Waiting for character information.":"Keeping the last combat results for the selected duration.";
   return {kind:shown?"fight":"hidden",reason};
  }
  function groupPace(v,durations){
@@ -322,5 +340,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {meterOutput,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

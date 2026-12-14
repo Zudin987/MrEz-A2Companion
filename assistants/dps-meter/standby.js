@@ -51,6 +51,7 @@ const StandbyCard = (() => {
     settings.className = "standby-settings";
     settings.hidden = true;
     portrait.append(settings);
+    const last=el("button","standby-last","Last encounter");last.type="button";last.title="Show last encounter";last.hidden=true;last.addEventListener("pointerdown",e=>e.stopPropagation());last.addEventListener("dblclick",e=>e.stopPropagation());last.onclick=()=>cards.get(root)?.onLast?.();portrait.append(last);
 
     const stats = el("dl", "standby-stats");
     const energy = stat("Odyle Energy", "standby-energy-value");
@@ -67,7 +68,7 @@ const StandbyCard = (() => {
     stats.append(energy.group, ping.group, averagePing.group);
     card.append(portrait, stats);
     root.append(card);
-    const nodes = { card,portrait,identity,stats,energyGroup:energy.group,wallpaper, jobIcon, jobLabel, settings, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild };
+    const nodes = { card,portrait,identity,stats,energyGroup:energy.group,wallpaper, jobIcon, jobLabel, settings, last, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild };
     cards.set(root, nodes);
     return nodes;
   }
@@ -94,7 +95,7 @@ const StandbyCard = (() => {
     const scale=look.standbyFollowScale?prefs.scale:look.standbyScale;
     MeterRender.applyAppearance(root,{...prefs,scale,opacity,overall:look.standbyFollowOpacity?prefs.overall:100});
     root.classList.toggle("no-motion",prefs.motion===false||prefs.animation==="instant");
-    const signature=Object.keys(MeterLogic.standbySpecs).map(k=>look[k]).join("|");
+    const signature=[...Object.keys(MeterLogic.standbySpecs).map(k=>look[k]),prefs.standbyInfo].join("|");
     if(nodes.signature===signature)return;
     nodes.signature=signature;
     const vars={
@@ -111,16 +112,18 @@ const StandbyCard = (() => {
     nodes.wallpaper.hidden=!look.standbyPhoto;
     nodes.identity.hidden=!look.standbyIdentity;
     nodes.energyGroup.hidden=!look.standbyEnergy;
-    nodes.ping.parentNode.hidden=nodes.averagePing.parentNode.hidden=!look.standbyPerformance;
-    nodes.stats.hidden=!look.standbyEnergy&&!look.standbyPerformance;
-    nodes.stats.classList.toggle("limited",!look.standbyEnergy||!look.standbyPerformance);
+    const mode=prefs.standbyInfo;
+    nodes.ping.parentNode.hidden=mode?!["full","energy-ping","ping","both"].includes(mode):!look.standbyPerformance;
+    nodes.averagePing.parentNode.hidden=mode?!["full","energy-average","average","both"].includes(mode):!look.standbyPerformance;
+    nodes.stats.hidden=nodes.energyGroup.hidden&&nodes.ping.parentNode.hidden&&nodes.averagePing.parentNode.hidden;
+    nodes.stats.classList.toggle("limited",nodes.energyGroup.hidden||nodes.ping.parentNode.hidden||nodes.averagePing.parentNode.hidden);
     nodes.portrait.classList.toggle("no-photo",!look.standbyPhoto);
     nodes.portrait.classList.toggle("stats-only",!look.standbyPhoto&&!look.standbyIdentity&&!nodes.stats.hidden);
     root.style.setProperty("--standby-radius",vars.radius);
     root.style.setProperty("--standby-idle",String(vars.idle));
     root.style.setProperty("--standby-hover",String(vars.hover));
   }
-  function render(root, data, prefs, onSettings) {
+  function render(root, data, prefs, onSettings,onLast) {
     const nodes = cards.get(root) || create(root);
     applyCard(root,nodes,prefs);
     put(nodes.name, data.name || "Your character");
@@ -135,6 +138,7 @@ const StandbyCard = (() => {
     }
     nodes.onSettings = onSettings;
     nodes.settings.hidden = !onSettings || prefs.lock === true;
+    nodes.onLast=onLast;nodes.last.hidden=!onLast||prefs.lock===true;
     const power = data.power;
     put(nodes.power, Number.isFinite(power) && power > 0
       ? (power >= 1e6 ? (power / 1e6).toFixed(1) + "M" : (power / 1000).toFixed(1) + "K")
