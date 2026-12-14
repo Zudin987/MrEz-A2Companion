@@ -239,7 +239,7 @@
   const panel=target.closest("[role=tabpanel]");
   if(panel?.hidden){const tab=find(panel.getAttribute("aria-labelledby"));if(tab&&!tab.disabled)tab.click();else{window.reportAssistant?.("Settings unavailable · restart or recover your profile");return;}}
   if(target.closest("#settings")?.hidden)find("options")?.click();
-  if(target.id==="appearance-preset")target=find("all-looks");
+  if(target.id==="appearance-preset"){target=find("appearance-pages-presets-tab")||find("all-looks");target.click();}
   if(target.closest("#quick-text-size-field"))find("visual-advanced")?.click();
   else if(target.closest(".appearance-options")&&!target.getClientRects().length)find("visual-advanced")?.click();
   let message="";
