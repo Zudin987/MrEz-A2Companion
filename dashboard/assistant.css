@@ -202,3 +202,17 @@ button,select{min-height:36px}
 .ux-config-route.ux-inline-route>summary .ux-route-action{font-size:12px;padding-inline:10px}
 .ux-always-title{font-size:15px;margin:0 0 8px}
 .callout-options{background:var(--surface);border:1px solid var(--line);padding:16px;border-radius:12px}
+
+/* Direct navigation and flat settings, matching the DPS customization workspace. */
+.ux-page-tabs{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;border:0;border-bottom:1px solid var(--line);padding:0;margin:4px 0 16px;background:transparent}
+.ux-page-tabs button{min-height:40px;padding:8px 2px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted);font-size:13px;white-space:normal}
+.ux-page-tabs button[aria-selected=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:650;background:transparent}
+.ux-page-tabs button:hover:not(:disabled){background:transparent;color:var(--ink)}
+.ux-page[hidden],.ux-direct-section>summary{display:none!important}
+.ux-page,.ux-page-body{min-width:0}
+.ux-direct-section{border:0;background:transparent;padding:0;margin:12px 0}
+.ux-direct-title{font-size:14px;margin:0 0 8px;color:var(--ink)}
+.ux-page>.surface{margin-bottom:12px}
+#tracker-layout-preview{margin-top:12px;background:var(--field)}
+#performance-preview .ux-sample{font-variant-numeric:tabular-nums}
+@media(max-width:480px){.ux-page-tabs{gap:0 12px}.ux-page-tabs button{min-height:36px;font-size:12px}}
