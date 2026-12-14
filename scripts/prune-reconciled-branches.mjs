@@ -143,7 +143,7 @@ const expected=[
   ]
 ];
 const shaPattern=/^[0-9a-f]{40}$/;
-const branchPattern=/^[A-Za-z0-9][A-Za-z0-9/_-]*$/;
+const branchPattern=/^[A-Za-z0-9][A-Za-z0-9/_.-]*$/;
 function safe(row,refs,open){
  const [name,tip]=row;
  return name!=='main'&&branchPattern.test(name)&&shaPattern.test(tip)&&refs.get('refs/heads/'+name)===tip&&!open.has(name);
