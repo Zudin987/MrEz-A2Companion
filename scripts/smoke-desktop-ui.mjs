@@ -278,8 +278,11 @@ try{
  await cloud.locator('#shop-vision-reset').click();await cloud.locator('#shop-reset-keep').click();
  assert(await cloud.locator('#shop-vision-reset').isEnabled(),'Cancel removed saved calibration');
  const shopIdle=await shell.evaluate(()=>window.shopCaptures);
- await shell.waitForTimeout(250);
- assert.equal(await shell.evaluate(()=>window.shopCaptures),shopIdle,'Shop visual capture ran without a live shop');
+ await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:true}}));
+ await shell.waitForTimeout(350);
+ assert.equal(await shell.evaluate(()=>window.shopCaptures),shopIdle,'Generic menu started shop visual capture');
+ assert.equal(await shell.evaluate(()=>window.shopWindows.size),0);
+ await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:false}}));
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'black-cloud-cards',event:'game',data:{running:true}});
   testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:true}});
