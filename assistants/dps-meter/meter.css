@@ -1152,7 +1152,7 @@ body>.hud.detail-window.player-report{
 .editor-change-list :is(dt,dd){padding:8px 0;border-top:1px solid #354454;margin:0;overflow-wrap:anywhere}
 .editor-change-list dd{text-align:right;color:#b7c3d1}
 .settings-page-body{min-width:0}
-@media(max-width:740px){
+@media(max-width:620px){
  #meter-appearance .appearance-layout{grid-template-columns:minmax(0,1fr);gap:12px}
  #meter-appearance .appearance-preview-panel{max-height:260px}
  #meter-appearance .editor-page-body{height:400px}
