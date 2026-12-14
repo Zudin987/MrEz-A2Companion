@@ -150,7 +150,7 @@ try{
  await shell.locator('#activeCount').waitFor({state:'attached'});
  const route=async tab=>{
   if(['overview','meter','overlay-visibility','preferences','directory'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
-  if(tab==='diagnostics'){await route('preferences');return shell.locator('#help-page').click()}
+  if(tab==='diagnostics'){await route('preferences');await shell.locator('#preference-pages-help-tab').click();return shell.locator('#help-page').click()}
   if(tab==='pve-stat'){await route('meter');return shell.getByRole('button',{name:'PvE Stat Check →',exact:true}).click()}
   await route('directory');return shell.locator('#cards [data-route="'+tab+'"]').click();
  };
