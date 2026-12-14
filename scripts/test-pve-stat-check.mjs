@@ -15,6 +15,8 @@ assert.equal(M.scenario(base,{aura:'mantra10'}).accuracy,1305);
 assert.equal(M.scenario(base,{aura:'light10'}).critical,1430);
 assert.equal(M.scenario(base,{aura:'mantra5'}).accuracy,1195);
 assert.equal(M.scenario(base,{ranger:true}).critical,1760);
+assert.equal(M.scenario(base,{ranger:true,bow:true}).critical,1980);
+assert.equal(M.scenario(base,{aura:'mantra10',accord:true}).accuracy,1415);
 assert.equal(M.scenario(null,{}),null);
 assert.equal(M.assessment(1750,[1700,1850]).kind,'warn');
 assert.equal(M.assessment(1850,[1700,1850]).kind,'good');

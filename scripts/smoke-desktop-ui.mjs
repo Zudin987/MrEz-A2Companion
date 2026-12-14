@@ -115,7 +115,7 @@ try{
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_close')window.shopWindows.delete(args.name);
    if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_companion_performance_daily'){window.testDaily=args.enabled;return true;}
-   if(command==='companion_pve_stats'){window.pveReads=(window.pveReads||0)+1;return structuredClone(window.pveTestStats||{name:'Test character',server:1506,actor:123,whole:true,stats:{318:500,104:450,110:150,128:1300,591:100,100:200,427:1000,429:1000},genus:{preset:1,insights:[{genus:2,presets:[{id:1,lines:[{stat:128,value:100},{stat:110,value:20},{stat:104,value:30}]}]}]}})}
+   if(command==='companion_pve_stats'){window.pveReads=(window.pveReads||0)+1;return structuredClone(window.pveTestStats||{name:'Test character',class:'Ranger',server:1506,actor:123,whole:true,stats:{318:500,104:450,110:150,128:1300,591:100,100:200,427:1000,429:1000},genus:{preset:1,insights:[{genus:2,presets:[{id:1,lines:[{stat:128,value:100},{stat:110,value:20},{stat:104,value:30}]}]}]}})}
    if(command==='plugin_list')return structuredClone(view);
    if(command==='companion_workspace_restore'){
     window.testRestorePlan=args.changes;
@@ -291,6 +291,8 @@ try{
  await route('pve-stat');
  await shell.waitForFunction(()=>document.querySelector('#pve-acc-value').textContent==='1,195');
  assert.equal(await shell.locator('#pve-crit-value').textContent(),'1,430');
+ assert.equal(await shell.locator('#pve-class').inputValue(),'Ranger');
+ assert.equal(await shell.locator('#pve-class').isDisabled(),true);
  assert.equal(await shell.locator('#pve-baseline').isEnabled(),true);
  await shell.locator('#pve-baseline').click();
  await shell.locator('#pve-aura').selectOption('mantra10');

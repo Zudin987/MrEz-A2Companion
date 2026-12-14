@@ -13,8 +13,8 @@ const PveStatModel = (function buildModel(catalog){
  function scenario(base,o={}){
   if(!base)return null;
   const aura=o.aura||"none", food=o.food||"none";
-  const addA=(["mantra10","light10"].includes(aura)?100:0)+(food==="accuracy"?(o.foodValue??100):0)+(o.deltaA||0);
-  const addC=(["mantra5","mantra10"].includes(aura)?100:0)+(food==="crit"?(o.foodValue??100):0)+(o.deltaC||0)+(o.ranger?300:0);
+  const addA=(["mantra10","light10"].includes(aura)?100:0)+(food==="accuracy"?(o.foodValue??100):0)+(o.deltaA||0)+(o.accord?100:0);
+  const addC=(["mantra5","mantra10"].includes(aura)?100:0)+(food==="crit"?(o.foodValue??100):0)+(o.deltaC||0)+(o.ranger?300:0)+(o.bow?200:0);
   const pos=o.pos==="front"?base.front:o.pos==="back"?base.back:0;
   return {accuracy:round(Math.max(0,base.weapon+base.bonus+addA)*base.af+base.pve),critical:round(Math.max(0,base.crit+addC)*base.cf+pos+(o.doom?200:0))};
  }
@@ -99,7 +99,7 @@ const PveStatModel = (function buildModel(catalog){
       1420,
       1420
     ],
-    "note": "Grouped boss observations; individual bosses vary."
+    "note": "Grouped estimates; published accuracy references exclude Accuracy increase and may be noncomparable."
   },
   {
     "id": "trans-arkanis",
@@ -112,7 +112,7 @@ const PveStatModel = (function buildModel(catalog){
       1420,
       1420
     ],
-    "note": "Grouped boss observations; individual bosses vary."
+    "note": "Grouped estimates; published accuracy references exclude Accuracy increase and may be noncomparable."
   },
   {
     "id": "conquest-mid",
@@ -125,7 +125,7 @@ const PveStatModel = (function buildModel(catalog){
       1405,
       1425
     ],
-    "note": "Grouped estimates."
+    "note": "Grouped estimates; accuracy references are approximate and may exclude rating multipliers."
   },
   {
     "id": "conquest-final",
@@ -151,7 +151,7 @@ const PveStatModel = (function buildModel(catalog){
       1590,
       1610
     ],
-    "note": "Grouped estimates."
+    "note": "Grouped estimates; accuracy references are approximate and may exclude rating multipliers."
   },
   {
     "id": "horn",
@@ -164,7 +164,7 @@ const PveStatModel = (function buildModel(catalog){
       1590,
       1610
     ],
-    "note": "Grouped estimates."
+    "note": "Grouped estimates; accuracy references are approximate and may exclude rating multipliers."
   },
   {
     "id": "unknown",
