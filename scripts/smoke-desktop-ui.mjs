@@ -625,8 +625,9 @@ try{
  await meter.locator('#meter-tab-settings').click();await meter.locator('#playerFilter').selectOption('mine');await meter.locator('#meter-tab-appearance').click();
  assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),1);
  await meter.locator('#meter-tab-settings').click();await meter.locator('#playerFilter').selectOption('all');await meter.locator('#meter-tab-appearance').click();
- await meter.getByRole('button',{name:'Replay sample changes'}).click();
- await appearance.locator('.meter-row:not(.is-exiting)').first().getByText('Sielva',{exact:true}).waitFor();
+ assert.equal(await meter.getByRole('button',{name:'Replay sample changes'}).count(),0);
+ assert.equal(await meter.locator('#appearance-before').count(),0);
+ assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),8);
  await meter.locator('[data-theme-key=aurora]').click();assert.equal(await appearance.getAttribute('data-bar-fill'),'metal');assert.equal(await meter.locator('[data-theme-key=aurora]').getAttribute('aria-pressed'),'true');await meter.locator('#visual-preview-size').selectOption('3');assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),3);await meter.locator('#visual-preview-state').selectOption('dead');await appearance.locator('.meter-row.own.dead').waitFor();await meter.locator('#visual-preview-state').selectOption('normal');await meter.locator('#visual-preview-size').selectOption('8');
  await meter.locator('.visual-group').filter({hasText:'Bars & color'}).locator('summary').click();await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
  await meter.locator('#appearance-preset').selectOption('combat');
