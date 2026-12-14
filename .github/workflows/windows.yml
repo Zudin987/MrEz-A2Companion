@@ -21,7 +21,7 @@ on:
       - '.github/workflows/windows.yml'
 concurrency:
   group: companion-windows-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref == 'refs/heads/feature/post-audit-ux-assurance' }}
 permissions:
   contents: read
 jobs:

@@ -208,7 +208,7 @@ function nav(tab){
  const target=document.querySelector(".rail [data-tab='" + pageOwner(tab) + "']");
  if(!target)return;
  if(tab===activeTab){$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
- cancelLayoutDelete();
+ cancelLayoutDelete();cancelRecovery();
  const main=$("workspace-content");
  scrollPositions.set(activeTab,main.scrollTop);
  activeTab=tab;
@@ -454,7 +454,9 @@ function receive(payload){
  if(payload?.event==="companionMeter"&&enabled("dps-meter")){
   const fight=payload.data;
   sessionAt=Date.now();
+  const wasLive=sessionLive;
   sessionLive=!!(fight&&!fight.idle&&!fight.ended&&fight.rows?.length);
+  if(wasLive&&!sessionLive&&wantsMeterProof)void verifyMeter(null);
   if(fight?.rows?.length){
    const next=(sessionLive?"Live":"Last fight")+" · "+String(fight.targetName||"Encounter").slice(0,72);
    if(next!==sessionFight){sessionFight=next;setText("session-note",next)}
@@ -785,7 +787,8 @@ let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
 const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Event timers","Performance"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
-let pendingLayoutDelete=null;
+let pendingLayoutDelete=null,pendingRecovery=null;
+function cancelRecovery(){pendingRecovery=null;$("recover-review").hidden=true;}
 function cancelLayoutDelete(){pendingLayoutDelete=null;$("profile-review").hidden=true;}
 function profileControls(selected=""){
  cancelLayoutDelete();
@@ -835,10 +838,12 @@ $("profile-confirm").onclick=()=>{
  const p=pendingLayoutDelete;if(!p||p!==selectedLayout()||profileBusy)return;
  void layoutAction(async()=>{persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");}).then(()=>$("profile-select").focus());
 };
-$("layout-profiles").addEventListener("toggle",()=>{if(!$("layout-profiles").open)cancelLayoutDelete();});
+$("layout-profiles").addEventListener("toggle",()=>{if(!$("layout-profiles").open){cancelLayoutDelete();cancelRecovery();}});
 $("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
  profileMessage("Applied "+r.moved+" · not visible "+r.skipped+names(r.skippedLabels)+" · failed "+r.failed+names(r.failedLabels)+"."+(r.skipped?" Show those overlays and apply again.":""));});
-$("profile-recover").onclick=()=>void layoutAction(async()=>{const r=await invoke("companion_layout_recover");profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened.");});
+$("profile-recover").onclick=()=>void layoutAction(async()=>{cancelRecovery();const rows=await visiblePositions();pendingRecovery=rows;setText("recover-preview","Check "+rows.map(r=>labelNames.get(r.label)||r.label).join(", ")+". Only these eligible visible windows can be moved. Shop calibration and saved profiles stay unchanged.");$("recover-review").hidden=false;$("recover-confirm").focus();});
+$("recover-cancel").onclick=()=>{cancelRecovery();profileMessage("Recovery cancelled. No windows moved.");$("profile-recover").focus();};
+$("recover-confirm").onclick=()=>void layoutAction(async()=>{const before=pendingRecovery;if(!before)return;cancelRecovery();const current=await visiblePositions();if(JSON.stringify(before)!==JSON.stringify(current))throw Error("Visible windows or positions changed. Review recovery again.");const r=await invoke("companion_layout_recover");profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened.");});
 for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{const panel=$(b.dataset.settingsJump);if(panel.tagName==="DETAILS")panel.open=true;const heading=panel.querySelector("h2,summary");heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:"start"});};
 $("profiles-shortcut").onclick=()=>{nav("overlay-visibility");$("layout-profiles").open=true;$("layout-profiles").scrollIntoView({block:"start"});};
 profileControls();

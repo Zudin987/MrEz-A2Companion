@@ -43,7 +43,7 @@ function pendingTracking(){
  trackingSummary();return pending;
 }
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();pendingTracking();});
-$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();if(JSON.stringify(next)===JSON.stringify(appliedPolicy)){Companion.put($("capture-status"),"Tracking already matches these settings.");return;}if(live&&!live.idle&&!live.ended&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&confirmedTracking!==JSON.stringify(next)){confirmedTracking=JSON.stringify(next);Companion.put($("capture-status"),"A fight is in progress. Click Apply again to end it and change tracking, or Cancel.");return;}confirmedTracking=null;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
+$("capture-save").onclick=async()=>{const b=$("capture-save");b.disabled=true;try{const next=captureRead();if(JSON.stringify(next)===JSON.stringify(appliedPolicy)){Companion.put($("capture-status"),"Tracking already matches these settings.");return;}if(live&&!live.idle&&!live.ended&&JSON.stringify(next)!==JSON.stringify(appliedPolicy)&&confirmedTracking!==JSON.stringify(next)){confirmedTracking=JSON.stringify(next);b.textContent="End encounter and apply tracking";Companion.put($("capture-status"),"A fight is in progress. Confirm to end it and change tracking, or Cancel to keep the current fight.");return;}confirmedTracking=null;await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;if(!pendingTracking())Companion.put($("capture-status"),"Tracking settings saved. A new encounter begins after changes.");}catch(e){Companion.put($("capture-status"),"Could not save: "+String(e));}finally{b.disabled=false;}};
 const historyKey=CompanionHistory.fightKey;
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
@@ -153,11 +153,12 @@ function paint(force=false){if(!ready)return;
   }
  }else if(visible&&activeMeterTab==="settings"&&force)updateColumnNotes();
  // Keep the same widget and screen position when switching between views.
- const standby=StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow);
- const output=MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:!!standby?.name,standbyForIdle});
+ const hasIdentity=!!(typeof character?.name==="string"&&character.name.trim());
+ const output=MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity,standbyForIdle});
  if(visible&&activeMeterTab==="appearance")Companion.put($("standby-eligibility"),output.reason);
  if(visible&&activeMeterTab==="settings")Companion.put($("idle-effective"),"Currently: "+(output.kind==="fight"?"Combat results. ":output.kind==="standby"?"Standby. ":"No meter window. ")+output.reason);
  if(output.kind==="standby"){
+   const standby=StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow);
    const look=resolveTheme("standby");
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
@@ -166,7 +167,7 @@ function paint(force=false){if(!ready)return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(output.kind==="hidden"){void overlay(null);return;}
- const displayed=quickFight||shown,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),reportBoss,canShowStandby:!!standby?.name&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -314,7 +315,7 @@ const visualOptions=document.querySelector(".appearance-options");
 function visualMode(advanced){
  $("visual-quick").removeAttribute("aria-pressed");$("visual-advanced").removeAttribute("aria-pressed");
  $("quick-text-size-field").hidden=!advanced;
- $("style-samples").hidden=!advanced;
+ $("style-samples").hidden=true;
  visualOptions.classList.toggle("ux-quick-visual",!advanced);
  $("visual-quick").hidden=!advanced;
  $("visual-advanced").hidden=advanced;
@@ -324,7 +325,7 @@ $("visual-advanced").onclick=()=>visualMode(true);
 visualMode(false);
 const textSizeKeys=["nameSize","numberSize","smallSize","headerSize"];function syncQuickTextSize(){const sizes=textSizeKeys.map(k=>String(prefs[k]));const value=sizes.every(x=>x===sizes[0])&&["85","100","115","125"].includes(sizes[0])?sizes[0]:"custom";$("quick-text-size").value=value;}
 $("quick-text-size").onchange=()=>{const n=Number($("quick-text-size").value);if(![85,100,115,125].includes(n))return;applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(textSizeKeys.map(k=>[k,n]))},appearanceBase);appearanceFeedback("Text size updated. Undo restores your previous sizes.");};
-const styleExamples=$("style-samples");for(const [v,title] of [["original","Original"],["solid","Solid"],["gradient","Gradient"],["gloss","Gloss"],["glass","Glass"],["metal","Metal"],["stripe","Stripe"],["segment","Segment"],["energy","Energy"],["pulse","Pulse"],["minimal","Minimal"],["outline","Outline"]]){const b=document.createElement("button"),swatch=document.createElement("span");b.type="button";b.dataset.fill=v;swatch.className="ux-fill-swatch";b.append(swatch,document.createTextNode(title));b.onclick=()=>{const control=$("barFill");control.value=v;control.dispatchEvent(new Event("change",{bubbles:true}));};styleExamples.append(b);}
+// All twelve fills remain available through the canonical selector and live preview.
 $("crop-center").onclick=()=>{for(const id of ["crop-x","crop-y"]){$(id).value="0";$(id).dispatchEvent(new Event("input",{bubbles:true}));}};
 let pendingPreview=0;
 function schedulePreview(key,value){
@@ -683,7 +684,7 @@ trackingSummary();
 const practiceFields=$("practice-delay").closest("label");
 const cue=disclosure("practice-cue","Optional countdown",[practiceFields,$("practice-start"),$("practice-clock"),$("tracking-info").querySelector("p:last-child")]);
 $("meter-tracking").append(cue);
-practice.onclick=()=>{jumpToSettings("meter-tracking");cue.open=true;$("capture-preset").focus()};
+practice.onclick=()=>{jumpToSettings("meter-tracking");cue.open=true;Companion.put($("capture-status"),"Countdown only: no tracking settings change until you apply. Applying a different target, scope or duration changes your saved tracking settings.");$("capture-preset").focus()};
 $("meter-general").querySelector("h3").textContent="In-game meter";
 $("visibilityMode").closest("label").before($("playerFilter").closest("label"));
 const idleEffective=MeterRender.el("p","muted");idleEffective.id="idle-effective";$("idle-summary").after(idleEffective);
@@ -747,6 +748,7 @@ function showChanges(){
   b.onclick=()=>{jumpToSettings("meter-tracking");for(let el=node.parentElement;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;node.focus();node.dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
   list.append(b);
  }
+ for(const [scope,key] of Object.entries(contentThemes)){if(!key)continue;const node=$("theme-"+scope);if(!node)continue;const b=MeterRender.el("button","","Activity override · "+scope);b.onclick=()=>{visualMode(true);for(let el=node.parentElement;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;node.focus();node.dispatchEvent(new Event("companion-reveal",{bubbles:true}))};list.append(b);}
  if(!list.childElementCount)list.textContent="No changes from "+(presetLabels[appearanceBase]||"defaults")+".";
  changed.querySelector(".toolbar")?.remove();changed.append(list);
 }
