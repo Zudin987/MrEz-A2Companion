@@ -418,3 +418,9 @@ main{padding-block:var(--space-5) 32px}
 .compact-panel .assistant-direct-actions button{min-height:34px;padding:6px 10px;background:transparent;border-color:transparent;color:var(--muted);font-size:12px}
 .compact-panel .assistant-direct-actions button:hover:not(:disabled){color:var(--text);background:var(--inset);border-color:var(--border)}
 .compact-panel .assistant-direct-actions button:focus-visible{outline:2px solid var(--accent)}
+
+/* Explicit return navigation above every assistant, independent of its enable state. */
+.pane>.assistant-back{display:inline-flex;align-items:center;min-height:32px;padding:4px 0;margin:0 0 8px;border:0;border-radius:4px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;text-align:left}
+.pane>.assistant-back:hover{color:var(--info);background:transparent}
+.pane>.assistant-back:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.pane>.assistant-back+h1{margin-top:0}
