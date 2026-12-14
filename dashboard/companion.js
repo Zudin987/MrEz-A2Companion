@@ -534,7 +534,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   const bottom=make("div","actions"),open=make("button","","Open");
   open.dataset.route=s.tab;open.setAttribute("aria-label","Open "+s.name);open.addEventListener("click",()=>nav(s.tab));const test=make("button","",s.tab==="performance"?"Preview readings":"Test / preview");test.type="button";test.disabled=!enabled(s.id);test.setAttribute("aria-label","Test "+s.name);test.onclick=()=>openResult({tab:s.tab,name:s.name,task:"preview"});bottom.append(switchFor(s),open);
   c.append(top,bottom);if(previous)previous.replaceWith(c);else cards.append(c);
-  const helpOpen=page.querySelector(".assistant-guide")?.open,toolsOpen=page.querySelector(".assistant-tools")?.open;
+  const helpOpen=page.querySelector(".assistant-guide")?.open;
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
   page.append(heading);
@@ -551,18 +551,10 @@ function render({label:focused,scope:focusScope}=controlFocus()){
    const guide=make("details","assistant-guide");guide.open=Boolean(helpOpen);
    guide.append(make("summary","","Help"),make("p","",guidance[s.tab]));
    panel.querySelector(".overlay-help").append(guide);
-   const extra=make("details","assistant-tools");extra.open=Boolean(toolsOpen);
-   extra.append(make("summary","","More actions"));
-   extra.querySelector("summary").setAttribute("aria-label","More actions for "+s.name);
-   extra.addEventListener("keydown",event=>{if(event.key==="Escape"&&extra.open){event.stopPropagation();extra.open=false;extra.querySelector("summary").focus();}});
-   const tools=make("div","context-tools");tools.append(pinControl(s),test);
-   if(enabled(s.id)){
-    const changed=make("button","","Show changed");changed.type="button";
-    changed.onclick=()=>openResult({tab:s.tab,name:s.name,task:"changes"});
-    tools.append(changed);
-   }
-   tools.addEventListener("click",event=>{if(event.target.closest("button"))extra.open=false;});
-   extra.append(tools);panel.append(extra);
+   const tools=make("div","context-tools assistant-direct-actions");
+   tools.setAttribute("aria-label","Assistant actions");
+   tools.append(pinControl(s),test);
+   panel.append(tools);
   }
   if(loaded&&!p){const missing=make("div","panel missing-panel"),retry=make("button","","Refresh assistant status");missing.append(make("h2","","Assistant could not load"),make("p","","This built-in assistant is missing from the registered runtime. Check for an application update or reinstall the complete installer. Your saved preferences are not deleted."));retry.addEventListener("click",()=>{lastList=0;refresh()});missing.append(retry);page.append(missing)}else if(p&&!p.error&&!enabled(s.id)){page.append(make("div","panel off-sample","Example · "+examples[s.tab]),make("p","disabled-message","Off · Enable to use live data and saved controls."))}
   const row=make("tr"),th=make("th","",s.name);row.dataset.assistant=s.id;th.scope="row";row.append(th);
