@@ -331,6 +331,7 @@
   }else if(target.id==="retry-radar"&&target.hidden){
    guide("radar-enabled","Restart is available after a radar error.");
   }
+  pageRoutes.get(root)?.(target);
   for(let depth=0;depth<4;depth++){
    for(let p=target.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
    if(target.getClientRects().length)break;
