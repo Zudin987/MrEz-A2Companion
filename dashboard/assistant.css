@@ -216,3 +216,10 @@ button,select{min-height:36px}
 #tracker-layout-preview{margin-top:12px;background:var(--field)}
 #performance-preview .ux-sample{font-variant-numeric:tabular-nums}
 @media(max-width:480px){.ux-page-tabs{gap:0 12px}.ux-page-tabs button{min-height:36px;font-size:12px}}
+
+.ux-changed-list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:8px 0;gap:0;font-size:13px}
+.ux-changed-list :is(dt,dd){padding:8px 0;border-top:1px solid var(--line);margin:0;overflow-wrap:anywhere}
+.ux-changed-list dd{text-align:right;color:var(--muted)}
+#radar-sample.ux-direct-section{margin-top:0;padding:12px;border:1px solid var(--line);background:var(--field);border-radius:8px}
+#radar-sample.ux-direct-section .ux-direct-title{font-size:12px}
+#shop-adjust[data-focused-view=true][open]>summary .ux-route-action{color:var(--accent)}
