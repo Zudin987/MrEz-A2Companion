@@ -33,6 +33,10 @@
   }
   if(get("pane-bosses")){
    const control=q(".callout-options");control.open=true;
+   const summary=control.querySelector("summary");
+   const heading=make("h2",summary.textContent);heading.className="ux-always-title";
+   summary.hidden=true;summary.after(heading);
+   control.addEventListener("toggle",()=>{if(!control.open)control.open=true});
    const customize=fold("raid-options","Customize mechanics, overlay and audio",q("nav.tabs"),...root.querySelectorAll(".pane"));
    const voice=make("button","Voice settings");voice.type="button";voice.className="voice-shortcut";
    voice.onclick=()=>{customize.open=true;get("tab-voice").click();revealControl(q(".voiceName"))};
@@ -84,6 +88,23 @@
     get("shop-vision-grid").hidden=purchase;
    };
    new MutationObserver(sync).observe(get("shop-progress"),{childList:true,attributes:true,attributeFilter:["data-phase"]});sync();
+  }
+  // Explicit task links for optional preferences, not data/encounter disclosures.
+  const optionalActions=new Map([
+   ["Advanced timer settings","Configure"],["Reset standalone overlay","Review"],
+   ["Preview readings","Preview"],["History actions","Manage"],
+   ["Manual tracking","Configure"],["Advanced tracking & prediction","Configure"],
+   ["Preview radar without a cube","Preview"],["Reset visual detection","Review"],
+   ["Compatibility mode","Configure"],["Live badge controls","Manage"],
+   ["Repeat & do not disturb","Configure"],["Reset notification settings","Review"]
+  ]);
+  for(const detail of root.querySelectorAll("details:not(.ux-config-route)")){
+   const summary=detail.querySelector(":scope > summary");
+   const title=summary?.textContent.trim(),action=optionalActions.get(title);
+   if(!action)continue;
+   detail.classList.add("ux-config-route","ux-inline-route");
+   configureSummary(detail,title,action);
+   detail.addEventListener("toggle",()=>configureSummary(detail,title,action));
   }
   const diagnostics=get("shop-diagnostics");
   if(diagnostics){
