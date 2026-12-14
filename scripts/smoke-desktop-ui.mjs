@@ -181,7 +181,7 @@ try{
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();
- assert(!await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).isVisible(),'Secondary actions stay collapsed');await shell.locator('#performance .assistant-tools > summary').click();await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();await shell.locator('#performance .assistant-tools > summary').click();
+ assert(!await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).isVisible(),'Secondary actions stay collapsed');await shell.locator('#performance .assistant-tools > summary').click();await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();assert(!await shell.locator('#performance .assistant-tools').evaluate(e=>e.open),'Action menu must close after activation');
  await shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('#performance-preview[open] > summary').waitFor();
  const performanceHelp=shell.locator('#performance .compact-panel > button');
  await performanceHelp.press('Enter');await shell.locator('#performance .compact-panel > button[aria-expanded=true]').waitFor();
