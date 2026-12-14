@@ -292,7 +292,7 @@ try{
     const active=shell.locator('.embedded-panel:visible');
     await active.locator('iframe').waitFor();
     await active.locator('.loading').waitFor({state:'detached'});
-    await active.frameLocator('iframe').locator('.surface').first().waitFor();
+    await active.frameLocator('iframe').locator('.surface:visible').first().waitFor().catch(error=>{throw new Error('No visible assistant surface: '+tab+' at '+width+'px',{cause:error})});
     if(tab==='cube')await active.frameLocator('iframe').getByText('Waiting for your bag inventory',{exact:true}).waitFor();
     const dimensions=await active.frameLocator('iframe').locator('body').evaluate(e=>({
      body:e.scrollWidth, width:document.documentElement.clientWidth
@@ -880,7 +880,7 @@ try{
   page.on('console',msg=>{if(msg.type()==='error'&&/module failed|TypeError|ReferenceError|SyntaxError/i.test(msg.text()))errors.push(msg.text())});
   await page.goto('http://127.0.0.1:'+server.address().port+'/?assistant='+name);
   await page.waitForFunction(()=>window.ready===true,{},{timeout:20000});
-  const frame=page.frameLocator('iframe');await frame.locator('.surface').first().waitFor();
+  const frame=page.frameLocator('iframe');await frame.locator('.surface:visible').first().waitFor();
   const check=async()=>{
    const color=await frame.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor);
    assert.equal(color,'rgb(17, 23, 32)',name+' desktop canvas must match the shared #111720 palette');
