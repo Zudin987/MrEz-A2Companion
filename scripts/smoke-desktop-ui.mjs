@@ -872,7 +872,9 @@ try{
  await shell.context().tracing.stop();
  await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  // Primary decisions only. Opening a disclosure is one decision.
- const budget={'boss-telegraph':10,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':12,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16};
+ // Raid: 11 controls intentionally allow direct Overview, Mechanics, Overlay and Voice tabs.
+ // This replaces the hidden configuration route, avoids nested navigation, and keeps all alert switches and tests.
+ const budget={'boss-telegraph':11,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':12,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16};
  const counts={};
  for(const name of names){
   const page=await browser.newPage({viewport:{width:1200,height:950}});
