@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const defaults={...MeterLogic.appearanceDefaults,inkContrast:false,accessiblePace:false,meterKeys:"off",barBasis:"leader",percentBasis:"share",overlay:true,lock:false,visibilityMode:"30",preserveEncounter:true,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standby:true,standbyInfo:"full",standbyHideDungeon:false,standbyHideAbyss:false,standbyHideWorld:false,scale:100,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all",performanceWindow:600};
+const defaults={...MeterLogic.appearanceDefaults,inkContrast:false,accessiblePace:false,meterKeys:"off",barBasis:"leader",percentBasis:"share",overlay:true,lock:false,visibilityMode:"30",preserveEncounter:true,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standbyInfo:"full",pvpTimeout:5,scale:100,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all",performanceWindow:600};
 let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
 let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null;
@@ -22,6 +22,33 @@ let reportBoss=false;
 a2.on("companionReportBoss",value=>{reportBoss=value===true;if(ready)paint(true)});
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={},contentThemeFull={};
 let savedRetention=defaults.retention,previousPrefs={};
+const PVP_KEY="meter-pvp-v1";
+let pvp=null,pvpTimer=null,pvpDirty=false,pvpWriting=false,pvpSaveError="",pvpSelected=null,pvpHistorySig="";
+function pvpStatus(){const node=$("pvp-save-status");node.textContent=pvpSaveError||(pvpDirty||pvpWriting?"Saving PvP history…":"PvP history saved locally.");$("pvp-retry").hidden=!pvpSaveError||!pvp;}
+async function savePvp(){if(!pvp||pvpWriting)return;pvpWriting=true;try{while(pvpDirty){pvpDirty=false;try{await a2.storage.set(PVP_KEY,JSON.parse(JSON.stringify(pvp.data())));pvpSaveError="";}catch(e){pvpDirty=true;pvpSaveError="PvP history not saved: "+String(e?.message||e);break;}}}finally{pvpWriting=false;pvpStatus();}}
+function pvpChanged(){pvpDirty=true;pvpHistorySig="";pvpStatus();void savePvp();}
+function schedulePvp(){clearTimeout(pvpTimer);pvpTimer=null;const view=pvp?.view();if(!view)return;const remaining=view.last+PvpSessions.timeout(prefs.pvpTimeout)*60000-Date.now();if(remaining<=0){pvp.end();pvpChanged();return;}pvpTimer=setTimeout(()=>{if(pvp?.expire(Date.now(),prefs.pvpTimeout)){pvpChanged();paint(true);}else schedulePvp();},remaining+5);}
+function endPvp(){if(pvp?.end()){schedulePvp();pvpChanged();paint(true);}}
+function renderPvp(){
+ const data=pvp?.data(),select=$("pvp-character"),list=$("pvp-history-list"),totals=$("pvp-totals");
+ const profiles=data?.profiles||[],selected=pvpSelected&&profiles.some(p=>p.key===pvpSelected)?pvpSelected:pvp?.key()||profiles[0]?.key||"";
+ const options=[...new Set([selected,...profiles.map(p=>p.key)].filter(Boolean))];
+ const sig=JSON.stringify(options);if(select.dataset.signature!==sig){select.dataset.signature=sig;select.replaceChildren(...options.map(key=>{const [server,name]=JSON.parse(key);return new Option(name+" · "+server,key);}));}
+ select.value=selected;
+ const current=pvp?.view(),paintSig=JSON.stringify([selected,current,profiles.find(p=>p.key===selected)?.total]);
+ if(pvpHistorySig===paintSig)return;pvpHistorySig=paintSig;
+ const total=profiles.find(p=>p.key===selected)?.total||{};
+ totals.replaceChildren(...PvpSessions.kinds.map(k=>{const box=MeterRender.el("div","pvp-history-stat "+k);box.append(MeterRender.el("small","",k==="kill"?"Kills":k==="death"?"Deaths":"Assists"),MeterRender.el("strong","",Number(total[k]||0).toLocaleString()));return box;}));
+ $("pvp-current").textContent=current?"Active · "+current.location+" · "+PvpSessions.kinds.map(k=>current.counts[k]).join(" / "):"No active session.";$("pvp-end").disabled=!current;
+ const rows=(data?.sessions||[]).filter(s=>s.key===selected);
+ list.replaceChildren(...rows.map(s=>{const row=MeterRender.el("div","pvp-history-row");const info=MeterRender.el("div","");info.append(MeterRender.el("strong","",PvpSessions.location(s.map)),MeterRender.el("small","muted",new Date(s.start).toLocaleString()+" · "+MeterLogic.elapsed(Math.max(0,s.last-s.start))));row.append(info,MeterRender.el("strong","pvp-history-score",PvpSessions.kinds.map(k=>s.counts[k]).join(" / ")));return row;}));
+ if(!rows.length)list.append(MeterRender.el("p","muted","No recorded PvP sessions for this character."));
+ pvpStatus();
+}
+$("pvp-character").onchange=()=>{pvpSelected=$("pvp-character").value;renderPvp();};
+$("pvp-end").onclick=endPvp;
+$("pvp-retry").onclick=()=>void savePvp();
+a2.on("kda",e=>{if(!pvp||!gameRunning)return;try{if(pvp.add(e,Date.now(),prefs.pvpTimeout)){standbyForIdle=true;manualLast=false;pvpChanged();schedulePvp();paint(true);}}catch(err){pvpSaveError=String(err?.message||err);pvpStatus();}});
 const savePrefs=Companion.preference(async v=>{
  await a2.storage.set("meter-prefs",v);
  if(v.retention!==savedRetention){
@@ -137,12 +164,12 @@ function renderHistoryReport(force=false){
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,{...selected,detailStatus:"History"});else $("history-skills").replaceChildren();
 }
-function selectMeterTab(tab){if(!["live","history","settings","appearance"].includes(tab))return;if(tab!=="settings")cancelRetention();if(tab!=="appearance"){cancelPresetReview();discardDraft(false)}if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
+function selectMeterTab(tab){if(!["live","history","pvp","settings","appearance"].includes(tab))return;if(tab!=="settings")cancelRetention();if(tab!=="appearance"){cancelPresetReview();discardDraft(false)}if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
 for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selectMeterTab(b.dataset.meterTab);
 $("open-visuals").onclick=()=>selectMeterTab("appearance");
 $("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-search").focus({preventScroll:true});};
 let detailWatchSignature="";function syncDetailWatch(){if(typeof a2.meterDetails!=="function")return;const ids=prefs.record?[null,null]:[visible&&activeMeterTab==="live"&&!previewMode?embedded.id():null,prefs.overlay&&!quickFight?detached.id():null];const sig=JSON.stringify([live?.id,ids,prefs.record]);if(sig===detailWatchSignature)return;detailWatchSignature=sig;void a2.meterDetails(ids).catch(()=>{if(detailWatchSignature===sig)detailWatchSignature="";});}
-function paint(force=false){if(!ready)return;scheduleIdlePaint();
+function paint(force=false){if(!ready)return;scheduleIdlePaint();if(visible&&activeMeterTab==="pvp"&&force)renderPvp();
  if(visible&&activeMeterTab==="live")trackingEvidence();
  const shown=currentDisplay(),v=previewMode?MeterLogic.demo():live||retained;
  if(!prefs.overlay)detached.clear();
@@ -166,7 +193,7 @@ function paint(force=false){if(!ready)return;scheduleIdlePaint();
  if(visible&&activeMeterTab==="appearance")Companion.put($("standby-eligibility"),output.reason);
  if(visible&&activeMeterTab==="settings")Companion.put($("idle-effective"),"Currently: "+(output.kind==="fight"?"Combat results. ":output.kind==="standby"?"Standby. ":"No meter window. ")+output.reason);
  if(output.kind==="standby"){
-   const standby=StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow);
+   const standby={...StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow),pvp:pvp?.view()||null};
    const look=MeterLogic.standbyLook(prefs);
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
@@ -197,17 +224,17 @@ a2.on("character",value=>{
  if(character?.name&&value?.name&&(character.name!==value.name||character.serverId&&value.serverId&&character.serverId!==value.serverId)){
   forgetEncounter();buffSample=null;
  }
- character=value;paint();
+ const identityChanged=PvpSessions.identity(character)!==PvpSessions.identity(value);character=value;if(pvp){if(pvp.character(value))pvpChanged();if(identityChanged){pvpSelected=null;schedulePvp();}}paint(identityChanged);
 });
 a2.on("companionStandby",value=>{
  const wasOutside=standbyTelemetry?.outside===true;
- standbyTelemetry=value;
+ standbyTelemetry=value;if(pvp?.area(value?.mapId)){pvpChanged();schedulePvp();paint(true);}
  if(Object.hasOwn(value||{},"practice"))syncPractice(value.practice);
  if(!live||live.idle||wasOutside||value?.outside||activeMeterTab==="appearance")paint();
 });
 a2.on("game",value=>{
  gameRunning=value?.running===true;
- if(!gameRunning){syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
+ if(!gameRunning){if(pvp?.disconnect())pvpChanged();character=null;schedulePvp();syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
  paint();
 });
 function paintAppearance(overrides={}){
@@ -237,7 +264,7 @@ function syncBarOpacity(value){
  $("barOpacity").value=String(automatic?Math.round(prefs.opacity*.84):value);
  $("bar-opacity-value").textContent=automatic?"Auto":value+"%";
 }
-function storePrefs(){void savePrefs({...previousPrefs,...prefs,appearanceBase,visualStudioVersion:1,contentThemes,contentThemeFull});}
+function storePrefs(){const next={...previousPrefs,...prefs,appearanceBase,visualStudioVersion:1,contentThemes,contentThemeFull};for(const k of ["standby","standbyHideDungeon","standbyHideAbyss","standbyHideWorld"])delete next[k];void savePrefs(next);}
 function activityPreset(scope){const key=contentThemes[scope];if(!key)return null;return key.startsWith("custom:")?customPresets.find(x=>x.name===key.slice(7))?.values:builtins[key];}
 function resolveTheme(scope,look=prefs){return MeterLogic.activityLook(look,activityPreset(scope),scope,contentThemeFull[scope]===true);}
 function themeScopeText(scope){return contentThemeFull[scope]===true?"Full saved appearance":"Cosmetics only";}
@@ -341,8 +368,9 @@ function changePreference(key,value){
  if(key==="panelColor"&&!prefs.panelTint){prefs.panelTint=60;syncControls();}
  if(key==="standbyTint"&&!prefs.standbyTintAmount){prefs.standbyTintAmount=30;syncControls();}
  if(key.startsWith("color_")){prefs.barColorMode="custom";syncControls();}
- if(["standby","standbyHideDungeon","standbyHideAbyss","standbyHideWorld","visibilityMode"].includes(key)){standbyForIdle=false;manualLast=false;}
- if(["overlay","visibilityMode","preserveEncounter","standby","standbyHideDungeon","standbyHideAbyss","standbyHideWorld"].includes(key))describeIdle();
+ if(key==="pvpTimeout")schedulePvp();
+ if(key==="visibilityMode"){standbyForIdle=false;manualLast=false;}
+ if(["overlay","visibilityMode","preserveEncounter"].includes(key))describeIdle();
  if(key==="animation"&&value!=="legacy")prefs.motion=value!=="instant";
  if(key==="preserveEncounter"&&!value)retained=null;
  if(key==="barOpacity"||key==="opacity")syncBarOpacity(prefs.barOpacity);
@@ -446,8 +474,9 @@ $("history-unpin").onclick=()=>{compareRequest++;comparisonBase=null;renderHisto
 $("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,250)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
 $("appearance-preview").onclick=()=>{previewMode=!previewMode;embedded.clear();$("skills").replaceChildren();$("appearance-preview").textContent=previewMode?"Return to live data":"Preview appearance";paint(true);};
 a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?.action==="close-details"){detached.clear();paint(true);}return;}if(name!=="meter")return;
+ if(data?.action==="pvp-end"&&!prefs.lock){endPvp();return;}
  if(data?.action==="last-encounter"&&!prefs.lock&&!quickFight&&lastEncounter&&(!live||live.idle)){manualLast=true;standbyForIdle=false;paint(true);return;}
- if(data?.action==="standby"&&!prefs.lock&&!quickFight&&(!live||live.idle)&&prefs.standby&&MeterLogic.standbyAllowed(prefs,standbyTelemetry)){manualLast=false;standbyForIdle=true;paint(true);return;}
+ if(data?.action==="standby"&&!prefs.lock&&!quickFight&&(!live||live.idle)&&gameRunning){manualLast=false;standbyForIdle=true;paint(true);return;}
  if(data?.action==="history"){const token=++quickToken;if(!data.value){quickFight=null;paint(true);return;}const entry=history.find(f=>f.id===data.value);if(entry){const saved=await a2.storage.get(entry.key).catch(()=>null);if(token===quickToken&&currentDisplay()&&saved&&Array.isArray(saved.rows)){quickFight=saved;paint(true);}}return;}if(data?.action==="details"){const source=quickFight||currentDisplay(),row=MeterLogic.rows(source).find(r=>r.id===data.id);if(row)detached.select(source,row);paint(true);}else if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="resize"&&!prefs.lock){const width=Math.max(320,Math.min(640,Math.round(Number(data.width)||398)));prefs={...prefs,width};storePrefs();paint(true);}else if(data?.action==="metric"){prefs={...prefs,metric:prefs.metric==="dps"?"damage":"dps"};$("metric").value=prefs.metric;storePrefs();paint(true);}else if(data?.action==="hide"){$("overlay").checked=false;prefs={...prefs,overlay:false};describeIdle();storePrefs();paint(true);}else if(data?.action==="lock"){try{await a2.widgets.lock(!prefs.lock);prefs={...prefs,lock:!prefs.lock};$("lock").checked=prefs.lock;storePrefs();paint(true);}catch(e){feedback(String(e));}}});
 $("save-enrage").onclick=async()=>{if(!live||live.dummy||live.npc==null||live.mapId==null){feedback("Engage a dungeon boss first to configure its verified enrage duration.");return;}const seconds=Number($("enrage-seconds").value);if(!Number.isInteger(seconds)||seconds<0||seconds>3600){feedback("Enter a duration from 0 to 3600 seconds.");return;}const key=live.mapId+":"+live.npc;const next={...enrageDurations};if(seconds===0)delete next[key];else next[key]=seconds;if(Object.keys(next).length>128){feedback("Enrage configuration limit reached.");return;}try{await a2.storage.set("meter-enrage",next);enrageDurations=next;feedback("Enrage duration saved for "+live.targetName);paint(true);}catch(e){feedback(String(e));}};
 const originalLook={...MeterLogic.appearanceDefaults,opacity:64,overall:100,scale:100};
@@ -476,9 +505,8 @@ function syncAppearancePreset(){
 function describeIdle(){
  const mode=prefs.visibilityMode;
  const until=mode==="always"?"Keep results until the next encounter":mode==="immediate"?"Hide results immediately":"Keep results for "+mode+" seconds";
- const standby=!prefs.standby?"Standby is off; the overlay disappears when results expire.":"Standby appears automatically when results expire. Disable Standby Card to show nothing when idle.";
- const hidden=[prefs.standbyHideDungeon?"dungeons":null,prefs.standbyHideAbyss?"Abyss":null,prefs.standbyHideWorld?"open world and towns":null].filter(Boolean);const abyss=prefs.standby&&hidden.length?" Standby hidden in "+hidden.join(", ")+".":"";
- $("idle-summary").textContent=!prefs.overlay?"Overlay is off.":until+(mode!=="immediate"&&!prefs.preserveEncounter?" or until you change maps":"")+". "+standby+abyss;
+ const standby="Standby appears automatically when results expire.";
+ $("idle-summary").textContent=!prefs.overlay?"Overlay is off.":until+(mode!=="immediate"&&!prefs.preserveEncounter?" or until you change maps":"")+". "+standby;
 }
 function syncControls(){
  cancelAnimationFrame(pendingPreview);syncRelevant();
@@ -693,7 +721,7 @@ $("visibilityMode").closest("label").before($("playerFilter").closest("label"));
 const idleEffective=MeterRender.el("p","muted");idleEffective.id="idle-effective";$("idle-summary").after(idleEffective);
 const idle=disclosure("after-combat-more","After combat options",[$("preserveEncounter").closest("label")]);
 $("lock").closest("label").querySelector("b").textContent="Lock position and pass clicks through";
-idle.prepend($("standby-visibility-controls"));
+
 idle.prepend(idle.querySelector("summary"));
 const afterLink=MeterRender.el("button","","After combat settings");
 afterLink.onclick=()=>{selectMeterTab("settings");idle.open=true;window.revealMeterEditor?.($("visibilityMode"));$("visibilityMode").focus();$("visibilityMode").dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
@@ -831,6 +859,7 @@ $("meter-panel-settings").querySelector(".section-head p").textContent="Display 
 $("meter-panel-history").querySelector(".section-head")?.append(Object.assign(document.createElement("button"),{textContent:"Recording and storage",onclick:()=>jumpToSettings("meter-history-config")}));
 
 async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;const capture=await a2.storage.get("meter-capture-policy");if(capture!=null&&(typeof capture!=="object"||Array.isArray(capture)))throw Error("Saved tracking policy is invalid; restart or restore before editing.");captureSync(capture);const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs");if(p!=null&&(typeof p!=="object"||Array.isArray(p)))throw Error("Saved meter preferences could not be read safely. Restart or restore the saved profile before editing.");if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyInfo=MeterLogic.standbyMode(p.standbyInfo,p);delete prefs.idle;}
+ prefs.pvpTimeout=PvpSessions.timeout(prefs.pvpTimeout);try{pvp=PvpSessions.create(await a2.storage.get(PVP_KEY)??null);if(gameRunning){pvp.character(character);pvp.area(standbyTelemetry?.mapId);}}catch(e){pvpSaveError="PvP recording unavailable: "+String(e?.message||e);}pvpStatus();
  if(!["never","day","week"].includes(prefs.retention))prefs.retention="never";
  savedRetention=prefs.retention;
  if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50&&value){contentThemes[scope]=value;contentThemeFull[scope]=MeterLogic.legacyActivityFull(p,scope);}}}
@@ -976,7 +1005,7 @@ document.addEventListener("keydown",e=>{
   case "KeyO":$("overlay").click();break;
   case "KeyV":quickFight=null;quickToken++;$("live").click();paint(true);break;
   case "KeyP":{const row=MeterLogic.rows(live||retained).find(x=>x.own);if(row){$("live").click();details(row);}break;}
-  case "KeyS":$("standby").click();break;
+  case "KeyS":selectMeterTab("appearance");$("meter-standby").scrollIntoView({block:"nearest"});break;
   default:return;
  }
  e.preventDefault();

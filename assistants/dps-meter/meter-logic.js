@@ -116,15 +116,7 @@ const MeterLogic=(()=>{
   return Number.isFinite(idleSince)&&now-idleSince<Number(mode)*1000?v:null;
  }
  // The same decision drives the widget and the explanation of its effective state.
- function standbyAllowed(prefs,telemetry){
-  const map=telemetry?.mapId;
-  if(Number.isInteger(map)&&map>0){
-   if(map>=600000&&map<700000)return !prefs.standbyHideDungeon;
-   if(map>=20&&map<=23)return !prefs.standbyHideAbyss;
-   return !prefs.standbyHideWorld;
-  }
-  return telemetry?.outside===true&&!prefs.standbyHideWorld;
- }
+ function standbyAllowed(){return true;}
  const standbyModes=["full","energy","energy-ping","energy-average","ping","average","both","identity"];
  function standbyMode(value,legacy={}){
   if(standbyModes.includes(value))return value;
@@ -139,9 +131,9 @@ const MeterLogic=(()=>{
   if(!prefs.overlay)return {kind:"hidden",reason:"Show overlay is off."};
   if(quickFight)return {kind:"fight",reason:"Viewing a saved fight."};
   if(shown&&!shown.idle)return {kind:"fight",reason:"Combat is active."};
-  const eligible=prefs.standby&&gameRunning&&(!live||live.idle)&&standbyAllowed(prefs,telemetry);
+  const eligible=gameRunning&&(!live||live.idle);
   if(eligible&&hasIdentity&&(!shown||standbyForIdle))return {kind:"standby",reason:"Standby is eligible. Workspace visibility rules may still hide it."};
-  const reason=!prefs.standby?"Standby card is off. The overlay hides when results expire.":!gameRunning?"Waiting for AION 2.":!eligible?"Standby is hidden for this area or waiting for map data.":!hasIdentity?"Waiting for character information.":"Keeping the last combat results for the selected duration.";
+  const reason=!gameRunning?"Waiting for AION 2.":!eligible?"Combat is active.":!hasIdentity?"Waiting for character information.":"Keeping the last combat results for the selected duration.";
   return {kind:shown?"fight":"hidden",reason};
  }
  function groupPace(v,durations){

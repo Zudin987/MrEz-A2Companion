@@ -1,0 +1,32 @@
+const PvpSessions=(()=>{
+ const kinds=["kill","death","assist"],zero=()=>({kill:0,death:0,assist:0});
+ const timeout=v=>[1,3,5,10,15,30].includes(Number(v))?Number(v):5;
+ const identity=c=>{const n=typeof c?.name==="string"?c.name.trim().slice(0,100):"",s=c?.serverId;return n&&(typeof s==="number"&&Number.isFinite(s)&&s>0||typeof s==="string"&&s.trim()&&s!=="0")?JSON.stringify([String(s),n]):null;};
+ const location=x=>x>=20&&x<=23?"Abyss":x?"Map "+x:"Unknown location";
+ function create(saved=null){
+  if(saved!==null&&(!saved||saved.version!==1||!Array.isArray(saved.profiles)||!Array.isArray(saved.sessions)||!Array.isArray(saved.seen)))throw Error("Invalid PvP history; existing data was not overwritten.");
+  const data=saved||{version:1,profiles:[],sessions:[],seen:[]};
+  let key=null,map=null,active=null;
+  const profile=()=>data.profiles.find(p=>p.key===key);
+  function end(){const had=!!active;active=null;return had;}
+  function character(c){const next=identity(c);if(next===key)return false;const changed=end();key=next;return changed;}
+  function area(next){if(!Number.isSafeInteger(next)||next<=0||next===map)return false;let changed=false;if(active){if(active.map===null){active.map=next;changed=true;}else changed=end();}map=next;return changed;}
+  function disconnect(){const changed=end();key=null;map=null;return changed;}
+  function expire(now,minutes){return !!active&&now-active.last>=timeout(minutes)*60000&&end();}
+  function add(e,now,minutes){
+   if(!key||!kinds.includes(e?.kind)||!Number.isSafeInteger(e?.at)||e.at<=0||!Number.isSafeInteger(e?.seq)||e.seq<1)return false;
+   const stamp=key+"|"+e.seq+"|"+e.at+"|"+e.kind;
+   if(data.seen.includes(stamp)||e.at<now-120000||e.at>now+30000||active&&e.at<active.last)return false;
+   expire(e.at,minutes);
+   let p=profile();
+   if(!p){if(data.profiles.length>=500)throw Error("PvP character storage limit reached.");p={key,total:zero()};data.profiles.push(p);}
+   if(!active){active={key,start:e.at,last:e.at,map,counts:zero()};data.sessions.unshift(active);if(data.sessions.length>500)data.sessions.length=500;}
+   active.last=e.at;active.counts[e.kind]++;p.total[e.kind]++;
+   data.seen.push(stamp);if(data.seen.length>128)data.seen.shift();
+   return true;
+  }
+  const view=()=>active?{start:active.start,last:active.last,location:location(active.map),counts:{...active.counts},total:{...profile().total}}:null;
+  return {character,area,disconnect,expire,add,end,view,key:()=>key,data:()=>data};
+ }
+ return {create,timeout,identity,location,kinds};
+})();

@@ -10,7 +10,7 @@ function paint(){if(!current)return;root.hidden=false;
  root.classList.toggle("collapsed",!standby&&collapsed);
  const prefs={...current.prefs,...(drag?{width:drag.width}:{})};
  if(standby){
-  StandbyCard.render(root,standby,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"settings"}).catch(()=>{});},prefs.canShowLast?()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"last-encounter"}).catch(()=>{});}:null);
+  StandbyCard.render(root,standby,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"settings"}).catch(()=>{});},prefs.canShowLast?()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"last-encounter"}).catch(()=>{});}:null,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"pvp-end"}).catch(()=>{});});
   const revision=current.wallpaperRevision||0;
   if(revision!==wallpaperRequest){
    wallpaperRequest=revision;

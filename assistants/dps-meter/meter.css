@@ -1166,3 +1166,19 @@ body>.hud.detail-window.player-report{
 }
 
 .standby-last{position:absolute;top:7px;right:39px;z-index:3;border:1px solid #cfba8a55;border-radius:4px;background:#18212ddd;color:var(--gold);font-size:11px;font-weight:600;padding:5px 8px;opacity:0;pointer-events:none;cursor:pointer;transition:opacity .16s ease}.standby-last[hidden],.meter.is-locked .standby-last{display:none!important}#meter.is-standby:hover .standby-last,#meter.is-standby:focus-within .standby-last{opacity:1;pointer-events:auto}
+
+/* Lightweight KDA extension uses the existing standby widget. */
+.standby-pvp{padding:8px 13px 10px;border-top:1px solid #a9967750;background:rgba(23,29,39,var(--alpha));}
+.standby-pvp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;color:var(--gold);font-size:10px;letter-spacing:.07em;text-transform:uppercase}
+.standby-pvp-close{background:transparent;border:1px solid #8994a050;color:#d6dde7;border-radius:4px;font-size:17px;width:23px;height:23px;line-height:18px;padding:0;cursor:pointer}
+.standby-pvp-close:hover{background:#83464c;color:white}.meter.is-locked .standby-pvp-close{display:none}
+.standby-pvp-grid,.pvp-history-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.standby-pvp-stat,.pvp-history-stat{text-align:center;min-width:0;display:flex;flex-direction:column;gap:3px;font-variant-numeric:tabular-nums}
+.standby-pvp-stat+ .standby-pvp-stat{border-left:1px solid #8492a533}
+.standby-pvp-stat span,.pvp-history-stat small{color:#c0c8d4;font-size:10px;text-transform:uppercase}
+.standby-pvp-stat strong,.pvp-history-stat strong{font-size:25px;line-height:1.1;overflow-wrap:anywhere}
+.standby-pvp-stat small{color:#a6b1c0;font-size:10px;overflow-wrap:anywhere}
+.standby-pvp-stat.kill strong,.pvp-history-stat.kill strong{color:#81dfaa}
+.standby-pvp-stat.death strong,.pvp-history-stat.death strong{color:#ff989c}
+.standby-pvp-stat.assist strong,.pvp-history-stat.assist strong{color:#92c1fc}
+.pvp-history-totals{padding:12px 0}.pvp-history-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #7b879334}.pvp-history-row>div{display:grid;gap:3px}.pvp-history-score{white-space:nowrap;font-variant-numeric:tabular-nums}
