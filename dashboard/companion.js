@@ -196,7 +196,7 @@ function nav(tab){
  cancelLayoutDelete();
  const main=$("workspace-content");
  scrollPositions.set(activeTab,main.scrollTop);
- activeTab=tab;pveTabEpoch++;if(tab==="pve-stat")void pveRefresh();
+ activeTab=tab;pveTabEpoch++;if(tab==="pve-stat")void pveRefresh();else if(pveCurrent||pveBaseline)pveClear();
  try{localStorage.setItem("mrez.workspace.lastPage",tab)}catch{}
  for(const b of document.querySelectorAll(".rail nav button"))b.toggleAttribute("aria-current",b===target);
  target.setAttribute("aria-current","page");
