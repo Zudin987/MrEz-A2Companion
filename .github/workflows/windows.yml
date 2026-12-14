@@ -275,6 +275,13 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.10.3'){$notes=@'
+          - PvE Stat Check: automatic pet and mount direct rating attribution from synced collection data, with a manual fallback.
+          - Equipped title and wing effects, comparison references, and per-character saved collection totals.
+          - Unknown collection effects stay unattributed; live ratings remain unchanged.
+          - Manual updating while AION 2 stays open remains supported.
+          '@
+          }
           if($version -ceq '1.10.2'){$notes=@'
           - Redesigned DPS Meter settings and appearance with direct category pages and live previews.
           - Added Back to Assistants navigation and reorganized every assistant, Overlays and Settings.
