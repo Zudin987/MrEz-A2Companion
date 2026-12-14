@@ -398,6 +398,9 @@ function explainOverlay(spec){
  }
  return hints[0]||localReason(id)||"Check overlay settings and try the preview.";
 }
+document.addEventListener("pointerdown",event=>{
+ for(const menu of document.querySelectorAll(".assistant-tools[open]"))if(!menu.contains(event.target))menu.open=false;
+});
 const expandedHelp=new Set();
 function overlayHelp(panel,s){
  const why=make("button","","Why is my overlay missing?"),reason=make("div","overlay-help");
@@ -529,13 +532,16 @@ function render({label:focused,scope:focusScope}=controlFocus()){
    guide.append(make("summary","","Help"),make("p","",guidance[s.tab]));
    panel.querySelector(".overlay-help").append(guide);
    const extra=make("details","assistant-tools");extra.open=Boolean(toolsOpen);
-   extra.append(make("summary","","More assistant actions"));
+   extra.append(make("summary","","More actions"));
+   extra.querySelector("summary").setAttribute("aria-label","More actions for "+s.name);
+   extra.addEventListener("keydown",event=>{if(event.key==="Escape"&&extra.open){event.stopPropagation();extra.open=false;extra.querySelector("summary").focus();}});
    const tools=make("div","context-tools");tools.append(pinControl(s),test);
    if(enabled(s.id)){
     const changed=make("button","","Show changed");changed.type="button";
     changed.onclick=()=>openResult({tab:s.tab,name:s.name,task:"changes"});
     tools.append(changed);
    }
+   tools.addEventListener("click",event=>{if(event.target.closest("button"))extra.open=false;});
    extra.append(tools);panel.append(extra);
   }
   if(loaded&&!p){const missing=make("div","panel missing-panel"),retry=make("button","","Refresh assistant status");missing.append(make("h2","","Assistant could not load"),make("p","","This built-in assistant is missing from the registered runtime. Check for an application update or reinstall the complete installer. Your saved preferences are not deleted."));retry.addEventListener("click",()=>{lastList=0;refresh()});missing.append(retry);page.append(missing)}else if(p&&!p.error&&!enabled(s.id)){page.append(make("div","panel off-sample","Example · "+examples[s.tab]),make("p","disabled-message","Off · Enable to use live data and saved controls."))}
