@@ -1221,7 +1221,19 @@ settingsSource=replaceOnce(settingsSource,"        let missing = !file_path.exis
                 values.insert("dpsMeter.pluginsDisabled".into(), r#"["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]"#.into());
             }
         }`,"fresh install visibility defaults");
-prepared.set(settingsPath, replaceOnce(settingsSource,'Ok(text) => serde_json::from_str(&text).unwrap_or_default(),','Ok(text) => companion_read_settings(&file_path,&text),','recover malformed settings from previous verified launch')+"\n"+fs.readFileSync(path.join(root,"native/companion_settings.rs"),"utf8"));
+settingsSource=replaceOnce(settingsSource,'Ok(text) => serde_json::from_str(&text).unwrap_or_default(),\n                Err(_) => HashMap::new(),','Ok(text) => companion_read_settings(&file_path,&text),\n                Err(_) => companion_recover_settings(&file_path,None),','recover malformed settings');
+settingsSource=replaceOnce(settingsSource,"        // Migrate from Kotlin app's settings.properties if our settings are empty",`        if !file_path.exists() && values.is_empty() && companion_profile_evidence(&app_data_dir,&file_path){
+            values=companion_recover_settings(&file_path,None);
+        }
+        // Migrate from Kotlin app's settings.properties if our settings are empty`,"recover missing established profile before migration");
+settingsSource=replaceOnce(settingsSource,'    file_path: PathBuf,','    file_path: PathBuf,\n    recovery_blocked: bool,','settings recovery guard');
+settingsSource=replaceOnce(settingsSource,'        let s = Self {','        let recovery_blocked=values.get("companion.settingsRecovery.v1").is_some_and(|v|v=="blocked");\n        let s = Self {','initialize recovery guard');
+settingsSource=replaceOnce(settingsSource,'                file_path,\n                saving:','                file_path,\n                recovery_blocked,\n                saving:','persist recovery guard');
+settingsSource=replaceOnce(settingsSource,'        let generation = values.generation;','        let generation = values.generation;\n        if self.recovery_blocked {return (generation,Err(io::Error::other("Settings recovery is read-only; preserve the original file first.")));}','guard ordinary writes');
+settingsSource=replaceOnce(settingsSource,'    pub fn set(&self, key: &str, value: &str) -> bool {','    pub fn set(&self, key: &str, value: &str) -> bool {\n        if self.inner.recovery_blocked{return false;}','guard setter');
+settingsSource=replaceOnce(settingsSource,'    pub fn remove(&self, key: &str) {','    pub fn remove(&self, key: &str) {\n        if self.inner.recovery_blocked{return;}','guard removal');
+settingsSource=replaceOnce(settingsSource,'    pub fn clear(&self) {','    pub fn clear(&self) {\n        if self.inner.recovery_blocked{return;}','guard reset');
+prepared.set(settingsPath,settingsSource+"\n"+fs.readFileSync(path.join(root,"native/companion_settings.rs"),"utf8"));
 prepared.set("src-tauri/src/plugins/companion_workspace.rs",fs.readFileSync(path.join(root,"native/companion_workspace.rs"),"utf8"));
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,"mod companion_policy;","mod companion_policy;\npub(crate) mod companion_workspace;","workspace restore module");

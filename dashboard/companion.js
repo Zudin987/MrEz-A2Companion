@@ -982,7 +982,11 @@ async function start(){
   const settings=readNative("get_settings").catch(()=>null);
   await refresh();
   try{
-   if((await settings)?.["companion.firstRun.v2"]==="true"&&loaded&&!closed&&
+   const currentSettings=await settings;
+   const recovery=currentSettings?.["companion.settingsRecovery.v1"];
+   if(recovery==="review")say("Settings recovery: saved values were recovered when available. Assistants, daily recording, automatic updates and unsigned-update permission are off until you review them. Damaged and previous settings are archived locally.",true);
+   else if(recovery==="blocked")say("Settings could not be safely archived. Persistent settings writes are blocked. Close Companion and preserve or restore settings.json before restarting.",true);
+   if(currentSettings?.["companion.firstRun.v2"]==="true"&&loaded&&!closed&&
       !localStorage.getItem("mrez.workspace.uxWelcome.v1")&&!localStorage.getItem("mrez.workspace.lastPage")&&
       !specs.some(s=>enabled(s.id))&&!document.querySelector("dialog[open]"))welcome.showModal();
   }catch{}
