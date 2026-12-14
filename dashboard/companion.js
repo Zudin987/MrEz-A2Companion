@@ -82,7 +82,7 @@ function setText(id,text){const e=$(id);text=String(text??"");if(e.textContent!=
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
-const navArt={experimental:"M9 3h6M10 3v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8","overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
+const navArt={"overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 function nav(tab){
@@ -102,7 +102,6 @@ function nav(tab){
  main.scrollTop=scrollPositions.get(tab)||0;
  $(tab).querySelector("h1")?.focus({preventScroll:true});
  if(tab==="preferences"||tab==="diagnostics")refresh();
- if(tab==="experimental")void inputStatus();
 }
 // Export only workspace controls; never include history or plugin storage.
 const snapshotKey="mrez.workspace.recovery.v1";
@@ -428,7 +427,7 @@ $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
-const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},{tab:"experimental",name:"Experimental",desc:"Skill buff cooldown charge keyboard mouse input rules delay"},
+const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
  {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
  {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
  {tab:"meter",name:"Quick text size",desc:"DPS Meter font all sizes",task:"control-id:quick-text-size"},
@@ -742,179 +741,11 @@ async function saveLogging(control,command,args){
 $("watchdog").addEventListener("change",()=>saveLogging($("watchdog"),"update_settings",{key:"dpsMeter.watchdogEnabled",value:String($("watchdog").checked)}));
 $("debug").addEventListener("change",()=>saveLogging($("debug"),"set_debug_logging",{enabled:$("debug").checked}));
 
-// Session-only native input engine; configuration is local, never automatically armed.
-const inputStorage="mrez.experimental.profiles.v3";
-const inputModes={fast:"10 ms",one_second:"1 second",random:"Random (10 ms - 2 s)"};
-const inputKeys=[
- ["Backspace",8],["Tab",9],["Enter",13],["Escape",27],["Space",32],
- ["Page Up",33],["Page Down",34],["End",35],["Home",36],["Left",37],["Up",38],["Right",39],["Down",40],["Insert",45],["Delete",46],
- ...Array.from({length:26},(_,i)=>[String.fromCharCode(65+i),65+i]),
- ...Array.from({length:10},(_,i)=>[String(i),48+i]),
- ...Array.from({length:10},(_,i)=>["Numpad "+i,96+i]),
- ...Array.from({length:24},(_,i)=>["F"+(i+1),112+i])
-];
-const inputMouse=[["Left click",1],["Right click",2],["Middle click",3],["Mouse X1",4],["Mouse X2",5]];
-const inputChoices=device=>device==="mouse"?inputMouse:inputKeys;
-
-const inputCatalog={skill:new Map(),buff:new Map()};
-let inputIdentity="",inputDiscoverUntil=0,inputCatalogReading=false,inputEditing=-1,inputLive=[];
-function validCondition(kind,c){return c&&((kind==="buff"&&c.type==="ended")||(kind==="skill"&&(["ready","full"].includes(c.type)||c.type==="charge"&&Number.isInteger(c.count)&&Number.isInteger(c.max)&&c.count>0&&c.count<c.max&&c.max<=255)))}
-function validInputRule(r){return r&&Number.isSafeInteger(r.id)&&r.id>0&&r.id<=0xffffffff&&["skill","buff"].includes(r.kind)&&typeof r.name==="string"&&typeof r.identity==="string"&&validCondition(r.kind,r.condition)&&["keyboard","mouse"].includes(r.device)&&inputChoices(r.device).some(x=>x[1]===r.code)&&Object.hasOwn(inputModes,r.delay)&&typeof r.enabled==="boolean"}
-let inputRules=[],inputArmed=false,inputKnown=false,inputBusy=false,inputReading=false;
-const MAX_INPUT_PROFILES=20;
-let inputProfiles=[{name:"Default",rules:[]}],inputProfile=0;
-function cleanInputProfiles(raw){
- if(!raw||!Array.isArray(raw.profiles))return null;
- const seen=new Set(),profiles=[];
- for(const p of raw.profiles.slice(0,MAX_INPUT_PROFILES)){
-  if(!p||typeof p.name!=="string"||!Array.isArray(p.rules))continue;
-  const name=p.name.trim().slice(0,40),key=name.toLowerCase();if(!name||seen.has(key))continue;
-  seen.add(key);profiles.push({name,rules:p.rules.filter(validInputRule).slice(0,5)});
- }
- if(!profiles.length)return null;
- const selected=typeof raw.selected==="string"?profiles.findIndex(p=>p.name===raw.selected):-1;
- return {profiles,index:Math.max(0,selected)};
-}
+// Retire saved automation-only settings on upgrade; leave all assistant data intact.
 try{
- const saved=cleanInputProfiles(JSON.parse(localStorage.getItem(inputStorage)||"null"));
- if(saved){inputProfiles=saved.profiles;inputProfile=saved.index}
- else {const previous=JSON.parse(localStorage.getItem("mrez.experimental.input.v2")||"[]");if(Array.isArray(previous))inputProfiles[0].rules=previous.filter(validInputRule).slice(0,5)}
+ for(const key of Object.keys(localStorage))if(key.startsWith("mrez.experimental."))localStorage.removeItem(key);
+ if(localStorage.getItem("mrez.workspace.lastPage")==="experimental")localStorage.setItem("mrez.workspace.lastPage","overview");
 }catch{}
-inputRules=inputProfiles[inputProfile].rules;
-function inputSave(){try{localStorage.setItem(inputStorage,JSON.stringify({profiles:inputProfiles,selected:inputProfiles[inputProfile].name}));setText("exp-error","")}catch{setText("exp-error","Profiles could not be saved locally. Changes may be lost on restart.")}}
-function inputProfileDraw(){
- const select=$("exp-profile");
- select.replaceChildren(...inputProfiles.map((p,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent=p.name+" - "+p.rules.length+"/5";return o}));
- select.value=String(inputProfile);
-}
-function inputSelectProfile(index){
- if(!Number.isInteger(index)||index<0||index>=inputProfiles.length||inputArmed||inputBusy)return;
- inputProfile=index;inputRules=inputProfiles[index].rules;inputEditing=-1;inputLive=[];$("exp-profile-name").value="";inputSave();inputDraw();setText("exp-profile-status","Selected "+inputProfiles[index].name+". Automation remains off.");
-}
-function inputProfileName(){
- const name=$("exp-profile-name").value.trim();
- if(!name||name.length>40){setText("exp-profile-status","Enter a profile name (1-40 characters).");return null}
- return name;
-}
-async function inputProfileChange(mode){
- if(!inputKnown||inputArmed||inputBusy)return;
- const current=inputProfiles[inputProfile];
- if(mode==="delete"){
-  if(inputProfiles.length===1)return;
-  if(!await inputAsk("Delete profile?","Delete profile "+current.name+" and its rules? This cannot be undone.","Delete profile"))return;
-  inputProfiles.splice(inputProfile,1);inputSelectProfile(Math.min(inputProfile,inputProfiles.length-1));return;
- }
- const name=inputProfileName();if(!name)return;
- if(inputProfiles.some((p,i)=>p.name.toLowerCase()===name.toLowerCase()&&(mode!=="rename"||i!==inputProfile))){setText("exp-profile-status","Choose a unique profile name.");return}
- if(mode==="rename"){current.name=name;inputSelectProfile(inputProfile);return}
- if(inputProfiles.length>=MAX_INPUT_PROFILES){setText("exp-profile-status","Profile limit reached (20).");return}
- inputProfiles.push({name,rules:mode==="copy"?structuredClone(current.rules):[]});inputSelectProfile(inputProfiles.length-1);
-}
-function inputAsk(title,message,button){
- const dialog=$("exp-confirm"),ack=$("exp-confirm-ack"),accept=$("exp-confirm-accept");
- if(dialog.open)return Promise.resolve(false);
- setText("exp-confirm-title",title);setText("exp-confirm-message",message);
- $("exp-confirm-risk").hidden=true;$("exp-confirm-ack-row").hidden=true;
- ack.checked=false;ack.onchange=null;accept.disabled=false;accept.textContent=button;
- dialog.returnValue="";
- return new Promise(resolve=>{
-  dialog.addEventListener("close",()=>resolve(dialog.returnValue==="yes"),{once:true});
-  accept.onclick=()=>dialog.close("yes");$("exp-confirm-cancel").onclick=()=>dialog.close("no");dialog.showModal();$("exp-confirm-cancel").focus();
- });
-}
-function inputConfirm(start){
- const dialog=$("exp-confirm"),ack=$("exp-confirm-ack"),accept=$("exp-confirm-accept");
- if(dialog.open||inputBusy||start&&(!inputKnown||inputArmed))return;
- setText("exp-confirm-title",start?"Enable experimental automation?":"Disable experimental automation?");
- setText("exp-confirm-message",start?"Profile "+inputProfiles[inputProfile].name+" will send synthetic keyboard or mouse input when its selected events complete.":"All pending inputs will be cancelled immediately when confirmed. Saved rules and profiles will be kept.");
- $("exp-confirm-risk").hidden=!start;$("exp-confirm-ack-row").hidden=!start;
- ack.checked=false;accept.disabled=start;accept.textContent=start?"Enable automation":"Disable automation";
- ack.onchange=()=>{accept.disabled=start&&!ack.checked};
- accept.onclick=()=>{if(start&&!ack.checked)return;dialog.close();void inputAction(start)};
- $("exp-confirm-cancel").onclick=()=>dialog.close();dialog.showModal();
-}
-async function inputSwitchProfile(index){
- if(inputBusy||!inputKnown||index===inputProfile||!Number.isInteger(index)||!inputProfiles[index])return;
- if(inputArmed){
-  if(!await inputAsk("Switch profile?","This disables automation and cancels pending inputs. You must enable the new profile manually.","Switch profile")){$("exp-profile").value=String(inputProfile);return}
-  await inputAction(false);
-  if(inputArmed||!inputKnown){$("exp-profile").value=String(inputProfile);return}
- }
- inputSelectProfile(index);
-}
-function inputOptions(){const list=$("exp-code");list.replaceChildren(...inputChoices($("exp-device").value).map(([label,code])=>{const opt=document.createElement("option");opt.value=String(code);opt.textContent=label;return opt}));if($("exp-device").value==="keyboard")list.value="65"}
-function conditionLabel(c){return c.type==="ended"?"Buff ended":c.type==="ready"?"Cooldown finished":c.type==="full"?"Maximum charges":c.count+"/"+c.max+" charges recovered"}
-function inputConditionOptions(){const row=inputCatalog[$("exp-kind").value].get(Number($("exp-event").value)),select=$("exp-condition"),prior=select.value;const choices=!row?[]:$("exp-kind").value==="buff"?[{type:"ended"}]:!row.charge?[{type:"ready"}]:Number.isInteger(row.max)&&row.max>0&&row.max<=255?[...Array.from({length:row.max-1},(_,i)=>({type:"charge",count:i+1,max:row.max})),{type:"full"}]:[];if(inputEditing>=0&&row?.id===inputRules[inputEditing]?.id&&$("exp-kind").value===inputRules[inputEditing]?.kind&&!choices.length)choices.push(inputRules[inputEditing].condition);const sig=JSON.stringify(choices);if(select.dataset.sig!==sig){select.dataset.sig=sig;select.replaceChildren(...choices.map(c=>{const opt=document.createElement("option");opt.value=JSON.stringify(c);opt.textContent=conditionLabel(c);return opt}));if(choices.some(c=>JSON.stringify(c)===prior))select.value=prior}setText("exp-condition-note",!row?"Select a discovered skill or buff.":!choices.length?"Charge capacity unknown. Use the skill and wait for recharge data.":row.charge?"Triggers only on an upward recovery to the selected charge count. Estimated recovery may differ from the server.":"Triggers once on the selected completion, not continuously.");inputControls()}
-function inputEventOptions(){const list=$("exp-event"),prior=list.value;const rows=[...inputCatalog[$("exp-kind").value].values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id-b.id);const sig=JSON.stringify(rows.map(r=>[r.id,r.name,r.max,r.charge]));if(list.dataset.sig!==sig){list.dataset.sig=sig;const first=document.createElement("option");first.value="";first.textContent=rows.length?"Choose a skill or buff":"No events discovered";list.replaceChildren(first,...rows.map(r=>{const opt=document.createElement("option");opt.value=String(r.id);opt.textContent=r.name+(r.charge&&r.max?" - "+r.max+" charges":"");return opt}));if(rows.some(r=>String(r.id)===prior))list.value=prior}inputConditionOptions()}
-function inputControls(){
- const edit=!inputKnown||inputArmed||inputBusy||!invoke,chosen=inputRules.filter(r=>r.enabled);
- $("exp-arm").disabled=edit||!chosen.length||!inputIdentity||chosen.some(r=>r.identity!==inputIdentity);
- $("exp-stop").disabled=!invoke||inputBusy||(!inputArmed&&inputKnown);
- $("exp-method").disabled=edit;
- $("exp-arm").hidden=inputArmed;$("exp-stop").hidden=!inputArmed&&inputKnown;
- $("exp-builder").hidden=inputArmed;
- $("exp-probe").disabled=edit||!inputIdentity;
- for(const id of ["exp-kind","exp-event","exp-condition","exp-device","exp-code","exp-delay","exp-add","exp-edit-cancel"])$(id).disabled=edit||id==="exp-add"&&((inputEditing<0&&inputRules.length>=5)||!$("exp-event").value||!$("exp-condition").value);
- for(const el of $("exp-rules").querySelectorAll("input,button"))el.disabled=edit;
- $("exp-profile").disabled=!inputKnown||inputBusy;
- $("exp-profile-manage").disabled=edit;
- $("exp-profile-name").disabled=edit;
- for(const id of ["exp-profile-new","exp-profile-copy","exp-profile-rename","exp-profile-delete"])$(id).disabled=edit||((id==="exp-profile-new"||id==="exp-profile-copy")&&inputProfiles.length>=MAX_INPUT_PROFILES)||(id==="exp-profile-delete"&&inputProfiles.length<=1);
- setText("exp-rules-hint",inputArmed?"Live rule status. Disable automation to edit.":chosen.length?chosen.length+" enabled. Start when ready.":"Enable at least one rule to start.");
- setText("exp-builder-title",inputEditing<0?"Add a rule":"Edit rule");setText("exp-add",inputEditing<0?"Add rule":"Save changes");$("exp-edit-cancel").hidden=inputEditing<0;
-}
-function inputSame(a,b){return a&&b&&a.id===b.id&&a.kind===b.kind&&a.code===b.code&&a.device===b.device&&a.delay===b.delay&&a.condition?.type===b.condition?.type&&a.condition?.count===b.condition?.count&&a.condition?.max===b.condition?.max}
-function inputRuleState(){
- for(const el of $("exp-rules").querySelectorAll("[data-exp-index]")){
-  const rule=inputRules[Number(el.dataset.expIndex)],live=inputLive.find(x=>inputSame(x.rule,rule));
-  const state=el.querySelector(".exp-rule-state"),result=el.querySelector(".exp-rule-result");
-  const label=!rule.enabled?"Not enabled":inputIdentity&&rule.identity!==inputIdentity?"Other character":!inputArmed?"Inactive":live?.pending?"Input queued":live?.state||"Waiting for data";
-  if(state.textContent!==label)state.textContent=label;
-  state.dataset.state=live?.pending?"pending":inputArmed&&rule.enabled?"active":"off";
-  const outcome=inputArmed&&live?live.result+" - "+live.accepted+" accepted"+(live.unconfirmed?" / "+live.unconfirmed+" unconfirmed":""):"";
-  if(result.textContent!==outcome)result.textContent=outcome;result.hidden=!outcome;
- }
-}
-function inputEdit(index){
- if(inputArmed||inputBusy)return;
- const r=inputRules[index];if(!r)return;
- inputEditing=index;inputCatalog[r.kind].set(r.id,inputCatalog[r.kind].get(r.id)||{id:r.id,name:r.name,charge:r.condition.type==="charge"||r.condition.type==="full",max:r.condition.max});
- $("exp-kind").value=r.kind;inputEventOptions();$("exp-event").value=String(r.id);inputConditionOptions();
- // Preserve a saved full-charge condition even if capacity has not been rediscovered.
- const select=$("exp-condition"),value=JSON.stringify(r.condition);
- if(![...select.options].some(o=>o.value===value)){const opt=make("option","",conditionLabel(r.condition));opt.value=value;select.append(opt)}select.value=value;
- $("exp-device").value=r.device;inputOptions();$("exp-code").value=String(r.code);$("exp-delay").value=r.delay;inputControls();$("exp-builder").scrollIntoView({block:"nearest"});$("exp-kind").focus();
-}
-function inputDraw(){
- inputProfileDraw();const list=$("exp-rules");list.replaceChildren();setText("exp-count",inputRules.length+"/5");
- if(!inputRules.length){list.append(make("p","exp-empty","No rules yet. Discover events below and add your first rule."))}
- for(const [i,r] of inputRules.entries()){
-  const row=make("div","exp-rule");row.dataset.expIndex=String(i);
-  const label=make("label","exp-rule-check"),check=document.createElement("input");check.type="checkbox";check.checked=r.enabled;check.setAttribute("aria-label","Enable rule "+(i+1));check.onchange=()=>{r.enabled=check.checked;inputSave();inputControls();inputRuleState()};label.append(check);
-  const info=make("div","exp-rule-info");const name=make("strong","",r.name),meta=make("small","",conditionLabel(r.condition)+" - "+inputModes[r.delay]);info.append(name,meta,make("small","exp-rule-result",""));
-  const key=make("span","exp-key",inputChoices(r.device).find(x=>x[1]===r.code)[0]);
-  const state=make("span","exp-rule-state","Inactive");
-  const actions=make("div","exp-rule-actions"),edit=make("button","quiet","Edit"),remove=make("button","quiet","Remove");edit.type=remove.type="button";edit.setAttribute("aria-label","Edit rule "+(i+1));remove.setAttribute("aria-label","Remove rule "+(i+1));edit.onclick=()=>inputEdit(i);remove.onclick=()=>{inputRules.splice(i,1);inputEditing=-1;inputSave();inputDraw()};actions.append(edit,remove);row.append(label,info,key,state,actions);list.append(row);
- }
- inputControls();inputRuleState();
-}
-async function inputCatalogRead(){if(!invoke||inputCatalogReading)return;inputCatalogReading=true;try{const s=await invoke("companion_input_catalog");if(s.identity!==inputIdentity){inputIdentity=s.identity||"";inputCatalog.skill.clear();inputCatalog.buff.clear();inputDraw()}for(const [kind,rows] of [["skill",s.skills],["buff",s.buffs]])for(const r of Array.isArray(rows)?rows:[]){if(!Number.isSafeInteger(r.id)||r.id<=0||typeof r.name!=="string")continue;const map=inputCatalog[kind];if(!map.has(r.id)&&map.size>=128)map.delete(map.keys().next().value);map.set(r.id,r)}inputEventOptions();const seconds=Math.max(0,Math.ceil((inputDiscoverUntil-Date.now())/1000));setText("exp-discovery",seconds?"Discovering - "+seconds+"s remaining. Use skills or gain buffs in game.":!inputIdentity?"Connect to your character to discover events.":inputCatalog.skill.size+inputCatalog.buff.size?"Choose a discovered event, or discover again.":"Click Discover skills & buffs, then use skills or gain buffs in game.")}catch(e){setText("exp-discovery","Discovery unavailable: "+String(e))}finally{inputCatalogReading=false}}
-async function inputStatus(){if(!invoke||inputReading||inputBusy)return;inputReading=true;try{const s=await invoke("companion_input_status");inputArmed=s.armed===true;inputKnown=true;inputLive=Array.isArray(s.rules)?s.rules:[];setText("exp-status",inputArmed?"Active - watching selected events":"Stopped - ready to configure");setText("exp-state",inputArmed?"Active":"Disabled");$("exp-state").dataset.state=inputArmed?"active":"off";setText("exp-sent",s.sent??0);setText("exp-pending",s.pending??0);setText("exp-skipped",s.skipped??0);setText("exp-unconfirmed",s.unconfirmed??0);setText("exp-outcome",s.outcome||"No activity yet.");inputRuleState()}catch(e){inputKnown=false;setText("exp-status","Engine status unavailable: "+String(e))}finally{inputReading=false;inputControls()}await inputCatalogRead()}
-async function inputAction(start){if(!invoke||inputBusy)return;inputBusy=true;inputControls();try{if(start){const rules=inputRules.filter(r=>r.enabled).map(({enabled,name,identity,...r})=>({...r,method:$("exp-method").value}));await invoke("companion_input_arm",{rules});inputArmed=true}else{await invoke("companion_input_stop");inputArmed=false}inputKnown=true;setText("exp-error","")}catch(e){setText("exp-error",String(e))}finally{inputBusy=false;await inputStatus();inputControls()}}
-$("exp-device").onchange=inputOptions;
-$("exp-kind").onchange=inputEventOptions;
-$("exp-event").onchange=inputConditionOptions;
-$("exp-form").onsubmit=e=>{e.preventDefault();if(inputArmed||inputBusy||!inputKnown||(inputEditing<0&&inputRules.length>=5))return;const kind=$("exp-kind").value,row=inputCatalog[kind].get(Number($("exp-event").value));if(!row||!inputIdentity)return;let condition;try{condition=JSON.parse($("exp-condition").value)}catch{return}const rule={id:row.id,kind,name:row.name,identity:inputIdentity,condition,device:$("exp-device").value,code:Number($("exp-code").value),delay:$("exp-delay").value,enabled:inputEditing<0?true:inputRules[inputEditing].enabled};if(!validInputRule(rule))return;if(inputRules.some((r,i)=>i!==inputEditing&&r.id===rule.id&&r.kind===rule.kind&&r.identity===rule.identity&&JSON.stringify(r.condition)===JSON.stringify(rule.condition)&&r.device===rule.device&&r.code===rule.code&&r.delay===rule.delay)){setText("exp-error","This rule already exists.");return}if(inputEditing<0)inputRules.push(rule);else inputRules[inputEditing]=rule;inputEditing=-1;inputSave();inputDraw()};
-$("exp-edit-cancel").onclick=()=>{inputEditing=-1;inputControls()};
-$("exp-profile-manage").onclick=()=>{const open=$("exp-profile-tools").hidden;$("exp-profile-tools").hidden=!open;$("exp-profile-manage").setAttribute("aria-expanded",String(open))};
-$("exp-arm").onclick=()=>inputConfirm(true);
-$("exp-stop").onclick=()=>inputConfirm(false);
-$("exp-profile").onchange=()=>void inputSwitchProfile(Number($("exp-profile").value));
-for(const mode of ["new","copy","rename","delete"])$("exp-profile-"+mode).onclick=()=>inputProfileChange(mode);
-$("exp-probe").onclick=async()=>{if(!invoke||inputBusy)return;try{await invoke("companion_input_discover");inputDiscoverUntil=Date.now()+60000;await inputCatalogRead()}catch(e){setText("exp-error",String(e))}};
-inputOptions();inputEventOptions();inputDraw();
-const inputPoll=setInterval(()=>{if(activeTab==="experimental"&&!document.hidden&&!workspaceHidden)inputStatus()},500);
-window.addEventListener("pagehide",()=>clearInterval(inputPoll),{once:true});
 
 render();
 if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}

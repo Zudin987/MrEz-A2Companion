@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/compact-combat-analysis, feature/shop-tracker-performance, feature/premium-polish-followup, feature/extended-combat-engine, feature/combat-effectiveness, feature/settings-visibility-timer-review, feature/q01-q13-combat-roadmap, feature/visual-studio-timeline, feature/beginner-ux-overhaul, feature/experimental-event-input]
+    branches: [main, feature/compact-combat-analysis, feature/shop-tracker-performance, feature/premium-polish-followup, feature/extended-combat-engine, feature/combat-effectiveness, feature/settings-visibility-timer-review, feature/q01-q13-combat-roadmap, feature/visual-studio-timeline, feature/beginner-ux-overhaul]
     tags: ['v*']
     paths:
       - 'VERSION'
@@ -272,6 +272,12 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.9.5'){$notes=@'
+          - Removed the Experimental automation feature, including profiles and keyboard/mouse input.
+          - Normal cooldown and buff alerts, DPS Meter and other assistants remain unchanged.
+          - Manual updates still work while AION 2 is open.
+          '@
+          }
           if($version -ceq '1.9.4'){$notes=@'
           - Added a selectable comparison of standard Windows keyboard input APIs.
           - Legacy input is reported separately as unconfirmed.

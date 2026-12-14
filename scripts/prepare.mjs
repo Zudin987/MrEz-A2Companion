@@ -1476,26 +1476,6 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
       "standby.photo": () => {`,"on-demand meter detail bridge"));
 prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    meterDetails: ids => call("meter.details",[ids]),',"meter detail SDK"));
 
-
-// Experimental skill/buff input reuses strict local-character decoders with independent bounded state.
-prepared.set("src-tauri/src/plugins/companion_event_input.rs",fs.readFileSync(path.join(root,"native/companion_event_input.rs"),"utf8"));
-plugins=prepared.get(pluginPath);
-plugins=replaceOnce(plugins,"mod companion_policy;","mod companion_policy;\npub(crate) mod companion_event_input;","experimental input module");
-plugins=replaceOnce(plugins,"        companion_policy::observe_probe(opcode,body.len());",[
-"        companion_policy::observe_probe(opcode,body.len());",
-"        if companion_cooldowns::experimental_wanted(opcode) {",
-"            if let Some(state)=app.try_state::<AppState>() {",
-"                if let (Some(actor),Some(name))=(state.data_storage.local_player_id(),state.data_storage.local_character_name()) {",
-'                    let identity=format!("{}:{}",state.data_storage.own_server(),name);',
-"                    companion_cooldowns::experimental_observe(opcode,body,packet,actor,&identity);",
-"                }",
-"            }",
-"        }",
-].join("\n"),"experimental typed event hook");
-prepared.set(pluginPath,plugins);
-mainApp=prepared.get(appKey);
-prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::companion_probe_start,","            crate::plugins::companion_probe_start,\n            crate::plugins::companion_event_input::companion_input_arm,\n            crate::plugins::companion_event_input::companion_input_stop,\n            crate::plugins::companion_event_input::companion_input_status,\n            crate::plugins::companion_event_input::companion_input_discover,\n            crate::plugins::companion_event_input::companion_input_catalog,","register experimental input commands"));
-
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
