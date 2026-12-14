@@ -63,6 +63,10 @@
    const section=get("align").closest(".surface");
    const box=fold("shop-adjust","Set up shop badges",section);
    box.style.alignSelf="start";
+   box.addEventListener("toggle",()=>{
+    if(!box.open)delete box.dataset.focusedView;
+    else if(box.dataset.calibrationPhase==="ready")box.dataset.focusedView="true";
+   });
    let previous="";
    const sync=()=>{
     const step=get("shop-progress").textContent;
@@ -204,6 +208,8 @@
  };
  function revealControl(target){
   const root=target.getRootNode(),find=id=>root.getElementById(id);
+  const shopView=find("shop-adjust");
+  if(shopView?.dataset.focusedView==="true"&&!shopView.contains(target)){delete shopView.dataset.focusedView;shopView.open=false;}
   if(target.id==="mode"&&root.querySelector("[data-layout-mode]"))target=root.querySelector('[data-layout-mode][aria-pressed="true"]')||root.querySelector("[data-layout-mode]");
   if(target.matches('[role=tab][aria-selected=false]'))target.click();
   const panel=target.closest("[role=tabpanel]");
