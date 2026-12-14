@@ -70,11 +70,6 @@
    for(const b of nativeTabs)b.addEventListener("click",()=>{overviewPane.hidden=true;overview.setAttribute("aria-selected","false");});
    pageRoutes.set(root,target=>{if(overviewPane.contains(target))overview.click();});
    showOverview();
-   const voice=make("button","Voice settings");voice.type="button";voice.className="voice-shortcut";
-   voice.onclick=()=>{get("tab-voice").click();revealControl(q(".voiceName"))};
-   q(".raid-quick .toolbar").append(voice);
-   const update=()=>{voice.hidden=!q(".tts").checked};
-   q(".tts").addEventListener("change",update);update();
   }else if(get("autoBoss")){
    field("mode").hidden=true;
    const live=get("rows").closest(".surface"),tracking=field("autoBoss").closest(".layout-grid"),appearance=field("mode").closest(".layout-grid");
@@ -100,7 +95,9 @@
   }else if(get("radar-enabled")){
    const update=()=>{field("volume").hidden=!get("sound").checked};
    get("sound").addEventListener("change",update);update();
-   // A simple feature stays on one page; appearance and detection are both direct.
+   // Keep the compact sample beside its appearance controls instead of behind a disclosure.
+   const sample=get("radar-sample"),appearance=field("compact").closest(".surface");
+   if(sample&&appearance){appearance.prepend(sample);plain(sample);}
    plain(q(".maintenance"));
   }else if(get("server-select")&&get("options")){
    const settings=get("settings"),list=get("timers").closest(".surface"),intro=get("options").closest(".surface");
@@ -116,7 +113,7 @@
    box.style.alignSelf="start";
    box.addEventListener("toggle",()=>{
     if(!box.open)delete box.dataset.focusedView;
-    else if(box.dataset.calibrationPhase==="ready")box.dataset.focusedView="true";
+    else box.dataset.focusedView="true";
    });
    let previous="";
    const sync=()=>{
@@ -125,6 +122,7 @@
     if(previous!==next&&next!=="loading"&&!section.contains(root.activeElement))box.open=!ready;
     previous=next;
     box.dataset.routeLabel=ready?"Screen calibration · Ready":step;
+    if(box.open)box.dataset.focusedView="true";
     box.dataset.routeAction=ready?"Configure":"Set up";
     box.dataset.calibrationPhase=phase;
     configureSummary(box,box.dataset.routeLabel,box.dataset.routeAction);
@@ -156,8 +154,8 @@
   const diagnostics=get("shop-diagnostics");
   if(diagnostics){
    diagnostics.classList.add("ux-config-route");
-   configureSummary(diagnostics,"Shop detection diagnostics","View");
-   diagnostics.addEventListener("toggle",()=>configureSummary(diagnostics,"Shop detection diagnostics","View"));
+   configureSummary(diagnostics,"Current shop stock","View");
+   diagnostics.addEventListener("toggle",()=>configureSummary(diagnostics,"Current shop stock","View"));
   }
   const folders=[...root.querySelectorAll(".ux-fold")];
   if(folders.length>1){
@@ -241,13 +239,14 @@
    get("changes-summary")?.remove();
    const box=Object.assign(document.createElement("section"),{id:"changes-summary",className:"surface"});
    const title=document.createElement("h3");title.textContent="Changed controls";box.append(title);
-   const list=document.createElement("div");list.className="toolbar";box.append(list);
+   const list=document.createElement("dl");list.className="ux-changed-list";box.append(list);
    for(const [id,value] of Object.entries(standards)){
     const control=get(id);
     if(!control||String(control.type==="checkbox"?control.checked:control.value)===String(value))continue;
-    const b=document.createElement("button");b.type="button";
-    b.textContent=control.closest("label")?.querySelector("b")?.textContent||control.getAttribute("aria-label")||id;
-    b.onclick=()=>revealControl(control);list.append(b);
+    const label=document.createElement("dt"),reading=document.createElement("dd");
+    label.textContent=control.closest("label")?.querySelector("b")?.textContent||control.getAttribute("aria-label")||id;
+    reading.textContent=control.type==="checkbox"?(control.checked?"On":"Off"):control.selectedOptions?.[0]?.textContent||String(control.value);
+    list.append(label,reading);
    }
    const note=document.createElement("p");note.className="muted";
    note.textContent=(list.childElementCount?"":"No changes here. ")+"Compares main switches and display settings with new-install defaults. Excludes saved entries, calibration and custom alerts.";
@@ -373,7 +372,7 @@
   let target=roots().map(root=>root.querySelector(selector)).find(Boolean);
   if(task==="preview"&&target?.id==="test-alert"&&target.disabled){
    const sample=target.getRootNode().getElementById("radar-sample");
-   if(sample){sample.open=true;target=sample.querySelector("summary");}
+   if(sample){sample.open=true;target=sample.querySelector(".ux-direct-title")||sample.querySelector("summary");}
   }
   if(!target)return;
   if(task==="preview"&&target.id==="tracker-preview-toggle"){if(target.getAttribute("aria-expanded")!=="true")target.click();target=target.getRootNode().getElementById("tracker-layout-preview")||target;}
@@ -408,7 +407,8 @@
  const tabObserver=new MutationObserver(tabStops);
  if(tabs){
   tabStops();tabObserver.observe(tabs,{subtree:true,attributes:true,attributeFilter:["aria-selected"]});
-  tabs.addEventListener("keydown",e=>{
+  if(!tabs.id.endsWith("-pages")||tabs.id==="raid-pages")tabs.addEventListener("keydown",e=>{
+   if(e.defaultPrevented)return;
    const buttons=Array.from(tabs.querySelectorAll('[role="tab"]:not([disabled])'));
    const i=buttons.indexOf(e.target);if(i<0||!buttons.length)return;
    let n;
