@@ -875,9 +875,15 @@ try{
  // Raid: 11 controls intentionally allow direct Overview, Mechanics, Overlay and Voice tabs.
  // This replaces the hidden configuration route, avoids nested navigation, and keeps all alert switches and tests.
  const budget={'boss-telegraph':11,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':12,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16};
- const counts={};
+ const counts={},regressionFailures=[];
+ function recordFailure(scope,error){
+  const detail={scope,error:String(error?.stack||error)};
+  regressionFailures.push(detail);console.error("FAIL "+scope+"\n"+detail.error);
+  fs.writeFileSync(path.join(output,'regression-failures.json'),JSON.stringify(regressionFailures,null,2));
+ }
  for(const name of names){
   const page=await browser.newPage({viewport:{width:1200,height:950}});
+  try{
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   page.on('console',msg=>{if(msg.type()==='error'&&/module failed|TypeError|ReferenceError|SyntaxError/i.test(msg.text()))errors.push(msg.text())});
   await page.goto('http://127.0.0.1:'+server.address().port+'/?assistant='+name);
@@ -908,7 +914,8 @@ try{
    });
   });
   assert.deepEqual(duplicateIds,[],name+" controls should have one owner");
-  counts[name]={visible:count,limit:budget[name],fixture:'isolated assistant (not whole workspace)',decisionCount:null};
+  const controls=await primary.evaluateAll(nodes=>nodes.map(node=>({tag:node.tagName,id:node.id||null,label:(node.getAttribute("aria-label")||node.closest("label")?.innerText||node.textContent||node.getAttribute("title")||"").trim().slice(0,140),disabled:!!node.disabled})));
+  counts[name]={visible:count,limit:budget[name],fixture:'isolated assistant (not whole workspace)',decisionCount:null,controls};
   fs.writeFileSync(path.join(output,'control-counts.json'),JSON.stringify(counts,null,2));
   assert(count>0&&count<=budget[name],name+' has '+count+' primary controls. Document the use case before raising its budget.');
   await page.screenshot({path:path.join(output,name+'.png'),fullPage:true});
@@ -964,16 +971,18 @@ try{
   const writesAfter=await page.evaluate(()=>window.writes.length);
   await toggle.press('Space');assert.equal(await toggle.isChecked(),before,name+' toggle restore');
   await page.waitForFunction(n=>window.writes.length>n,writesAfter,{timeout:8000});await check();
-  const tabs=frame.locator('nav.tabs button');for(let i=1;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await check();await page.screenshot({path:path.join(output,name+'-tab'+i+'.png'),fullPage:true})}
+  const tabs=frame.locator('nav.tabs button:visible, nav.ux-page-tabs button:visible');for(let i=0;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await check();await page.screenshot({path:path.join(output,name+'-tab'+i+'.png'),fullPage:true})}
   await page.setViewportSize({width:620,height:850});await page.waitForTimeout(300);await check();
-  await page.close();
   console.log('PASS '+name+' real runtime, tabs, dark background and responsive width');
+  }catch(error){recordFailure("assistant:"+name,error);await page.screenshot({path:path.join(output,name+'-failure.png'),fullPage:true}).catch(()=>{});}
+  finally{await page.close();}
  }
 
  // Real widget pages: feed bounded synthetic snapshots through the same
  // renderer entry point used by native widgets. No real game or capture.
  async function widget(name,tag,width,height,run){
   const page=await browser.newPage({viewport:{width,height}});
+  try{
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.route('**/_sdk/a2.js',route=>route.fulfill({contentType:'application/javascript',body:''}));
   await page.addInitScript(tag=>{
@@ -987,7 +996,8 @@ try{
   await run(page);
   assert.deepEqual(errors,[],name+' widget runtime errors');
   await page.screenshot({path:path.join(output,'overlay-'+tag+'.png')});
-  await page.close();
+  }catch(error){recordFailure("widget:"+name+":"+tag,error);await page.screenshot({path:path.join(output,'overlay-'+tag+'-failure.png')}).catch(()=>{});}
+  finally{await page.close();}
  }
  const fits=async(locator,page,label)=>{
   const r=await locator.boundingBox(),v=page.viewportSize();
@@ -1287,6 +1297,7 @@ try{
  // transparent CSS declaration on the widget itself.
  for(const id of ['dps-meter','event-timers']){
   const page=await browser.newPage({viewport:{width:630,height:400},colorScheme:'dark'});
+  try{
   await page.route('**/_sdk/a2.js',route=>route.fulfill({contentType:'application/javascript',body:'window.a2={on:()=>{},ready:async()=>true,widget:{post:async()=>{},area:async()=>{}}};'}));
   await page.goto('http://127.0.0.1:'+server.address().port+'/transparency-host?assistant='+id);
   await page.locator('iframe').waitFor();
@@ -1294,8 +1305,10 @@ try{
   await page.evaluate(()=>document.body.style.setProperty('background','rgb(19,141,89)','important'));
   const shot=await page.screenshot();
   const rgb=await page.evaluate(async b64=>{const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);return [...ctx.getImageData(600,370,1,1).data];},shot.toString('base64'));
-  assert.deepEqual(rgb,[19,141,89,255],id+' sandbox iframe must not paint opaque canvas');await page.close();
+  assert.deepEqual(rgb,[19,141,89,255],id+' sandbox iframe must not paint opaque canvas');
+  }catch(error){recordFailure("transparency:"+id,error);}finally{await page.close();}
  }
+ assert.equal(regressionFailures.length,0,"Independent browser regressions failed: "+regressionFailures.map(f=>f.scope).join(", "));
  console.log('PASS actual widget previews: raid, Bingo, objective HP, cooldowns, shop badge, full and compact radar, DPS meter.');
 }catch(error){
  for(const context of browser.contexts()){
