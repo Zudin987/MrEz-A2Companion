@@ -14,7 +14,7 @@ const specs=[
  {id:"performance-monitor",tab:"performance",name:"Ping & FPS",icon:"⌁",desc:"Performance monitor: live ping, game FPS and daily averages."}
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
-const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map();let meterSettingsPending=false;
+const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map(),assistantReportTimes=new Map();let meterSettingsPending=false;
 let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
  timers:"Pin an event and enable reminders in Timer settings. Automatic server selection follows your character.",
@@ -42,6 +42,16 @@ function readiness(id,map){
  if(id==="hidden-cube-radar")return abyss?["Radar paused in Abyss","neutral"]:["Waiting for eligible cubes","neutral"];
  return ["Waiting for local skill records","good"];
 }
+// A status is a presentation result, never a collection or visibility policy.
+function assistantState({on,failed,connection,eligibility,local,windowState,disabledLabel}){
+ if(failed)return {text:"Controls failed to load",tone:"bad"};
+ if(!on)return {text:disabledLabel,tone:"neutral"};
+ if(connection!=="connected")return {text:connection==="offline"?"Enabled · game closed":connection==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection",tone:"neutral"};
+ if(windowState?.visible&&local&&/paused|output off|overlay off|hidden|badges off/i.test(local))return {text:"Status changed · check overlay again",tone:"neutral"};
+ if(local)return {text:local,tone:"neutral"};
+ if(windowState?.visible&&!windowState.outside)return {text:"Visible at last check",tone:"good"};
+ return {text:eligibility[0]+" · window not verified",tone:"neutral"};
+}
 function updateConnectionGuide(){
  const copy={
  checking:["Connecting to Companion","Checking the game and installed assistants."],
@@ -52,15 +62,17 @@ function updateConnectionGuide(){
  }[gameState];
  $("connection").dataset.state=gameState;
  $("guide-title").closest("section").hidden=gameState==="connected";
+ sessionRows();
  setText("guide-title",copy[0]);setText("guide-copy",copy[1]);setText("setup-connection",gameState==="connected"?"Connected. Your character is detected.":copy[1]);
  for(const node of document.querySelectorAll(".assistant-state")){
   const id=node.dataset.assistant,on=enabled(id),failed=frames.get(id)?.failed;
   const eligibility=readiness(id,currentMap);
-  const next=failed?"Controls failed to load":!on?status(id):gameState==="connected"?(localReason(id)||eligibility[0]):gameState==="offline"?"Enabled · game closed":gameState==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection";
-  if(node.textContent!==next)node.textContent=next;
-  node.classList.toggle("statusgood",on&&!failed&&gameState==="connected"&&!localReason(id)&&eligibility[1]==="good");
+  const next=assistantState({on,failed,connection:gameState,eligibility,local:localReason(id),windowState:overlayReading(id),disabledLabel:status(id)});
+  if(node.textContent!==next.text)node.textContent=next.text;
+  node.classList.toggle("statusgood",next.tone==="good");
   node.classList.toggle("statusbad",!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
  }
+ for(const node of document.querySelectorAll(".assistant-report")){const id=node.dataset.assistant,report=assistantReports.get(id),age=Date.now()-(assistantReportTimes.get(id)||0);const next=report?"Last assistant report"+(age>=12000?" (not current)":"")+": "+report:"";if(node.textContent!==next)node.textContent=next;}
  setText("diag-suggestion",gameState==="offline"?"Start AION 2, sign in, then reopen Companion.":gameState==="waiting"?"Enter a map and perform an in-game action. If no data appears, reconnect.":gameState==="error"?"Use Reconnect to game. If it still fails, copy diagnostics for support.":gameState==="connected"?"Game data is connected. If an overlay is missing, check its assistant settings and visibility rules.":"Checking connection…");
  const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";probe.title=gameState!=="connected"?"Connect to AION 2 before recording.":"";
 }
@@ -90,12 +102,12 @@ const navArt={directory:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z","ov
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 // The shell owns routes, never collection preferences. Preserve previous task IDs.
-const pageOwner=tab=>tab==="diagnostics"?"preferences":
+const pageOwner=tab=>tab==="pve-stat"?"meter":tab==="diagnostics"?"preferences":
  specs.some(s=>s.tab===tab&&tab!=="meter")?"directory":tab;
-const routeName=tab=>specs.find(x=>x.tab===tab)?.name||
+const routeName=tab=>tab==="pve-stat"?"Combat / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
-let quiet=false,sessionFight="",sessionLive=false;
+let quiet=false,sessionFight="",sessionLive=false,sessionAt=0,sessionTarget=null;
 const sessionPins=new Set();
 try{
  const saved=JSON.parse(localStorage.getItem("mrez.home.pins")||"[]");
@@ -111,10 +123,14 @@ const examples={
  timers:"Shugo Festival  ·  Starts in 18 min",
  performance:"Ping 42 ms  ·  Game FPS 120  ·  Jitter 2 ms"
 };
+function rankSession(active,pins){const byId=new Map(active.map(s=>[s.id,s]));return [...[...pins].filter(id=>byId.has(id)).map(id=>byId.get(id)),...active.filter(s=>!pins.has(s.id))];}
 function sessionRows(){
  const active=specs.filter(s=>enabled(s.id));
- const ranked=active.slice().sort((a,b)=>Number(sessionPins.has(b.id))-Number(sessionPins.has(a.id)));
- const shown=ranked.slice(0,3);
+ const ranked=rankSession(active,sessionPins);
+ const showStart=loaded&&!enabled("dps-meter")&&!!plugin("dps-meter")&&!plugin("dps-meter").error;
+ const showQuiet=quiet||active.some(s=>["timers","cube","combat"].includes(s.tab));
+ // Two permanent body actions (Arrange and Browse), plus only relevant actions.
+ const shown=ranked.slice(0,Math.max(1,Math.min(3,4-Number(gameState!=="connected")-Number(showStart)-Number(showQuiet))));
  if(session.dataset.ids!==shown.map(s=>s.id).join()){
   session.dataset.ids=shown.map(s=>s.id).join();
   session.replaceChildren(...shown.map(s=>{
@@ -123,37 +139,37 @@ function sessionRows(){
    row.onclick=()=>nav(s.tab);return row;
   }));
  }
- $("home-start").hidden=!loaded||active.length>0;
- $("quiet").hidden=!quiet&&!active.some(s=>["timers","cube","combat"].includes(s.tab));
- setText("browse",active.length>3?"All assistants · "+active.length+" on":"All assistants");
- setText("session-note",!loaded?"Checking assistants…":!active.length?"No assistants running. The meter records party boss fights and dummy practice on this PC.":!enabled("dps-meter")?"DPS Meter is off. Open Combat to start it.":sessionFight);
+ $("home-start").hidden=!showStart;
+ $("quiet").hidden=!showQuiet;
+ setText("browse","All assistants · "+active.length+" on");
+ setText("session-note",!loaded?"Checking assistants…":!active.length?"No assistants running. The meter records party boss fights and dummy practice on this PC.":!enabled("dps-meter")?"DPS Meter is off. Start it here or open Combat.":sessionFight);
 }
 function pinControl(s){
  const b=make("button","quiet");
  const sync=()=>{b.textContent=sessionPins.has(s.id)?"Unpin from Home":"Pin to Home";b.setAttribute("aria-pressed",String(sessionPins.has(s.id)));};
  b.onclick=()=>{
   if(sessionPins.has(s.id))sessionPins.delete(s.id);
-  else if(sessionPins.size===3)return say("Unpin an assistant first. Home has three slots.");
+  else if([...sessionPins].filter(enabled).length>=3)return say("Three enabled assistants are pinned. Unpin one first.");
   else sessionPins.add(s.id);
   try{localStorage.setItem("mrez.home.pins",JSON.stringify([...sessionPins]))}catch{say("Home pins could not be saved.",true)}
-  sync();sessionRows();updateConnectionGuide();
+  sync();sessionRows();updateConnectionGuide();if(!sessionPins.has(s.id))say("Home priority removed. An enabled assistant may still appear in a free slot.");
  };
  sync();return b;
 }
 function localReason(id){
- const report=assistantReports.get(id);
- if(!report?.includes("paused")&&["boss-telegraph","objective-tracker","black-cloud-cards","hidden-cube-radar"].includes(id)&&readiness(id,currentMap)[1]==="neutral")return "";
+ const report=Date.now()-(assistantReportTimes.get(id)||0)<12000?assistantReports.get(id):null;
+ if(["boss-telegraph","objective-tracker","black-cloud-cards","hidden-cube-radar"].includes(id)&&(/paused|waiting for map/i.test(readiness(id,currentMap)[0])))return "";
  if(report?.startsWith("State · "))return report.slice(8);
- if(id==="dps-meter"&&sessionLive)return sessionFight;
+ if(id==="dps-meter"&&sessionLive&&Date.now()-sessionAt<12000)return sessionFight;
  return "";
 }
 $("quiet").onclick=()=>{
  quiet=!quiet;
  for(const entry of frames.values())entry.frame.deliver("companionQuiet",quiet);
  $("quiet").setAttribute("aria-pressed",String(quiet));
- setText("quiet",quiet?"Non-raid alerts muted · Resume":"Mute non-raid alerts");
+ setText("quiet",quiet?"Non-raid reminders muted · Resume":"Mute non-raid reminders");
 };
-$("quiet").title="Silence timer and radar sounds and cooldown or buff alerts until resumed or Companion restarts. Raid warnings continue.";
+$("quiet").title="Mute timer notifications and sounds, radar chimes, and cooldown/buff popups and voice. Timer icons, tracker lists and raid warnings remain.";
 $("browse").onclick=()=>nav("directory");
 $("help-page").onclick=()=>nav("diagnostics");
 $("support-tools").ontoggle=()=>$("diagnostics").classList.toggle("ux-show-technical",$("support-tools").open);
@@ -193,10 +209,10 @@ function nav(tab){
  const target=document.querySelector(".rail [data-tab='" + pageOwner(tab) + "']");
  if(!target)return;
  if(tab===activeTab){$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
- cancelLayoutDelete();
+ cancelLayoutDelete();cancelRecovery();
  const main=$("workspace-content");
  scrollPositions.set(activeTab,main.scrollTop);
- activeTab=tab;
+ activeTab=tab;pveTabEpoch++;if(tab==="pve-stat")void pveRefresh();else if(pveCurrent||pveBaseline)pveClear();
  try{localStorage.setItem("mrez.workspace.lastPage",tab)}catch{}
  for(const b of document.querySelectorAll(".rail nav button"))b.toggleAttribute("aria-current",b===target);
  target.setAttribute("aria-current","page");
@@ -266,7 +282,7 @@ async function action(fn,success="Settings saved."){
  if(busy||!invoke)return;
  const focus=controlFocus();
  busy=true;epoch++;
- overlayCheck=null;setText("overlay-check-result","");
+ overlayCheck=null;setText("overlay-check-result","");if(wantsMeterProof)void verifyMeter(null);
  for(const control of document.querySelectorAll(" #cards input,.modulehead input,#visibility input,#visibility-reset,#visibility-undo"))control.disabled=true;
  try{await fn();say(success)}
  catch(e){say(String(e?.message||e),true)}
@@ -278,8 +294,10 @@ async function action(fn,success="Settings saved."){
 let reviewedBackup=null;
 function clearBackupReview(){reviewedBackup=null;$("backup-review").hidden=true;}
 function backupStatus(s){setText("backup-status",s);}
-$("backup-json").addEventListener("input",()=>{clearBackupReview();backupStatus("");});
-$("backup-cancel").onclick=()=>{clearBackupReview();backupStatus("Restore cancelled.");};
+function backupRetry(needed=false){$("backup-retry").hidden=!needed;}
+$("backup-retry").onclick=()=>{backupRetry();$("backup-inspect").click();};
+$("backup-json").addEventListener("input",()=>{clearBackupReview();backupRetry();backupStatus("");});
+$("backup-cancel").onclick=()=>{clearBackupReview();backupRetry();backupStatus("Restore cancelled.");};
 $("backup-download").onclick=async()=>{
  if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}
  const button=$("backup-download");button.disabled=true;
@@ -293,8 +311,8 @@ $("backup-download").onclick=async()=>{
   backupStatus("Could not save the file. "+String(error?.message||error)+" Use Export configuration and Copy JSON below.");
  }finally{button.disabled=false;}
 };
-$("backup-file").onchange=async()=>{const file=$("backup-file").files?.[0];if(!file)return;clearBackupReview();try{if(file.size>16384)throw Error("Backup file is too large.");$("backup-json").value=await file.text();clearBackupReview();$("backup-inspect").click();}catch(e){backupStatus(String(e.message||e));}finally{$("backup-file").value="";}};
-$("backup-export").onclick=()=>{if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}clearBackupReview();$("backup-json").value=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);$("backup-json").focus();$("backup-json").select();backupStatus("Configuration ready. Copy the selected text to a safe place.");};
+$("backup-file").onchange=async()=>{const file=$("backup-file").files?.[0];if(!file)return;clearBackupReview();backupRetry();try{if(file.size>16384)throw Error("Backup file is too large.");$("backup-json").value=await file.text();clearBackupReview();$("backup-inspect").click();}catch(e){backupStatus(String(e.message||e));}finally{$("backup-file").value="";}};
+$("backup-export").onclick=()=>{if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}clearBackupReview();backupRetry();$("backup-json").value=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);$("backup-json").focus();$("backup-json").select();backupStatus("Configuration ready. Copy the selected text to a safe place.");};
 $("backup-copy").onclick=async()=>{
  const out=$("backup-json");
  if(!out.value.trim()){$("backup-export").click();if(!out.value.trim())return;}
@@ -302,18 +320,18 @@ $("backup-copy").onclick=async()=>{
  try{await navigator.clipboard.writeText(out.value);backupStatus("Configuration copied.");}
  catch{backupStatus("Press Ctrl+C to copy the selected configuration.");}
 };
-$("backup-inspect").onclick=()=>{clearBackupReview();try{if(!loaded||busy)throw Error("Assistant list not ready.");const raw=$("backup-json").value,plan=backupPlan(raw,view,specs.map(s=>s.id));if(!plan.length){backupStatus("No changes needed.");return;}reviewedBackup={raw,signature:JSON.stringify(plan)};$("backup-changes").replaceChildren(...plan.map(op=>make("li","",specs.find(s=>s.id===op.id).name+" · "+({enabled:"Enabled",hideClosed:"Hide when game closed",hideUnfocused:"Hide when unfocused",hideMenus:"Hide in menus"}[op.key])+": "+(op.value?"On":"Off"))));setText("backup-summary",plan.length+" changes. Saved history is not modified.");$("backup-review").hidden=false;backupStatus("");}catch(e){backupStatus(String(e?.message||e));}};
+$("backup-inspect").onclick=()=>{clearBackupReview();backupRetry();try{if(!loaded||busy)throw Error("Assistant list not ready.");const raw=$("backup-json").value,plan=backupPlan(raw,view,specs.map(s=>s.id));if(!plan.length){backupStatus("No changes needed.");return;}reviewedBackup={raw,signature:JSON.stringify(plan)};$("backup-changes").replaceChildren(...plan.map(op=>make("li","",specs.find(s=>s.id===op.id).name+" · "+({enabled:"Enabled",hideClosed:"Hide when game closed",hideUnfocused:"Hide when unfocused",hideMenus:"Hide in menus"}[op.key])+": "+(op.value?"On":"Off"))));setText("backup-summary",plan.length+" changes. Saved history is not modified.");$("backup-review").hidden=false;backupStatus("");}catch(e){backupStatus(String(e?.message||e));}};
 $("backup-apply").onclick=async()=>{
  if(!reviewedBackup||busy||!loaded)return;
  let plan;
- try{plan=backupPlan($("backup-json").value,view,specs.map(s=>s.id));if(reviewedBackup.raw!==$("backup-json").value||reviewedBackup.signature!==JSON.stringify(plan))throw Error("Settings changed. Review the restore again.");}catch(e){clearBackupReview();backupStatus(String(e?.message||e));return;}
- clearBackupReview();for(const id of ["backup-apply","backup-export","backup-copy","backup-inspect","backup-json"])$(id).disabled=true;
+ try{plan=backupPlan($("backup-json").value,view,specs.map(s=>s.id));if(reviewedBackup.raw!==$("backup-json").value||reviewedBackup.signature!==JSON.stringify(plan))throw Error("Settings changed. Review the restore again.");}catch(e){clearBackupReview();backupRetry(true);backupStatus(String(e?.message||e));return;}
+ clearBackupReview();backupRetry();for(const id of ["backup-apply","backup-export","backup-copy","backup-inspect","backup-json","backup-file","backup-previous","backup-retry"])$(id).disabled=true;
  try{await action(async()=>{
   try{view=await invoke("companion_workspace_restore",{changes:plan});}
-  catch(error){backupStatus("Restore failed. "+String(error?.message||error));throw error;}
+  catch(error){backupRetry(true);backupStatus("Restore failed. "+String(error?.message||error));throw error;}
   backupStatus(plan.length+" changes restored.");
  },"Workspace configuration restored.");}
- finally{for(const id of ["backup-apply","backup-export","backup-copy","backup-inspect","backup-json"])$(id).disabled=false;}
+ finally{for(const id of ["backup-apply","backup-export","backup-copy","backup-inspect","backup-json","backup-file","backup-previous","backup-retry"])$(id).disabled=false;}
 };
 function switchFor(s){const b=make("input","switch");b.type="checkbox";b.checked=enabled(s.id);b.disabled=busy||!plugin(s.id)||!!plugin(s.id)?.error;b.setAttribute("role","switch");b.setAttribute("aria-label","Enable "+s.name);if(b.disabled&&!busy)b.title=status(s.id);b.addEventListener("change",()=>{const next=b.checked;action(async()=>{view=await invoke("plugin_set_enabled",{id:s.id,enabled:next})})});return b}
 function syncVisibility(){
@@ -325,7 +343,7 @@ function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){
   const old=frames.get(s.id);
-  if(!enabled(s.id)){if(old){old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);continue}
+  if(!enabled(s.id)){if(old){old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);assistantReportTimes.delete(s.id);continue}
   if(old)continue;
   const container=make("div","embedded-panel"),loading=make("p","loading","Loading assistant controls…");
   loading.setAttribute("role","status");
@@ -339,7 +357,7 @@ function syncFrames(){
    retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()});
    container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;assistantReports.set(s.id,message);updateConnectionGuide();for(const node of document.querySelectorAll(".assistant-report"))if(node.dataset.assistant===s.id)node.textContent=message?"Last assistant report: "+message:"";},onSize:(h,sectionTop)=>{
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());updateConnectionGuide();for(const node of document.querySelectorAll(".assistant-report"))if(node.dataset.assistant===s.id)node.textContent=message?"Last assistant report: "+message:"";},onSize:(h,sectionTop)=>{
    const el=container.querySelector("iframe");
    if(!el)return;
    el.title=s.name+" settings";
@@ -376,8 +394,7 @@ function explainOverlay(spec){
   else if(readiness(id,currentMap)[1]==="neutral")hints.push(readiness(id,currentMap)[0]+".");
   if(localReason(id))hints.push(localReason(id));
   if(!row?.open)hints.push(guidance[spec.tab]);
-  if(!row?.focus&&view?.hideUnfocused?.includes(id))hints.push("Your rules hide this overlay when the game loses focus.");
-  if(!row?.menu&&id!=="black-cloud-cards"&&!view?.showInMenus?.includes(id))hints.push("Your rules hide it in game menus.");
+  if(!row)hints.push("Window status unknown. Check visible overlays for actual window evidence.");
  }
  return hints[0]||localReason(id)||"Check overlay settings and try the preview.";
 }
@@ -408,8 +425,11 @@ for(const node of document.querySelectorAll(".overlay-window-state")){const id=n
 $("check-overlays").onclick=async()=>{const b=$("check-overlays");b.disabled=true;const map=currentMap,game=gameState,revision=epoch;try{const rows=await readNative("companion_overlay_status");if(map!==currentMap||game!==gameState||epoch!==revision)throw Error("Settings or connection changed. Check again.");if(!Array.isArray(rows)||rows.length!==specs.length||new Set(rows.map(r=>r.id)).size!==specs.length||!rows.every(row=>specs.some(s=>s.id===row.id)&&Number.isInteger(row.visible)&&Number.isInteger(row.hidden)&&row.visible>=0&&row.hidden>=0))throw Error("No complete visibility result.");overlayCheck={rows,at:Date.now(),map:currentMap,game:gameState};renderOverlayCheck();const names=rows.filter(row=>row.visible>0).map(row=>specs.find(s=>s.id===row.id).name);setText("overlay-check-result",names.length?"Visible at last check: "+names.join(", ")+". Recheck after changing game focus or settings.":"No overlay windows visible at last check. Enabled assistants may be waiting for data or hidden by rules.");}catch(e){overlayCheck=null;renderOverlayCheck();setText("overlay-check-result","Could not check visibility: "+String(e.message||e));}finally{b.disabled=false;}};
 // Opt-in only. Visibility must belong to the meter itself, not its details window.
 let wantsMeterProof=false,proofEpoch=0;
+function currentBossTarget(fight){if(!fight||fight.idle||fight.ended||fight.retained||fight.dummy||typeof fight.id!=="string"||![fight.target,fight.npc,fight.mapId].every(v=>Number.isSafeInteger(v)&&v>0))return null;return {encounter:fight.id,entity:fight.target,npc:fight.npc,map:fight.mapId};}
+function meterProofMatches(proof,target,map,now,at){return !!proof&&!!target&&Number.isFinite(now)&&Number.isFinite(at)&&now>=at&&now-at<3500&&proof.encounter===target.encounter&&proof.entity===target.entity&&proof.npc===target.npc&&proof.map===target.map&&proof.map===map;}
 function requestMeterProof(wanted){
  wantsMeterProof=wanted;proofEpoch++;
+ frames.get("objective-tracker")?.frame.deliver("companionMeterProof",null);
  frames.get("dps-meter")?.frame.deliver("companionReportBoss",wanted);
 }
 window.addEventListener("message",event=>{
@@ -422,14 +442,15 @@ async function verifyMeter(proof){
  const revision=++proofEpoch,entry=frames.get("objective-tracker");
  if(!entry)return;
  let valid=false;
- const until=Date.now()+2400;
- if(sessionLive&&proof?.entity>0&&proof.npc>0&&proof.map>0){
+ const until=Date.now()+1800;
+ if(sessionLive&&!busy&&meterProofMatches(proof,sessionTarget,currentMap,Date.now(),sessionAt)&&gameState==="connected"){
   try{
    const state=await readNative("companion_overlay_status");
    valid=state.some(x=>x.id==="dps-meter"&&x.meterVisible===true&&!x.closed);
   }catch{}
  }
  if(revision!==proofEpoch||frames.get("objective-tracker")!==entry)return;
+ valid=valid&&sessionLive&&!busy&&gameState==="connected"&&meterProofMatches(proof,sessionTarget,currentMap,Date.now(),sessionAt)&&Date.now()<until;
  entry.frame.deliver("companionMeterProof",valid?{entity:proof.entity,npc:proof.npc,map:proof.map,until}:null);
 }
 function receive(payload){
@@ -438,14 +459,21 @@ function receive(payload){
  }
  if(payload?.event==="companionMeter"&&enabled("dps-meter")){
   const fight=payload.data;
+  sessionAt=Date.now();
+  const oldTarget=sessionTarget;
   sessionLive=!!(fight&&!fight.idle&&!fight.ended&&fight.rows?.length);
+  sessionTarget=sessionLive?currentBossTarget(fight):null;
+  if(wantsMeterProof&&(oldTarget?.encounter!==sessionTarget?.encounter||oldTarget?.entity!==sessionTarget?.entity||oldTarget?.npc!==sessionTarget?.npc||oldTarget?.map!==sessionTarget?.map))void verifyMeter(null);
   if(fight?.rows?.length){
-   const next=(sessionLive?"Live":"Last fight")+" · "+String(fight.targetName||"Encounter").slice(0,72);
+   const own=fight.rows.find(r=>r.own===true),dps=Number(own?.dps),seconds=Number(fight.duration)/1000;
+   const result=Number.isFinite(dps)&&dps>=0?" · My DPS "+new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:1}).format(dps):"";
+   const duration=Number.isFinite(seconds)&&seconds>0?" · "+Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0"):"";
+   const next=(sessionLive?"Live":"Last fight")+" · "+String(fight.targetName||"Encounter").slice(0,72)+result+duration;
    if(next!==sessionFight){sessionFight=next;setText("session-note",next)}
   }else if(sessionFight.startsWith("Live")){sessionFight=sessionFight.replace("Live","Last fight");setText("session-note",sessionFight)}
  }
  if(payload?.event==="companionMeterReset"||payload?.event==="game"&&payload.data?.running===false){
-  sessionLive=false;sessionFight="";if(enabled("dps-meter"))setText("session-note","");
+  sessionLive=false;sessionAt=0;sessionFight="";sessionTarget=null;if(wantsMeterProof)void verifyMeter(null);if(enabled("dps-meter"))setText("session-note","");
  }
  if(payload?.plugin){frames.get(payload.plugin)?.frame.receive(payload)}else for(const entry of frames.values())entry.frame.receive(payload)}
 
@@ -483,10 +511,11 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   const bottom=make("div","actions"),open=make("button","","Open");
   open.dataset.route=s.tab;open.setAttribute("aria-label","Open "+s.name);open.addEventListener("click",()=>nav(s.tab));const test=make("button","",s.tab==="performance"?"Preview readings":"Test / preview");test.type="button";test.disabled=!enabled(s.id);test.setAttribute("aria-label","Test "+s.name);test.onclick=()=>openResult({tab:s.tab,name:s.name,task:"preview"});bottom.append(switchFor(s),open);
   c.append(top,bottom);if(previous)previous.replaceWith(c);else cards.append(c);
-  const helpOpen=page.querySelector("details")?.open;
+  const helpOpen=page.querySelector(".assistant-guide")?.open,toolsOpen=page.querySelector(".assistant-tools")?.open;
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
   page.append(heading);
+  if(s.tab==="meter"){const navRow=make("div","pve-nav"),check=make("button","","PvE Stat Check →");check.type="button";check.onclick=()=>nav("pve-stat");navRow.append(make("span","","DPS Meter"),check);page.append(navRow);}
   if(!enabled(s.id))page.append(make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"),toggle=make("label","modulehead"),info=make("span");
   const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
@@ -499,13 +528,15 @@ function render({label:focused,scope:focusScope}=controlFocus()){
    const guide=make("details","assistant-guide");guide.open=Boolean(helpOpen);
    guide.append(make("summary","","Help"),make("p","",guidance[s.tab]));
    panel.querySelector(".overlay-help").append(guide);
+   const extra=make("details","assistant-tools");extra.open=Boolean(toolsOpen);
+   extra.append(make("summary","","More assistant actions"));
    const tools=make("div","context-tools");tools.append(pinControl(s),test);
    if(enabled(s.id)){
     const changed=make("button","","Show changed");changed.type="button";
     changed.onclick=()=>openResult({tab:s.tab,name:s.name,task:"changes"});
     tools.append(changed);
    }
-   panel.append(tools);
+   extra.append(tools);panel.append(extra);
   }
   if(loaded&&!p){const missing=make("div","panel missing-panel"),retry=make("button","","Refresh assistant status");missing.append(make("h2","","Assistant could not load"),make("p","","This built-in assistant is missing from the registered runtime. Check for an application update or reinstall the complete installer. Your saved preferences are not deleted."));retry.addEventListener("click",()=>{lastList=0;refresh()});missing.append(retry);page.append(missing)}else if(p&&!p.error&&!enabled(s.id)){page.append(make("div","panel off-sample","Example · "+examples[s.tab]),make("p","disabled-message","Off · Enable to use live data and saved controls."))}
   const row=make("tr"),th=make("th","",s.name);row.dataset.assistant=s.id;th.scope="row";row.append(th);
@@ -518,7 +549,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   if(previousRow)previousRow.replaceWith(row);else body.append(row);
  }
  if(wantsMeterProof&&!enabled("objective-tracker"))requestMeterProof(false);
- if(!enabled("dps-meter")){if(wantsMeterProof)void verifyMeter(null);sessionLive=false;sessionFight=""}
+ if(!enabled("dps-meter")){if(wantsMeterProof)void verifyMeter(null);sessionLive=false;sessionFight="";sessionTarget=null}
  sessionRows();syncFrames();updateConnectionGuide();renderOverlayCheck();syncProfile();
  if(focused&&focusScope===activeTab){const scope=$(focusScope);const next=Array.from(scope.querySelectorAll("[aria-label]")).find(e=>e.getAttribute("aria-label")===focused);if(next&&!next.disabled)next.focus({preventScroll:true})}
 }
@@ -562,18 +593,19 @@ async function refresh(){
    setText("character",locked?(capture.characterName||"Identifying…"):"—");
    if(gameState==="error"&&lastNotice==="trueConnection unavailable. Open Troubleshooting to reconnect.")dismissNotice();
    gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
-   const m=locked&&capture.companionMap>0?capture.companionMap:null;currentMap=m;setText("map",m==null?"—":"Map "+m);
+   const m=locked&&capture.companionMap>0?capture.companionMap:null;if(m!==currentMap){assistantReports.clear();assistantReportTimes.clear();if(wantsMeterProof)void verifyMeter(null);}currentMap=m;setText("map",m==null?"—":"Map "+m);
    setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":[600081,600082,600083].includes(m)?"Ludra":[620021,620022].includes(m)?"Sanctuary":m>=600000?"Instance":"Field / town");
    setText("ping",locked&&Number.isFinite(debug.ping)&&debug.ping>=0?debug.ping+" ms":"—");
    setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game closed");setText("diag-location",(m??"—")+" / "+(locked&&capture.serverId>0?capture.serverId:"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
    setText("details",JSON.stringify({captureLocked:locked,gameDetected:!!debug.aion2Window,map:m,server:locked&&capture.serverId>0?capture.serverId:null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
   }catch(e){
    if(closed||workspaceHidden||document.hidden)return;
-   const enteringError=gameState!=="error";gameState="error";currentMap=null;const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
+   const enteringError=gameState!=="error";gameState="error";currentMap=null;assistantReports.clear();assistantReportTimes.clear();if(wantsMeterProof)void verifyMeter(null);const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
    for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
    setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Troubleshooting to reconnect.",true);
   }
   updateConnectionGuide();renderOverlayCheck();
+  if(activeTab==="pve-stat")await pveRefresh();
   if(activeTab==="diagnostics")await readProbe();
   if(activeTab==="preferences")await readUpdate();
  }finally{refreshing=false}
@@ -584,7 +616,7 @@ $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
-const quickPages=[{tab:"directory",name:"Assistants",desc:"Manage tools, setup and switches"},{tab:"meter",name:"Visual Studio",desc:"Appearance presets",task:"meter-appearance"},{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
+const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical hit boss food mantra Genus stat distribution simulator (validation preview)"},{tab:"directory",name:"Assistants",desc:"Manage tools, setup and switches"},{tab:"meter",name:"Visual Studio",desc:"Appearance presets",task:"meter-appearance"},{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
  {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
  {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
  {tab:"meter",name:"Quick text size",desc:"DPS Meter font all sizes",task:"control-id:quick-text-size"},
@@ -769,7 +801,8 @@ let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
 const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Event timers","Performance"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
-let pendingLayoutDelete=null;
+let pendingLayoutDelete=null,pendingRecovery=null,positionUndo=null;
+function cancelRecovery(){pendingRecovery=null;$("recover-review").hidden=true;}
 function cancelLayoutDelete(){pendingLayoutDelete=null;$("profile-review").hidden=true;}
 function profileControls(selected=""){
  cancelLayoutDelete();
@@ -777,7 +810,8 @@ function profileControls(selected=""){
  const saved=selectedLayout()?.positions.map(p=>labelNames.get(p.label))||[];
  const hidden=overlayNames.filter(name=>!saved.includes(name));
  setText("profile-items",saved.length?"Saved · "+saved.join(", ")+(hidden.length?". Outside profile · "+hidden.join(", "):"")+". Only visible windows move.":"Shop badges follow shop calibration. Hidden windows are skipped when saving.");
- for(const id of ["profile-save","profile-recover","profile-select"])$(id).disabled=profileBusy;
+ for(const id of ["profile-save","profile-recover","profile-select","profile-undo"])$(id).disabled=profileBusy;
+ $("profile-undo").hidden=!positionUndo;
  for(const id of ["profile-apply","profile-update","profile-delete"])$(id).disabled=profileBusy||!selectedLayout();
 }
 function persistProfiles(next){localStorage.setItem(layoutProfileKey,JSON.stringify(next));profiles=next;}
@@ -819,10 +853,13 @@ $("profile-confirm").onclick=()=>{
  const p=pendingLayoutDelete;if(!p||p!==selectedLayout()||profileBusy)return;
  void layoutAction(async()=>{persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");}).then(()=>$("profile-select").focus());
 };
-$("layout-profiles").addEventListener("toggle",()=>{if(!$("layout-profiles").open)cancelLayoutDelete();});
-$("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
+$("layout-profiles").addEventListener("toggle",()=>{if(!$("layout-profiles").open){cancelLayoutDelete();cancelRecovery();}});
+$("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const before=(await visiblePositions()).filter(row=>p.positions.some(saved=>saved.label===row.label));const r=await invoke("companion_layout_apply",{positions:p.positions});if(r.moved>0&&before.length)positionUndo=before;const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
  profileMessage("Applied "+r.moved+" · not visible "+r.skipped+names(r.skippedLabels)+" · failed "+r.failed+names(r.failedLabels)+"."+(r.skipped?" Show those overlays and apply again.":""));});
-$("profile-recover").onclick=()=>void layoutAction(async()=>{const r=await invoke("companion_layout_recover");profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened.");});
+$("profile-recover").onclick=()=>void layoutAction(async()=>{cancelRecovery();const rows=await visiblePositions();pendingRecovery=rows;setText("recover-preview","Check "+rows.map(r=>labelNames.get(r.label)||r.label).join(", ")+". Only these eligible visible windows can be moved. Shop calibration and saved profiles stay unchanged.");$("recover-review").hidden=false;$("recover-confirm").focus();});
+$("recover-cancel").onclick=()=>{cancelRecovery();profileMessage("Recovery cancelled. No windows moved.");$("profile-recover").focus();};
+$("recover-confirm").onclick=()=>void layoutAction(async()=>{const before=pendingRecovery;if(!before)return;cancelRecovery();const current=await visiblePositions();if(JSON.stringify(before)!==JSON.stringify(current))throw Error("Visible windows or positions changed. Review recovery again.");const r=await invoke("companion_layout_recover",{reviewed:before});if(r.moved>0)positionUndo=before;profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened. Undo restores previous positions within available displays.");});
+$("profile-undo").onclick=()=>void layoutAction(async()=>{if(!positionUndo)return;const before=positionUndo;const r=await invoke("companion_layout_apply",{positions:before});positionUndo=null;profileMessage("Restored "+r.moved+" positions within available displays · not visible "+r.skipped+" · failed "+r.failed+".");});
 for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{const panel=$(b.dataset.settingsJump);if(panel.tagName==="DETAILS")panel.open=true;const heading=panel.querySelector("h2,summary");heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:"start"});};
 $("profiles-shortcut").onclick=()=>{nav("overlay-visibility");$("layout-profiles").open=true;$("layout-profiles").scrollIntoView({block:"start"});};
 profileControls();
@@ -835,7 +872,7 @@ $("arrange").onclick=()=>void arrange();$("setup-arrange").onclick=()=>{setupDia
 const exitDialog=$("exit-dialog");
 let exitBusy=false;
 function setExitBusy(value){exitBusy=value;for(const id of ["exit-cancel","exit-tray","exit-confirm"])$(id).disabled=value;}
-function openExit(){if(exitBusy||exitDialog.open)return;$("exit-error").hidden=true;$("exit-error").textContent="";setText("exit-copy",sessionLive?"A fight is active. Quitting stops live tracking immediately.":"All assistants, gameplay tracking and overlays will stop.");exitDialog.showModal();$("exit-cancel").focus();}
+function openExit(){if(exitBusy||exitDialog.open)return;$("exit-error").hidden=true;$("exit-error").textContent="";setText("exit-copy",sessionLive?"A fight may be active. Quitting stops live tracking immediately.":enabled("dps-meter")&&gameState!=="offline"&&Date.now()-sessionAt>=12000?"Live fight status is unknown. Quitting stops tracking immediately.":"All assistants, gameplay tracking and overlays will stop.");exitDialog.showModal();$("exit-cancel").focus();}
 function closeExit(){if(!exitBusy&&exitDialog.open)exitDialog.close();}
 async function exitAction(command){
  if(exitBusy||!exitDialog.open)return;
@@ -942,12 +979,12 @@ async function start(){
   subscribe(listenOwn,"plugins-changed",()=>{lastList=0;refresh()}),
   subscribe(listenOwn,"companion-assistant",e=>{if(e.payload==="dps-meter-settings"){nav("meter");const entry=frames.get("dps-meter");if(entry&&!entry.failed)entry.frame.deliver("companionOpenSettings",true);else meterSettingsPending=true;return}const s=specs.find(x=>x.id===e.payload);if(s)nav(s.tab)}),
   subscribe(listenOwn,"companion-request-quit",async()=>{
-   if(!sessionLive){try{await invoke("quit_app")}catch(e){say(String(e),true)}return}
+   if(!sessionLive&&(!enabled("dps-meter")||Date.now()-sessionAt<12000||gameState==="offline")){try{await invoke("quit_app")}catch(e){say(String(e),true)}return}
    try{await window.__TAURI__?.webviewWindow?.getCurrentWebviewWindow()?.show()}catch{}
    try{await invoke("open_settings_window")}catch{}
    openExit();
   }),
-  subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;syncVisibility()}),
+  subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;pveTabEpoch++;if(pveCurrent||pveBaseline)pveClear();syncVisibility()}),
   subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;syncVisibility();lastList=0;refresh()}),
   subscribe(listen,"layout-editing",e=>{if(e.payload===false){layoutEpoch++;$("layout-state").hidden=true}}),
   subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":e.payload==="overlays"?"overlay-visibility":"preferences"))
@@ -961,7 +998,11 @@ async function start(){
   const settings=readNative("get_settings").catch(()=>null);
   await refresh();
   try{
-   if((await settings)?.["companion.firstRun.v2"]==="true"&&loaded&&!closed&&
+   const currentSettings=await settings;
+   const recovery=currentSettings?.["companion.settingsRecovery.v1"];
+   if(recovery==="review")say("Settings recovery: saved values were recovered when available. Assistants, daily recording, automatic updates and unsigned-update permission are off until you review them. Damaged and previous settings are archived locally.",true);
+   else if(recovery==="blocked")say("Settings could not be safely archived. Persistent settings writes are blocked. Close Companion and preserve or restore settings.json before restarting.",true);
+   if(currentSettings?.["companion.firstRun.v2"]==="true"&&loaded&&!closed&&
       !localStorage.getItem("mrez.workspace.uxWelcome.v1")&&!localStorage.getItem("mrez.workspace.lastPage")&&
       !specs.some(s=>enabled(s.id))&&!document.querySelector("dialog[open]"))welcome.showModal();
   }catch{}

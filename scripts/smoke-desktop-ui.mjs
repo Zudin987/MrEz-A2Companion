@@ -52,6 +52,7 @@ try{
   if(fresh)view.disabled=[...ids];
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
+  const assertReviewed=rows=>{if(JSON.stringify(rows)!==JSON.stringify([{label:'pw_dps-meter_meter',x:30,y:50}]))throw Error('Unreviewed recovery scope');};
   window.testMeterPayload=null;
   window.detailTraffic={opens:0,closes:0,payload:null};
    window.testTrackerPayload=null;window.testTrackerClosed=false;window.buffNotices=[];
@@ -78,12 +79,13 @@ try{
    if(command==='layout_edit_start'){window.layoutCalls++;return null;}
    if(command==='companion_layout_snapshot')return [{label:'pw_dps-meter_meter',x:30,y:50}];
    if(command==='companion_layout_apply'){window.appliedPositions=args.positions;return {moved:args.positions.length,skipped:0,failed:0};}
-   if(command==='companion_layout_recover')return {moved:1,skipped:0,failed:0};
+   if(command==='companion_layout_recover'){assertReviewed(args.reviewed);window.recoveryCalls=(window.recoveryCalls||0)+1;return {moved:1,skipped:0,failed:0};}
    if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',character:{serverId:1506},companionMap:1010,
      companionPerformance:{captureFps:true,live:{game:true,day:'2026-12-11',ping:87,fps:61,fpsState:'ok',captureFps:true,jitter:2.1},
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
+   if(command==='companion_meter_practice'){window.practiceCalls=(window.practiceCalls||0)+1;return args.enabled?{active:true,scope:args.scope,seconds:args.seconds}:{active:false};}
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
-   if(command==='plugin_storage_set'){storage.set(args.plugin+'/'+args.key,args.value);return true}
+   if(command==='plugin_storage_set'){if(args.plugin==='dps-meter'&&args.key==='meter-capture-policy')window.capturePolicyWrites=(window.capturePolicyWrites||0)+1;storage.set(args.plugin+'/'+args.key,args.value);return true}
    if(command==='plugin_widget_send'&&args.plugin==='objective-tracker'&&args.data?.view?.rows?.[0]?.status==='Preview')window.setupPreviewSent=true;
    if(command==='plugin_widget_send'&&args.data?.companionDelivery){
     const delivery=args.data.companionDelivery;
@@ -115,6 +117,8 @@ try{
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_close')window.shopWindows.delete(args.name);
    if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_companion_performance_daily'){window.testDaily=args.enabled;return true;}
+   if(command==='companion_pve_stats'){window.pveReads=(window.pveReads||0)+1;return structuredClone(window.pveTestStats||{name:'Test character',class:'Ranger',server:1506,actor:123,whole:true,stats:{318:500,104:450,110:150,128:1300,591:100,100:200,427:1000,429:1000},genus:{preset:1,insights:[{genus:2,presets:[{id:1,lines:[{stat:128,value:100},{stat:110,value:20},{stat:104,value:30}]}]}]}})}
+   if(command==='companion_pve_armory'){window.pveArmoryReads=(window.pveArmoryReads||0)+1;if(window.pveArmoryFail)throw Error('Official armory unavailable');return {name:'Test character',server:1506,actor:123,slotCount:2,items:[{main:[{id:'Critical',value:'80'}],soul:[{id:'Critical',value:'30'}],stones:[{id:'Critical',value:'20'}]}],boardCount:2,boards:[{lines:['Critical Hit +50']}]};}
    if(command==='plugin_list')return structuredClone(view);
    if(command==='companion_workspace_restore'){
     window.testRestorePlan=args.changes;
@@ -147,11 +151,13 @@ try{
  const route=async tab=>{
   if(['overview','meter','overlay-visibility','preferences','directory'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
   if(tab==='diagnostics'){await route('preferences');return shell.locator('#help-page').click()}
+  if(tab==='pve-stat'){await route('meter');return shell.getByRole('button',{name:'PvE Stat Check →',exact:true}).click()}
   await route('directory');return shell.locator('#cards [data-route="'+tab+'"]').click();
  };
  await shell.locator('#session-list .session-row').first().waitFor();
  assert.equal(await shell.locator('#first-start').isVisible(),false,'Existing assistants must bypass setup');
- assert(await shell.locator('#overview button:visible').count()<=6);
+ assert(await shell.locator('#overview button:visible').count()<=6,'Home action budget');
+ assert(await shell.locator('#home-start').isVisible(),'Meter start must remain available with other assistants enabled');
  await route('directory');
  // Escape/cancel do not exit, tray and exit route to the existing native commands.
  await shell.locator('#quit').click();await shell.locator('#exit-dialog').waitFor();
@@ -175,7 +181,7 @@ try{
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();
- await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();
+ assert(!await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).isVisible(),'Secondary actions stay collapsed');await shell.locator('#performance .assistant-tools > summary').click();await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();await shell.locator('#performance .assistant-tools > summary').click();
  await shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('#performance-preview[open] > summary').waitFor();
  const performanceHelp=shell.locator('#performance .compact-panel > button');
  await performanceHelp.press('Enter');await shell.locator('#performance .compact-panel > button[aria-expanded=true]').waitFor();
@@ -192,6 +198,7 @@ try{
  await shell.evaluate(()=>window.testGameState='offline');
  await shell.locator('#guide-title').filter({hasText:'Start AION 2'}).waitFor();
  await shell.locator('#session-list .assistant-state').filter({hasText:'game closed'}).first().waitFor();
+ assert(await shell.locator('#overview button:visible').count()<=6,'Disconnected Home action budget');
  await shell.evaluate(()=>window.testGameState='error');
  await shell.locator('#guide-title').filter({hasText:'Connection unavailable'}).waitFor();
  assert(await shell.locator('#cards input[aria-label="Enable Hidden Cube Radar"]').isEnabled(),'Capture failure disabled settings');
@@ -229,18 +236,19 @@ try{
  const changedBackup=JSON.parse(backupText);
  changedBackup.assistants.find(a=>a.id==='hidden-cube-radar').hideUnfocused=true;
  changedBackup.assistants.find(a=>a.id==='performance-monitor').hideClosed=true;
- await shell.locator('#backup-json').fill(JSON.stringify(changedBackup));
- await shell.locator('#backup-inspect').click();
+ await shell.locator('#backup-manual > summary').click();await shell.locator('#backup-file').setInputFiles({name:'changed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(changedBackup))});
+ await shell.locator('#backup-review').waitFor({state:'visible'});
  await shell.evaluate(()=>window.failRestore=true);
  await shell.locator('#backup-apply').click();
  await shell.locator('#backup-status').getByText(/Restore failed/).waitFor();
  assert.equal((await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'))).hideUnfocused.length,0);
  await shell.evaluate(()=>window.failRestore=false);
- await shell.locator('#backup-inspect').click();
+ await shell.locator('#backup-retry').click();
+ await shell.locator('#backup-review').waitFor({state:'visible'});
  await shell.locator('#backup-apply').click();
  await shell.locator('#backup-status').getByText('2 changes restored.',{exact:true}).waitFor();
  assert.equal((await shell.evaluate(()=>window.testRestorePlan)).length,2);
- await route('overlay-visibility');await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();assert.match(await shell.locator('#profile-items').textContent(),/Saved · DPS Meter/);await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();
+ await route('overlay-visibility');await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();assert.match(await shell.locator('#profile-items').textContent(),/Saved · DPS Meter/);await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#recover-preview').getByText('DPS Meter',{exact:false}).waitFor();await shell.locator('#recover-cancel').click();assert.equal(await shell.evaluate(()=>window.recoveryCalls||0),0);await shell.locator('#profile-recover').click();await shell.locator('#recover-confirm').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();assert.equal(await shell.evaluate(()=>window.recoveryCalls),1);await shell.locator('#profile-undo').click();await shell.locator('#profile-status').getByText('Restored 1 positions',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);
  await shell.locator('#visibility-shortcut').click();
  await shell.locator('#overlay-visibility h1').waitFor({state:'visible'});
  assert.equal(await shell.locator('#visibility tbody tr').count(),8);
@@ -262,9 +270,11 @@ try{
  await shell.locator('#overlay-visibility h1').waitFor({state:'visible'});
  assert.equal(await shell.locator('nav button[data-tab="experimental"]').count(),0);
  assert.equal(await shell.locator('#experimental').count(),0);
+ const workspaceCounts=[];
+ const countControls=async root=>({buttons:await root.locator('button:visible').count(),choices:await root.locator('input:visible,select:visible,textarea:visible').count(),disclosures:await root.locator('summary:visible').count()});
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
-  for(const tab of ['overview','directory','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){
+  for(const tab of ['overview','directory','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','meter','pve-stat','preferences','diagnostics']){
    await route(tab);
    if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)){
     const active=shell.locator('.embedded-panel:visible');
@@ -280,9 +290,59 @@ try{
    const dimensions=await shell.evaluate(()=>({nav:document.querySelector('nav').scrollWidth-document.querySelector('nav').clientWidth,body:document.body.scrollWidth-document.body.clientWidth,main:document.querySelector('main').scrollWidth-document.querySelector('main').clientWidth}));
    assert(dimensions.nav<=1&&dimensions.body<=1&&dimensions.main<=2,tab+' overflow at '+width+': '+JSON.stringify(dimensions));
    if(tab==='performance'){const p=shell.locator('.embedded-panel:visible').frameLocator('iframe');await p.locator('#fps').getByText('61 FPS',{exact:true}).waitFor();await p.locator('#days').getByText('60 FPS',{exact:true}).waitFor();await p.locator('#days').getByText('57–64 · 190 samples',{exact:true}).waitFor();}
+   const chrome=await countControls(shell.locator('.rail, .workspace > header')),body=await countControls(shell.locator('#'+tab)),frame=['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)?await countControls(shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('body')):{buttons:0,choices:0,disclosures:0};
+   workspaceCounts.push({width,tab,chrome,body,frame,total:Object.values(chrome).concat(Object.values(body),Object.values(frame)).reduce((a,b)=>a+b,0)});
+   fs.writeFileSync(path.join(output,'workspace-control-counts.json'),JSON.stringify(workspaceCounts,null,2));
+   if(tab==='overview')assert(body.buttons<=6,'Home exceeds six actions at '+width);
    if(width===1107)await shell.screenshot({path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
  }
+ // PvE planner: real DOM + native mock, no dependency on damage events.
+ await shell.setViewportSize({width:1107,height:999});
+ await shell.evaluate(()=>{window.testGameState='connected';window.pveTestStats=null;});
+ await route('pve-stat');
+ await shell.waitForFunction(()=>document.querySelector('#pve-acc-value').textContent==='1,195');
+ assert.equal(await shell.locator('#pve-crit-value').textContent(),'1,430');
+ assert.equal(await shell.locator('#pve-class').inputValue(),'Ranger');
+ assert.equal(await shell.locator('#pve-class').isDisabled(),true);
+ assert.equal(await shell.locator('#pve-baseline').isEnabled(),true);
+ await shell.locator('#pve-baseline').click();
+ await shell.locator('#pve-aura').selectOption('mantra10');
+ await shell.locator('#pve-food').selectOption('crit');
+ await shell.locator('#pve-food-value').fill('140');
+ await shell.locator('#pve-position').selectOption('back');
+ await shell.locator('#pve-doom').check();
+ assert.match(await shell.locator('#pve-scenario-body tr').last().textContent(),/1,305.*2,094/);
+ assert.match(await shell.locator('#pve-sources').textContent(),/Genus Insight.*100/);
+ assert.equal(await shell.evaluate(()=>window.pveArmoryReads||0),0,'Armory must not be fetched automatically');
+ await shell.locator('#pve-armory-refresh').click();
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('1/2 equipment details'));
+ assert.match(await shell.locator('#pve-sources').textContent(),/Soul Bind.*30/);
+ assert.match(await shell.locator('#pve-sources').textContent(),/Daevanion.*50/);
+ await shell.locator('#pve-armory-clear').click();
+ await shell.evaluate(()=>{window.pveArmoryFail=true;});
+ await shell.locator('#pve-armory-refresh').click();
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('Official armory unavailable'));
+ assert.equal(await shell.locator('#pve-acc-value').textContent(),'1,195');
+ await shell.evaluate(()=>{window.pveArmoryFail=false;});
+ await shell.locator('#pve-armory-refresh').click();
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('1/2 equipment details'));
+ await shell.screenshot({path:path.join(output,'workspace-pve-stat.png'),fullPage:true});
+ for(const width of [920,620,420]){
+  await shell.setViewportSize({width,height:999});
+  const overflow=await shell.locator('main').evaluate(e=>e.scrollWidth-e.clientWidth);
+  assert(overflow<=2,'PvE planner overflow at '+width+': '+overflow);
+ }
+ await shell.evaluate(()=>{window.pveTestStats={name:'Changed character',server:1506,actor:321,whole:false,stats:{128:500}}});
+ await shell.waitForFunction(()=>document.querySelector('#pve-identity').textContent==='Changed character');
+ assert.equal(await shell.locator('#pve-acc-value').textContent(),'—');
+ assert.equal(await shell.locator('#pve-clear-baseline').isEnabled(),false);
+ await shell.evaluate(()=>{window.pveTestStats=null;});
+ await route('overview');
+ const pveReads=await shell.evaluate(()=>window.pveReads);
+ await shell.waitForTimeout(3300);
+ assert.equal(await shell.evaluate(()=>window.pveReads),pveReads,'Planner polled outside its page');
+ await shell.setViewportSize({width:1107,height:999});
  // Exercise the real shop settings frame with a mocked foreground capture.
  await route('utility');
  const cloud=shell.locator('.embedded-panel:visible').frameLocator('iframe');
@@ -426,9 +486,12 @@ try{
   today:{day:'2026-12-11',ping:{average:82,min:70,max:96,count:3},fps:{average:59,min:57,max:60,count:120}}
  }}));
  await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
- await perf.locator('#sampling-options > summary').click();
+ assert(await perf.locator('#record-daily').isVisible(),'Daily recording must be directly available');
  await perf.locator('#record-daily').uncheck();
  await shell.waitForFunction(()=>window.testDaily===false);
+ assert(await perf.locator('#record-fps').isChecked(),'Recording must not disable sampling');
+ await perf.locator('#record-daily').check();await shell.waitForFunction(()=>window.testDaily===true);
+ await perf.locator('#record-daily').uncheck();await shell.waitForFunction(()=>window.testDaily===false);
  await perf.locator('#overlay').check();
  await perf.locator('summary').filter({hasText:'Reset standalone overlay'}).click();await perf.locator('#reset-display').click();
  assert(!await perf.locator('#overlay').isChecked()&&!await perf.locator('#record-daily').isChecked());
@@ -446,7 +509,7 @@ try{
  assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
  await route('combat');
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
- await shell.locator('#combat .context-tools').getByText('Show changed',{exact:true}).click();
+ await shell.locator('#combat .assistant-tools:not([open]) > summary').click();await shell.locator('#combat .context-tools').getByText('Show changed',{exact:true}).click();
  await tracker.locator('#changes-summary').getByRole('button',{name:'Close'}).click();
  await tracker.locator('#tracker-preview-toggle').click();
  await tracker.locator('#tracker-layout-preview .ux-sample').first().waitFor();
@@ -474,7 +537,7 @@ try{
  await shell.evaluate(sampleTrackedEffects,{charges:3,remaining:0,next:null});
  await tracker.getByText('3/3 charges · Ready',{exact:true}).waitFor();
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).count(),0);
-  const skillRow=tracker.locator('#skills section').filter({hasText:'Sample skill'});await skillRow.locator('input[type=checkbox]').first().check();assert(await skillRow.locator('input[type=checkbox]').first().isChecked(),'Selected skill must remain checked after rendering');await skillRow.getByRole('button',{name:'Show list'}).click();
+  const skillRow=tracker.locator('#skills section').filter({hasText:'Sample skill'});await skillRow.locator('input[type=checkbox]').first().check();assert(await skillRow.locator('input[type=checkbox]').first().isChecked(),'Selected skill must remain checked after rendering');await skillRow.getByRole('button',{name:/^Show list/}).click();
  assert(await tracker.locator('#overlay').isChecked());
  assert(!await skillRow.locator('label').filter({hasText:'Voice alert'}).locator('input').isChecked());
  await tracker.locator('#overlay').uncheck();
@@ -513,6 +576,9 @@ try{
  assert.deepEqual(shellErrors,[],'workspace runtime errors');
  await route('meter');
  const meter=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await meter.locator('body[data-meter-ready]').waitFor();
+ assert.equal(await meter.locator('body').getAttribute('data-meter-ready'),'true', 'DPS Meter failed to initialize: '+await meter.locator('#feedback').textContent());
+ assert(await meter.locator('#meter-tab-settings').isEnabled(),'Settings navigation must be usable');
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('crop');await shell.locator('#quick-query').press('Enter');
  async function checkJump(selector){
   const heading=meter.locator(selector);
@@ -529,6 +595,7 @@ try{
   assert(await heading.evaluate(e=>e===document.activeElement&&e.matches(':focus')),selector+' must retain keyboard focus');
  }
  await checkJump('#meter-standby h3:focus');
+ await meter.locator('#meter-tab-live').click();await meter.locator('#practice').click();const practiceWrites=await shell.evaluate(()=>window.capturePolicyWrites||0);await meter.locator('#practice-duration').selectOption('60');await meter.locator('#practice-session-action').click();await meter.locator('#practice-session-status').getByText(/Active/).waitFor();assert.match(await meter.locator('#tracking-mode-summary').textContent(),/saved tracking paused/);await meter.locator('#practice-session-action').click();await meter.locator('#practice-session-status').getByText('No temporary practice session.').waitFor();assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),practiceWrites);assert.equal(await shell.evaluate(()=>window.practiceCalls),2);await meter.locator('#practice').click();
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('training duration');await shell.locator('#quick-query').press('Enter');await meter.locator('#capture-dummySeconds:focus').waitFor();
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('history start date');await shell.locator('#quick-query').press('Enter');
  await meter.locator('#history-period:focus').waitFor();
@@ -541,7 +608,8 @@ try{
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('enrage');await shell.locator('#quick-query').press('Enter');
  await checkJump('#meter-history-config[open] summary:focus');
  await meter.locator('#meter-history-config summary').click();
- await meter.locator('#meter-tab-settings').click();await meter.locator('#capture-preset').selectOption('dummy');assert.equal(await meter.locator('#capture-scope').inputValue(),'self');await meter.locator('#capture-cancel').click();assert.equal(await meter.locator('#capture-scope').inputValue(),'party');await meter.locator('#capture-custom summary').click();await meter.locator('#capture-scope').selectOption('nearby');await meter.locator('#capture-abyss').check();await meter.locator('#capture-warning').waitFor({state:'visible'});await meter.locator('#capture-save').click();await meter.locator('#capture-status').getByText(/Tracking settings saved/).waitFor();await meter.locator('#capture-scope').selectOption('party');await meter.locator('#capture-abyss').uncheck();await meter.locator('#capture-save').click();await meter.locator('#capture-warning').waitFor({state:'hidden'});await meter.locator('#meter-tab-live').click();
+ const captureBeforeCancel=await shell.evaluate(()=>window.capturePolicyWrites||0);
+ await meter.locator('#meter-tab-settings').click();await meter.locator('#playerFilter').selectOption('mine');await meter.locator('#playerFilter').selectOption('all');await meter.locator('#capture-preset').selectOption('dummy');assert.equal(await meter.locator('#capture-scope').inputValue(),'self');await meter.locator('#capture-cancel').click();assert.equal(await meter.locator('#capture-scope').inputValue(),'party');assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),captureBeforeCancel,'Display filtering and cancelled practice must not write tracking policy');await meter.locator('#capture-custom summary').click();await meter.locator('#capture-scope').selectOption('nearby');await meter.locator('#capture-abyss').check();await meter.locator('#capture-warning').waitFor({state:'visible'});await meter.locator('#capture-save').click();await meter.locator('#capture-status').getByText(/Tracking settings saved/).waitFor();await meter.locator('#capture-scope').selectOption('party');await meter.locator('#capture-abyss').uncheck();await meter.locator('#capture-save').click();await meter.locator('#capture-warning').waitFor({state:'hidden'});await meter.locator('#meter-tab-live').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
  const liveMeter=meter.locator('#meter-panel-live');await liveMeter.getByText('Test Cleric',{exact:true}).waitFor();await liveMeter.getByText('323.0K',{exact:true}).waitFor();await liveMeter.getByText('Test Cleric',{exact:true}).click();await liveMeter.getByRole('button',{name:'Skills',exact:true}).click();await liveMeter.getByText('Test Skill',{exact:true}).waitFor();await liveMeter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-search').fill('nonexistent');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-search').fill('Test boss');await meter.locator('#history-filter-more summary').first().click();await meter.locator('#history-period').selectOption('all');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-pin').click();assert.match(await meter.locator('#history-comparison').textContent(),/Baseline/);await meter.locator('#history-unpin').click();
  await meter.locator('#review-panel > summary').click();
@@ -711,6 +779,9 @@ try{
  for(const scope of ['dummy','standby','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'custom:Renamed');
  await meter.locator('#card-options .category-reset').click();
  assert(await meter.locator('#standbyEnergy').isChecked());
+ await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
+ assert(!await meter.locator('#theme-full-standby').isChecked());
+ await meter.locator('#theme-full-standby').check();
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===false&&window.testMeterPayload.prefs.standbyOpacity===81);
  await meter.locator('#preset-delete').click();
  await meter.locator('#preset-keep').click();
@@ -721,9 +792,10 @@ try{
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
  await meter.locator('#visual-preview-state').selectOption('normal');
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
-  await meter.locator('#theme-'+scope).selectOption('competitive');
+  await meter.locator('#theme-'+scope).selectOption('competitive');assert(!await meter.locator('#theme-full-'+scope).isChecked());
   await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
   await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='vivid',scope);
+  assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),await meter.locator('#barBasis').inputValue());assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
   assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
   await meter.locator('#theme-'+scope).selectOption('');
   await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.meterStyle==='standard');
@@ -796,7 +868,7 @@ try{
    });
   });
   assert.deepEqual(duplicateIds,[],name+" controls should have one owner");
-  counts[name]={visible:count,limit:budget[name]};
+  counts[name]={visible:count,limit:budget[name],fixture:'isolated assistant (not whole workspace)',decisionCount:null};
   fs.writeFileSync(path.join(output,'control-counts.json'),JSON.stringify(counts,null,2));
   assert(count>0&&count<=budget[name],name+' has '+count+' primary controls. Document the use case before raising its budget.');
   await page.screenshot({path:path.join(output,name+'.png'),fullPage:true});
@@ -836,11 +908,13 @@ try{
    await frame.locator('.callout-options').evaluate(node=>node.open=true);
    await frame.locator('#recent-raid-log > summary').waitFor({state:'attached'});
   }
+  // Stabilize layout after disclosure/viewport changes; the shell separately tests pointer interaction.
+  await toggle.scrollIntoViewIfNeeded();await toggle.focus();await toggle.evaluate(e=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
-  await toggle.setChecked(!before);assert.equal(await toggle.isChecked(),!before,name+' toggle click');
+  await toggle.press('Space');assert.equal(await toggle.isChecked(),!before,name+' keyboard toggle');
   await page.waitForFunction(n=>window.writes.length>n,writesBefore,{timeout:8000});
   const writesAfter=await page.evaluate(()=>window.writes.length);
-  await toggle.setChecked(before);assert.equal(await toggle.isChecked(),before,name+' toggle restore');
+  await toggle.press('Space');assert.equal(await toggle.isChecked(),before,name+' toggle restore');
   await page.waitForFunction(n=>window.writes.length>n,writesAfter,{timeout:8000});await check();
   const tabs=frame.locator('nav.tabs button');for(let i=1;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await check();await page.screenshot({path:path.join(output,name+'-tab'+i+'.png'),fullPage:true})}
   await page.setViewportSize({width:620,height:850});await page.waitForTimeout(300);await check();

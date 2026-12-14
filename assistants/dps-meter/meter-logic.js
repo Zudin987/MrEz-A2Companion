@@ -29,6 +29,13 @@ const MeterLogic=(()=>{
   safe.motion=safe.animation!=="instant";
   return {...appearanceDefaults,opacity:64,overall:100,scale:100,...safe};
  }
+ // Explicit opt-in list: new keys never become cosmetic just by being added to defaults.
+ const cosmeticKeys=Object.freeze("meterStyle barShape barFill ownHighlight gradientDirection barColorMode barBrightness barSaturation barContrast barIntensity barTexture barSheen barBorder barRadius barEdge customGradient gradientStart gradientEnd singleColor fontFamily numberFont fontWeight numberWeight nameSize numberSize smallSize headerSize letterSpacing textShadow textContrast iconSize highlightColor highlightStrength highlightAnimation rowStyle rowOpacity rowGap rowRadius rowBorder hoverBrightness deadStyle panelColor panelTint panelRadius panelBorder panelBorderColor panelShadow accentColor accentStrength backgroundDarkness lowOpacityProtection headerStyle footerStyle color_templar color_gladiator color_assassin color_ranger color_sorcerer color_elementalist color_cleric color_chanter color_fighter barDirection barOpacity rowHeight numberFormat animation compact motion".split(" "));
+ function cosmeticPatch(input){const clean=appearance(input);return Object.fromEntries(cosmeticKeys.filter(k=>Object.hasOwn(clean,k)).map(k=>[k,clean[k]]));}
+ const standbyCosmeticKeys=Object.freeze("standbyBrightness standbyTint standbyTintAmount standbyImageOpacity standbyPanel standbyRadius standbyNameFont standbyNameSize standbyPowerFont standbyPowerSize standbyIcon standbyAccent".split(" "));
+ function activityPatch(input,scope,full=false){const clean=appearance(input||{});if(full)return clean;const keys=scope==="standby"?standbyCosmeticKeys:cosmeticKeys;return Object.fromEntries(keys.filter(k=>Object.hasOwn(clean,k)).map(k=>[k,clean[k]]));}
+ function activityLook(base,input,scope,full=false){return input?{...base,...activityPatch(input,scope,full)}:base;}
+ function legacyActivityFull(saved,scope){return !!saved?.contentThemes?.[scope]&&(saved?.contentThemeFull==null||saved.contentThemeFull[scope]===true);}
  function visualColor(j,s,endpoint){const mode=endpoint?"class":s.barColorMode;let hex=endpoint??(mode==="single"?s.singleColor:mode==="custom"?s["color_"+job(j)]||color(j):color(j));if(!/^#[0-9a-f]{6}$/i.test(hex))hex="#a5afbf";const [b,a,c]=({muted:[.85,.6,1],vivid:[1.12,1.2,1.1],dark:[.72,1.05,1],contrast:[1.18,1.12,1.22]})[mode]||[1,1,1];const br=s.barBrightness*b/100,sat=s.barSaturation*a/100,ct=s.barContrast*c/100;if(br===1&&sat===1&&ct===1)return hex;const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)),g=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];return "#"+rgb.map(n=>Math.round(Math.max(0,Math.min(255,((g+(n-g)*sat)*br-128)*ct+128))).toString(16).padStart(2,"0")).join("");}
  function ratio(row,metric,leader,basis){if(basis==="leader")return leader>0&&Number.isFinite(row[metric])?Math.max(0,Math.min(1,row[metric]/leader)):0;return Number.isFinite(row.share)?Math.max(0,Math.min(1,row.share/100)):0;}
  function percentage(row,metric,leader,basis){return basis==="leader"?(leader>0&&Number.isFinite(row[metric])?(ratio(row,metric,leader,basis)*100).toFixed(1)+"%":"—"):Number.isFinite(row.share)?row.share.toFixed(1)+"%":"—";}
@@ -107,6 +114,17 @@ const MeterLogic=(()=>{
   const mode=visibilityMode(prefs.visibilityMode,prefs.idle);
   if(mode==="always")return v;if(mode==="immediate")return null;
   return Number.isFinite(idleSince)&&now-idleSince<Number(mode)*1000?v:null;
+ }
+ // The same decision drives the widget and the explanation of its effective state.
+ function meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry,hasIdentity,standbyForIdle}){
+  if(!prefs.overlay)return {kind:"hidden",reason:"Show overlay is off."};
+  if(quickFight)return {kind:"fight",reason:"Viewing a saved fight."};
+  if(shown&&!shown.idle)return {kind:"fight",reason:"Combat is active."};
+  const map=telemetry?.mapId;
+  const eligible=prefs.standby&&gameRunning&&(telemetry?.outside===true||(!live||live.idle)&&Number.isInteger(map)&&!(map>=600000&&map<700000))&&!(prefs.standbyHideAbyss&&Number.isInteger(map)&&map>=20&&map<=23);
+  if(eligible&&hasIdentity&&(!shown||prefs.standbyAfterIdle||standbyForIdle))return {kind:"standby",reason:"Standby is eligible. Workspace visibility rules may still hide it."};
+  const reason=!prefs.standby?"Standby card is off.":!gameRunning?"Waiting for AION 2.":!eligible?"Standby is not eligible in this area or context.":!hasIdentity?"Waiting for character information.":"Keeping the last combat results. Enable Replace idle results to show standby.";
+  return {kind:shown?"fight":"hidden",reason};
  }
  function groupPace(v,durations){
   if(!v||!Number.isInteger(v.mapId)||v.mapId<600000||v.mapId>=700000||v.dummy||v.retained||!Number.isInteger(v.groupSize)||v.groupSize<2||v.captureScope==="self"||!Number.isFinite(v.groupAverageDps))return null;
@@ -304,5 +322,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {meterOutput,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

@@ -109,3 +109,17 @@ assert(!profilesApi.validPositions([{...layoutPosition,x:1000000}]));
 assert.equal(profilesApi.safeProfiles(JSON.stringify([{name:"Raid",positions:[layoutPosition]},{name:"Raid",positions:[layoutPosition]}])).length,1);
 assert.deepEqual(profilesApi.safeProfiles("{corrupt"),[]);
 console.log("PASS layout profile validation, bounds and corrupted local storage recovery");
+
+const resolveStatus=new Function(section("function assistantState(","function updateConnectionGuide(){")+"return assistantState")();
+const stateBase={on:true,failed:false,connection:"connected",eligibility:["Supported raid","good"],local:"",windowState:null,disabledLabel:"Disabled"};
+assert.equal(resolveStatus(stateBase).tone,"neutral");
+assert.match(resolveStatus(stateBase).text,/not verified/);
+assert.match(resolveStatus({...stateBase,connection:"offline",windowState:{visible:1}}).text,/game closed/);
+assert.equal(resolveStatus({...stateBase,windowState:{visible:1}}).tone,"good");
+assert.match(resolveStatus({...stateBase,windowState:{visible:1},local:"Overlay off"}).text,/check overlay again/);
+assert.equal(resolveStatus({...stateBase,on:false,windowState:{visible:1}}).text,"Disabled");
+console.log("PASS assistant status separates local preference and native window evidence");
+
+const rankSession=new Function(section("function rankSession(","function sessionRows(){")+"return rankSession")();const candidates=[{id:"a"},{id:"b"},{id:"c"}];assert.deepEqual(rankSession(candidates,new Set(["disabled","c","b"])).map(s=>s.id),["c","b","a"]);assert.deepEqual(rankSession(candidates,new Set(["disabled"])).map(s=>s.id),["a","b","c"]);console.log("PASS Home prioritizes enabled pins without reserving disabled slots");
+
+const proofApi=new Function(section("function currentBossTarget(","function requestMeterProof(")+"return {currentBossTarget,meterProofMatches}")();const liveFight={id:"A:1",target:901,npc:42,mapId:600081};const target=proofApi.currentBossTarget(liveFight);assert(proofApi.meterProofMatches(target,target,600081,2000,1000));for(const invalid of [{...target,encounter:"A:2"},{...target,entity:902},{...target,npc:43},{...target,map:21},null])assert(!proofApi.meterProofMatches(invalid,target,600081,2000,1000));assert(!proofApi.meterProofMatches(target,target,600081,4500,1000));assert(!proofApi.meterProofMatches(target,target,21,2000,1000));for(const state of [{idle:true},{ended:true},{retained:true},{dummy:true},{target:0}])assert.equal(proofApi.currentBossTarget({...liveFight,...state}),null);console.log("PASS duplicate HP proof requires the exact fresh encounter, target, NPC and map");

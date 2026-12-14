@@ -15,7 +15,7 @@ fn profile_guard(window: &tauri::WebviewWindow) -> Result<(),String> {
     if crate::layout::editing() { return Err("Finish arranging overlays before changing a profile.".into()); }
     Ok(())
 }
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompanionProfilePosition {
     label: String,
@@ -25,7 +25,7 @@ pub struct CompanionProfilePosition {
     anchor: Option<ProfileAnchor>,
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProfileAnchor {
     monitor: String,
@@ -177,9 +177,12 @@ fn apply_profiles(app: &tauri::AppHandle, window: &tauri::WebviewWindow, positio
 }
 
 #[tauri::command]
-pub async fn companion_layout_recover(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<Value,String>{
-    let mut positions=companion_layout_snapshot(app.clone(),window.clone())?;
-    if positions.is_empty(){return Ok(serde_json::json!({"moved":0,"skipped":0,"failed":0}));}
+pub async fn companion_layout_recover(app:tauri::AppHandle,window:tauri::WebviewWindow,reviewed:Vec<CompanionProfilePosition>)->Result<Value,String>{
+    profile_guard(&window)?;
+    validate_profile_positions(&reviewed)?;
+    let current=companion_layout_snapshot(app.clone(),window.clone())?;
+    if current!=reviewed{return Err("Visible windows or positions changed. Review recovery again.".into());}
+    let mut positions=reviewed;
     for position in &mut positions {position.anchor=None;}
     companion_layout_apply(app,window,positions).await
 }

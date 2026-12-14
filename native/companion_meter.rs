@@ -140,6 +140,7 @@ impl Meter {
   f.own_timeline.clear();f.own_timeline_partial=true;f.cast_order.clear();f.cast_order_partial=true;f.incoming_recent.clear();f.incoming_partial=true;f.death_recaps.clear();}}self.compact_only=!record;}
  pub fn watch_details(&mut self,ids:[Option<i32>;2]){self.detail_ids=ids;}
  pub fn set_policy(&mut self,p:Policy){if p!=self.policy{self.policy=p;self.clear();}}
+ pub fn has_active_fight(&self,now:i64)->bool{self.fights.values().any(|f|!f.ended&&!f.expired(now,self.policy.dummy_seconds))}
  pub fn select(&mut self,id:Option<i32>)->bool{if let Some(id)=id{if !self.fights.contains_key(&id){return false}self.focus=Some(id);}self.locked=id;true}
  pub fn note(&mut self,h:Hit){let priority=if h.own{2}else{1};self.note_scoped(h,priority,true,false);}
  pub fn note_scoped(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool){self.note_scoped_multi(h,priority,boss,abyss,0);}

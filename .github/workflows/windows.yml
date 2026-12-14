@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/compact-combat-analysis, feature/shop-tracker-performance, feature/premium-polish-followup, feature/extended-combat-engine, feature/combat-effectiveness, feature/settings-visibility-timer-review, feature/q01-q13-combat-roadmap, feature/visual-studio-timeline, feature/beginner-ux-overhaul]
+    branches: [main, 'feature/**', 'fix/**']
     tags: ['v*']
     paths:
       - 'VERSION'
@@ -21,7 +21,7 @@ on:
       - '.github/workflows/windows.yml'
 concurrency:
   group: companion-windows-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:
@@ -34,6 +34,8 @@ jobs:
         with:
           node-version: '22'
       - run: node --check scripts/ux-settings-index.mjs
+      - run: node scripts/prune-reconciled-branches.mjs --self-test
+      - run: node scripts/test-pve-stat-check.mjs
       - run: node scripts/test-dps-meter.mjs
       - run: node scripts/test-roadmap.mjs
       - run: node scripts/test-shop-vision.mjs
@@ -219,6 +221,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      pull-requests: read
     env:
       RELEASE_ARTIFACT_RUN: ${{ github.run_id }}
       RELEASE_TARGET: ${{ github.sha }}
@@ -276,6 +279,9 @@ jobs:
           - Start with the meter or pick assistants. Existing profiles keep their choices.
           - Five main sections, simpler controls and a shared overlay workspace.
           - Preview meter styles before applying, with separate standby and display settings.
+          - Temporary dummy-only practice, safer settings recovery, and reviewed overlay position recovery with Undo.
+          - PvE Stat Check validation preview: local ratings, hypothetical buffs, and partial source attribution. Community estimates are not verified server caps; official armory import is optional.
+          - Manual updating while AION 2 stays open remains supported.
           '@
           }
           if($version -ceq '1.9.6'){$notes=@'
@@ -517,3 +523,11 @@ jobs:
           & gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
           if($LASTEXITCODE -ne 0){throw 'Release publication failed'}
           Write-Host "Published verified public release $tag"
+
+      - name: Clean up explicitly reviewed obsolete branches
+        if: ${{ success() && github.event_name == 'push' && github.event.head_commit.message == 'Publish release v1.10.0' }}
+        continue-on-error: true
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/prune-reconciled-branches.mjs

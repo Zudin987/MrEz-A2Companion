@@ -50,10 +50,10 @@ function reportBoss(){
  const ok=!collapsed&&p?.reportBoss&&!document.hidden&&!p.historyView&&p.showHeader!==false&&v&&!v.idle&&!v.ended&&!v.retained&&!v.dummy&&
    Number.isSafeInteger(v.target)&&Number.isSafeInteger(v.npc)&&Number.isSafeInteger(v.mapId)&&
    Number.isFinite(v.hpPercent)&&v.hpPercent>0&&v.hpPercent<=100&&!v.hpStale&&v.hpAgeMs!=null&&v.hpAgeMs<=5000;
- const key=ok?[v.target,v.npc,v.mapId].join("/"):"";
+ const key=ok?[v.id,v.target,v.npc,v.mapId].join("/"):"";
  if(key===lastProof&&(!key||Date.now()-proofAt<1100))return;
  lastProof=key;proofAt=Date.now();
- void a2.widget.post({action:"boss-proof",entity:ok?v.target:null,map:ok?v.mapId:null,npc:ok?v.npc:null}).catch(()=>{});
+ void a2.widget.post({action:"boss-proof",encounter:ok?v.id:null,entity:ok?v.target:null,map:ok?v.mapId:null,npc:ok?v.npc:null}).catch(()=>{});
 }
 document.addEventListener("visibilitychange",reportBoss);
 a2.on("widget",data=>{

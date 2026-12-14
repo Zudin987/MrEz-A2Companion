@@ -3,12 +3,13 @@
  let previous=0,frame=null,visible=true,stopped=false,timer=null;
  const roots=()=>[document,...Array.from(document.querySelectorAll('[id^="host-"]')).map(e=>e.shadowRoot).filter(Boolean)];
  const shown=()=>!stopped&&visible&&!document.hidden&&document.documentElement.clientWidth>=30;
- let lastReport="";
+ let lastReport="",lastReportAt=0;
  // These reports describe local preferences, never proof of a visible native window.
  window.reportAssistant=value=>{
   const message=value?"State · "+String(value).slice(0,200):"";
-  if(lastReport===message)return;
-  lastReport=message;window.parent.postMessage({a2:1,companionStatus:message},"*");
+  const now=Date.now();
+  if(lastReport===message&&now-lastReportAt<5000)return;
+  lastReport=message;lastReportAt=now;window.parent.postMessage({a2:1,companionStatus:message},"*");
  };
  window.a2?.on?.("companionQuiet",value=>{window.companionQuiet=value===true});
  function organize(root){
@@ -42,7 +43,7 @@
    const note=make("p","The meter has its own performance footer. Use a separate panel only if you want a second readout.");
    note.className="muted";
    field("record-fps").before(field("overlay"),note,link);
-   fold("sampling-options","Sampling, daily recording and panel lock",field("record-fps"),field("record-daily"),field("lock"));
+   fold("sampling-options","Panel lock",field("lock"));
   }else if(get("radar-enabled")){
    const box=fold("radar-options","Customize radar and dismissed locations",get("compact").closest(".surface"),q(".maintenance"));
    const update=()=>{field("volume").hidden=!get("sound").checked};
@@ -55,20 +56,20 @@
    let previous="";
    const sync=()=>{
     const step=get("shop-progress").textContent;
-    const ready=step==="Setup complete",next=ready?"ready":step.startsWith("Step")?"open":"loading";
+    const phase=get("shop-progress").dataset.phase||"loading",ready=phase==="ready",next=ready?"ready":phase==="loading"?"loading":"open";
     if(previous!==next&&next!=="loading"&&!section.contains(root.activeElement))box.open=!ready;
     previous=next;
     box.querySelector("summary").textContent=ready?"Calibration ready · Adjust":step;
-    const purchase=step.startsWith("Step 2");
+    const purchase=phase==="purchase";
     get("shop-vision-reset").closest("details").hidden=!ready&&!purchase;
     for(const node of section.querySelectorAll(".shop-calibration ~ h3,.shop-calibration ~ p[id^=shop-verify],.shop-calibration ~ h3 + p"))node.hidden=!ready;
     get("shop-vision-purchase").hidden=!ready&&!purchase;
-    get("shop-vision-grid").hidden=step.startsWith("Step 2");
+    get("shop-vision-grid").hidden=purchase;
    };
-   new MutationObserver(sync).observe(get("shop-progress"),{childList:true});sync();
+   new MutationObserver(sync).observe(get("shop-progress"),{childList:true,attributes:true,attributeFilter:["data-phase"]});sync();
   }
   const folders=[...root.querySelectorAll(".ux-fold")];
-  if(folders.length){
+  if(folders.length>1){
    const collapse=make("button","Collapse all");collapse.type="button";collapse.hidden=true;
    const update=()=>{collapse.hidden=!folders.some(box=>box.open)};
    collapse.onclick=()=>{
@@ -96,8 +97,8 @@
    const on=find("#radar-enabled").checked;
    find("#volume").closest("label").hidden=!find("#sound").checked;
    window.reportAssistant(!on?"Detection paused · enable detection":!find("#radar").checked?"Radar hidden · check sound":keys?.textContent||indicator?.textContent);
-  }else if(find("#shop-progress"))window.reportAssistant(!find("#auto").checked?"Automatic badges off":find("#shop-progress").textContent==="Setup complete"?(find("#shop-live-status").textContent||"Calibrated · waiting for the shop"):find("#shop-progress").textContent);
-  else if(find("#record-fps"))window.reportAssistant((find("#overlay").checked?"Panel enabled":"Panel off")+" · FPS sampling "+(find("#record-fps").checked?"on":"off"));
+  }else if(find("#shop-progress"))window.reportAssistant(!find("#auto").checked?"Automatic badges off":find("#shop-progress").dataset.phase==="ready"?(find("#shop-live-status").textContent||"Calibrated · waiting for the shop"):find("#shop-progress").textContent);
+  else if(find("#record-fps"))window.reportAssistant((find("#overlay").checked?"Panel enabled":"Panel off")+" · FPS sampling "+(find("#record-fps").checked?"on":"off")+" · Daily recording "+(find("#record-daily").checked?"on":"off"));
   else if(find("#autoBoss"))window.reportAssistant(!find("#overlay").checked?"HP overlay off":indicator?.textContent||"Waiting for local HP");
   else if(find("#meter-general"))window.reportAssistant(!find("#overlay").checked?"Meter hidden · enable display":"");
   if(voice?.options.length)for(const row of document.querySelectorAll(".voice-list > div")){
@@ -187,7 +188,7 @@
   if(target.id==="mode"&&root.querySelector("[data-layout-mode]"))target=root.querySelector('[data-layout-mode][aria-pressed="true"]')||root.querySelector("[data-layout-mode]");
   if(target.matches('[role=tab][aria-selected=false]'))target.click();
   const panel=target.closest("[role=tabpanel]");
-  if(panel?.hidden)find(panel.getAttribute("aria-labelledby"))?.click();
+  if(panel?.hidden){const tab=find(panel.getAttribute("aria-labelledby"));if(tab&&!tab.disabled)tab.click();else{window.reportAssistant?.("Settings unavailable · restart or recover your profile");return;}}
   if(target.closest("#settings")?.hidden)find("options")?.click();
   if(target.id==="appearance-preset")target=find("all-looks");
   if(target.closest("#quick-text-size-field"))find("visual-advanced")?.click();

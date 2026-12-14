@@ -1205,7 +1205,7 @@ prepared.set(pluginPath,plugins);
 
 // Restore the reviewed enable/visibility changes in one durable settings write.
 const settingsPath="src-tauri/src/config/settings.rs";
-let settingsSource=prepared.get(settingsPath)||fs.readFileSync(path.join(upstream,settingsPath),"utf8");
+let settingsSource=(prepared.get(settingsPath)||fs.readFileSync(path.join(upstream,settingsPath),"utf8")).replace(/\r\n/g,"\n");
 // Generate initial native values from the dashboard reset definition. Existing files, including missing optional keys, retain their prior behavior.
 const visibilitySource=fs.readFileSync(path.join(root,"dashboard/companion.js"),"utf8").match(/^const visibilityDefaults=(\{[^\n]+\});$/m);
 if(!visibilitySource)throw Error("Visibility defaults definition missing");
@@ -1221,7 +1221,19 @@ settingsSource=replaceOnce(settingsSource,"        let missing = !file_path.exis
                 values.insert("dpsMeter.pluginsDisabled".into(), r#"["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]"#.into());
             }
         }`,"fresh install visibility defaults");
-prepared.set(settingsPath, replaceOnce(settingsSource,'Ok(text) => serde_json::from_str(&text).unwrap_or_default(),','Ok(text) => companion_read_settings(&file_path,&text),','recover malformed settings from previous verified launch')+"\n"+fs.readFileSync(path.join(root,"native/companion_settings.rs"),"utf8"));
+settingsSource=replaceOnce(settingsSource,'Ok(text) => serde_json::from_str(&text).unwrap_or_default(),\n                Err(_) => HashMap::new(),','Ok(text) => companion_read_settings(&file_path,&text),\n                Err(_) => companion_recover_settings(&file_path,None),','recover malformed settings');
+settingsSource=replaceOnce(settingsSource,"        // Migrate from Kotlin app's settings.properties if our settings are empty",`        if !file_path.exists() && values.is_empty() && companion_profile_evidence(&app_data_dir,&file_path){
+            values=companion_recover_settings(&file_path,None);
+        }
+        // Migrate from Kotlin app's settings.properties if our settings are empty`,"recover missing established profile before migration");
+settingsSource=replaceOnce(settingsSource,'    file_path: PathBuf,','    file_path: PathBuf,\n    recovery_blocked: bool,','settings recovery guard');
+settingsSource=replaceOnce(settingsSource,'        let s = Self {','        let recovery_blocked=values.get("companion.settingsRecovery.v1").is_some_and(|v|v=="blocked");\n        let s = Self {','initialize recovery guard');
+settingsSource=replaceOnce(settingsSource,'                file_path,\n                saving:','                file_path,\n                recovery_blocked,\n                saving:','persist recovery guard');
+settingsSource=replaceOnce(settingsSource,'        let generation = values.generation;','        let generation = values.generation;\n        if self.recovery_blocked {return (generation,Err(io::Error::other("Settings recovery is read-only; preserve the original file first.")));}','guard ordinary writes');
+settingsSource=replaceOnce(settingsSource,'    pub fn set(&self, key: &str, value: &str) -> bool {','    pub fn set(&self, key: &str, value: &str) -> bool {\n        if self.inner.recovery_blocked{return false;}','guard setter');
+settingsSource=replaceOnce(settingsSource,'    pub fn remove(&self, key: &str) {','    pub fn remove(&self, key: &str) {\n        if self.inner.recovery_blocked{return;}','guard removal');
+settingsSource=replaceOnce(settingsSource,'    pub fn clear(&self) {','    pub fn clear(&self) {\n        if self.inner.recovery_blocked{return;}','guard reset');
+prepared.set(settingsPath,settingsSource+"\n"+fs.readFileSync(path.join(root,"native/companion_settings.rs"),"utf8"));
 prepared.set("src-tauri/src/plugins/companion_workspace.rs",fs.readFileSync(path.join(root,"native/companion_workspace.rs"),"utf8"));
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,"mod companion_policy;","mod companion_policy;\npub(crate) mod companion_workspace;","workspace restore module");
@@ -1483,6 +1495,34 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
       },
       "standby.photo": () => {`,"on-demand meter detail bridge"));
 prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    meterDetails: ids => call("meter.details",[ids]),',"meter detail SDK"));
+
+
+// Session-only practice uses an explicitly temporary, dummy-only native policy.
+// The saved capture-policy file and its normal write path are untouched.
+let practiceData=prepared.get(dataPath);
+practiceData=replaceOnce(practiceData,'    companion_meter_policy: companion_meter::Policy,','    companion_meter_policy: companion_meter::Policy,\n    companion_practice_saved: Option<companion_meter::Policy>,','practice policy storage');
+practiceData=replaceOnce(practiceData,'                companion_meter_policy: companion_meter::Policy::default(),','                companion_meter_policy: companion_meter::Policy::default(),\n                companion_practice_saved: None,','practice starts inactive');
+practiceData=replaceOnce(practiceData,'else if !enabled && inner.companion_meter.is_some(){inner.companion_meter=None;}','else if !enabled && inner.companion_meter.is_some(){companion_restore_practice(&mut inner);inner.companion_meter=None;}','practice ends on disable');
+practiceData=replaceOnce(practiceData,'pub fn set_companion_meter_policy(&self,value:&serde_json::Value){let p=companion_meter::Policy::parse(value);let mut inner=self.inner.write();if inner.companion_meter_policy!=p{inner.companion_meter_policy=p;if let Some(m)=inner.companion_meter.as_mut(){m.set_policy(p);}}}','pub fn set_companion_meter_policy(&self,value:&serde_json::Value){let p=companion_meter::Policy::parse(value);let mut inner=self.inner.write();companion_restore_practice(&mut inner);if inner.companion_meter_policy!=p{inner.companion_meter_policy=p;if let Some(m)=inner.companion_meter.as_mut(){m.set_policy(p);}}}','saved tracking edit replaces temporary policy');
+practiceData=replaceOnce(practiceData,'        let from = inner.current_map_id.replace(map_id);','        companion_restore_practice(&mut inner);\n        let from = inner.current_map_id.replace(map_id);','practice ends on map load');
+practiceData=replaceOnce(practiceData,'        self.inner.write().login_started = Some(now_ms());','        let mut inner=self.inner.write();\n        companion_restore_practice(&mut inner);\n        inner.login_started=Some(now_ms());','practice ends on login');
+practiceData=replaceOnce(practiceData,'if inner.local_player_id.is_some()&&(inner.local_player_id!=Some(id)||inner.local_character_name.is_some()&&inner.local_character_name!=name){','if inner.local_player_id.is_some()&&(inner.local_player_id!=Some(id)||inner.local_character_name.is_some()&&inner.local_character_name!=name){\n            companion_restore_practice(&mut inner);','practice ends on identity change');
+practiceData+= '\n'+fs.readFileSync(path.join(root,'native/companion_practice.rs'),'utf8');
+prepared.set(dataPath,practiceData);
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,'"mapId":state.data_storage.companion_map_id(),\n                                    "ping":','"mapId":state.data_storage.companion_map_id(),\n                                    "practice":state.data_storage.companion_practice_status(),\n                                    "ping":','practice state accompanies existing telemetry');
+plugins=replaceOnce(plugins,'                            host.tell_all(&app, "game", serde_json::json!({ "running": running }));','                            if !running {if let Some(state)=app.try_state::<AppState>(){state.data_storage.cancel_companion_practice();}}\n                            host.tell_all(&app, "game", serde_json::json!({ "running": running }));','practice ends when game closes');
+plugins=replaceOnce(plugins,'#[tauri::command]\npub(crate) fn companion_meter_watch(', '#[tauri::command]\npub(crate) fn companion_meter_practice(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:bool,scope:String,seconds:u32)->Result<Value,String>{\n if window.label()!="settings"||!plugin_on(&app,"dps-meter"){return Err("DPS Meter is unavailable.".into())}\n if enabled&&!crate::platform::window_detector::find_aion2_window(){return Err("Open AION 2 and enter your character first.".into())}\n let state=app.try_state::<AppState>().ok_or_else(||"Combat engine unavailable".to_string())?;\n state.data_storage.set_companion_practice(enabled,&scope,seconds)\n}\n#[tauri::command]\npub(crate) fn companion_meter_watch(','register temporary practice command');
+prepared.set(pluginPath,plugins);
+prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins::companion_meter_watch,','            crate::plugins::companion_meter_watch,\n            crate::plugins::companion_meter_practice,','register practice command'));
+prepared.set(framePath,replaceOnce(prepared.get(framePath),'      "meter.details": ([ids]) => {','      "meter.practice": ([enabled,scope,seconds]) => {\n        if(id!=="dps-meter"||!docked||!allowed("storage"))throw Error("Practice unavailable");\n        if(typeof enabled!=="boolean"||!["self","party"].includes(scope)||![0,60,180,300].includes(seconds))throw Error("Invalid practice setup");\n        return call("companion_meter_practice",{enabled,scope,seconds});\n      },\n      "meter.details": ([ids]) => {','session practice bridge'));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    meterDetails: ids => call("meter.details",[ids]),','    meterDetails: ids => call("meter.details",[ids]),\n    meterPractice: (enabled,scope,seconds) => call("meter.practice",[enabled,scope,seconds]),','practice SDK'));
+
+// Trusted workspace-only stat snapshot; no extra capture retention or subscription.
+const pveScripts=fs.readFileSync(path.join(root,'dashboard/pve-stat-model.js'),'utf8')+'\n'+fs.readFileSync(path.join(root,'dashboard/pve-stat-view.js'),'utf8');
+prepared.set('public/companion.js',replaceOnce(prepared.get('public/companion.js'),'if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}',pveScripts+'\nif(!invoke){say("Desktop engine unavailable — browser preview.",true);return}','initialize PvE view inside workspace before boot'));
+prepared.set(pluginPath,prepared.get(pluginPath)+'\n'+fs.readFileSync(path.join(root,'native/companion_pve_stats.rs'),'utf8'));
+prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins::companion_meter_watch,','            crate::plugins::companion_meter_watch,\n            crate::plugins::companion_pve_stats,\n            crate::plugins::companion_pve_armory,','register trusted PvE stat snapshot and opt-in armory'));
 
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);

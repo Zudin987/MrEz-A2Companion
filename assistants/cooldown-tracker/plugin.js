@@ -14,7 +14,7 @@ const active=g=>new Map((g.key==="cooldowns"?live.rows:live.buffs).map(r=>[Strin
 function change(g,id,key,value,name){
  if(!live.identity)return;
  const all=allConfig(g);
- if(!Object.hasOwn(all,live.identity)){if(Object.keys(all).length>=32)delete all[Object.keys(all)[0]];Object.defineProperty(all,live.identity,{value:{},enumerable:true,writable:true,configurable:true})}
+ if(!Object.hasOwn(all,live.identity)){if(Object.keys(all).length>=32){feedback("Saved character limit reached (32). Existing character settings are retained.");settings(g,true);return;}Object.defineProperty(all,live.identity,{value:{},enumerable:true,writable:true,configurable:true})}
  const c=all[live.identity];
  if(!Object.hasOwn(c,id)&&Object.keys(c).length>=128){
   const unused=Object.keys(c).find(k=>!c[k]?.selected&&!c[k]?.tts&&!c[k]?.popup&&!c[k]?.message&&!c[k]?.lead&&c[k]?.timer!==false);
@@ -100,9 +100,9 @@ function settings(g,force=false){
    for(const [key,label] of [["timer","Timer list"],["popup","Popup alert"],["tts","Voice alert"]]){const l=document.createElement("label"),input=document.createElement("input");l.className="setting";input.type="checkbox";input.checked=key==="timer"?v.timer!==false:!!v[key];input.setAttribute("aria-label",label+" for "+name);input.addEventListener("change",()=>change(g,id,key,input.checked));l.append(label,input);options.append(l)}
    const lead=document.createElement("input"),ll=document.createElement("label");lead.type="number";lead.min="0";lead.max="60";lead.value=v.lead||0;lead.setAttribute("aria-label",g.key==="buffs"?"Seconds before expiration":"Seconds before ready");lead.addEventListener("change",()=>change(g,id,"lead",Math.min(60,Math.max(0,Number(lead.value)||0))));ll.className="setting";ll.append(g.key==="buffs"?"Alert before buff expires (seconds)":"Alert before skill is ready (seconds)",lead);alertFields.append(ll);
    const msg=document.createElement("input");msg.type="text";msg.setAttribute("aria-label","Custom alert message for "+name);msg.maxLength=120;msg.placeholder="Optional custom message (default uses skill name)";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));alertFields.append(msg);const preview=document.createElement("button");preview.type="button";preview.textContent="Test alert";preview.addEventListener("click",()=>{const current=config(g)[id];if(!current?.selected||!modes[g.key]||!live.game||!live.identity){feedback("Connect to your character and select this entry before testing.");return;}if(!current.popup&&!current.tts){feedback("Enable a popup or voice alert first.");return;}announce(g,"Test · "+(current.message||(g.known.get(id)||current.name||id)+(g.key==="buffs"?" ended":" ready")),current);render();});options.append(preview);const outcome=document.createElement("small");outcome.className="tracker-outcome";const repair=document.createElement("button");
-   repair.type="button";repair.textContent="Show list";
+   repair.type="button";repair.textContent="Show list";repair.title="Enables the shared list overlay for selected entries, as well as this entry’s timer. Does not enable speech.";
    repair.onclick=()=>{
-    if(!prefs.overlay)$("overlay").click();
+    if(!prefs.overlay){$("overlay").click();return;}
     if(config(g)[id]?.timer===false)change(g,id,"timer",true);
     settings(g,true);
    };
@@ -117,9 +117,9 @@ function settings(g,force=false){
  for(const [id,ui] of g.controls){const row=rows.get(id),phase=row?(g.key==="buffs"?"Active":!isCharge(row)&&row.remaining>0?"Cooling down":""):"";Companion.put(ui.status,(latestDiscovered.get(g.key)===id?"Just discovered · ":"")+(phase?phase+" · ":"")+entryState(g,id,row));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts);ui.preview.disabled=ui.alertFields.hidden;
   if(ui.cb.checked){
    const v=c[id],channels=[prefs.overlay&&v.timer!==false&&"List",v.popup&&"Popup",v.tts&&"Voice"].filter(Boolean);
-   ui.repair.hidden=channels.length>0;
+   ui.repair.hidden=channels.length>0;ui.repair.textContent=prefs.overlay?"Show list for this entry":"Show list (shared overlay)";
    const event=g.key==="buffs"?"expiry":"ready";
-   Companion.put(ui.outcome,!channels.length?"No output · show the list or choose an alert":channels.join(" + ")+(ui.alertFields.hidden?" · no alert":(v.lead>0?" · "+v.lead+"s before and at ":" · at ")+event));
+   Companion.put(ui.outcome,!channels.length?"No output · show the list or choose an alert":channels.join(" + ")+(window.companionQuiet&&(v.popup||v.tts)?" · alerts muted for this session":"")+(ui.alertFields.hidden?" · no alert":(v.lead>0?" · "+v.lead+"s before and at ":" · at ")+event));
   }
  }
  $(g.empty).hidden=ids.length>0;Companion.put($(g.empty),only?"No selected entries match. Turn off Selected only to add one.":query?"No matching entries.":g.key==="buffs"?"Gain a timed buff in AION 2, then select it here.":"Use a skill in AION 2, then select it here.");
@@ -134,7 +134,8 @@ $("tracker-reset").onclick=()=>{
  void save(structuredClone(prefs));render();feedback("Display reset. Selections and alerts are unchanged.");
 };
 a2.on("companionQuiet",v=>{
- if(v){clearSpeech();for(const g of groups){g.notice=null;g.until=0;clearTimeout(g.noticeTimer)}}
+ window.companionQuiet=v===true;
+ if(v){clearSpeech();for(const g of groups){g.notice=null;g.until=0;clearTimeout(g.noticeTimer)}}render();
 });
 function render(){if(!ready)return;
  const enabledGroups=groups.filter(g=>modes[g.key]);
@@ -207,12 +208,12 @@ for(const id of ["overlay","lock","opacity"])$(id).addEventListener("change",asy
  prefs[id]=value;void save(structuredClone(prefs));render();
 });
 for(const [id,key] of [["cooldown-layout","cooldownLayout"],["buff-layout","buffLayout"]])$(id).addEventListener("change",e=>{prefs[key]=e.target.value==="tiles"?"tiles":"list";void save(structuredClone(prefs));render();});
-async function start(){await a2.ready();const saved=await a2.storage.get("cooldowns-v2").catch(()=>null);
- if(saved&&typeof saved==="object")prefs={overlay:saved.overlay===true,lock:saved.lock===true,opacity:Math.min(100,Math.max(30,Number(saved.opacity)||90)),cooldownLayout:saved.cooldownLayout==="tiles"?"tiles":"list",buffLayout:saved.buffLayout==="tiles"?"tiles":"list",characters:saved.characters&&typeof saved.characters==="object"&&!Array.isArray(saved.characters)?Object.fromEntries(Object.entries(saved.characters).slice(0,32)): {}};
- const sm=await a2.storage.get("tracking-modes").catch(()=>null);modes={cooldowns:sm?.cooldowns===true,buffs:sm?.buffs===true};const bp=await a2.storage.get("buffs-v1").catch(()=>null);if(bp&&typeof bp==="object"&&!Array.isArray(bp))buffPrefs=Object.fromEntries(Object.entries(bp).slice(0,32));
+async function start(){await a2.ready();const saved=await a2.storage.get("cooldowns-v2");if(saved!=null&&(typeof saved!=="object"||Array.isArray(saved)))throw Error("Saved cooldown settings are invalid; recover them before editing.");
+ if(saved&&typeof saved==="object")prefs={...saved,overlay:saved.overlay===true,lock:saved.lock===true,opacity:Math.min(100,Math.max(30,Number(saved.opacity)||90)),cooldownLayout:saved.cooldownLayout==="tiles"?"tiles":"list",buffLayout:saved.buffLayout==="tiles"?"tiles":"list",characters:saved.characters&&typeof saved.characters==="object"&&!Array.isArray(saved.characters)?Object.fromEntries(Object.entries(saved.characters)): {}};
+ const sm=await a2.storage.get("tracking-modes");if(sm!=null&&(typeof sm!=="object"||Array.isArray(sm)))throw Error("Saved tracking modes are invalid; recover them before editing.");modes={cooldowns:sm?.cooldowns===true,buffs:sm?.buffs===true};const bp=await a2.storage.get("buffs-v1");if(bp!=null&&(typeof bp!=="object"||Array.isArray(bp)))throw Error("Saved buff settings are invalid; recover them before editing.");if(bp)buffPrefs=Object.fromEntries(Object.entries(bp));
  for(const g of groups)$(g.toggle).checked=modes[g.key];
  $("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("cooldown-layout").value=prefs.cooldownLayout;$("buff-layout").value=prefs.buffLayout;
  await a2.widgets.lock(prefs.lock).catch(()=>{});
  ready=true;for(const g of groups)settings(g,true);render();
 }
-start().catch(e=>feedback(String(e)));
+start().catch(e=>{feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
