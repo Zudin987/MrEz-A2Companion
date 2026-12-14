@@ -1,12 +1,88 @@
 
 /* Local, on-demand planner. Never mutates game state or capture settings. */
-let pveCurrent=null,pveBaseline=null,pveIdentity="",pveLoading=false,pveTabEpoch=0,pveSignature="",pveArmory=null,pveArmoryLoading=false,pveArmoryNotice="";
+let pveCurrent=null,pveBaseline=null,pveIdentity="",pveLoading=false,pveTabEpoch=0,pveSignature="",pveArmory=null,pveArmoryLoading=false,pveArmoryNotice="",pveManual={},pveManualKey="",pveManualNotice="",pveObservedTitles=[];
 const pveFmt=n=>Number.isFinite(n)?n.toLocaleString("en-US",{maximumFractionDigits:1}):"—";
 const pveSigned=n=>(n>=0?"+":"")+pveFmt(n);
 const pveGet=id=>document.getElementById("pve-"+id);
-function pveClear(){pveCurrent=null;pveBaseline=null;pveIdentity="";pveSignature="";pveArmory=null;pveArmoryNotice="";pveGet("class").disabled=false;pveGet("class").value="Unknown / other";pveRender();}
+function pveManualInputs(){return [...document.querySelectorAll("[data-pve-manual]")];}
+function pveStorageKey(s){return s?.name&&Number.isInteger(s.server)&&s.server>0?"mrez.pve.collections.v1:"+JSON.stringify([s.server,s.name]):"";}
+function pveFillManual(){
+ for(const el of pveManualInputs()){const [key,stat]=el.dataset.pveManual.split(":");el.value=pveManual[key]?.[stat]??"";}
+}
+function pveLoadManual(s){
+ const key=pveStorageKey(s);pveManualKey=key;pveManualNotice="";pveManual={};pveObservedTitles=[];
+ try{if(key){const saved=JSON.parse(localStorage.getItem(key)||"{}");pveManual=PveStatModel.validateManual(saved.totals);pveObservedTitles=Array.isArray(saved.titles)?saved.titles.filter(t=>Number.isInteger(t?.id)&&typeof t.name==="string"&&typeof t.category==="string"&&Array.isArray(t.equipped)).slice(0,100):[];}}
+ catch{pveManualNotice="Saved collection data could not be read.";}
+ pveFillManual();
+}
+function pvePersistManual(totals){
+ if(!pveManualKey)return false;
+ try{localStorage.setItem(pveManualKey,JSON.stringify({totals,titles:pveObservedTitles}));return true;}
+ catch{pveManualNotice="Could not save to this PC. Previous totals retained.";return false;}
+}
+function pveSaveManual(clear=false){
+ if(!pveCurrent?.base||!pveManualKey)return;
+ const draft={};
+ if(!clear)for(const el of pveManualInputs()){
+  if(el.value==="")continue;
+  if(!el.validity.valid||!Number.isFinite(el.valueAsNumber)){pveManualNotice="Enter flat values between 0 and 10,000, or leave blank.";el.reportValidity();pveRender();return;}
+  const [key,stat]=el.dataset.pveManual.split(":");(draft[key]??={})[stat]=el.valueAsNumber;
+ }
+ const checked=PveStatModel.validateManual(draft);
+ const conflict=["acc","crit"].some(stat=>{const d=PveStatModel.distribution(pveCurrent.base,pveCurrent.genus,stat,pveArmory,checked);return d?.invalid||d?.manualConflict||d?.armoryConflict;});
+ if(conflict&&!clear){pveManualNotice="Totals conflict with the current game snapshot or import. Refresh the import or check the values; nothing saved.";pveRender();return;}
+ if(pvePersistManual(checked)){pveManual=checked;pveFillManual();pveManualNotice=clear?"Collection totals cleared.":"Collection totals saved on this PC.";}
+ pveRender();
+}
+function pveRememberTitles(snapshot){
+ const known=new Map(pveObservedTitles.map(t=>[t.id,t]));
+ for(const t of PveStatModel.equippedTitles(snapshot))known.set(t.id,{id:t.id,name:t.name,category:t.category,equipped:t.equipped});
+ pveObservedTitles=[...known.values()].slice(-100);
+ if(pveManualKey&&!pvePersistManual(pveManual))pveManualNotice="Title references could not be saved; imported effects remain visible.";
+}
+function pveClear(){pveLoadManual(null);pveCurrent=null;pveBaseline=null;pveIdentity="";pveSignature="";pveArmory=null;pveArmoryNotice="";pveGet("class").disabled=false;pveGet("class").value="Unknown / other";pveRender();}
 function pveRow(parent,values){const tr=document.createElement("tr");for(const [i,v] of values.entries()){const c=document.createElement(i===0?"th":"td");if(i===0)c.scope="row";c.textContent=v;tr.append(c);}parent.append(tr);}
 function pveOptions(){return {aura:pveGet("aura").value,food:pveGet("food").value,foodValue:Math.max(0,Math.min(2000,Number(pveGet("food-value").value)||0)),pos:pveGet("position").value,doom:pveGet("doom").checked,ranger:pveGet("class").value==="Ranger"&&pveGet("precision").checked,bow:pveGet("class").value==="Ranger"&&pveGet("bow").checked,accord:pveGet("accord").checked,deltaA:Math.max(-5000,Math.min(5000,Number(pveGet("delta-a").value)||0)),deltaC:Math.max(-5000,Math.min(5000,Number(pveGet("delta-c").value)||0))};}
+function pveEffectCard(parent,title,lines,source,owned){
+ const card=make("div","pve-effect-card"),heading=make("strong","",title);
+ card.append(heading,make("small","pve-muted",source));
+ const body=make("p","",Array.isArray(lines)&&lines.length?lines.join(" · "):"Effect data unavailable.");
+ card.append(body);
+ if(Array.isArray(owned)&&owned.length)card.append(make("small","pve-muted","Listed owned lines (scope not confirmed; not counted): "+owned.join(" · ")));
+ parent.append(card);
+}
+function pveRenderEffects(){
+ const root=pveGet("equipped-effects"),snapshot=pveArmory?.collections,M=PveStatModel;root.replaceChildren();
+ if(!snapshot)root.append(make("p","pve-muted","Import your public profile to see equipped titles and the actual wing, not its skin."));
+ else{
+  const accepted=M.equippedTitles(pveArmory),titles=Array.isArray(snapshot.titles)?snapshot.titles:[];
+  if(!titles.length)root.append(make("p","pve-muted","Equipped title effects unavailable in this response."));
+  for(const t of titles)pveEffectCard(root,t.name+(t.category?" · "+t.category:""),t.equipped,accepted.includes(t)?"Official listed equipped effects":"Official listed effects · attribution not verified",t.listedOwned);
+  if(Number.isInteger(snapshot.titleOwnedCount))root.append(make("small","pve-muted","Titles owned: "+snapshot.titleOwnedCount+(Number.isInteger(snapshot.titleTotalCount)?" / "+snapshot.titleTotalCount:"")+" · complete owned rating totals not verified."));
+  if(snapshot.wing){const wing=M.wingEffects(snapshot.wing);pveEffectCard(root,snapshot.wing.name+(Number.isInteger(snapshot.wing.enchant)?" · +"+snapshot.wing.enchant:""),wing?.lines,wing?.source||"Official equipped wing identity · no matching effect reference");}
+  if(snapshot.pet)pveEffectCard(root,snapshot.pet.name+(Number.isInteger(snapshot.pet.level)?" · Lv. "+snapshot.pet.level:""),null,"Official active pet/mount · collection effects entered separately");
+ }
+ const reference=pveGet("wing-reference"),previous=reference.value;
+ reference.replaceChildren();const placeholder=make("option","","Select a wing");placeholder.value="";reference.append(placeholder);
+ for(const w of M.wingReference){const opt=make("option","",w.name);opt.value=String(w.ids[0]);reference.append(opt);}
+ reference.value=previous;
+ const selected=M.wingReference.find(w=>String(w.ids[0])===reference.value),current=M.wingEffects(snapshot?.wing);
+ const parts=selected?[selected.lines.join(" · ")]:[];
+ if(selected&&current){
+  const a=M.effectRatings(current.lines),b=M.effectRatings(selected.lines);
+  parts.push("Raw change vs imported wing: "+pveSigned(b.acc-a.acc)+" Accuracy · "+pveSigned(b.crit-a.crit)+" Crit Hit · "+pveSigned(b.pve-a.pve)+" PvE Accuracy.");
+ }
+ pveGet("wing-reference-result").textContent=parts.join(" ")||"Select a supported wing to inspect its equipped effects.";
+ const titleSelect=pveGet("title-reference"),prior=titleSelect.value;titleSelect.replaceChildren();
+ const empty=make("option","","Select a previously imported title");empty.value="";titleSelect.append(empty);
+ for(const title of pveObservedTitles){const opt=make("option","",title.name+" · "+title.category);opt.value=String(title.id);titleSelect.append(opt);}
+ titleSelect.value=prior;
+ const title=pveObservedTitles.find(t=>String(t.id)===titleSelect.value);
+ const comparison=title&&M.equippedTitles(pveArmory).find(t=>t.category===title.category);
+ let result=title?title.equipped.join(" · "):"Titles are remembered as you import them while equipped. A complete Global title catalogue is not yet verified.";
+ if(title&&comparison){const a=M.effectRatings(comparison.equipped),b=M.effectRatings(title.equipped);result+=" · Raw change vs same-category title: "+pveSigned(b.acc-a.acc)+" Accuracy · "+pveSigned(b.crit-a.crit)+" Crit Hit · "+pveSigned(b.pve-a.pve)+" PvE Accuracy.";}
+ pveGet("title-reference-result").textContent=result;
+}
 function pveRender(){
  const M=PveStatModel, boss=M.catalog.find(x=>x.id===pveGet("target").value)||M.catalog[0], base=pveCurrent?.base||null, opt=pveOptions(), live=M.scenario(base,{pos:opt.pos}),sim=M.scenario(pveBaseline?.base,opt);
  pveGet("context").textContent=boss.note;
@@ -17,6 +93,8 @@ function pveRender(){
  pveGet("capture").textContent=base?"Game snapshot · may include active buffs":pveCurrent?"Incomplete game stat sheet · log in again if needed":"Waiting for game telemetry";
  pveGet("armory-refresh").disabled=!base||pveArmoryLoading;
  pveGet("armory-clear").disabled=!pveArmory;
+ const manualEnabled=!!base&&!!pveManualKey;for(const el of pveManualInputs())el.disabled=!manualEnabled;pveGet("manual-save").disabled=!manualEnabled;pveGet("manual-clear").disabled=!manualEnabled;
+ pveGet("manual-state").textContent=pveManualNotice|| (manualEnabled?"Optional · saved per character and server.":"Connect a character with a complete stat sheet to enter collection totals.");
  pveGet("armory-state").textContent=pveArmoryLoading?"Reading public armory… equipment slots are requested sequentially.":pveArmoryNotice|| (pveArmory?`${pveArmory.items.length}/${pveArmory.slotCount} equipment details · ${pveArmory.boards.length}/${pveArmory.boardCount??"?"} boards · snapshot may lag the game.`:"Optional: retrieve your public character equipment and board details from NCSOFT. No automatic network polling.");
  pveGet("baseline").disabled=!base;pveGet("clear-baseline").disabled=!pveBaseline;
  pveGet("raw-main").textContent=base?pveFmt(base.weapon)+" weapon + "+pveFmt(base.bonus)+" bonus + "+pveFmt(base.pve)+" PvE; accuracy multiplier ×"+pveFmt(base.af)+" · crit "+pveFmt(base.crit)+" ×"+pveFmt(base.cf):"Not yet available";
@@ -35,14 +113,15 @@ function pveRender(){
  const rows=[["Current observed",live],["Confirmed unbuffed",M.scenario(pveBaseline?.base,{pos:opt.pos})],["Party aura",M.scenario(pveBaseline?.base,{pos:opt.pos,aura:opt.aura})],["Aura + food",M.scenario(pveBaseline?.base,{pos:opt.pos,aura:opt.aura,food:opt.food,foodValue:opt.foodValue})],["Full hypothetical scenario",sim]];
  for(const [name,v] of rows)pveRow(body,[name,pveFmt(v?.accuracy),pveFmt(v?.critical),v?(M.assessment(M.compareAccuracy(v,boss),boss.acc).kind==="good"&&M.assessment(v.critical,boss.crit).kind==="good"?"Both references met":"See benchmark ranges"):"—"]);
  pveGet("delta-result").textContent=sim?"Simulated vs confirmed baseline: "+pveSigned(sim.accuracy-pveBaseline.base.accuracy)+" accuracy · "+pveSigned(sim.critical-M.scenario(pveBaseline.base,{pos:opt.pos}).critical)+" crit equivalent":"Simulation unavailable until a baseline is confirmed.";
- const stat=pveGet("distribution-stat").value,d=M.distribution(base,pveCurrent?.genus,stat,pveArmory),chart=pveGet("sources"),details=pveGet("board-body");chart.replaceChildren();details.replaceChildren();
+ const stat=pveGet("distribution-stat").value,d=M.distribution(base,pveCurrent?.genus,stat,pveArmory,pveManual),chart=pveGet("sources"),details=pveGet("board-body");chart.replaceChildren();details.replaceChildren();
  if(!d||d.invalid){chart.textContent=d?.invalid?"Genus and live ratings disagree. Refresh the Genus window; no source estimate shown.":"Awaiting a complete stat sheet and active Genus data.";pveGet("attribution").textContent="—";}
  else{
-  pveGet("attribution").textContent=d.armoryConflict?"Armory figures conflict with live ratings; excluded.":pveArmory?"Provisional armory lines + live Genus + residual":d.genusKnown?"Active Genus lines + residual":"No Genus snapshot yet";
+  pveGet("attribution").textContent=d.armoryConflict?"Armory figures conflict with live ratings; imported and manual figures excluded.":d.manualConflict?"Saved collection totals exceed the unexplained ratings; excluded until corrected.":pveArmory?"Provisional armory effects + live Genus + saved collections + residual":d.genusKnown?"Active Genus lines + saved collections + residual":"No Genus snapshot yet · saved collections and residual";
   const labels={2:"Cogni",3:"Fera",4:"Natura",5:"Varian",6:"Special"};
   for(const row of d.rows){const line=make("div","pve-source"),head=make("div","pve-source-head"),meter=make("div","pve-track"),fill=make("span","pve-fill");head.append(make("span","",row.name),make("strong","",pveSigned(row.value)));fill.style.width=(d.total>0?Math.min(100,Math.max(0,row.value/d.total*100)):0)+"%";if(row.name.startsWith("Unattributed"))fill.classList.add("pve-unknown");meter.append(fill);line.append(head,meter);chart.append(line);}
   for(const row of d.boards)pveRow(details,[labels[row.id]||"Board "+row.id,pveFmt(row.direct),pveFmt(row.pve)]);
  }
+ pveRenderEffects();
 }
 async function pveRefresh(){
  if(activeTab!=="pve-stat"||workspaceHidden||document.hidden||pveLoading||!invoke)return;
@@ -53,7 +132,7 @@ async function pveRefresh(){
   if(epoch!==pveTabEpoch||activeTab!=="pve-stat"||workspaceHidden||document.hidden)return;
   if(!s?.name||!s?.actor){pveClear();return;}
   const identity=JSON.stringify([s.name,s.server,s.actor]);
-  if(identity!==pveIdentity){pveBaseline=null;pveArmory=null;pveArmoryNotice="";pveIdentity=identity;pveGet("class").value="Unknown / other";}
+  if(identity!==pveIdentity){pveBaseline=null;pveArmory=null;pveArmoryNotice="";pveIdentity=identity;pveLoadManual(s);pveGet("class").value="Unknown / other";}
   if(s.class&&[...pveGet("class").options].some(o=>o.value===s.class)){pveGet("class").value=s.class;pveGet("class").disabled=true;}else pveGet("class").disabled=false;
   const signature=JSON.stringify(s);if(signature===pveSignature)return;pveSignature=signature;
   pveCurrent={...s,base:PveStatModel.decode(s)};const detected=PveStatModel.mapTarget(s.map);if(detected&&pveGet("follow-map").checked)pveGet("target").value=detected;pveRender();
@@ -68,7 +147,7 @@ async function pveLoadArmory(){
   const s=await invoke("companion_pve_armory");
   if(epoch!==pveTabEpoch||identity!==pveIdentity||activeTab!=="pve-stat"||workspaceHidden||document.hidden||gameState!=="connected")return;
   if(!s||JSON.stringify([s.name,s.server,s.actor])!==identity||!Array.isArray(s.items)||!Array.isArray(s.boards))throw Error("Armory snapshot identity or shape was not verified.");
-  pveArmory=s;
+  pveArmory=s;pveRememberTitles(s);
  }catch(e){if(epoch===pveTabEpoch&&identity===pveIdentity)pveArmoryNotice=String(e?.message||e).slice(0,200);}
  finally{pveArmoryLoading=false;if(activeTab==="pve-stat")pveRender();}
 }
@@ -81,6 +160,10 @@ function pveMount(){
  pveGet("clear-baseline").onclick=()=>{pveBaseline=null;pveRender();};
  pveGet("armory-refresh").onclick=()=>void pveLoadArmory();
  pveGet("armory-clear").onclick=()=>{pveArmory=null;pveArmoryNotice="";pveRender();};
+ pveGet("manual-save").onclick=()=>pveSaveManual();
+ pveGet("manual-clear").onclick=()=>pveSaveManual(true);
+ pveGet("wing-reference").onchange=pveRenderEffects;
+ pveGet("title-reference").onchange=pveRenderEffects;
  pveGet("back").onclick=()=>nav("meter");
  pveRender();
 }
