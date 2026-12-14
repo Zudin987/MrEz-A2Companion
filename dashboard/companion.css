@@ -380,3 +380,17 @@ main{padding-block:var(--space-5) 32px}
 .overlay-help{border-inline-start-color:var(--info);padding:12px;margin-top:12px;background:var(--inset);border-radius:0 8px 8px 0}
 .overlay-help button{margin:6px 6px 0 0}
 @media(max-width:700px){.compact-panel{padding:12px}.card{padding:12px}.assistant-tools{margin-inline-start:4px}.assistant-tools .context-tools{inset-inline-start:auto;inset-inline-end:0}}
+
+/* Focused, non-modal desktop side sheets; existing controls and form state stay mounted. */
+.ux-side-sheet>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;min-height:36px;color:var(--text)}
+.ux-side-sheet>summary::-webkit-details-marker{display:none}
+.ux-sheet-title{min-width:0;flex:1}
+.ux-sheet-action{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:36px;padding:7px 12px;border:1px solid #536b86;border-radius:8px;color:var(--info);background:var(--inset);font-size:13px}
+.ux-side-sheet>summary:hover .ux-sheet-action,.ux-side-sheet>summary:focus-visible .ux-sheet-action{border-color:var(--info);background:#293c52}
+.ux-side-sheet[open]{position:fixed;z-index:8;inset-block:60px 8px;inset-inline-end:8px;width:min(560px,calc(100vw - 16px));max-height:calc(100vh - 68px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;margin:0;padding:20px;border:1px solid #506176;border-radius:14px;background:var(--panel);box-shadow:-12px 0 36px #0008}
+.ux-side-sheet[open]>summary{position:sticky;top:-20px;z-index:1;margin:-20px -20px 16px;padding:16px 20px;border-bottom:1px solid var(--border);background:var(--panel)}
+.ux-side-sheet[open] p{margin-block:8px}
+.ux-side-sheet[open] .update-actions{gap:8px}
+.ux-side-sheet[open] input,.ux-side-sheet[open] select{max-width:100%;min-width:0}
+@media(max-width:700px){.ux-side-sheet[open]{padding:16px}.ux-side-sheet[open]>summary{top:-16px;margin:-16px -16px 12px;padding:12px 16px}}
+@media(forced-colors:active){.ux-sheet-action{border-color:ButtonText;color:ButtonText}}
