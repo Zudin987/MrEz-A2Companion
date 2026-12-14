@@ -188,3 +188,11 @@ button,select{min-height:36px}
 #shop-diagnostics>summary .ux-route-action{color:var(--muted)}
 @media(max-width:620px){.surface,.ux-config-route{padding:12px}.layout-grid{gap:12px}.ux-config-route>summary{gap:8px}.ux-route-action{padding-inline:10px}}
 @media(forced-colors:active){.ux-route-action{border:1px solid ButtonText;color:ButtonText}}
+
+/* Completed calibration opens a focused local workspace, not a tall accordion.
+   First-use setup remains in context and all controls retain their original IDs. */
+.layout-grid:has(>#shop-adjust[data-focused-view=true][open]){grid-template-columns:1fr}
+.layout-grid:has(>#shop-adjust[data-focused-view=true][open])>:not(#shop-adjust){display:none}
+.module-body:has(#shop-adjust[data-focused-view=true][open])>#shop-diagnostics{display:none}
+#shop-adjust[data-focused-view=true][open]{margin:0;grid-column:1/-1}
+.layout-grid>.ux-config-route{margin:0}
