@@ -786,8 +786,9 @@ try{
  await meter.locator('#preset-name').fill('Practice');
  await meter.locator('#preset-save').click();
  await meter.locator('#preset-rename:enabled').waitFor();
- const auto=meter.locator('details').filter({has:meter.locator('#theme-dummy')});
- await auto.locator('summary').click();
+ await meter.getByRole('button',{name:'Change appearance by activity',exact:true}).click();
+ await meter.locator('#theme-dummy').waitFor({state:'visible'});
+ assert.equal(await meter.locator('.visual-category-panel[open]').count(),1,'Activity configuration must be the only open category');
  for(const scope of ['dummy','standby','world','dungeon','abyss'])await meter.locator('#theme-'+scope).selectOption('custom:Practice');
  await meter.locator('#preset-name').fill('Renamed');
  await meter.locator('#preset-rename').click();
