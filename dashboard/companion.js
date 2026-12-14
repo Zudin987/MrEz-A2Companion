@@ -107,7 +107,7 @@ const pageOwner=tab=>tab==="diagnostics"?"preferences":
 const routeName=tab=>specs.find(x=>x.tab===tab)?.name||
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
-let quiet=false,sessionFight="",sessionLive=false,sessionAt=0;
+let quiet=false,sessionFight="",sessionLive=false,sessionAt=0,sessionTarget=null;
 const sessionPins=new Set();
 try{
  const saved=JSON.parse(localStorage.getItem("mrez.home.pins")||"[]");
@@ -282,7 +282,7 @@ async function action(fn,success="Settings saved."){
  if(busy||!invoke)return;
  const focus=controlFocus();
  busy=true;epoch++;
- overlayCheck=null;setText("overlay-check-result","");
+ overlayCheck=null;setText("overlay-check-result","");if(wantsMeterProof)void verifyMeter(null);
  for(const control of document.querySelectorAll(" #cards input,.modulehead input,#visibility input,#visibility-reset,#visibility-undo"))control.disabled=true;
  try{await fn();say(success)}
  catch(e){say(String(e?.message||e),true)}
@@ -423,8 +423,11 @@ for(const node of document.querySelectorAll(".overlay-window-state")){const id=n
 $("check-overlays").onclick=async()=>{const b=$("check-overlays");b.disabled=true;const map=currentMap,game=gameState,revision=epoch;try{const rows=await readNative("companion_overlay_status");if(map!==currentMap||game!==gameState||epoch!==revision)throw Error("Settings or connection changed. Check again.");if(!Array.isArray(rows)||rows.length!==specs.length||new Set(rows.map(r=>r.id)).size!==specs.length||!rows.every(row=>specs.some(s=>s.id===row.id)&&Number.isInteger(row.visible)&&Number.isInteger(row.hidden)&&row.visible>=0&&row.hidden>=0))throw Error("No complete visibility result.");overlayCheck={rows,at:Date.now(),map:currentMap,game:gameState};renderOverlayCheck();const names=rows.filter(row=>row.visible>0).map(row=>specs.find(s=>s.id===row.id).name);setText("overlay-check-result",names.length?"Visible at last check: "+names.join(", ")+". Recheck after changing game focus or settings.":"No overlay windows visible at last check. Enabled assistants may be waiting for data or hidden by rules.");}catch(e){overlayCheck=null;renderOverlayCheck();setText("overlay-check-result","Could not check visibility: "+String(e.message||e));}finally{b.disabled=false;}};
 // Opt-in only. Visibility must belong to the meter itself, not its details window.
 let wantsMeterProof=false,proofEpoch=0;
+function currentBossTarget(fight){if(!fight||fight.idle||fight.ended||fight.retained||fight.dummy||typeof fight.id!=="string"||![fight.target,fight.npc,fight.mapId].every(v=>Number.isSafeInteger(v)&&v>0))return null;return {encounter:fight.id,entity:fight.target,npc:fight.npc,map:fight.mapId};}
+function meterProofMatches(proof,target,map,now,at){return !!proof&&!!target&&Number.isFinite(now)&&Number.isFinite(at)&&now>=at&&now-at<3500&&proof.encounter===target.encounter&&proof.entity===target.entity&&proof.npc===target.npc&&proof.map===target.map&&proof.map===map;}
 function requestMeterProof(wanted){
  wantsMeterProof=wanted;proofEpoch++;
+ frames.get("objective-tracker")?.frame.deliver("companionMeterProof",null);
  frames.get("dps-meter")?.frame.deliver("companionReportBoss",wanted);
 }
 window.addEventListener("message",event=>{
@@ -437,15 +440,15 @@ async function verifyMeter(proof){
  const revision=++proofEpoch,entry=frames.get("objective-tracker");
  if(!entry)return;
  let valid=false;
- const until=Date.now()+2400;
- if(sessionLive&&Date.now()-sessionAt<12000&&proof?.entity>0&&proof.npc>0&&proof.map===currentMap&&gameState==="connected"){
+ const until=Date.now()+1800;
+ if(sessionLive&&!busy&&meterProofMatches(proof,sessionTarget,currentMap,Date.now(),sessionAt)&&gameState==="connected"){
   try{
    const state=await readNative("companion_overlay_status");
    valid=state.some(x=>x.id==="dps-meter"&&x.meterVisible===true&&!x.closed);
   }catch{}
  }
  if(revision!==proofEpoch||frames.get("objective-tracker")!==entry)return;
- valid=valid&&sessionLive&&gameState==="connected"&&proof?.map===currentMap&&Date.now()<until;
+ valid=valid&&sessionLive&&!busy&&gameState==="connected"&&meterProofMatches(proof,sessionTarget,currentMap,Date.now(),sessionAt)&&Date.now()<until;
  entry.frame.deliver("companionMeterProof",valid?{entity:proof.entity,npc:proof.npc,map:proof.map,until}:null);
 }
 function receive(payload){
@@ -455,9 +458,10 @@ function receive(payload){
  if(payload?.event==="companionMeter"&&enabled("dps-meter")){
   const fight=payload.data;
   sessionAt=Date.now();
-  const wasLive=sessionLive;
+  const oldTarget=sessionTarget;
   sessionLive=!!(fight&&!fight.idle&&!fight.ended&&fight.rows?.length);
-  if(wasLive&&!sessionLive&&wantsMeterProof)void verifyMeter(null);
+  sessionTarget=sessionLive?currentBossTarget(fight):null;
+  if(wantsMeterProof&&(oldTarget?.encounter!==sessionTarget?.encounter||oldTarget?.entity!==sessionTarget?.entity||oldTarget?.npc!==sessionTarget?.npc||oldTarget?.map!==sessionTarget?.map))void verifyMeter(null);
   if(fight?.rows?.length){
    const own=fight.rows.find(r=>r.own===true),dps=Number(own?.dps),seconds=Number(fight.duration)/1000;
    const result=Number.isFinite(dps)&&dps>=0?" · My DPS "+new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:1}).format(dps):"";
@@ -467,7 +471,7 @@ function receive(payload){
   }else if(sessionFight.startsWith("Live")){sessionFight=sessionFight.replace("Live","Last fight");setText("session-note",sessionFight)}
  }
  if(payload?.event==="companionMeterReset"||payload?.event==="game"&&payload.data?.running===false){
-  sessionLive=false;sessionAt=0;sessionFight="";if(wantsMeterProof)void verifyMeter(null);if(enabled("dps-meter"))setText("session-note","");
+  sessionLive=false;sessionAt=0;sessionFight="";sessionTarget=null;if(wantsMeterProof)void verifyMeter(null);if(enabled("dps-meter"))setText("session-note","");
  }
  if(payload?.plugin){frames.get(payload.plugin)?.frame.receive(payload)}else for(const entry of frames.values())entry.frame.receive(payload)}
 
@@ -542,7 +546,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   if(previousRow)previousRow.replaceWith(row);else body.append(row);
  }
  if(wantsMeterProof&&!enabled("objective-tracker"))requestMeterProof(false);
- if(!enabled("dps-meter")){if(wantsMeterProof)void verifyMeter(null);sessionLive=false;sessionFight=""}
+ if(!enabled("dps-meter")){if(wantsMeterProof)void verifyMeter(null);sessionLive=false;sessionFight="";sessionTarget=null}
  sessionRows();syncFrames();updateConnectionGuide();renderOverlayCheck();syncProfile();
  if(focused&&focusScope===activeTab){const scope=$(focusScope);const next=Array.from(scope.querySelectorAll("[aria-label]")).find(e=>e.getAttribute("aria-label")===focused);if(next&&!next.disabled)next.focus({preventScroll:true})}
 }
@@ -793,7 +797,7 @@ let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
 const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Event timers","Performance"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
-let pendingLayoutDelete=null,pendingRecovery=null;
+let pendingLayoutDelete=null,pendingRecovery=null,positionUndo=null;
 function cancelRecovery(){pendingRecovery=null;$("recover-review").hidden=true;}
 function cancelLayoutDelete(){pendingLayoutDelete=null;$("profile-review").hidden=true;}
 function profileControls(selected=""){
@@ -802,7 +806,8 @@ function profileControls(selected=""){
  const saved=selectedLayout()?.positions.map(p=>labelNames.get(p.label))||[];
  const hidden=overlayNames.filter(name=>!saved.includes(name));
  setText("profile-items",saved.length?"Saved · "+saved.join(", ")+(hidden.length?". Outside profile · "+hidden.join(", "):"")+". Only visible windows move.":"Shop badges follow shop calibration. Hidden windows are skipped when saving.");
- for(const id of ["profile-save","profile-recover","profile-select"])$(id).disabled=profileBusy;
+ for(const id of ["profile-save","profile-recover","profile-select","profile-undo"])$(id).disabled=profileBusy;
+ $("profile-undo").hidden=!positionUndo;
  for(const id of ["profile-apply","profile-update","profile-delete"])$(id).disabled=profileBusy||!selectedLayout();
 }
 function persistProfiles(next){localStorage.setItem(layoutProfileKey,JSON.stringify(next));profiles=next;}
@@ -845,11 +850,12 @@ $("profile-confirm").onclick=()=>{
  void layoutAction(async()=>{persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");}).then(()=>$("profile-select").focus());
 };
 $("layout-profiles").addEventListener("toggle",()=>{if(!$("layout-profiles").open){cancelLayoutDelete();cancelRecovery();}});
-$("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const r=await invoke("companion_layout_apply",{positions:p.positions});const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
+$("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const before=(await visiblePositions()).filter(row=>p.positions.some(saved=>saved.label===row.label));const r=await invoke("companion_layout_apply",{positions:p.positions});if(r.moved>0&&before.length)positionUndo=before;const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
  profileMessage("Applied "+r.moved+" · not visible "+r.skipped+names(r.skippedLabels)+" · failed "+r.failed+names(r.failedLabels)+"."+(r.skipped?" Show those overlays and apply again.":""));});
 $("profile-recover").onclick=()=>void layoutAction(async()=>{cancelRecovery();const rows=await visiblePositions();pendingRecovery=rows;setText("recover-preview","Check "+rows.map(r=>labelNames.get(r.label)||r.label).join(", ")+". Only these eligible visible windows can be moved. Shop calibration and saved profiles stay unchanged.");$("recover-review").hidden=false;$("recover-confirm").focus();});
 $("recover-cancel").onclick=()=>{cancelRecovery();profileMessage("Recovery cancelled. No windows moved.");$("profile-recover").focus();};
-$("recover-confirm").onclick=()=>void layoutAction(async()=>{const before=pendingRecovery;if(!before)return;cancelRecovery();const current=await visiblePositions();if(JSON.stringify(before)!==JSON.stringify(current))throw Error("Visible windows or positions changed. Review recovery again.");const r=await invoke("companion_layout_recover");profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened.");});
+$("recover-confirm").onclick=()=>void layoutAction(async()=>{const before=pendingRecovery;if(!before)return;cancelRecovery();const current=await visiblePositions();if(JSON.stringify(before)!==JSON.stringify(current))throw Error("Visible windows or positions changed. Review recovery again.");const r=await invoke("companion_layout_recover",{reviewed:before});if(r.moved>0)positionUndo=before;profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened. Undo restores previous positions within available displays.");});
+$("profile-undo").onclick=()=>void layoutAction(async()=>{if(!positionUndo)return;const before=positionUndo;const r=await invoke("companion_layout_apply",{positions:before});positionUndo=null;profileMessage("Restored "+r.moved+" positions within available displays · not visible "+r.skipped+" · failed "+r.failed+".");});
 for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{const panel=$(b.dataset.settingsJump);if(panel.tagName==="DETAILS")panel.open=true;const heading=panel.querySelector("h2,summary");heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:"start"});};
 $("profiles-shortcut").onclick=()=>{nav("overlay-visibility");$("layout-profiles").open=true;$("layout-profiles").scrollIntoView({block:"start"});};
 profileControls();

@@ -52,6 +52,7 @@ try{
   if(fresh)view.disabled=[...ids];
   const storage=new Map(), listeners=new Map();
   window.testPluginEvent=payload=>listeners.get('plugin-event')?.({payload});
+  const assertReviewed=rows=>{if(JSON.stringify(rows)!==JSON.stringify([{label:'pw_dps-meter_meter',x:30,y:50}]))throw Error('Unreviewed recovery scope');};
   window.testMeterPayload=null;
   window.detailTraffic={opens:0,closes:0,payload:null};
    window.testTrackerPayload=null;window.testTrackerClosed=false;window.buffNotices=[];
@@ -78,7 +79,7 @@ try{
    if(command==='layout_edit_start'){window.layoutCalls++;return null;}
    if(command==='companion_layout_snapshot')return [{label:'pw_dps-meter_meter',x:30,y:50}];
    if(command==='companion_layout_apply'){window.appliedPositions=args.positions;return {moved:args.positions.length,skipped:0,failed:0};}
-   if(command==='companion_layout_recover'){window.recoveryCalls=(window.recoveryCalls||0)+1;return {moved:1,skipped:0,failed:0};}
+   if(command==='companion_layout_recover'){assertReviewed(args.reviewed);window.recoveryCalls=(window.recoveryCalls||0)+1;return {moved:1,skipped:0,failed:0};}
    if(command==='plugin_hello')return {manifest:manifests[args.plugin],run:'test',replay:[],visible:false,game:true,language:'en',character:{serverId:1506},companionMap:1010,
      companionPerformance:{captureFps:true,live:{game:true,day:'2026-12-11',ping:87,fps:61,fpsState:'ok',captureFps:true,jitter:2.1},
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
@@ -243,7 +244,7 @@ try{
  await shell.locator('#backup-apply').click();
  await shell.locator('#backup-status').getByText('2 changes restored.',{exact:true}).waitFor();
  assert.equal((await shell.evaluate(()=>window.testRestorePlan)).length,2);
- await route('overlay-visibility');await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();assert.match(await shell.locator('#profile-items').textContent(),/Saved · DPS Meter/);await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#recover-preview').getByText('DPS Meter',{exact:false}).waitFor();await shell.locator('#recover-cancel').click();assert.equal(await shell.evaluate(()=>window.recoveryCalls||0),0);await shell.locator('#profile-recover').click();await shell.locator('#recover-confirm').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();assert.equal(await shell.evaluate(()=>window.recoveryCalls),1);
+ await route('overlay-visibility');await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();assert.match(await shell.locator('#profile-items').textContent(),/Saved · DPS Meter/);await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#recover-preview').getByText('DPS Meter',{exact:false}).waitFor();await shell.locator('#recover-cancel').click();assert.equal(await shell.evaluate(()=>window.recoveryCalls||0),0);await shell.locator('#profile-recover').click();await shell.locator('#recover-confirm').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();assert.equal(await shell.evaluate(()=>window.recoveryCalls),1);await shell.locator('#profile-undo').click();await shell.locator('#profile-status').getByText('Restored 1 positions',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);
  await shell.locator('#visibility-shortcut').click();
  await shell.locator('#overlay-visibility h1').waitFor({state:'visible'});
  assert.equal(await shell.locator('#visibility tbody tr').count(),8);
