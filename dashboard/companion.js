@@ -537,7 +537,9 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   const helpOpen=page.querySelector(".assistant-guide")?.open;
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
-  page.append(heading);
+  const back=make("button","assistant-back","← Back to Assistants");back.type="button";back.setAttribute("aria-label","Back to Assistants");
+  back.onclick=()=>{nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
+  page.append(back,heading);
   if(s.tab==="meter"){const navRow=make("div","pve-nav"),check=make("button","","PvE Stat Check →");check.type="button";check.onclick=()=>nav("pve-stat");navRow.append(make("span","","DPS Meter"),check);page.append(navRow);}
   if(!enabled(s.id))page.append(make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"),toggle=make("label","modulehead"),info=make("span");
