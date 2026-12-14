@@ -151,7 +151,8 @@ try{
  };
  await shell.locator('#session-list .session-row').first().waitFor();
  assert.equal(await shell.locator('#first-start').isVisible(),false,'Existing assistants must bypass setup');
- assert(await shell.locator('#overview button:visible').count()<=6);
+ assert(await shell.locator('#overview button:visible').count()<=6,'Home action budget');
+ assert(await shell.locator('#home-start').isVisible(),'Meter start must remain available with other assistants enabled');
  await route('directory');
  // Escape/cancel do not exit, tray and exit route to the existing native commands.
  await shell.locator('#quit').click();await shell.locator('#exit-dialog').waitFor();
@@ -192,6 +193,7 @@ try{
  await shell.evaluate(()=>window.testGameState='offline');
  await shell.locator('#guide-title').filter({hasText:'Start AION 2'}).waitFor();
  await shell.locator('#session-list .assistant-state').filter({hasText:'game closed'}).first().waitFor();
+ assert(await shell.locator('#overview button:visible').count()<=6,'Disconnected Home action budget');
  await shell.evaluate(()=>window.testGameState='error');
  await shell.locator('#guide-title').filter({hasText:'Connection unavailable'}).waitFor();
  assert(await shell.locator('#cards input[aria-label="Enable Hidden Cube Radar"]').isEnabled(),'Capture failure disabled settings');

@@ -111,6 +111,17 @@ const MeterLogic=(()=>{
   if(mode==="always")return v;if(mode==="immediate")return null;
   return Number.isFinite(idleSince)&&now-idleSince<Number(mode)*1000?v:null;
  }
+ // The same decision drives the widget and the explanation of its effective state.
+ function meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry,hasIdentity,standbyForIdle}){
+  if(!prefs.overlay)return {kind:"hidden",reason:"Show overlay is off."};
+  if(quickFight)return {kind:"fight",reason:"Viewing a saved fight."};
+  if(shown&&!shown.idle)return {kind:"fight",reason:"Combat is active."};
+  const map=telemetry?.mapId;
+  const eligible=prefs.standby&&gameRunning&&(telemetry?.outside===true||(!live||live.idle)&&Number.isInteger(map)&&!(map>=600000&&map<700000))&&!(prefs.standbyHideAbyss&&Number.isInteger(map)&&map>=20&&map<=23);
+  if(eligible&&hasIdentity&&(!shown||prefs.standbyAfterIdle||standbyForIdle))return {kind:"standby",reason:"Standby is eligible. Workspace visibility rules may still hide it."};
+  const reason=!prefs.standby?"Standby card is off.":!gameRunning?"Waiting for AION 2.":!eligible?"Standby is not eligible in this area or context.":!hasIdentity?"Waiting for character information.":"Keeping the last combat results. Enable Replace idle results to show standby.";
+  return {kind:shown?"fight":"hidden",reason};
+ }
  function groupPace(v,durations){
   if(!v||!Number.isInteger(v.mapId)||v.mapId<600000||v.mapId>=700000||v.dummy||v.retained||!Number.isInteger(v.groupSize)||v.groupSize<2||v.captureScope==="self"||!Number.isFinite(v.groupAverageDps))return null;
   const label=v.groupSize>4?"Force DPS":"Party DPS",active=!v.idle&&!v.ended;
@@ -307,5 +318,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {cosmeticKeys,cosmeticPatch,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {meterOutput,cosmeticKeys,cosmeticPatch,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

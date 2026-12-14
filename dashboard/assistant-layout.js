@@ -56,17 +56,17 @@
    let previous="";
    const sync=()=>{
     const step=get("shop-progress").textContent;
-    const ready=step==="Setup complete",next=ready?"ready":step.startsWith("Step")?"open":"loading";
+    const phase=get("shop-progress").dataset.phase||"loading",ready=phase==="ready",next=ready?"ready":phase==="loading"?"loading":"open";
     if(previous!==next&&next!=="loading"&&!section.contains(root.activeElement))box.open=!ready;
     previous=next;
     box.querySelector("summary").textContent=ready?"Calibration ready · Adjust":step;
-    const purchase=step.startsWith("Step 2");
+    const purchase=phase==="purchase";
     get("shop-vision-reset").closest("details").hidden=!ready&&!purchase;
     for(const node of section.querySelectorAll(".shop-calibration ~ h3,.shop-calibration ~ p[id^=shop-verify],.shop-calibration ~ h3 + p"))node.hidden=!ready;
     get("shop-vision-purchase").hidden=!ready&&!purchase;
-    get("shop-vision-grid").hidden=step.startsWith("Step 2");
+    get("shop-vision-grid").hidden=purchase;
    };
-   new MutationObserver(sync).observe(get("shop-progress"),{childList:true});sync();
+   new MutationObserver(sync).observe(get("shop-progress"),{childList:true,attributes:true,attributeFilter:["data-phase"]});sync();
   }
   const folders=[...root.querySelectorAll(".ux-fold")];
   if(folders.length>1){
@@ -97,7 +97,7 @@
    const on=find("#radar-enabled").checked;
    find("#volume").closest("label").hidden=!find("#sound").checked;
    window.reportAssistant(!on?"Detection paused · enable detection":!find("#radar").checked?"Radar hidden · check sound":keys?.textContent||indicator?.textContent);
-  }else if(find("#shop-progress"))window.reportAssistant(!find("#auto").checked?"Automatic badges off":find("#shop-progress").textContent==="Setup complete"?(find("#shop-live-status").textContent||"Calibrated · waiting for the shop"):find("#shop-progress").textContent);
+  }else if(find("#shop-progress"))window.reportAssistant(!find("#auto").checked?"Automatic badges off":find("#shop-progress").dataset.phase==="ready"?(find("#shop-live-status").textContent||"Calibrated · waiting for the shop"):find("#shop-progress").textContent);
   else if(find("#record-fps"))window.reportAssistant((find("#overlay").checked?"Panel enabled":"Panel off")+" · FPS sampling "+(find("#record-fps").checked?"on":"off")+" · Daily recording "+(find("#record-daily").checked?"on":"off"));
   else if(find("#autoBoss"))window.reportAssistant(!find("#overlay").checked?"HP overlay off":indicator?.textContent||"Waiting for local HP");
   else if(find("#meter-general"))window.reportAssistant(!find("#overlay").checked?"Meter hidden · enable display":"");

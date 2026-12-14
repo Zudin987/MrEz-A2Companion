@@ -32,7 +32,7 @@ console.log("Black Cloud pixel matching, capture guards and normalized viewport 
 
  // Exercise the actual capture controller with deterministic timers.
  const nodes=new Map(), timers=new Map();let timerId=0, reads=0,writes=0,mode="grid",expiredCount=0,clock=10000;
- const get=id=>{if(!nodes.has(id))nodes.set(id,{textContent:"",hidden:false,disabled:false,closest:()=>null,focus(){}});return nodes.get(id)};
+ const get=id=>{if(!nodes.has(id))nodes.set(id,{textContent:"",dataset:{},hidden:false,disabled:false,closest:()=>null,focus(){}});return nodes.get(id)};
  const schedule=(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;};
  const clear=id=>timers.delete(id);
  const fakeWindow={CompanionShopVision:vision};

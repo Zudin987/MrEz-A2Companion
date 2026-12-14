@@ -170,3 +170,9 @@ const cosmetic=m.cosmeticPatch({...m.appearanceDefaults,barShape:"rounded",barBa
 assert.equal(cosmetic.barShape,"rounded");
 for(const key of ["barBasis","percentBasis","scale","overall","opacity","showHeader","showColumnLabels","showPerformance","standbyEnergy","standbyOpacity","iconStyle","record","scope"])assert(!Object.hasOwn(cosmetic,key),key+" must never enter cosmetic patch");
 assert(m.cosmeticKeys.every(k=>m.appearanceKeys.includes(k)));console.log("PASS explicit cosmetic allowlist preserves protected settings");
+
+const idleBase={prefs:{overlay:true,standby:true,standbyHideAbyss:true,standbyAfterIdle:false},gameRunning:true,hasIdentity:true,telemetry:{mapId:101},live:null,shown:null,quickFight:null,standbyForIdle:false};
+for(const [label,patch,expected] of [
+ ["idle field",{},"standby"],["Abyss",{telemetry:{mapId:20,outside:true}},"hidden"],["unknown map",{telemetry:null},"hidden"],["dungeon",{telemetry:{mapId:600081}},"hidden"],["no character",{hasIdentity:false},"hidden"],["game closed",{gameRunning:false},"hidden"],["overlay off",{prefs:{...idleBase.prefs,overlay:false}},"hidden"],["live fight",{shown:{idle:false},live:{idle:false}},"fight"],["retained",{shown:{idle:true}},"fight"],["replacement",{shown:{idle:true},prefs:{...idleBase.prefs,standbyAfterIdle:true}},"standby"],["manual standby",{shown:{idle:true},standbyForIdle:true},"standby"],["saved encounter",{quickFight:{id:1}},"fight"]
+])assert.equal(m.meterOutput({...idleBase,...patch}).kind,expected,label);
+console.log("PASS effective meter output truth table");

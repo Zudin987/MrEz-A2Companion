@@ -109,3 +109,13 @@ assert(!profilesApi.validPositions([{...layoutPosition,x:1000000}]));
 assert.equal(profilesApi.safeProfiles(JSON.stringify([{name:"Raid",positions:[layoutPosition]},{name:"Raid",positions:[layoutPosition]}])).length,1);
 assert.deepEqual(profilesApi.safeProfiles("{corrupt"),[]);
 console.log("PASS layout profile validation, bounds and corrupted local storage recovery");
+
+const resolveStatus=new Function(section("function assistantState(","function updateConnectionGuide(){")+"return assistantState")();
+const stateBase={on:true,failed:false,connection:"connected",eligibility:["Supported raid","good"],local:"",windowState:null,disabledLabel:"Disabled"};
+assert.equal(resolveStatus(stateBase).tone,"neutral");
+assert.match(resolveStatus(stateBase).text,/not verified/);
+assert.match(resolveStatus({...stateBase,connection:"offline",windowState:{visible:1}}).text,/game closed/);
+assert.equal(resolveStatus({...stateBase,windowState:{visible:1}}).tone,"good");
+assert.match(resolveStatus({...stateBase,windowState:{visible:1},local:"Overlay off"}).text,/check overlay again/);
+assert.equal(resolveStatus({...stateBase,on:false,windowState:{visible:1}}).text,"Disabled");
+console.log("PASS assistant status separates local preference and native window evidence");

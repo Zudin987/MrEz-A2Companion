@@ -102,7 +102,7 @@ function settings(g,force=false){
    const msg=document.createElement("input");msg.type="text";msg.setAttribute("aria-label","Custom alert message for "+name);msg.maxLength=120;msg.placeholder="Optional custom message (default uses skill name)";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));alertFields.append(msg);const preview=document.createElement("button");preview.type="button";preview.textContent="Test alert";preview.addEventListener("click",()=>{const current=config(g)[id];if(!current?.selected||!modes[g.key]||!live.game||!live.identity){feedback("Connect to your character and select this entry before testing.");return;}if(!current.popup&&!current.tts){feedback("Enable a popup or voice alert first.");return;}announce(g,"Test · "+(current.message||(g.known.get(id)||current.name||id)+(g.key==="buffs"?" ended":" ready")),current);render();});options.append(preview);const outcome=document.createElement("small");outcome.className="tracker-outcome";const repair=document.createElement("button");
    repair.type="button";repair.textContent="Show list";repair.title="Enables the shared list overlay for selected entries, as well as this entry’s timer. Does not enable speech.";
    repair.onclick=()=>{
-    if(!prefs.overlay)$("overlay").click();
+    if(!prefs.overlay){$("overlay").click();return;}
     if(config(g)[id]?.timer===false)change(g,id,"timer",true);
     settings(g,true);
    };
@@ -117,7 +117,7 @@ function settings(g,force=false){
  for(const [id,ui] of g.controls){const row=rows.get(id),phase=row?(g.key==="buffs"?"Active":!isCharge(row)&&row.remaining>0?"Cooling down":""):"";Companion.put(ui.status,(latestDiscovered.get(g.key)===id?"Just discovered · ":"")+(phase?phase+" · ":"")+entryState(g,id,row));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts);ui.preview.disabled=ui.alertFields.hidden;
   if(ui.cb.checked){
    const v=c[id],channels=[prefs.overlay&&v.timer!==false&&"List",v.popup&&"Popup",v.tts&&"Voice"].filter(Boolean);
-   ui.repair.hidden=channels.length>0;ui.repair.textContent=prefs.overlay?"Show list":"Show list (shared overlay)";
+   ui.repair.hidden=channels.length>0;ui.repair.textContent=prefs.overlay?"Show list for this entry":"Show list (shared overlay)";
    const event=g.key==="buffs"?"expiry":"ready";
    Companion.put(ui.outcome,!channels.length?"No output · show the list or choose an alert":channels.join(" + ")+(window.companionQuiet&&(v.popup||v.tts)?" · alerts muted for this session":"")+(ui.alertFields.hidden?" · no alert":(v.lead>0?" · "+v.lead+"s before and at ":" · at ")+event));
   }
@@ -134,6 +134,7 @@ $("tracker-reset").onclick=()=>{
  void save(structuredClone(prefs));render();feedback("Display reset. Selections and alerts are unchanged.");
 };
 a2.on("companionQuiet",v=>{
+ window.companionQuiet=v===true;
  if(v){clearSpeech();for(const g of groups){g.notice=null;g.until=0;clearTimeout(g.noticeTimer)}}render();
 });
 function render(){if(!ready)return;
@@ -207,12 +208,12 @@ for(const id of ["overlay","lock","opacity"])$(id).addEventListener("change",asy
  prefs[id]=value;void save(structuredClone(prefs));render();
 });
 for(const [id,key] of [["cooldown-layout","cooldownLayout"],["buff-layout","buffLayout"]])$(id).addEventListener("change",e=>{prefs[key]=e.target.value==="tiles"?"tiles":"list";void save(structuredClone(prefs));render();});
-async function start(){await a2.ready();const saved=await a2.storage.get("cooldowns-v2").catch(()=>null);
- if(saved&&typeof saved==="object")prefs={overlay:saved.overlay===true,lock:saved.lock===true,opacity:Math.min(100,Math.max(30,Number(saved.opacity)||90)),cooldownLayout:saved.cooldownLayout==="tiles"?"tiles":"list",buffLayout:saved.buffLayout==="tiles"?"tiles":"list",characters:saved.characters&&typeof saved.characters==="object"&&!Array.isArray(saved.characters)?Object.fromEntries(Object.entries(saved.characters).slice(0,32)): {}};
- const sm=await a2.storage.get("tracking-modes").catch(()=>null);modes={cooldowns:sm?.cooldowns===true,buffs:sm?.buffs===true};const bp=await a2.storage.get("buffs-v1").catch(()=>null);if(bp&&typeof bp==="object"&&!Array.isArray(bp))buffPrefs=Object.fromEntries(Object.entries(bp).slice(0,32));
+async function start(){await a2.ready();const saved=await a2.storage.get("cooldowns-v2");if(saved!=null&&(typeof saved!=="object"||Array.isArray(saved)))throw Error("Saved cooldown settings are invalid; recover them before editing.");
+ if(saved&&typeof saved==="object")prefs={...saved,overlay:saved.overlay===true,lock:saved.lock===true,opacity:Math.min(100,Math.max(30,Number(saved.opacity)||90)),cooldownLayout:saved.cooldownLayout==="tiles"?"tiles":"list",buffLayout:saved.buffLayout==="tiles"?"tiles":"list",characters:saved.characters&&typeof saved.characters==="object"&&!Array.isArray(saved.characters)?Object.fromEntries(Object.entries(saved.characters)): {}};
+ const sm=await a2.storage.get("tracking-modes");if(sm!=null&&(typeof sm!=="object"||Array.isArray(sm)))throw Error("Saved tracking modes are invalid; recover them before editing.");modes={cooldowns:sm?.cooldowns===true,buffs:sm?.buffs===true};const bp=await a2.storage.get("buffs-v1");if(bp!=null&&(typeof bp!=="object"||Array.isArray(bp)))throw Error("Saved buff settings are invalid; recover them before editing.");if(bp)buffPrefs=Object.fromEntries(Object.entries(bp));
  for(const g of groups)$(g.toggle).checked=modes[g.key];
  $("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("cooldown-layout").value=prefs.cooldownLayout;$("buff-layout").value=prefs.buffLayout;
  await a2.widgets.lock(prefs.lock).catch(()=>{});
  ready=true;for(const g of groups)settings(g,true);render();
 }
-start().catch(e=>feedback(String(e)));
+start().catch(e=>{feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});

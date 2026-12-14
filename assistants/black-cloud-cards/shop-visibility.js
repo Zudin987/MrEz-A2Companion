@@ -16,7 +16,7 @@ window.createShopVisibility = ({get, sample, storage, eligible, blockedRegions, 
  function controls(){
   cancelReset();
   const progress=get("shop-progress");
-  if(progress)progress.textContent=!loaded?"Loading...":training?"Step 2 of 2 - Capture purchase window":enabled()?"Setup complete":"Step 1 of 2 - Capture shop grid";
+  if(progress){const phase=!loaded?"loading":training?"purchase":enabled()?"ready":"grid";progress.dataset.phase=phase;progress.textContent=({loading:"Loading...",purchase:"Step 2 of 2 - Capture purchase window",ready:"Setup complete",grid:"Step 1 of 2 - Capture shop grid"})[phase];}
   get("shop-vision-grid").disabled=!loaded||trainingBusy;
   get("shop-vision-purchase").disabled=!loaded||trainingBusy||!training;
   get("shop-vision-reset").disabled=!loaded||trainingBusy||!profile;

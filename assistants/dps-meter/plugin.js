@@ -153,12 +153,11 @@ function paint(force=false){if(!ready)return;
   }
  }else if(visible&&activeMeterTab==="settings"&&force)updateColumnNotes();
  // Keep the same widget and screen position when switching between views.
- const eligible=prefs.overlay&&prefs.standby&&gameRunning&&!quickFight&&(!shown||shown.idle)&&
-  (standbyTelemetry?.outside===true||(!live||live.idle)&&Number.isInteger(standbyTelemetry?.mapId)&&!(standbyTelemetry.mapId>=600000&&standbyTelemetry.mapId<700000))&&
-  !(prefs.standbyHideAbyss&&Number.isInteger(standbyTelemetry?.mapId)&&standbyTelemetry.mapId>=20&&standbyTelemetry.mapId<=23);
- const standby=eligible?StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow):null;
- if(visible&&activeMeterTab==="appearance"){const reason=!prefs.overlay?"Show overlay is off.":!prefs.standby?"Standby card is off.":!gameRunning?"Waiting for AION 2.":quickFight?"Viewing a saved fight.":shown&&!shown.idle?"Combat is active.":!eligible?"Standby is not eligible in this area or context.":!standby?.name?"Waiting for character information.":shown&&!prefs.standbyAfterIdle&&!standbyForIdle?"Keeping the last combat results. Enable Replace idle results to show standby.":"Standby is eligible. Workspace visibility rules may still hide it.";Companion.put($("standby-eligibility"),reason);}
- if(standby?.name&&(!shown||prefs.standbyAfterIdle||standbyForIdle)){
+ const standby=StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow);
+ const output=MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:!!standby?.name,standbyForIdle});
+ if(visible&&activeMeterTab==="appearance")Companion.put($("standby-eligibility"),output.reason);
+ if(visible&&activeMeterTab==="settings")Companion.put($("idle-effective"),"Currently: "+(output.kind==="fight"?"Combat results. ":output.kind==="standby"?"Standby. ":"No meter window. ")+output.reason);
+ if(output.kind==="standby"){
    const look=resolveTheme("standby");
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
@@ -166,8 +165,8 @@ function paint(force=false){if(!ready)return;
    return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
- if(!prefs.overlay||(!shown&&!quickFight)){void overlay(null);return;}
- const displayed=quickFight||shown,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),reportBoss,canShowStandby:!!standby?.name,enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ if(output.kind==="hidden"){void overlay(null);return;}
+ const displayed=quickFight||shown,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),reportBoss,canShowStandby:!!standby?.name&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -489,7 +488,8 @@ function describeIdle(){
  const mode=prefs.visibilityMode;
  const until=mode==="always"?"Keep results until the next encounter":mode==="immediate"?"Hide results immediately":"Keep results for "+mode+" seconds";
  const standby=!prefs.standby?"Standby is off.":prefs.standbyAfterIdle?"Standby replaces idle results on eligible maps.":"Standby appears on eligible maps when results clear.";
- $("idle-summary").textContent=!prefs.overlay?"Overlay is off.":until+(mode!=="immediate"&&!prefs.preserveEncounter?" or until you change maps":"")+". "+standby;
+ const abyss=prefs.standby&&prefs.standbyHideAbyss?" Standby is hidden in the Abyss.":"";
+ $("idle-summary").textContent=!prefs.overlay?"Overlay is off.":until+(mode!=="immediate"&&!prefs.preserveEncounter?" or until you change maps":"")+". "+standby+abyss;
 }
 function syncControls(){
  cancelAnimationFrame(pendingPreview);syncRelevant();
@@ -686,6 +686,7 @@ $("meter-tracking").append(cue);
 practice.onclick=()=>{jumpToSettings("meter-tracking");cue.open=true;$("capture-preset").focus()};
 $("meter-general").querySelector("h3").textContent="In-game meter";
 $("visibilityMode").closest("label").before($("playerFilter").closest("label"));
+const idleEffective=MeterRender.el("p","muted");idleEffective.id="idle-effective";$("idle-summary").after(idleEffective);
 const idle=disclosure("after-combat-more","After combat options",["preserveEncounter","standbyAfterIdle"].map(k=>$(k).closest("label")));
 $("lock").closest("label").querySelector("b").textContent="Lock position and pass clicks through";
 idle.prepend($("standby").closest("label"),$("standbyHideAbyss").closest("label"));

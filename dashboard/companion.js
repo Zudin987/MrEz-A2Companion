@@ -42,6 +42,16 @@ function readiness(id,map){
  if(id==="hidden-cube-radar")return abyss?["Radar paused in Abyss","neutral"]:["Waiting for eligible cubes","neutral"];
  return ["Waiting for local skill records","good"];
 }
+// A status is a presentation result, never a collection or visibility policy.
+function assistantState({on,failed,connection,eligibility,local,windowState,disabledLabel}){
+ if(failed)return {text:"Controls failed to load",tone:"bad"};
+ if(!on)return {text:disabledLabel,tone:"neutral"};
+ if(connection!=="connected")return {text:connection==="offline"?"Enabled · game closed":connection==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection",tone:"neutral"};
+ if(windowState?.visible&&local&&/paused|output off|overlay off|hidden|badges off/i.test(local))return {text:"Status changed · check overlay again",tone:"neutral"};
+ if(local)return {text:local,tone:"neutral"};
+ if(windowState?.visible&&!windowState.outside)return {text:"Visible at last check",tone:"good"};
+ return {text:eligibility[0]+" · window not verified",tone:"neutral"};
+}
 function updateConnectionGuide(){
  const copy={
  checking:["Connecting to Companion","Checking the game and installed assistants."],
@@ -52,15 +62,17 @@ function updateConnectionGuide(){
  }[gameState];
  $("connection").dataset.state=gameState;
  $("guide-title").closest("section").hidden=gameState==="connected";
+ sessionRows();
  setText("guide-title",copy[0]);setText("guide-copy",copy[1]);setText("setup-connection",gameState==="connected"?"Connected. Your character is detected.":copy[1]);
  for(const node of document.querySelectorAll(".assistant-state")){
   const id=node.dataset.assistant,on=enabled(id),failed=frames.get(id)?.failed;
   const eligibility=readiness(id,currentMap);
-  const next=failed?"Controls failed to load":!on?status(id):gameState==="connected"?(localReason(id)||eligibility[0]):gameState==="offline"?"Enabled · game closed":gameState==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection";
-  if(node.textContent!==next)node.textContent=next;
-  node.classList.toggle("statusgood",on&&!failed&&gameState==="connected"&&!localReason(id)&&eligibility[1]==="good");
+  const next=assistantState({on,failed,connection:gameState,eligibility,local:localReason(id),windowState:overlayReading(id),disabledLabel:status(id)});
+  if(node.textContent!==next.text)node.textContent=next.text;
+  node.classList.toggle("statusgood",next.tone==="good");
   node.classList.toggle("statusbad",!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
  }
+ for(const node of document.querySelectorAll(".assistant-report")){const id=node.dataset.assistant,report=assistantReports.get(id),age=Date.now()-(assistantReportTimes.get(id)||0);const next=report?"Last assistant report"+(age>=12000?" (not current)":"")+": "+report:"";if(node.textContent!==next)node.textContent=next;}
  setText("diag-suggestion",gameState==="offline"?"Start AION 2, sign in, then reopen Companion.":gameState==="waiting"?"Enter a map and perform an in-game action. If no data appears, reconnect.":gameState==="error"?"Use Reconnect to game. If it still fails, copy diagnostics for support.":gameState==="connected"?"Game data is connected. If an overlay is missing, check its assistant settings and visibility rules.":"Checking connection…");
  const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";probe.title=gameState!=="connected"?"Connect to AION 2 before recording.":"";
 }
@@ -114,7 +126,10 @@ const examples={
 function sessionRows(){
  const active=specs.filter(s=>enabled(s.id));
  const ranked=active.slice().sort((a,b)=>Number(sessionPins.has(b.id))-Number(sessionPins.has(a.id)));
- const shown=ranked.slice(0,3);
+ const showStart=loaded&&!enabled("dps-meter")&&!!plugin("dps-meter")&&!plugin("dps-meter").error;
+ const showQuiet=quiet||active.some(s=>["timers","cube","combat"].includes(s.tab));
+ // Two permanent body actions (Arrange and Browse), plus only relevant actions.
+ const shown=ranked.slice(0,Math.max(1,Math.min(3,4-Number(gameState!=="connected")-Number(showStart)-Number(showQuiet))));
  if(session.dataset.ids!==shown.map(s=>s.id).join()){
   session.dataset.ids=shown.map(s=>s.id).join();
   session.replaceChildren(...shown.map(s=>{
@@ -123,8 +138,8 @@ function sessionRows(){
    row.onclick=()=>nav(s.tab);return row;
   }));
  }
- $("home-start").hidden=!loaded||enabled("dps-meter")||!plugin("dps-meter")||!!plugin("dps-meter")?.error;
- $("quiet").hidden=!quiet&&!active.some(s=>["timers","cube","combat"].includes(s.tab));
+ $("home-start").hidden=!showStart;
+ $("quiet").hidden=!showQuiet;
  setText("browse","All assistants · "+active.length+" on");
  setText("session-note",!loaded?"Checking assistants…":!active.length?"No assistants running. The meter records party boss fights and dummy practice on this PC.":!enabled("dps-meter")?"DPS Meter is off. Open Combat to start it.":sessionFight);
 }
@@ -142,7 +157,7 @@ function pinControl(s){
 }
 function localReason(id){
  const report=Date.now()-(assistantReportTimes.get(id)||0)<12000?assistantReports.get(id):null;
- if(!report?.toLowerCase().includes("paused")&&["boss-telegraph","objective-tracker","black-cloud-cards","hidden-cube-radar"].includes(id)&&readiness(id,currentMap)[1]==="neutral")return "";
+ if(["boss-telegraph","objective-tracker","black-cloud-cards","hidden-cube-radar"].includes(id)&&(/paused|waiting for map/i.test(readiness(id,currentMap)[0])))return "";
  if(report?.startsWith("State · "))return report.slice(8);
  if(id==="dps-meter"&&sessionLive&&Date.now()-sessionAt<12000)return sessionFight;
  return "";
@@ -151,9 +166,9 @@ $("quiet").onclick=()=>{
  quiet=!quiet;
  for(const entry of frames.values())entry.frame.deliver("companionQuiet",quiet);
  $("quiet").setAttribute("aria-pressed",String(quiet));
- setText("quiet",quiet?"Reminder sounds and tracker alerts muted · Resume":"Mute reminder sounds and tracker alerts");
+ setText("quiet",quiet?"Non-raid reminders muted · Resume":"Mute non-raid reminders");
 };
-$("quiet").title="Silence timer and radar sounds and cooldown/buff popups and voice for this session. Timer icons, tracker lists and raid warnings remain.";
+$("quiet").title="Mute timer notifications and sounds, radar chimes, and cooldown/buff popups and voice. Timer icons, tracker lists and raid warnings remain.";
 $("browse").onclick=()=>nav("directory");
 $("help-page").onclick=()=>nav("diagnostics");
 $("support-tools").ontoggle=()=>$("diagnostics").classList.toggle("ux-show-technical",$("support-tools").open);
@@ -376,8 +391,7 @@ function explainOverlay(spec){
   else if(readiness(id,currentMap)[1]==="neutral")hints.push(readiness(id,currentMap)[0]+".");
   if(localReason(id))hints.push(localReason(id));
   if(!row?.open)hints.push(guidance[spec.tab]);
-  if(!row?.focus&&view?.hideUnfocused?.includes(id))hints.push("Your rules hide this overlay when the game loses focus.");
-  if(!row?.menu&&id!=="black-cloud-cards"&&!view?.showInMenus?.includes(id))hints.push("Your rules hide it in game menus.");
+  if(!row)hints.push("Window status unknown. Check visible overlays for actual window evidence.");
  }
  return hints[0]||localReason(id)||"Check overlay settings and try the preview.";
 }
