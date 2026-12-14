@@ -403,7 +403,7 @@ document.addEventListener("pointerdown",event=>{
  for(const menu of document.querySelectorAll(".assistant-tools[open]"))if(!menu.contains(event.target))menu.open=false;
 });
 // Keep one focused configuration sheet. Existing details.open and search routes remain compatible.
-for(const [id,action] of [["layout-profiles","Manage"],["visibility-custom","Configure"],["workspace-backup","Manage"],["support-tools","View"]]){
+for(const [id,action] of [["support-tools","View"]]){
  const sheet=$(id),summary=sheet?.querySelector(":scope > summary");
  if(!summary)continue;
  const title=summary.textContent.trim();
@@ -421,6 +421,42 @@ for(const [id,action] of [["layout-profiles","Manage"],["visibility-custom","Con
  });
  sync();
 }
+// Settings and overlay management use direct pages, retaining their original controls.
+const workspacePageRoutes=new Map();
+function makeWorkspacePages(owner,id,anchor,definitions){
+ const bar=make("nav","workspace-local-tabs"),body=make("div","workspace-local-body");bar.id=id;bar.setAttribute("role","tablist");bar.setAttribute("aria-label",owner==="preferences"?"Settings sections":"Overlay sections");
+ anchor.before(bar,body);
+ const entries=new Map();let current;
+ function select(key){
+  if(!entries.has(key)||current===key)return;
+  if(owner==="overlay-visibility"&&current==="positions"){cancelLayoutDelete();cancelRecovery();}
+  current=key;
+  for(const [name,{button,pane}] of entries){pane.hidden=name!==key;button.setAttribute("aria-selected",String(name===key));button.tabIndex=name===key?0:-1;}
+ }
+ for(const [key,label,nodes] of definitions){
+  const button=make("button","",label),pane=make("section","workspace-local-page");button.type="button";button.id=id+"-"+key+"-tab";pane.id=id+"-"+key;
+  button.setAttribute("role","tab");button.setAttribute("aria-controls",pane.id);pane.setAttribute("role","tabpanel");pane.setAttribute("aria-labelledby",button.id);
+  bar.append(button);body.append(pane);pane.append(...nodes);entries.set(key,{button,pane});button.onclick=()=>select(key);
+ }
+ bar.addEventListener("keydown",event=>{const keys=[...entries.keys()],i=keys.indexOf(current),n=event.key==="ArrowRight"||event.key==="ArrowDown"?(i+1)%keys.length:event.key==="ArrowLeft"||event.key==="ArrowUp"?(i+keys.length-1)%keys.length:event.key==="Home"?0:event.key==="End"?keys.length-1:null;if(n===null)return;event.preventDefault();select(keys[n]);entries.get(keys[n]).button.focus();});
+ select(definitions[0][0]);workspacePageRoutes.set(owner,{select,reveal(target){for(const [key,{pane}] of entries)if(pane.contains(target)){select(key);return;}}});
+}
+function flatWorkspaceSection(node){
+ if(node.tagName!=="DETAILS")return;
+ node.open=true;node.classList.add("workspace-flat-section");
+ const summary=node.querySelector(":scope > summary");if(summary){const heading=make("h2","",summary.textContent);summary.hidden=true;summary.after(heading);}
+}
+function revealWorkspacePage(owner,target){workspacePageRoutes.get(owner)?.reveal(target);}
+{
+ const root=$("overlay-visibility"),tools=root.querySelector(".session-tools"),positions=$("layout-profiles"),visibility=$("visibility-custom").closest(".panel"),locks=$("overlay-locks").closest("details");
+ $("visibility-shortcut").hidden=true;$("profiles-shortcut").hidden=true;
+ for(const node of [positions,$("visibility-custom"),locks])flatWorkspaceSection(node);
+ makeWorkspacePages("overlay-visibility","overlay-pages",tools,[["positions","Positions & layouts",[tools,positions]],["visibility","Visibility rules",[visibility]],["locks","Locks & click-through",[locks]]]);
+ const settings=$("preferences"),legacy=settings.querySelector(".ux-settings-links"),updates=$("settings-updates"),backup=$("workspace-backup"),general=$("settings-general");
+ legacy.hidden=true;flatWorkspaceSection(backup);
+ const help=make("section","panel");help.append(make("h2","","Help and diagnostics"),make("p","","Check the game connection, recover off-screen overlays and access support readings."),$("help-page"));
+ makeWorkspacePages("preferences","preference-pages",legacy,[["updates","Updates",[updates]],["general","Application",[general]],["backup","Backups",[backup]],["help","Support",[help]]]);
+}
 const expandedHelp=new Set();
 function overlayHelp(panel,s){
  const why=make("button","","Why is my overlay missing?"),reason=make("div","overlay-help");
@@ -428,7 +464,7 @@ function overlayHelp(panel,s){
  const copy=make("p","muted");copy.dataset.reason=s.id;copy.setAttribute("role","status");reason.append(copy);
  const add=(label,action)=>{const button=make("button","",label);button.type="button";button.onclick=action;reason.append(button);};
  add("Check again",()=>$("check-overlays").click());
- add("Visibility rules",()=>{nav("overlay-visibility");$("visibility-custom").open=true;$("visibility").querySelector('tr[data-assistant="'+s.id+'"] input')?.focus();});
+ add("Visibility rules",()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility-custom").open=true;$("visibility").querySelector('tr[data-assistant="'+s.id+'"] input')?.focus();});
  if(s.tab!=="utility")add("Recover missing overlays",()=>$("home-recover").click());
  if(enabled(s.id))add("Overlay settings",()=>openResult({tab:s.tab,name:s.name,task:({meter:"meter-general",combat:"control-id:overlay",raid:"focus:raid-look",objective:"control-id:overlay",timers:"focus:timer-options",cube:"control-id:radar",utility:"focus:shop-align",performance:"control-id:overlay"})[s.tab]}));
  why.onclick=()=>{
@@ -677,7 +713,7 @@ function openResult(s){
  nav(["layout","recovery"].includes(s.task)?"overlay-visibility":s.tab);
  if(!s.task)return;
  if(s.task==="backup"||s.tab==="preferences"){
-  const panel=$(s.task==="backup"?"workspace-backup":"layout-profiles");if(panel.id==="layout-profiles")nav("overlay-visibility");
+  const panel=$(s.task==="backup"?"workspace-backup":"layout-profiles");if(panel.id==="layout-profiles")nav("overlay-visibility");revealWorkspacePage(panel.id==="layout-profiles"?"overlay-visibility":"preferences",panel);
   panel.open=true;
   (s.task==="recovery"?$("profile-recover"):panel.querySelector("summary")).focus({preventScroll:true});
   panel.scrollIntoView({block:"start"});
@@ -747,7 +783,7 @@ $("setup-confirm").onclick=()=>{setText("setup-result","Display confirmed. Minim
 $("setup-help").onclick=()=>{setupDialog.close();$("visibility-shortcut").click();say("Check the game connection and visibility rules. Recover off-screen overlays in Layout profiles.");};
 for(const id of ["setup-close","setup-done"])$(id).onclick=()=>setupDialog.close();
 $("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("setup-assistants").onclick=()=>{setupDialog.close();nav("directory");$("cards").scrollIntoView({block:"start"})};
-$("visibility-shortcut").onclick=$("visibility-preferences-shortcut").onclick=()=>{nav("overlay-visibility");$("visibility-profile").focus();$("visibility-profile").scrollIntoView({block:"center"})};
+$("visibility-shortcut").onclick=$("visibility-preferences-shortcut").onclick=()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("visibility-profile"));$("visibility-profile").focus();$("visibility-profile").scrollIntoView({block:"center"})};
 const visibilityDefaults={"hideClosed":["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","event-timers","performance-monitor"],"hideUnfocused":["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","performance-monitor"],"showInMenus":["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]};
 let visibilityUndo=null;
 let setupProfileReview=null;
@@ -756,8 +792,8 @@ const uxProfiles={recommended:["dps-meter","boss-telegraph","objective-tracker",
 $("setup-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const ids=uxProfiles[$("setup-profile").value];if(!ids)return setText("setup-profile-note","Current choices kept.");const plan=workspaceBackup(view,specs.map(s=>s.id)).assistants.flatMap(s=>s.enabled===ids.includes(s.id)?[]:[{id:s.id,key:"enabled",previous:s.enabled,value:ids.includes(s.id)}]);if(!plan.length)return setText("setup-profile-note","Your assistants already match this setup.");const signature=JSON.stringify(plan);if(setupProfileReview!==signature){setupProfileReview=signature;setText("setup-profile-note","Review: "+plan.map(c=>specs.find(x=>x.id===c.id).name+" → "+(c.value?"On":"Off")).join(" · ")+". Click Apply setup again to confirm. Turning off stops live tracking; history and preferences are kept.");return;}setupProfileReview=null;void action(async()=>{try{view=await invoke("companion_workspace_restore",{changes:plan});}
  catch(e){setText("setup-profile-note","Setup failed. "+String(e?.message||e));throw e;}
  setText("setup-profile-note","Setup applied. "+(ids.includes("heal-alert")?"Choose tracked skills under Cooldowns & Buffs. ":ids.includes("black-cloud-cards")?"Align your cards in Black Cloud Shop. ":"Go to DPS Meter to choose combat tracking. "));},"Assistant setup applied.");};
-$("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){$("visibility-custom").open=true;return;}const target=profileTarget(key);const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
-for(const id of ["home-recover","diag-recover"])$(id).onclick=()=>{nav("overlay-visibility");$("layout-profiles").open=true;$("profile-recover").focus();profileMessage("Recover repositions off-screen windows. Saved positions stay intact.");};
+$("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility-custom").open=true;return;}const target=profileTarget(key);const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
+for(const id of ["home-recover","diag-recover"])$(id).onclick=()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("layout-profiles"));$("layout-profiles").open=true;$("profile-recover").focus();profileMessage("Recover repositions off-screen windows. Saved positions stay intact.");};
 $("diag-technical").onclick=()=>{const on=$("diag-technical").getAttribute("aria-expanded")!=="true";$("diag-technical").setAttribute("aria-expanded",String(on));$("diag-technical").textContent=on?"Hide technical readings":"Show technical readings";$("diagnostics").classList.toggle("ux-show-technical",on);};
 function profileTarget(key){
  const ids=specs.map(s=>s.id);
@@ -881,8 +917,8 @@ $("profile-recover").onclick=()=>void layoutAction(async()=>{cancelRecovery();co
 $("recover-cancel").onclick=()=>{cancelRecovery();profileMessage("Recovery cancelled. No windows moved.");$("profile-recover").focus();};
 $("recover-confirm").onclick=()=>void layoutAction(async()=>{const before=pendingRecovery;if(!before)return;cancelRecovery();const current=await visiblePositions();if(JSON.stringify(before)!==JSON.stringify(current))throw Error("Visible windows or positions changed. Review recovery again.");const r=await invoke("companion_layout_recover",{reviewed:before});if(r.moved>0)positionUndo=before;profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened. Undo restores previous positions within available displays.");});
 $("profile-undo").onclick=()=>void layoutAction(async()=>{if(!positionUndo)return;const before=positionUndo;const r=await invoke("companion_layout_apply",{positions:before});positionUndo=null;profileMessage("Restored "+r.moved+" positions within available displays · not visible "+r.skipped+" · failed "+r.failed+".");});
-for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{const panel=$(b.dataset.settingsJump);if(panel.tagName==="DETAILS")panel.open=true;const heading=panel.querySelector("h2,summary");heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:"start"});};
-$("profiles-shortcut").onclick=()=>{nav("overlay-visibility");$("layout-profiles").open=true;$("layout-profiles").scrollIntoView({block:"start"});};
+for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{const panel=$(b.dataset.settingsJump);revealWorkspacePage("preferences",panel);if(panel.tagName==="DETAILS")panel.open=true;const heading=panel.querySelector("h2,summary");heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:"start"});};
+$("profiles-shortcut").onclick=()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("layout-profiles"));$("layout-profiles").open=true;$("layout-profiles").scrollIntoView({block:"start"});};
 profileControls();
 let arranging=false,layoutEpoch=0;
 async function arrange(){if(arranging)return;arranging=true;$("arrange").disabled=true;$("setup-arrange").disabled=true;const stamp=++layoutEpoch;
