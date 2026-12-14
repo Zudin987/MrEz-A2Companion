@@ -716,7 +716,7 @@ function openResult(s){
  if(s.task==="backup"||s.tab==="preferences"){
   const panel=$(s.task==="backup"?"workspace-backup":"layout-profiles");if(panel.id==="layout-profiles")nav("overlay-visibility");revealWorkspacePage(panel.id==="layout-profiles"?"overlay-visibility":"preferences",panel);
   panel.open=true;
-  (s.task==="recovery"?$("profile-recover"):panel.querySelector("summary")).focus({preventScroll:true});
+  const heading=s.task==="recovery"?$("profile-recover"):panel.querySelector("h2,summary:not([hidden])");if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
   panel.scrollIntoView({block:"start"});
   return;
  }
