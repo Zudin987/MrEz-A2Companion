@@ -23,7 +23,7 @@ a2.on("companionReportBoss",value=>{reportBoss=value===true;if(ready)paint(true)
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={},contentThemeFull={};
 let savedRetention=defaults.retention,previousPrefs={};
 const PVP_KEY="meter-pvp-v1";
-let pvp=null,pvpTimer=null,pvpDirty=false,pvpWriting=false,pvpSaveError="",pvpSelected=null,pvpHistorySig="";
+let pvp=null,pvpTimer=null,pvpDirty=false,pvpWriting=false,pvpSaveError="",pvpSelected=null,pvpHistorySig="",pvpLoading=true,pvpPending=[];
 function pvpStatus(){const node=$("pvp-save-status");node.textContent=pvpSaveError||(pvpDirty||pvpWriting?"Saving PvP history…":"PvP history saved locally.");$("pvp-retry").hidden=!pvpSaveError||!pvp;}
 async function savePvp(){if(!pvp||pvpWriting)return;pvpWriting=true;try{while(pvpDirty){pvpDirty=false;try{await a2.storage.set(PVP_KEY,JSON.parse(JSON.stringify(pvp.data())));pvpSaveError="";}catch(e){pvpDirty=true;pvpSaveError="PvP history not saved: "+String(e?.message||e);break;}}}finally{pvpWriting=false;pvpStatus();}}
 function pvpChanged(){pvpDirty=true;pvpHistorySig="";pvpStatus();void savePvp();}
@@ -48,7 +48,8 @@ function renderPvp(){
 $("pvp-character").onchange=()=>{pvpSelected=$("pvp-character").value;renderPvp();};
 $("pvp-end").onclick=endPvp;
 $("pvp-retry").onclick=()=>void savePvp();
-a2.on("kda",e=>{if(!pvp||!gameRunning)return;try{if(pvp.add(e,Date.now(),prefs.pvpTimeout)){standbyForIdle=true;manualLast=false;pvpChanged();schedulePvp();paint(true);}}catch(err){pvpSaveError=String(err?.message||err);pvpStatus();}});
+function recordPvpEvent(e){if(!pvp||!gameRunning)return;try{if(pvp.add(e,Date.now(),prefs.pvpTimeout)){standbyForIdle=true;manualLast=false;pvpChanged();schedulePvp();paint(true);}}catch(err){pvpSaveError=String(err?.message||err);pvpStatus();}}
+a2.on("kda",e=>{if(!gameRunning)return;if(pvpLoading){const key=PvpSessions.identity(character);if(key&&PvpSessions.kinds.includes(e?.kind)){pvpPending.push({key,map:standbyTelemetry?.mapId,event:e});if(pvpPending.length>32)pvpPending.shift();}return;}recordPvpEvent(e);});
 const savePrefs=Companion.preference(async v=>{
  await a2.storage.set("meter-prefs",v);
  if(v.retention!==savedRetention){
@@ -234,7 +235,7 @@ a2.on("companionStandby",value=>{
 });
 a2.on("game",value=>{
  gameRunning=value?.running===true;
- if(!gameRunning){if(pvp?.disconnect())pvpChanged();character=null;schedulePvp();syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
+ if(!gameRunning){if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
  paint();
 });
 function paintAppearance(overrides={}){
@@ -859,7 +860,7 @@ $("meter-panel-settings").querySelector(".section-head p").textContent="Display 
 $("meter-panel-history").querySelector(".section-head")?.append(Object.assign(document.createElement("button"),{textContent:"Recording and storage",onclick:()=>jumpToSettings("meter-history-config")}));
 
 async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;const capture=await a2.storage.get("meter-capture-policy");if(capture!=null&&(typeof capture!=="object"||Array.isArray(capture)))throw Error("Saved tracking policy is invalid; restart or restore before editing.");captureSync(capture);const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs");if(p!=null&&(typeof p!=="object"||Array.isArray(p)))throw Error("Saved meter preferences could not be read safely. Restart or restore the saved profile before editing.");if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyInfo=MeterLogic.standbyMode(p.standbyInfo,p);delete prefs.idle;}
- prefs.pvpTimeout=PvpSessions.timeout(prefs.pvpTimeout);try{pvp=PvpSessions.create(await a2.storage.get(PVP_KEY)??null);if(gameRunning){pvp.character(character);pvp.area(standbyTelemetry?.mapId);}}catch(e){pvpSaveError="PvP recording unavailable: "+String(e?.message||e);}pvpStatus();
+ prefs.pvpTimeout=PvpSessions.timeout(prefs.pvpTimeout);try{pvp=PvpSessions.create(await a2.storage.get(PVP_KEY)??null);if(gameRunning){pvp.character(character);pvp.area(standbyTelemetry?.mapId);for(const pending of pvpPending)if(pending.key===pvp.key()&&pending.map===standbyTelemetry?.mapId)recordPvpEvent(pending.event);}}catch(e){pvpSaveError="PvP recording unavailable: "+String(e?.message||e);}finally{pvpLoading=false;pvpPending=[];}pvpStatus();
  if(!["never","day","week"].includes(prefs.retention))prefs.retention="never";
  savedRetention=prefs.retention;
  if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50&&value){contentThemes[scope]=value;contentThemeFull[scope]=MeterLogic.legacyActivityFull(p,scope);}}}
@@ -1005,7 +1006,7 @@ document.addEventListener("keydown",e=>{
   case "KeyO":$("overlay").click();break;
   case "KeyV":quickFight=null;quickToken++;$("live").click();paint(true);break;
   case "KeyP":{const row=MeterLogic.rows(live||retained).find(x=>x.own);if(row){$("live").click();details(row);}break;}
-  case "KeyS":selectMeterTab("appearance");$("meter-standby").scrollIntoView({block:"nearest"});break;
+  case "KeyS":jumpToSettings("meter-standby");break;
   default:return;
  }
  e.preventDefault();

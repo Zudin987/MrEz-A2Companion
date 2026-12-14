@@ -6,6 +6,9 @@ const PvpSessions=(()=>{
  function create(saved=null){
   if(saved!==null&&(!saved||saved.version!==1||!Array.isArray(saved.profiles)||!Array.isArray(saved.sessions)||!Array.isArray(saved.seen)))throw Error("Invalid PvP history; existing data was not overwritten.");
   const data=saved||{version:1,profiles:[],sessions:[],seen:[]};
+  const validKey=k=>{try{const a=JSON.parse(k);return typeof k==="string"&&Array.isArray(a)&&a.length===2&&a.every(x=>typeof x==="string"&&x.length>0&&x.length<=100);}catch{return false;}};
+  const validCounts=c=>c&&kinds.every(k=>Number.isSafeInteger(c[k])&&c[k]>=0);
+  if(data.profiles.length>500||data.sessions.length>500||data.seen.length>128||!data.profiles.every(p=>p&&validKey(p.key)&&validCounts(p.total))||!data.sessions.every(s=>s&&validKey(s.key)&&Number.isSafeInteger(s.start)&&Number.isSafeInteger(s.last)&&s.last>=s.start&&validCounts(s.counts))||!data.seen.every(s=>typeof s==="string"))throw Error("Invalid PvP history; existing data was not overwritten.");
   let key=null,map=null,active=null;
   const profile=()=>data.profiles.find(p=>p.key===key);
   function end(){const had=!!active;active=null;return had;}
