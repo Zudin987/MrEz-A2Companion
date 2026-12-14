@@ -329,3 +329,5 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 @media(max-width:730px){.pve-page .pve-hero{align-items:flex-start;flex-direction:column;padding:16px}.pve-live{text-align:left}.pve-metric,.pve-panel{padding:14px}.pve-metrics{grid-template-columns:1fr}}
 
 .pve-raw{padding:12px 18px;gap:8px}.pve-raw strong{font-size:13px;overflow-wrap:anywhere}.pve-raw small{font-size:11px}
+
+.pve-armory{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--inset);display:grid;gap:9px}.pve-armory p{margin-top:4px}

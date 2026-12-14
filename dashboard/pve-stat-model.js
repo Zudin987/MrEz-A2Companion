@@ -24,7 +24,28 @@ const PveStatModel = (function buildModel(catalog){
   if(n>=r[0])return {label:"Within estimate",kind:"warn",gap:round(r[1]-n)};
   return {label:"Below estimate",kind:"warn",gap:round(r[0]-n)};
  }
- function distribution(base,genus,stat){
+
+ function armorySources(snapshot,stat){
+  if(!snapshot||!Array.isArray(snapshot.items))return [];
+  const buckets=new Map(), ids=stat==="crit"?["Critical"]:["Accuracy","WeaponAccuracy","PvEAccuracy"];
+  const add=(name,id,v)=>{
+   if(!ids.includes(id)||typeof v!=="string"||!(/^\+?\d{1,6}(?:\.\d{1,2})?$/.test(v)))return;
+   const n=Number(v);if(!Number.isFinite(n)||n<0||n>10000)return;
+   const b=buckets.get(name)||{name,direct:0,pve:0};b[id==="PvEAccuracy"?"pve":"direct"]+=n;buckets.set(name,b);
+  };
+  for(const item of snapshot.items){
+   for(const [name,lines] of [[item.arcana?"Arcana · listed main ratings":"Equipment · listed main ratings",item.main],[item.arcana?"Arcana · rolled ratings":"Soul Bind · listed rolls",item.soul],[item.arcana?"Arcana · socket ratings":"Manastones / socket ratings",item.stones]]){
+    if(Array.isArray(lines))for(const l of lines)add(name,l.id,l.value);
+   }
+  }
+  const keys={"Critical Hit":"Critical","Accuracy":"Accuracy","Accuracy Bonus":"Accuracy","PvE Accuracy":"PvEAccuracy"};
+  for(const b of snapshot.boards||[])for(const line of b.lines||[]){
+   if(typeof line!=="string")continue;const m=line.trim().match(/^(Critical Hit|PvE Accuracy|Accuracy Bonus|Accuracy)\s*(?:[:]\s*)?\+?\s*(\d{1,6}(?:\.\d{1,2})?)$/);
+   if(m)add("Daevanion · listed aggregate effects",keys[m[1]],m[2]);
+  }
+  return [...buckets.values()];
+ }
+ function distribution(base,genus,stat,armory){
   if(!base)return null;
   const isCrit=stat==="crit", raw=isCrit?base.crit:base.weapon+base.bonus, factor=isCrit?base.cf:base.af, pve=isCrit?0:base.pve;
   const rows=[];const allowed=isCrit?[128]:[104,318];
@@ -39,11 +60,14 @@ const PveStatModel = (function buildModel(catalog){
   }
   if(g<0||gp<0||g>raw||gp>pve)return {invalid:true,boards};
   if(genus)rows.push({name:"Genus Insight",value:g+gp});
-  rows.push({name:"Unattributed raw ratings",value:raw-g+pve-gp});
+  const ext=armorySources(armory,stat);const ex=ext.reduce((s,x)=>s+x.direct,0),ep=ext.reduce((s,x)=>s+x.pve,0);
+  const armoryConflict=ex>raw-g||ep>pve-gp;
+  if(!armoryConflict)for(const e of ext)rows.push({name:e.name,value:e.direct+e.pve});
+  rows.push({name:"Unattributed raw ratings",value:raw-g+pve-gp-(armoryConflict?0:ex+ep)});
   rows.push({name:"Rating multiplier",value:round(raw*(factor-1))});
-  return {rows,boards,total:round(raw*factor+pve),genusKnown:!!genus,raw,pve,genusDirect:g,genusPve:gp};
+  return {rows,boards,total:round(raw*factor+pve),genusKnown:!!genus,armoryConflict,raw,pve,genusDirect:g,genusPve:gp};
  }
- return {catalog,decode,scenario,assessment,distribution};
+ return {catalog,decode,scenario,assessment,distribution,armorySources};
 })([
   {
     "id": "ludra-hm",
