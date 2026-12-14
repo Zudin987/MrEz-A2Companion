@@ -208,7 +208,7 @@ function nav(tab){
  if(!$(tab)?.classList.contains("pane"))return;
  const target=document.querySelector(".rail [data-tab='" + pageOwner(tab) + "']");
  if(!target)return;
- if(tab===activeTab){$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
+ if(tab===activeTab){for(const sheet of document.querySelectorAll(".ux-side-sheet[open]"))sheet.open=false;$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
  cancelLayoutDelete();cancelRecovery();
  for(const sheet of document.querySelectorAll(".ux-side-sheet[open],.assistant-tools[open]"))sheet.open=false;
  const main=$("workspace-content");
