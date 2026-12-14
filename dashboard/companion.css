@@ -338,3 +338,77 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 .pve-armory{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--inset);display:grid;gap:9px}.pve-armory p{margin-top:4px}
 
 .pve-map-line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.pve-map-line label{display:flex;align-items:center;gap:7px}.pve-map-line input{accent-color:var(--accent)}.pve-map-line small{font-size:11px}
+
+/* Focused desktop design system: desktop workspace only; no in-game widget changes. */
+:root{
+ --bg:#111720;--rail:#141b25;--panel:#1c2633;--inset:#141c27;
+ --border:#354454;--text:#f3f5f8;--muted:#b7c3d1;
+ --accent:#e5c48e;--ok:#91dfbd;--warn:#f3cd91;--bad:#ffb4ad;
+ --info:#9fcaff;--radius:12px;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;
+}
+.workspace>header{gap:var(--space-3)}
+main{padding-block:var(--space-5) 32px}
+.panel{margin-top:var(--space-4);padding:var(--space-4)}
+.compact-panel{position:relative;padding:var(--space-4);margin-bottom:0}
+.compact-panel>.modulehead{min-height:40px;gap:var(--space-4)}
+.compact-panel>.modulehead b{font-size:15px}
+.compact-panel>.modulehead small{line-height:1.5}
+.compact-panel>button{margin-top:var(--space-3);background:transparent;border-color:var(--border);color:var(--info)}
+#assistant-stage{margin-top:var(--space-4)}
+.rail nav{gap:4px}
+.rail nav button{min-height:40px;border-radius:8px}
+.rail nav button:not([aria-current=page]) .nav-icon{color:var(--muted)}
+.card{padding:16px;gap:16px}
+.card .glyph{width:40px;height:40px;border-radius:10px}
+.card[data-assistant="dps-meter"] .glyph{color:#f0ba91;background:#422e26}
+.card[data-assistant="boss-telegraph"] .glyph{color:#f3b5bf;background:#402b35}
+.card[data-assistant="heal-alert"] .glyph{color:#c7b7ff;background:#302c48}
+.card[data-assistant="objective-tracker"] .glyph{color:#efc88d;background:#3b3024}
+.card[data-assistant="black-cloud-cards"] .glyph{color:#9fe1d5;background:#203d3d}
+.card[data-assistant="hidden-cube-radar"] .glyph{color:#a9d0ff;background:#25374b}
+.card[data-assistant="event-timers"] .glyph{color:#e0b9f4;background:#3b2d46}
+.card[data-assistant="performance-monitor"] .glyph{color:#a8dfb4;background:#293b34}
+.assistant-tools{display:inline-block;position:relative;width:auto;margin:12px 0 0 8px;vertical-align:middle}
+.assistant-tools>summary{display:flex;align-items:center;gap:8px;min-height:36px;list-style:none;border:1px solid var(--border);border-radius:8px;padding:7px 12px;color:var(--muted)}
+.assistant-tools>summary::-webkit-details-marker{display:none}
+.assistant-tools>summary::before{content:"⋯";font-size:19px;line-height:1}
+.assistant-tools>summary:hover,.assistant-tools[open]>summary{color:var(--text);background:var(--inset);border-color:#71859d}
+.assistant-tools .context-tools{position:absolute;z-index:8;inset-inline-start:0;top:calc(100% + 6px);display:grid;gap:4px;width:max-content;min-width:176px;max-width:min(240px,calc(100vw - 88px));padding:6px;margin:0;background:#263344;border:1px solid #506176;border-radius:10px;box-shadow:0 12px 30px #0007}
+.assistant-tools:not([open]) .context-tools{display:none}
+.assistant-tools .context-tools button{width:100%;min-height:36px;text-align:left;background:transparent;border-color:transparent;padding:8px 10px;font-size:13px}
+.assistant-tools .context-tools button:hover:not(:disabled){background:#36475a;border-color:#506176}
+.overlay-help{border-inline-start-color:var(--info);padding:12px;margin-top:12px;background:var(--inset);border-radius:0 8px 8px 0}
+.overlay-help button{margin:6px 6px 0 0}
+@media(max-width:700px){.compact-panel{padding:12px}.card{padding:12px}.assistant-tools{margin-inline-start:4px}.assistant-tools .context-tools{inset-inline-start:auto;inset-inline-end:0}}
+
+/* Focused, non-modal desktop side sheets; existing controls and form state stay mounted. */
+.ux-side-sheet>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;min-height:36px;color:var(--text)}
+.ux-side-sheet>summary::-webkit-details-marker{display:none}
+.ux-sheet-title{min-width:0;flex:1}
+.ux-sheet-action{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:36px;padding:7px 12px;border:1px solid #536b86;border-radius:8px;color:var(--info);background:var(--inset);font-size:13px}
+.ux-side-sheet>summary:hover .ux-sheet-action,.ux-side-sheet>summary:focus-visible .ux-sheet-action{border-color:var(--info);background:#293c52}
+.ux-side-sheet[open]{position:fixed;z-index:8;inset-block:60px 8px;inset-inline-end:8px;width:min(560px,calc(100vw - 16px));max-height:calc(100vh - 68px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;margin:0;padding:20px;border:1px solid #506176;border-radius:14px;background:var(--panel);box-shadow:-12px 0 36px #0008}
+.ux-side-sheet[open]>summary{position:sticky;top:-20px;z-index:1;margin:-20px -20px 16px;padding:16px 20px;border-bottom:1px solid var(--border);background:var(--panel)}
+.ux-side-sheet[open] p{margin-block:8px}
+.ux-side-sheet[open] .update-actions{gap:8px}
+.ux-side-sheet[open] input,.ux-side-sheet[open] select{max-width:100%;min-width:0}
+@media(max-width:700px){.ux-side-sheet[open]{padding:16px}.ux-side-sheet[open]>summary{top:-16px;margin:-16px -16px 12px;padding:12px 16px}}
+@media(forced-colors:active){.ux-sheet-action{border-color:ButtonText;color:ButtonText}}
+
+/* A wide side sheet reserves its own space instead of intercepting page actions.
+   Compact windows use a focused, in-flow view with a persistent Done action. */
+@media(min-width:900px){
+ :root{--sheet-width:clamp(320px,35vw,480px)}
+ main:has(.ux-side-sheet[open]){padding-inline-end:calc(var(--sheet-width) + 24px)}
+ .ux-side-sheet[open]{width:var(--sheet-width)}
+ main:has(.ux-side-sheet[open]) .session-tools{align-items:flex-start}
+}
+@media(max-width:899px){
+ .ux-side-sheet[open]{position:relative;inset:auto;width:100%;max-height:none;overflow:visible;overscroll-behavior:auto;scrollbar-gutter:auto;padding:16px;margin:12px 0;box-shadow:none}
+ .ux-side-sheet[open]>summary{position:static;margin:-16px -16px 16px;padding:12px 16px}
+ #overlay-visibility:has(>#layout-profiles[open])>:not(#layout-profiles),
+ #preferences:has(>#workspace-backup[open])>:not(#workspace-backup),
+ #overlay-visibility:has(#visibility-custom[open])>:not(.panel:has(#visibility-custom)),
+ #overlay-visibility .panel:has(>#visibility-custom[open])>:not(#visibility-custom){display:none}
+ #overlay-visibility .panel:has(>#visibility-custom[open]){padding:0;margin:0;background:transparent;border:0}
+}

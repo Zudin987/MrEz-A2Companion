@@ -532,15 +532,36 @@ function jumpToSettings(id){
  heading.dispatchEvent(new Event("companion-reveal",{bubbles:true}));
 }
 const visualIndex=$("visual-index"),visualGroups=[...document.querySelectorAll(".appearance-options details.visual-group")];
-visualGroups.forEach((box,i)=>visualIndex.add(new Option(box.querySelector("summary").textContent,String(i))));
-visualIndex.onchange=()=>{
- const list=visualIndex.parentElement.parentElement;
- if(!visualIndex.value){list.scrollTop=0;return;}
- visualMode(true);
- const box=visualGroups[Number(visualIndex.value)];box.open=true;
- list.scrollTop+=box.getBoundingClientRect().top-list.getBoundingClientRect().top-visualIndex.parentElement.offsetHeight-4;
- box.querySelector("summary").focus({preventScroll:true});visualIndex.value="";
-};
+// One appearance category at a time; the live preview and all original controls stay mounted.
+const categoryNav=document.createElement("nav");
+categoryNav.className="visual-category-nav";
+categoryNav.setAttribute("aria-label","Appearance categories");
+visualIndex.closest("label").hidden=true;
+visualIndex.closest("label").after(categoryNav);
+const categoryButtons=visualGroups.map((box,i)=>{
+ const summary=box.querySelector("summary"),label=summary.textContent;
+ const button=document.createElement("button");
+ button.type="button";button.textContent=label;button.setAttribute("aria-pressed","false");
+ box.id=box.id||"visual-category-"+i;
+ box.classList.add("visual-category-panel");
+ button.setAttribute("aria-controls",box.id);
+ summary.hidden=true;
+ const heading=document.createElement("h3");heading.className="visual-category-heading";heading.textContent=label;summary.after(heading);
+ visualIndex.add(new Option(label,String(i)));
+ button.onclick=()=>selectVisualCategory(i);
+ categoryNav.append(button);
+ return button;
+});
+function selectVisualCategory(index){
+ if(!visualGroups[index])return;
+ visualGroups.forEach((box,i)=>{box.open=i===index;categoryButtons[i].setAttribute("aria-pressed",String(i===index));});
+}
+for(const [i,box] of visualGroups.entries())box.addEventListener("toggle",()=>{
+ if(box.open)selectVisualCategory(i);
+ else categoryButtons[i].setAttribute("aria-pressed","false");
+});
+visualIndex.onchange=()=>{if(visualIndex.value!==""){visualMode(true);selectVisualCategory(Number(visualIndex.value));visualIndex.value="";}};
+selectVisualCategory(0);
 for(const b of document.querySelectorAll("[data-jump]"))b.onclick=()=>jumpToSettings(b.dataset.jump);
 $("appearance-undo").onclick=()=>{if(!undoLook)return;const previous=undoLook;undoLook=null;applyLook(previous.values,previous.base,false);$("appearance-undo").hidden=true;appearanceFeedback("Previous appearance restored.");};
 function applyLook(values,base="",remember=true){
@@ -788,7 +809,7 @@ function showChanges(){
 }
 $("quick-text-size-field").before(changed);
 changed.parentNode.addEventListener("change",()=>{if(changed.open)showChanges()});
-$("visual-advanced").addEventListener("click",()=>{expandLooks(true)});
+$("visual-advanced").addEventListener("click",()=>{expandLooks(true);if(!visualGroups.some(box=>box.open))selectVisualCategory(0)});
 $("visual-quick").addEventListener("click",()=>{expandLooks(false);for(const box of visualGroups)box.open=false});
 $("preset-import").textContent="Preview import";
 $("preset-load").textContent="Preview saved";

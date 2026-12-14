@@ -16,13 +16,27 @@
   const q=sel=>root.querySelector(sel),get=id=>root.getElementById(id);
   const make=(tag,label)=>Object.assign(document.createElement(tag),{textContent:label});
   const field=id=>get(id)?.closest("label");
+  function configureSummary(box,label,action="Configure"){
+   const summary=box.querySelector(":scope > summary");
+   if(!summary)return;
+   let title=summary.querySelector(".ux-route-title"),cta=summary.querySelector(".ux-route-action");
+   if(!title){title=make("span","");title.className="ux-route-title";cta=make("span","");cta.className="ux-route-action";summary.replaceChildren(title,cta);}
+   title.textContent=label;cta.textContent=box.open?"Done":action;
+   summary.setAttribute("aria-label",label+" — "+cta.textContent);
+  }
   function fold(id,label,...nodes){
-   const box=make("details","");box.id=id;box.className="surface ux-fold";
+   const box=make("details","");box.id=id;box.className="surface ux-fold ux-config-route";
    nodes[0].before(box);box.append(make("summary",label),...nodes);
+   box.addEventListener("toggle",()=>configureSummary(box,box.dataset.routeLabel||label,box.dataset.routeAction||"Configure"));
+   configureSummary(box,label);
    return box;
   }
   if(get("pane-bosses")){
    const control=q(".callout-options");control.open=true;
+   const summary=control.querySelector("summary");
+   const heading=make("h2",summary.textContent);heading.className="ux-always-title";
+   summary.hidden=true;summary.after(heading);
+   control.addEventListener("toggle",()=>{if(!control.open)control.open=true});
    const customize=fold("raid-options","Customize mechanics, overlay and audio",q("nav.tabs"),...root.querySelectorAll(".pane"));
    const voice=make("button","Voice settings");voice.type="button";voice.className="voice-shortcut";
    voice.onclick=()=>{customize.open=true;get("tab-voice").click();revealControl(q(".voiceName"))};
@@ -53,13 +67,20 @@
    const section=get("align").closest(".surface");
    const box=fold("shop-adjust","Set up shop badges",section);
    box.style.alignSelf="start";
+   box.addEventListener("toggle",()=>{
+    if(!box.open)delete box.dataset.focusedView;
+    else if(box.dataset.calibrationPhase==="ready")box.dataset.focusedView="true";
+   });
    let previous="";
    const sync=()=>{
     const step=get("shop-progress").textContent;
     const phase=get("shop-progress").dataset.phase||"loading",ready=phase==="ready",next=ready?"ready":phase==="loading"?"loading":"open";
     if(previous!==next&&next!=="loading"&&!section.contains(root.activeElement))box.open=!ready;
     previous=next;
-    box.querySelector("summary").textContent=ready?"Calibration ready · Adjust":step;
+    box.dataset.routeLabel=ready?"Screen calibration · Ready":step;
+    box.dataset.routeAction=ready?"Configure":"Set up";
+    box.dataset.calibrationPhase=phase;
+    configureSummary(box,box.dataset.routeLabel,box.dataset.routeAction);
     const purchase=phase==="purchase";
     get("shop-vision-reset").closest("details").hidden=!ready&&!purchase;
     for(const node of section.querySelectorAll(".shop-calibration ~ h3,.shop-calibration ~ p[id^=shop-verify],.shop-calibration ~ h3 + p"))node.hidden=!ready;
@@ -67,6 +88,29 @@
     get("shop-vision-grid").hidden=purchase;
    };
    new MutationObserver(sync).observe(get("shop-progress"),{childList:true,attributes:true,attributeFilter:["data-phase"]});sync();
+  }
+  // Explicit task links for optional preferences, not data/encounter disclosures.
+  const optionalActions=new Map([
+   ["Advanced timer settings","Configure"],["Reset standalone overlay","Review"],
+   ["Preview readings","Preview"],["History actions","Manage"],
+   ["Manual tracking","Configure"],["Advanced tracking & prediction","Configure"],
+   ["Preview radar without a cube","Preview"],["Reset visual detection","Review"],
+   ["Compatibility mode","Configure"],["Live badge controls","Manage"],
+   ["Repeat & do not disturb","Configure"],["Reset notification settings","Review"]
+  ]);
+  for(const detail of root.querySelectorAll("details:not(.ux-config-route)")){
+   const summary=detail.querySelector(":scope > summary");
+   const title=summary?.textContent.trim(),action=optionalActions.get(title);
+   if(!action)continue;
+   detail.classList.add("ux-config-route","ux-inline-route");
+   configureSummary(detail,title,action);
+   detail.addEventListener("toggle",()=>configureSummary(detail,title,action));
+  }
+  const diagnostics=get("shop-diagnostics");
+  if(diagnostics){
+   diagnostics.classList.add("ux-config-route");
+   configureSummary(diagnostics,"Shop detection diagnostics","View");
+   diagnostics.addEventListener("toggle",()=>configureSummary(diagnostics,"Shop detection diagnostics","View"));
   }
   const folders=[...root.querySelectorAll(".ux-fold")];
   if(folders.length>1){
@@ -185,6 +229,8 @@
  };
  function revealControl(target){
   const root=target.getRootNode(),find=id=>root.getElementById(id);
+  const shopView=find("shop-adjust");
+  if(shopView?.dataset.focusedView==="true"&&!shopView.contains(target)){delete shopView.dataset.focusedView;shopView.open=false;}
   if(target.id==="mode"&&root.querySelector("[data-layout-mode]"))target=root.querySelector('[data-layout-mode][aria-pressed="true"]')||root.querySelector("[data-layout-mode]");
   if(target.matches('[role=tab][aria-selected=false]'))target.click();
   const panel=target.closest("[role=tabpanel]");

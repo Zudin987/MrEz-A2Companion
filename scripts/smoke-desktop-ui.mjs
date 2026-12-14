@@ -181,12 +181,12 @@ try{
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();
- assert(!await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).isVisible(),'Secondary actions stay collapsed');await shell.locator('#performance .assistant-tools > summary').click();await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();await shell.locator('#performance .assistant-tools > summary').click();
+ assert(!await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).isVisible(),'Secondary actions stay collapsed');await shell.locator('#performance .assistant-tools > summary').click();await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();assert(!await shell.locator('#performance .assistant-tools').evaluate(e=>e.open),'Action menu must close after activation');
  await shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('#performance-preview[open] > summary').waitFor();
  const performanceHelp=shell.locator('#performance .compact-panel > button');
  await performanceHelp.press('Enter');await shell.locator('#performance .compact-panel > button[aria-expanded=true]').waitFor();
  await shell.locator('#performance .overlay-help').getByText('Visibility rules',{exact:true}).click();
- assert(await shell.locator('#visibility-custom').evaluate(e=>e.open));
+ assert(await shell.locator('#visibility-custom').evaluate(e=>e.open));assert.equal(await shell.locator('#visibility-custom').evaluate(e=>getComputedStyle(e).position),'fixed','Configuration opens as a side sheet');
  await shell.locator('#visibility-custom > summary').click();
  await route('directory');
  await shell.locator('#setup-open').click();await shell.locator('#setup-dialog').waitFor();await shell.locator('#setup-extras summary').click();await shell.locator('#setup-test').click();
@@ -249,8 +249,23 @@ try{
  await shell.locator('#backup-status').getByText('2 changes restored.',{exact:true}).waitFor();
  assert.equal((await shell.evaluate(()=>window.testRestorePlan)).length,2);
  await route('overlay-visibility');await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();assert.match(await shell.locator('#profile-items').textContent(),/Saved · DPS Meter/);await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#recover-preview').getByText('DPS Meter',{exact:false}).waitFor();await shell.locator('#recover-cancel').click();assert.equal(await shell.evaluate(()=>window.recoveryCalls||0),0);await shell.locator('#profile-recover').click();await shell.locator('#recover-confirm').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();assert.equal(await shell.evaluate(()=>window.recoveryCalls),1);await shell.locator('#profile-undo').click();await shell.locator('#profile-status').getByText('Restored 1 positions',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);
+ // The non-modal configuration sheet must never intercept the page's own navigation.
+ const sheetBounds=await shell.locator('#layout-profiles').boundingBox();
+ const shortcutBounds=await shell.locator('#visibility-shortcut').boundingBox();
+ assert(sheetBounds&&shortcutBounds&&shortcutBounds.x+shortcutBounds.width<=sheetBounds.x+1,'Side sheet overlaps the underlying task shortcut');
+ await shell.screenshot({path:path.join(output,'workspace-positions-wide.png')});
  await shell.locator('#visibility-shortcut').click();
+ assert(!await shell.locator('#layout-profiles').evaluate(e=>e.open),'Changing tasks must close the previous sheet');
  await shell.locator('#overlay-visibility h1').waitFor({state:'visible'});
+ await shell.setViewportSize({width:620,height:800});
+ await shell.locator('#layout-profiles > summary').click();
+ assert.equal(await shell.locator('#layout-profiles').evaluate(e=>getComputedStyle(e).position),'relative');
+ assert(!await shell.locator('#visibility-shortcut').isVisible(),'Compact focused view must not leave competing controls behind it');
+ await shell.screenshot({path:path.join(output,'workspace-positions-compact.png')});
+ await shell.locator('#layout-profiles > summary').press('Escape');
+ assert(!await shell.locator('#layout-profiles').evaluate(e=>e.open),'Escape closes the compact configuration view');
+ await shell.locator('#visibility-shortcut').waitFor({state:'visible'});
+ await shell.setViewportSize({width:1107,height:999});
  assert.equal(await shell.locator('#visibility tbody tr').count(),8);
  assert.equal(await shell.locator('#visibility input').count(),23);
  assert.equal(await shell.locator('#visibility .managed-note').textContent(),'Automatic');
@@ -350,9 +365,10 @@ try{
  await cloud.locator('#shop-adjust:not([open]) > summary').click();
  await cloud.getByRole('button',{name:'Capture shop grid'}).waitFor({state:'visible'});
  await cloud.getByRole('button',{name:'Test badge layout'}).waitFor({state:'visible'});
- await cloud.getByText('Reset visual detection',{exact:true}).click();
+ await cloud.locator('summary').filter({hasText:'Reset visual detection'}).click();
  await cloud.locator('#shop-vision-reset').click();await cloud.locator('#shop-reset-keep').click();
  assert(await cloud.locator('#shop-vision-reset').isEnabled(),'Cancel removed saved calibration');
+ await cloud.locator('#shop-adjust > summary').click();await cloud.locator('#auto').waitFor({state:'visible'});assert(!await cloud.locator('#shop-vision-reset').isVisible(),'Calibration controls must leave the overview when closed');
  const shopIdle=await shell.evaluate(()=>window.shopCaptures);
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:true}}));
  await shell.waitForTimeout(350);
@@ -737,7 +753,7 @@ try{
  await meter.getByRole('button',{name:'Replay sample changes'}).click();
  await appearance.locator('.meter-row:not(.is-exiting)').first().getByText('Sielva',{exact:true}).waitFor();
  await chooseLook('aurora');assert.equal(await appearance.getAttribute('data-bar-fill'),'metal');assert.equal(await meter.locator('[data-theme-key=aurora]').getAttribute('aria-pressed'),'true');await meter.locator('#visual-preview-size').selectOption('3');assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),3);await meter.locator('#visual-preview-state').selectOption('dead');await appearance.locator('.meter-row.own.dead').waitFor();await meter.locator('#visual-preview-state').selectOption('normal');await meter.locator('#visual-preview-size').selectOption('8');
- await meter.locator('.visual-group').filter({hasText:'Bars & color'}).locator('summary').click();await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
+ await meter.getByRole('button',{name:'Bars & color',exact:true}).click();assert.equal(await meter.locator('.visual-category-panel[open]').count(),1,'Only one appearance category should be open');await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
  await chooseLook('combat',true);
  assert.equal(await appearance.getAttribute('data-meter-style'),'combat');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Gilded Vanguard');
@@ -770,8 +786,9 @@ try{
  await meter.locator('#preset-name').fill('Practice');
  await meter.locator('#preset-save').click();
  await meter.locator('#preset-rename:enabled').waitFor();
- const auto=meter.locator('details').filter({has:meter.locator('#theme-dummy')});
- await auto.locator('summary').click();
+ await meter.getByRole('button',{name:'Change appearance by activity',exact:true}).click();
+ await meter.locator('#theme-dummy').waitFor({state:'visible'});
+ assert.equal(await meter.locator('.visual-category-panel[open]').count(),1,'Activity configuration must be the only open category');
  for(const scope of ['dummy','standby','world','dungeon','abyss'])await meter.locator('#theme-'+scope).selectOption('custom:Practice');
  await meter.locator('#preset-name').fill('Renamed');
  await meter.locator('#preset-rename').click();
@@ -845,7 +862,7 @@ try{
   const frame=page.frameLocator('iframe');await frame.locator('.surface').first().waitFor();
   const check=async()=>{
    const color=await frame.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor);
-   assert.equal(color,'rgb(17, 21, 28)',name+' body background');
+   assert.equal(color,'rgb(17, 23, 32)',name+' desktop canvas must match the shared #111720 palette');
    const result=await frame.locator('body').evaluate(e=>({width:e.scrollWidth,viewport:document.documentElement.clientWidth}));
    assert(result.width<=result.viewport+4,name+' horizontal overflow');
    assert.equal(await page.evaluate(()=>window.reported.length),0,name+' SDK errors');

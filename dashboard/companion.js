@@ -208,8 +208,9 @@ function nav(tab){
  if(!$(tab)?.classList.contains("pane"))return;
  const target=document.querySelector(".rail [data-tab='" + pageOwner(tab) + "']");
  if(!target)return;
- if(tab===activeTab){$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
+ if(tab===activeTab){for(const sheet of document.querySelectorAll(".ux-side-sheet[open]"))sheet.open=false;$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
  cancelLayoutDelete();cancelRecovery();
+ for(const sheet of document.querySelectorAll(".ux-side-sheet[open],.assistant-tools[open]"))sheet.open=false;
  const main=$("workspace-content");
  scrollPositions.set(activeTab,main.scrollTop);
  activeTab=tab;pveTabEpoch++;if(tab==="pve-stat")void pveRefresh();else if(pveCurrent||pveBaseline)pveClear();
@@ -398,6 +399,28 @@ function explainOverlay(spec){
  }
  return hints[0]||localReason(id)||"Check overlay settings and try the preview.";
 }
+document.addEventListener("pointerdown",event=>{
+ for(const menu of document.querySelectorAll(".assistant-tools[open]"))if(!menu.contains(event.target))menu.open=false;
+});
+// Keep one focused configuration sheet. Existing details.open and search routes remain compatible.
+for(const [id,action] of [["layout-profiles","Manage"],["visibility-custom","Configure"],["workspace-backup","Manage"],["support-tools","View"]]){
+ const sheet=$(id),summary=sheet?.querySelector(":scope > summary");
+ if(!summary)continue;
+ const title=summary.textContent.trim();
+ sheet.classList.add("ux-side-sheet");
+ const caption=make("span","ux-sheet-title",title),cta=make("span","ux-sheet-action",action);
+ summary.replaceChildren(caption,cta);
+ const sync=()=>{
+  cta.textContent=sheet.open?"Done":action;
+  summary.setAttribute("aria-label",title+" — "+cta.textContent);
+  if(sheet.open)for(const other of document.querySelectorAll(".ux-side-sheet[open]"))if(other!==sheet)other.open=false;
+ };
+ sheet.addEventListener("toggle",sync);
+ sheet.addEventListener("keydown",event=>{
+  if(event.key==="Escape"&&!event.defaultPrevented&&sheet.open){event.stopPropagation();sheet.open=false;summary.focus({preventScroll:true});}
+ });
+ sync();
+}
 const expandedHelp=new Set();
 function overlayHelp(panel,s){
  const why=make("button","","Why is my overlay missing?"),reason=make("div","overlay-help");
@@ -529,13 +552,16 @@ function render({label:focused,scope:focusScope}=controlFocus()){
    guide.append(make("summary","","Help"),make("p","",guidance[s.tab]));
    panel.querySelector(".overlay-help").append(guide);
    const extra=make("details","assistant-tools");extra.open=Boolean(toolsOpen);
-   extra.append(make("summary","","More assistant actions"));
+   extra.append(make("summary","","More actions"));
+   extra.querySelector("summary").setAttribute("aria-label","More actions for "+s.name);
+   extra.addEventListener("keydown",event=>{if(event.key==="Escape"&&extra.open){event.stopPropagation();extra.open=false;extra.querySelector("summary").focus();}});
    const tools=make("div","context-tools");tools.append(pinControl(s),test);
    if(enabled(s.id)){
     const changed=make("button","","Show changed");changed.type="button";
     changed.onclick=()=>openResult({tab:s.tab,name:s.name,task:"changes"});
     tools.append(changed);
    }
+   tools.addEventListener("click",event=>{if(event.target.closest("button"))extra.open=false;});
    extra.append(tools);panel.append(extra);
   }
   if(loaded&&!p){const missing=make("div","panel missing-panel"),retry=make("button","","Refresh assistant status");missing.append(make("h2","","Assistant could not load"),make("p","","This built-in assistant is missing from the registered runtime. Check for an application update or reinstall the complete installer. Your saved preferences are not deleted."));retry.addEventListener("click",()=>{lastList=0;refresh()});missing.append(retry);page.append(missing)}else if(p&&!p.error&&!enabled(s.id)){page.append(make("div","panel off-sample","Example · "+examples[s.tab]),make("p","disabled-message","Off · Enable to use live data and saved controls."))}
