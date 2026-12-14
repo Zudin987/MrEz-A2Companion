@@ -169,3 +169,21 @@ for(const incomplete of [{unresolvedActors:1},{observedOnly:true},{captureScope:
  assert.deepEqual(Array.from(m.runSummary([runBase,{...runB,...incomplete}],runBase).included),[runBase]);
 }
 console.log("PASS suggested dungeon visits are isolated, read-only and exclude partial capture");
+
+// The canonical desktop palette must maintain readable foreground/background pairs.
+const css=fs.readFileSync(new URL("../dashboard/companion.css",import.meta.url),"utf8");
+const assistantCss=fs.readFileSync(new URL("../dashboard/assistant.css",import.meta.url),"utf8");
+const token=(source,name)=>[...source.matchAll(new RegExp("--"+name+"\\s*:\\s*(#[0-9a-f]{6})(?![0-9a-f])","gi"))].at(-1)?.[1];
+function relativeLuminance(hex){
+ const rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+ return rgb[0]*0.2126+rgb[1]*0.7152+rgb[2]*0.0722;
+}
+function contrast(a,b){const values=[relativeLuminance(a),relativeLuminance(b)].sort((a,b)=>b-a);return (values[0]+0.05)/(values[1]+0.05);}
+for(const [source,foregrounds,backgrounds] of [[css,["text","muted","accent","ok","warn","bad","info"],["panel","inset","bg"]],[assistantCss,["ink","muted","accent","good","warn","bad","info"],["surface","field"]]]){
+ for(const fg of foregrounds)for(const bg of backgrounds){
+  const a=token(source,fg),b=token(source,bg);
+  assert(a&&b,"Missing desktop color token: "+fg+" / "+bg);
+  assert(contrast(a,b)>=4.5,fg+" / "+bg+" fails normal text contrast");
+ }
+}
+console.log("PASS desktop semantic palette contrast");
