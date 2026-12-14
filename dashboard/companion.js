@@ -126,11 +126,11 @@ function rotateWorkspace(state){
    option.textContent=(i?"Previous "+i:"Current")+" · "+new Date(x.at).toLocaleString();return option;
   }));
   $("backup-snapshot").selectedIndex=Math.min(1,snapshots.length-1);
- }catch{$("backup-previous").disabled=true;backupStatus("Local snapshots unavailable. Export the configuration manually.");}
+ }catch{$("backup-previous").disabled=true;backupStatus("Local snapshots unavailable. Save a backup file.");}
 }
 $("backup-previous").onclick=()=>{
  const item=snapshots[Number($("backup-snapshot").value)];if(!item)return;
- $("backup-json").value=item.raw;$("backup-inspect").click();
+ reviewBackup(item.raw);
 };
 function workspaceBackup(state,ids){
  return {format:"mrez-workspace",version:1,assistants:ids.filter(id=>state.plugins?.some(p=>p.id===id&&!p.error)).map(id=>({id,enabled:!state.disabled?.includes(id),hideClosed:!!state.hideClosed?.includes(id),hideUnfocused:!!state.hideUnfocused?.includes(id),...(id==="black-cloud-cards"?{}:{hideMenus:!state.showInMenus?.includes(id)})}))};
@@ -174,8 +174,9 @@ async function action(fn,success="Settings saved."){
 let reviewedBackup=null;
 function clearBackupReview(){reviewedBackup=null;$("backup-review").hidden=true;}
 function backupStatus(s){setText("backup-status",s);}
-$("backup-json").addEventListener("input",()=>{clearBackupReview();backupStatus("");});
-$("backup-cancel").onclick=()=>{clearBackupReview();backupStatus("Restore cancelled.");};
+let backupRaw="";
+$("backup-retry").onclick=()=>reviewBackup(backupRaw);
+$("backup-cancel").onclick=()=>{clearBackupReview();backupRaw="";$("backup-retry").hidden=true;backupStatus("Restore cancelled.");};
 $("backup-download").onclick=async()=>{
  if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}
  const button=$("backup-download");button.disabled=true;
@@ -185,31 +186,22 @@ $("backup-download").onclick=async()=>{
   if(typeof name!=="string"||!/^MrEz-workspace-\d+\.json$/.test(name))throw Error("No file confirmation.");
   backupStatus("Saved to Downloads · "+name);
  }catch(error){
-  $("backup-manual").open=true;
-  backupStatus("Could not save the file. "+String(error?.message||error)+" Use Export configuration and Copy JSON below.");
+  try{const data=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="MrEz-workspace-"+Date.now()+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);backupStatus("Native save failed; a backup download was requested. Check your Downloads folder.");}catch{backupStatus("Could not save the file. "+String(error?.message||error));}
  }finally{button.disabled=false;}
 };
-$("backup-file").onchange=async()=>{const file=$("backup-file").files?.[0];if(!file)return;clearBackupReview();try{if(file.size>16384)throw Error("Backup file is too large.");$("backup-json").value=await file.text();clearBackupReview();$("backup-inspect").click();}catch(e){backupStatus(String(e.message||e));}finally{$("backup-file").value="";}};
-$("backup-export").onclick=()=>{if(!loaded||busy){backupStatus("Wait for the assistant list.");return;}clearBackupReview();$("backup-json").value=JSON.stringify(workspaceBackup(view,specs.map(s=>s.id)),null,2);$("backup-json").focus();$("backup-json").select();backupStatus("Configuration ready. Copy the selected text to a safe place.");};
-$("backup-copy").onclick=async()=>{
- const out=$("backup-json");
- if(!out.value.trim()){$("backup-export").click();if(!out.value.trim())return;}
- out.focus();out.select();
- try{await navigator.clipboard.writeText(out.value);backupStatus("Configuration copied.");}
- catch{backupStatus("Press Ctrl+C to copy the selected configuration.");}
-};
-$("backup-inspect").onclick=()=>{clearBackupReview();try{if(!loaded||busy)throw Error("Assistant list not ready.");const raw=$("backup-json").value,plan=backupPlan(raw,view,specs.map(s=>s.id));if(!plan.length){backupStatus("No changes needed.");return;}reviewedBackup={raw,signature:JSON.stringify(plan)};$("backup-changes").replaceChildren(...plan.map(op=>make("li","",specs.find(s=>s.id===op.id).name+" · "+({enabled:"Enabled",hideClosed:"Hide when game closed",hideUnfocused:"Hide when unfocused",hideMenus:"Hide in menus"}[op.key])+": "+(op.value?"On":"Off"))));setText("backup-summary",plan.length+" changes. Saved history is not modified.");$("backup-review").hidden=false;backupStatus("");}catch(e){backupStatus(String(e?.message||e));}};
+$("backup-file").onchange=async()=>{const file=$("backup-file").files?.[0];if(!file)return;clearBackupReview();try{if(file.size>16384)throw Error("Backup file is too large.");reviewBackup(await file.text());}catch(e){backupStatus(String(e.message||e));}finally{$("backup-file").value="";}};
+function reviewBackup(raw){backupRaw=raw;$("backup-retry").hidden=true;clearBackupReview();try{if(!loaded||busy)throw Error("Assistant list not ready.");const plan=backupPlan(raw,view,specs.map(s=>s.id));if(!plan.length){backupStatus("No changes needed.");return;}reviewedBackup={raw,signature:JSON.stringify(plan)};$("backup-changes").replaceChildren(...plan.map(op=>make("li","",specs.find(s=>s.id===op.id).name+" · "+({enabled:"Enabled",hideClosed:"Hide when game closed",hideUnfocused:"Hide when unfocused",hideMenus:"Hide in menus"}[op.key])+": "+(op.value?"On":"Off"))));setText("backup-summary",plan.length+" changes. Saved history is not modified.");$("backup-review").hidden=false;backupStatus("");}catch(e){backupStatus(String(e?.message||e));}};
 $("backup-apply").onclick=async()=>{
  if(!reviewedBackup||busy||!loaded)return;
  let plan;
- try{plan=backupPlan($("backup-json").value,view,specs.map(s=>s.id));if(reviewedBackup.raw!==$("backup-json").value||reviewedBackup.signature!==JSON.stringify(plan))throw Error("Settings changed. Review the restore again.");}catch(e){clearBackupReview();backupStatus(String(e?.message||e));return;}
- clearBackupReview();for(const id of ["backup-apply","backup-export","backup-copy","backup-inspect","backup-json"])$(id).disabled=true;
+ try{plan=backupPlan(backupRaw,view,specs.map(s=>s.id));if(reviewedBackup.raw!==backupRaw||reviewedBackup.signature!==JSON.stringify(plan))throw Error("Settings changed. Review the restore again.");}catch(e){clearBackupReview();backupStatus(String(e?.message||e));return;}
+ clearBackupReview();for(const id of ["backup-apply","backup-download","backup-file","backup-retry"])$(id).disabled=true;
  try{await action(async()=>{
   try{view=await invoke("companion_workspace_restore",{changes:plan});}
-  catch(error){backupStatus("Restore failed. "+String(error?.message||error));throw error;}
-  backupStatus(plan.length+" changes restored.");
+  catch(error){$("backup-retry").hidden=false;backupStatus("Restore failed. "+String(error?.message||error));throw error;}
+  backupRaw="";$("backup-retry").hidden=true;backupStatus(plan.length+" changes restored.");
  },"Workspace configuration restored.");}
- finally{for(const id of ["backup-apply","backup-export","backup-copy","backup-inspect","backup-json"])$(id).disabled=false;}
+ finally{for(const id of ["backup-apply","backup-download","backup-file","backup-retry"])$(id).disabled=false;}
 };
 function switchFor(s){const b=make("input","switch");b.type="checkbox";b.checked=enabled(s.id);b.disabled=busy||!plugin(s.id)||!!plugin(s.id)?.error;b.setAttribute("role","switch");b.setAttribute("aria-label","Enable "+s.name);if(b.disabled&&!busy)b.title=status(s.id);b.addEventListener("change",()=>{const next=b.checked;action(async()=>{view=await invoke("plugin_set_enabled",{id:s.id,enabled:next})})});return b}
 function syncVisibility(){

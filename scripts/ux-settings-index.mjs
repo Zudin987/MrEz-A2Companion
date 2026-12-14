@@ -16,7 +16,7 @@ export function buildSettingsIndex(bundle){
   "preset-save":"Save current appearance","preset-load":"Apply saved appearance","history-pin":"Compare with another fight"
  };
  function add(tab,module,label,target,kind="id",desc=""){
-  if(transient.test(target)||!safe.test(target)||!label||label.length>110||rows.length>=512)return;
+  if(transient.test(target)||["capture-frames","menuSize","backup-json","backup-inspect"].includes(target)||!safe.test(target)||!label||label.length>110||rows.length>=512)return;
   // Prefer the actual destination over duplicate buttons linking to the same tab.
   if(tab==="meter"&&["open-visuals","live","history-back"].includes(target))return;
   if(Object.hasOwn(captions,target))label=captions[target];

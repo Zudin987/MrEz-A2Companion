@@ -106,11 +106,6 @@ const MeterRender=(()=>{
   const key=Object.hasOwn(iconFiles,job)?job:"unknown";
   const visual=prefs.palette[key]??=MeterLogic.visualColor(key,prefs);if(entry.visual!==visual){entry.visual=visual;entry.line.style.setProperty("--job",visual);}if(job!==entry.job){entry.job=job;entry.icon.title=job||"Unknown class";entry.icon.textContent=job.slice(0,1).toUpperCase()||"?";
    if(iconFiles[job]&&!missing.has(job)){const img=el("img");img.alt=job;img.decoding="async";img.onload=()=>{if(entry.job===job)entry.icon.replaceChildren(img)};img.onerror=()=>missing.add(job);img.src="assets/classes/"+iconFiles[job]+".png";}}
-  if(r.dead||!r.own||!motion(prefs)||prefs.ownHighlight==="off"||prefs.highlightAnimation!=="rank")entry.flash?.cancel();
-  else if(entry.place!==undefined&&entry.place!==i&&r.own){
-   entry.flash?.cancel();
-   entry.flash=entry.line.animate([{outline:"2px solid var(--mark)",outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],{duration:400});
-  }
   if(entry.place!==i){entry.place=i;put(entry.rank,String(i+1));entry.rank.dataset.place=String(i+1);}
   entry.line.classList.toggle("long-name",(r.name||"").length>11);put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";
   put(entry.power,r.cp?((r.cp>=1e6?(r.cp/1e6).toFixed(1)+"M":(r.cp/1000).toFixed(1)+"K")):"");

@@ -17,7 +17,7 @@ const PENDING_MS:i64=3000;
 pub(super) struct Policy{pub dungeon:bool,pub dummy:bool,pub world:bool,pub abyss:bool,pub scope:u8,pub targets:u8,pub protect:bool,pub frames:bool,pub dummy_seconds:u32}
 impl Default for Policy{fn default()->Self{Self{dungeon:true,dummy:true,world:false,abyss:false,scope:1,targets:0,protect:true,frames:false,dummy_seconds:0}}}
 impl Policy{
- pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:v["protect"].as_bool().unwrap_or(true),frames:v["frames"].as_bool().unwrap_or(false),dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|60|180|300)).unwrap_or(0) as u32}}
+ pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:v["protect"].as_bool().unwrap_or(true),frames:false,dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|60|180|300)).unwrap_or(0) as u32}}
  pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if (600_000..700_000).contains(&m){self.dungeon}else{self.world&&super::is_open_world_map(m)},_=>false}}
  pub fn eligible(self,map:Option<i32>,dummy:bool,boss:bool)->bool{self.area(map,dummy)&&(dummy||boss||self.targets!=0)}
  pub fn actor(self,own:bool,party:bool,known:bool,_dummy:bool)->bool{own||(self.scope>=1&&party)||(self.scope==2&&known)}
@@ -471,6 +471,7 @@ mod tests{
 }
 
 #[cfg(test)] #[test] fn companion_roadmap_party_vitals_opt_in_and_bound(){
+ assert!(!Policy::parse(&json!({"frames":true})).frames);
  let mut m=Meter::default();m.party_hp(1,"Me",2,100,1000);assert!(m.party_vitals().is_empty());
  let p=Policy{frames:true,..Policy::default()};m.set_policy(p);
  for id in 1..100{m.party_hp(id,"Member",2,100,1000);}

@@ -169,7 +169,5 @@ assert.equal(restoreTimers({community:false}).community,false);
 console.log("PASS community reports are opt-in for new users and existing choices are preserved");
 
 const perfSource=read("performance-monitor","plugin.js");
-const dailyCsv=new Function(perfSource.slice(perfSource.indexOf("function dailyCsv"),perfSource.indexOf('$("export-csv").onclick'))+"\nreturn dailyCsv")();
-assert.equal(dailyCsv([{day:"2026-12-12",ping:{average:80,min:60,max:100,count:4}}]).split("\r\n")[1],"2026-12-12,80,60,100,4,,,,");
-assert.equal(dailyCsv([{day:"=cmd",fps:{average:100}}]).split("\r\n").length,1);
-console.log("PASS performance export preserves missing samples and rejects invalid dates");
+assert(!perfSource.includes("function dailyCsv")&&!perfSource.includes("export-csv"));
+console.log("PASS redundant performance export removed");

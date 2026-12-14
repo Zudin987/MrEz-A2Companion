@@ -13,7 +13,7 @@ export function simplifyAssistants(bundle) {
   fs.writeFileSync(target,s);
  };
  edit("objective-tracker","plugin.js",[
-  ['limit: num(src.limit, 1, 8, 4), visible: num(src.visible, 1, 4, 2),','limit: Math.max(num(src.limit, 1, 8, 4), num(src.visible, 1, 4, 2)), visible: num(src.visible, 1, 4, 2),'],
+  ['limit: num(src.limit, 1, 8, 4), visible: num(src.visible, 1, 4, 2),','limit: 4, visible: num(src.visible, 1, 4, 2),'],
   ['const settingsIds = ["mode", "limit", "visible",\n    "scale", "opacity", "accent", "short", "medium", "overlay", "age", "locked", "autoBoss", "feed"];','const settingsIds = ["mode", "visible", "scale", "opacity", "accent", "overlay", "age", "locked", "autoBoss"];'],
   ['      $("refresh-feed").disabled = !settings.feed || !tracker.items.size || feedActive || !server || running !== true || !inAbyss;','      $("manual-tracking").hidden = !inAbyss;'],
   ['  $("refresh-feed").addEventListener("click", () => { if (feedActive || Date.now() - lastManualRefresh < 5000) return; lastManualRefresh = Date.now(); dismissed.clear(); for (const f of Object.values(feeds)) f.next = 0; poll(Date.now()); changed(); });',''],
@@ -25,7 +25,7 @@ export function simplifyAssistants(bundle) {
   ['<details><summary>Manual tracking</summary>','<details id="manual-tracking" hidden><summary>Manual tracking</summary>'],
   ['<div hidden><div class="toolbar"><button type="button" id="refresh-feed">Refresh reports</button></div></div>',''],
   ['<div hidden><label class="setting"><span><b>Community reports</b><small>Disabled in local-only mode.</small></span><input id="feed" type="checkbox" role="switch"></label></div>',''],
-  ['<details><summary>Advanced tracking & prediction</summary><label class="field"><span><b>Tracking limit</b></span><input id="limit" type="number" min="1" max="8"></label><label class="field"><span><b>Short trend (s)</b></span><input id="short" type="number" min="5" max="30"></label><label class="field"><span><b>Long trend (s)</b></span><input id="medium" type="number" min="5" max="60"></label></details>','<p class="muted">Prediction uses internal timing defaults or previously saved values. HP is local to your game client.</p>']
+  ['<details><summary>Advanced tracking & prediction</summary><label class="field"><span><b>Tracking limit</b></span><input id="limit" type="number" min="1" max="8"></label><label class="field"><span><b>Short trend (s)</b></span><input id="short" type="number" min="5" max="30"></label><label class="field"><span><b>Long trend (s)</b></span><input id="medium" type="number" min="5" max="60"></label></details>','<p class="muted">Prediction uses internal timing settings. HP is local to your game client.</p>']
  ]);
  edit("hidden-cube-radar","panel.js",[
   ['    $("clear-dismissed").disabled = !state.dismissed;\n    $("undo-dismissed").disabled = !state.canUndo;','    const clear=$("clear-dismissed"),undo=$("undo-dismissed"),dismissals=clear.closest("details");\n    clear.hidden=!state.dismissed;clear.disabled=!state.dismissed;undo.hidden=!state.canUndo;undo.disabled=!state.canUndo;\n    if(dismissals){dismissals.hidden=!state.dismissed&&!state.canUndo;if(state.canUndo&&dismissals.dataset.canUndo!=="true")dismissals.open=true;dismissals.dataset.canUndo=String(!!state.canUndo);}\n    const volume=$("volume").closest("label");if(volume)volume.hidden=!preferences.sound;'],
@@ -33,7 +33,8 @@ export function simplifyAssistants(bundle) {
   ['Object.assign(preferences,{compact:false,dragLocked:false,opacity:100,size:100}); $("compact").checked=false;$("lock").checked=false;','Object.assign(preferences,{compact:false,opacity:100,size:100}); $("compact").checked=false;']
  ]);
  edit("boss-telegraph","index.html",[
-  ['>Enable all</button>','>Enable standard callouts</button>']
+  ['>Enable all</button>','>Enable standard callouts</button>'],
+  ['<label class="field"><span><b>Library text size</b></span><select class="menuSize"><option value="1">Normal</option><option value="1.25">Large</option><option value="1.5">Larger</option><option value="1.75">Largest</option></select></label>','<select class="menuSize" hidden tabindex="-1" aria-hidden="true"><option value="1">Normal</option><option value="1.25">Large</option><option value="1.5">Larger</option><option value="1.75">Largest</option></select>']
  ]);
  edit("boss-telegraph","plugin.js",[
   ['$(".groups").replaceChildren(...out);','$(".groups").replaceChildren(...out);\n  if(q||mapChanged)$(".groups").scrollTop=0;'],

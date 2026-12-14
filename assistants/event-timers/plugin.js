@@ -280,7 +280,7 @@ function tick() {
   });
   if(visible)list.sort((a,b)=>Number(isPinned(b.item.id))-Number(isPinned(a.item.id))||(a.state.at??Infinity)-(b.state.at??Infinity)||a.item.name.localeCompare(b.item.name));
   const pinned = effectivePins().flatMap(id => list.find(entry => entry.item.id === id) ?? []);
-  if (visible) {render(list, now);$("sound-options").hidden=!prefs.sound;$("refresh-feed").hidden=!prefs.community;}
+  if (visible) {render(list, now);$("sound-options").hidden=!prefs.sound;}
   checkAlerts(pinned, now);
   for(const [id,notice] of notices)if(notice.end<=now||!isPinned(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
   const isBoss=item=>mapBosses.has(item.id)||!!scheduledSpawns[item.id];
@@ -331,7 +331,7 @@ $("view").addEventListener("change",categoryChanged);categoryChanged();
 const regionNames={1:"NA East",2:"NA West",3:"Europe",4:"South America",5:"Asia"};
 for(const [raw,name] of Object.entries(SERVERS)){const id=Number(raw);if(!validServer(id))continue;const o=document.createElement("option");o.value=raw;o.textContent=regionNames[Math.floor(id/100)%10]+" · "+name+" · "+(id<2000?"Elyos":"Asmodian");$("server-select").append(o);}
 $("server-select").addEventListener("change",()=>{prefs.manualServer=Number($("server-select").value)||0;switchServer(prefs.manualServer||detectedServer);void savePrefs(prefs);tick();});
-$("refresh-feed").addEventListener("click",()=>{retryAt=0;tick();});
+
 $("options").addEventListener("click", event => {
   const settings = $("settings");
   settings.hidden = !settings.hidden;

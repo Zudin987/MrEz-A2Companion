@@ -31,9 +31,9 @@ Open **DPS Meter → History**, select an encounter and expand **Combat analysis
 
 ## Private combat review
 
-Open player details for **Rotation**, **Survival**, and **Timeline**. Personal timeline ranges use observed five-second buckets; edge buckets can be partial, and all-hit crit includes periodic damage. Rotation is self-observed cast starts, limited to the last 256 entries. Death recaps contain observed focused-boss incoming damage, not verified killing blows. Optional dungeon party HP frames are enabled under Combat tracking; unknown or stale values stay unknown. They are not saved. Cooldown and Buff Tracker each have a separate compact tile or list layout.
+Open player details for **Rotation**, **Survival**, and **Timeline**. Personal timeline ranges use observed five-second buckets; edge buckets can be partial, and all-hit crit includes periodic damage. Rotation is self-observed cast starts, limited to the last 256 entries. Death recaps contain observed focused-boss incoming damage, not verified killing blows. Dungeon party HP frames have been retired in favor of the game's party interface. Cooldown and Buff Tracker each have a separate compact tile or list layout.
 
-In History, assign a unique run label to group dungeon attempts manually, pin a baseline for local comparisons, or import a private backup from a friend. Backup export requires explicit confirmation because names and notes are included. Anonymous PNG/HTML reports omit identities; there is no ranking service. Buff presence and damage between fresh paired samples are estimates from observations, not true uptime or damage caused by a buff. Features requiring unverified telemetry remain excluded.
+In History, assign a unique run label to group dungeon attempts manually, pin a baseline for local comparisons, or import a private backup from a friend. Backup export requires explicit confirmation because names and notes are included. Anonymous PNG reports omit identities; there is no ranking service. Buff presence and transitions are estimates from observations, not verified uptime. Damage between buff samples is no longer calculated or displayed. Features requiring unverified telemetry remain excluded.
 
 ## Visual Studio and interactive timeline
 
