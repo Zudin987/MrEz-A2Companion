@@ -3,8 +3,8 @@
 use serde::Serialize;
 use tauri::Manager;
 
-const COLUMNS: i32 = 40;
-const ROWS: i32 = 24;
+const COLUMNS: i32 = 400;
+const ROWS: i32 = 90;
 
 #[derive(Serialize)]
 pub struct Sample {
@@ -87,6 +87,12 @@ fn capture() -> Option<Sample> {
         // Match the shop's centered 16:9 viewport at every client size.
         let sample_width = width.min(height * 16 / 9);
         let sample_height = height.min(width * 9 / 16);
+        // Only the refresh timer's top-center search region is sampled. The
+        // normalized crop is independent of desktop DPI and client resolution.
+        let roi_x = origin.x + (width - sample_width) / 2 + sample_width / 4;
+        let roi_y = origin.y + (height - sample_height) / 2 + sample_height * 6 / 100;
+        let roi_width = sample_width / 2;
+        let roi_height = sample_height / 5;
         // Read the foreground game's visible client area through the same
         // screen DC used by Companion's screenshot code, with no layered capture flag.
         let source = GetDC(None);
@@ -102,8 +108,7 @@ fn capture() -> Option<Sample> {
             let selected = SelectObject(target, bitmap.into());
             SetStretchBltMode(target, COLORONCOLOR);
             let copied = StretchBlt(target, 0, 0, COLUMNS, ROWS, Some(source),
-                origin.x + (width - sample_width) / 2, origin.y + (height - sample_height) / 2,
-                sample_width, sample_height, SRCCOPY).as_bool();
+                roi_x, roi_y, roi_width, roi_height, SRCCOPY).as_bool();
             SelectObject(target, selected);
             let mut info = BITMAPINFO::default();
             info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
@@ -112,7 +117,7 @@ fn capture() -> Option<Sample> {
             info.bmiHeader.biPlanes = 1;
             info.bmiHeader.biBitCount = 32;
             info.bmiHeader.biCompression = BI_RGB.0;
-            let mut pixels = [0u8; (COLUMNS * ROWS * 4) as usize];
+            let mut pixels = vec![0u8; (COLUMNS * ROWS * 4) as usize];
             let complete = copied && GetDIBits(target, bitmap, 0, ROWS as u32,
                 Some(pixels.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS) == ROWS;
             let _ = DeleteObject(bitmap.into());

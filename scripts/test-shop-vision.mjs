@@ -1,60 +1,49 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+// Synthetic timer rendering used for regression tests, not a captured user screenshot.
+const template=[[1,60,67,45,43,46,48,52,54,51,49,48,47,45,44,45,42,41,42,43,41,41,42,43,44,44,57,70,31,1,1,0],[26,75,60,7,7,7,7,7,7,7,6,7,7,7,6,6,6,6,6,7,6,6,7,7,7,7,7,31,79,1,9,22],[52,52,58,1,60,43,61,39,38,62,43,60,43,44,63,45,45,58,1,1,1,76,80,104,77,80,0,0,59,29,52,84],[45,72,64,1,37,55,79,76,34,82,38,87,50,68,52,84,45,73,1,1,0,66,76,88,87,59,0,0,55,25,48,85],[26,58,78,8,8,8,8,8,8,8,8,8,9,8,8,8,8,7,8,7,8,8,8,7,8,8,10,46,83,1,13,27],[3,80,69,44,39,39,38,38,38,39,39,39,39,40,39,39,40,39,39,39,40,42,44,45,43,44,60,59,25,1,1,2]];
+function shopFrame(mode="grid",rect={x:0,y:0,width:2560,height:1440},anchor={x:118,y:35,w:182,h:16}){
+ const colors=Array(400*90).fill(0x070809);
+ const {x,y,w,h}=anchor;
+ if(mode==="unfocused")return null;
+ if(mode==="closed"||mode==="generic"){
+  for(let j=0;j<90;j++)for(let i=0;i<400;i++)colors[j*400+i]=(i%17===0||j%19===0)?0x66645f:0x141419;
+  return {rect,colors};
+ }
+ for(let j=0;j<6;j++)for(let i=0;i<32;i++){
+  const value=template[j][i],digit=j>=2&&j<=3&&i>=20&&i<=25;
+  let v=digit?(i%2?140:20):value;
+  if(mode==="purchase")v=Math.round(v*.22+7);
+  if(mode==="blank")v=8;
+  const warm=j>=2&&j<=3&&i>=4&&i<18&&mode==="grid"?7:0;
+  const cool=j>=2&&j<=3&&i>=30&&mode==="grid"?9:0;
+  const color=((Math.min(255,v+warm))<<16)|(v<<8)|Math.min(255,v+cool);
+  for(let yy=y+Math.round(j*h/6);yy<y+Math.round((j+1)*h/6);yy++)for(let xx=x+Math.round(i*w/32);xx<x+Math.round((i+1)*w/32);xx++)colors[yy*400+xx]=color;
+ }
+ return {rect,colors};
+}
+
 const root={window:{}};
 vm.runInNewContext(fs.readFileSync(new URL("../assistants/black-cloud-cards/shop-vision.js",import.meta.url),"utf8"),root);
 const vision=root.window.CompanionShopVision;
-const rect={x:100,y:40,width:1280,height:720};
-const frame=(kind,area=rect)=>({rect:area,colors:Array.from({length:960},(_,i)=>{
- const x=i%40,y=Math.floor(i/40);
- if(kind==="blank")return 0;
- if(kind==="closed")return i%2?0x94ddef:0x816125;
- if(x>=14&&x<=26&&y>=6&&y<=17&&kind==="purchase")return (x+y)%2?0x782585:0x6b5f9c;
- return (x+y)%2?0x2a2c31:0x76664e;
-})});
-const layout=[{x:130,y:240,width:90,height:140}];
-const blocked=vision.blockedPoints(rect,layout);
-assert(blocked.size>0);
-assert.equal(vision.learn([frame("grid"),frame("grid")],[frame("grid"),frame("grid")],blocked),null);
-assert.equal(vision.learn([frame("grid"),frame("grid")],[frame("blank"),frame("blank")],blocked),null);
-assert.equal(vision.learn([frame("grid"),frame("grid")],[frame("purchase"),frame("purchase",{...rect,width:1920})],blocked),null);
-const profile=vision.learn([frame("grid"),frame("grid")],[frame("purchase"),frame("purchase")],blocked);
-assert(vision.validProfile(profile));
-assert(profile.differences.length<=40&&profile.differences.every(([i])=>!blocked.has(i)));
-assert.equal(vision.classify(frame("grid"),profile),"grid");
-assert.equal(vision.classify(frame("purchase"),profile),"purchase");
-assert.equal(vision.classify(frame("closed"),profile),"unknown");
-assert.equal(vision.classify(frame("blank"),profile),"unknown");
-assert.equal(vision.classify(frame("grid",{x:0,y:0,width:2560,height:1440}),profile),"grid");
-assert.equal(vision.classify(frame("grid"),{...profile,differences:[[10001,1,2]]}),"unknown");
-console.log("Black Cloud pixel matching, capture guards and normalized viewport passed.");
-
-
- // Exercise the actual capture controller with deterministic timers.
- const nodes=new Map(), timers=new Map();let timerId=0, reads=0,writes=0,mode="grid",area=rect,expiredCount=0,clock=10000;
- const get=id=>{if(!nodes.has(id))nodes.set(id,{textContent:"",dataset:{},hidden:false,disabled:false,closest:()=>null,focus(){}});return nodes.get(id)};
- const schedule=(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;};
- const clear=id=>timers.delete(id);
- const fakeWindow={CompanionShopVision:vision};
- new Function("window","setTimeout","clearTimeout","Date",fs.readFileSync(new URL("../assistants/black-cloud-cards/shop-visibility.js",import.meta.url),"utf8"))(fakeWindow,schedule,clear,{now:()=>clock});
- const controller=fakeWindow.createShopVisibility({get,sample:async()=>{reads++;return frame(mode,area)},storage:{get:async()=>profile,set:async()=>{writes++}},eligible:()=>true,blockedRegions:()=>[],change:()=>{},expired:()=>{expiredCount++},closeBadges:()=>{}});
- await controller.load();assert(controller.enabled());
- get("shop-vision-grid").onclick();assert.equal(get("shop-vision-cancel").hidden,false);
- get("shop-vision-cancel").onclick();assert.equal(get("shop-vision-cancel").hidden,true);
- for(const [id,t] of [...timers]){timers.delete(id);t.fn();}
- await Promise.resolve();await Promise.resolve();
- assert.equal(reads,0);assert.equal(writes,0);assert(controller.enabled());assert.match(get("shop-vision-status").textContent,/cancelled/i);
- controller.watch(true);
- const tick=async()=>{const [id,t]=[...timers][0];timers.delete(id);t.fn();for(let i=0;i<12;i++)await Promise.resolve();};
- await tick();assert.equal(controller.allowed(),false);
- await tick();assert.equal(controller.allowed(),true);assert.match(get("shop-live-status").textContent,/grid confirmed/i);
- controller.watch(false);assert.equal(timers.size,0);assert.match(get("shop-live-status").textContent,/detection idle/i);
- for(const size of [rect,{...rect,width:2560,height:1440}]){area=size;for(let cycle=0;cycle<10;cycle++){mode="grid";controller.watch(true);await tick();await tick();assert(controller.allowed());mode="purchase";await tick();assert(!controller.allowed());await tick();assert.match(get("shop-verify-purchase").textContent,/confirmed/);mode="grid";await tick();assert(!controller.allowed());await tick();assert(controller.allowed());controller.watch(false);assert.equal(timers.size,0);}}area=rect;
- const savedStatus=get("shop-vision-status").textContent;mode="closed";controller.watch(true);await tick();clock+=2600;await tick();assert.equal(expiredCount,1);assert.equal(controller.allowed(),false);assert.equal(get("shop-vision-status").textContent,savedStatus);controller.watch(false);
- get("shop-vision-reset").onclick();assert.equal(get("shop-reset-review").hidden,false);
- get("shop-reset-keep").onclick();await get("shop-reset-confirm").onclick();assert.equal(writes,0);assert(controller.enabled());
- get("shop-vision-reset").onclick();await get("shop-reset-confirm").onclick();assert.equal(writes,1);assert(!controller.enabled());
- console.log("PASS shop cancel preserves saved calibration; actual polling stops when idle");
-
- // A rejected or malformed read is not a new installation. No calibration writes or badges are allowed.
- const failedNodes=new Map();const getFailed=id=>{if(!failedNodes.has(id))failedNodes.set(id,{textContent:"",dataset:{},hidden:false,disabled:false,closest:()=>null,focus(){}});return failedNodes.get(id)};let readState="error",failedWrites=0;const failed=fakeWindow.createShopVisibility({get:getFailed,sample:async()=>frame("grid"),storage:{get:async()=>{if(readState==="error")throw Error("Disk unavailable");return readState==="invalid"?{version:999}:profile;},set:async()=>{failedWrites++;}},eligible:()=>true,blockedRegions:()=>[],change:()=>{},expired:()=>{},closeBadges:()=>{}});await failed.load();failed.watch(true);assert(!failed.allowed());assert(getFailed("shop-vision-grid").disabled);assert.equal(getFailed("shop-progress").dataset.phase,"error");getFailed("shop-vision-grid").onclick();await Promise.resolve();assert.equal(failedWrites,0);readState="invalid";await failed.load();assert(!failed.allowed());assert.equal(getFailed("shop-progress").dataset.phase,"error");readState="valid";await failed.load();assert(failed.enabled());assert.equal(getFailed("shop-progress").dataset.phase,"ready");assert.equal(failedWrites,0);failed.watch(false);console.log("PASS shop read failures preserve existing calibration; 20 simulated cycles over two window sizes");
+for(const rect of [{x:0,y:0,width:1280,height:720},{x:0,y:0,width:1920,height:1080},{x:130,y:80,width:2560,height:1440},{x:0,y:0,width:3840,height:2160},{x:0,y:0,width:3440,height:1440}]){
+ for(const anchor of [{x:118,y:35,w:182,h:16},{x:146,y:34,w:126,h:11},{x:84,y:28,w:246,h:22}]){
+  assert.equal(vision.classify(shopFrame("grid",rect,anchor)),"grid",JSON.stringify({rect,anchor}));
+  assert.equal(vision.classify(shopFrame("purchase",rect,anchor)),"purchase");
+ }
+}
+for(const mode of ["closed","generic","blank","unfocused"])assert.equal(vision.classify(shopFrame(mode)),"unknown");
+assert.equal(vision.classify({rect:{x:0,y:0,width:1920,height:1080},colors:Array(960).fill(0)}),"unknown");
+const nodes=new Map(),timers=new Map();let nextId=0,reads=0,mode="grid",area={x:0,y:0,width:1920,height:1080},clock=10000,expirations=0;
+const get=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},textContent:"",hidden:false});return nodes.get(id);};
+const win={CompanionShopVision:vision};
+new Function("window","setTimeout","clearTimeout","Date",fs.readFileSync(new URL("../assistants/black-cloud-cards/shop-visibility.js",import.meta.url),"utf8"))(win,(fn,ms)=>{const id=++nextId;timers.set(id,{fn,ms});return id;},id=>timers.delete(id),{now:()=>clock});
+const c=win.createShopVisibility({get,sample:async()=>{reads++;return shopFrame(mode,area);},eligible:()=>true,change:()=>{},expired:()=>expirations++});
+await c.load();assert(c.enabled());assert.equal(reads,0);
+const tick=async()=>{const [id,t]=[...timers][0];timers.delete(id);await t.fn();};
+c.watch(true);await tick();assert(!c.allowed());await tick();assert(c.allowed());
+mode="purchase";await tick();assert(!c.allowed());mode="grid";await tick();assert(!c.allowed());await tick();assert(c.allowed());
+area={x:130,y:80,width:2560,height:1440};await tick();assert(!c.allowed());await tick();assert(c.allowed());
+mode="generic";await tick();assert(!c.allowed());clock+=6500;await tick();assert.equal(expirations,1);c.watch(false);assert.equal(timers.size,0);
+console.log("PASS automatic timer signature, resolution/UI scale, modal, unknown screen and controller regression");

@@ -64,11 +64,31 @@ try{
   window.shopCaptures=0;
   window.shopWindows=new Set();
   window.shopCloseOpens=0;
-  const sampleColor=(i,mode)=>mode==='purchase'&&i<80?0x7c4070:(i%2?0x3d3c37:0x7a8283);
+  // Synthetic timer rendering used for regression tests, not a captured user screenshot.
+  const template=[[1,60,67,45,43,46,48,52,54,51,49,48,47,45,44,45,42,41,42,43,41,41,42,43,44,44,57,70,31,1,1,0],[26,75,60,7,7,7,7,7,7,7,6,7,7,7,6,6,6,6,6,7,6,6,7,7,7,7,7,31,79,1,9,22],[52,52,58,1,60,43,61,39,38,62,43,60,43,44,63,45,45,58,1,1,1,76,80,104,77,80,0,0,59,29,52,84],[45,72,64,1,37,55,79,76,34,82,38,87,50,68,52,84,45,73,1,1,0,66,76,88,87,59,0,0,55,25,48,85],[26,58,78,8,8,8,8,8,8,8,8,8,9,8,8,8,8,7,8,7,8,8,8,7,8,8,10,46,83,1,13,27],[3,80,69,44,39,39,38,38,38,39,39,39,39,40,39,39,40,39,39,39,40,42,44,45,43,44,60,59,25,1,1,2]];
+  function shopFrame(mode="grid",rect={x:0,y:0,width:2560,height:1440},anchor={x:118,y:35,w:182,h:16}){
+   const colors=Array(400*90).fill(0x070809);
+   const {x,y,w,h}=anchor;
+   if(mode==="unfocused")return null;
+   if(mode==="closed"||mode==="generic"){
+    for(let j=0;j<90;j++)for(let i=0;i<400;i++)colors[j*400+i]=(i%17===0||j%19===0)?0x66645f:0x141419;
+    return {rect,colors};
+   }
+   for(let j=0;j<6;j++)for(let i=0;i<32;i++){
+    const value=template[j][i],digit=j>=2&&j<=3&&i>=20&&i<=25;
+    let v=digit?(i%2?140:20):value;
+    if(mode==="purchase")v=Math.round(v*.22+7);
+    if(mode==="blank")v=8;
+    const warm=j>=2&&j<=3&&i>=4&&i<18&&mode==="grid"?7:0;
+    const cool=j>=2&&j<=3&&i>=30&&mode==="grid"?9:0;
+    const color=((Math.min(255,v+warm))<<16)|(v<<8)|Math.min(255,v+cool);
+    for(let yy=y+Math.round(j*h/6);yy<y+Math.round((j+1)*h/6);yy++)for(let xx=x+Math.round(i*w/32);xx<x+Math.round((i+1)*w/32);xx++)colors[yy*400+xx]=color;
+   }
+   return {rect,colors};
+  }
+  
   storage.set('black-cloud-cards/card-alignment',JSON.stringify({left:{x:362,y:504},right:{x:1932,y:915},dpi:1,
    display:{x:0,y:0,width:2560,height:1440,dpi:1}}));
-  storage.set('black-cloud-cards/shop-appearance-samples',JSON.stringify({version:1,
-   differences:Array.from({length:24},(_,i)=>[i,sampleColor(i,'grid'),sampleColor(i,'purchase')]),shared:[]}));
 
   window.exitCalls=[];window.exitFailure=false;window.layoutCalls=0;window.failEnable=false;
   window.standbyPhotoCalls=0;
@@ -108,7 +128,7 @@ try{
     if(args.plugin!=='black-cloud-cards')throw Error('Wrong shop sample caller');
     window.shopCaptures++;
     if(window.shopVisualMode==='unfocused')return null;
-    return {rect:window.shopVisualFrame,colors:Array.from({length:960},(_,i)=>sampleColor(i,window.shopVisualMode))};
+    return shopFrame(window.shopVisualMode,window.shopVisualFrame);
    }
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_open'){
     window.shopWindows.add(args.name);
@@ -361,12 +381,10 @@ try{
  const cloud=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await cloud.getByText('Visual detection active.',{exact:false}).waitFor({state:'attached'});
  await cloud.locator('#shop-adjust:not([open]) > summary').click();
- await cloud.getByRole('button',{name:'Capture shop grid'}).waitFor({state:'visible'});
+ await cloud.getByText('Automatic detection ready',{exact:true}).waitFor({state:'visible'});
+ assert.equal(await cloud.getByRole('button',{name:'Capture shop grid'}).count(),0);
  await cloud.getByRole('button',{name:'Test badge layout'}).waitFor({state:'visible'});
- await cloud.locator('summary').filter({hasText:'Reset visual detection'}).click();
- await cloud.locator('#shop-vision-reset').click();await cloud.locator('#shop-reset-keep').click();
- assert(await cloud.locator('#shop-vision-reset').isEnabled(),'Cancel removed saved calibration');
- await cloud.locator('#shop-adjust > summary').click();await cloud.locator('#auto').waitFor({state:'visible'});assert(!await cloud.locator('#shop-vision-reset').isVisible(),'Calibration controls must leave the overview when closed');
+ await cloud.locator('#shop-adjust > summary').click();await cloud.locator('#auto').waitFor({state:'visible'});
  const shopIdle=await shell.evaluate(()=>window.shopCaptures);
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:true}}));
  await shell.waitForTimeout(350);

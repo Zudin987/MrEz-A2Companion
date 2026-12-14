@@ -275,6 +275,13 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.10.4'){$notes=@'
+          - Replaced generic Black Cloud pixel calibration with automatic refresh-timer matching.
+          - Badges hide on purchase prompts and unrecognized screens; detection adapts to game-window size and UI scale.
+          - Existing badge alignment and other settings are preserved.
+          - Manual updating while AION 2 stays open remains supported.
+          '@
+          }
           if($version -ceq '1.10.3'){$notes=@'
           - PvE Stat Check: automatic pet and mount direct rating attribution from synced collection data, with a manual fallback.
           - Equipped title and wing effects, comparison references, and per-character saved collection totals.

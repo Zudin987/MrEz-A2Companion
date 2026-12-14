@@ -127,16 +127,11 @@
     const phase=get("shop-progress").dataset.phase||"loading",ready=phase==="ready",next=ready?"ready":phase==="loading"?"loading":"open";
     if(previous!==next&&next!=="loading"&&!section.contains(root.activeElement))box.open=!ready;
     previous=next;
-    box.dataset.routeLabel=ready?"Screen calibration · Ready":step;
+    box.dataset.routeLabel=ready?"Automatic shop detection · Ready":step;
     if(box.open)box.dataset.focusedView="true";
     box.dataset.routeAction=ready?"Configure":"Set up";
     box.dataset.calibrationPhase=phase;
     configureSummary(box,box.dataset.routeLabel,box.dataset.routeAction);
-    const purchase=phase==="purchase";
-    get("shop-vision-reset").closest("details").hidden=!ready&&!purchase;
-    for(const node of section.querySelectorAll(".shop-calibration ~ h3,.shop-calibration ~ p[id^=shop-verify],.shop-calibration ~ h3 + p"))node.hidden=!ready;
-    get("shop-vision-purchase").hidden=!ready&&!purchase;
-    get("shop-vision-grid").hidden=purchase;
    };
    new MutationObserver(sync).observe(get("shop-progress"),{childList:true,attributes:true,attributeFilter:["data-phase"]});sync();
   }
@@ -145,8 +140,8 @@
    ["Advanced timer settings","Configure"],["Reset standalone overlay","Review"],
    ["Preview readings","Preview"],["History actions","Manage"],
    ["Manual tracking","Configure"],["Advanced tracking & prediction","Configure"],
-   ["Preview radar without a cube","Preview"],["Reset visual detection","Review"],
-   ["Compatibility mode","Configure"],["Live badge controls","Manage"],
+   ["Preview radar without a cube","Preview"],
+   ["Live badge controls","Manage"],
    ["Repeat & do not disturb","Configure"],["Reset notification settings","Review"]
   ]);
   for(const detail of root.querySelectorAll("details:not(.ux-config-route):not(.ux-direct-section)")){
@@ -192,7 +187,7 @@
    const on=find("#radar-enabled").checked;
    find("#volume").closest("label").hidden=!find("#sound").checked;
    window.reportAssistant(!on?"Detection paused · enable detection":!find("#radar").checked?"Radar hidden · check sound":keys?.textContent||indicator?.textContent);
-  }else if(find("#shop-progress"))window.reportAssistant(!find("#auto").checked?"Automatic badges off":find("#shop-progress").dataset.phase==="ready"?(find("#shop-live-status").textContent||"Calibrated · waiting for the shop"):find("#shop-progress").textContent);
+  }else if(find("#shop-progress"))window.reportAssistant(!find("#auto").checked?"Automatic badges off":find("#shop-progress").dataset.phase==="ready"?(find("#shop-live-status").textContent||"Automatic detection · waiting for the shop"):find("#shop-progress").textContent);
   else if(find("#record-fps"))window.reportAssistant((find("#overlay").checked?"Panel enabled":"Panel off")+" · FPS sampling "+(find("#record-fps").checked?"on":"off")+" · Daily recording "+(find("#record-daily").checked?"on":"off"));
   else if(find("#autoBoss"))window.reportAssistant(!find("#overlay").checked?"HP overlay off":indicator?.textContent||"Waiting for local HP");
   else if(find("#meter-general"))window.reportAssistant(!find("#overlay").checked?"Meter hidden · enable display":"");
@@ -311,14 +306,10 @@
    guide("history-period","Choose Custom dates to set a start or end date.");
   }else if(target.closest("#manual-tracking")&&find("manual-tracking").hidden){
    guide("autoBoss","Manual pinning is available in the Abyss. A pin still needs nearby HP updates.");
-  }else if(target.closest("#shop-fallback")&&find("shop-fallback").hidden){
-   guide("shop-vision-grid","Badge timeout is only used without calibration. Visual detection is already active.");
   }else if(target.id==="refresh-feed"&&target.hidden){
    guide("community","Refresh is available with optional community reports. No network setting was changed.");
   }else if(target.disabled&&/^preset-(load|copy|delete|rename)$/.test(target.id)){
    guide("custom-preset","Choose a saved appearance first, or name and save the current look.");
-  }else if(target.id==="shop-vision-purchase"&&target.disabled){
-   guide("shop-vision-grid","Capture the grid first, then open a purchase panel without resizing the game.");
   }else if(target.id==="standby-restore"&&target.hidden){
    guide("standby-image","The default background is already in use.");
   }else if(target.id==="preset-reapply"&&!target.getClientRects().length){
