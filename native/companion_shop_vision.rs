@@ -62,7 +62,7 @@ fn capture() -> Option<Sample> {
     use windows::Win32::Graphics::Gdi::{
         ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
         GetDC, GetDIBits, ReleaseDC, SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER,
-        BI_RGB, COLORONCOLOR, DIB_RGB_COLORS, SRCCOPY,
+        BI_RGB, HALFTONE, DIB_RGB_COLORS, SRCCOPY, SetBrushOrgEx,
     };
     use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetForegroundWindow};
     unsafe {
@@ -106,7 +106,9 @@ fn capture() -> Option<Sample> {
                 return None;
             }
             let selected = SelectObject(target, bitmap.into());
-            SetStretchBltMode(target, COLORONCOLOR);
+            // Preserve thin gold borders and lettering when shrinking high-DPI game frames.
+            SetStretchBltMode(target, HALFTONE);
+            let _ = SetBrushOrgEx(target, 0, 0, None);
             let copied = StretchBlt(target, 0, 0, COLUMNS, ROWS, Some(source),
                 roi_x, roi_y, roi_width, roi_height, SRCCOPY).as_bool();
             SelectObject(target, selected);

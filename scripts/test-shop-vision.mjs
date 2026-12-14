@@ -35,6 +35,27 @@ for(const rect of [{x:0,y:0,width:1280,height:720},{x:0,y:0,width:1920,height:10
 }
 for(const mode of ["closed","generic","blank","unfocused"])assert.equal(vision.classify(shopFrame(mode)),"unknown");
 assert.equal(vision.classify({rect:{x:0,y:0,width:1920,height:1080},colors:Array(960).fill(0)}),"unknown");
+// Actual timer crops averaged to 32 x 6 and quantized to 16 colors.
+const captures={
+ grid:["6c696358544e47443c423e373c393438373036332d34312a2c2b27090909050405040404030404010101000101000000",["c1045432223344445655666544202fff","836d9dadd9da9daebbedd999a9db4998","453d34267163432452ddd10011dd7780","722d72018080314031ddf10040ff8880","842bbaabbbcbbbaabbcccbbbbbb92996","b0047777777777776777655455204fdd"]],
+ purchase:["111a1a0e15150f13130c13120c11110b10100b0f1008100f080d0e050a0b05090c05090a04090a04090904080b040809",["f2256644444333333345666666426fff","834bdbbaa99998789999cabbbbb92db8","554f26466241310111cbe11001ff6660","624f62116050100011cbe11040ff8880","842bbffecb987313789baacddfb82db8","f1256666654310001144466555328fff"]]
+};
+function realTimer(mode,rect,anchor){
+ const colors=Array(400*90).fill(0x070809),{x,y,w,h}=anchor,[palette,rows]=captures[mode];
+ const pal=palette.match(/.{6}/g).map(x=>parseInt(x,16));
+ if(rows.some(r=>r.length!==32)||pal.length!==16)throw Error("Invalid screenshot fixture");
+ for(let j=0;j<6;j++)for(let i=0;i<32;i++){
+  const c=pal[parseInt(rows[j][i],16)];
+  for(let yy=y+Math.round(j*h/6);yy<y+Math.round((j+1)*h/6);yy++)
+   for(let xx=x+Math.round(i*w/32);xx<x+Math.round((i+1)*w/32);xx++)colors[yy*400+xx]=c;
+ }
+ return {rect,colors};
+}
+for(const anchor of [{"x":118,"y":35,"w":182,"h":16},{"x":146,"y":34,"w":126,"h":11},{"x":84,"y":28,"w":246,"h":22}]){
+ const rect={x:0,y:0,width:2560,height:1440};
+ assert.equal(vision.classify(realTimer("grid",rect,anchor)),"grid","real timer crop "+JSON.stringify(anchor));
+ assert.notEqual(vision.classify(realTimer("purchase",rect,anchor)),"grid","dimmed real timer crop");
+}
 const nodes=new Map(),timers=new Map();let nextId=0,reads=0,mode="grid",area={x:0,y:0,width:1920,height:1080},clock=10000,expirations=0;
 const get=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},textContent:"",hidden:false});return nodes.get(id);};
 const win={CompanionShopVision:vision};

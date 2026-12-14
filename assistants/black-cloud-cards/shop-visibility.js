@@ -32,9 +32,10 @@ window.createShopVisibility=({get,sample,eligible,change,expired})=>{
    const result=available?model.detect(frame,anchor):{state:"unknown",anchor:null};
    if(result.anchor)anchor=result.anchor;
    useState(result.state,available?frame.rect:null);
+   if(!available)status("shop-live-status","Game capture unavailable - badges hidden");
    if(result.state==="unknown"){
     unknownSince??=Date.now();
-    if(Date.now()-unknownSince>=(confirmedSession?6000:2500)){status("shop-live-status","Detection idle - shop not visible");expired();return;}
+    if(Date.now()-unknownSince>=(confirmedSession?6000:2500)){status("shop-live-status",available?"Detection idle - timer signature not recognized":"Detection idle - game capture unavailable");expired();return;}
    }else unknownSince=null;
    timer=setTimeout(poll,result.state==="unknown"?400:250);
   }

@@ -275,6 +275,13 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.10.6'){$notes=@'
+          - Improved Black Cloud timer recognition using a real timer screenshot and smoother high-resolution capture.
+          - Added screenshot-derived regression cases and separate capture-unavailable diagnostics.
+          - Unrecognized screens and purchase prompts continue to hide badges.
+          - Manual updating while AION 2 stays open remains supported.
+          '@
+          }
           if($version -ceq '1.10.5'){$notes=@'
           - Standby card is available in dungeons, Abyss and open world by default, with optional area exclusions.
           - New settings retain final DPS results for 30 seconds before returning to standby.
