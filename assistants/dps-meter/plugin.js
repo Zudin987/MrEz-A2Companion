@@ -324,13 +324,12 @@ resetCategory($("card-options"),"standby appearance");
 const standbyLayouts={full:[true,true,true],simple:[true,false,true],photo:[true,false,false]};const standbyLayoutKeys=["standbyIdentity","standbyEnergy","standbyPerformance"];function syncStandbyLayout(){const key=Object.keys(standbyLayouts).find(k=>standbyLayoutKeys.every((x,i)=>prefs[x]===standbyLayouts[k][i]));$("standby-layout-preset").value=key||"custom";} $("standby-layout-preset").onchange=()=>{const choice=standbyLayouts[$("standby-layout-preset").value];if(choice)applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(standbyLayoutKeys.map((k,i)=>[k,choice[i]]))},appearanceBase);};
 const standbyAdvanced=document.createElement("details");standbyAdvanced.className="ux-advanced";const standbySummary=document.createElement("summary");standbySummary.textContent="Advanced standby appearance";standbyAdvanced.append(standbySummary);for(const key of Object.keys(cardLabels)){if(["standbyPhoto","standbyIdentity","standbyEnergy","standbyPerformance","standbyFollowOpacity","standbyFollowScale","standbyOpacity","standbyScale"].includes(key))continue;const el=$(key).closest(".setting");standbyAdvanced.append(el);}$("card-options").append(standbyAdvanced);
 const visualOptions=document.querySelector(".appearance-options");
-function visualMode(advanced){
- $("visual-quick").removeAttribute("aria-pressed");$("visual-advanced").removeAttribute("aria-pressed");
- $("quick-text-size-field").hidden=!advanced;
+function visualMode(){
+ $("quick-text-size-field").hidden=false;
  $("style-samples").hidden=true;
- visualOptions.classList.toggle("ux-quick-visual",!advanced);
- $("visual-quick").hidden=!advanced;
- $("visual-advanced").hidden=advanced;
+ visualOptions.classList.remove("ux-quick-visual");
+ $("visual-quick").hidden=true;
+ $("visual-advanced").hidden=true;
 }
 $("visual-quick").onclick=()=>visualMode(false);
 $("visual-advanced").onclick=()=>visualMode(true);
@@ -522,46 +521,18 @@ let undoLook=null;
 $("appearance-before").onclick=()=>{const b=$("appearance-before");b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));b.textContent=b.getAttribute("aria-pressed")==="true"?"Return to current look":"Compare previous look";paintAppearance();};
 function jumpToSettings(id){
  const tab=["meter-standby","meter-appearance","saved-looks"].includes(id)?"appearance":"settings";if(activeMeterTab!==tab)selectMeterTab(tab);
- const group=$(id);for(let parent=group.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
+ const group=id==="saved-looks"?$(id).closest("details"):$(id);
+ if(id==="meter-appearance")document.getElementById("appearance-pages-presets-tab")?.click();
+ window.revealMeterEditor?.(group);for(let parent=group.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
  if(group.tagName==="DETAILS")group.open=true;
- const heading=group.querySelector("h3,summary")||group;
+ const heading=group.querySelector("h3:not([hidden]),h4.editor-group-title,summary:not([hidden])")||group;
  if(id==="saved-looks"){visualMode(true);heading.scrollIntoView({block:"nearest"});}
  if(id==="meter-appearance")document.querySelector(".appearance-options").scrollTop=0;
  heading.focus({preventScroll:true});
  // The workspace owns the scrollbar. Reveal only after it sizes the settings frame.
  heading.dispatchEvent(new Event("companion-reveal",{bubbles:true}));
 }
-const visualIndex=$("visual-index"),visualGroups=[...document.querySelectorAll(".appearance-options details.visual-group")];
-// One appearance category at a time; the live preview and all original controls stay mounted.
-const categoryNav=document.createElement("nav");
-categoryNav.className="visual-category-nav";
-categoryNav.setAttribute("aria-label","Appearance categories");
-visualIndex.closest("label").hidden=true;
-visualIndex.closest("label").after(categoryNav);
-const categoryButtons=visualGroups.map((box,i)=>{
- const summary=box.querySelector("summary"),label=summary.textContent;
- const button=document.createElement("button");
- button.type="button";button.textContent=label;button.setAttribute("aria-pressed","false");
- box.id=box.id||"visual-category-"+i;
- box.classList.add("visual-category-panel");
- button.setAttribute("aria-controls",box.id);
- summary.hidden=true;
- const heading=document.createElement("h3");heading.className="visual-category-heading";heading.textContent=label;summary.after(heading);
- visualIndex.add(new Option(label,String(i)));
- button.onclick=()=>selectVisualCategory(i);
- categoryNav.append(button);
- return button;
-});
-function selectVisualCategory(index){
- if(!visualGroups[index])return;
- visualGroups.forEach((box,i)=>{box.open=i===index;categoryButtons[i].setAttribute("aria-pressed",String(i===index));});
-}
-for(const [i,box] of visualGroups.entries())box.addEventListener("toggle",()=>{
- if(box.open)selectVisualCategory(i);
- else categoryButtons[i].setAttribute("aria-pressed","false");
-});
-visualIndex.onchange=()=>{if(visualIndex.value!==""){visualMode(true);selectVisualCategory(Number(visualIndex.value));visualIndex.value="";}};
-selectVisualCategory(0);
+const visualGroups=[...document.querySelectorAll(".appearance-options details.visual-group")];
 for(const b of document.querySelectorAll("[data-jump]"))b.onclick=()=>jumpToSettings(b.dataset.jump);
 $("appearance-undo").onclick=()=>{if(!undoLook)return;const previous=undoLook;undoLook=null;applyLook(previous.values,previous.base,false);$("appearance-undo").hidden=true;appearanceFeedback("Previous appearance restored.");};
 function applyLook(values,base="",remember=true){
@@ -611,7 +582,7 @@ function discardDraft(redraw=true){
  lookDraft=null;$("look-review").hidden=true;syncAppearancePreset();
  if(redraw)paintAppearance();
 }
-$("cancel-look").onclick=()=>{discardDraft();$("all-looks").focus()};
+$("cancel-look").onclick=()=>{discardDraft();document.querySelector('#appearance-pages [aria-selected="true"]')?.focus({preventScroll:true})};
 $("draft-full").onchange=updateDraft;
 $("apply-look").onclick=()=>{
  if(!lookDraft)return;
@@ -748,7 +719,7 @@ $("lock").closest("label").querySelector("b").textContent="Lock position and pas
 idle.prepend($("standby").closest("label"),$("standbyHideAbyss").closest("label"));
 idle.prepend(idle.querySelector("summary"));
 const afterLink=MeterRender.el("button","","After combat settings");
-afterLink.onclick=()=>{selectMeterTab("settings");idle.open=true;$("visibilityMode").focus();$("visibilityMode").dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
+afterLink.onclick=()=>{selectMeterTab("settings");idle.open=true;window.revealMeterEditor?.($("visibilityMode"));$("visibilityMode").focus();$("visibilityMode").dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
 $("standby-eligibility").after(afterLink);
 const display=disclosure("display-custom","Customize display and columns",[$("meter-combat")]);
 const record=$("record").closest("label");
@@ -775,42 +746,107 @@ $("appearance-preset").closest("label").after(gallery,allLooks);
 gallery.after($("look-review"));
 $("meter-panel-settings").querySelector(".settings-jump").hidden=true;
 $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidden=true;
-const standbyJump=MeterRender.el("button","","Standby card");
-standbyJump.onclick=()=>jumpToSettings("meter-standby");
-const savedJump=MeterRender.el("button","","My looks");
-savedJump.onclick=()=>jumpToSettings("saved-looks");
-$("visual-advanced").after(standbyJump,savedJump);
-$("visual-advanced").textContent="Customize";
-$("visual-quick").textContent="Done customizing";
-const changed=MeterRender.el("details","ux-advanced");
-changed.id="look-changes";
-changed.append(MeterRender.el("summary","","Show changed settings"));
-changed.ontoggle=()=>{if(changed.open)showChanges()};
+// Direct editor pages. Keep the existing controls and save handlers mounted.
+(()=>{
+ function plain(detail){
+  if(detail.tagName!=="DETAILS")return;
+  detail.open=true;detail.classList.add("editor-plain");
+  const summary=detail.querySelector(":scope > summary");
+  if(summary){summary.hidden=true;const title=MeterRender.el("h4","editor-group-title",summary.textContent);title.tabIndex=-1;summary.after(title);}
+ }
+ function pages(nav,body,definitions){
+  const entries=new Map();let active="";
+  nav.className="editor-tabs";nav.setAttribute("role","tablist");
+  function select(key){
+   if(!entries.has(key))return;
+   if(active===key)return;active=key;
+   for(const [id,{pane,button}] of entries){pane.hidden=id!==key;button.setAttribute("aria-selected",String(id===key));button.tabIndex=id===key?0:-1;}
+   body.scrollTop=0;
+  }
+  for(const [key,label,nodes] of definitions){
+   const pane=MeterRender.el("section","editor-page");pane.id=nav.id+"-"+key;pane.setAttribute("role","tabpanel");
+   const button=MeterRender.el("button","editor-tab",label);button.type="button";button.id=pane.id+"-tab";button.setAttribute("role","tab");button.setAttribute("aria-controls",pane.id);
+   pane.setAttribute("aria-labelledby",button.id);
+   const title=MeterRender.el("h3","editor-page-title",label);title.tabIndex=-1;pane.append(title);
+   for(const node of nodes.filter(Boolean))pane.append(node);
+   body.append(pane);nav.append(button);entries.set(key,{pane,button});
+   button.onclick=()=>select(key);
+  }
+  nav.addEventListener("keydown",e=>{
+   const keys=[...entries.keys()],i=keys.indexOf(active);
+   const n=e.key==="ArrowRight"||e.key==="ArrowDown"?(i+1)%keys.length:e.key==="ArrowLeft"||e.key==="ArrowUp"?(i+keys.length-1)%keys.length:e.key==="Home"?0:e.key==="End"?keys.length-1:null;
+   if(n===null)return;e.preventDefault();select(keys[n]);entries.get(keys[n]).button.focus();
+  });
+  select(definitions[0][0]);
+  return {select,reveal(node){for(const [key,{pane}] of entries)if(pane.contains(node)){select(key);return true;}return false;}};
+ }
+ const root=$("meter-appearance"),layout=root.querySelector(".appearance-layout");
+ const nav=MeterRender.el("nav","editor-tabs");nav.id="appearance-pages";nav.setAttribute("aria-label","Appearance categories");layout.before(nav);
+ const body=MeterRender.el("div","editor-page-body");visualOptions.append(body);
+ const labels=["Layout & motion","Bars & color","Fonts & icons","Own character","Rows & states","Panel, header & footer","Custom class palette","Change appearance by activity"];
+ const groups=labels.map(label=>visualGroups.find(box=>box.querySelector("summary").textContent===label));
+ if(groups.some(x=>!x))throw Error("Appearance category contract changed");
+ // Organize related controls together, retaining the actual DOM nodes and reset ownership.
+ for(const [index,keys] of [[1,["barFill","barDirection","barOpacity"]],[3,["ownHighlight"]],[5,["showHeader","showColumnLabels","showPerformance"]]]){
+  for(const key of keys){const row=$(key).closest(".setting");groups[index].querySelector("summary").after(row);}
+ }
+ const saved=$("saved-looks").closest("details");
+ const footer=MeterRender.el("div","editor-footer");footer.append($("preset-modified"),$("appearance-reset").parentElement,$("appearance-feedback"));visualOptions.append(footer);
+ visualOptions.insertBefore($("look-review"),body);
+ expandLooks(true);allLooks.hidden=true;$("visual-index").closest("label").hidden=true;visualOptions.querySelector(".ux-mode").hidden=true;
+ const appearance=pages(nav,body,[
+  ["presets","Presets",[gallery]],
+  ["layout","Layout",[$("panel-options"),$("bar-options"),groups[0]]],
+  ["bars","Bars & color",[groups[1],groups[6]]],
+  ["fonts","Text & icons",[$("quick-text-size-field"),groups[2]]],
+  ["rows","Rows & highlights",[groups[3],groups[4]]],
+  ["header","Header & footer",[groups[5]]],
+  ["standby","Standby Card",[standbySection]],
+  ["profiles","Saved looks",[saved,groups[7]]]
+ ]);
+ for(const detail of root.querySelectorAll("details"))plain(detail);
+ const preview=layout.querySelector(".appearance-preview-panel"),card=$("standby-preview"),origin=card.parentElement;
+ const slot=MeterRender.el("div","editor-standby-preview");preview.append(slot);
+ function syncPreview(){
+  const isStandby=nav.querySelector('[aria-controls="appearance-pages-standby"]').getAttribute("aria-selected")==="true";
+  layout.classList.toggle("editor-standby-mode",isStandby);
+  if(isStandby){if(card.parentElement!==slot)slot.append(card);}
+  else if(card.parentElement!==origin)origin.prepend(card);
+ }
+ nav.addEventListener("click",syncPreview);nav.addEventListener("keydown",syncPreview);
+ new MutationObserver(syncPreview).observe(nav,{subtree:true,attributes:true,attributeFilter:["aria-selected"]});
+ syncPreview();
+ const settings=$("meter-panel-settings"),settingsNav=MeterRender.el("nav","editor-tabs"),settingsBody=MeterRender.el("div","editor-page-body settings-page-body");
+ settingsNav.id="settings-pages";settingsNav.setAttribute("aria-label","DPS Meter settings categories");
+ settings.querySelector(".section-head").after(settingsNav,settingsBody);
+ const readability=[...settings.querySelectorAll("details")].find(d=>d.querySelector(":scope > summary")?.textContent.includes("Readability"));
+ const preferences=pages(settingsNav,settingsBody,[
+  ["general","Overlay & visibility",[$("meter-general"),readability]],
+  ["tracking","Combat tracking",[trackingLine,trackingEditor]],
+  ["display","Display & columns",[display]],
+  ["history","Recording & history",[$("meter-history-config")]]
+ ]);
+ for(const detail of settingsBody.querySelectorAll("details"))plain(detail);
+ window.revealMeterEditor=node=>{if(appearance.reveal(node)){syncPreview();return;}preferences.reveal(node);};
+})();
+const changed=MeterRender.el("section","editor-changes");changed.id="look-changes";changed.hidden=true;
+const changesHeading=MeterRender.el("h3","","Modified settings");changesHeading.tabIndex=-1;
+const changesClose=MeterRender.el("button","","Close");changesClose.type="button";changesClose.onclick=()=>{changed.hidden=true};
+changed.append(changesHeading,changesClose);$("meter-appearance").prepend(changed);
 function showChanges(){
  const baseline={...defaults,...(builtins[appearanceBase]||{})};
- const list=MeterRender.el("div","toolbar");
+ const list=MeterRender.el("dl","editor-change-list");
  for(const key of Object.keys(defaults)){
-  const node=$(key);
-  if(!node||!Object.hasOwn(baseline,key)||prefs[key]===baseline[key])continue;
-  const b=MeterRender.el("button","",node.closest("label")?.querySelector("b")?.textContent||key);
-  b.onclick=()=>{visualMode(true);const tab=node.closest("[role=tabpanel]");if(tab)selectMeterTab(tab.id.replace("meter-panel-",""));for(let el=node.parentElement;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;node.focus();node.dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
-  list.append(b);
+  const node=$(key);if(!node||!Object.hasOwn(baseline,key)||prefs[key]===baseline[key])continue;
+  const label=node.closest("label")?.querySelector("b")?.textContent||key;
+  const value=node.type==="checkbox"?(node.checked?"On":"Off"):node.selectedOptions?.[0]?.textContent||String(node.value);
+  list.append(MeterRender.el("dt","",label),MeterRender.el("dd","",value));
  }
-
- for(const key of captureKeys){
-  if(appliedPolicy?.[key]===captureDefaults[key])continue;
-  const node=$("capture-"+key),b=MeterRender.el("button","",node.closest("label")?.querySelector("b")?.textContent||key);
-  b.onclick=()=>{jumpToSettings("meter-tracking");for(let el=node.parentElement;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;node.focus();node.dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
-  list.append(b);
- }
- for(const [scope,key] of Object.entries(contentThemes)){if(!key)continue;const node=$("theme-"+scope);if(!node)continue;const b=MeterRender.el("button","","Activity override · "+scope);b.onclick=()=>{visualMode(true);for(let el=node.parentElement;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;node.focus();node.dispatchEvent(new Event("companion-reveal",{bubbles:true}))};list.append(b);}
- if(!list.childElementCount)list.textContent="No changes from "+(presetLabels[appearanceBase]||"defaults")+".";
- changed.querySelector(".toolbar")?.remove();changed.append(list);
+ for(const key of captureKeys)if(appliedPolicy?.[key]!==captureDefaults[key]){const node=$("capture-"+key);list.append(MeterRender.el("dt","",node?.closest("label")?.querySelector("b")?.textContent||key),MeterRender.el("dd","","Modified"));}
+ for(const [scope,key] of Object.entries(contentThemes))if(key)list.append(MeterRender.el("dt","","Activity override · "+scope),MeterRender.el("dd","",key));
+ changed.querySelector("dl")?.remove();changed.append(list);
+ if(!list.childElementCount)list.textContent="No changed settings.";
 }
-$("quick-text-size-field").before(changed);
-changed.parentNode.addEventListener("change",()=>{if(changed.open)showChanges()});
-$("visual-advanced").addEventListener("click",()=>{expandLooks(true);if(!visualGroups.some(box=>box.open))selectVisualCategory(0)});
-$("visual-quick").addEventListener("click",()=>{expandLooks(false);for(const box of visualGroups)box.open=false});
 $("preset-import").textContent="Preview import";
 $("preset-load").textContent="Preview saved";
 $("appearance-reset").textContent="Restore default appearance";
@@ -834,8 +870,8 @@ async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.s
 start().catch(e=>{document.body.dataset.meterReady="false";feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
 a2.on("companionTask",id=>{
  if(id==="changes"){
-  selectMeterTab("appearance");visualMode(true);changed.open=true;showChanges();
-  const focus=changed.querySelector("summary");focus.focus();focus.dispatchEvent(new Event("companion-reveal",{bubbles:true}));return;
+  selectMeterTab("appearance");changed.hidden=false;showChanges();
+  const focus=changesHeading;focus.focus();focus.dispatchEvent(new Event("companion-reveal",{bubbles:true}));return;
  }
  if(id==="meter-history"){selectMeterTab("history");return;}if(id==="meter-live"){selectMeterTab("live");return;}if(id==="preview"){selectMeterTab("live");if(!previewMode)$("appearance-preview").click();return;}
  if(!["meter-standby","meter-appearance","meter-history-config","meter-tracking","meter-general","meter-combat","saved-looks"].includes(id))return;

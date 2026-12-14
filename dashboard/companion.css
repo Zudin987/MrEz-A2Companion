@@ -406,9 +406,35 @@ main{padding-block:var(--space-5) 32px}
 @media(max-width:899px){
  .ux-side-sheet[open]{position:relative;inset:auto;width:100%;max-height:none;overflow:visible;overscroll-behavior:auto;scrollbar-gutter:auto;padding:16px;margin:12px 0;box-shadow:none}
  .ux-side-sheet[open]>summary{position:static;margin:-16px -16px 16px;padding:12px 16px}
- #overlay-visibility:has(>#layout-profiles[open])>:not(#layout-profiles),
- #preferences:has(>#workspace-backup[open])>:not(#workspace-backup),
- #overlay-visibility:has(#visibility-custom[open])>:not(.panel:has(#visibility-custom)),
- #overlay-visibility .panel:has(>#visibility-custom[open])>:not(#visibility-custom){display:none}
- #overlay-visibility .panel:has(>#visibility-custom[open]){padding:0;margin:0;background:transparent;border:0}
+ /* Only legacy side sheets may hide surrounding controls; flat pages must retain their navigation. */
+ #overlay-visibility:has(>.ux-side-sheet#layout-profiles[open])>:not(#layout-profiles),
+ #preferences:has(>.ux-side-sheet#workspace-backup[open])>:not(#workspace-backup),
+ #overlay-visibility:has(.ux-side-sheet#visibility-custom[open])>:not(.panel:has(#visibility-custom)),
+ #overlay-visibility .panel:has(>.ux-side-sheet#visibility-custom[open])>:not(#visibility-custom){display:none}
+ #overlay-visibility .panel:has(>.ux-side-sheet#visibility-custom[open]){padding:0;margin:0;background:transparent;border:0}
 }
+
+/* Direct actions: no overflow menu or secondary accordion. */
+.compact-panel .assistant-direct-actions{display:flex;align-items:center;gap:8px;margin:12px 0 0;width:auto;flex-wrap:wrap}
+.compact-panel .assistant-direct-actions button{min-height:34px;padding:6px 10px;background:transparent;border-color:transparent;color:var(--muted);font-size:12px}
+.compact-panel .assistant-direct-actions button:hover:not(:disabled){color:var(--text);background:var(--inset);border-color:var(--border)}
+.compact-panel .assistant-direct-actions button:focus-visible{outline:2px solid var(--accent)}
+
+/* Explicit return navigation above every assistant, independent of its enable state. */
+.pane>.assistant-back{display:inline-flex;align-items:center;min-height:32px;padding:4px 0;margin:0 0 8px;border:0;border-radius:4px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;text-align:left}
+.pane>.assistant-back:hover{color:var(--info);background:transparent}
+.pane>.assistant-back:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.pane>.assistant-back+h1{margin-top:0}
+
+/* Local pages use the same quiet, underlined navigation as DPS Appearance. */
+.workspace-local-tabs{display:flex;flex-wrap:wrap;gap:0 18px;border-bottom:1px solid var(--border);margin:16px 0;padding:0;background:transparent}
+.workspace-local-tabs>button{min-height:42px;padding:8px 2px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted);font-size:13px}
+.workspace-local-tabs>button[aria-selected=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:650;background:transparent}
+.workspace-local-tabs>button:hover:not(:disabled){color:var(--text);background:transparent}
+.workspace-local-body,.workspace-local-page{min-width:0}
+.workspace-local-page[hidden],.workspace-flat-section>summary{display:none!important}
+.workspace-local-page>.panel{margin-top:0;margin-bottom:16px}
+.workspace-flat-section:not(.panel){border:0;background:transparent;padding:0;margin-top:16px}
+.workspace-flat-section:not(.panel)>h2{font-size:14px;margin-bottom:12px}
+.workspace-local-page .session-tools{margin-top:0!important;margin-bottom:16px}
+@media(max-width:600px){.workspace-local-tabs{gap:0 12px}.workspace-local-tabs>button{font-size:12px;min-height:36px}}

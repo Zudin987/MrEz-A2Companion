@@ -355,7 +355,7 @@ $("options").addEventListener("click", event => {
   event.target.setAttribute("aria-expanded", String(!settings.hidden));
   if (!settings.hidden) $("show-overlay").focus();
 });
-a2.on("companionTask",task=>{if(task!=="preview")return;if($("settings").hidden)$("options").click();$("test").focus({preventScroll:true});$("test").dispatchEvent(new Event("companion-reveal",{bubbles:true}));});
+a2.on("companionTask",task=>{if(task!=="preview")return;const page=$("timer-pages-notifications-tab");if(page)page.click();else if($("settings").hidden)$("options").click();$("test").focus({preventScroll:true});$("test").dispatchEvent(new Event("companion-reveal",{bubbles:true}));});
 const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound", community:"community",motion:"motion",size:"size",chime:"chime",volume:"volume","lead-minutes":"leadMinutes"};
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
