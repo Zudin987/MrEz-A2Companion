@@ -1518,6 +1518,40 @@ prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins
 prepared.set(framePath,replaceOnce(prepared.get(framePath),'      "meter.details": ([ids]) => {','      "meter.practice": ([enabled,scope,seconds]) => {\n        if(id!=="dps-meter"||!docked||!allowed("storage"))throw Error("Practice unavailable");\n        if(typeof enabled!=="boolean"||!["self","party"].includes(scope)||![0,60,180,300].includes(seconds))throw Error("Invalid practice setup");\n        return call("companion_meter_practice",{enabled,scope,seconds});\n      },\n      "meter.details": ([ids]) => {','session practice bridge'));
 prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    meterDetails: ids => call("meter.details",[ids]),','    meterDetails: ids => call("meter.details",[ids]),\n    meterPractice: (enabled,scope,seconds) => call("meter.practice",[enabled,scope,seconds]),','practice SDK'));
 
+
+// Share the bundled Black Cloud collection schema and genus catalogue with the
+// native stat planner, even when its shop overlay is disabled. Host-only builds
+// have no collection reference and deliberately keep the manual fallback.
+const petBundle=path.join(upstream,'src-tauri/companion-bundle/black-cloud-cards');
+const petReference={decoders:[],genus:{}};
+if(fs.existsSync(path.join(petBundle,'manifest.json'))){
+ const wanted=new Set(['pet-list','level-up','pet-unlocked']);
+ petReference.decoders=JSON.parse(fs.readFileSync(path.join(petBundle,'manifest.json'),'utf8')).decoders.filter(d=>wanted.has(d.name));
+ if(petReference.decoders.length!==wanted.size)throw Error('Incomplete bundled pet collection decoder schema');
+ const panel=fs.readFileSync(path.join(petBundle,'panel.js'),'utf8');
+ const catalogue=panel.match(/const marketCatalog\s*=\s*\{([\s\S]*?)\n\};/);
+ if(!catalogue)throw Error('Bundled pet genus catalogue missing');
+ for(const line of catalogue[1].split('\n')){
+  const match=line.match(/^\s*\d+\s*:\s*(\{.*\}),?\s*$/);if(!match)continue;
+  const item=JSON.parse(match[1]);if(item.kind!=='pet')continue;
+  if(!Number.isSafeInteger(item.id)||!['cogni','fera','natura','varian','special'].includes(item.genus))throw Error('Invalid bundled pet genus');
+  if(petReference.genus[item.id]&&petReference.genus[item.id]!==item.genus)throw Error('Conflicting bundled pet genus');
+  petReference.genus[item.id]=item.genus;
+ }
+ if(Object.keys(petReference.genus).length<100)throw Error('Incomplete bundled pet genus catalogue');
+}
+prepared.set('src-tauri/src/plugins/companion_pet_reference.json',JSON.stringify(petReference));
+prepared.set('src-tauri/src/plugins/companion_pet_collection.rs',fs.readFileSync(path.join(root,'native/companion_pet_collection.rs'),'utf8'));
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body.len());','        companion_policy::observe_probe(opcode,body.len());\n        companion_pet_collection::observe(opcode,body);','observe bounded pet collection using bundled schema');
+plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_pet_collection;','register shared pet collection module');
+plugins=replaceOnce(plugins,'                            if !running {if let Some(state)=app.try_state::<AppState>(){state.data_storage.cancel_companion_practice();}}','                            if !running {companion_pet_collection::end_session();if let Some(state)=app.try_state::<AppState>(){state.data_storage.cancel_companion_practice();}}','invalidate pet collection when game closes');
+prepared.set(pluginPath,plugins);
+let petData=prepared.get(dataPath);
+petData=replaceOnce(petData,'        tracing::info!("login started");','        tracing::info!("login started");\n        crate::plugins::companion_pet_collection::begin_login();','invalidate pet collection on login');
+petData=replaceOnce(petData,'    pub fn local_character_name(&self) -> Option<String> {','    pub fn companion_pet_identity_ready(&self) -> bool {\n        let inner=self.inner.read();\n        inner.login_started.is_none() && inner.local_identity_from_game && inner.local_player_id.is_some() && inner.local_character_name.is_some()\n    }\n\n    pub fn local_character_name(&self) -> Option<String> {','never attribute pre-identity pet data');
+prepared.set(dataPath,petData);
+
 // Trusted workspace-only stat snapshot; no extra capture retention or subscription.
 const pveScripts=fs.readFileSync(path.join(root,'dashboard/pve-stat-model.js'),'utf8')+'\n'+fs.readFileSync(path.join(root,'dashboard/pve-stat-view.js'),'utf8');
 prepared.set('public/companion.js',replaceOnce(prepared.get('public/companion.js'),'if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}',pveScripts+'\nif(!invoke){say("Desktop engine unavailable — browser preview.",true);return}','initialize PvE view inside workspace before boot'));

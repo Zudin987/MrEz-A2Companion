@@ -12,8 +12,9 @@ pub(crate) fn companion_pve_stats(app:tauri::AppHandle,window:tauri::WebviewWind
     let whole=sheet.whole && actor.is_some() && name.is_some() && sheet.entity.map(|id|Some(i64::from(id))==actor).unwrap_or(true);
     let stats:std::collections::BTreeMap<u16,i32>=sheet.values.into_iter().filter(|(id,_)|matches!(*id,5|8|14|100|104|110|128|318|427|429|591)).collect();
     let genus=if whole{d.own_genus()}else{None};
+    let pets=if whole && d.companion_pet_identity_ready(){name.as_deref().and_then(|n|companion_pet_collection::snapshot(server,n))}else{None};
     if d.local_player_id()!=actor || d.local_character_name()!=name || d.own_server()!=server{return Err("Character changed during stat read.".into())}
-    Ok(serde_json::json!({"actor":actor,"name":name,"server":server,"whole":whole,"stats":stats,"genus":genus,"class":job,"level":profile.level,"map":d.companion_map_id()}))
+    Ok(serde_json::json!({"actor":actor,"name":name,"server":server,"whole":whole,"stats":stats,"genus":genus,"pets":pets,"class":job,"level":profile.level,"map":d.companion_map_id()}))
 }
 
 

@@ -72,3 +72,16 @@ assert.equal(M.validateManual({petOwned:{acc:-1,crit:Infinity,pve:25}}).petOwned
 assert.equal(M.distribution(base,genus,'crit',{items:[{main:[{id:'Critical',value:'9000'}]}]},manual).rows.some(x=>x.name.includes('(manual)')),false);
 for(const id of ['pve-manual-save','pve-manual-clear','pve-equipped-effects','pve-title-reference','pve-wing-reference'])assert.match(html,new RegExp('id="'+id+'"'));
 console.log('PASS collection attribution: official title lines, exact wing identity, shared pets/mounts, separate PvE ratings, residual reconciliation and no double-counting');
+
+const autoPets={acc:110,crit:74,precision:40,count:210};
+for(const stat of ["acc","crit"]){
+ const d=M.distribution(base,genus,stat,snapshot,manual,autoPets);
+ assert.equal(d.rows.find(x=>x.name==="Pets / mounts · owned effects (automatic)").value,autoPets[stat]);
+ assert.equal(d.rows.some(x=>x.name==="Pets / mounts · owned effects (manual)"),false);
+ assert.equal(d.rows.reduce((s,x)=>s+x.value,0),d.total);
+}
+assert.equal(M.petRatings({acc:8,crit:0,precision:0,count:1}),null);
+assert.equal(M.petRatings(null),null);
+assert.equal(M.distribution(base,genus,"crit",snapshot,manual,{acc:0,crit:1500,precision:0,count:1000}).petConflict,true);
+assert.match(html,/id="pve-manual-pet-row"/);
+console.log("PASS automatic pet ratings replace manual fallback and preserve totals");

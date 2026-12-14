@@ -113,7 +113,12 @@ const PveStatModel = (function buildModel(catalog){
   if(wingData&&!snapshot.items.some(item=>item.id===wing.id))addEffects("Wing · equipped effects",wingData.lines);
   return [...buckets.values()];
  }
- function distribution(base,genus,stat,armory,manual){
+ function petRatings(pets){
+  if(!pets||!["acc","crit","precision","count"].every(k=>Number.isSafeInteger(pets[k])&&pets[k]>=0&&pets[k]<=4096))return null;
+  if(pets.acc>pets.count*2||pets.crit>pets.count*2||pets.precision>pets.count)return null;
+  return pets;
+ }
+ function distribution(base,genus,stat,armory,manual,pets){
   if(!base)return null;
   const isCrit=stat==="crit", raw=isCrit?base.crit:base.weapon+base.bonus, factor=isCrit?base.cf:base.af, pve=isCrit?0:base.pve;
   const rows=[];const allowed=isCrit?[128]:[104,318];
@@ -131,16 +136,20 @@ const PveStatModel = (function buildModel(catalog){
   const ext=armorySources(armory,stat);const ex=ext.reduce((s,x)=>s+x.direct,0),ep=ext.reduce((s,x)=>s+x.pve,0);
   const armoryConflict=ex>raw-g||ep>pve-gp;
   if(!armoryConflict)for(const e of ext)rows.push({name:e.name,value:e.direct+e.pve});
-  const remainingDirect=raw-g-(armoryConflict?0:ex),remainingPve=pve-gp-(armoryConflict?0:ep);
-  const manualRows=manualSources(manual,stat),mx=manualRows.reduce((s,x)=>s+x.direct,0),mp=manualRows.reduce((s,x)=>s+x.pve,0);
+  let remainingDirect=raw-g-(armoryConflict?0:ex),remainingPve=pve-gp-(armoryConflict?0:ep);
+  const pet=petRatings(pets),petDirect=pet?.[stat]||0,petConflict=!!pet&&petDirect>remainingDirect;
+  if(pet&&!petConflict){rows.push({name:"Pets / mounts · owned effects (automatic)",value:petDirect});remainingDirect-=petDirect;}
+  // A saved pet total is a fallback, never an addition to automatic values.
+  const effectiveManual=pet?{...manual,petOwned:undefined}:manual;
+  const manualRows=manualSources(effectiveManual,stat),mx=manualRows.reduce((s,x)=>s+x.direct,0),mp=manualRows.reduce((s,x)=>s+x.pve,0);
   const manualConflict=mx>remainingDirect+0.0001||mp>remainingPve+0.0001;
   // Reject the set instead of silently clipping or modifying the live total.
   if(!manualConflict&&!armoryConflict)for(const e of manualRows)rows.push({name:e.name,value:e.direct+e.pve});
   rows.push({name:"Unattributed raw ratings",value:round(remainingDirect+remainingPve-(!manualConflict&&!armoryConflict?mx+mp:0))});
   rows.push({name:stat==="crit"?"Critical Hit increase contribution":"Accuracy increase contribution",value:round(raw*(factor-1))});
-  return {rows,boards,total:round(raw*factor+pve),genusKnown:!!genus,armoryConflict,manualConflict,raw,pve,genusDirect:g,genusPve:gp};
+  return {rows,boards,total:round(raw*factor+pve),genusKnown:!!genus,armoryConflict,manualConflict,petConflict,raw,pve,genusDirect:g,genusPve:gp};
  }
- return {catalog,decode,scenario,assessment,distribution,armorySources,mapTarget,compareAccuracy,wingReference,wingEffects,effectRatings,equippedTitles,validateManual};
+ return {catalog,decode,scenario,assessment,distribution,armorySources,mapTarget,compareAccuracy,wingReference,wingEffects,effectRatings,equippedTitles,validateManual,petRatings};
 })([
   {
     "id": "ludra-hm",

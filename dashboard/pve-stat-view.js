@@ -22,14 +22,16 @@ function pvePersistManual(totals){
 }
 function pveSaveManual(clear=false){
  if(!pveCurrent?.base||!pveManualKey)return;
- const draft={};
+ const automatic=PveStatModel.petRatings(pveCurrent?.pets);
+ const draft=!clear&&automatic&&pveManual.petOwned?{petOwned:pveManual.petOwned}:{};
  if(!clear)for(const el of pveManualInputs()){
+  if(el.disabled)continue;
   if(el.value==="")continue;
   if(!el.validity.valid||!Number.isFinite(el.valueAsNumber)){pveManualNotice="Enter flat values between 0 and 10,000, or leave blank.";el.reportValidity();pveRender();return;}
   const [key,stat]=el.dataset.pveManual.split(":");(draft[key]??={})[stat]=el.valueAsNumber;
  }
  const checked=PveStatModel.validateManual(draft);
- const conflict=["acc","crit"].some(stat=>{const d=PveStatModel.distribution(pveCurrent.base,pveCurrent.genus,stat,pveArmory,checked);return d?.invalid||d?.manualConflict||d?.armoryConflict;});
+ const conflict=["acc","crit"].some(stat=>{const d=PveStatModel.distribution(pveCurrent.base,pveCurrent.genus,stat,pveArmory,checked,pveCurrent.pets);return d?.invalid||d?.manualConflict||d?.armoryConflict;});
  if(conflict&&!clear){pveManualNotice="Totals conflict with the current game snapshot or import. Refresh the import or check the values; nothing saved.";pveRender();return;}
  if(pvePersistManual(checked)){pveManual=checked;pveFillManual();pveManualNotice=clear?"Collection totals cleared.":"Collection totals saved on this PC.";}
  pveRender();
@@ -60,8 +62,11 @@ function pveRenderEffects(){
   for(const t of titles)pveEffectCard(root,t.name+(t.category?" · "+t.category:""),t.equipped,accepted.includes(t)?"Official listed equipped effects":"Official listed effects · attribution not verified",t.listedOwned);
   if(Number.isInteger(snapshot.titleOwnedCount))root.append(make("small","pve-muted","Titles owned: "+snapshot.titleOwnedCount+(Number.isInteger(snapshot.titleTotalCount)?" / "+snapshot.titleTotalCount:"")+" · complete owned rating totals not verified."));
   if(snapshot.wing){const wing=M.wingEffects(snapshot.wing);pveEffectCard(root,snapshot.wing.name+(Number.isInteger(snapshot.wing.enchant)?" · +"+snapshot.wing.enchant:""),wing?.lines,wing?.source||"Official equipped wing identity · no matching effect reference");}
-  if(snapshot.pet)pveEffectCard(root,snapshot.pet.name+(Number.isInteger(snapshot.pet.level)?" · Lv. "+snapshot.pet.level:""),null,"Official active pet/mount · collection effects entered separately");
+  if(snapshot.pet)pveEffectCard(root,snapshot.pet.name+(Number.isInteger(snapshot.pet.level)?" · Lv. "+snapshot.pet.level:""),null,"Official active pet/mount · collection effects are independent of the active pet");
  }
+ const pet=M.petRatings(pveCurrent?.pets);
+ if(pet)pveEffectCard(root,"Pet / mount Owned Effects",["Accuracy Bonus +"+pet.acc,"Critical Hit +"+pet.crit,"Precision +"+pet.precision],"Automatic · "+pet.count+" owned pets · direct ratings only; Precision conversion is not attributed yet.");
+ else root.append(make("p","pve-muted","Pet collection not fully synced. Log in with Companion open; manual pet totals remain available as a fallback."));
  const reference=pveGet("wing-reference"),previous=reference.value;
  reference.replaceChildren();const placeholder=make("option","","Select a wing");placeholder.value="";reference.append(placeholder);
  for(const w of M.wingReference){const opt=make("option","",w.name);opt.value=String(w.ids[0]);reference.append(opt);}
@@ -93,7 +98,9 @@ function pveRender(){
  pveGet("capture").textContent=base?"Game snapshot · may include active buffs":pveCurrent?"Incomplete game stat sheet · log in again if needed":"Waiting for game telemetry";
  pveGet("armory-refresh").disabled=!base||pveArmoryLoading;
  pveGet("armory-clear").disabled=!pveArmory;
- const manualEnabled=!!base&&!!pveManualKey;for(const el of pveManualInputs())el.disabled=!manualEnabled;pveGet("manual-save").disabled=!manualEnabled;pveGet("manual-clear").disabled=!manualEnabled;
+ const manualEnabled=!!base&&!!pveManualKey,automaticPets=!!M.petRatings(pveCurrent?.pets);
+ for(const el of pveManualInputs())el.disabled=!manualEnabled||(automaticPets&&el.dataset.pveManual.startsWith("petOwned:"));
+ pveGet("manual-pet-row").hidden=automaticPets;pveGet("manual-save").disabled=!manualEnabled;pveGet("manual-clear").disabled=!manualEnabled;
  pveGet("manual-state").textContent=pveManualNotice|| (manualEnabled?"Optional · saved per character and server.":"Connect a character with a complete stat sheet to enter collection totals.");
  pveGet("armory-state").textContent=pveArmoryLoading?"Reading public armory… equipment slots are requested sequentially.":pveArmoryNotice|| (pveArmory?`${pveArmory.items.length}/${pveArmory.slotCount} equipment details · ${pveArmory.boards.length}/${pveArmory.boardCount??"?"} boards · snapshot may lag the game.`:"Optional: retrieve your public character equipment and board details from NCSOFT. No automatic network polling.");
  pveGet("baseline").disabled=!base;pveGet("clear-baseline").disabled=!pveBaseline;
@@ -113,10 +120,10 @@ function pveRender(){
  const rows=[["Current observed",live],["Confirmed unbuffed",M.scenario(pveBaseline?.base,{pos:opt.pos})],["Party aura",M.scenario(pveBaseline?.base,{pos:opt.pos,aura:opt.aura})],["Aura + food",M.scenario(pveBaseline?.base,{pos:opt.pos,aura:opt.aura,food:opt.food,foodValue:opt.foodValue})],["Full hypothetical scenario",sim]];
  for(const [name,v] of rows)pveRow(body,[name,pveFmt(v?.accuracy),pveFmt(v?.critical),v?(M.assessment(M.compareAccuracy(v,boss),boss.acc).kind==="good"&&M.assessment(v.critical,boss.crit).kind==="good"?"Both references met":"See benchmark ranges"):"—"]);
  pveGet("delta-result").textContent=sim?"Simulated vs confirmed baseline: "+pveSigned(sim.accuracy-pveBaseline.base.accuracy)+" accuracy · "+pveSigned(sim.critical-M.scenario(pveBaseline.base,{pos:opt.pos}).critical)+" crit equivalent":"Simulation unavailable until a baseline is confirmed.";
- const stat=pveGet("distribution-stat").value,d=M.distribution(base,pveCurrent?.genus,stat,pveArmory,pveManual),chart=pveGet("sources"),details=pveGet("board-body");chart.replaceChildren();details.replaceChildren();
+ const stat=pveGet("distribution-stat").value,d=M.distribution(base,pveCurrent?.genus,stat,pveArmory,pveManual,pveCurrent?.pets),chart=pveGet("sources"),details=pveGet("board-body");chart.replaceChildren();details.replaceChildren();
  if(!d||d.invalid){chart.textContent=d?.invalid?"Genus and live ratings disagree. Refresh the Genus window; no source estimate shown.":"Awaiting a complete stat sheet and active Genus data.";pveGet("attribution").textContent="—";}
  else{
-  pveGet("attribution").textContent=d.armoryConflict?"Armory figures conflict with live ratings; imported and manual figures excluded.":d.manualConflict?"Saved collection totals exceed the unexplained ratings; excluded until corrected.":pveArmory?"Provisional armory effects + live Genus + saved collections + residual":d.genusKnown?"Active Genus lines + saved collections + residual":"No Genus snapshot yet · saved collections and residual";
+  pveGet("attribution").textContent=d.petConflict?"Automatic pet ratings conflict with the current stat sheet; excluded.":d.armoryConflict?"Armory figures conflict with live ratings; imported and manual figures excluded.":d.manualConflict?"Saved collection totals exceed the unexplained ratings; excluded until corrected.":pveArmory?"Provisional armory effects + live Genus + saved collections + residual":d.genusKnown?"Active Genus lines + saved collections + residual":"No Genus snapshot yet · saved collections and residual";
   const labels={2:"Cogni",3:"Fera",4:"Natura",5:"Varian",6:"Special"};
   for(const row of d.rows){const line=make("div","pve-source"),head=make("div","pve-source-head"),meter=make("div","pve-track"),fill=make("span","pve-fill");head.append(make("span","",row.name),make("strong","",pveSigned(row.value)));fill.style.width=(d.total>0?Math.min(100,Math.max(0,row.value/d.total*100)):0)+"%";if(row.name.startsWith("Unattributed"))fill.classList.add("pve-unknown");meter.append(fill);line.append(head,meter);chart.append(line);}
   for(const row of d.boards)pveRow(details,[labels[row.id]||"Board "+row.id,pveFmt(row.direct),pveFmt(row.pve)]);
