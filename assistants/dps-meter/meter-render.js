@@ -205,8 +205,8 @@ const MeterRender=(()=>{
   if(root.dataset.metric!==metric)root.dataset.metric=metric;
   const all=MeterLogic.rows(view),leader=all.reduce((max,r)=>Math.max(max,Number.isFinite(r[metric])?r[metric]:0),0);const ranked=all.sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));
   root.classList.toggle("historical",historical);
-  const frames=!historical&&!view?.idle&&!view?.ended&&Array.isArray(view?.partyFrames)?view.partyFrames.slice(0,32):[];state.frames.hidden=!frames.length;
-  const frameSig=JSON.stringify(frames);if(state.frameSig!==frameSig){state.frameSig=frameSig;state.frames.replaceChildren(...frames.map(f=>{const node=el("div","party-frame"),name=el("span","frame-name",f.name||"Unknown member"),bar=el("span","frame-bar"),fill=el("span","frame-fill"),value=el("strong","frame-value");const known=Number.isFinite(f.hp)&&f.hp>=0,max=known&&Number.isFinite(f.max)&&f.max>0&&f.hp<=f.max,pct=max?100*f.hp/f.max:null;node.dataset.state=!known?"unknown":f.hp===0?"dead":pct!==null&&pct<30?"low":"observed";node.style.setProperty("--frame-job",MeterLogic.color(f.job));name.title=f.name||"Unknown member";fill.style.width=pct===null?"0%":pct+"%";bar.append(fill);put(value,!known?"Unknown":f.hp===0?"Dead":pct===null?MeterLogic.fmt(f.hp)+" HP":Math.round(pct)+"%");node.append(name,value,bar);return node;}));}
+  state.frames.hidden=true;
+  if(state.frames.childElementCount)state.frames.replaceChildren();
   const target=view?.targetName||"Waiting for combat";
   const partyCount=view?.partySize?ranked.length+"/"+view.partySize:ranked.length;
   put(state.target,target);

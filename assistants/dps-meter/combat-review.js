@@ -53,15 +53,15 @@ const CombatReview=(()=>{
    r.buffLastIdentity=buff.identity;r.buffLastAt=buff.at;
    r.buffTicks++;
    const observed=new Map(buff.buffs.slice(0,64).filter(b=>b&&Number.isSafeInteger(b.id)).map(b=>[b.id,b]));
-   const prior=r.buffPrevious,paired=continuous&&prior?.identity===buff.identity&&prior.tick<t&&t-prior.tick<3500&&buff.at>prior.sampleAt&&buff.at-prior.sampleAt<3500&&Number.isFinite(player.damage)&&Number.isFinite(prior.damage)&&player.damage>=prior.damage;
-   const previousIds=new Set(paired?prior.ids:[]);const damage=paired?player.damage-prior.damage:null;
+   const prior=r.buffPrevious,paired=continuous&&prior?.identity===buff.identity&&prior.tick<t&&t-prior.tick<3500&&buff.at>prior.sampleAt&&buff.at-prior.sampleAt<3500;
+   const previousIds=new Set(paired?prior.ids:[]);
    for(const [id,b] of observed){
     let x=r.buffs.find(item=>item.id===id);
     if(!x&&r.buffs.length<48)r.buffs.push(x={id,name:String(b.name||id).slice(0,60),ticks:0});
-    if(x&&x.last!==t){x.ticks++;x.last=t;if(paired){if(previousIds.has(id)){x.pairedIntervals=(x.pairedIntervals||0)+1;x.alignedDamage=(x.alignedDamage||0)+damage;}else{x.observedStarts=(x.observedStarts||0)+1;}}}
+    if(x&&x.last!==t){x.ticks++;x.last=t;if(paired&&!previousIds.has(id))x.observedStarts=(x.observedStarts||0)+1;}
    }
    if(paired){const add=label=>{const list=r.buffMarkers??=[];list.push({ms:Math.max(0,t-v.start),label});if(list.length>24)list.shift();};for(const x of r.buffs){if(previousIds.has(x.id)&&!observed.has(x.id)){x.observedEnds=(x.observedEnds||0)+1;add(x.name+" · observed end");}else if(!previousIds.has(x.id)&&observed.has(x.id))add(x.name+" · observed start");}}
-   r.buffPrevious={identity:buff.identity,tick:t,sampleAt:buff.at,damage:player.damage,ids:[...observed.keys()]};
+   r.buffPrevious={identity:buff.identity,tick:t,sampleAt:buff.at,ids:[...observed.keys()]};
   }else delete r.buffPrevious;
   return v;
  }
@@ -175,8 +175,8 @@ const CombatReview=(()=>{
   if(r?.buffTicks){
    line("Sampled buff presence · "+r.buffTicks+" of "+r.ticks+" samples (not verified uptime)",true);
    const prior=match&&base?.review?.buffTicks?new Map(base.review.buffs.map(b=>[b.id,b])):null;
-   for(const b of r.buffs){const coverage=b.ticks*100/r.buffTicks,old=prior?.get(b.id),delta=old?coverage-old.ticks*100/base.review.buffTicks:null;line(b.name+" · "+pct(coverage)+(delta===null?"":(" · "+(delta>=0?"+":"")+delta.toFixed(1)+" pp vs baseline"))+(b.pairedIntervals?" · "+fmt(b.alignedDamage)+" damage between "+b.pairedIntervals+" consecutive presence pairs":"")+(b.observedStarts||b.observedEnds?" · observed transitions +"+(b.observedStarts||0)+"/−"+(b.observedEnds||0):"")); }
-   line("Damage between presence samples is not verified full-time buff coverage or added damage. Buff overlaps may count the same damage; do not sum these figures.");
+   for(const b of r.buffs){const coverage=b.ticks*100/r.buffTicks,old=prior?.get(b.id),delta=old?coverage-old.ticks*100/base.review.buffTicks:null;line(b.name+" · "+pct(coverage)+(delta===null?"":(" · "+(delta>=0?"+":"")+delta.toFixed(1)+" pp vs baseline"))+(b.observedStarts||b.observedEnds?" · observed transitions +"+(b.observedStarts||0)+"/−"+(b.observedEnds||0):"")); }
+   line("Observed presence and transitions depend on received samples; they are not verified uptime.");
   }
   if(base&&base.id!==v.id&&MeterLogic.rotationComparable(base,v)&&Array.isArray(base.castOrder)&&Array.isArray(v.castOrder)){
    const a=MeterLogic.rotation(base,30),b=MeterLogic.rotation(v,30);line("Private rotation comparison · opening 30s",true);

@@ -7,7 +7,7 @@ function forgetEncounter(keepWatch=false){standbyForIdle=false;if(live)remember(
 const feedback=m=>Companion.put($("feedback"),m);
 const appearanceFeedback=m=>Companion.put($("appearance-feedback"),m);
 const previewDemos=[MeterLogic.demo(),MeterLogic.demo(true)];
-let previewFrame=0,appearanceBase="";
+let appearanceBase="";
 for(const [height,label] of [[20,"Dense"],[22,"Compact"],[25,"Standard"],[28,"Roomy"],[32,"Large"],[36,"Tall"]])$("rowHeight").add(new Option(label+" ("+height+" px)",String(height)));
 const WALLPAPER_KEY="meter-standby-wallpaper";
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={};
@@ -30,7 +30,7 @@ $("capture-cancel").onclick=()=>{confirmedTracking=null;if(appliedPolicy){captur
 function captureRead(){return Object.fromEntries(captureKeys.map(k=>[k,typeof captureDefaults[k]==="boolean"?$("capture-"+k).checked:k==="dummySeconds"?Number($("capture-"+k).value):$("capture-"+k).value]));}
 let appliedPolicy=null,confirmedTracking=null;
 function captureWarning(){const v=captureRead();$("capture-warning").hidden=!(v.abyss||v.scope==="nearby");}
-function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),value=v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}appliedPolicy=captureRead();captureWarning();syncTrackingPreset();}
+function captureSync(v){for(const k of captureKeys){const e=$("capture-"+k),value=k==="frames"?false:v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}appliedPolicy=captureRead();captureWarning();syncTrackingPreset();}
 function pendingTracking(){
  const pending=JSON.stringify(appliedPolicy)!==JSON.stringify(captureRead());
  $("capture-cancel").hidden=!pending;syncTrackingPreset();if(confirmedTracking!==JSON.stringify(captureRead()))confirmedTracking=null;
@@ -199,11 +199,11 @@ a2.on("game",value=>{
  paint();
 });
 function paintAppearance(overrides={}){
- const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look={...prefs,...(comparing?undoLook.values:{}),...overrides};
+ const look={...prefs,...overrides};
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
- $("effective-theme").textContent=(comparing?"Previewing previous look · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,"")):"base appearance");
- const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,performanceWindow:look.performanceWindow},look);StandbyCard.setWallpaper(preview,wallpaper);return;}
- const demo=previewDemos[previewFrame],count=Number($("visual-preview-size").value),list=count===3?[demo.rows[0],demo.rows[1],demo.rows.find(x=>x.own)]:demo.rows.slice(0,count);for(let i=list.length;i<count;i++){const row=demo.rows[i%demo.rows.length];list.push({...row,id:100+i,name:"Sample "+(i+1),own:false,damage:Math.round(row.damage*.48),dps:Math.round(row.dps*.48)});}const total=list.reduce((n,row)=>n+row.damage,0);$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;MeterRender.render($("appearance-live-preview"),{...demo,rows:list.map(row=>({...row,share:total?100*row.damage/total:0,...($("visual-preview-state").value==="dead"&&row.own?{dead:true,deaths:1}:{})})),total,partySize:count,partyCurrentDps:list.reduce((n,row)=>n+(row.currentDps||0),0),partyAverageDps:list.reduce((n,row)=>n+row.dps,0)},{...look,enrageDurations:{"1:42":$("visual-preview-state").value==="warning"?Math.floor(demo.duration/1000)+15:465}});
+ $("effective-theme").textContent="Editing base · "+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,"")):"base appearance");
+ const stand=$("visual-preview-state").value==="standby";$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,performanceWindow:look.performanceWindow},look);StandbyCard.setWallpaper(preview,wallpaper);return;}
+ const demo=previewDemos[0],count=Number($("visual-preview-size").value),list=count===3?[demo.rows[0],demo.rows[1],demo.rows.find(x=>x.own)]:demo.rows.slice(0,count);for(let i=list.length;i<count;i++){const row=demo.rows[i%demo.rows.length];list.push({...row,id:100+i,name:"Sample "+(i+1),own:false,damage:Math.round(row.damage*.48),dps:Math.round(row.dps*.48)});}const total=list.reduce((n,row)=>n+row.damage,0);$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;MeterRender.render($("appearance-live-preview"),{...demo,rows:list.map(row=>({...row,share:total?100*row.damage/total:0,...($("visual-preview-state").value==="dead"&&row.own?{dead:true,deaths:1}:{})})),total,partySize:count,partyCurrentDps:list.reduce((n,row)=>n+(row.currentDps||0),0),partyAverageDps:list.reduce((n,row)=>n+row.dps,0)},{...look,enrageDurations:{"1:42":$("visual-preview-state").value==="warning"?Math.floor(demo.duration/1000)+15:465}});
 }
 function paintStandby(look){
  const preview=$("standby-preview");
@@ -333,7 +333,6 @@ $("retention-confirm").onclick=()=>{
 };
 $("meter-history-config").addEventListener("toggle",()=>{if(!$("meter-history-config").open)cancelRetention();});
 function changePreference(key,value){
- $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
  cancelAnimationFrame(pendingPreview);
  if(MeterLogic.appearanceKeys.includes(key)){const valid=MeterLogic.appearance({[key]:value});if(!Object.hasOwn(valid,key))return;value=valid[key];}
  prefs={...prefs,[key]:value};
@@ -381,7 +380,6 @@ for(const key of ["opacity","overall","scale","barOpacity"]){
 $("bar-opacity-auto").addEventListener("change",event=>changePreference("barOpacity",event.target.checked?-1:Number($("barOpacity").value)));
 for(const key of Object.keys(MeterLogic.visualSpecs)){const node=$(key);if(node?.type==="range"||node?.type==="color")node.addEventListener("input",()=>{const value=node.type==="range"?Number(node.value):node.value;if($(key+"-visual-value"))$(key+"-visual-value").textContent=visualValue(key,value);schedulePreview(key,value);});}
 for(const id of ["visual-preview-scene","visual-preview-size","visual-preview-state"])$(id).onchange=()=>paintAppearance();
-$("appearance-replay").onclick=()=>{previewFrame=1-previewFrame;paintAppearance();};
 
 async function saveWallpaper(choosePhoto){
  if(!ready||savingWallpaper)return;
@@ -492,7 +490,6 @@ function syncControls(){
  syncStandbyLayout();syncQuickTextSize();for(const [id,node] of quickVisualMap){node.value=$(id).value;const out=node.parentElement.querySelector("output");if(out)out.textContent=node.value;}
 }
 let undoLook=null;
-$("appearance-before").onclick=()=>{const b=$("appearance-before");b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));b.textContent=b.getAttribute("aria-pressed")==="true"?"Return to current look":"Compare previous look";paintAppearance();};
 function jumpToSettings(id){
  const tab=["meter-standby","meter-appearance","saved-looks"].includes(id)?"appearance":"settings";if(activeMeterTab!==tab)selectMeterTab(tab);
  const group=$(id);if(group.closest("details"))group.closest("details").open=true;
@@ -517,7 +514,6 @@ visualIndex.onchange=()=>{
 for(const b of document.querySelectorAll("[data-jump]"))b.onclick=()=>jumpToSettings(b.dataset.jump);
 $("appearance-undo").onclick=()=>{if(!undoLook)return;const previous=undoLook;undoLook=null;applyLook(previous.values,previous.base,false);$("appearance-undo").hidden=true;appearanceFeedback("Previous appearance restored.");};
 function applyLook(values,base="",remember=true){
- $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
  const clean=MeterLogic.completeLook(values);
  if(!clean){appearanceFeedback("No valid appearance settings found.");return;}
  if(remember){undoLook={values:MeterLogic.appearance(prefs),base:appearanceBase};$("appearance-undo").hidden=false;}
@@ -666,7 +662,6 @@ $("review-copy").onclick=async()=>{
 };
 function publicReportText(){if(!selected)return "";const v=MeterLogic.publicReport(selected);return ["Encounter · "+MeterLogic.elapsed(v.duration)+" · "+v.coverage+" coverage",...v.players.map(r=>r.label+" · "+(r.dps===null?"—":Math.round(r.dps))+" DPS · "+(r.hps===null?"—":Math.round(r.hps))+" HPS · "+(r.deaths??"—")+" deaths")].join("\n");}
 $("report-preview-button").onclick=()=>{$("report-preview").textContent=publicReportText();};
-$("report-html").onclick=()=>{if(!selected)return;const report=MeterLogic.publicReport(selected),escape=x=>String(x??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const content='<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;"><title>Anonymous encounter</title><style>body{background:#101a2a;color:#e5d4ac;font:16px system-ui;padding:24px;max-width:860px;margin:auto}details{padding:12px;border-bottom:1px solid #46536a}summary{cursor:pointer}p{color:#eee}</style><h1>Anonymous encounter</h1><p>Duration '+escape(MeterLogic.elapsed(report.duration))+' · '+escape(report.coverage)+' coverage</p>'+report.players.map(r=>'<details><summary>'+escape(r.label)+' · '+escape(r.dps===null?null:Math.round(r.dps))+' DPS</summary><p>Damage '+escape(r.damage)+' · HPS '+escape(r.hps===null?null:Math.round(r.hps))+' · Deaths '+escape(r.deaths)+'</p></details>').join("")+'</html>';const url=URL.createObjectURL(new Blob([content],{type:"text/html;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="anonymous-encounter.html";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$("review-status").textContent="Anonymous HTML prepared; check your downloads.";}
 $("report-png").onclick=()=>{if(!selected)return;const report=MeterLogic.publicReport(selected),canvas=document.createElement("canvas"),w=1000;canvas.width=w;canvas.height=164+report.players.length*48;const ctx=canvas.getContext("2d");if(!ctx){$("review-status").textContent="Image rendering unavailable.";return;}ctx.fillStyle="#101a2a";ctx.fillRect(0,0,w,canvas.height);ctx.fillStyle="#e5d4ac";ctx.font="bold 32px system-ui";ctx.fillText("Anonymous encounter",32,48);ctx.font="18px system-ui";ctx.fillText("Duration "+MeterLogic.elapsed(report.duration)+" · "+report.coverage+" coverage · Observed statistics",32,82);ctx.fillStyle="#a9b6c7";ctx.fillText("PLAYER",32,130);ctx.fillText("DPS",370,130);ctx.fillText("HPS",600,130);ctx.fillText("DEATHS",825,130);const fmt=x=>x===null?"—":Math.round(x).toLocaleString();report.players.forEach((r,i)=>{const y=145+i*48;ctx.fillStyle=i%2?"#162337":"#1b2a40";ctx.fillRect(20,y,w-40,44);ctx.fillStyle="#f2f3f5";ctx.fillText(r.label,32,y+29);ctx.fillText(fmt(r.dps),370,y+29);ctx.fillText(fmt(r.hps),600,y+29);ctx.fillText(fmt(r.deaths),825,y+29);});canvas.toBlob(blob=>{if(!blob){$("review-status").textContent="PNG encoding unavailable.";return;}const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="anonymous-encounter.png";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$("review-status").textContent="Anonymous PNG prepared; check your downloads.";},"image/png");};
 function transfer(action){
  const status=$("transfer-state"),box=$("transfer-text");

@@ -37,10 +37,10 @@ for(const bad of [{rows:[]},{duration:-1},{id:"../file"},{rows:[{...me,skills:Ar
 }
 const sampleBuff=(damage,at,ids,prev)=>review.ingest({...fight,rows:[{...me,damage}],sampleAt:at},prev,{identity:"2:PrivateName",at,buffs:ids.map(id=>({id,name:"Buff "+id}))});
 let sample=sampleBuff(100,1000,[1],null);sample=sampleBuff(200,2000,[1,2],sample);sample=sampleBuff(300,3000,[2],sample);
-assert.equal(sample.review.buffs.find(b=>b.id===1).alignedDamage,100);
+assert.equal(sample.review.buffs.find(b=>b.id===1).alignedDamage,undefined);
 assert.equal(sample.review.buffs.find(b=>b.id===1).observedEnds,1);
 assert.equal(sample.review.buffs.find(b=>b.id===2).observedStarts,1);
-sample=sampleBuff(1000,9000,[2],sample);assert.equal(sample.review.buffs.find(b=>b.id===2).alignedDamage,100);
+sample=sampleBuff(1000,9000,[2],sample);assert.equal(sample.review.buffs.find(b=>b.id===2).alignedDamage,undefined);
 const friend={...fight,id:"friend",rows:[{...me,name:"Friend"}]};assert.equal(m.compareFights(fight,friend).comparable,false);assert.equal(m.rotationComparable(fight,friend),true);assert.equal(m.rotationComparable(fight,{...friend,serverId:3}),false);
 const oldSample=sampleBuff(100,1000,[1],null);
 const repeat=review.ingest({...fight,sampleAt:1500},oldSample,{identity:"2:PrivateName",at:1000,buffs:[{id:1,name:"Buff 1"}]});

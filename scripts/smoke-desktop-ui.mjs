@@ -417,14 +417,7 @@ try{
  await perf.locator('#fps').getByText('60 FPS',{exact:true}).waitFor();
  await perf.locator('#days').getByText('59 FPS',{exact:true}).waitFor();await perf.locator('#days').getByText('57–60 · 120 samples',{exact:true}).waitFor();
  await perf.locator('#days').getByText('82 ms',{exact:true}).waitFor();await perf.locator('#days').getByText('70–96 · 3 samples',{exact:true}).waitFor();
- await perf.locator('#export-csv').focus();
- await shell.keyboard.press('Control+k');await shell.locator('#quick-query').fill('CSV');await shell.locator('#quick-query').press('Enter');
- await perf.locator('#export-csv:focus').waitFor();
- assert(await perf.locator('#history-actions').evaluate(e=>e.open));const exportCsv=perf.getByRole('button',{name:'Prepare CSV'});
- await exportCsv.waitFor({state:'visible'});await exportCsv.click();
- await perf.locator('#csv-output').waitFor({state:'visible'});
- await perf.locator('#copy-csv').click();await perf.locator('#copy-status').filter({hasText:/CSV copied|Ctrl\+C/}).waitFor();
- assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
+ assert.equal(await perf.locator('#export-csv').count(),0);
  await shell.locator('nav button[data-tab="combat"]').click();
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await tracker.locator('#tracker-preview-toggle').click();
@@ -480,7 +473,7 @@ try{
  await shell.evaluate(buffState,{buffs:[],endedBuffs:[2,3]});
  await tracker.locator('#buffs-count').getByText('2 / 8 selected',{exact:true}).waitFor();
  assert.equal(await shell.evaluate(()=>window.buffNotices.length),noticeCount);
- await tracker.locator('#copy-buff-alerts').click();
+ assert.equal(await tracker.locator('#copy-buff-alerts').count(),0);
  assert(await secondBuff.getByRole('checkbox',{name:'Popup alert for Second buff'}).isChecked());
  await cooldownToggle.uncheck();
  await tracker.locator('#cooldown-options').waitFor({state:'hidden'});
@@ -949,10 +942,7 @@ try{
   await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);
   assert.equal(await page.locator('.meter-row').count(),8);await fits(page.locator('.hud'),page,'DPS meter');assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   await page.evaluate(()=>emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:3,total:10000,rows:[{id:0,name:'Krynel',job:'templar',damage:10000,dps:100}],partyFrames:[{name:'Friend A',hp:20,max:100,job:'cleric'},{name:'Friend B',hp:null,max:null},{name:'Friend C',hp:0,max:100}]},prefs:{opacity:82,compact:true}}));
-  await page.locator('.party-frame[data-state=low]').getByText('20%',{exact:true}).waitFor();
-  await page.locator('.party-frame[data-state=unknown]').getByText('Unknown',{exact:true}).waitFor();
-  await page.locator('.party-frame[data-state=dead]').getByText('Dead',{exact:true}).waitFor();
-  await fits(page.locator('.hud'),page,'optional party health frames');
+  assert.equal(await page.locator('.party-frame').count(),0);
   // Wait for outgoing rows to finish their exit animations, then track the live player node.
   await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1&&document.querySelector('.meter-row:not(.is-exiting) .name')?.textContent==='Krynel');
   const firstRow=await page.locator('.meter-row:not(.is-exiting)').elementHandle();await firstRow.evaluate(row=>{row.dataset.retained='true';});

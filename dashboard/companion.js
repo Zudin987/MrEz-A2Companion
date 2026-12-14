@@ -458,7 +458,6 @@ const quickPages=[{tab:"overview",name:"Home",desc:"Overview, session and assist
  {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
  {tab:"meter",name:"Boss enrage timers",desc:"DPS pace",task:"meter-history-config"},
  {tab:"meter",name:"Appearance presets",desc:"meter bars",task:"meter-appearance"},
- {tab:"performance",name:"Export daily CSV",desc:"ping FPS history",task:"csv"},
  {tab:"preferences",name:"Layout profiles",desc:"save overlay positions",task:"profiles"},
  {tab:"preferences",name:"Overlay recovery",desc:"missing off-screen windows",task:"recovery"},
  {tab:"preferences",name:"Backup and restore",desc:"configuration JSON import",task:"backup"}
