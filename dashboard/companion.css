@@ -438,3 +438,16 @@ main{padding-block:var(--space-5) 32px}
 .workspace-flat-section:not(.panel)>h2{font-size:14px;margin-bottom:12px}
 .workspace-local-page .session-tools{margin-top:0!important;margin-bottom:16px}
 @media(max-width:600px){.workspace-local-tabs{gap:0 12px}.workspace-local-tabs>button{font-size:12px;min-height:36px}}
+
+/* Optional collection attribution: stable rows, readable effect text and contained narrow tables. */
+.pve-collection-section{display:grid;gap:10px;padding-top:16px;border-top:1px solid var(--border)}
+.pve-collection-section h3{font-size:15px;margin:0}
+.pve-equipped-effects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;align-items:start}
+.pve-effect-card{min-width:0;display:grid;gap:5px;padding:12px;background:var(--inset);border:1px solid var(--border);border-radius:8px;overflow-wrap:anywhere}
+.pve-effect-card strong{font-size:13px}
+.pve-effect-card p{margin:0;font-size:13px;line-height:1.5}
+.pve-effect-card small{display:block;line-height:1.5}
+.pve-manual-table td{padding:7px 4px}
+.pve-manual-table input{width:100%;min-width:64px;max-width:108px;text-align:right;font-variant-numeric:tabular-nums}
+.pve-manual-table tbody tr:last-child{background:transparent}
+.pve-collection-section a{color:var(--info)}
