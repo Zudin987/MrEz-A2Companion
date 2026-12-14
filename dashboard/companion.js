@@ -401,6 +401,25 @@ function explainOverlay(spec){
 document.addEventListener("pointerdown",event=>{
  for(const menu of document.querySelectorAll(".assistant-tools[open]"))if(!menu.contains(event.target))menu.open=false;
 });
+// Keep one focused configuration sheet. Existing details.open and search routes remain compatible.
+for(const [id,action] of [["layout-profiles","Manage"],["visibility-custom","Configure"],["workspace-backup","Manage"],["support-tools","View"]]){
+ const sheet=$(id),summary=sheet?.querySelector(":scope > summary");
+ if(!summary)continue;
+ const title=summary.textContent.trim();
+ sheet.classList.add("ux-side-sheet");
+ const caption=make("span","ux-sheet-title",title),cta=make("span","ux-sheet-action",action);
+ summary.replaceChildren(caption,cta);
+ const sync=()=>{
+  cta.textContent=sheet.open?"Done":action;
+  summary.setAttribute("aria-label",title+" — "+cta.textContent);
+  if(sheet.open)for(const other of document.querySelectorAll(".ux-side-sheet[open]"))if(other!==sheet)other.open=false;
+ };
+ sheet.addEventListener("toggle",sync);
+ sheet.addEventListener("keydown",event=>{
+  if(event.key==="Escape"&&!event.defaultPrevented&&sheet.open){event.stopPropagation();sheet.open=false;summary.focus({preventScroll:true});}
+ });
+ sync();
+}
 const expandedHelp=new Set();
 function overlayHelp(panel,s){
  const why=make("button","","Why is my overlay missing?"),reason=make("div","overlay-help");
