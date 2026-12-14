@@ -674,16 +674,21 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'standby'}}}));
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  await shell.evaluate(()=>{
-  testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:true,mapId:20,ping:48}});
+  // No map ID is available yet: KDA must still activate.
   const at=Date.now();testPluginEvent({plugin:'dps-meter',event:'kda',data:{kind:'kill',seq:1,at}});
   testPluginEvent({plugin:'dps-meter',event:'kda',data:{kind:'assist',seq:2,at}});
  });
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.pvp?.counts?.kill===1&&window.testMeterPayload?.standby?.pvp?.counts?.assist===1);
  await meter.getByRole('tab',{name:'PvP History',exact:true}).click();
- await meter.locator('#pvp-current').getByText(/Active/).waitFor();
+ await meter.locator('#pvp-current').filter({hasText:/Active.*Unknown location/}).waitFor();
  assert.match(await meter.locator('#pvp-history-list').textContent(),/1 \/ 0 \/ 1/);
- await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'pvp-end'}}}));
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'pvp-collapse'}}}));
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric'&&!window.testMeterPayload?.standby?.pvp);
+ assert.match(await meter.locator('#pvp-current').textContent(),/Active/);
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'kda',data:{kind:'death',seq:3,at:Date.now()}}));
+ await shell.waitForFunction(()=>window.testMeterPayload?.standby?.pvp?.counts?.kill===1&&window.testMeterPayload?.standby?.pvp?.counts?.death===1&&window.testMeterPayload?.standby?.pvp?.counts?.assist===1);
+ await meter.locator('#pvp-end').click();
+ await shell.waitForFunction(()=>!window.testMeterPayload?.standby?.pvp);
  assert.match(await meter.locator('#pvp-current').textContent(),/No active session/);
  assert.equal(await meter.locator('#standby-visibility-controls').count(),0);
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();

@@ -23,12 +23,12 @@ a2.on("companionReportBoss",value=>{reportBoss=value===true;if(ready)paint(true)
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={},contentThemeFull={};
 let savedRetention=defaults.retention,previousPrefs={};
 const PVP_KEY="meter-pvp-v1";
-let pvp=null,pvpTimer=null,pvpDirty=false,pvpWriting=false,pvpSaveError="",pvpSelected=null,pvpHistorySig="",pvpLoading=true,pvpPending=[];
+let pvp=null,pvpTimer=null,pvpDirty=false,pvpWriting=false,pvpSaveError="",pvpSelected=null,pvpHistorySig="",pvpLoading=true,pvpPending=[],pvpCollapsed=false;
 function pvpStatus(){const node=$("pvp-save-status");node.textContent=pvpSaveError||(pvpDirty||pvpWriting?"Saving PvP history…":"PvP history saved locally.");$("pvp-retry").hidden=!pvpSaveError||!pvp;}
 async function savePvp(){if(!pvp||pvpWriting)return;pvpWriting=true;try{while(pvpDirty){pvpDirty=false;try{await a2.storage.set(PVP_KEY,JSON.parse(JSON.stringify(pvp.data())));pvpSaveError="";}catch(e){pvpDirty=true;pvpSaveError="PvP history not saved: "+String(e?.message||e);break;}}}finally{pvpWriting=false;pvpStatus();}}
 function pvpChanged(){pvpDirty=true;pvpHistorySig="";pvpStatus();void savePvp();}
 function schedulePvp(){clearTimeout(pvpTimer);pvpTimer=null;const view=pvp?.view();if(!view)return;const remaining=view.last+PvpSessions.timeout(prefs.pvpTimeout)*60000-Date.now();if(remaining<=0){pvp.end();pvpChanged();return;}pvpTimer=setTimeout(()=>{if(pvp?.expire(Date.now(),prefs.pvpTimeout)){pvpChanged();paint(true);}else schedulePvp();},remaining+5);}
-function endPvp(){if(pvp?.end()){schedulePvp();pvpChanged();paint(true);}}
+function endPvp(){pvpCollapsed=false;if(pvp?.end()){schedulePvp();pvpChanged();paint(true);}}
 function renderPvp(){
  const data=pvp?.data(),select=$("pvp-character"),list=$("pvp-history-list"),totals=$("pvp-totals");
  const profiles=data?.profiles||[],selected=pvpSelected&&profiles.some(p=>p.key===pvpSelected)?pvpSelected:pvp?.key()||profiles[0]?.key||"";
@@ -48,7 +48,7 @@ function renderPvp(){
 $("pvp-character").onchange=()=>{pvpSelected=$("pvp-character").value;renderPvp();};
 $("pvp-end").onclick=endPvp;
 $("pvp-retry").onclick=()=>void savePvp();
-function recordPvpEvent(e){if(!pvp||!gameRunning)return;try{if(pvp.add(e,Date.now(),prefs.pvpTimeout)){standbyForIdle=true;manualLast=false;pvpChanged();schedulePvp();paint(true);}}catch(err){pvpSaveError=String(err?.message||err);pvpStatus();}}
+function recordPvpEvent(e){if(!pvp||!gameRunning)return;try{if(pvp.add(e,Date.now(),prefs.pvpTimeout)){pvpCollapsed=false;standbyForIdle=true;manualLast=false;pvpChanged();schedulePvp();paint(true);}}catch(err){pvpSaveError=String(err?.message||err);pvpStatus();}}
 a2.on("kda",e=>{if(!gameRunning)return;if(pvpLoading){const key=PvpSessions.identity(character);if(key&&PvpSessions.kinds.includes(e?.kind)){pvpPending.push({key,map:standbyTelemetry?.mapId,event:e});if(pvpPending.length>32)pvpPending.shift();}return;}recordPvpEvent(e);});
 const savePrefs=Companion.preference(async v=>{
  await a2.storage.set("meter-prefs",v);
@@ -194,7 +194,7 @@ function paint(force=false){if(!ready)return;scheduleIdlePaint();if(visible&&act
  if(visible&&activeMeterTab==="appearance")Companion.put($("standby-eligibility"),output.reason);
  if(visible&&activeMeterTab==="settings")Companion.put($("idle-effective"),"Currently: "+(output.kind==="fight"?"Combat results. ":output.kind==="standby"?"Standby. ":"No meter window. ")+output.reason);
  if(output.kind==="standby"){
-   const standby={...StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow),pvp:pvp?.view()||null};
+   const standby={...StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow),pvp:pvpCollapsed?null:pvp?.view()||null};
    const look=MeterLogic.standbyLook(prefs);
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
@@ -225,17 +225,17 @@ a2.on("character",value=>{
  if(character?.name&&value?.name&&(character.name!==value.name||character.serverId&&value.serverId&&character.serverId!==value.serverId)){
   forgetEncounter();buffSample=null;
  }
- const identityChanged=PvpSessions.identity(character)!==PvpSessions.identity(value);character=value;if(pvp){if(pvp.character(value))pvpChanged();if(identityChanged){pvpSelected=null;schedulePvp();}}paint(identityChanged);
+ const identityChanged=PvpSessions.identity(character)!==PvpSessions.identity(value);character=value;if(pvp){if(pvp.character(value))pvpChanged();if(identityChanged){pvpCollapsed=false;pvpSelected=null;schedulePvp();}}paint(identityChanged);
 });
 a2.on("companionStandby",value=>{
  const wasOutside=standbyTelemetry?.outside===true;
- standbyTelemetry=value;if(pvp?.area(value?.mapId)){pvpChanged();schedulePvp();paint(true);}
+ standbyTelemetry=value;if(pvp?.area(value?.mapId)){pvpCollapsed=false;pvpChanged();schedulePvp();paint(true);}
  if(Object.hasOwn(value||{},"practice"))syncPractice(value.practice);
  if(!live||live.idle||wasOutside||value?.outside||activeMeterTab==="appearance")paint();
 });
 a2.on("game",value=>{
  gameRunning=value?.running===true;
- if(!gameRunning){if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
+ if(!gameRunning){pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
  paint();
 });
 function paintAppearance(overrides={}){
@@ -475,7 +475,7 @@ $("history-unpin").onclick=()=>{compareRequest++;comparisonBase=null;renderHisto
 $("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,250)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
 $("appearance-preview").onclick=()=>{previewMode=!previewMode;embedded.clear();$("skills").replaceChildren();$("appearance-preview").textContent=previewMode?"Return to live data":"Preview appearance";paint(true);};
 a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?.action==="close-details"){detached.clear();paint(true);}return;}if(name!=="meter")return;
- if(data?.action==="pvp-end"&&!prefs.lock){endPvp();return;}
+ if(data?.action==="pvp-collapse"&&!prefs.lock){pvpCollapsed=true;paint(true);return;}
  if(data?.action==="last-encounter"&&!prefs.lock&&!quickFight&&lastEncounter&&(!live||live.idle)){manualLast=true;standbyForIdle=false;paint(true);return;}
  if(data?.action==="standby"&&!prefs.lock&&!quickFight&&(!live||live.idle)&&gameRunning){manualLast=false;standbyForIdle=true;paint(true);return;}
  if(data?.action==="history"){const token=++quickToken;if(!data.value){quickFight=null;paint(true);return;}const entry=history.find(f=>f.id===data.value);if(entry){const saved=await a2.storage.get(entry.key).catch(()=>null);if(token===quickToken&&currentDisplay()&&saved&&Array.isArray(saved.rows)){quickFight=saved;paint(true);}}return;}if(data?.action==="details"){const source=quickFight||currentDisplay(),row=MeterLogic.rows(source).find(r=>r.id===data.id);if(row)detached.select(source,row);paint(true);}else if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="resize"&&!prefs.lock){const width=Math.max(320,Math.min(640,Math.round(Number(data.width)||398)));prefs={...prefs,width};storePrefs();paint(true);}else if(data?.action==="metric"){prefs={...prefs,metric:prefs.metric==="dps"?"damage":"dps"};$("metric").value=prefs.metric;storePrefs();paint(true);}else if(data?.action==="hide"){$("overlay").checked=false;prefs={...prefs,overlay:false};describeIdle();storePrefs();paint(true);}else if(data?.action==="lock"){try{await a2.widgets.lock(!prefs.lock);prefs={...prefs,lock:!prefs.lock};$("lock").checked=prefs.lock;storePrefs();paint(true);}catch(e){feedback(String(e));}}});
@@ -860,7 +860,7 @@ $("meter-panel-settings").querySelector(".section-head p").textContent="Display 
 $("meter-panel-history").querySelector(".section-head")?.append(Object.assign(document.createElement("button"),{textContent:"Recording and storage",onclick:()=>jumpToSettings("meter-history-config")}));
 
 async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;const capture=await a2.storage.get("meter-capture-policy");if(capture!=null&&(typeof capture!=="object"||Array.isArray(capture)))throw Error("Saved tracking policy is invalid; restart or restore before editing.");captureSync(capture);const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs");if(p!=null&&(typeof p!=="object"||Array.isArray(p)))throw Error("Saved meter preferences could not be read safely. Restart or restore the saved profile before editing.");if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyInfo=MeterLogic.standbyMode(p.standbyInfo,p);delete prefs.idle;}
- prefs.pvpTimeout=PvpSessions.timeout(prefs.pvpTimeout);try{pvp=PvpSessions.create(await a2.storage.get(PVP_KEY)??null);if(gameRunning){pvp.character(character);pvp.area(standbyTelemetry?.mapId);for(const pending of pvpPending)if(pending.key===pvp.key()&&pending.map===standbyTelemetry?.mapId)recordPvpEvent(pending.event);}}catch(e){pvpSaveError="PvP recording unavailable: "+String(e?.message||e);}finally{pvpLoading=false;pvpPending=[];}pvpStatus();
+ prefs.pvpTimeout=PvpSessions.timeout(prefs.pvpTimeout);try{pvp=PvpSessions.create(await a2.storage.get(PVP_KEY)??null);if(gameRunning){pvp.character(character);for(const pending of pvpPending)if(pending.key===pvp.key()){pvp.area(pending.map);recordPvpEvent(pending.event);}if(pvp.area(standbyTelemetry?.mapId))pvpChanged();schedulePvp();}}catch(e){pvpSaveError="PvP recording unavailable: "+String(e?.message||e);}finally{pvpLoading=false;pvpPending=[];}pvpStatus();
  if(!["never","day","week"].includes(prefs.retention))prefs.retention="never";
  savedRetention=prefs.retention;
  if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50&&value){contentThemes[scope]=value;contentThemeFull[scope]=MeterLogic.legacyActivityFull(p,scope);}}}
