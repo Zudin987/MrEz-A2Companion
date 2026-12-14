@@ -1111,3 +1111,56 @@ body>.hud.detail-window.player-report{
 .appearance-options .visual-category-panel[open]{padding:14px;margin:12px 0;border:1px solid #354454;border-radius:10px;background:#1c2633}
 .appearance-options .visual-category-panel>summary{display:none!important}
 .appearance-options .visual-category-heading{margin:0 0 12px;font-size:15px;line-height:1.4;font-weight:650;color:#f3f5f8}
+
+/* Dedicated customization workspace. Only desktop settings use these rules. */
+#meter-panel-appearance,#meter-panel-settings{min-width:0;padding:14px}
+#meter-appearance{margin:0;padding:0;border:0}
+.editor-tabs{display:flex;align-items:stretch;flex-wrap:wrap;gap:0 14px;margin:12px 0 16px;border-bottom:1px solid #354454;background:transparent}
+.editor-tabs .editor-tab{position:relative;min-height:42px;max-width:100%;padding:8px 2px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#b7c3d1;font-size:13px;font-weight:550;text-align:start;white-space:normal;box-shadow:none}
+.editor-tabs .editor-tab[aria-selected=true]{border-bottom-color:#e5c48e;color:#f3d8a4;font-weight:650;background:transparent}
+.editor-tabs .editor-tab:hover{color:#f3f5f8;background:transparent}
+.editor-tabs .editor-tab:focus-visible{outline-offset:2px}
+.editor-page[hidden],.editor-changes[hidden],.editor-plain>summary{display:none!important}
+.editor-page{min-width:0;display:grid;gap:12px;align-content:start}
+.editor-page-title{font-size:16px;line-height:1.4;margin:0 0 4px;color:#f3f5f8}
+.editor-group-title{font-size:13px;font-weight:650;color:#b7c3d1;margin:0 0 8px}
+.editor-page .editor-plain{background:transparent;border:0;padding:0;margin:0;min-width:0}
+.editor-page .editor-plain>.editor-group-title{padding-top:8px;border-top:1px solid #354454}
+.editor-page .meter-settings-group{padding:0;margin:0;border:0;background:transparent;min-width:0}
+.editor-page .setting{min-height:44px;gap:12px;padding:10px 0;border-color:#354454}
+.editor-page .setting>span{min-width:0}
+.editor-page .setting small{line-height:1.45}
+#meter-appearance .appearance-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:16px;align-items:start}
+#meter-appearance .appearance-preview-panel{position:relative;top:auto;max-height:540px;overflow:auto;min-width:0;margin:0}
+#meter-appearance .appearance-options{display:flex;flex-direction:column;gap:12px;min-width:0;max-height:none;overflow:visible;padding:0;scrollbar-gutter:auto}
+#meter-appearance .editor-page-body{height:clamp(340px,58vh,560px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:12px;background:#141c27;border:1px solid #354454;border-radius:10px;min-width:0}
+#meter-appearance .editor-footer{min-width:0;border-top:1px solid #354454;padding-top:8px}
+#meter-appearance .editor-footer .appearance-buttons{margin:0;display:flex;gap:8px;flex-wrap:wrap}
+#meter-appearance .editor-page .theme-gallery{grid-template-columns:repeat(2,minmax(0,1fr));padding:0;gap:8px}
+#meter-appearance .editor-page .theme-gallery button{min-height:64px;padding:8px}
+#meter-appearance #card-options{max-height:none;overflow:visible;padding:0}
+#meter-appearance #standby-editor{padding:0;margin:0;border:0}
+#meter-appearance .card-editor{display:block;min-width:0}
+#meter-appearance .editor-standby-preview{display:none}
+#meter-appearance .editor-standby-mode .editor-standby-preview{display:block}
+#meter-appearance .editor-standby-mode :is(#appearance-live-preview,#visual-standby-preview,#preview-scenes){display:none!important}
+#meter-appearance .editor-standby-preview #standby-preview{max-width:100%;position:static}
+#meter-appearance #preview-scenes{margin:8px 0 0;border:0;padding:0}
+#meter-appearance #preview-scenes>.editor-group-title{display:none}
+.editor-changes{padding:12px;margin-bottom:12px;border:1px solid #354454;border-radius:10px;background:#141c27}
+.editor-change-list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;margin:12px 0 0;font-size:13px}
+.editor-change-list :is(dt,dd){padding:8px 0;border-top:1px solid #354454;margin:0;overflow-wrap:anywhere}
+.editor-change-list dd{text-align:right;color:#b7c3d1}
+.settings-page-body{min-width:0}
+@media(max-width:740px){
+ #meter-appearance .appearance-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+ #meter-appearance .appearance-preview-panel{max-height:260px}
+ #meter-appearance .editor-page-body{height:400px}
+ .editor-tabs{gap:0 12px;margin-bottom:12px}
+}
+@media(max-width:460px){
+ #meter-panel-appearance,#meter-panel-settings{padding:10px}
+ #meter-appearance .editor-page-body{padding:10px;height:360px}
+ .editor-tabs .editor-tab{font-size:12px;min-height:36px}
+ .editor-tabs{gap:0 10px}
+}
