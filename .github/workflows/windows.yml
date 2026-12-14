@@ -275,6 +275,14 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.10.1'){$notes=@'
+          - Refined desktop colors, spacing and assistant identity accents.
+          - Replaced many expandable settings with focused configuration views and action menus.
+          - Organized DPS appearance into one category at a time and simplified Black Cloud calibration access.
+          - Improved narrow-window layout and keyboard dismissal without changing game tracking or saved settings.
+          - Manual updating while AION 2 stays open remains supported.
+          '@
+          }
           if($version -ceq '1.10.0'){$notes=@'
           - Start with the meter or pick assistants. Existing profiles keep their choices.
           - Five main sections, simpler controls and a shared overlay workspace.
