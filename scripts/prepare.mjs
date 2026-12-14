@@ -1534,11 +1534,13 @@ if(fs.existsSync(path.join(petBundle,'manifest.json'))){
  for(const line of catalogue[1].split('\n')){
   const match=line.match(/^\s*\d+\s*:\s*(\{.*\}),?\s*$/);if(!match)continue;
   const item=JSON.parse(match[1]);if(item.kind!=='pet')continue;
-  if(!Number.isSafeInteger(item.id)||!['cogni','fera','natura','varian','special'].includes(item.genus))throw Error('Invalid bundled pet genus');
-  if(petReference.genus[item.id]&&petReference.genus[item.id]!==item.genus)throw Error('Conflicting bundled pet genus');
-  petReference.genus[item.id]=item.genus;
+  if(!Number.isSafeInteger(item.id)||item.id<=0)continue;
+  // Preserve unknown or conflicting IDs as unknown; never count them as zero.
+  const genus=['cogni','fera','natura','varian','special'].includes(item.genus)?item.genus:'unknown';
+  if(petReference.genus[item.id]&&petReference.genus[item.id]!==genus)petReference.genus[item.id]='unknown';
+  else petReference.genus[item.id]=genus;
  }
- if(Object.keys(petReference.genus).length<100)throw Error('Incomplete bundled pet genus catalogue');
+ if(Object.values(petReference.genus).filter(g=>g!=='unknown').length<100)throw Error('Incomplete bundled pet genus catalogue');
 }
 prepared.set('src-tauri/src/plugins/companion_pet_reference.json',JSON.stringify(petReference));
 prepared.set('src-tauri/src/plugins/companion_pet_collection.rs',fs.readFileSync(path.join(root,'native/companion_pet_collection.rs'),'utf8'));
