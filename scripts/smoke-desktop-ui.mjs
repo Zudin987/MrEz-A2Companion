@@ -352,7 +352,15 @@ try{
  await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('1/2 equipment details'));
  assert.match(await shell.locator('#pve-sources').textContent(),/Soul Bind.*30/);
  assert.match(await shell.locator('#pve-sources').textContent(),/Daevanion.*50/);
+ const importedAt=await shell.locator('#pve-armory-last').textContent();
+ assert.match(importedAt,/Last imported: .+saved on this PC/);
+ const importedReads=await shell.evaluate(()=>window.pveArmoryReads);
+ await route('overview');await route('pve-stat');
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('1/2 equipment details'));
+ assert.equal(await shell.locator('#pve-armory-last').textContent(),importedAt);
+ assert.equal(await shell.evaluate(()=>window.pveArmoryReads),importedReads);
  await shell.locator('#pve-armory-clear').click();
+ assert.equal(await shell.locator('#pve-armory-last').textContent(),'Last imported: Never');
  await shell.evaluate(()=>{window.pveArmoryFail=true;});
  await shell.locator('#pve-armory-refresh').click();
  await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('Official armory unavailable'));

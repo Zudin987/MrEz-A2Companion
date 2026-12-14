@@ -55,19 +55,27 @@ pub(crate) fn observe(opcode:&[u8],body:&[u8]){
  else{state.levels=None;}
 }
 fn totals(levels:&BTreeMap<u32,u32>,genus:&BTreeMap<u32,String>)->Option<Value>{
- let(mut acc,mut crit,mut precision,mut count)=(0u32,0u32,0u32,0u32);
+ let names=["cogni","fera","natura","varian"];
+ let caps=[41u32,65,48,46];
+ let(mut owned,mut seen,mut maxed,mut bonus)=([0u32;4],[0u32;4],[0u32;4],[0u32;4]);
+ let mut unknown=0u32;
  for (&id,&level) in levels{
-  if level==0{continue}
-  count+=1;
-  match genus.get(&id)?.as_str(){
-   "cogni"=>crit+=level.saturating_sub(1),
-   "fera"=>acc+=level.saturating_sub(1),
-   "natura"=>precision+=u32::from(level==3),
-   "varian"|"special"=>{},
-   _=>return None,
-  }
+  let kind=genus.get(&id).map(String::as_str).unwrap_or("unknown");
+  if kind=="special"{continue}
+  let Some(i)=names.iter().position(|n|*n==kind)else{if level>0{unknown+=1;}continue};
+  seen[i]+=1;
+  if level>0{owned[i]+=1;}
+  if level==3{maxed[i]+=1;}
+  bonus[i]+=if i==2{u32::from(level==3)}else{level.saturating_sub(1)};
  }
- Some(json!({"acc":acc,"crit":crit,"precision":precision,"count":count}))
+ let groups:Vec<Value>=(0..4).map(|i|{
+  // An unknown owned ID might belong to any incomplete group. A group with
+  // every expected ID known remains independently complete.
+  let cap_ok=seen[i]<=caps[i];
+  let complete=cap_ok&&(unknown==0||seen[i]==caps[i]);
+  json!({"genus":names[i],"max":caps[i],"owned":owned[i],"maxed":maxed[i],"bonus":bonus[i],"complete":complete,"valid":cap_ok})
+ }).collect();
+ Some(json!({"acc":bonus[1],"crit":bonus[0],"precision":bonus[2],"count":owned.iter().sum::<u32>(),"unknown":unknown,"groups":groups}))
 }
 pub(crate) fn snapshot(server:u16,name:&str)->Option<Value>{
  if server==0||name.trim().is_empty(){return None}
@@ -83,16 +91,30 @@ pub(crate) fn snapshot(server:u16,name:&str)->Option<Value>{
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test] fn maxed_normal_genus_ignores_special_and_unknown(){
+  let mut g=BTreeMap::new();let mut levels=BTreeMap::new();let mut id=1;
+  for (name,count) in [("cogni",41),("fera",65),("natura",48),("varian",46)]{
+   for _ in 0..count{g.insert(id,name.into());levels.insert(id,3);id+=1;}
+  }
+  g.insert(id,"special".into());levels.insert(id,3);levels.insert(id+1,3);
+  let t=totals(&levels,&g).unwrap();
+  assert_eq!(t["crit"],82);assert_eq!(t["acc"],130);assert_eq!(t["precision"],48);assert_eq!(t["count"],200);assert_eq!(t["unknown"],1);
+  assert!(t["groups"].as_array().unwrap().iter().all(|v|v["complete"]==true));
+ }
  #[test] fn fixed_owned_rules_and_unknown_guard(){
   let g=BTreeMap::from([(1,"cogni".into()),(2,"fera".into()),(3,"natura".into()),(4,"special".into())]);
   let mut s=Collection{active:true,..Default::default()};
   apply(&mut s,"pet-list",&json!({"levels":[{"pet":1,"level":2},{"pet":2,"level":3},{"pet":3,"level":3},{"pet":4,"level":1}],"points":[]}));
-  assert_eq!(totals(s.levels.as_ref().unwrap(),&g),Some(json!({"acc":2,"crit":1,"precision":1,"count":4})));
+  let t=totals(s.levels.as_ref().unwrap(),&g).unwrap();
+  assert_eq!(t["acc"],2);assert_eq!(t["crit"],1);assert_eq!(t["precision"],1);assert_eq!(t["count"],3);
+  assert_eq!(t["groups"][0]["complete"],true);
   apply(&mut s,"level-up",&json!({"pet":1,"level":3}));
   apply(&mut s,"level-up",&json!({"pet":1,"level":3}));
   assert_eq!(totals(s.levels.as_ref().unwrap(),&g).unwrap()["crit"],2);
   apply(&mut s,"pet-unlocked",&json!({"pet":99,"level":1}));
-  assert!(totals(s.levels.as_ref().unwrap(),&g).is_none());
+  let partial=totals(s.levels.as_ref().unwrap(),&g).unwrap();
+  assert_eq!(partial["crit"],2);assert_eq!(partial["unknown"],1);
+  assert_eq!(partial["groups"][0]["complete"],false);
   apply(&mut s,"pet-list",&json!({"levels":[{"pet":1,"level":3},{"pet":1,"level":2}],"points":[]}));
   assert!(s.levels.is_none());
  }

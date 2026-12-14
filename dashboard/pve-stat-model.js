@@ -113,9 +113,41 @@ const PveStatModel = (function buildModel(catalog){
   if(wingData&&!snapshot.items.some(item=>item.id===wing.id))addEffects("Wing · equipped effects",wingData.lines);
   return [...buckets.values()];
  }
+ const petGroups=[["cogni",41,"crit",2],["fera",65,"acc",2],["natura",48,"precision",1],["varian",46,"evasion",2]];
+ function petGroupRows(pets){
+  if(!Array.isArray(pets?.groups)||pets.groups.length!==4)return null;
+  const groups=[];
+  for(const [genus,max,key,mult] of petGroups){
+   const g=pets.groups.find(x=>x?.genus===genus);
+   if(!g||g.valid!==true||g.max!==max||![g.owned,g.maxed,g.bonus].every(Number.isSafeInteger)||g.owned<0||g.owned>max||g.maxed<0||g.maxed>g.owned||g.bonus<g.maxed*mult||g.bonus>g.owned*mult||(mult===1&&g.bonus!==g.maxed))return null;
+   groups.push({...g,key,complete:g.complete===true});
+  }
+  return groups;
+ }
+ function resolvePets(pets,confirmed=false){
+  const observed=petRatings(pets);
+  if(!confirmed||observed&&(!observed.groups||observed.groups.every(g=>g.complete)))return observed;
+  // Never override known contradictory levels with an explicit maxed assumption.
+  if(observed?.groups?.some(g=>g.complete&&g.maxed!==g.max||g.owned>g.maxed))return observed;
+  const groups=petGroups.map(([genus,max,key,mult])=>({genus,max,key,owned:max,maxed:max,bonus:max*mult,complete:true,valid:true}));
+  return {acc:130,crit:82,precision:48,count:200,groups,confirmed:true,unknown:observed?.unknown||0};
+ }
+ function petComplete(pet,stat){
+  if(!pet)return false;
+  if(!pet.groups)return true; // prior native schema
+  return pet.groups.find(g=>g.key===stat)?.complete===true;
+ }
+ function armoryCacheKey(s){return typeof s?.name==="string"&&s.name.trim()&&Number.isInteger(s.server)&&s.server>0?"mrez.pve.armory.v1:"+JSON.stringify([s.server,s.name]):"";}
+ function validArmoryCache(entry,s){
+  const a=entry?.snapshot;
+  if(!armoryCacheKey(s)||!a||a.name!==s.name||a.server!==s.server||!Number.isFinite(entry.at)||entry.at<=0||entry.at>Date.now()+60000||!Array.isArray(a.items)||a.items.length>40||!Array.isArray(a.boards)||a.boards.length>12||!Number.isInteger(a.slotCount)||a.slotCount<0||a.slotCount>100)return null;
+  if(a.items.some(x=>!x||typeof x!=="object")||a.boards.some(x=>!x||typeof x!=="object"||!Array.isArray(x.lines)))return null;
+  return entry;
+ }
  function petRatings(pets){
   if(!pets||!["acc","crit","precision","count"].every(k=>Number.isSafeInteger(pets[k])&&pets[k]>=0&&pets[k]<=4096))return null;
   if(pets.acc>pets.count*2||pets.crit>pets.count*2||pets.precision>pets.count)return null;
+  if(pets.groups){const groups=petGroupRows(pets);if(!groups)return null;if(groups.find(g=>g.key==="acc").bonus!==pets.acc||groups.find(g=>g.key==="crit").bonus!==pets.crit||groups.find(g=>g.key==="precision").bonus!==pets.precision)return null;return {...pets,groups};}
   return pets;
  }
  function distribution(base,genus,stat,armory,manual,pets){
@@ -137,10 +169,12 @@ const PveStatModel = (function buildModel(catalog){
   const armoryConflict=ex>raw-g||ep>pve-gp;
   if(!armoryConflict)for(const e of ext)rows.push({name:e.name,value:e.direct+e.pve});
   let remainingDirect=raw-g-(armoryConflict?0:ex),remainingPve=pve-gp-(armoryConflict?0:ep);
-  const pet=petRatings(pets),petDirect=pet?.[stat]||0,petConflict=!!pet&&petDirect>remainingDirect;
-  if(pet&&!petConflict){rows.push({name:"Pets / mounts · owned effects (automatic)",value:petDirect});remainingDirect-=petDirect;}
-  // A saved pet total is a fallback, never an addition to automatic values.
-  const effectiveManual=pet?{...manual,petOwned:undefined}:manual;
+  const pet=petRatings(pets),complete=petComplete(pet,stat),fallback=manual?.petOwned;
+  const usePet=!!pet&&(complete||!Number.isFinite(fallback?.[stat]));
+  const petDirect=usePet?pet[stat]||0:0,petConflict=usePet&&petDirect>remainingDirect;
+  if(usePet&&!petConflict){rows.push({name:pet.confirmed?"Pets / mounts · owned effects (confirmed maxed)":complete?"Pets / mounts · owned effects (automatic)":"Pets / mounts · detected owned effects (partial)",value:petDirect});remainingDirect-=petDirect;}
+  // Independently reconcile each genus. Never add a manual total to a detected subtotal.
+  const effectiveManual=usePet?{...manual,petOwned:stat==="acc"&&pet?.groups&&Number.isFinite(fallback?.pve)?{pve:fallback.pve}:undefined}:manual;
   const manualRows=manualSources(effectiveManual,stat),mx=manualRows.reduce((s,x)=>s+x.direct,0),mp=manualRows.reduce((s,x)=>s+x.pve,0);
   const manualConflict=mx>remainingDirect+0.0001||mp>remainingPve+0.0001;
   // Reject the set instead of silently clipping or modifying the live total.
@@ -149,7 +183,7 @@ const PveStatModel = (function buildModel(catalog){
   rows.push({name:stat==="crit"?"Critical Hit increase contribution":"Accuracy increase contribution",value:round(raw*(factor-1))});
   return {rows,boards,total:round(raw*factor+pve),genusKnown:!!genus,armoryConflict,manualConflict,petConflict,raw,pve,genusDirect:g,genusPve:gp};
  }
- return {catalog,decode,scenario,assessment,distribution,armorySources,mapTarget,compareAccuracy,wingReference,wingEffects,effectRatings,equippedTitles,validateManual,petRatings};
+ return {catalog,decode,scenario,assessment,distribution,armorySources,mapTarget,compareAccuracy,wingReference,wingEffects,effectRatings,equippedTitles,validateManual,petRatings,resolvePets,petComplete,armoryCacheKey,validArmoryCache};
 })([
   {
     "id": "ludra-hm",

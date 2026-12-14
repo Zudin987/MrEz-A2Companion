@@ -275,6 +275,13 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.10.7'){$notes=@'
+          - Keep public gear imports locally across menus and restarts with last-import date and manual refresh.
+          - Show independent pet genus progress and owned-stat contributions; skip Special pets.
+          - Add explicit maxed-collection fallback and retain manual totals where coverage is incomplete.
+          - Existing update-while-playing workflow remains supported.
+          '@
+          }
           if($version -ceq '1.10.6'){$notes=@'
           - Improved Black Cloud timer recognition using a real timer screenshot and smoother high-resolution capture.
           - Added screenshot-derived regression cases and separate capture-unavailable diagnostics.
