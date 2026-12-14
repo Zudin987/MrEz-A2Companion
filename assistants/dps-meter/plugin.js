@@ -786,6 +786,10 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
  const labels=["Layout & motion","Bars & color","Fonts & icons","Own character","Rows & states","Panel, header & footer","Custom class palette","Change appearance by activity"];
  const groups=labels.map(label=>visualGroups.find(box=>box.querySelector("summary").textContent===label));
  if(groups.some(x=>!x))throw Error("Appearance category contract changed");
+ // Organize related controls together, retaining the actual DOM nodes and reset ownership.
+ for(const [index,keys] of [[1,["barFill","barDirection","barOpacity"]],[3,["ownHighlight"]],[5,["showHeader","showColumnLabels","showPerformance"]]]){
+  for(const key of keys){const row=$(key).closest(".setting");groups[index].querySelector("summary").after(row);}
+ }
  const saved=$("saved-looks").closest("details");
  const footer=MeterRender.el("div","editor-footer");footer.append($("preset-modified"),$("appearance-reset").parentElement,$("appearance-feedback"));visualOptions.append(footer);
  visualOptions.insertBefore($("look-review"),body);
