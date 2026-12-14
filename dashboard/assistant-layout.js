@@ -233,6 +233,9 @@
   if(shopView?.dataset.focusedView==="true"&&!shopView.contains(target)){delete shopView.dataset.focusedView;shopView.open=false;}
   if(target.id==="mode"&&root.querySelector("[data-layout-mode]"))target=root.querySelector('[data-layout-mode][aria-pressed="true"]')||root.querySelector("[data-layout-mode]");
   if(target.matches('[role=tab][aria-selected=false]'))target.click();
+  const meterPanel=target.closest('[id^="meter-panel-"][role="tabpanel"]');
+  if(meterPanel?.hidden)find(meterPanel.getAttribute("aria-labelledby"))?.click();
+  window.revealMeterEditor?.(target);
   const panel=target.closest("[role=tabpanel]");
   if(panel?.hidden){const tab=find(panel.getAttribute("aria-labelledby"));if(tab&&!tab.disabled)tab.click();else{window.reportAssistant?.("Settings unavailable · restart or recover your profile");return;}}
   if(target.closest("#settings")?.hidden)find("options")?.click();
