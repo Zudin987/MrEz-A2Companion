@@ -737,7 +737,7 @@ try{
  await meter.getByRole('button',{name:'Replay sample changes'}).click();
  await appearance.locator('.meter-row:not(.is-exiting)').first().getByText('Sielva',{exact:true}).waitFor();
  await chooseLook('aurora');assert.equal(await appearance.getAttribute('data-bar-fill'),'metal');assert.equal(await meter.locator('[data-theme-key=aurora]').getAttribute('aria-pressed'),'true');await meter.locator('#visual-preview-size').selectOption('3');assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),3);await meter.locator('#visual-preview-state').selectOption('dead');await appearance.locator('.meter-row.own.dead').waitFor();await meter.locator('#visual-preview-state').selectOption('normal');await meter.locator('#visual-preview-size').selectOption('8');
- await meter.locator('.visual-group').filter({hasText:'Bars & color'}).locator('summary').click();await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
+ await meter.getByRole('button',{name:'Bars & color',exact:true}).click();assert.equal(await meter.locator('.visual-category-panel[open]').count(),1,'Only one appearance category should be open');await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
  await chooseLook('combat',true);
  assert.equal(await appearance.getAttribute('data-meter-style'),'combat');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Gilded Vanguard');
