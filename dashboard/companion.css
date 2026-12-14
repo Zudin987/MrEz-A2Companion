@@ -296,3 +296,45 @@ button{transition:background-color .12s,border-color .12s,color .12s}button:acti
 .assistant-tools{margin-top:8px;width:100%;font-size:12px;color:var(--muted)}
 .assistant-tools>summary{cursor:pointer;min-height:28px;display:list-item;padding:4px 0}
 .assistant-tools .context-tools{margin:8px 0 0;}
+
+/* PvE stat laboratory — scoped to the Combat workspace. */
+.pve-nav{display:flex;align-items:center;gap:10px;margin:12px 0;color:var(--accent);font-weight:650;flex-wrap:wrap}
+.pve-page{--pve-gold:#e5c48e;--pve-mint:#92ddbe;--pve-slate:#7e8da4;display:grid;gap:16px}
+.pve-page .pve-nav{margin:0}
+.pve-page .pve-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;padding:22px 24px;border:1px solid #394657;border-radius:16px;background:radial-gradient(ellipse at top right,#343044 0%,transparent 58%),linear-gradient(135deg,#222d3c,#171d29);box-shadow:0 12px 30px #0002}
+.pve-kicker{display:block;font-size:11px;letter-spacing:.12em;color:var(--pve-gold);font-weight:700;margin-bottom:7px}
+.pve-hero p{margin-top:8px;font-size:13px}
+.pve-live{text-align:right;min-width:140px;max-width:300px}.pve-live small{font-size:11px;margin-top:5px}
+.pve-toolbar,.pve-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}
+.pve-page label{display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:600}
+.pve-page select,.pve-page input[type=number]{min-width:0;width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--inset);color:var(--text);font:inherit}
+.pve-muted{font-size:12px;color:var(--muted)}
+.pve-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pve-metric,.pve-panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;min-width:0}
+.pve-metric{display:grid;gap:9px}.pve-metric .pve-kicker{margin:0}.pve-metric small{font-size:12px}
+.pve-number{font-size:clamp(30px,4vw,44px);font-weight:650;letter-spacing:-.045em;line-height:1.1;font-variant-numeric:tabular-nums}
+.pve-state{font-size:12px;font-weight:700;color:var(--muted)}
+.pve-metric[data-state=good] .pve-state{color:var(--pve-mint)}.pve-metric[data-state=warn] .pve-state{color:var(--pve-gold)}
+.pve-track{height:7px;background:#111823;border-radius:99px;overflow:hidden}
+.pve-fill{display:block;height:100%;background:linear-gradient(90deg,#8b6c43,#e5c48e);border-radius:99px}
+.pve-metric[data-state=good] .pve-fill{background:linear-gradient(90deg,#3b8870,#92ddbe)}
+.pve-unknown{background:#718097}
+.pve-heading{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.pve-heading h2{font-size:19px;letter-spacing:-.025em}.pve-heading .pve-kicker{margin-bottom:3px}
+.pve-panel{display:grid;gap:14px}.pve-panel small{font-size:12px}
+.pve-tag{color:var(--muted);font-size:11px;border:1px solid var(--border);padding:4px 8px;border-radius:99px}
+.pve-actions,.pve-checks{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.pve-checks label{display:flex;align-items:center;gap:8px}.pve-checks input{accent-color:#e5c48e}
+.pve-table-wrap{overflow-x:auto;max-width:100%}.pve-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:12px}
+.pve-table :is(th,td){text-align:right;padding:9px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+.pve-table th:first-child{text-align:left;white-space:normal;font-weight:600}.pve-table thead{color:var(--muted)}.pve-table tbody tr:last-child{background:#e5c48e09}
+.pve-sources{display:grid;gap:12px}.pve-source{display:grid;gap:6px}.pve-source-head{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.pve-panel details{border-top:1px solid var(--border);padding-top:10px}.pve-panel details[open] summary{margin-bottom:10px}
+.pve-panel summary{cursor:pointer;color:var(--text);font-weight:600}.pve-inline-label{min-width:132px}
+@media(max-width:730px){.pve-page .pve-hero{align-items:flex-start;flex-direction:column;padding:16px}.pve-live{text-align:left}.pve-metric,.pve-panel{padding:14px}.pve-metrics{grid-template-columns:1fr}}
+
+.pve-raw{padding:12px 18px;gap:8px}.pve-raw strong{font-size:13px;overflow-wrap:anywhere}.pve-raw small{font-size:11px}
+
+.pve-armory{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--inset);display:grid;gap:9px}.pve-armory p{margin-top:4px}
+
+.pve-map-line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.pve-map-line label{display:flex;align-items:center;gap:7px}.pve-map-line input{accent-color:var(--accent)}.pve-map-line small{font-size:11px}

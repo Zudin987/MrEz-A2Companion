@@ -34,6 +34,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check scripts/ux-settings-index.mjs
+      - run: node scripts/test-pve-stat-check.mjs
       - run: node scripts/test-dps-meter.mjs
       - run: node scripts/test-roadmap.mjs
       - run: node scripts/test-shop-vision.mjs
@@ -276,6 +277,9 @@ jobs:
           - Start with the meter or pick assistants. Existing profiles keep their choices.
           - Five main sections, simpler controls and a shared overlay workspace.
           - Preview meter styles before applying, with separate standby and display settings.
+          - Temporary dummy-only practice, safer settings recovery, and reviewed overlay position recovery with Undo.
+          - PvE Stat Check validation preview: local ratings, hypothetical buffs, and partial source attribution. Community estimates are not verified server caps; official armory import is optional.
+          - Manual updating while AION 2 stays open remains supported.
           '@
           }
           if($version -ceq '1.9.6'){$notes=@'

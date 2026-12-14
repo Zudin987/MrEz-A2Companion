@@ -117,6 +117,8 @@ try{
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_close')window.shopWindows.delete(args.name);
    if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_companion_performance_daily'){window.testDaily=args.enabled;return true;}
+   if(command==='companion_pve_stats'){window.pveReads=(window.pveReads||0)+1;return structuredClone(window.pveTestStats||{name:'Test character',class:'Ranger',server:1506,actor:123,whole:true,stats:{318:500,104:450,110:150,128:1300,591:100,100:200,427:1000,429:1000},genus:{preset:1,insights:[{genus:2,presets:[{id:1,lines:[{stat:128,value:100},{stat:110,value:20},{stat:104,value:30}]}]}]}})}
+   if(command==='companion_pve_armory'){window.pveArmoryReads=(window.pveArmoryReads||0)+1;if(window.pveArmoryFail)throw Error('Official armory unavailable');return {name:'Test character',server:1506,actor:123,slotCount:2,items:[{main:[{id:'Critical',value:'80'}],soul:[{id:'Critical',value:'30'}],stones:[{id:'Critical',value:'20'}]}],boardCount:2,boards:[{lines:['Critical Hit +50']}]};}
    if(command==='plugin_list')return structuredClone(view);
    if(command==='companion_workspace_restore'){
     window.testRestorePlan=args.changes;
@@ -149,6 +151,7 @@ try{
  const route=async tab=>{
   if(['overview','meter','overlay-visibility','preferences','directory'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
   if(tab==='diagnostics'){await route('preferences');return shell.locator('#help-page').click()}
+  if(tab==='pve-stat'){await route('meter');return shell.getByRole('button',{name:'PvE Stat Check →',exact:true}).click()}
   await route('directory');return shell.locator('#cards [data-route="'+tab+'"]').click();
  };
  await shell.locator('#session-list .session-row').first().waitFor();
@@ -271,7 +274,7 @@ try{
  const countControls=async root=>({buttons:await root.locator('button:visible').count(),choices:await root.locator('input:visible,select:visible,textarea:visible').count(),disclosures:await root.locator('summary:visible').count()});
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
-  for(const tab of ['overview','directory','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','meter','preferences','diagnostics']){
+  for(const tab of ['overview','directory','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','meter','pve-stat','preferences','diagnostics']){
    await route(tab);
    if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)){
     const active=shell.locator('.embedded-panel:visible');
@@ -294,6 +297,52 @@ try{
    if(width===1107)await shell.screenshot({path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
  }
+ // PvE planner: real DOM + native mock, no dependency on damage events.
+ await shell.setViewportSize({width:1107,height:999});
+ await shell.evaluate(()=>{window.testGameState='connected';window.pveTestStats=null;});
+ await route('pve-stat');
+ await shell.waitForFunction(()=>document.querySelector('#pve-acc-value').textContent==='1,195');
+ assert.equal(await shell.locator('#pve-crit-value').textContent(),'1,430');
+ assert.equal(await shell.locator('#pve-class').inputValue(),'Ranger');
+ assert.equal(await shell.locator('#pve-class').isDisabled(),true);
+ assert.equal(await shell.locator('#pve-baseline').isEnabled(),true);
+ await shell.locator('#pve-baseline').click();
+ await shell.locator('#pve-aura').selectOption('mantra10');
+ await shell.locator('#pve-food').selectOption('crit');
+ await shell.locator('#pve-food-value').fill('140');
+ await shell.locator('#pve-position').selectOption('back');
+ await shell.locator('#pve-doom').check();
+ assert.match(await shell.locator('#pve-scenario-body tr').last().textContent(),/1,305.*2,094/);
+ assert.match(await shell.locator('#pve-sources').textContent(),/Genus Insight.*100/);
+ assert.equal(await shell.evaluate(()=>window.pveArmoryReads||0),0,'Armory must not be fetched automatically');
+ await shell.locator('#pve-armory-refresh').click();
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('1/2 equipment details'));
+ assert.match(await shell.locator('#pve-sources').textContent(),/Soul Bind.*30/);
+ assert.match(await shell.locator('#pve-sources').textContent(),/Daevanion.*50/);
+ await shell.locator('#pve-armory-clear').click();
+ await shell.evaluate(()=>{window.pveArmoryFail=true;});
+ await shell.locator('#pve-armory-refresh').click();
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('Official armory unavailable'));
+ assert.equal(await shell.locator('#pve-acc-value').textContent(),'1,195');
+ await shell.evaluate(()=>{window.pveArmoryFail=false;});
+ await shell.locator('#pve-armory-refresh').click();
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('1/2 equipment details'));
+ await shell.screenshot({path:path.join(output,'workspace-pve-stat.png'),fullPage:true});
+ for(const width of [920,620,420]){
+  await shell.setViewportSize({width,height:999});
+  const overflow=await shell.locator('main').evaluate(e=>e.scrollWidth-e.clientWidth);
+  assert(overflow<=2,'PvE planner overflow at '+width+': '+overflow);
+ }
+ await shell.evaluate(()=>{window.pveTestStats={name:'Changed character',server:1506,actor:321,whole:false,stats:{128:500}}});
+ await shell.waitForFunction(()=>document.querySelector('#pve-identity').textContent==='Changed character');
+ assert.equal(await shell.locator('#pve-acc-value').textContent(),'—');
+ assert.equal(await shell.locator('#pve-clear-baseline').isEnabled(),false);
+ await shell.evaluate(()=>{window.pveTestStats=null;});
+ await route('overview');
+ const pveReads=await shell.evaluate(()=>window.pveReads);
+ await shell.waitForTimeout(3300);
+ assert.equal(await shell.evaluate(()=>window.pveReads),pveReads,'Planner polled outside its page');
+ await shell.setViewportSize({width:1107,height:999});
  // Exercise the real shop settings frame with a mocked foreground capture.
  await route('utility');
  const cloud=shell.locator('.embedded-panel:visible').frameLocator('iframe');
@@ -859,11 +908,13 @@ try{
    await frame.locator('.callout-options').evaluate(node=>node.open=true);
    await frame.locator('#recent-raid-log > summary').waitFor({state:'attached'});
   }
+  // Stabilize layout after disclosure/viewport changes; the shell separately tests pointer interaction.
+  await toggle.scrollIntoViewIfNeeded();await toggle.focus();await toggle.evaluate(e=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
-  await toggle.setChecked(!before);assert.equal(await toggle.isChecked(),!before,name+' toggle click');
+  await toggle.press('Space');assert.equal(await toggle.isChecked(),!before,name+' keyboard toggle');
   await page.waitForFunction(n=>window.writes.length>n,writesBefore,{timeout:8000});
   const writesAfter=await page.evaluate(()=>window.writes.length);
-  await toggle.setChecked(before);assert.equal(await toggle.isChecked(),before,name+' toggle restore');
+  await toggle.press('Space');assert.equal(await toggle.isChecked(),before,name+' toggle restore');
   await page.waitForFunction(n=>window.writes.length>n,writesAfter,{timeout:8000});await check();
   const tabs=frame.locator('nav.tabs button');for(let i=1;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await check();await page.screenshot({path:path.join(output,name+'-tab'+i+'.png'),fullPage:true})}
   await page.setViewportSize({width:620,height:850});await page.waitForTimeout(300);await check();

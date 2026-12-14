@@ -1518,6 +1518,12 @@ prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins
 prepared.set(framePath,replaceOnce(prepared.get(framePath),'      "meter.details": ([ids]) => {','      "meter.practice": ([enabled,scope,seconds]) => {\n        if(id!=="dps-meter"||!docked||!allowed("storage"))throw Error("Practice unavailable");\n        if(typeof enabled!=="boolean"||!["self","party"].includes(scope)||![0,60,180,300].includes(seconds))throw Error("Invalid practice setup");\n        return call("companion_meter_practice",{enabled,scope,seconds});\n      },\n      "meter.details": ([ids]) => {','session practice bridge'));
 prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    meterDetails: ids => call("meter.details",[ids]),','    meterDetails: ids => call("meter.details",[ids]),\n    meterPractice: (enabled,scope,seconds) => call("meter.practice",[enabled,scope,seconds]),','practice SDK'));
 
+// Trusted workspace-only stat snapshot; no extra capture retention or subscription.
+const pveScripts=fs.readFileSync(path.join(root,'dashboard/pve-stat-model.js'),'utf8')+'\n'+fs.readFileSync(path.join(root,'dashboard/pve-stat-view.js'),'utf8');
+prepared.set('public/companion.js',replaceOnce(prepared.get('public/companion.js'),'if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}',pveScripts+'\nif(!invoke){say("Desktop engine unavailable — browser preview.",true);return}','initialize PvE view inside workspace before boot'));
+prepared.set(pluginPath,prepared.get(pluginPath)+'\n'+fs.readFileSync(path.join(root,'native/companion_pve_stats.rs'),'utf8'));
+prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins::companion_meter_watch,','            crate::plugins::companion_meter_watch,\n            crate::plugins::companion_pve_stats,\n            crate::plugins::companion_pve_armory,','register trusted PvE stat snapshot and opt-in armory'));
+
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
