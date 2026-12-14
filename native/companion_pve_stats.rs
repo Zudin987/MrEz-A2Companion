@@ -42,6 +42,32 @@ fn pve_rating_rows(v:&Value)->Value{
   Some(serde_json::json!({"id":id,"value":value}))
  }).collect())
 }
+// Keep public profile effect text separate from direct equipment rolls.
+fn pve_effect_lines(v:&Value)->Value{
+ let Some(rows)=v.as_array()else{return Value::Null};
+ Value::Array(rows.iter().take(128).filter_map(|r|{
+  let line=r.as_str().or_else(||r["desc"].as_str())?;
+  if line.len()>160 || line.trim().is_empty(){return None}
+  Some(Value::String(line.to_string()))
+ }).collect())
+}
+fn pve_profile_effects(info:&Value,gear:&Value)->Value{
+ let title=&info["title"];
+ let titles:Vec<Value>=title["titleList"].as_array().into_iter().flatten().take(32).filter_map(|t|{
+  let name=t["name"].as_str().filter(|s|!s.is_empty()&&s.len()<=160)?;
+  let category=t["equipCategory"].as_str().filter(|s|s.len()<=64);
+  Some(serde_json::json!({"id":pve_int(&t["id"]),"name":name,"category":category,"owned":pve_int(&t["ownedCount"]),"total":pve_int(&t["totalCount"]),"equipped":pve_effect_lines(&t["equipStatList"]),"listedOwned":pve_effect_lines(&t["statList"])}))
+ }).collect();
+ let wing=&gear["petwing"]["wing"];
+ let pet=&gear["petwing"]["pet"];
+ let identity=|v:&Value|->Value{
+  match (pve_int(&v["id"]),v["name"].as_str().filter(|s|!s.is_empty()&&s.len()<=160)){
+   (Some(id),Some(name))=>serde_json::json!({"id":id,"name":name,"enchant":pve_int(&v["enchantLevel"]),"level":pve_int(&v["level"]),"equipped":pve_effect_lines(&v["equipStatList"])}),
+   _=>Value::Null
+  }
+ };
+ serde_json::json!({"titles":titles,"titleOwnedCount":pve_int(&title["ownedCount"]),"titleTotalCount":pve_int(&title["totalCount"]),"wing":identity(wing),"pet":identity(pet)})
+}
 #[tauri::command]
 pub(crate) async fn companion_pve_armory(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<Value,String>{
  if window.label()!="settings"{return Err("Armory is available in the trusted workspace only.".into())}
@@ -82,7 +108,7 @@ pub(crate) async fn companion_pve_armory(app:tauri::AppHandle,window:tauri::Webv
   tokio::time::sleep(std::time::Duration::from_secs(1)).await;
   let detail=match pve_json(&client,&format!("{ROOT}equipment/item"),&q).await{Ok(v)=>v,Err(e)=>{if e.contains("HTTP 403")||e.contains("HTTP 429"){blocked=true;break}continue}};
   if pve_int(&detail["id"])!=Some(item_id){continue}
-  items.push(serde_json::json!({"slot":slot,"arcana":item["slotPosName"].as_str().is_some_and(|s|s.starts_with("Arcana")),"main":pve_rating_rows(&detail["mainStats"]),"soul":pve_rating_rows(&detail["subStats"]),"stones":pve_rating_rows(&detail["magicStoneStat"])}));
+  items.push(serde_json::json!({"slot":slot,"id":item_id,"arcana":item["slotPosName"].as_str().is_some_and(|s|s.starts_with("Arcana")),"main":pve_rating_rows(&detail["mainStats"]),"soul":pve_rating_rows(&detail["subStats"]),"stones":pve_rating_rows(&detail["magicStoneStat"])}));
  }
  let mut boards=Vec::new();let board_list=info["daevanion"]["boardList"].as_array();
  if !blocked{if let Some(list)=board_list{
@@ -96,5 +122,5 @@ pub(crate) async fn companion_pve_armory(app:tauri::AppHandle,window:tauri::Webv
   }
  }}
  if !current(){return Err("Character changed during armory import.".into())}
- Ok(serde_json::json!({"name":name,"server":server,"actor":actor,"slotCount":slots.len(),"items":items,"boardCount":board_list.map(|l|l.len()),"boards":boards}))
+ Ok(serde_json::json!({"name":name,"server":server,"actor":actor,"slotCount":slots.len(),"items":items,"boardCount":board_list.map(|l|l.len()),"boards":boards,"collections":pve_profile_effects(&info,&gear)}))
 }
