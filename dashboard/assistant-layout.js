@@ -16,9 +16,19 @@
   const q=sel=>root.querySelector(sel),get=id=>root.getElementById(id);
   const make=(tag,label)=>Object.assign(document.createElement(tag),{textContent:label});
   const field=id=>get(id)?.closest("label");
+  function configureSummary(box,label,action="Configure"){
+   const summary=box.querySelector(":scope > summary");
+   if(!summary)return;
+   let title=summary.querySelector(".ux-route-title"),cta=summary.querySelector(".ux-route-action");
+   if(!title){title=make("span","");title.className="ux-route-title";cta=make("span","");cta.className="ux-route-action";summary.replaceChildren(title,cta);}
+   title.textContent=label;cta.textContent=box.open?"Done":action;
+   summary.setAttribute("aria-label",label+" — "+cta.textContent);
+  }
   function fold(id,label,...nodes){
-   const box=make("details","");box.id=id;box.className="surface ux-fold";
+   const box=make("details","");box.id=id;box.className="surface ux-fold ux-config-route";
    nodes[0].before(box);box.append(make("summary",label),...nodes);
+   box.addEventListener("toggle",()=>configureSummary(box,box.dataset.routeLabel||label,box.dataset.routeAction||"Configure"));
+   configureSummary(box,label);
    return box;
   }
   if(get("pane-bosses")){
@@ -59,7 +69,10 @@
     const phase=get("shop-progress").dataset.phase||"loading",ready=phase==="ready",next=ready?"ready":phase==="loading"?"loading":"open";
     if(previous!==next&&next!=="loading"&&!section.contains(root.activeElement))box.open=!ready;
     previous=next;
-    box.querySelector("summary").textContent=ready?"Calibration ready · Adjust":step;
+    box.dataset.routeLabel=ready?"Screen calibration · Ready":step;
+    box.dataset.routeAction=ready?"Configure":"Set up";
+    box.dataset.calibrationPhase=phase;
+    configureSummary(box,box.dataset.routeLabel,box.dataset.routeAction);
     const purchase=phase==="purchase";
     get("shop-vision-reset").closest("details").hidden=!ready&&!purchase;
     for(const node of section.querySelectorAll(".shop-calibration ~ h3,.shop-calibration ~ p[id^=shop-verify],.shop-calibration ~ h3 + p"))node.hidden=!ready;
@@ -67,6 +80,12 @@
     get("shop-vision-grid").hidden=purchase;
    };
    new MutationObserver(sync).observe(get("shop-progress"),{childList:true,attributes:true,attributeFilter:["data-phase"]});sync();
+  }
+  const diagnostics=get("shop-diagnostics");
+  if(diagnostics){
+   diagnostics.classList.add("ux-config-route");
+   configureSummary(diagnostics,"Shop detection diagnostics","View");
+   diagnostics.addEventListener("toggle",()=>configureSummary(diagnostics,"Shop detection diagnostics","View"));
   }
   const folders=[...root.querySelectorAll(".ux-fold")];
   if(folders.length>1){
