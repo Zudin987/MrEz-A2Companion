@@ -16,8 +16,10 @@ const PveStatModel = (function buildModel(catalog){
   const addA=(["mantra10","light10"].includes(aura)?100:0)+(food==="accuracy"?(o.foodValue??100):0)+(o.deltaA||0)+(o.accord?100:0);
   const addC=(["mantra5","mantra10"].includes(aura)?100:0)+(food==="crit"?(o.foodValue??100):0)+(o.deltaC||0)+(o.ranger?300:0)+(o.bow?200:0);
   const pos=o.pos==="front"?base.front:o.pos==="back"?base.back:0;
-  return {accuracy:round(Math.max(0,base.weapon+base.bonus+addA)*base.af+base.pve),critical:round(Math.max(0,base.crit+addC)*base.cf+pos+(o.doom?200:0))};
+  return {accuracy:round(Math.max(0,base.weapon+base.bonus+addA)*base.af+base.pve),accuracyRaw:round(Math.max(0,base.weapon+base.bonus+addA)+base.pve),critical:round(Math.max(0,base.crit+addC)*base.cf+pos+(o.doom?200:0))};
  }
+ function mapTarget(map){return ({600081:"ludra-easy",600082:"ludra-nm",600083:"ludra-hm",600093:"horn"})[map]||null;}
+ function compareAccuracy(s,b){return b?.accBasis==="raw"?s?.accuracyRaw:s?.accuracy;}
  function assessment(n,r){
   if(!valid(n)||!r)return {label:"Unknown",kind:"neutral",gap:null};
   if(n>=r[1])return {label:"Conservative reference met",kind:"good",gap:0};
@@ -67,7 +69,7 @@ const PveStatModel = (function buildModel(catalog){
   rows.push({name:"Rating multiplier",value:round(raw*(factor-1))});
   return {rows,boards,total:round(raw*factor+pve),genusKnown:!!genus,armoryConflict,raw,pve,genusDirect:g,genusPve:gp};
  }
- return {catalog,decode,scenario,assessment,distribution,armorySources};
+ return {catalog,decode,scenario,assessment,distribution,armorySources,mapTarget,compareAccuracy};
 })([
   {
     "id": "ludra-hm",
@@ -114,6 +116,7 @@ const PveStatModel = (function buildModel(catalog){
   },
   {
     "id": "trans-deus",
+    "accBasis": "raw",
     "name": "Transcendence T4 · Deus",
     "acc": [
       800,
@@ -127,6 +130,7 @@ const PveStatModel = (function buildModel(catalog){
   },
   {
     "id": "trans-arkanis",
+    "accBasis": "raw",
     "name": "Transcendence T4 · Arkanis",
     "acc": [
       800,
@@ -140,6 +144,7 @@ const PveStatModel = (function buildModel(catalog){
   },
   {
     "id": "conquest-mid",
+    "accBasis": "raw",
     "name": "Conquest Hard · Mid-bosses",
     "acc": [
       800,
@@ -153,6 +158,7 @@ const PveStatModel = (function buildModel(catalog){
   },
   {
     "id": "conquest-final",
+    "accBasis": "raw",
     "name": "Conquest Hard · Final bosses",
     "acc": [
       800,
@@ -166,6 +172,7 @@ const PveStatModel = (function buildModel(catalog){
   },
   {
     "id": "fire",
+    "accBasis": "raw",
     "name": "Fire Temple · Hard",
     "acc": [
       800,
@@ -179,6 +186,7 @@ const PveStatModel = (function buildModel(catalog){
   },
   {
     "id": "horn",
+    "accBasis": "raw",
     "name": "Ferocious Horn Den · Hard",
     "acc": [
       800,

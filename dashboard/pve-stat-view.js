@@ -10,6 +10,8 @@ function pveOptions(){return {aura:pveGet("aura").value,food:pveGet("food").valu
 function pveRender(){
  const M=PveStatModel, boss=M.catalog.find(x=>x.id===pveGet("target").value)||M.catalog[0], base=pveCurrent?.base||null, opt=pveOptions(), live=M.scenario(base,{pos:opt.pos}),sim=M.scenario(pveBaseline?.base,opt);
  pveGet("context").textContent=boss.note;
+ const detected=M.mapTarget(pveCurrent?.map);pveGet("map-hint").textContent=detected?"Supported instance detected · final/group benchmark, not a confirmed current boss.":"Planning mode · choose an encounter manually.";
+ pveGet("acc-basis").textContent=boss.accBasis==="raw"&&live?"Comparison uses "+pveFmt(live.accuracyRaw)+" before rating increase (source basis).":"Comparison uses effective rating; approximate community reference.";
  pveGet("identity").textContent=pveCurrent?.name?(pveCurrent.name+(pveCurrent.class?" · "+pveCurrent.class:"")):"Waiting for character";
  pveGet("class-hint").textContent=({Cleric:"Guaranteed and conditional crit can lower the value of additional crit. Voice of Doom is a target-only window.",Templar:"Some specializations bypass avoidance or guarantee critical hits; frontal attack conditions matter.",Ranger:"Precision and Bow of Blessing are temporary rating bonuses, not sustained baseline stats.",Assassin:"Back-attack bonuses and crit-triggered effects change the value of ratings.",Chanter:"Mantra must have the relevant specializations; do not assume a second aura stacks.",Spiritmaster:"Summons and periodic attacks may have different rating behavior; ordinary hit targets are not summon-specific.",Gladiator:"Skill-dependent block bypass and guaranteed crit can change upgrade value.",Sorcerer:"Skill-specific bonuses and burst windows can change upgrade value."})[pveGet("class").value]||"Class-specific advice is unavailable until your class is known.";
  pveGet("capture").textContent=base?"Game snapshot · may include active buffs":pveCurrent?"Incomplete game stat sheet · log in again if needed":"Waiting for game telemetry";
@@ -24,14 +26,14 @@ function pveRender(){
  pveGet("food-value").disabled=opt.food==="none";
  pveGet("food-value").parentElement.hidden=opt.food==="none";
  for(const [key,val,range] of [["acc",live?.accuracy,boss.acc],["crit",live?.critical,boss.crit]]){
-  const card=pveGet(key+"-card"),state=M.assessment(val,range);
+  const card=pveGet(key+"-card"),comparison=key==="acc"?M.compareAccuracy(live,boss):val,state=M.assessment(comparison,range);
   pveGet(key+"-value").textContent=pveFmt(val);pveGet(key+"-target").textContent=range?(range[0]===range[1]?"~"+pveFmt(range[0]):pveFmt(range[0])+"–"+pveFmt(range[1])):"Unverified";
   pveGet(key+"-status").textContent=state.label;card.dataset.state=state.kind;
-  pveGet(key+"-bar").style.width=(range&&Number.isFinite(val)?Math.min(100,Math.max(0,val/range[1]*100)):0)+"%";
+  pveGet(key+"-bar").style.width=(range&&Number.isFinite(comparison)?Math.min(100,Math.max(0,comparison/range[1]*100)):0)+"%";
  }
  const body=pveGet("scenario-body");body.replaceChildren();
  const rows=[["Current observed",live],["Confirmed unbuffed",M.scenario(pveBaseline?.base,{pos:opt.pos})],["Party aura",M.scenario(pveBaseline?.base,{pos:opt.pos,aura:opt.aura})],["Aura + food",M.scenario(pveBaseline?.base,{pos:opt.pos,aura:opt.aura,food:opt.food,foodValue:opt.foodValue})],["Full hypothetical scenario",sim]];
- for(const [name,v] of rows)pveRow(body,[name,pveFmt(v?.accuracy),pveFmt(v?.critical),v?(M.assessment(v.accuracy,boss.acc).kind==="good"&&M.assessment(v.critical,boss.crit).kind==="good"?"Both references met":"See benchmark ranges"):"—"]);
+ for(const [name,v] of rows)pveRow(body,[name,pveFmt(v?.accuracy),pveFmt(v?.critical),v?(M.assessment(M.compareAccuracy(v,boss),boss.acc).kind==="good"&&M.assessment(v.critical,boss.crit).kind==="good"?"Both references met":"See benchmark ranges"):"—"]);
  pveGet("delta-result").textContent=sim?"Simulated vs confirmed baseline: "+pveSigned(sim.accuracy-pveBaseline.base.accuracy)+" accuracy · "+pveSigned(sim.critical-M.scenario(pveBaseline.base,{pos:opt.pos}).critical)+" crit equivalent":"Simulation unavailable until a baseline is confirmed.";
  const stat=pveGet("distribution-stat").value,d=M.distribution(base,pveCurrent?.genus,stat,pveArmory),chart=pveGet("sources"),details=pveGet("board-body");chart.replaceChildren();details.replaceChildren();
  if(!d||d.invalid){chart.textContent=d?.invalid?"Genus and live ratings disagree. Refresh the Genus window; no source estimate shown.":"Awaiting a complete stat sheet and active Genus data.";pveGet("attribution").textContent="—";}
@@ -54,7 +56,7 @@ async function pveRefresh(){
   if(identity!==pveIdentity){pveBaseline=null;pveArmory=null;pveArmoryNotice="";pveIdentity=identity;pveGet("class").value="Unknown / other";}
   if(s.class&&[...pveGet("class").options].some(o=>o.value===s.class)){pveGet("class").value=s.class;pveGet("class").disabled=true;}else pveGet("class").disabled=false;
   const signature=JSON.stringify(s);if(signature===pveSignature)return;pveSignature=signature;
-  pveCurrent={...s,base:PveStatModel.decode(s)};pveRender();
+  pveCurrent={...s,base:PveStatModel.decode(s)};const detected=PveStatModel.mapTarget(s.map);if(detected&&pveGet("follow-map").checked)pveGet("target").value=detected;pveRender();
  }catch{if(epoch===pveTabEpoch&&activeTab==="pve-stat"){pveClear();pveGet("capture").textContent="Stat snapshot unavailable · retrying while this page is open";}}
  finally{pveLoading=false;}
 }
@@ -73,6 +75,8 @@ async function pveLoadArmory(){
 function pveMount(){
  const target=pveGet("target");for(const b of PveStatModel.catalog){const opt=make("option","",b.name);opt.value=b.id;target.append(opt);}
  for(const id of ["target","position","class","aura","food","food-value","doom","precision","bow","accord","delta-a","delta-c","distribution-stat"])pveGet(id).addEventListener("input",pveRender);
+ pveGet("target").addEventListener("change",()=>{pveGet("follow-map").checked=false;pveRender();});
+ pveGet("follow-map").addEventListener("change",()=>{const id=PveStatModel.mapTarget(pveCurrent?.map);if(id&&pveGet("follow-map").checked)pveGet("target").value=id;pveRender();});
  pveGet("baseline").onclick=()=>{if(!pveCurrent?.base)return;pveBaseline={base:{...pveCurrent.base},at:Date.now()};pveRender();};
  pveGet("clear-baseline").onclick=()=>{pveBaseline=null;pveRender();};
  pveGet("armory-refresh").onclick=()=>void pveLoadArmory();

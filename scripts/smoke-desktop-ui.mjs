@@ -116,6 +116,7 @@ try{
    if(command==='plugin_companion_performance_fps')return true;
    if(command==='plugin_companion_performance_daily'){window.testDaily=args.enabled;return true;}
    if(command==='companion_pve_stats'){window.pveReads=(window.pveReads||0)+1;return structuredClone(window.pveTestStats||{name:'Test character',class:'Ranger',server:1506,actor:123,whole:true,stats:{318:500,104:450,110:150,128:1300,591:100,100:200,427:1000,429:1000},genus:{preset:1,insights:[{genus:2,presets:[{id:1,lines:[{stat:128,value:100},{stat:110,value:20},{stat:104,value:30}]}]}]}})}
+   if(command==='companion_pve_armory'){window.pveArmoryReads=(window.pveArmoryReads||0)+1;if(window.pveArmoryFail)throw Error('Official armory unavailable');return {name:'Test character',server:1506,actor:123,slotCount:2,items:[{main:[{id:'Critical',value:'80'}],soul:[{id:'Critical',value:'30'}],stones:[{id:'Critical',value:'20'}]}],boardCount:2,boards:[{lines:['Critical Hit +50']}]};}
    if(command==='plugin_list')return structuredClone(view);
    if(command==='companion_workspace_restore'){
     window.testRestorePlan=args.changes;
@@ -302,6 +303,19 @@ try{
  await shell.locator('#pve-doom').check();
  assert.match(await shell.locator('#pve-scenario-body tr').last().textContent(),/1,305.*2,094/);
  assert.match(await shell.locator('#pve-sources').textContent(),/Genus Insight.*100/);
+ assert.equal(await shell.evaluate(()=>window.pveArmoryReads||0),0,'Armory must not be fetched automatically');
+ await shell.locator('#pve-armory-refresh').click();
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('1/2 equipment details'));
+ assert.match(await shell.locator('#pve-sources').textContent(),/Soul Bind.*30/);
+ assert.match(await shell.locator('#pve-sources').textContent(),/Daevanion.*50/);
+ await shell.locator('#pve-armory-clear').click();
+ await shell.evaluate(()=>{window.pveArmoryFail=true;});
+ await shell.locator('#pve-armory-refresh').click();
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('Official armory unavailable'));
+ assert.equal(await shell.locator('#pve-acc-value').textContent(),'1,195');
+ await shell.evaluate(()=>{window.pveArmoryFail=false;});
+ await shell.locator('#pve-armory-refresh').click();
+ await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('1/2 equipment details'));
  await shell.screenshot({path:path.join(output,'workspace-pve-stat.png'),fullPage:true});
  for(const width of [920,620,420]){
   await shell.setViewportSize({width,height:999});
