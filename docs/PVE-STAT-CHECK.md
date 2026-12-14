@@ -1,0 +1,11 @@
+# PvE Stat Check (validation preview)
+
+Combat → PvE Stat Check works without starting DPS capture. It reads only the current local player's stat sheet and Genus when the page is visible. No character information is sent to websites. A complete login sheet is required; live values may already include buffs. Simulations require a user-confirmed unbuffed snapshot, never assume an aura or a food is absent. Character switches invalidate the baseline.
+
+The reconstructed rating uses the upstream calculation from character_sheets.rs at 652a6da5: (weapon accuracy + accuracy bonus) × (1 + AccuracyRatio/10000) + PvE Accuracy; crit = raw crit × (1 + CriticalRatio/10000) + positional bonus. This is a validation preview, not a claim of proven exact Global server formulas. Missing optional values in a whole sheet are treated as zero. The raw rating delta uses the existing multiplier. Voice of Doom is a target-equivalent modifier. Aura choices are mutually exclusive. The food amount is user supplied. No automatic class gearing recommendation or cap claim.
+
+## Sources and maintenance
+
+Global community ranges, reviewed 2026-12-14: https://aion2maps.com/guides/accuracy-and-crit/ and https://aion2simple.wiki/articles/raid-accuracy-and-critical-hit-requirements/ . The accuracy ranges are approximate and source definitions differ; no hard-cap labels. Mantra, Light and Voice: https://aion2.gaming.tools/skills/18190000 , https://aion2.gaming.tools/skills/17410000 , https://aion2.gaming.tools/skills/17300000 . Catalog is local and versioned with source; no scraping or remote updater in this slice.
+
+Genus attribution sums active direct rating lines. Other sources (equipment, Soul Bind, manastones, Daevanion, Arcana, titles, wings, pets, collections) are unresolved; do not infer them from the residual. Percentage multipliers remain a separate component. No complete gear/profile integration exists yet. Future work: verify official/public profile fields and terms, timestamp/scope each source, validate raw units against live stat sheet and reconcile before exposing source estimates. No public release until controlled Windows/live game validation for stat IDs, zero/partial behavior, aura/food stacking, character changes, Genus changes, and responsive rendered UI. Preserve manual update while AION 2 remains open.

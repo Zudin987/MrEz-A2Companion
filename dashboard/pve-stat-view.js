@@ -1,0 +1,59 @@
+
+/* Local, on-demand planner. Never mutates game state or capture settings. */
+let pveCurrent=null,pveBaseline=null,pveIdentity="",pveLoading=false,pveTabEpoch=0;
+const pveFmt=n=>Number.isFinite(n)?n.toLocaleString("en-US",{maximumFractionDigits:1}):"—";
+const pveSigned=n=>(n>=0?"+":"")+pveFmt(n);
+const pveGet=id=>document.getElementById("pve-"+id);
+function pveClear(){pveCurrent=null;pveBaseline=null;pveIdentity="";pveRender();}
+function pveRow(parent,values){const tr=document.createElement("tr");for(const [i,v] of values.entries()){const c=document.createElement(i===0?"th":"td");if(i===0)c.scope="row";c.textContent=v;tr.append(c);}parent.append(tr);}
+function pveOptions(){return {aura:pveGet("aura").value,food:pveGet("food").value,foodValue:Math.max(0,Math.min(2000,Number(pveGet("food-value").value)||0)),pos:pveGet("position").value,doom:pveGet("doom").checked,ranger:pveGet("class").value==="Ranger"&&pveGet("precision").checked,deltaA:Math.max(-5000,Math.min(5000,Number(pveGet("delta-a").value)||0)),deltaC:Math.max(-5000,Math.min(5000,Number(pveGet("delta-c").value)||0))};}
+function pveRender(){
+ const M=PveStatModel, boss=M.catalog.find(x=>x.id===pveGet("target").value)||M.catalog[0], base=pveCurrent?.base||null, opt=pveOptions(), live=M.scenario(base,{pos:opt.pos}),sim=M.scenario(pveBaseline?.base,opt);
+ pveGet("context").textContent=boss.note;
+ pveGet("identity").textContent=pveCurrent?.name||"Waiting for character";
+ pveGet("capture").textContent=base?"Game snapshot · may include active buffs":pveCurrent?"Incomplete game stat sheet · log in again if needed":"Waiting for game telemetry";
+ pveGet("baseline").disabled=!base;pveGet("clear-baseline").disabled=!pveBaseline;
+ pveGet("baseline-state").textContent=pveBaseline?"Unbuffed snapshot confirmed by you · "+new Date(pveBaseline.at).toLocaleTimeString():"Capture an unbuffed snapshot before adding simulated buffs. Remove existing food and aura first.";
+ pveGet("precision-row").hidden=pveGet("class").value!=="Ranger";
+ for(const [key,val,range] of [["acc",live?.accuracy,boss.acc],["crit",live?.critical,boss.crit]]){
+  const card=pveGet(key+"-card"),state=M.assessment(val,range);
+  pveGet(key+"-value").textContent=pveFmt(val);pveGet(key+"-target").textContent=range?(range[0]===range[1]?"~"+pveFmt(range[0]):pveFmt(range[0])+"–"+pveFmt(range[1])):"Unverified";
+  pveGet(key+"-status").textContent=state.label;card.dataset.state=state.kind;
+  pveGet(key+"-bar").style.width=(range&&Number.isFinite(val)?Math.min(100,Math.max(0,val/range[1]*100)):0)+"%";
+ }
+ const body=pveGet("scenario-body");body.replaceChildren();
+ const rows=[["Current observed",live],["Confirmed unbuffed",M.scenario(pveBaseline?.base,{pos:opt.pos})],["Party aura",M.scenario(pveBaseline?.base,{pos:opt.pos,aura:opt.aura})],["Aura + food",M.scenario(pveBaseline?.base,{pos:opt.pos,aura:opt.aura,food:opt.food,foodValue:opt.foodValue})],["Full hypothetical scenario",sim]];
+ for(const [name,v] of rows)pveRow(body,[name,pveFmt(v?.accuracy),pveFmt(v?.critical),v?(M.assessment(v.accuracy,boss.acc).kind==="good"&&M.assessment(v.critical,boss.crit).kind==="good"?"Both references met":"See benchmark ranges"):"—"]);
+ pveGet("delta-result").textContent=sim?"Simulated vs confirmed baseline: "+pveSigned(sim.accuracy-pveBaseline.base.accuracy)+" accuracy · "+pveSigned(sim.critical-M.scenario(pveBaseline.base,{pos:opt.pos}).critical)+" crit equivalent":"Simulation unavailable until a baseline is confirmed.";
+ const stat=pveGet("distribution-stat").value,d=M.distribution(base,pveCurrent?.genus,stat),chart=pveGet("sources"),details=pveGet("board-body");chart.replaceChildren();details.replaceChildren();
+ if(!d||d.invalid){chart.textContent=d?.invalid?"Genus and live ratings disagree. Refresh the Genus window; no source estimate shown.":"Awaiting a complete stat sheet and active Genus data.";pveGet("attribution").textContent="—";}
+ else{
+  pveGet("attribution").textContent=d.genusKnown?"Active Genus lines + residual":"No Genus snapshot yet";
+  const labels={2:"Cogni",3:"Fera",4:"Natura",5:"Varian",6:"Special"};
+  for(const row of d.rows){const line=make("div","pve-source"),head=make("div","pve-source-head"),meter=make("div","pve-track"),fill=make("span","pve-fill");head.append(make("span","",row.name),make("strong","",pveSigned(row.value)));fill.style.width=(d.total>0?Math.min(100,Math.max(0,row.value/d.total*100)):0)+"%";if(row.name.startsWith("Unattributed"))fill.classList.add("pve-unknown");meter.append(fill);line.append(head,meter);chart.append(line);}
+  for(const row of d.boards)pveRow(details,[labels[row.id]||"Board "+row.id,pveFmt(row.direct),pveFmt(row.pve)]);
+ }
+}
+async function pveRefresh(){
+ if(activeTab!=="pve-stat"||workspaceHidden||document.hidden||pveLoading||!invoke)return;
+ if(gameState!=="connected"){pveClear();return;}
+ const epoch=pveTabEpoch;pveLoading=true;
+ try{
+  const s=await readNative("companion_pve_stats");
+  if(epoch!==pveTabEpoch||activeTab!=="pve-stat"||workspaceHidden||document.hidden)return;
+  if(!s?.name||!s?.actor){pveClear();return;}
+  const identity=JSON.stringify([s.name,s.server,s.actor]);
+  if(identity!==pveIdentity){pveBaseline=null;pveIdentity=identity;}
+  pveCurrent={...s,base:PveStatModel.decode(s)};pveRender();
+ }catch{if(epoch===pveTabEpoch&&activeTab==="pve-stat"){pveClear();pveGet("capture").textContent="Stat snapshot unavailable · retrying while this page is open";}}
+ finally{pveLoading=false;}
+}
+function pveMount(){
+ const target=pveGet("target");for(const b of PveStatModel.catalog){const opt=make("option","",b.name);opt.value=b.id;target.append(opt);}
+ for(const id of ["target","position","class","aura","food","food-value","doom","precision","delta-a","delta-c","distribution-stat"])pveGet(id).addEventListener("input",pveRender);
+ pveGet("baseline").onclick=()=>{if(!pveCurrent?.base)return;pveBaseline={base:{...pveCurrent.base},at:Date.now()};pveRender();};
+ pveGet("clear-baseline").onclick=()=>{pveBaseline=null;pveRender();};
+ pveGet("back").onclick=()=>nav("meter");
+ pveRender();
+}
+pveMount();

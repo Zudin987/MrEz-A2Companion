@@ -1484,6 +1484,10 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
       "standby.photo": () => {`,"on-demand meter detail bridge"));
 prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    meterDetails: ids => call("meter.details",[ids]),',"meter detail SDK"));
 
+// Trusted workspace-only stat snapshot. No additional packet retention or capture subscription.
+prepared.set('public/companion.js',prepared.get('public/companion.js')+'\n'+fs.readFileSync(path.join(root,'dashboard/pve-stat-model.js'),'utf8')+'\n'+fs.readFileSync(path.join(root,'dashboard/pve-stat-view.js'),'utf8'));
+prepared.set(pluginPath,prepared.get(pluginPath)+'\n'+fs.readFileSync(path.join(root,'native/companion_pve_stats.rs'),'utf8'));
+prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins::companion_meter_watch,','            crate::plugins::companion_meter_watch,\n            crate::plugins::companion_pve_stats,','register trusted PvE stat snapshot'));
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

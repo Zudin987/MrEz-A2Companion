@@ -90,9 +90,9 @@ const navArt={directory:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z","ov
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 // The shell owns routes, never collection preferences. Preserve previous task IDs.
-const pageOwner=tab=>tab==="diagnostics"?"preferences":
+const pageOwner=tab=>tab==="pve-stat"?"meter":tab==="diagnostics"?"preferences":
  specs.some(s=>s.tab===tab&&tab!=="meter")?"directory":tab;
-const routeName=tab=>specs.find(x=>x.tab===tab)?.name||
+const routeName=tab=>tab==="pve-stat"?"Combat / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
 let quiet=false,sessionFight="",sessionLive=false;
@@ -196,7 +196,7 @@ function nav(tab){
  cancelLayoutDelete();
  const main=$("workspace-content");
  scrollPositions.set(activeTab,main.scrollTop);
- activeTab=tab;
+ activeTab=tab;pveTabEpoch++;if(tab==="pve-stat")void pveRefresh();
  try{localStorage.setItem("mrez.workspace.lastPage",tab)}catch{}
  for(const b of document.querySelectorAll(".rail nav button"))b.toggleAttribute("aria-current",b===target);
  target.setAttribute("aria-current","page");
@@ -487,6 +487,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
   page.append(heading);
+  if(s.tab==="meter"){const navRow=make("div","pve-nav"),check=make("button","","PvE Stat Check →");check.type="button";check.onclick=()=>nav("pve-stat");navRow.append(make("span","","DPS Meter"),check);page.append(navRow);}
   if(!enabled(s.id))page.append(make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"),toggle=make("label","modulehead"),info=make("span");
   const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
@@ -574,6 +575,7 @@ async function refresh(){
    setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Troubleshooting to reconnect.",true);
   }
   updateConnectionGuide();renderOverlayCheck();
+  if(activeTab==="pve-stat")await pveRefresh();
   if(activeTab==="diagnostics")await readProbe();
   if(activeTab==="preferences")await readUpdate();
  }finally{refreshing=false}
@@ -584,7 +586,7 @@ $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
-const quickPages=[{tab:"directory",name:"Assistants",desc:"Manage tools, setup and switches"},{tab:"meter",name:"Visual Studio",desc:"Appearance presets",task:"meter-appearance"},{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
+const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical hit boss food mantra Genus stat distribution simulator"},{tab:"directory",name:"Assistants",desc:"Manage tools, setup and switches"},{tab:"meter",name:"Visual Studio",desc:"Appearance presets",task:"meter-appearance"},{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
  {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
  {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
  {tab:"meter",name:"Quick text size",desc:"DPS Meter font all sizes",task:"control-id:quick-text-size"},
