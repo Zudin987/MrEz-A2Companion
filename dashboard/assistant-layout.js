@@ -63,7 +63,7 @@
    // Native encounter tabs already switch the editor in place; no outer disclosure.
    const nav=q("nav.tabs"),quick=q(".raid-quick"),nativeTabs=[...nav.querySelectorAll('[role="tab"]')],panes=[...root.querySelectorAll(".pane")];nav.classList.add("ux-page-tabs");
    const overview=make("button","Overview");overview.id="tab-raid-overview";overview.type="button";overview.setAttribute("role","tab");overview.setAttribute("aria-controls","raid-overview");
-   const overviewPane=make("section","");overviewPane.id="raid-overview";overviewPane.setAttribute("role","tabpanel");overviewPane.setAttribute("aria-labelledby",overview.id);
+   const overviewPane=make("section","");overviewPane.className="surface raid-overview-surface";overviewPane.id="raid-overview";overviewPane.setAttribute("role","tabpanel");overviewPane.setAttribute("aria-labelledby",overview.id);
    control.before(nav,overviewPane);overviewPane.append(control,quick);nav.prepend(overview);
    function showOverview(){overviewPane.hidden=false;overview.setAttribute("aria-selected","true");for(const b of nativeTabs)b.setAttribute("aria-selected","false");for(const pane of panes)pane.hidden=true;}
    overview.onclick=showOverview;
