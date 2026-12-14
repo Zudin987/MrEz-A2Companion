@@ -98,7 +98,13 @@
    // Keep the compact sample beside its appearance controls instead of behind a disclosure.
    const sample=get("radar-sample"),appearance=field("compact").closest(".surface");
    if(sample&&appearance){appearance.prepend(sample);plain(sample);}
-   plain(q(".maintenance"));
+   // Do not expose disabled maintenance actions while the dismissal state is loading.
+   const maintenance=q(".maintenance"),undo=get("undo-dismissed"),clear=get("clear-dismissed");
+   if(maintenance&&undo&&clear){
+    undo.hidden=undo.disabled;clear.hidden=clear.disabled;
+    maintenance.hidden=undo.hidden&&clear.hidden;
+    plain(maintenance);
+   }
   }else if(get("server-select")&&get("options")){
    const settings=get("settings"),list=get("timers").closest(".surface"),intro=get("options").closest(".surface");
    const display=make("section","");display.className="surface";
