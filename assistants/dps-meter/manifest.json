@@ -4,11 +4,12 @@
   "apiVersion": 2,
   "author": "MrEz Companion",
   "name": "DPS Meter",
-  "description": "Local, opt-in confirmed party PvE combat analysis.",
+  "description": "Local PvE combat analysis and personal PvP session history.",
   "permissions": [
     "storage",
     "widgets",
-    "events:character"
+    "events:character",
+    "events:kda"
   ],
   "decoders": [],
   "ui": {

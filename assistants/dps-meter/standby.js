@@ -66,9 +66,9 @@ const StandbyCard = (() => {
     track.append(fill);
     energy.value.append(basic, cap, charged, track);
     stats.append(energy.group, ping.group, averagePing.group);
-    card.append(portrait, stats);
+    const pvp=el("section","standby-pvp");pvp.hidden=true;pvp.setAttribute("aria-label","PvP session");const pvpHead=el("div","standby-pvp-head"),pvpLabel=el("strong","","PvP session"),pvpClose=el("button","standby-pvp-close","×");pvpClose.type="button";pvpClose.title="Collapse PvP counter (recording continues)";pvpClose.setAttribute("aria-label","Collapse PvP counter");pvpClose.onpointerdown=e=>e.stopPropagation();pvpClose.ondblclick=e=>e.stopPropagation();pvpClose.onclick=()=>cards.get(root)?.onPvpClose?.();pvpHead.append(pvpLabel,pvpClose);const kda=el("div","standby-pvp-grid");const pvpStats={};for(const [key,label] of [["kill","Kills"],["death","Deaths"],["assist","Assists"]]){const group=el("div","standby-pvp-stat "+key),count=el("strong","","0"),total=el("small","","0 total");group.append(el("span","",label),count,total);kda.append(group);pvpStats[key]={count,total};}pvp.append(pvpHead,kda);card.append(portrait,stats,pvp);
     root.append(card);
-    const nodes = { card,portrait,identity,stats,energyGroup:energy.group,wallpaper, jobIcon, jobLabel, settings, last, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild };
+    const nodes = { pvp,pvpLabel,pvpClose,pvpStats,card,portrait,identity,stats,energyGroup:energy.group,wallpaper, jobIcon, jobLabel, settings, last, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild };
     cards.set(root, nodes);
     return nodes;
   }
@@ -123,9 +123,10 @@ const StandbyCard = (() => {
     root.style.setProperty("--standby-idle",String(vars.idle));
     root.style.setProperty("--standby-hover",String(vars.hover));
   }
-  function render(root, data, prefs, onSettings,onLast) {
+  function render(root, data, prefs, onSettings,onLast,onPvpClose) {
     const nodes = cards.get(root) || create(root);
     applyCard(root,nodes,prefs);
+    nodes.pvp.hidden=!data.pvp;nodes.onPvpClose=onPvpClose;nodes.pvpClose.hidden=!onPvpClose||prefs.lock===true;if(data.pvp){put(nodes.pvpLabel,"PvP session · "+data.pvp.location);for(const [key,n] of Object.entries(nodes.pvpStats)){put(n.count,Number(data.pvp.counts[key]||0).toLocaleString());put(n.total,Number(data.pvp.total[key]||0).toLocaleString()+" total");}}
     put(nodes.name, data.name || "Your character");
     nodes.name.title = data.name || "";
     const label = classLabel(data.classId, data.job);
