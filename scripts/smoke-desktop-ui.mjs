@@ -525,7 +525,7 @@ try{
  assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
  await route('combat');
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
- await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('Cooldown & Buff Tracker · Modified settings');await shell.locator('#quick-query').press('Enter');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('Cooldowns & Buffs · Modified settings');await shell.locator('#quick-query').press('Enter');
  await tracker.locator('#changes-summary').getByRole('button',{name:'Close'}).click();
  await tracker.locator('#tracker-preview-toggle').click();
  await tracker.locator('#tracker-layout-preview .ux-sample').first().waitFor();
