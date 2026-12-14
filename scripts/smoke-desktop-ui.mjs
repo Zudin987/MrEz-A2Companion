@@ -249,8 +249,23 @@ try{
  await shell.locator('#backup-status').getByText('2 changes restored.',{exact:true}).waitFor();
  assert.equal((await shell.evaluate(()=>window.testRestorePlan)).length,2);
  await route('overlay-visibility');await shell.locator('#layout-profiles summary').click();await shell.locator('#profile-name').fill('Raid');await shell.locator('#profile-save').click();await shell.locator('#profile-status').getByText('Raid saved',{exact:false}).waitFor();assert.match(await shell.locator('#profile-items').textContent(),/Saved · DPS Meter/);await shell.locator('#profile-update').click();await shell.locator('#profile-status').getByText('Raid updated',{exact:false}).waitFor();await shell.locator('#profile-apply').click();await shell.locator('#profile-status').getByText('Applied 1',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);await shell.locator('#profile-recover').click();await shell.locator('#recover-preview').getByText('DPS Meter',{exact:false}).waitFor();await shell.locator('#recover-cancel').click();assert.equal(await shell.evaluate(()=>window.recoveryCalls||0),0);await shell.locator('#profile-recover').click();await shell.locator('#recover-confirm').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();assert.equal(await shell.evaluate(()=>window.recoveryCalls),1);await shell.locator('#profile-undo').click();await shell.locator('#profile-status').getByText('Restored 1 positions',{exact:false}).waitFor();assert.deepEqual(await shell.evaluate(()=>window.appliedPositions),[{label:'pw_dps-meter_meter',x:30,y:50}]);
+ // The non-modal configuration sheet must never intercept the page's own navigation.
+ const sheetBounds=await shell.locator('#layout-profiles').boundingBox();
+ const shortcutBounds=await shell.locator('#visibility-shortcut').boundingBox();
+ assert(sheetBounds&&shortcutBounds&&shortcutBounds.x+shortcutBounds.width<=sheetBounds.x+1,'Side sheet overlaps the underlying task shortcut');
+ await shell.screenshot({path:path.join(output,'workspace-positions-wide.png')});
  await shell.locator('#visibility-shortcut').click();
+ assert(!await shell.locator('#layout-profiles').evaluate(e=>e.open),'Changing tasks must close the previous sheet');
  await shell.locator('#overlay-visibility h1').waitFor({state:'visible'});
+ await shell.setViewportSize({width:620,height:800});
+ await shell.locator('#layout-profiles > summary').click();
+ assert.equal(await shell.locator('#layout-profiles').evaluate(e=>getComputedStyle(e).position),'relative');
+ assert(!await shell.locator('#visibility-shortcut').isVisible(),'Compact focused view must not leave competing controls behind it');
+ await shell.screenshot({path:path.join(output,'workspace-positions-compact.png')});
+ await shell.locator('#layout-profiles > summary').press('Escape');
+ assert(!await shell.locator('#layout-profiles').evaluate(e=>e.open),'Escape closes the compact configuration view');
+ await shell.locator('#visibility-shortcut').waitFor({state:'visible'});
+ await shell.setViewportSize({width:1107,height:999});
  assert.equal(await shell.locator('#visibility tbody tr').count(),8);
  assert.equal(await shell.locator('#visibility input').count(),23);
  assert.equal(await shell.locator('#visibility .managed-note').textContent(),'Automatic');
