@@ -394,3 +394,21 @@ main{padding-block:var(--space-5) 32px}
 .ux-side-sheet[open] input,.ux-side-sheet[open] select{max-width:100%;min-width:0}
 @media(max-width:700px){.ux-side-sheet[open]{padding:16px}.ux-side-sheet[open]>summary{top:-16px;margin:-16px -16px 12px;padding:12px 16px}}
 @media(forced-colors:active){.ux-sheet-action{border-color:ButtonText;color:ButtonText}}
+
+/* A wide side sheet reserves its own space instead of intercepting page actions.
+   Compact windows use a focused, in-flow view with a persistent Done action. */
+@media(min-width:900px){
+ :root{--sheet-width:clamp(320px,35vw,480px)}
+ main:has(.ux-side-sheet[open]){padding-inline-end:calc(var(--sheet-width) + 24px)}
+ .ux-side-sheet[open]{width:var(--sheet-width)}
+ main:has(.ux-side-sheet[open]) .session-tools{align-items:flex-start}
+}
+@media(max-width:899px){
+ .ux-side-sheet[open]{position:relative;inset:auto;width:100%;max-height:none;overflow:visible;overscroll-behavior:auto;scrollbar-gutter:auto;padding:16px;margin:12px 0;box-shadow:none}
+ .ux-side-sheet[open]>summary{position:static;margin:-16px -16px 16px;padding:12px 16px}
+ #overlay-visibility:has(>#layout-profiles[open])>:not(#layout-profiles),
+ #preferences:has(>#workspace-backup[open])>:not(#workspace-backup),
+ #overlay-visibility:has(#visibility-custom[open])>:not(.panel:has(#visibility-custom)),
+ #overlay-visibility .panel:has(>#visibility-custom[open])>:not(#visibility-custom){display:none}
+ #overlay-visibility .panel:has(>#visibility-custom[open]){padding:0;margin:0;background:transparent;border:0}
+}
