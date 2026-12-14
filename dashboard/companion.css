@@ -424,3 +424,16 @@ main{padding-block:var(--space-5) 32px}
 .pane>.assistant-back:hover{color:var(--info);background:transparent}
 .pane>.assistant-back:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .pane>.assistant-back+h1{margin-top:0}
+
+/* Local pages use the same quiet, underlined navigation as DPS Appearance. */
+.workspace-local-tabs{display:flex;flex-wrap:wrap;gap:0 18px;border-bottom:1px solid var(--border);margin:16px 0;padding:0;background:transparent}
+.workspace-local-tabs>button{min-height:42px;padding:8px 2px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted);font-size:13px}
+.workspace-local-tabs>button[aria-selected=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:650;background:transparent}
+.workspace-local-tabs>button:hover:not(:disabled){color:var(--text);background:transparent}
+.workspace-local-body,.workspace-local-page{min-width:0}
+.workspace-local-page[hidden],.workspace-flat-section>summary{display:none!important}
+.workspace-local-page>.panel{margin-top:0;margin-bottom:16px}
+.workspace-flat-section:not(.panel){border:0;background:transparent;padding:0;margin-top:16px}
+.workspace-flat-section:not(.panel)>h2{font-size:14px;margin-bottom:12px}
+.workspace-local-page .session-tools{margin-top:0!important;margin-bottom:16px}
+@media(max-width:600px){.workspace-local-tabs{gap:0 12px}.workspace-local-tabs>button{font-size:12px;min-height:36px}}
