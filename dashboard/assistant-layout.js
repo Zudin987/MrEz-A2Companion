@@ -12,10 +12,37 @@
   lastReport=message;lastReportAt=now;window.parent.postMessage({a2:1,companionStatus:message},"*");
  };
  window.a2?.on?.("companionQuiet",value=>{window.companionQuiet=value===true});
+ // Page navigation changes visibility only; it never enables tracking or changes a preference.
+ const pageRoutes=new WeakMap();
  function organize(root){
   const q=sel=>root.querySelector(sel),get=id=>root.getElementById(id);
   const make=(tag,label)=>Object.assign(document.createElement(tag),{textContent:label});
   const field=id=>get(id)?.closest("label");
+  function plain(box){
+   if(!box)return;
+   box.open=true;box.classList.add("ux-direct-section");
+   const summary=box.querySelector(":scope > summary");
+   if(summary&&!summary.hidden){const heading=make("h3",summary.textContent.trim());heading.className="ux-direct-title";summary.hidden=true;summary.after(heading);}
+  }
+  function pages(id,anchor,definitions){
+   if(!anchor||definitions.some(([, ,nodes])=>nodes.some(node=>!node)))return;
+   const nav=make("nav","");nav.id=id;nav.className="ux-page-tabs";nav.setAttribute("role","tablist");nav.setAttribute("aria-label","Assistant sections");
+   const body=make("div","");body.className="ux-page-body";
+   anchor.before(nav,body);
+   const entries=new Map();let current;
+   function select(key){
+    if(!entries.has(key))return;
+    current=key;
+    for(const [name,{tab,pane}] of entries){const active=name===key;pane.hidden=!active;tab.setAttribute("aria-selected",String(active));tab.tabIndex=active?0:-1;}
+   }
+   for(const [key,label,nodes] of definitions){
+    const tab=make("button",label);tab.type="button";tab.id=id+"-"+key+"-tab";tab.setAttribute("role","tab");tab.setAttribute("aria-controls",id+"-"+key);
+    const pane=make("section","");pane.id=id+"-"+key;pane.className="ux-page";pane.setAttribute("role","tabpanel");pane.setAttribute("aria-labelledby",tab.id);pane.append(...nodes);
+    nav.append(tab);body.append(pane);entries.set(key,{tab,pane});tab.onclick=()=>select(key);
+   }
+   nav.addEventListener("keydown",event=>{const keys=[...entries.keys()],i=keys.indexOf(current);const next=event.key==="ArrowRight"||event.key==="ArrowDown"?(i+1)%keys.length:event.key==="ArrowLeft"||event.key==="ArrowUp"?(i+keys.length-1)%keys.length:event.key==="Home"?0:event.key==="End"?keys.length-1:null;if(next===null)return;event.preventDefault();select(keys[next]);entries.get(keys[next]).tab.focus();});
+   select(definitions[0][0]);pageRoutes.set(root,target=>{for(const [key,{pane}] of entries)if(pane.contains(target)){select(key);return;}});
+  }
   function configureSummary(box,label,action="Configure"){
    const summary=box.querySelector(":scope > summary");
    if(!summary)return;
@@ -32,37 +59,49 @@
    return box;
   }
   if(get("pane-bosses")){
-   const control=q(".callout-options");control.open=true;
-   const summary=control.querySelector("summary");
-   const heading=make("h2",summary.textContent);heading.className="ux-always-title";
-   summary.hidden=true;summary.after(heading);
-   control.addEventListener("toggle",()=>{if(!control.open)control.open=true});
-   const customize=fold("raid-options","Customize mechanics, overlay and audio",q("nav.tabs"),...root.querySelectorAll(".pane"));
+   const control=q(".callout-options");plain(control);
+   // Native encounter tabs already switch the editor in place; no outer disclosure.
+   const nav=q("nav.tabs");nav.classList.add("ux-page-tabs");
    const voice=make("button","Voice settings");voice.type="button";voice.className="voice-shortcut";
-   voice.onclick=()=>{customize.open=true;get("tab-voice").click();revealControl(q(".voiceName"))};
+   voice.onclick=()=>{get("tab-voice").click();revealControl(q(".voiceName"))};
    q(".raid-quick .toolbar").append(voice);
    const update=()=>{voice.hidden=!q(".tts").checked};
    q(".tts").addEventListener("change",update);update();
   }else if(get("autoBoss")){
    field("mode").hidden=true;
-   const grid=field("mode").closest(".layout-grid");
-   const box=fold("hp-options","Customize HP layout and controls",grid);
-   box.querySelector("summary").after(field("avoidDuplicate"),field("age"),field("locked"));
+   const live=get("rows").closest(".surface"),tracking=field("autoBoss").closest(".layout-grid"),appearance=field("mode").closest(".layout-grid");
+   // Tracking scope and appearance belong to separate pages, but the live objective cards stay visible.
+   pages("objective-pages",tracking,[["tracking","Tracking",[tracking]],["appearance","Appearance",[appearance]]]);
+   const manual=get("manual-tracking");if(manual)plain(manual);
   }else if(get("tracker-preview-toggle")){
-   const box=fold("tracker-custom","Customize tracker layout",...["lock","opacity","cooldown-layout","buff-layout"].map(field));
-   get("tracker-preview-toggle").addEventListener("click",()=>{if(!get("tracker-layout-preview").hidden)box.open=true});
+   const cooldown=field("cooldown-enabled").closest(".surface"),buff=field("buff-enabled").closest(".surface"),display=field("overlay").closest(".surface");
+   // Both master switches remain on the overview so users can see and change each mode at once.
+   const overview=make("section","");overview.className="surface";cooldown.before(overview);
+   overview.append(field("cooldown-enabled"),field("buff-enabled"),get("tracking-status"));
+   const preview=get("tracker-preview-toggle");if(get("tracker-layout-preview").hidden)preview.click();preview.hidden=true;
+   pages("tracker-pages",cooldown,[["cooldowns","Cooldowns",[cooldown]],["buffs","Buffs",[buff]],["appearance","Appearance",[display]]]);
   }else if(get("record-fps")){
-   const link=make("button","Change meter averaging window");link.type="button";
-   link.onclick=()=>window.parent.postMessage("companion:rolling-window","*");
-   const note=make("p","The meter has its own performance footer. Use a separate panel only if you want a second readout.");
-   note.className="muted";
-   field("record-fps").before(field("overlay"),note,link);
-   fold("sampling-options","Panel lock",field("lock"));
+   const recording=field("record-fps").closest(".surface"),history=get("days").closest(".surface");
+   const note=make("p","The meter has its own performance footer. Use a separate panel only if you want a second readout.");note.className="muted";
+   field("record-fps").before(field("overlay"),note);
+   const link=make("button","Change meter averaging window");link.type="button";link.onclick=()=>window.parent.postMessage("companion:rolling-window","*");recording.append(link);
+   // Keep live metrics above both pages, with recording switches directly available.
+   pages("performance-pages",recording,[["recording","Recording & overlay",[recording]],["history","Daily history",[history]]]);
+   plain(get("performance-preview"));plain(get("weekly-trend"));plain(get("history-actions"));
+   plain(get("reset-display").closest("details"));
   }else if(get("radar-enabled")){
-   const box=fold("radar-options","Customize radar and dismissed locations",get("compact").closest(".surface"),q(".maintenance"));
    const update=()=>{field("volume").hidden=!get("sound").checked};
    get("sound").addEventListener("change",update);update();
-   box.style.alignSelf="start";
+   // A simple feature stays on one page; appearance and detection are both direct.
+   plain(q(".maintenance"));
+  }else if(get("server-select")&&get("options")){
+   const settings=get("settings"),list=get("timers").closest(".surface"),intro=get("options").closest(".surface");
+   const display=make("section","");display.className="surface";
+   display.append(...["show-overlay","size","lock","motion"].map(field),get("reset-display"),make("p","Restores size and animation only; pins, reminders and server stay unchanged."));
+   const advanced=settings.querySelector("details.advanced");plain(advanced);
+   // Preserve the runtime's settings toggle for compatibility, but expose the real pages instead.
+   get("options").hidden=true;settings.hidden=false;
+   pages("timer-pages",intro,[["upcoming","Upcoming & pinned",[intro,list]],["notifications","Notifications & server",[settings]],["appearance","Appearance",[display]]]);
   }else if(get("shop-progress")){
    const section=get("align").closest(".surface");
    const box=fold("shop-adjust","Set up shop badges",section);
@@ -98,7 +137,7 @@
    ["Compatibility mode","Configure"],["Live badge controls","Manage"],
    ["Repeat & do not disturb","Configure"],["Reset notification settings","Review"]
   ]);
-  for(const detail of root.querySelectorAll("details:not(.ux-config-route)")){
+  for(const detail of root.querySelectorAll("details:not(.ux-config-route):not(.ux-direct-section)")){
    const summary=detail.querySelector(":scope > summary");
    const title=summary?.textContent.trim(),action=optionalActions.get(title);
    if(!action)continue;
@@ -231,6 +270,7 @@
   const root=target.getRootNode(),find=id=>root.getElementById(id);
   const shopView=find("shop-adjust");
   if(shopView?.dataset.focusedView==="true"&&!shopView.contains(target)){delete shopView.dataset.focusedView;shopView.open=false;}
+  pageRoutes.get(root)?.(target);
   if(target.id==="mode"&&root.querySelector("[data-layout-mode]"))target=root.querySelector('[data-layout-mode][aria-pressed="true"]')||root.querySelector("[data-layout-mode]");
   if(target.matches('[role=tab][aria-selected=false]'))target.click();
   const meterPanel=target.closest('[id^="meter-panel-"][role="tabpanel"]');
@@ -288,7 +328,7 @@
    if(target.getClientRects().length)break;
    const parent=target.closest("[hidden]"),key=requires[target.id]||requires[parent?.id];
    if(!key||!find(key))break;
-   target=find(key);message="This setting depends on the highlighted option. Your settings are unchanged.";
+   target=find(key);pageRoutes.get(root)?.(target);message="This setting depends on the highlighted option. Your settings are unchanged.";
   }
   if(!target.getClientRects().length){
    target=panel?.querySelector("h2,h3,summary")||root.querySelector("h2,summary");
@@ -327,8 +367,8 @@
    if(sample){sample.open=true;target=sample.querySelector("summary");}
   }
   if(!target)return;
-  if(task==="preview"&&target.id==="tracker-preview-toggle"&&target.getAttribute("aria-expanded")!=="true")target.click();
-  if(task==="preview"&&target.parentElement.id==="performance-preview")target.parentElement.open=true;
+  if(task==="preview"&&target.id==="tracker-preview-toggle"){if(target.getAttribute("aria-expanded")!=="true")target.click();target=target.getRootNode().getElementById("tracker-layout-preview")||target;}
+  if(task==="preview"&&target.parentElement.id==="performance-preview"){target.parentElement.open=true;target=target.parentElement.querySelector(".ux-direct-title")||target;}
   revealControl(target);
  });
  let reveal=null;
