@@ -186,7 +186,7 @@ try{
  const performanceHelp=shell.locator('#performance .compact-panel > button');
  await performanceHelp.press('Enter');await shell.locator('#performance .compact-panel > button[aria-expanded=true]').waitFor();
  await shell.locator('#performance .overlay-help').getByText('Visibility rules',{exact:true}).click();
- assert(await shell.locator('#visibility-custom').evaluate(e=>e.open));
+ assert(await shell.locator('#visibility-custom').evaluate(e=>e.open));assert.equal(await shell.locator('#visibility-custom').evaluate(e=>getComputedStyle(e).position),'fixed','Configuration opens as a side sheet');
  await shell.locator('#visibility-custom > summary').click();
  await route('directory');
  await shell.locator('#setup-open').click();await shell.locator('#setup-dialog').waitFor();await shell.locator('#setup-extras summary').click();await shell.locator('#setup-test').click();
@@ -350,9 +350,10 @@ try{
  await cloud.locator('#shop-adjust:not([open]) > summary').click();
  await cloud.getByRole('button',{name:'Capture shop grid'}).waitFor({state:'visible'});
  await cloud.getByRole('button',{name:'Test badge layout'}).waitFor({state:'visible'});
- await cloud.getByText('Reset visual detection',{exact:true}).click();
+ await cloud.locator('summary').filter({hasText:'Reset visual detection'}).click();
  await cloud.locator('#shop-vision-reset').click();await cloud.locator('#shop-reset-keep').click();
  assert(await cloud.locator('#shop-vision-reset').isEnabled(),'Cancel removed saved calibration');
+ await cloud.locator('#shop-adjust > summary').click();await cloud.locator('#auto').waitFor({state:'visible'});assert(!await cloud.locator('#shop-vision-reset').isVisible(),'Calibration controls must leave the overview when closed');
  const shopIdle=await shell.evaluate(()=>window.shopCaptures);
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:true}}));
  await shell.waitForTimeout(350);
