@@ -196,3 +196,9 @@ button,select{min-height:36px}
 .module-body:has(#shop-adjust[data-focused-view=true][open])>#shop-diagnostics{display:none}
 #shop-adjust[data-focused-view=true][open]{margin:0;grid-column:1/-1}
 .layout-grid>.ux-config-route{margin:0}
+
+.ux-config-route.ux-inline-route{margin:12px 0 0;padding:8px 12px;background:var(--field);border-radius:8px}
+.ux-config-route.ux-inline-route>summary{font-size:13px;min-height:36px}
+.ux-config-route.ux-inline-route>summary .ux-route-action{font-size:12px;padding-inline:10px}
+.ux-always-title{font-size:15px;margin:0 0 8px}
+.callout-options{background:var(--surface);border:1px solid var(--line);padding:16px;border-radius:12px}
