@@ -22,7 +22,8 @@ const CombatIcons=(()=>{
   img.alt="";img.className="combat-icon-img";img.loading="lazy";img.decoding="async";
   img.onload=()=>{if(states.get(el)!==state)return;el.dataset.combatIcon="true";};
   img.onerror=()=>{if(states.get(el)!==state)return;delete el.dataset.combatIcon;el.textContent=fallback;};
-  el.replaceChildren(img);img.src=url;
+  // Reserve a visible box before lazy loading; a display:none ancestor may never load.
+  el.dataset.combatIcon="true";el.replaceChildren(img);img.src=url;
  }
  return {resolve,paint};
 })();
