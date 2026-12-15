@@ -1486,7 +1486,10 @@ try{
   assert.equal(await tracking.getByRole('combobox',{name:'What do you want to track?',exact:true}).inputValue(),'custom');
   assert(await tracking.getByRole('checkbox',{name:'Abyss',exact:true}).isChecked());
   await tracking.locator('.tracking-warning').waitFor({state:'visible'});
-  await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
+  await tracking.locator('.tracking-warning').hover();
+  const quickButton=page.getByRole('button',{name:'Quick tracking',exact:true});
+  assert(await quickButton.evaluate(e=>{const r=e.getBoundingClientRect(),target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return e===target||e.contains(target);}), 'Open tracking button must remain clickable after the pointer leaves the combat header');
+  await quickButton.click();
   await page.locator('.quick-tracking-panel').waitFor({state:'hidden'});
   assert(await page.evaluate(()=>!document.querySelector('.quick-tracking-button').matches(':focus')&&!document.querySelector('.quick-tracking-panel').matches(':focus-within')));
   await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
