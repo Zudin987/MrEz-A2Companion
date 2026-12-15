@@ -1182,3 +1182,6 @@ body>.hud.detail-window.player-report{
 .standby-pvp-stat.death strong,.pvp-history-stat.death strong{color:#ff989c}
 .standby-pvp-stat.assist strong,.pvp-history-stat.assist strong{color:#92c1fc}
 .pvp-history-totals{padding:12px 0}.pvp-history-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #7b879334}.pvp-history-row>div{display:grid;gap:3px}.pvp-history-score{white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* Streamlined history filters and standby options */
+.history-browser #history-primary-filters{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.standby-choices{border:0;padding:0;margin:8px 0;min-width:0}.standby-choices legend{font-weight:600;margin-bottom:4px}.standby-choices label{margin:0}@media(max-width:480px){.history-browser #history-primary-filters{grid-template-columns:1fr}}

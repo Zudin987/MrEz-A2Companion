@@ -15,12 +15,23 @@ export function simplifyAssistants(bundle) {
  edit("objective-tracker","plugin.js",[
   ['limit: num(src.limit, 1, 8, 4), visible: num(src.visible, 1, 4, 2),','limit: Math.max(num(src.limit, 1, 8, 4), num(src.visible, 1, 4, 2)), visible: num(src.visible, 1, 4, 2),'],
   ['const settingsIds = ["mode", "limit", "visible",\n    "scale", "opacity", "accent", "short", "medium", "overlay", "age", "locked", "autoBoss", "feed"];','const settingsIds = ["mode", "visible", "scale", "opacity", "accent", "overlay", "age", "locked", "autoBoss", "avoidDuplicate"];'],
-  ['      $("refresh-feed").disabled = !settings.feed || !tracker.items.size || feedActive || !server || running !== true || !inAbyss;','      $("manual-tracking").hidden = !inAbyss;'],
+  ['      $("refresh-feed").disabled = true /* local-only: never fetch community HP */ || !server || running !== true || !inAbyss;','      $("manual-tracking").hidden = !inAbyss;'],
   ['  $("refresh-feed").addEventListener("click", () => { if (feedActive || Date.now() - lastManualRefresh < 5000) return; lastManualRefresh = Date.now(); dismissed.clear(); for (const f of Object.values(feeds)) f.next = 0; poll(Date.now()); changed(); });',''],
   ['accent: "#dfc08a", age: true, overlay: true, locked: false }); tracker.configure(settings); output.lock(false); fill();','accent: "#dfc08a" }); tracker.configure(settings); fill();'],
   ['$("clear-all").disabled = !tracker.items.size;','$("clear-all").hidden = !tracker.items.size;'],
   ['$("resume-discovery").disabled = !dismissed.size;','$("resume-discovery").hidden = !dismissed.size;']
  ]);
+ // The previous stages preserve the remote polling code for legacy compatibility.
+ // It must not run, even if an older profile stored feed=true.
+ {
+  const target=path.join(bundle,"objective-tracker","plugin.js");
+  let code=fs.readFileSync(target,"utf8");
+  const declarations=[...code.matchAll(/\b(?:async\s+)?function\s+poll\s*\([^)]*\)\s*\{|\b(?:const|let)\s+poll\s*=\s*(?:async\s*)?\([^)]*\)\s*=>\s*\{/g)];
+  if(declarations.length!==1)throw Error("Expected one objective polling function");
+  const at=declarations[0].index+declarations[0][0].length;
+  code=code.slice(0,at)+"\n    return; // Companion local HP only; never request remote reports.\n"+code.slice(at);
+  fs.writeFileSync(target,code);
+ }
  edit("objective-tracker","index.html",[
   ['<details><summary>Manual tracking</summary>','<details id="manual-tracking" hidden><summary>Manual tracking</summary>'],
   ['<div hidden><div class="toolbar"><button type="button" id="refresh-feed">Refresh reports</button></div></div>',''],

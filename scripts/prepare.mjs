@@ -323,24 +323,6 @@ for(const f of ['LICENSE','THIRD-PARTY-NOTICES.md'])fs.copyFileSync(path.join(ro
 for (const file of ['companion.html','companion.css','companion.js','companion-idle.html']) {
   prepared.set('public/'+file,fs.readFileSync(path.join(root,'dashboard',file),'utf8'));
 }
-// Content filters use the pinned upstream game catalog.
-const meterLogicPath=path.join(upstream,'src-tauri/companion-bundle/dps-meter/meter-logic.js');
-if(fs.existsSync(meterLogicPath)){
- const maps=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/dungeons/en.json'),'utf8'));
- const npcs=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/npcs/en.json'),'utf8'));
- const stageFamilies=new Set(Object.values(npcs).filter(n=>n&&typeof n==='object'&&n.dungeonId&&/\d/.test(String(n.tier||''))).map(n=>Math.floor(Number(n.dungeonId)/10)*10));
- const content={};
- for(const [key,row] of Object.entries(maps)){
-   const id=Number(key),family=Math.floor(id/10)*10;
-   if(stageFamilies.has(family))content[id]='transcendence';
-   else if(row.difficulty==='exploration')content[id]='exploration';
-   else if(['normal','hard'].includes(row.difficulty))content[id]='conquest';
-   else if(id>=600000&&id<610000&&Object.keys(maps).filter(k=>Math.floor(Number(k)/10)*10===family).length<9){
-     const type={1:'exploration',2:'conquest',3:'conquest'}[id%10];if(type)content[id]=type;
-   }
- }
- fs.writeFileSync(meterLogicPath,'globalThis.MeterHistoryContent='+JSON.stringify(content)+';\n'+fs.readFileSync(meterLogicPath,'utf8'));
-}
 const uxSearchIndex=buildSettingsIndex(path.join(upstream,'src-tauri/companion-bundle'));
 prepared.set('public/companion.js',prepared.get('public/companion.js').replace('const staticSettingsIndex=[];', 'const staticSettingsIndex='+JSON.stringify(uxSearchIndex)+';'));
 prepared.set('public/companion-icon.png',fs.readFileSync(path.join(root,'dashboard/companion-icon.png')));
