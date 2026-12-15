@@ -46,6 +46,7 @@ const Companion = (() => {
 
   function overlay(name, size, status) {
     let opened = false, wanted = null, sent = "";
+    const revisioned=name==="meter"||name==="player-details", epoch=Date.now().toString(36)+":"+Math.random().toString(36).slice(2);let revision=0;
     let sequence = 0, waiting = 0, deadline = 0, nextProbe = 0;
     let failures = 0, paused = false, recovery = false, scheduled = 0;
     function cancelProbe() {
@@ -87,7 +88,7 @@ const Companion = (() => {
         sent = "";
       }
       if (!opened) {
-        await a2.widgets.open(name, size);
+        await a2.widgets.open(name, typeof size==="function"?size():size);
         opened = true;
       }
       const signature = JSON.stringify(view);
@@ -99,7 +100,9 @@ const Companion = (() => {
           if (waiting === probe) reportFailure();
         }, 7000);
       }
-      await a2.widgets.send(name, probe ? {...view, companionDelivery:probe} : view);
+      if(signature!==sent)revision++;
+      const payload=revisioned?{...view,companionRevision:epoch+":"+revision}:view;
+      await a2.widgets.send(name, probe ? {...payload, companionDelivery:probe} : payload);
       sent = signature;
     }, error => {
       if (error && wanted && !paused && !scheduled) reportFailure();

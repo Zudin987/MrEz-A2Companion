@@ -1060,6 +1060,7 @@ try{
   await page.addInitScript(tag=>{
    const handlers={};window.testEvents=[];
    window.emitWidget=data=>{for(const f of handlers.widget||[])f(data)};
+   window.emitWidgetLock=value=>{for(const f of handlers.locked||[])f(value)};
    window.a2={on:(e,f)=>(handlers[e]||=[]).push(f),ready:async()=>true,now:()=>Date.now(),
     widget:{name:tag,post:async m=>window.testEvents.push(m),area:async()=>{},areas:async()=>{},drag:async()=>{}}};
   },tag);
@@ -1165,6 +1166,7 @@ try{
   await page.locator(".ux-stat-details .driver-note").waitFor();
   assert.match(await page.locator(".ux-stat-details .driver-note").textContent(),/Without Condemnation, direct crit is 30.0%/);
   await page.getByRole("button",{name:"Skills",exact:true}).click();
+  const localIcon=page.locator(".skill-row").filter({hasText:"Condemnation"}).locator(".combat-icon-img");await localIcon.waitFor();assert(await localIcon.evaluate(img=>img.decode().then(()=>img.naturalWidth===96&&img.naturalHeight===96)));assert.equal(await localIcon.evaluate(img=>img.getBoundingClientRect().width>=24),true);
   for(const [name,tab] of [["damage","Damage"],["crit","Crit impact"],["accuracy","Accuracy"]]){
    await page.getByRole("button",{name:tab,exact:true}).click();
    await fits(page.locator(".hud"),page,"Player details "+name);
@@ -1208,6 +1210,8 @@ try{
   await page.locator('.detail-resize').focus();
   for(let i=0;i<6;i++)await page.keyboard.press('ArrowLeft');
   assert.equal(await page.locator('.hud').evaluate(e=>e.scrollWidth<=e.clientWidth&&e.offsetWidth===380),true);
+  await page.locator(".detail-resize").focus();const before=await page.locator(".hud").evaluate(e=>e.offsetHeight);await page.keyboard.press("ArrowUp");assert(await page.locator(".hud").evaluate((e,h)=>e.offsetHeight<h,before));await page.waitForFunction(()=>window.testEvents.some(e=>e.action==="details-save-size"&&e.size?.height>0));
+  await page.evaluate(()=>emitWidgetLock(true));await page.locator(".detail-resize").waitFor({state:"hidden"});await page.evaluate(()=>emitWidgetLock(false));await page.locator(".detail-resize").waitFor({state:"visible"});await page.locator(".detail-resize").dblclick();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==="details-save-size"&&e.size===null));
   await page.getByRole('button',{name:'Close player details'}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='close-details'));
  });
  await widget('dps-meter','meter',520,560,async page=>{

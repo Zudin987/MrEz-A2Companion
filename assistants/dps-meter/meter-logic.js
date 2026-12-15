@@ -26,7 +26,7 @@ const MeterLogic=(()=>{
   overdrive:{animation:"smooth",motionBar:"shock",motionRank:"spring",motionNumbers:"rolling",motionEntry:"slide",motionSpeed:150,motionIntensity:90,motionBurst:true,motionFirst:true,motionBest:true}
  };
  function motionPreset(key){if(!Object.hasOwn(motionPresets,key))return null;const out={...Object.fromEntries(Object.entries(motionSpecs).map(([k,[v]])=>[k,v])),...motionPresets[key]};return {...out,motion:out.animation!=="instant"};}
- function motionAllowed(p,v,hidden=false){return !hidden&&p.animation!=="instant"&&p.motion!==false&&(!p.motionProtect||(!(Number.isFinite(v?.fps)&&v.fps>0&&v.fps<30)&&v?.captureScope!=="nearby"&&Number(v?.mapId)!==20));}
+ function motionAllowed(p,v,hidden=false){return !hidden&&v?.memoryPressure!==true&&p.animation!=="instant"&&p.motion!==false&&(!p.motionProtect||(!(Number.isFinite(v?.fps)&&v.fps>0&&v.fps<30)&&v?.captureScope!=="nearby"&&Number(v?.mapId)!==20));}
  function motionDuration(base,p){return Math.round(base*100/Math.max(25,Math.min(200,Number(p.motionSpeed)||100)));}
  const appearanceDefaults={...Object.fromEntries(Object.entries(visualSpecs).map(([key,[value]])=>[key,value])),
  meterStyle:"standard",barShape:"original",barBasis:"share",percentBasis:"share",barDirection:"left",barOpacity:-1,rowHeight:0,barFill:"original",numberFormat:"original",ownHighlight:"original",animation:"smooth",showHeader:true,showColumnLabels:true,showPerformance:true,compact:true,motion:true};

@@ -59,6 +59,16 @@ fs.writeFileSync(meterLogicPath,'globalThis.MeterHistoryContent='+JSON.stringify
 // Shared runtime and private local artwork, before the bundle fingerprint.
 for(const id of ['dps-meter','heal-alert'])for(const name of ['combat-icons.js','combat-icons.css'])fs.copyFileSync(new URL('shared/'+name,src),path.join(bundle,id,name));
 stageCombatIcons(bundle,upstream,process.argv[3]);
+// The supplied skill pack is staged with the meter, independent of the optional legacy cache.
+const skillDir=path.join(meterDir,'assets','skills');
+const skillIndex=JSON.parse(fs.readFileSync(path.join(skillDir,'skill-index.json'),'utf8'));
+if(skillIndex.schemaVersion!==1||!skillIndex.byId||!skillIndex.byName)throw Error('Invalid local skill index');
+for(const file of new Set([...Object.values(skillIndex.byId),...Object.values(skillIndex.byName)])){
+ if(typeof file!=='string'||!/^[A-Za-z0-9_]+\.webp$/.test(file)||!fs.statSync(path.join(skillDir,file)).isFile())throw Error('Missing or invalid local skill icon: '+file);
+ const bytes=fs.readFileSync(path.join(skillDir,file));
+ if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Invalid WebP: '+file);
+}
+fs.appendFileSync(path.join(meterDir,'combat-icons-data.js'),'globalThis.CompanionSkillIndex='+JSON.stringify({byId:skillIndex.byId,byName:skillIndex.byName})+';\n');
 // Fingerprint every shipped assistant AFTER all transformations. The marker is
 // separate from the public manifest version and from the user's plugin-data.
 function fingerprint(dir){

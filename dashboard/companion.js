@@ -52,6 +52,8 @@ function assistantState({on,failed,connection,eligibility,local,windowState,disa
  if(windowState?.visible&&!windowState.outside)return {text:"Visible at last check",tone:"good"};
  return {text:eligibility[0]+" · window not verified",tone:"neutral"};
 }
+let statusFrame=0;
+function scheduleConnectionGuide(){if(statusFrame||closed||workspaceHidden||document.hidden)return;statusFrame=requestAnimationFrame(()=>{statusFrame=0;if(!closed&&!workspaceHidden&&!document.hidden)updateConnectionGuide();});}
 function updateConnectionGuide(){
  const copy={
  checking:["Connecting to Companion","Checking the game and installed assistants."],
@@ -358,7 +360,7 @@ function syncFrames(){
    retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()});
    container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());updateConnectionGuide();for(const node of document.querySelectorAll(".assistant-report"))if(node.dataset.assistant===s.id)node.textContent=message?"Last assistant report: "+message:"";},onSize:(h,sectionTop)=>{
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;const previous=assistantReports.get(s.id);const stale=Date.now()-(assistantReportTimes.get(s.id)||0)>=12000;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());if(previous!==message||stale)scheduleConnectionGuide();},onSize:(h,sectionTop)=>{
    const el=container.querySelector("iframe");
    if(!el)return;
    el.title=s.name+" settings";
@@ -950,6 +952,10 @@ $("probe-start").addEventListener("click",async()=>{if(probeBusy||gameState!=="c
 let lastDiagnosticCounts=null;
 const resourceHistory=[];
 function observeResources(p){
+ const memory=p?.memory,node=document.getElementById("resource-memory")||document.createElement("p");
+ if(!node.id){node.id="resource-memory";$("details").before(node);}
+ const label=memory&&Number.isFinite(memory.privateMiB)?(memory.missing?"Partial process tree: ≥ ":"Process tree: ")+memory.privateMiB+" / 500 MiB private memory · sampled peak "+memory.peakPrivateMiB+" MiB"+(memory.pressure?" · visual protection active":""):"Process-tree memory unavailable";
+ setText("resource-memory",label);
  if(!p?.cacheCounts)return;
  const now=Date.now();
  if(resourceHistory.length&&now-resourceHistory.at(-1).at<10000)return;
@@ -961,7 +967,7 @@ function observeResources(p){
  const growth=["names","mobs","meterActors","meterSkills","pendingDamage","objectives","cooldowns","buffs","abyssEvictions"].filter(k=>Number.isFinite(entry[k])).map(k=>k+" "+entry[k]+(minutes?" ("+(entry[k]-first[k]>=0?"+":"")+(entry[k]-first[k])+")":""));
  summary.textContent="Local cache counts · "+minutes+" min sampled · "+growth.join(" · ");
 }
-async function readProbe(){if(!invoke||probeReading)return;probeReading=true;const revision=probeEpoch;try{const p=await readNative("companion_probe_result");if(revision!==probeEpoch)return;observeResources(p);probeState=p.state;setText("diag-queue",Number.isFinite(p.queueEvents)?`${p.queueEvents} events · ${Math.round((p.queueBytes||0)/1024)} KiB · ${p.queueDrops||0} dropped this session`:"Unavailable");lastDiagnosticCounts={queueEvents:p.queueEvents??null,queueBytes:p.queueBytes??null,queueDrops:p.queueDrops??null,cacheCounts:p.cacheCounts??null};const counts=p.cacheCounts;setText("diag-caches",counts?Object.entries(counts).filter(([,v])=>Number.isSafeInteger(v)&&v>=0).map(([k,v])=>({names:"Names",pendingNames:"Pending",authoritativeNames:"Verified names",jobs:"Jobs",summons:"Summons",mobs:"Mobs",maxHp:"Max HP",currentHp:"Current HP",powerActors:"Legacy power",combatTargets:"Targets",healActors:"Heal actors"}[k]||k)+": "+v).join(" · "):"Unavailable");setText("probe-state",p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording");$("probe-output").hidden=p.state!=="finished";if(p.state==="finished"){const sample=JSON.stringify(p,null,2);if($("probe-result").value!==sample)$("probe-result").value=sample}}catch(e){if(revision===probeEpoch){setText("probe-state","Diagnostic unavailable");probeState="unknown";$("probe-output").hidden=true}}finally{probeReading=false;updateConnectionGuide()}}
+async function readProbe(){if(!invoke||probeReading)return;probeReading=true;const revision=probeEpoch;try{const p=await readNative("companion_probe_result");if(revision!==probeEpoch)return;observeResources(p);probeState=p.state;setText("diag-queue",Number.isFinite(p.queueEvents)?`${p.queueEvents} events · ${Math.round((p.queueBytes||0)/1024)} KiB · ${p.queueDrops||0} dropped this session`:"Unavailable");lastDiagnosticCounts={queueEvents:p.queueEvents??null,queueBytes:p.queueBytes??null,queueDrops:p.queueDrops??null,cacheCounts:p.cacheCounts??null,memory:p.memory??null};const counts=p.cacheCounts;setText("diag-caches",counts?Object.entries(counts).filter(([,v])=>Number.isSafeInteger(v)&&v>=0).map(([k,v])=>({names:"Names",pendingNames:"Pending",authoritativeNames:"Verified names",jobs:"Jobs",summons:"Summons",mobs:"Mobs",maxHp:"Max HP",currentHp:"Current HP",powerActors:"Legacy power",combatTargets:"Targets",healActors:"Heal actors"}[k]||k)+": "+v).join(" · "):"Unavailable");setText("probe-state",p.state==="recording"?"Recording · "+Math.ceil(p.remainingMs/1000)+"s remaining":p.state==="finished"?"Sample complete · "+p.rows.length+" event groups":gameState==="connected"?"Ready to record":"Start the game and connect before recording");$("probe-output").hidden=p.state!=="finished";if(p.state==="finished"){const sample=JSON.stringify(p,null,2);if($("probe-result").value!==sample)$("probe-result").value=sample}}catch(e){if(revision===probeEpoch){setText("probe-state","Diagnostic unavailable");probeState="unknown";$("probe-output").hidden=true}}finally{probeReading=false;updateConnectionGuide()}}
 async function copyDiagnostic(text){try{await navigator.clipboard.writeText(text);say("Copied to clipboard.")}catch{say("Clipboard unavailable. Select and copy the text manually.",true)}}
 $("copy-details").addEventListener("click",()=>{let summary;try{summary=JSON.parse($("details").textContent)}catch{summary={status:$("details").textContent}}if(lastDiagnosticCounts)summary.captureDiagnostics=lastDiagnosticCounts;copyDiagnostic(JSON.stringify({captureLocked:!!summary.captureLocked,gameDetected:!!summary.gameDetected,administrator:!!summary.administrator,error:summary.error?"Connection error":undefined,captureDiagnostics:lastDiagnosticCounts},null,2))});$("copy-probe").addEventListener("click",()=>copyDiagnostic($("probe-result").value));
 setText("installed-version",document.querySelector(".version").textContent.trim());
@@ -1066,5 +1072,5 @@ async function start(){
 }
 void start();const timer=setInterval(refresh,3000);
 document.addEventListener("visibilitychange",()=>{syncVisibility();if(!document.hidden){lastList=0;refresh()}});
-window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
+window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer);cancelAnimationFrame(statusFrame);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
 })();

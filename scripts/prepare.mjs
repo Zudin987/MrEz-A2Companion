@@ -846,7 +846,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                         thread_local!{static NAMES:std::cell::RefCell<std::collections::BTreeMap<i32,Value>>=Default::default();}
                                         NAMES.with(|cache|{
                                             let mut cache=cache.borrow_mut();
-                                            if cache.len()>=2048{cache.clear();}
+                                            if cache.len()>=2048&&!cache.contains_key(&code){cache.clear();}
                                             cache.entry(code).or_insert_with(||serde_json::json!(state.skill_lookup.lookup_skill_name(code))).clone()
                                         })
                                     };
@@ -1048,6 +1048,19 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  meterWidgets=replaceOnce(meterWidgets,'            if crate::app::widget_needs_focus_hold(&app, widget.label()) {','            if crate::game_menus::menu_hides(&app,widget.label()) {\n                crate::game_menus::hold_for_menu(&widget);\n            } else if crate::app::widget_needs_focus_hold(&app, widget.label()) {','existing widget menu hold');
  meterWidgets=replaceOnce(meterWidgets,'    } else if !super::hold_for_hotkey(&widget) && (starts_focus_hidden || crate::app::widget_needs_focus_hold(&app, widget.label())) {\n        crate::app::hold_widget_for_focus(&widget);\n    }','    } else if !super::hold_for_hotkey(&widget) {\n        if crate::game_menus::menu_hides(&app,widget.label()){crate::game_menus::hold_for_menu(&widget);}\n        else if starts_focus_hidden || crate::app::widget_needs_focus_hold(&app,widget.label()){crate::app::hold_widget_for_focus(&widget);}\n    }','new widget menu hold');
  meterWidgets=replaceOnce(meterWidgets,'    if !is_closed(window.label()) && crate::app::widget_needs_focus_hold(&app, window.label()) {\n        crate::app::hold_widget_for_focus(&window);\n    }','    if !is_closed(window.label()) {\n        if crate::game_menus::menu_hides(&app,window.label()){crate::game_menus::hold_for_menu(&window);}\n        else if crate::app::widget_needs_focus_hold(&app,window.label()){crate::app::hold_widget_for_focus(&window);}\n    }','widget hello menu hold');
+ // Scoped details geometry and lock.
+ meterWidgets=replaceOnce(meterWidgets,"fn widget_of(window: &tauri::WebviewWindow)","fn detail_locked(app:&tauri::AppHandle)->bool {\n     app.try_state::<AppState>().and_then(|s|s.settings.get(\"companion.details.lock.v1\")).as_deref()==Some(\"true\")\n }\n fn widget_locked(app:&tauri::AppHandle,id:&str,name:&str)->bool{\n     if id==\"dps-meter\"&&name==\"player-details\"{detail_locked(app)}else{is_locked(app,id)}\n }\n fn report_detail_lock(app:&tauri::AppHandle){\n     let locked=detail_locked(app);\n     if let Some(widget)=app.get_webview_window(&label(\"dps-meter\",\"player-details\")){\n         apply_lock(&widget,locked);\n         let _=app.emit_to(widget.label(),\"plugin-event\",serde_json::json!({\"plugin\":\"dps-meter\",\"event\":\"locked\",\"data\":locked}));\n     }\n     super::emit_plugin(app,\"dps-meter\",serde_json::json!({\"plugin\":\"dps-meter\",\"event\":\"widget-message\",\"data\":{\"name\":\"player-details\",\"data\":{\"action\":\"detail-lock-state\",\"locked\":locked}}}));\n }\n fn resize_details(app:&tauri::AppHandle,window:&tauri::WebviewWindow,data:&Value)->Result<(),String>{\n     if detail_locked(app)&&data.get(\"automatic\").and_then(Value::as_bool)!=Some(true){return Ok(())}\n     let w=data.get(\"width\").and_then(Value::as_f64).filter(|v|v.is_finite()).ok_or(\"Invalid details width\")?;\n     let h=data.get(\"height\").and_then(Value::as_f64).filter(|v|v.is_finite()).ok_or(\"Invalid details height\")?;\n     let factor=window.scale_factor().unwrap_or(1.0).max(0.1);\n     let monitor=window.current_monitor().ok().flatten().or_else(||app.primary_monitor().ok().flatten());\n     let (mw,mh)=monitor.map(|m|{let a=m.work_area();(a.size.width as f64/factor,a.size.height as f64/factor)}).unwrap_or((800.0,800.0));\n     let w=w.clamp(380.0,4000.0).min(mw);let h=h.clamp(260.0,4000.0).min(mh);\n     if window.inner_size().map(|s|(s.width as f64/factor-w).abs()>1.1||(s.height as f64/factor-h).abs()>1.1).unwrap_or(true){\n         crate::platform::window::set_size(window,tauri::LogicalSize::new(w,h).into());\n         if let Ok(at)=window.outer_position(){let (x,y)=keep_on_screen(app,window,(at.x,at.y));if (x,y)!=(at.x,at.y){let _=window.set_position(tauri::PhysicalPosition::new(x,y));}}\n     }\n     Ok(())\n }\n fn widget_of(window: &tauri::WebviewWindow)","player details native helpers");
+ meterWidgets=replaceOnce(meterWidgets,"if let Some((id, _)) = parse_label(window.label()) {\n        apply_lock(window, is_locked(app, &id));","if let Some((id, name)) = parse_label(window.label()) {\n        apply_lock(window, widget_locked(app, &id,&name));","details relock");
+ meterWidgets=replaceOnce(meterWidgets,"apply_lock(&widget, is_locked(&app, &id));","apply_lock(&widget, widget_locked(&app, &id,&name));","details reopen lock");
+ meterWidgets=replaceOnce(meterWidgets,"    let (id, _) = widget_of(&window)?;\n    let rects = match","    let (id, name) = widget_of(&window)?;\n    let rects = match","details area scope");
+ meterWidgets=replaceOnce(meterWidgets,"apply_lock(&window, is_locked(&app, &id));","apply_lock(&window, widget_locked(&app, &id,&name));","details area lock");
+ meterWidgets=replaceOnce(meterWidgets,"    let locked = is_locked(&app, &id);\n    apply_lock(&window, locked);","    let locked = widget_locked(&app, &id,&name);\n    apply_lock(&window, locked);","details hello lock");
+ meterWidgets=replaceOnce(meterWidgets,"    for widget in open_widgets(app, id) {\n        apply_lock(&widget, locked);","    for widget in open_widgets(app, id) {\n        if id==\"dps-meter\"&&parse_label(widget.label()).is_some_and(|(_,name)|name==\"player-details\"){continue;}\n        apply_lock(&widget, locked);","separate meter lock");
+ meterWidgets=replaceOnce(meterWidgets,"    let (id, _) = widget_of(&window)?;\n    if !is_locked(&app, &id) || crate::layout::may_drag()","    let (id, name) = widget_of(&window)?;\n    if !widget_locked(&app, &id,&name) || crate::layout::may_drag()","details drag lock");
+ meterWidgets=replaceOnce(meterWidgets,"parse_label(&label).is_some_and(|(id, _)| !is_locked(app, &id))","parse_label(&label).is_some_and(|(id, name)| !widget_locked(app, &id,&name))","details visible unlocked");
+ meterWidgets=replaceOnce(meterWidgets,"    let (id, _) = widget_of(&window)?;\n    let locked = !is_locked(&app, &id);","    let (id, name) = widget_of(&window)?;\n    if id==\"dps-meter\"&&name==\"player-details\"{let locked=!detail_locked(&app);if let Some(s)=app.try_state::<AppState>(){s.settings.set(\"companion.details.lock.v1\",if locked{\"true\"}else{\"false\"});}report_detail_lock(&app);return Ok(locked);}\n    let locked = !is_locked(&app, &id);","details layout lock");
+ meterWidgets=replaceOnce(meterWidgets,"    let seq = next_seq();\n    last_sent()","    if id==\"dps-meter\"&&name==\"player-details\"{\n         match data.get(\"detailControl\").and_then(Value::as_str){\n             Some(\"read-lock\")=>{report_detail_lock(&app);return Ok(());},\n             Some(\"lock\")=>{let locked=data.get(\"locked\").and_then(Value::as_bool).ok_or(\"Invalid details lock\")?;if let Some(s)=app.try_state::<AppState>(){s.settings.set(\"companion.details.lock.v1\",if locked{\"true\"}else{\"false\"});}report_detail_lock(&app);return Ok(());},\n             _=>{}\n         }\n     }\n     let seq = next_seq();\n     last_sent()","details independent lock control");
+ meterWidgets=replaceOnce(meterWidgets,"    let (id, name) = widget_of(&window)?;\n    if data.to_string().len() > MAX_MESSAGE {","    let (id, name) = widget_of(&window)?;\n     if id==\"dps-meter\"&&name==\"player-details\"&&data.get(\"action\").and_then(Value::as_str)==Some(\"details-size\"){return resize_details(&app,&window,&data);}\n     if data.to_string().len() > MAX_MESSAGE {","details scoped resize request");
  prepared.set(meterWidgetsPath,meterWidgets);
  mainApp=prepared.get(appKey);
  mainApp=replaceOnce(mainApp,'            if crate::plugins::hold_for_hotkey(&window) {\n                continue;\n            }','            if crate::plugins::hold_for_hotkey(&window) {\n                continue;\n            }\n            if crate::game_menus::menu_hides(app,&label){crate::game_menus::hold_for_menu(&window);continue;}','focus restore respects menu');
@@ -1559,6 +1572,46 @@ const pveScripts=fs.readFileSync(path.join(root,'dashboard/pve-stat-model.js'),'
 prepared.set('public/companion.js',replaceOnce(prepared.get('public/companion.js'),'if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}',pveScripts+'\nif(!invoke){say("Desktop engine unavailable — browser preview.",true);return}','initialize PvE view inside workspace before boot'));
 prepared.set(pluginPath,prepared.get(pluginPath)+'\n'+fs.readFileSync(path.join(root,'native/companion_pve_stats.rs'),'utf8'));
 prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins::companion_meter_watch,','            crate::plugins::companion_meter_watch,\n            crate::plugins::companion_pve_stats,\n            crate::plugins::companion_pve_armory,','register trusted PvE stat snapshot and opt-in armory'));
+
+// Memory budget sampling is independent of capture, telemetry and history.
+const memoryCargoPath="src-tauri/Cargo.toml";
+const memoryCargo=prepared.get(memoryCargoPath)||fs.readFileSync(path.join(upstream,memoryCargoPath),"utf8").replace(/\r\n/g,"\n");
+prepared.set(memoryCargoPath,replaceOnce(memoryCargo,'    "Win32_System_Diagnostics_Etw",','    "Win32_System_Diagnostics_Etw",\n    "Win32_System_Diagnostics_ToolHelp",\n    "Win32_System_ProcessStatus",','memory process-tree APIs'));
+prepared.set("src-tauri/src/plugins/companion_memory.rs",fs.readFileSync(path.join(root,"native/companion_memory.rs"),"utf8"));
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\nmod companion_memory;','memory sampler module');
+plugins=replaceOnce(plugins,'                        companion_performance::tick(&app, game, frames);','                        companion_memory::tick();\n                        companion_performance::tick(&app, game, frames);','sample off the capture thread');
+plugins=replaceOnce(plugins,'                                    "outside":outside,','                                    "memoryPressure":companion_memory::pressured(),\n                                    "outside":outside,','standby memory state');
+plugins=replaceOnce(plugins,'if let Some(ref mut v)=snapshot{','if let Some(ref mut v)=snapshot{\n                                    v["memoryPressure"]=serde_json::json!(companion_memory::pressured());','meter memory state');
+plugins=replaceOnce(plugins,'    let mut result=companion_policy::probe_result();','    let mut result=companion_policy::probe_result();\n    result["memory"]=companion_memory::snapshot();','report process-tree memory');
+prepared.set(pluginPath,plugins);
+// Keep frequently opened meter and alert windows warm; retire only closed player reports.
+let detailWidgets=prepared.get(profilePath);
+detailWidgets=replaceOnce(detailWidgets,'fn detail_locked(app:&tauri::AppHandle)->bool {','static DETAIL_CLOSE_EPOCH:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n fn detail_locked(app:&tauri::AppHandle)->bool {','details idle eviction generation');
+detailWidgets=replaceOnce(detailWidgets,'    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());','    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());\n    if id=="dps-meter"&&name=="player-details"{DETAIL_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed);}','cancel details eviction on reopening');
+detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(|p| p.into_inner()).insert(widget.label().to_string());\n        crate::platform::window::hide_in_place(&widget);\n    }\n    Ok(())\n}',`        closed().lock().unwrap_or_else(|p| p.into_inner()).insert(widget.label().to_string());
+        crate::platform::window::hide_in_place(&widget);
+        if id=="dps-meter"&&name=="player-details"{
+            let generation=DETAIL_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed)+1;
+            let app=app.clone();let key=widget.label().to_string();
+            let delay=if super::companion_memory::pressured(){2}else{45};
+            tauri::async_runtime::spawn(async move{
+                tokio::time::sleep(Duration::from_secs(delay)).await;
+                let _opening=Opening::claim(key.clone()).await;
+                if DETAIL_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
+                if let Some(w)=app.get_webview_window(&key){
+                    if w.destroy().is_ok(){
+                        areas().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                        last_sent().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                        fronts().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                    }
+                }
+            });
+        }
+    }
+    Ok(())
+}`,'reclaim inactive player report renderer');
+prepared.set(profilePath,detailWidgets);
 
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);

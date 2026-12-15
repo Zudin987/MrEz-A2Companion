@@ -785,7 +785,9 @@ body>.hud.detail-window.player-report{
 .player-report .analysis-columns span:not(:first-child),.player-report .skill-extra{text-align:right}
 .player-report .skill-row{font-size:13px;min-height:37px;row-gap:4px;padding-block:6px;background:#ffffff04}
 .player-report .skill-row:hover,.player-report .skill-row[aria-expanded=true]{background:#ffffff09;border-color:var(--skill-accent)}
-.player-report .skill-row .skill-symbol{width:4px;height:14px;border-radius:3px;background:var(--skill-accent);border:0;font-size:0}
+.player-report .skill-row .skill-symbol{width:26px;height:26px;border-radius:4px;background:#ffffff09;border:1px solid #ffffff18;font-size:15px;flex:none;overflow:hidden}
+.player-report .skill-row .skill-symbol[data-combat-icon=true]{width:26px;height:26px;background:transparent;border-color:transparent}
+.player-report .skill-row .skill-symbol img{width:100%;height:100%;object-fit:contain}
 .player-report .skill-name{font-weight:500}
 .player-report .skill-extra{color:#c4d8e9}
 .player-report .skill-extra,.player-report .skill-share,.player-report .skill-damage{font-size:12px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
@@ -794,7 +796,7 @@ body>.hud.detail-window.player-report{
 .player-report:not([data-skill-mode=damage]) :is(.detail-distribution-heading,.analysis-distribution,.skill-rail){display:none}
 .player-report[data-skill-mode=crit] :is(.analysis-columns,.skill-row){grid-template-columns:minmax(0,1fr) 20% 15% 18%}
 .player-report .analysis-skills,.history-inspector #history-skills.player-report .analysis-skills{max-height:340px;scrollbar-gutter:stable}
-.detail-window.player-report .analysis-skills{max-height:200px}
+.detail-window.player-report .analysis-skills{max-height:none;overflow:visible;scrollbar-gutter:auto}
 .player-report .detail-distribution-heading .analysis-legend{color:#cbd6e5;margin:0 auto 0 0;font-size:12px}
 .player-report .detail-sheet{display:flex;justify-content:center;align-items:baseline;gap:5px;color:var(--subtle);font-size:12px;padding:6px 0 0}
 .player-report .detail-sheet strong{color:var(--ink)}
@@ -1227,3 +1229,9 @@ body>.hud.detail-window.player-report{
 @media(forced-colors:active){.meter-tabs [aria-selected=true],.editor-tabs .editor-tab[aria-selected=true]{border:2px solid Highlight!important}}
 
 .pvp-accuracy{margin:16px 0;padding:12px;border:1px solid #7b879334;border-radius:8px}.pvp-accuracy summary{cursor:pointer;font-weight:600}.pvp-accuracy-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:8px 0;font-size:12px}.pvp-accuracy-table th,.pvp-accuracy-table td{padding:7px 4px;border-bottom:1px solid #7b879334;text-align:right}.pvp-accuracy-table th:first-child{text-align:left}.pvp-accuracy-table tbody th{font-weight:500}.pvp-accuracy p{overflow-wrap:anywhere}
+
+/* Detached details: one scroll container, native window follows deliberate sizing. */
+body>.hud.detail-window.player-report{width:min(var(--detail-width,500px),100vw);height:var(--detail-height,auto);max-height:100vh;max-width:100vw;padding-bottom:25px;overflow:auto}
+.detail-window .detail-resize{position:fixed;right:3px;bottom:3px;margin:0;width:19px;height:19px;z-index:9;cursor:nwse-resize;border:0;border-radius:3px;opacity:.8;background:linear-gradient(135deg,transparent 48%,#b6a17b 49%,#b6a17b 54%,transparent 55%,transparent 68%,#b6a17b 69%,#b6a17b 75%,transparent 76%)}
+.detail-window .detail-resize:hover,.detail-window .detail-resize:focus-visible{opacity:1;outline:1px solid #b6a17b}
+.detail-window.detail-locked .detail-resize{display:none}
