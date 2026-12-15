@@ -11,7 +11,7 @@ function scheduleIdlePaint(){
  const remaining=Number(mode)*1000-(Date.now()-idleSince);
  if(remaining>0)idleTimer=setTimeout(()=>paint(true),remaining+5);
 }
-function forgetEncounter(keepWatch=false){standbyForIdle=false;manualLast=false;lastEncounter=null;clearTimeout(idleTimer);idleTimer=null;if(live)remember(live,true);if(!keepWatch){detached.clear();embedded.clear();$("skills").replaceChildren();}retained=null;idleSince=null;live=null;quickFight=null;quickToken++;acc=null;peak=0;}
+function forgetEncounter(keepWatch=false){standbyForIdle=false;manualLast=false;lastEncounter=null;clearTimeout(idleTimer);idleTimer=null;if(live)remember(live,true);if(!keepWatch){autoDummyDetailId=null;detached.clear();embedded.clear();$("skills").replaceChildren();}retained=null;idleSince=null;live=null;quickFight=null;quickToken++;acc=null;peak=0;}
 const feedback=m=>Companion.put($("feedback"),m);
 const appearanceFeedback=m=>Companion.put($("appearance-feedback"),m);
 let previewFrame=0,appearanceBase="",previewTimer=null,previewPaused=false,previewOverrides={};
@@ -154,7 +154,7 @@ async function loadHistory(){
  await a2.storage.set("meter-history",null);
 }
 
-let detailSize=null,detailSession=0;
+let detailSize=null,detailSession=0,autoDummyDetailId=null;
 const detailSizeValue=v=>v&&Number.isFinite(v.width)&&Number.isFinite(v.height)?{width:Math.max(380,Math.min(4000,Math.round(v.width))),height:Math.max(260,Math.min(4000,Math.round(v.height)))}:null;
 const saveDetailSize=Companion.latest(v=>a2.storage.set("meter-detail-size",v),feedback);
 $("detail-lock").onchange=async()=>{const node=$("detail-lock"),value=node.checked;node.disabled=true;try{await a2.widgets.send("player-details",{detailControl:"lock",locked:value});}catch(e){node.checked=!value;feedback(String(e));}finally{node.disabled=false;}};
@@ -219,6 +219,7 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
  if(visible&&activeMeterTab==="live")trackingEvidence();
  const shown=currentDisplay(),v=previewMode?MeterLogic.demo():live||retained;
  if(!prefs.overlay)detached.clear();
+ if(prefs.overlay&&!quickFight&&live?.dummy===true&&!live.idle&&!live.ended&&live.id!=null&&autoDummyDetailId!==live.id){const own=MeterLogic.rows(live).find(r=>r.own&&Number(r.damage)>0);if(own){autoDummyDetailId=live.id;detailSession++;detached.select(live,own);}}
  const windowData=detached.update(quickFight||(manualLast?lastEncounter:null)||live||retained,!!quickFight);
  const practiceView=v?.dummy===true?v:null;const panelData=visible&&activeMeterTab==="live"?embedded.update(practiceView):null;
  syncDetailWatch();
