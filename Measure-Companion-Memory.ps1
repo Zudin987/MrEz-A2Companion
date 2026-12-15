@@ -88,9 +88,9 @@ if($samples.Count -gt 0){
     $cpuSorted=@($cpu | Sort-Object)
     $cpuP95=if($cpuSorted.Count){$cpuSorted[[Math]::Max(0,[Math]::Ceiling($cpuSorted.Count*.95)-1)]}else{"unavailable"}
     $above=@($samples | Where-Object {$_.TotalPrivateMB -ge $BudgetMiB}).Count
-    $growth=[Math]::Round($private[-1]-$private[0],2)
+    $growth=[Math]::Round($samples[$samples.Count-1].TotalPrivateMB-$samples[0].TotalPrivateMB,2)
     Write-Host ("Scenario {0} · {1} samples · private memory p95 {2} MiB · average CPU {3}% of one logical core" -f $Scenario,$samples.Count,$p95,$cpuMean)
-    Write-Host ("Peak private {0} MiB · peak aggregate working set {1} MiB · CPU p95 {2}% of one logical core · sampled range {3} MiB · {4} samples at/above {5} MiB" -f $peak,$workingPeak,$cpuP95,$growth,$above,$BudgetMiB)
+    Write-Host ("Peak private {0} MiB · peak aggregate working set {1} MiB · CPU p95 {2}% of one logical core · first-to-last change {3} MiB · {4} samples at/above {5} MiB" -f $peak,$workingPeak,$cpuP95,$growth,$above,$BudgetMiB)
     if($EnforceBudget -and $above -gt 0){throw "Sampled private memory exceeded budget. See $OutputPath"}
 }
 if($EnforceBudget -and $samples.Count -eq 0){throw "No Companion process samples collected."}

@@ -1573,6 +1573,46 @@ prepared.set('public/companion.js',replaceOnce(prepared.get('public/companion.js
 prepared.set(pluginPath,prepared.get(pluginPath)+'\n'+fs.readFileSync(path.join(root,'native/companion_pve_stats.rs'),'utf8'));
 prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins::companion_meter_watch,','            crate::plugins::companion_meter_watch,\n            crate::plugins::companion_pve_stats,\n            crate::plugins::companion_pve_armory,','register trusted PvE stat snapshot and opt-in armory'));
 
+// Memory budget sampling is independent of capture, telemetry and history.
+const memoryCargoPath="src-tauri/Cargo.toml";
+const memoryCargo=prepared.get(memoryCargoPath)||fs.readFileSync(path.join(upstream,memoryCargoPath),"utf8").replace(/\r\n/g,"\n");
+prepared.set(memoryCargoPath,replaceOnce(memoryCargo,'    "Win32_System_Diagnostics_Etw",','    "Win32_System_Diagnostics_Etw",\n    "Win32_System_Diagnostics_ToolHelp",\n    "Win32_System_ProcessStatus",','memory process-tree APIs'));
+prepared.set("src-tauri/src/plugins/companion_memory.rs",fs.readFileSync(path.join(root,"native/companion_memory.rs"),"utf8"));
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\nmod companion_memory;','memory sampler module');
+plugins=replaceOnce(plugins,'                        companion_performance::tick(&app, game, frames);','                        companion_memory::tick();\n                        companion_performance::tick(&app, game, frames);','sample off the capture thread');
+plugins=replaceOnce(plugins,'                                    "outside":outside,','                                    "memoryPressure":companion_memory::pressured(),\n                                    "outside":outside,','standby memory state');
+plugins=replaceOnce(plugins,'if let Some(ref mut v)=snapshot{','if let Some(ref mut v)=snapshot{\n                                    v["memoryPressure"]=serde_json::json!(companion_memory::pressured());','meter memory state');
+plugins=replaceOnce(plugins,'    let mut result=companion_policy::probe_result();','    let mut result=companion_policy::probe_result();\n    result["memory"]=companion_memory::snapshot();','report process-tree memory');
+prepared.set(pluginPath,plugins);
+// Keep frequently opened meter and alert windows warm; retire only closed player reports.
+let detailWidgets=prepared.get(profilePath);
+detailWidgets=replaceOnce(detailWidgets,'fn detail_locked(app:&tauri::AppHandle)->bool {','static DETAIL_CLOSE_EPOCH:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n fn detail_locked(app:&tauri::AppHandle)->bool {','details idle eviction generation');
+detailWidgets=replaceOnce(detailWidgets,'    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());','    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());\n    if id=="dps-meter"&&name=="player-details"{DETAIL_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed);}','cancel details eviction on reopening');
+detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(|p| p.into_inner()).insert(widget.label().to_string());\n        crate::platform::window::hide_in_place(&widget);\n    }\n    Ok(())\n}',`        closed().lock().unwrap_or_else(|p| p.into_inner()).insert(widget.label().to_string());
+        crate::platform::window::hide_in_place(&widget);
+        if id=="dps-meter"&&name=="player-details"{
+            let generation=DETAIL_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed)+1;
+            let app=app.clone();let key=widget.label().to_string();
+            let delay=if super::companion_memory::pressured(){2}else{45};
+            tauri::async_runtime::spawn(async move{
+                tokio::time::sleep(Duration::from_secs(delay)).await;
+                let _opening=Opening::claim(key.clone()).await;
+                if DETAIL_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
+                if let Some(w)=app.get_webview_window(&key){
+                    if w.destroy().is_ok(){
+                        areas().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                        last_sent().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                        fronts().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                    }
+                }
+            });
+        }
+    }
+    Ok(())
+}`,'reclaim inactive player report renderer');
+prepared.set(profilePath,detailWidgets);
+
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
