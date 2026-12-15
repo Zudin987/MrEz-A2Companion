@@ -88,6 +88,21 @@ const MeterLogic=(()=>{
    hpPercent:alternate?41.8:47.5,hpCurrent:alternate?418e6:475e6,hpMax:1e9,killEta:alternate?91000:104000,attempt:2,npc:42,mapId:1,
    fps:144,ping:38,rollingPerformance:{fps:132,ping:42,windows:{30:{fps:140,ping:39},60:{fps:138,ping:40},300:{fps:135,ping:41}}},rows};
  }
+ // Deterministic, synthetic fight snapshots for the appearance editor only.
+ function motionDemo(tick=0,count=8,scene="normal"){
+  tick=Math.max(0,Math.floor(Number(tick)||0));count=[3,8,16].includes(count)?count:8;
+  const cycle=Math.floor(tick/20),phase=tick%20,step=Math.min(phase,17),base=demo();
+  const seeds=count===3?[base.rows[0],base.rows[1],base.rows.find(r=>r.own)]:base.rows.slice();
+  for(let i=seeds.length;i<count;i++){const row=base.rows[i%base.rows.length];seeds.push({...row,id:100+i,name:"Sample "+(i+1),own:false,dps:row.dps*.48,cp:Math.round(row.cp*.85)});}
+  const deadAt=(r,k)=>scene==="dead"&&r.own||r.own&&k>=6&&k<=7||r.id===2&&k>=10&&k<=11;
+  const rate=(r,i,k)=>{if(deadAt(r,k))return 0;const swing=1+.32*Math.sin(k*1.65+i*1.7)+.19*Math.cos(k*.71-i*2);const burst=(k+i*3)%5===2?1.42:1;return Math.max(0,Math.round(r.dps*swing*burst));};
+  const seconds=6+step*2;
+  const rows=seeds.map((r,i)=>{let damage=Math.round(r.dps*4);for(let k=0;k<=step;k++)damage+=2*rate(r,i,k);const dead=deadAt(r,step);
+   return {...r,damage,dps:Math.round(damage/seconds),currentDps:rate(r,i,step),dead,deaths:(r.own&&step>=6?1:0)+(r.id===2&&step>=10?1:0)};});
+  const total=rows.reduce((n,r)=>n+r.damage,0);for(const r of rows)r.share=total?100*r.damage/total:0;
+  const ended=phase>=17,wipe=cycle%2===1,percent=ended?(wipe?16:0):Math.max(4,86-step*5.2);
+  return {...base,id:"appearance-preview-"+cycle,attempt:cycle+1,targetName:"Sample encounter",duration:seconds*1000,elapsed:seconds*1000,partySize:count,total,rows,partyCurrentDps:rows.reduce((n,r)=>n+r.currentDps,0),partyAverageDps:rows.reduce((n,r)=>n+r.dps,0),hpPercent:percent,hpCurrent:Math.round(percent*1e7),hpMax:1e9,killEta:ended?null:Math.round(percent/5.2*2000),ended,outcome:ended?(wipe?"wipe":"kill"):undefined,personalBest:ended&&!wipe};
+ }
  function rates(r){const skills=Array.isArray(r.skills)?r.skills:[],sum=k=>skills.reduce((a,s)=>a+(Number(s[k])||0),0),hits=Number.isFinite(r.hits)?r.hits:sum("hits"),crits=Number.isFinite(r.crits)?r.crits:sum("crits"),known=Number.isFinite(r.misses)&&Number.isFinite(r.resists),misses=known?r.misses:0,resists=known?r.resists:0;return {hits,crits,misses,resists,crit:hits?100*crits/hits:null,hit:known&&hits+misses+resists>0?100*hits/(hits+misses+resists):null};}
  function retentionStart(mode,now=Date.now()){const d=new Date(now);d.setHours(0,0,0,0);if(mode==="week")d.setDate(d.getDate()-(d.getDay()+6)%7);return mode==="day"||mode==="week"?+d:0;}
  function sample(acc,v){if(!acc||acc.id!==v.id)acc={id:v.id,last:null,samples:{}};const tick=v.sampleAt??v.last;if(v.idle||acc.last===tick)return acc;acc.last=tick;for(const k of ["ping","fps","accuracyStat","criticalStat"]){if(v.rollingPerformance?.transition===true&&(k==="ping"||k==="fps"))continue;const x=v[k];if(!Number.isFinite(x)||x<0||(k==="fps"&&x===0))continue;const s=acc.samples[k]??={sum:0,n:0};s.sum+=x;s.n++;}return acc;}
@@ -355,5 +370,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

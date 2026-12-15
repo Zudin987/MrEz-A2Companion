@@ -1198,3 +1198,5 @@ body>.hud.detail-window.player-report{
 .meter.no-motion .meter-motion-trail,.meter.no-motion .meter-motion-flare,.meter.collapsed .meter-motion-trail,.meter.collapsed .meter-motion-flare{display:none}
 @media(prefers-reduced-motion:reduce){.meter-motion-trail,.meter-motion-flare{display:none!important}}
 #motion-effects #motion-controls{margin-top:12px}#motion-effects h4{margin-top:14px}#motion-effects #motion-replay{margin-top:8px}
+
+.preview-playback{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:3px 0 6px}.preview-playback small{font-size:11px}.preview-playback button{font-size:11px;padding:4px 8px;white-space:nowrap}.editor-standby-mode .preview-playback{display:none!important}
