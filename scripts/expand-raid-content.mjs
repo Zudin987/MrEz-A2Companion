@@ -82,12 +82,13 @@ export function expandRaidContent(bundle){
    const anchor=$(".mapStatus");if(!anchor)return;
    let section=document.getElementById("raid-content-modes");
    if(!section){
-    section=document.createElement("div");section.id="raid-content-modes";section.className="compact-settings";
-    const heading=document.createElement("h3");heading.textContent="Content preferences";section.append(heading);
-    const hint=document.createElement("p");hint.textContent="Disable an entire activity here. Expedition, Conquest and other non-raid mechanics are text only. Unsupported maps stay silent.";section.append(hint);
+    section=document.createElement("details");section.id="raid-content-modes";
+    const heading=document.createElement("summary");heading.textContent="Content preferences";section.append(heading);
+    const hint=document.createElement("p");hint.textContent="Choose which activities show warnings. Only supported raids have voice options. Unsupported maps stay silent.";section.append(hint);
+    const grid=document.createElement("div");grid.className="compact-settings";section.append(grid);
     for(const [key,label] of Object.entries(BossLogic.CONTENT_LABELS)){
      const row=document.createElement("label"),caption=document.createElement("span"),select=document.createElement("select");
-     row.className="setting";caption.textContent=label;select.dataset.contentKind=key;select.setAttribute("aria-label",label);
+     row.className="field";caption.textContent=label;select.dataset.contentKind=key;select.setAttribute("aria-label",label);
      const voice=["sanctuary","event-raid","transcendence"].includes(key);
      for(const [value,text] of [["off","Off"],["text","Text only"],...(voice?[["both","Text + voice"]]:[])]){
       const option=document.createElement("option");option.value=value;option.textContent=text;select.append(option);
@@ -95,7 +96,7 @@ export function expandRaidContent(bundle){
      select.addEventListener("change",()=>{
       prefs.contentModes={...(prefs.contentModes||{}),[key]:select.value};
       stopVoice();engine.clear(Date.now(),{preserveMap:true});engine.settingsChanged();save();showMapStatus();void placeWidget();void syncBingoWidget();scheduleTick();
-     });row.append(caption,select);section.append(row);
+     });row.append(caption,select);grid.append(row);
     }
     anchor.before(section);
    }

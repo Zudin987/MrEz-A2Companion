@@ -942,7 +942,7 @@ try{
  await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  // Primary decisions only. Opening a disclosure is one decision.
  // Raid: 11 controls intentionally allow direct Overview, Mechanics, Overlay and Voice tabs.
- // This replaces the hidden configuration route, avoids nested navigation, and keeps all alert switches and tests.
+ // The content-preferences disclosure counts as one primary decision; its eight activity selectors are on demand.
  const budget={'boss-telegraph':11,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16};
  const counts={},regressionFailures=[];
  function recordFailure(scope,error){
@@ -970,6 +970,27 @@ try{
   await check();
   if(name==='boss-telegraph'){
    assert(!await frame.locator('.tts').isChecked());assert.equal(await frame.locator('.volume').inputValue(),'65');
+   const content=frame.locator('#raid-content-modes'), summary=content.locator(':scope > summary'), selectors=content.locator('select[data-content-kind]');
+   assert.equal(await content.evaluate(node=>node.open),false,'Content preferences must start collapsed');
+   assert.equal(await selectors.count(),8,'Each supported activity category has exactly one selector');
+   assert.equal(await content.locator('select:visible').count(),0,'Activity selectors must not crowd the overview');
+   await summary.click();
+   assert.equal(await content.locator('select:visible').count(),8);
+   const expedition=content.locator('[data-content-kind="exploration"]'),sanctuary=content.locator('[data-content-kind="sanctuary"]');
+   assert.deepEqual(await expedition.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value)),['off','text']);
+   assert.deepEqual(await sanctuary.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value)),['off','text','both']);
+   assert.equal(await expedition.inputValue(),'text');assert.equal(await sanctuary.inputValue(),'both');
+   const beforeChange=await page.evaluate(()=>window.writes.length);
+   await expedition.selectOption('off');
+   await page.waitForFunction(n=>window.writes.length>n,beforeChange,{timeout:8000});
+   assert.equal(await expedition.inputValue(),'off');
+   assert.equal(await content.evaluate(node=>node.open),true,'Changing activity mode must not collapse the disclosure');
+   const beforeRestore=await page.evaluate(()=>window.writes.length);
+   await expedition.selectOption('text');
+   await page.waitForFunction(n=>window.writes.length>n,beforeRestore,{timeout:8000});
+   await summary.focus();await summary.press('Enter');
+   assert.equal(await content.evaluate(node=>node.open),false,'Content preferences must close by keyboard');
+   await check();
   }
   if(name==='hidden-cube-radar'){
    assert(await frame.locator('#sound').isChecked());assert(!await frame.locator('#compact').isChecked());assert.equal(await frame.locator('#volume').inputValue(),'50');
