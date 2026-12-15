@@ -1200,3 +1200,29 @@ body>.hud.detail-window.player-report{
 #motion-effects #motion-controls{margin-top:12px}#motion-effects h4{margin-top:14px}#motion-effects #motion-replay{margin-top:8px}
 
 .preview-playback{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:3px 0 6px}.preview-playback small{font-size:11px}.preview-playback button{font-size:11px;padding:4px 8px;white-space:nowrap}.editor-standby-mode .preview-playback{display:none!important}
+
+/* Premium Graphite — editor chrome only. Do not restyle .meter, .hud, preview bars,
+   standby card, class colors or saved appearance swatches. */
+#meter-panel-settings,#meter-panel-appearance{padding:16px;border-radius:8px}
+.meter-tabs [role=tab][aria-selected=true]{color:#dbe4ff;background:#26334b;border-color:#657bc2}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-tabs{border-color:var(--line)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-tabs .editor-tab{color:var(--muted)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-tabs .editor-tab[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-tabs .editor-tab:hover{color:var(--ink)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page-title{color:var(--ink);font-size:17px}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .editor-group-title{color:var(--ink);font-size:14px}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .editor-plain>.editor-group-title{border-color:var(--line);padding-top:12px}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .setting{border-color:var(--line);gap:12px;padding:12px 0}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .meter-settings-group{margin:0;padding:0;border:0;background:transparent}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .meter-settings-group h3{color:var(--ink)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-changes{background:var(--canvas);border-color:var(--line);border-radius:8px}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-change-list :is(dt,dd){border-color:var(--line)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-change-list dd{color:var(--muted)}
+#meter-appearance .editor-page-body{background:var(--canvas);border-color:var(--line);border-radius:8px}
+#meter-appearance .editor-footer{border-color:var(--line)}
+#meter-appearance .visual-category-panel[open]{background:var(--surface);border-color:var(--line);border-radius:8px}
+#meter-appearance .visual-category-heading{color:var(--ink)}
+#meter-appearance .visual-category-nav button[aria-pressed=true]{background:#26334b;border-color:#657bc2;color:#dbe4ff}
+@media(max-width:620px){#meter-panel-settings,#meter-panel-appearance{padding:12px}}
+@media(forced-colors:active){.meter-tabs [aria-selected=true],.editor-tabs .editor-tab[aria-selected=true]{border:2px solid Highlight!important}}
+

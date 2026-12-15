@@ -960,7 +960,8 @@ try{
   const frame=page.frameLocator('iframe');await frame.locator('.surface:visible').first().waitFor();
   const check=async()=>{
    const color=await frame.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor);
-   assert.equal(color,'rgb(17, 23, 32)',name+' desktop canvas must match the shared #111720 palette');
+   assert.equal(color,'rgb(16, 19, 24)',name+' desktop canvas must match Premium Graphite #101318');
+   assert.equal(await frame.locator('body').evaluate(e=>getComputedStyle(e).getPropertyValue('--accent').trim().toLowerCase()),'#7795f8',name+' desktop controls must share the graphite accent');
    const result=await frame.locator('body').evaluate(e=>({width:e.scrollWidth,viewport:document.documentElement.clientWidth}));
    assert(result.width<=result.viewport+4,name+' horizontal overflow');
    assert.equal(await page.evaluate(()=>window.reported.length),0,name+' SDK errors');
