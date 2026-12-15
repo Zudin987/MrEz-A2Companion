@@ -198,12 +198,12 @@ function paint(force=false){if(!ready)return;scheduleIdlePaint();if(visible&&act
    const look=MeterLogic.standbyLook(prefs);
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
-   void overlay({standby,wallpaperRevision,prefs:{width,scale,lock,opacity,overall,animation,motion,...card,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys}});
+   void overlay({standby,wallpaperRevision,prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys}});
    return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(output.kind==="hidden"){void overlay(null);return;}
- const displayed=quickFight||shown,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,best=displayed.ended&&displayed.outcome==="kill"&&MeterLogic.coverage(displayed)==="Good"?MeterLogic.personalBest(history,displayed):null,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,personalBest:!!best&&best.id===displayed.id,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -376,7 +376,7 @@ function changePreference(key,value){
  if(key==="preserveEncounter"&&!value)retained=null;
  if(key==="barOpacity"||key==="opacity")syncBarOpacity(prefs.barOpacity);
  if(key==="opacity"||key==="overall"||key==="scale")$(key+"-value").textContent=value+"%";
- syncAppearancePreset();syncRelevant();syncQuickTextSize();
+ syncAppearancePreset();syncRelevant();syncQuickTextSize();syncMotionPreset();
  if($(key+"-visual-value"))$(key+"-visual-value").textContent=visualValue(key,value);
  storePrefs();
  paint(true);
@@ -412,6 +412,18 @@ $("bar-opacity-auto").addEventListener("change",event=>changePreference("barOpac
 for(const key of Object.keys(MeterLogic.visualSpecs)){const node=$(key);if(node?.type==="range"||node?.type==="color")node.addEventListener("input",()=>{const value=node.type==="range"?Number(node.value):node.value;if($(key+"-visual-value"))$(key+"-visual-value").textContent=visualValue(key,value);schedulePreview(key,value);});}
 for(const id of ["visual-preview-scene","visual-preview-size","visual-preview-state"])$(id).onchange=()=>paintAppearance();
 $("appearance-replay").onclick=()=>{previewFrame=1-previewFrame;paintAppearance();};
+function syncMotionPreset(){
+ const node=$("motion-preset");if(!node)return;
+ node.value=Object.keys(MeterLogic.motionPresets).find(key=>Object.entries(MeterLogic.motionPreset(key)).every(([k,v])=>prefs[k]===v))||"custom";
+}
+function applyMotionPreset(key){
+ const patch=MeterLogic.motionPreset(key);if(!patch)return;
+ applyLook({...MeterLogic.appearance(prefs),...patch},appearanceBase);
+ appearanceFeedback("Motion preset applied. Undo restores your previous appearance.");
+}
+$("motion-preset").onchange=()=>applyMotionPreset($("motion-preset").value);
+$("motion-reset").onclick=()=>applyMotionPreset("premium");
+$("motion-replay").onclick=()=>{$("visual-preview-state").value="normal";previewFrame=1-previewFrame;paintAppearance();};
 
 async function saveWallpaper(choosePhoto){
  if(!ready||savingWallpaper)return;
@@ -509,7 +521,7 @@ function describeIdle(){
  const standby="Standby appears automatically when results expire.";
  $("idle-summary").textContent=!prefs.overlay?"Overlay is off.":until+(mode!=="immediate"&&!prefs.preserveEncounter?" or until you change maps":"")+". "+standby;
 }
-const standbyChoices=[["energy","Odyle Energy"],["ping","Ping"],["average","Average ping"]];const standbySelect=$("standbyInfo");const standbyFields=MeterRender.el("fieldset","standby-choices");standbyFields.append(MeterRender.el("legend","","Information displayed"));const standbyChecks=standbyChoices.map(([key,label])=>{const input=document.createElement("input");input.type="checkbox";input.id="standby-info-"+key;const row=MeterRender.el("label","setting");row.append(MeterRender.el("span","",label),input);standbyFields.append(row);input.onchange=()=>{const [e,p,a]=standbyChecks.map(x=>x.checked);standbySelect.value=e?(p?(a?"full":"energy-ping"):(a?"energy-average":"energy")):(p?(a?"both":"ping"):(a?"average":"identity"));standbySelect.dispatchEvent(new Event("change",{bubbles:true}));};return input;});standbySelect.closest("label").after(standbyFields);standbySelect.closest("label").hidden=true;function syncStandbyChecks(){const m=prefs.standbyInfo;standbyChecks[0].checked=["full","energy","energy-ping","energy-average"].includes(m);standbyChecks[1].checked=["full","ping","both","energy-ping"].includes(m);standbyChecks[2].checked=["full","average","both","energy-average"].includes(m);}function syncControls(){syncStandbyChecks();
+const standbyChoices=[["energy","Odyle Energy"],["ping","Ping"],["average","Average ping"]];const standbySelect=$("standbyInfo");const standbyFields=MeterRender.el("fieldset","standby-choices");standbyFields.append(MeterRender.el("legend","","Information displayed"));const standbyChecks=standbyChoices.map(([key,label])=>{const input=document.createElement("input");input.type="checkbox";input.id="standby-info-"+key;const row=MeterRender.el("label","setting");row.append(MeterRender.el("span","",label),input);standbyFields.append(row);input.onchange=()=>{const [e,p,a]=standbyChecks.map(x=>x.checked);standbySelect.value=e?(p?(a?"full":"energy-ping"):(a?"energy-average":"energy")):(p?(a?"both":"ping"):(a?"average":"identity"));standbySelect.dispatchEvent(new Event("change",{bubbles:true}));};return input;});standbySelect.closest("label").after(standbyFields);standbySelect.closest("label").hidden=true;function syncStandbyChecks(){const m=prefs.standbyInfo;standbyChecks[0].checked=["full","energy","energy-ping","energy-average"].includes(m);standbyChecks[1].checked=["full","ping","both","energy-ping"].includes(m);standbyChecks[2].checked=["full","average","both","energy-average"].includes(m);}function syncControls(){syncStandbyChecks();syncMotionPreset();
  cancelAnimationFrame(pendingPreview);syncRelevant();
  describeIdle();
   const row=$("rowHeight");for(const option of [...row.options])if(option.dataset.legacy)option.remove();if(![...row.options].some(o=>o.value===String(prefs.rowHeight))){const option=new Option("Saved custom ("+prefs.rowHeight+" px)",String(prefs.rowHeight));option.dataset.legacy="true";row.add(option);}
@@ -796,6 +808,9 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
  for(const [index,keys] of [[1,["barFill","barDirection","barOpacity"]],[3,["ownHighlight"]],[5,["showHeader","showColumnLabels","showPerformance"]]]){
   for(const key of keys){const row=$(key).closest(".setting");groups[index].querySelector("summary").after(row);}
  }
+ const motionSection=$("motion-effects");
+ for(const key of ["animation","highlightAnimation"])motionSection.querySelector("#motion-controls").prepend($(key).closest(".setting"));
+ groups[0].querySelector("summary").textContent="Layout";
  const saved=$("saved-looks").closest("details");
  const footer=MeterRender.el("div","editor-footer");footer.append($("preset-modified"),$("appearance-reset").parentElement,$("appearance-feedback"));visualOptions.append(footer);
  visualOptions.insertBefore($("look-review"),body);
@@ -806,6 +821,7 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
   ["bars","Bars & color",[groups[1],groups[6]]],
   ["fonts","Text & icons",[$("quick-text-size-field"),groups[2]]],
   ["rows","Rows & highlights",[groups[3],groups[4]]],
+  ["motion","Motion & Effects",[motionSection]],
   ["header","Header & footer",[groups[5]]],
   ["standby","Standby Card",[standbySection]],
   ["profiles","Saved looks",[saved,groups[7]]]
