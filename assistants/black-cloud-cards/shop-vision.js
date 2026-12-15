@@ -10,7 +10,7 @@ window.CompanionShopVision=(()=>{
  for(let y=0;y<6;y++)for(let x=0;x<32;x++)if(!(y>=2&&y<=3&&x>=20&&x<=25)){const v=ref[y][x];points.push([x,y,v]);total++;sumRef+=v;sumRef2+=v*v;}
  const refVar=sumRef2-sumRef*sumRef/total;
  const alt=points.map(([x,y])=>latest[y][x]),altSum=alt.reduce((a,b)=>a+b,0),altVar=alt.reduce((a,b)=>a+b*b,0)-altSum*altSum/total;
- function detect(frame,hint=null){
+ function detect(frame,hint=null,hintOnly=false){
   if(!validFrame(frame))return {state:"unknown",anchor:null};
   const sat=new Float64Array(stride*(rows+1)),warm=new Float64Array(sat.length);
   for(let y=0;y<rows;y++){let line=0,tint=0;for(let x=0;x<cols;x++){
@@ -37,6 +37,7 @@ window.CompanionShopVision=(()=>{
   }
   const accept=v=>v&&((v.state==="grid"&&v.score>=.74)||(v.state==="purchase"&&v.score>=.54));
   if(hint){const v=evaluate(hint.x,hint.y,hint.w,hint.h);if(accept(v))return v;}
+  if(hintOnly)return {state:"unknown",anchor:null};
   const best=[];let winner=null;
   const consider=v=>{if(accept(v)&&(!winner||v.state==="grid"&&winner.state!=="grid"||v.state===winner.state&&v.score>winner.score))winner=v;};
   const keep=v=>{if(!v||v.score<.40)return;consider(v);best.push(v);best.sort((a,b)=>b.score-a.score);if(best.length>8)best.pop();};

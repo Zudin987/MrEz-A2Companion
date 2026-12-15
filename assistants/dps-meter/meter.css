@@ -1186,4 +1186,44 @@ body>.hud.detail-window.player-report{
 /* Streamlined history filters and standby options */
 .history-browser #history-primary-filters{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.standby-choices{border:0;padding:0;margin:8px 0;min-width:0}.standby-choices legend{font-weight:600;margin-bottom:4px}.standby-choices label{margin:0}@media(max-width:480px){.history-browser #history-primary-filters{grid-template-columns:1fr}}
 
+/* Motion & Effects: finite, composited overlay layers; no perpetual frame loop. */
+.meter-motion-trail,.meter-motion-mask,.meter-motion-flare{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit}.meter-motion-trail,.meter-motion-flare{opacity:0}
+.meter-motion-trail{background:var(--job);transform-origin:left center}.meter[data-bar-direction=right] .meter-motion-trail{transform-origin:right center}
+.meter-motion-mask{clip-path:inset(0 calc((1 - var(--effect-fill,0))*100%) 0 0)}.meter-motion-flare{background:linear-gradient(100deg,transparent 15%,#ffffffbb 50%,transparent 80%)}
+.meter[data-bar-direction=right] .meter-motion-mask{clip-path:inset(0 0 0 calc((1 - var(--effect-fill,0))*100%))}
+.meter-motion-flare[data-kind=neon]{background:linear-gradient(90deg,transparent 65%,#fff9)}
+.meter[data-bar-direction=right] .meter-motion-flare[data-kind=neon]{background:linear-gradient(270deg,transparent 65%,#fff9)}
+.meter-motion-flare[data-kind=segment]{background:repeating-linear-gradient(90deg,#fff9 0 7px,transparent 7px 12px)}
+.meter-motion-flare[data-kind=shock]{background:repeating-linear-gradient(115deg,transparent 0 17px,#fff9 18px 22px,transparent 23px 34px)}
+.meter.no-motion .meter-motion-trail,.meter.no-motion .meter-motion-flare,.meter.collapsed .meter-motion-trail,.meter.collapsed .meter-motion-flare{display:none}
+@media(prefers-reduced-motion:reduce){.meter-motion-trail,.meter-motion-flare{display:none!important}}
+#motion-effects #motion-controls{margin-top:12px}#motion-effects h4{margin-top:14px}#motion-effects #motion-replay{margin-top:8px}
+
+.preview-playback{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:3px 0 6px}.preview-playback small{font-size:11px}.preview-playback button{font-size:11px;padding:4px 8px;white-space:nowrap}.editor-standby-mode .preview-playback{display:none!important}
+
+/* Premium Graphite — editor chrome only. Do not restyle .meter, .hud, preview bars,
+   standby card, class colors or saved appearance swatches. */
+#meter-panel-settings,#meter-panel-appearance{padding:16px;border-radius:8px}
+.meter-tabs [role=tab][aria-selected=true]{color:#dbe4ff;background:#26334b;border-color:#657bc2}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-tabs{border-color:var(--line)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-tabs .editor-tab{color:var(--muted)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-tabs .editor-tab[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-tabs .editor-tab:hover{color:var(--ink)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page-title{color:var(--ink);font-size:17px}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .editor-group-title{color:var(--ink);font-size:14px}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .editor-plain>.editor-group-title{border-color:var(--line);padding-top:12px}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .setting{border-color:var(--line);gap:12px;padding:12px 0}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .meter-settings-group{margin:0;padding:0;border:0;background:transparent}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-page .meter-settings-group h3{color:var(--ink)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-changes{background:var(--canvas);border-color:var(--line);border-radius:8px}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-change-list :is(dt,dd){border-color:var(--line)}
+:is(#meter-panel-settings,#meter-panel-appearance) .editor-change-list dd{color:var(--muted)}
+#meter-appearance .editor-page-body{background:var(--canvas);border-color:var(--line);border-radius:8px}
+#meter-appearance .editor-footer{border-color:var(--line)}
+#meter-appearance .visual-category-panel[open]{background:var(--surface);border-color:var(--line);border-radius:8px}
+#meter-appearance .visual-category-heading{color:var(--ink)}
+#meter-appearance .visual-category-nav button[aria-pressed=true]{background:#26334b;border-color:#657bc2;color:#dbe4ff}
+@media(max-width:620px){#meter-panel-settings,#meter-panel-appearance{padding:12px}}
+@media(forced-colors:active){.meter-tabs [aria-selected=true],.editor-tabs .editor-tab[aria-selected=true]{border:2px solid Highlight!important}}
+
 .pvp-accuracy{margin:16px 0;padding:12px;border:1px solid #7b879334;border-radius:8px}.pvp-accuracy summary{cursor:pointer;font-weight:600}.pvp-accuracy-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:8px 0;font-size:12px}.pvp-accuracy-table th,.pvp-accuracy-table td{padding:7px 4px;border-bottom:1px solid #7b879334;text-align:right}.pvp-accuracy-table th:first-child{text-align:left}.pvp-accuracy-table tbody th{font-weight:500}.pvp-accuracy p{overflow-wrap:anywhere}
