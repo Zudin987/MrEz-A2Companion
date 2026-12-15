@@ -153,11 +153,7 @@
    detail.addEventListener("toggle",()=>configureSummary(detail,title,action));
   }
   const diagnostics=get("shop-diagnostics");
-  if(diagnostics){
-   diagnostics.classList.add("ux-config-route");
-   configureSummary(diagnostics,"Current shop stock","View");
-   diagnostics.addEventListener("toggle",()=>configureSummary(diagnostics,"Current shop stock","View"));
-  }
+  if(diagnostics)diagnostics.hidden=true;
   const folders=[...root.querySelectorAll(".ux-fold")];
   if(folders.length>1){
    const collapse=make("button","Collapse all");collapse.type="button";collapse.hidden=true;

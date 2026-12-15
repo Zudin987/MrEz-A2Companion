@@ -96,7 +96,7 @@ const shop=module('shop','<div class="layout-grid">'+section('Badges & collectio
  section('Overlay setup','Align badges to your shop layout and run a preview.',
  tools(btn('align','Align cards',true,true)+btn('preview','Test badge layout',true))+
  '<details><summary>Live badge controls</summary>'+tools('<button id="match" type="button" disabled>Match cards</button><button id="show" type="button" disabled>Show overlay</button>')+'</details>'+id('hint','','status-line'))+'</div>'+
- section('Current shop stock','','<ol class="cards" id="cards" aria-label="Black Cloud Merchant stock"></ol><p class="empty" id="empty">Open Black Cloud Merchant and switch to Special, Pets or Skins.</p>').replace('class="surface"','class="surface" hidden'));
+ section('Current shop stock','','<ol class="cards" id="cards" aria-label="Black Cloud Merchant stock"></ol><p class="empty" id="empty">Open Black Cloud Merchant and switch to Special, Pets or Skins.</p>'));
 const cube=module('cube','<div class="layout-grid">'+section('Detection & keys','',
  '<div class="key-summary">'+id('status','Waiting for AION 2','status')+'<p class="muted" id="key-status" hidden></p></div>'+
  check('radar-enabled','Live cube detection','Find nearby cubes when you have enough keys. Turning this off pauses radar alerts.',true)+check('radar','Show radar','',true)+check('sound','Play chime','',true)+field('Volume','<span class="range-value">'+range('volume',0,100,1,true)+'<output aria-live="off" data-readout="volume" data-readout-type="id"></output></span>')+
