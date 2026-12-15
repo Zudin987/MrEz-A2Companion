@@ -61,7 +61,7 @@ fn sample_tree()->Option<Sample>{
  for pid in ids{
   let Ok(handle)=(unsafe{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,false,pid)}) else{sample.missing+=1;continue};
   let handle=Owned(handle);let mut counters=PROCESS_MEMORY_COUNTERS_EX::default();let cb=std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;counters.cb=cb;
-  if unsafe{K32GetProcessMemoryInfo(handle.0,(&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast::<PROCESS_MEMORY_COUNTERS>(),cb)}.is_ok(){sample.private=sample.private.saturating_add(counters.PrivateUsage as u64);sample.working=sample.working.saturating_add(counters.WorkingSetSize as u64);}else{sample.missing+=1;}
+  if unsafe{K32GetProcessMemoryInfo(handle.0,(&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast::<PROCESS_MEMORY_COUNTERS>(),cb)}.as_bool(){sample.private=sample.private.saturating_add(counters.PrivateUsage as u64);sample.working=sample.working.saturating_add(counters.WorkingSetSize as u64);}else{sample.missing+=1;}
  }
  (sample.missing<sample.processes).then_some(sample)
 }
