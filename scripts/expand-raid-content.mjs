@@ -40,10 +40,12 @@ export function expandRaidContent(bundle){
   function mapKind(map) {`);
  logic=replace(logic,'return prefs().enabled !== false && mapGroups.has(sceneMap);','return prefs().enabled !== false && mapGroups.has(sceneMap) && contentMode(sceneMap,prefs()) !== "off";');
  logic=replace(logic,'return acceptsCombat() && bossInMap(c.b) &&','return acceptsCombat() && bossInMap(c.b) && (!c.allowedMaps || c.allowedMaps.includes(sceneMap)) &&');
+ logic=logic.replaceAll('filter(c => bossInMap(c.b))','filter(c => bossInMap(c.b) && (!c.allowedMaps || c.allowedMaps.includes(sceneMap)))');
  logic=replace(logic,'root.BossLogic = { create, callEnabled, mapKind };','root.BossLogic = { create, callEnabled, mapKind, contentMode, CONTENT_LABELS };');
  write('logic.js',logic);
  let plugin=read('plugin.js');
  plugin=replace(plugin,'enabled: true, widget: true, tts: true, bingoGrid: true,','enabled: true, widget: true, tts: true, bingoGrid: true, contentModes: {},');
+ plugin=replace(plugin,'  for(const k of ["volume","bgOpacity"])','  prefs.contentModes=Object.fromEntries(Object.entries(prefs.contentModes&&typeof prefs.contentModes==="object"?prefs.contentModes:{}).filter(([k,v])=>Object.hasOwn(BossLogic.CONTENT_LABELS,k)&&["off","text","both"].includes(v)));\n  for(const k of ["volume","bgOpacity"])');
  plugin=replace(plugin,'function say(text, prio = "high", valid, test = false) {','function say(text, prio = "high", valid, test = false) {\n  if (!test && engine.currentMap() && BossLogic.contentMode(engine.currentMap(),prefs)!=="both") return;');
  plugin=replace(plugin,'function warmVoice() {','function warmVoice() {\n  if (BossLogic.contentMode(engine.currentMap(),prefs)!=="both") return;');
  // Wave beeps are sound as well: gate at the engine hook, independent of voice volume.

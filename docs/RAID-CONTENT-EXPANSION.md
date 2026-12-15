@@ -7,3 +7,6 @@ Sources pinned in raid-content-reference.json. The reference includes 54 bosses,
 - Research exact field/Abyss triggers and upcoming regional encounters; keep them silent until map, boss and trigger are verified.
 - Review existing raid phrasing and offline clip compatibility separately, so existing Ludra calls are not regressed.
 - Test in live Global gameplay; no release until regression and build checks pass.
+
+## Expanded client-dialogue fallback
+89 additional exact cast/use client-dialogue records are included where no approved Global directional instruction matches the difficulty. They display an explicitly labelled boss quote rather than an invented action, with no inferred phase. Full regional registry references are retained separately for later review, including unreleased content. Field-boss client skill IDs for Nahma and Executor Kaira are recorded as reference only; their generic Attack labels are not a verified skill-to-mechanic mapping. These field maps remain inactive pending actual mapping. Source: https://aion2pedia.com/db/npc/2600084/ and https://aion2pedia.com/db/npc/2600098/. The expanded map count is 34.
