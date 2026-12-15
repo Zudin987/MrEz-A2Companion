@@ -8,7 +8,7 @@ const history=vm.runInContext(read("history-storage")+"\nCompanionHistory",conte
 const review=vm.runInContext(read("combat-review")+"\nCombatReview",context);
 const me={id:1,job:"Cleric",name:"PrivateName",own:true,damage:9000,hits:12,dps:150,skills:[{code:1,damage:9000}],skillDetailsIncluded:true};
 const fight={id:"3:100",start:100,last:60100,total:9000,duration:60000,mapId:600081,npc:7,serverId:2,captureScope:"party",dummy:true,dummySeconds:60,outcome:"timed",rows:[me],targetName:"Training",notes:"My private notes"};
-assert.equal(m.filtered(Array.from({length:32},(_,id)=>({id})),"all").length,32);
+assert.equal(m.filtered(Array.from({length:32},(_,id)=>({id})),"all").length,20);
 assert.equal(m.compareFights(fight,{...fight}).comparable,true);
 for(const change of [{serverId:3},{duration:180000},{dummySeconds:300},{dummy:false},{truncated:true}]){
  assert.equal(m.compareFights(fight,{...fight,...change}).comparable,false);

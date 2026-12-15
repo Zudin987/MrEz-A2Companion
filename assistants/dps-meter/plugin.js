@@ -732,7 +732,7 @@ const record=$("record").closest("label");
 record.querySelector("b").textContent="Record fights and full detail";
 record.querySelector("span").append(MeterRender.el("small","","Turning off limits live analysis and clears some detail from this pull. Saved fights stay on this PC."));
 $("meter-history-config").querySelector("summary").textContent="Recording and retention";
-practicePanel.append($("capture-dummySeconds").closest("label"));const saveTraining=MeterRender.el("button","","Apply saved training duration");saveTraining.type="button";practicePanel.append(saveTraining);saveTraining.onclick=async()=>{if(!appliedPolicy||practiceState.active||practiceBusy){Companion.put(sessionStatus,"End practice before changing saved duration.");return;}const seconds=Number($("capture-dummySeconds").value);if(![0,60,180,300].includes(seconds))return;try{const next={...appliedPolicy,dummySeconds:seconds};await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;pendingTracking();Companion.put(sessionStatus,"Saved training duration updated.");}catch(e){Companion.put(sessionStatus,String(e?.message||e));}};
+practicePanel.append($("capture-dummySeconds").closest("label"));const saveTraining=MeterRender.el("button","","Apply saved training duration");saveTraining.type="button";practicePanel.append(saveTraining);saveTraining.onclick=async()=>{if(!appliedPolicy||practiceState.active||practiceBusy||(live&&!live.idle&&!live.ended)){Companion.put(sessionStatus,"Finish the active encounter or practice before changing saved duration.");return;}const seconds=Number($("capture-dummySeconds").value);if(![0,60,180,300].includes(seconds))return;try{const next={...appliedPolicy,dummySeconds:seconds};await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;pendingTracking();Companion.put(sessionStatus,"Saved training duration updated.");}catch(e){Companion.put(sessionStatus,String(e?.message||e));}};
 // Persistent training duration remains searchable separately from session practice.
 $("appearance-heading").textContent="Appearance";
 $("meter-tab-appearance").textContent="Appearance";
@@ -952,8 +952,8 @@ function transfer(action){
   status.textContent=added+" added. "+(records.length-added)+" existing or outside retention.";
  }).catch(e=>{status.textContent=String(e.message||e);}).finally(()=>{$("transfer-in").disabled=$("transfer-out").disabled=false;});
 }
-$("transfer-in").onclick=()=>transfer("in");
-$("transfer-out").onclick=()=>transfer("out");
+$("transfer-in").disabled=true;
+$("transfer-out").disabled=true;
 
 function trackingEvidence(){
  const p=appliedPolicy||captureDefaults,v=live?.dummy?live:null;
