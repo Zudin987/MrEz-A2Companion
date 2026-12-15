@@ -126,7 +126,15 @@ const paceFixture={mapId:600081,npc:7,boss:true,groupSize:4,groupCoverage:true,g
 const paceDurations={"600081:7":300};assert.equal(m.groupPace(paceFixture,paceDurations).required,100000);assert.equal(m.groupPace(paceFixture,paceDurations).tone,"warn");
 assert.equal(m.groupPace({...paceFixture,groupCurrentDps:89000},paceDurations).tone,"bad");assert.equal(m.groupPace({...paceFixture,groupCurrentDps:111000,groupSize:8},paceDurations).tone,"good");assert.equal(m.groupPace({...paceFixture,groupSize:8},paceDurations).label,"Force DPS");
 assert.equal(m.groupPace({...paceFixture,hpStale:true},paceDurations).tone,"unknown");assert.equal(m.groupPace({...paceFixture,groupCoverage:false},paceDurations).tone,"unknown");assert.equal(m.groupPace({...paceFixture,mapId:20},paceDurations),null);assert.equal(m.groupPace({...paceFixture,mapId:100001},paceDurations),null);assert.equal(m.groupPace({...paceFixture,idle:true},paceDurations).tone,"unknown");assert.equal(m.groupPace(paceFixture,{}).tone,"unknown");assert.equal(m.groupPace({...paceFixture,retained:true},paceDurations),null);
-console.log("PASS enrage group pace");
+const separate=m.groupPace({...paceFixture,groupCurrentDps:50000,smoothedDps:120000},paceDurations);
+assert.equal(separate.current,50000);assert.equal(separate.paceRate,120000);assert.equal(separate.tone,"good");assert.equal(separate.ratio,1.2);
+const badPace=m.groupPace({...paceFixture,groupCurrentDps:50000},paceDurations);
+let stable=m.stablePace(null,separate,"fight:1",100000);assert.equal(stable.tone,"good");
+stable=m.stablePace(stable,badPace,"fight:1",101000);assert.equal(stable.tone,"good");assert.equal(stable.pending,"bad");
+stable=m.stablePace(stable,badPace,"fight:1",104000);assert.equal(stable.tone,"bad");
+stable=m.stablePace(stable,{tone:"unknown",active:true},"fight:1",105000);assert.equal(stable.tone,"unknown");
+assert.equal(m.stablePace(stable,separate,"fight:2",10000).tone,"good");
+console.log("PASS enrage group pace and Raid Focus stability");
 await import("./test-roadmap.mjs");
 // A weighted rate and a leave-one-out change answer different questions.
 {

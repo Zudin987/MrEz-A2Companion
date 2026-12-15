@@ -166,8 +166,9 @@ const MeterLogic=(()=>{
  function groupPace(v,durations){
   if(!v||!Number.isInteger(v.mapId)||v.mapId<600000||v.mapId>=700000||v.dummy||v.retained||!Number.isInteger(v.groupSize)||v.groupSize<2||v.captureScope==="self"||!Number.isFinite(v.groupAverageDps))return null;
   const label=v.groupSize>4?"Force DPS":"Party DPS",active=!v.idle&&!v.ended;
-  const current=active?(Number.isFinite(v.groupCurrentDps)?(v.groupCurrentDps===0?0:v.smoothedDps??v.groupCurrentDps):null):v.groupAverageDps;
-  const result={label,current,average:v.groupAverageDps,required:null,tone:"unknown",active,reason:active?"Enrage time or fresh boss HP unavailable":"Final average DPS"};
+  const current=active?(Number.isFinite(v.groupCurrentDps)&&v.groupCurrentDps>=0?v.groupCurrentDps:null):v.groupAverageDps;
+  const paceRate=active&&Number.isFinite(v.smoothedDps)&&v.smoothedDps>=0?v.smoothedDps:current;
+  const result={label,current,paceRate,average:v.groupAverageDps,required:null,ratio:null,tone:"unknown",active,reason:active?"Enrage time or fresh boss HP unavailable":"Final average DPS"};
   if(v.truncated||v.unresolvedActors>0||v.groupCoverage!==true){
    result.partial=true;
    result.coverage=Number.isInteger(v.groupObserved)&&v.groupObserved>=0&&v.groupObserved<=v.groupSize?v.groupObserved+"/"+v.groupSize:"Partial";
@@ -180,8 +181,18 @@ const MeterLogic=(()=>{
   result.status=v.hpStale||v.hpAgeMs>5000?"HP stale":!v.boss?"No boss":!e?"No timer":v.elapsed<10000?"Sampling":"Pace unavailable";
   if(!e||v.boss!==true||v.hpStale!==false||v.hpAgeMs>5000||!Number.isFinite(v.hpCurrent)||v.hpCurrent<=0||!Number.isFinite(v.hpMax)||v.hpMax<v.hpCurrent||!Number.isFinite(v.elapsed)||v.elapsed<10000||!Number.isFinite(v.groupCurrentDps)||v.groupCurrentDps<0)return result;
   if(e.remaining<=0){result.tone="bad";result.reason="Enrage time reached";return result;}
-  const required=v.hpCurrent*1000/e.remaining,ratio=current/required;
-  result.required=required;result.tone=ratio<.9?"bad":ratio<=1.1?"warn":"good";result.reason="Recent observed group DPS versus required remaining DPS";return result;
+  const required=v.hpCurrent*1000/e.remaining,ratio=paceRate/required;
+  if(!Number.isFinite(required)||required<=0||!Number.isFinite(ratio))return result;
+  result.required=required;result.ratio=ratio;result.tone=ratio<.9?"bad":ratio<=1.1?"warn":"good";result.reason="Recent observed group pace versus required remaining DPS; live DPS is shown separately";return result;
+ }
+ // Delay color/status transitions only, never the displayed live DPS. Invalid data resets immediately.
+ function stablePace(previous,group,key,elapsed){
+  const tone=group?.tone||"unknown";
+  if(tone==="unknown"||!group?.active||!Number.isFinite(elapsed)||!Number.isFinite(group?.required))return {key,tone,pending:null,since:elapsed};
+  if(!previous||previous.key!==key||elapsed<previous.last||previous.tone==="unknown")return {key,tone,pending:null,since:elapsed,last:elapsed};
+  if(previous.tone===tone)return {key,tone,pending:null,since:elapsed,last:elapsed};
+  const since=previous.pending===tone?previous.since:elapsed;
+  return elapsed-since>=3000?{key,tone,pending:null,since:elapsed,last:elapsed}:{key,tone:previous.tone,pending:tone,since,last:elapsed};
  }
  function historyMetadata(v){const rs=rows(v),own=rs.find(r=>r.own);return {ownClass:own?.job?job(own.job):null,players:rs.map(r=>r.name).filter(n=>typeof n==="string").slice(0,32),partySize:Number.isFinite(v.partySize)?v.partySize:null,dummy:typeof v.dummy==="boolean"?v.dummy:null};}
 function historyContent(x){
@@ -370,5 +381,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

@@ -279,7 +279,9 @@ function paintAppearance(overrides={}){
  const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,performanceWindow:look.performanceWindow},MeterLogic.standbyLook({...look,standbyInfo:prefs.standbyInfo}));StandbyCard.setWallpaper(preview,wallpaper);return;}
  const count=Number($("visual-preview-size").value),scene=$("visual-preview-state").value,demo=MeterLogic.motionDemo(previewFrame,count,scene),root=$("appearance-live-preview");
  root.dataset.previewTick=String(previewFrame);
- MeterRender.render(root,demo,{...look,enrageDurations:{"1:42":scene==="warning"?Math.floor(demo.duration/1000)+15:465}});
+ // Synthetic raid fixture only; shared layout and real warning logic, no effect on capture.
+ const raidDemo={...demo,mapId:600081,boss:true,groupSize:count,groupCoverage:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,firstHpPercent:100};
+ MeterRender.render(root,raidDemo,{...look,enrageDurations:{"600081:42":scene==="warning"?Math.floor(demo.duration/1000)+15:465}});
 
 }
 function paintStandby(look){

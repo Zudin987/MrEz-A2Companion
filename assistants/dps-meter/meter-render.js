@@ -84,7 +84,8 @@ const MeterRender=(()=>{
   history.addEventListener("change",()=>state.onAction?.("history",history.value));
   historyControl.append(historyLabel,history);
   summary.append(target,attempt,clock,total,historyControl);
-  header.prepend(summary);const pace=el("div","group-pace"),paceLabel=el("span","group-pace-label"),paceValue=el("strong","group-pace-value"),paceNeed=el("span","group-pace-need");pace.append(paceLabel,paceValue,paceNeed);header.append(pace);pace.hidden=true;Object.assign(state,{pace,paceLabel,paceValue,paceNeed});
+  header.prepend(summary);const pace=el("div","group-pace"),paceLabel=el("span","group-pace-label"),paceValue=el("strong","group-pace-value"),paceNeed=el("span","group-pace-need"),paceAverage=el("span","group-pace-average"),paceStatus=el("span","group-pace-status"),paceRequired=el("strong","group-pace-required"),paceRequiredLabel=el("span","group-pace-required-label","Required DPS");
+  const paceMain=el("div","group-pace-main"),paceRight=el("div","group-pace-right");paceMain.append(paceLabel,paceValue,paceAverage);paceRight.append(paceRequiredLabel,paceRequired,paceStatus,paceNeed);pace.append(paceMain,paceRight);header.append(pace);pace.hidden=true;Object.assign(state,{pace,paceLabel,paceValue,paceNeed,paceAverage,paceStatus,paceRequired,paceRequiredLabel});
   const savedBanner=el("div","meter-saved-banner");
   const returnLive=el("button","return-live","Return to live");
   returnLive.type="button";
@@ -101,7 +102,7 @@ const MeterRender=(()=>{
   hp.append(hpLabels,hpTrack);
 
   const prediction=el("div","meter-prediction"),enrage=el("span","enrage"),margin=el("span","enrage-margin");
-  prediction.append(enrage,margin);
+  const etaCell=el("span","raid-eta");etaCell.hidden=true;prediction.append(enrage,etaCell,margin);state.etaCell=etaCell;
   const party=el("div","party-summary"),partyValues=el("div","party-values");
   const partyCurrent=el("span","party-current","Now "),partyAverage=el("span","","Avg ");
   const partyNow=el("strong","party-now"),partyAvg=el("strong","party-avg");
@@ -228,17 +229,26 @@ const MeterRender=(()=>{
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
   const historical=prefs.historyView===true;const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);
   root.classList.toggle("low-panel",prefs.opacity<45&&style.lowOpacityProtection);
+  const raid=!!group&&group.active;root.classList.toggle("raid-focus",raid);
   if(group){
-   const label=group.partial?"Observed · "+group.coverage:group.label;
-   const status=group.partial?(group.active?"Partial DPS":"Partial avg"):!group.active?"Final avg":
-    Number.isFinite(group.required)?({bad:"Behind",warn:"Near",good:"Ahead"})[group.tone]+" · Need "+MeterLogic.fmt(group.required)+"/s":
-    group.tone==="bad"?"Enraged":group.status;
-   put(state.paceLabel,label);
+   const label=group.partial?"Observed DPS · "+group.coverage:group.label;
+   const predictive=prefs.showPrediction!==false;
+   const key=String(view?.id??"")+":"+String(view?.target??view?.npc??"");
+   const valid=predictive?group:{...group,tone:"unknown",required:null};
+   state.stablePace=MeterLogic.stablePace(state.stablePace,valid,key,view?.elapsed??view?.duration);
+   const tone=state.stablePace.tone,required=predictive&&Number.isFinite(group.required);
+   const pending=!!state.stablePace.pending;
+   const status=group.partial?(group.active?"Partial capture":"Partial avg"):!group.active?"Final avg":!predictive?"":required?(pending?"Reassessing pace":({bad:"Behind",warn:"Near",good:"Ahead"})[tone]||"Sampling"):group.tone==="bad"?"Enraged":group.status||"Pace unavailable";
+   put(state.paceLabel,label+(group.active?" · Now":""));
    put(state.paceValue,MeterLogic.fmt(group.current)+"/s");
-   put(state.paceNeed,status);
-   state.paceValue.dataset.quality=group.tone;
-   state.pace.title=group.reason+" · Average "+MeterLogic.fmt(group.average)+"/s";
-  }
+   put(state.paceAverage,"Avg "+MeterLogic.fmt(group.average)+"/s");
+   put(state.paceRequired,required?MeterLogic.fmt(group.required)+"/s":"—");
+   put(state.paceStatus,status);
+   put(state.paceNeed,required&&Number.isFinite(group.ratio)&&!pending?(group.ratio>=1?"+":"−")+Math.round(Math.abs(group.ratio-1)*100)+"% pace":"");
+   state.paceRequiredLabel.hidden=!group.active||!predictive;state.paceRequired.hidden=!group.active||!predictive;
+   state.paceStatus.dataset.quality=tone;state.paceValue.dataset.quality=tone;
+   state.pace.title=group.reason+" · Pace estimate "+MeterLogic.fmt(group.paceRate)+"/s · Average "+MeterLogic.fmt(group.average)+"/s";
+  }else state.stablePace=null;
   root.classList.toggle("hide-now",!columns.now);root.classList.toggle("hide-damage",!columns.damage);root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"||state.sortKey==="share"&&style.percentBasis==="leader"?metric:state.sortKey;
   if(root.dataset.metric!==metric)root.dataset.metric=metric;
   const all=MeterLogic.rows(view),leader=all.reduce((max,r)=>Math.max(max,Number.isFinite(r[metric])?r[metric]:0),0);const ranked=all.sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));
@@ -312,6 +322,7 @@ const MeterRender=(()=>{
   const prediction=showPrediction?MeterLogic.enrage(view,prefs.enrageDurations):null;
   const eta=showPrediction&&MeterLogic.predictionReady(view)&&hp&&!stale&&Number.isFinite(view?.killEta)?view.killEta:null;
   const margin=eta!==null?prediction?.margin:null;
+  const raidTimers=raid&&!!prediction;state.etaCell.hidden=!raidTimers;put(state.etaCell,raidTimers?"ETA "+(eta===null?"—":MeterLogic.elapsed(eta)):"");
 
   state.hp.hidden=hp===null&&!outcome;
   state.hpTrack.hidden=state.hpNumbers.hidden=state.hpText.hidden=hp===null;
@@ -319,14 +330,15 @@ const MeterRender=(()=>{
   state.hpFill.style.transform="scaleX("+((hp?.percent??0)/100)+")";
   put(state.hpNumbers,hp?.numbers??"");
   put(state.hpText,hp===null?"":(stale?"Last seen · ":"")+hp.percent.toFixed(1)+"%");
-  state.eta.hidden=eta===null;
+  state.eta.hidden=eta===null||raidTimers;
   put(state.eta,eta===null?"":"ETA "+MeterLogic.elapsed(eta));
   state.status.hidden=!outcome;
   state.status.dataset.outcome=view?.outcome||"";
   put(state.status,outcome);
   state.prediction.hidden=!prediction;
   put(state.enrage,prediction?"Enrage "+MeterLogic.elapsed(prediction.remaining):"");
-  put(state.margin,Number.isFinite(margin)?(margin>=0?"+":"−")+MeterLogic.elapsed(Math.abs(margin))+" margin":"");
+  put(state.margin,Number.isFinite(margin)?(margin>=0?"+":"−")+MeterLogic.elapsed(Math.abs(margin))+" margin":raidTimers?"Margin —":"");
+  state.enrage.dataset.urgency=prediction&&prediction.remaining<=15000?"critical":prediction&&prediction.remaining<=60000?"soon":"normal";
   state.margin.dataset.quality=Number.isFinite(margin)?margin>=0?"good":"bad":"unknown";
   put(state.partyNow,historical?"—":MeterLogic.fmt(view?.partyCurrentDps));
   put(state.partyAvg,MeterLogic.fmt(view?.partyAverageDps??(Number.isFinite(view?.total)&&view?.duration>0?view.total*1000/view.duration:null)));
