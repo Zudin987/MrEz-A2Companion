@@ -187,7 +187,8 @@ impl Meter {
   if h.amount<=0 || (!h.own&&(self.policy.scope==0||self.policy.scope==1&&priority==0)) || (h.dummy && h.dot && !self.fights.contains_key(&h.target)){return}
   if h.dummy && self.policy.dummy_seconds==0 && !h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){self.fights.remove(&h.target);}
   if h.dummy && self.policy.dummy_seconds==0 && h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){return}
-  let focus=self.focus;let locked=self.locked;self.fights.retain(|id,f|Some(*id)==focus||Some(*id)==locked||*id==h.target||h.at.saturating_sub(f.last)<2*IDLE);
+  // Single-target combat never needs to scan the fight map for unrelated stale targets.
+   if self.fights.len()>1||!self.fights.contains_key(&h.target){let focus=self.focus;let locked=self.locked;self.fights.retain(|id,f|Some(*id)==focus||Some(*id)==locked||*id==h.target||h.at.saturating_sub(f.last)<2*IDLE);}
   if !self.fights.contains_key(&h.target)&&self.fights.len()>=TARGETS {
    if let Some(id)=self.fights.iter().filter(|(id,_)|Some(**id)!=self.focus).min_by_key(|(id,f)|(f.last,**id)).map(|(&id,_)|id){self.fights.remove(&id);}
   }

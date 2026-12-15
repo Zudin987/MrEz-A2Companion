@@ -52,6 +52,8 @@ function assistantState({on,failed,connection,eligibility,local,windowState,disa
  if(windowState?.visible&&!windowState.outside)return {text:"Visible at last check",tone:"good"};
  return {text:eligibility[0]+" · window not verified",tone:"neutral"};
 }
+let statusFrame=0;
+function scheduleConnectionGuide(){if(statusFrame||closed||workspaceHidden||document.hidden)return;statusFrame=requestAnimationFrame(()=>{statusFrame=0;if(!closed&&!workspaceHidden&&!document.hidden)updateConnectionGuide();});}
 function updateConnectionGuide(){
  const copy={
  checking:["Connecting to Companion","Checking the game and installed assistants."],
@@ -358,7 +360,7 @@ function syncFrames(){
    retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()});
    container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());updateConnectionGuide();for(const node of document.querySelectorAll(".assistant-report"))if(node.dataset.assistant===s.id)node.textContent=message?"Last assistant report: "+message:"";},onSize:(h,sectionTop)=>{
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;const previous=assistantReports.get(s.id);const stale=Date.now()-(assistantReportTimes.get(s.id)||0)>=12000;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());if(previous!==message||stale)scheduleConnectionGuide();},onSize:(h,sectionTop)=>{
    const el=container.querySelector("iframe");
    if(!el)return;
    el.title=s.name+" settings";
@@ -1066,5 +1068,5 @@ async function start(){
 }
 void start();const timer=setInterval(refresh,3000);
 document.addEventListener("visibilitychange",()=>{syncVisibility();if(!document.hidden){lastList=0;refresh()}});
-window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
+window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer);cancelAnimationFrame(statusFrame);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
 })();

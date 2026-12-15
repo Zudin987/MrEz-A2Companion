@@ -6,9 +6,10 @@ const CombatIcons=(()=>{
  const normalized=name=>typeof name==="string"?name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g," "):"";
  function resolve(id,kind="skill",name=""){
   if(kind==="skill"&&local){
-   const code=String(id??""),key=normalized(name);
+   const code=String(id??"");
    const exact=/^\d{1,10}$/.test(code)&&Object.hasOwn(local.byId,code)?local.byId[code]:null;
    // No speculative family truncation; only the supplied exact IDs and names.
+   const key=exact?"":normalized(name);
    const file=exact||(key&&Object.hasOwn(local.byName,key)?local.byName[key]:null);
    return typeof file==="string"&&/^[A-Za-z0-9_]+\.webp$/.test(file)?"assets/skills/"+file:null;
   }
