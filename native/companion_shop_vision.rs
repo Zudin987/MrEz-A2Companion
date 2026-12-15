@@ -38,7 +38,8 @@ pub async fn plugin_companion_shop_sample(
 
         let map = window.try_state::<crate::app::AppState>()
             .and_then(|state| state.data_storage.companion_map_id());
-        if !map.is_some_and(|map| map > 0 && !(20..=23).contains(&map)) {
+        // The shop controller owns the opt-out; valid Abyss maps are allowed by default.
+        if !map.is_some_and(|map| map > 0) {
             return Ok(None);
         }
         {

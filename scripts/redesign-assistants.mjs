@@ -90,7 +90,7 @@ const objective=shell(
 );
 const shop=module('shop','<div class="layout-grid">'+section('Badges & collection','',
  '<p id="status" class="status-line">Waiting for live shop stock</p>'+'<p id="closet-status" class="status-line">Skin collection: waiting to sync</p>'+
- '<p id="scale-status" hidden></p><p id="stock-clock" hidden></p>'+check('auto','Automatically show shop badges','',true)+
+ '<p id="scale-status" hidden></p><p id="stock-clock" hidden></p>'+check('auto','Automatically show shop badges','',true)+check('allow-abyss','Allow Black Cloud in Abyss','Turn off to pause shop badges and pixel scanning in Abyss.',true)+
  field('Badge filter',select('badge-filter',[['needed','Dim owned items'],['all','All cards']],true))+
  '<details><summary>Advanced badge visibility</summary>'+field('Badge timeout',select('hide-after',[5,10,15,30,60,90].map(v=>[v,v+' seconds']),true).replace('value="30"','value="30" selected'),'Safety limit if no shop-close signal arrives; may close badges while the shop remains open.')+'</details>')+
  section('Overlay setup','Align badges to your shop layout and run a preview.',

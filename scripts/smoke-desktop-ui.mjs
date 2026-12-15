@@ -422,9 +422,22 @@ try{
  await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'decoded:shop-map-loaded',data:{map:20},seq:1,at:Date.now()}));
  await shell.waitForFunction(()=>window.shopWindows.size===0);
+ assert(await cloud.locator('#allow-abyss').isChecked(),'Abyss shop badges must default on');
+ await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'blackMarket',data:{kind:103,at:Date.now(),
+   goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1400+i,price:30+i,count:1}))}}));
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ await cloud.locator('#allow-abyss').uncheck();
+ await shell.waitForFunction(()=>window.shopWindows.size===0);
+ await shell.waitForTimeout(250);
  const abyssCaptureCount=await shell.evaluate(()=>window.shopCaptures);
- await shell.waitForTimeout(300);
- assert.equal(await shell.evaluate(()=>window.shopCaptures),abyssCaptureCount,'Shop visual capture continued in the Abyss');
+ await shell.waitForTimeout(450);
+ assert.equal(await shell.evaluate(()=>window.shopCaptures),abyssCaptureCount,'Shop capture continued after Abyss opt-out');
+ await cloud.locator('#allow-abyss').check();
+ await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'blackMarket',data:{kind:103,at:Date.now(),
+   goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1500+i,price:30+i,count:1}))}}));
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'decoded:shop-map-loaded',data:{map:100001},seq:2,at:Date.now()}));
+ await shell.waitForFunction(()=>window.shopWindows.size===0);
  // Follow the generated bridge and objective renderer through two native-style
  // readings. An updated activity row must keep the same keyboard action.
  await route('objective');
@@ -922,7 +935,7 @@ try{
  // Primary decisions only. Opening a disclosure is one decision.
  // Raid: 11 controls intentionally allow direct Overview, Mechanics, Overlay and Voice tabs.
  // This replaces the hidden configuration route, avoids nested navigation, and keeps all alert switches and tests.
- const budget={'boss-telegraph':11,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':12,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16};
+ const budget={'boss-telegraph':11,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16};
  const counts={},regressionFailures=[];
  function recordFailure(scope,error){
   const detail={scope,error:String(error?.stack||error)};
