@@ -669,8 +669,35 @@ try{
  assert.equal(await meter.locator('#retention').inputValue(),'never');
  assert(!await meter.locator('#enrage-seconds').isVisible());
 
- const captureBeforeCancel=await shell.evaluate(()=>window.capturePolicyWrites||0);
- await meter.locator('#meter-tab-settings').click();await meter.locator('#settings-pages-general-tab').click();assert(!await meter.locator('#playerFilter').isVisible());await meter.locator('#settings-pages-tracking-tab').click();await meter.locator('#capture-preset').selectOption('all');assert.equal(await meter.locator('#capture-targets').inputValue(),'all');await meter.locator('#capture-cancel').click();assert.equal(await meter.locator('#capture-scope').inputValue(),'party');assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),captureBeforeCancel,'Display filtering and cancelled practice must not write tracking policy');await meter.locator('#capture-scope').selectOption('nearby');await meter.locator('#capture-abyss').check();await meter.locator('#capture-warning').waitFor({state:'visible'});await meter.locator('#capture-save').click();await meter.locator('#capture-status').getByText(/Tracking settings saved/).waitFor();await meter.locator('#capture-scope').selectOption('party');await meter.locator('#capture-abyss').uncheck();await meter.locator('#capture-save').click();await meter.locator('#capture-warning').waitFor({state:'hidden'});await meter.locator('#meter-tab-live').click();
+ const captureBefore=await shell.evaluate(()=>window.capturePolicyWrites||0);
+ await meter.locator('#meter-tab-settings').click();await meter.locator('#settings-pages-general-tab').click();
+ assert(await meter.locator('#playerFilter').isVisible());
+ await meter.locator('#playerFilter').selectOption('top5');
+ assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),captureBefore,'Display filtering must not write capture policy');
+ await meter.locator('#playerFilter').selectOption('all');
+ await meter.locator('#settings-pages-tracking-tab').click();
+ assert.equal(await meter.locator('#capture-save,#capture-cancel').count(),0);
+ await meter.locator('#capture-preset').selectOption('all');
+ await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
+ assert.equal(await meter.locator('#capture-targets').inputValue(),'all');
+ assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),captureBefore+1);
+ await meter.locator('#capture-scope').selectOption('nearby');
+ await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
+ await meter.locator('#capture-abyss').check();
+ await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
+ await meter.locator('#capture-warning').waitFor({state:'visible'});
+ await meter.locator('#capture-preset').selectOption('party');
+ await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
+ await meter.locator('#capture-warning').waitFor({state:'hidden'});
+ await meter.locator('#capture-preset').selectOption('custom');
+ await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
+ assert.equal(await meter.locator('#capture-scope').inputValue(),'nearby');
+ assert(await meter.locator('#capture-abyss').isChecked());
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'quick-tracking',value:{key:'preset',value:'party'}}}}));
+ await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
+ assert.equal(await meter.locator('#capture-preset').inputValue(),'party');
+ await meter.locator('#capture-warning').waitFor({state:'hidden'});
+ await meter.locator('#meter-tab-live').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',dummy:true,targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
  const liveMeter=meter.locator('#meter-panel-live');await liveMeter.getByText('Test Cleric',{exact:true}).waitFor();await liveMeter.getByText('323.0K',{exact:true}).waitFor();await liveMeter.getByText('Test Cleric',{exact:true}).click();await liveMeter.getByRole('button',{name:'Skills',exact:true}).click();await liveMeter.getByText('Test Skill',{exact:true}).waitFor();await liveMeter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-content').selectOption('sanctuary');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-content').selectOption('dummy');await meter.locator('#history-period').selectOption('all');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-pin').click();assert.match(await meter.locator('#history-comparison').textContent(),/Baseline/);await meter.locator('#history-unpin').click();
  await meter.locator('#review-panel > summary').click();
@@ -825,7 +852,7 @@ try{
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier (Modified)');
  await meter.locator('#preset-reapply').click();await commitLook();assert.equal(await meter.locator('#percentBasis').inputValue(),'leader');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier');
- await meter.locator('#meter-tab-settings').click();await settingsPage('general');assert(!await meter.locator('#playerFilter').isVisible());await meter.locator('#meter-tab-appearance').click();
+ await meter.locator('#meter-tab-settings').click();await settingsPage('general');assert(await meter.locator('#playerFilter').isVisible());await meter.locator('#meter-tab-appearance').click();
  assert((await appearance.locator('.meter-row:not(.is-exiting)').count())>1);
 
  const sampleTick=await appearance.getAttribute('data-preview-tick');await meter.locator('#appearance-replay').click();assert.notEqual(await appearance.getAttribute('data-preview-tick'),sampleTick);
@@ -1385,6 +1412,16 @@ try{
   await page.mouse.up();
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='resize'&&e.width===352));
   assert.equal(await page.locator('.hud').evaluate(e=>e.style.getPropertyValue('--width')),'352px');
+  const quickFixture={...compact,prefs:{...compact.prefs,trackingUi:{enabled:true,mode:'party',targets:'boss',filter:'top5',metric:'dps',custom:true,practice:false,busy:false}}};
+  await page.evaluate(v=>emitWidget(v),quickFixture);
+  await page.locator('.meter-header').hover();await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
+  await page.locator('.quick-tracking-panel').waitFor({state:'visible'});
+  await page.locator('.quick-tracking-panel select').nth(0).selectOption('all');
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='preset'&&e.value.value==='all'));
+  await page.locator('.quick-tracking-panel select').nth(2).selectOption('mine');
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='filter'&&e.value.value==='mine'));
+  await page.evaluate(()=>emitWidgetLock(true));await page.locator('.quick-tracking-panel').waitFor({state:'hidden'});
+  await page.evaluate(()=>emitWidgetLock(false));
   compact.prefs.playerFilter='mine';await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await page.locator('.meter-row.own').count(),1);
   for(const width of [320,398,520]){
     const data=fixture(5,false,100,80,false,'dps');data.prefs={...data.prefs,width,compact:true,showNow:false,quickHistory:compact.prefs.quickHistory};data.view.id='design-'+width;data.view.targetName='Ultimate Berk';data.view.duration=83000;data.view.total=6820000;data.view.hpPercent=64.2;data.view.killEta=63000;data.view.rows[0].name='非常に長い名前찐빵LongLatinName';data.view.rows[0].share=50.3;data.view.rows[0].deaths=1;
