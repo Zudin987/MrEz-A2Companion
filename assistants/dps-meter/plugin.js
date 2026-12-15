@@ -148,7 +148,7 @@ let detailSize=null,detailSession=0;
 const detailSizeValue=v=>v&&Number.isFinite(v.width)&&Number.isFinite(v.height)?{width:Math.max(380,Math.min(4000,Math.round(v.width))),height:Math.max(260,Math.min(4000,Math.round(v.height)))}:null;
 const saveDetailSize=Companion.latest(v=>a2.storage.set("meter-detail-size",v),feedback);
 $("detail-lock").onchange=async()=>{const node=$("detail-lock"),value=node.checked;node.disabled=true;try{await a2.widgets.send("player-details",{detailControl:"lock",locked:value});}catch(e){node.checked=!value;feedback(String(e));}finally{node.disabled=false;}};
-const overlay=Companion.overlay("meter",{width:398,height:115},feedback),detailOverlay=Companion.overlay("player-details",{width:500,height:760},feedback);
+const overlay=Companion.overlay("meter",{width:398,height:115},feedback),detailOverlay=Companion.overlay("player-details",()=>detailSize||{width:500,height:760},feedback);
 async function showCapacity(){
  const node=$("history-capacity");
  node.textContent=history.length+" / 250 encounters";

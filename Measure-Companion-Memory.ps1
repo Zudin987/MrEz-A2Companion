@@ -2,7 +2,9 @@
 # Start Companion first, then run this script during normal play.
 param(
     [ValidateRange(1,240)][int]$Minutes=60,
-    [ValidateRange(5,120)][int]$IntervalSeconds=15,
+    [ValidateRange(1,120)][int]$IntervalSeconds=5,
+    [ValidateRange(100,4000)][double]$BudgetMiB=500,
+    [switch]$EnforceBudget,
     [ValidateSet("mixed","idle","abyss","recovery")][string]$Scenario="mixed",
     [string]$OutputPath=(Join-Path ([Environment]::GetFolderPath('Desktop')) ("Companion-memory-"+(Get-Date -Format 'yyyyMMdd-HHmmss')+".csv"))
 )
@@ -81,5 +83,14 @@ if($samples.Count -gt 0){
     $p95=$private[[Math]::Max(0,[Math]::Ceiling($private.Count*.95)-1)]
     $cpu=@($samples | ForEach-Object {$_.OneCoreCPUPercent} | Where-Object {$null -ne $_})
     $cpuMean=if($cpu.Count -gt 0){[Math]::Round(($cpu | Measure-Object -Average).Average,2)}else{"unavailable"}
+    $peak=$private[-1]
+    $workingPeak=($samples | Measure-Object -Property TotalWorkingSetMB -Maximum).Maximum
+    $cpuSorted=@($cpu | Sort-Object)
+    $cpuP95=if($cpuSorted.Count){$cpuSorted[[Math]::Max(0,[Math]::Ceiling($cpuSorted.Count*.95)-1)]}else{"unavailable"}
+    $above=@($samples | Where-Object {$_.TotalPrivateMB -ge $BudgetMiB}).Count
+    $growth=[Math]::Round($private[-1]-$private[0],2)
     Write-Host ("Scenario {0} · {1} samples · private memory p95 {2} MiB · average CPU {3}% of one logical core" -f $Scenario,$samples.Count,$p95,$cpuMean)
+    Write-Host ("Peak private {0} MiB · peak aggregate working set {1} MiB · CPU p95 {2}% of one logical core · sampled range {3} MiB · {4} samples at/above {5} MiB" -f $peak,$workingPeak,$cpuP95,$growth,$above,$BudgetMiB)
+    if($EnforceBudget -and $above -gt 0){throw "Sampled private memory exceeded budget. See $OutputPath"}
 }
+if($EnforceBudget -and $samples.Count -eq 0){throw "No Companion process samples collected."}
