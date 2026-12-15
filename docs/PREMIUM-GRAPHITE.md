@@ -10,7 +10,7 @@ Scope: desktop shell, existing assistant settings, and DPS settings/appearance e
 | Control | #282F3A |
 | Hover | #323B48 |
 | Divider | #2D3541 |
-| Control outline | #69778A |
+| Control outline | #6d7b8e |
 | Primary text | #E8ECF2 |
 | Secondary text | #A0AABA |
 | Interactive accent | #7795F8 |

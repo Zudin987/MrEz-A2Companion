@@ -35,7 +35,7 @@ button, input, textarea { font: inherit; }
 button {
   min-height: 36px;
   padding: 8px 13px;
-  border: 1px solid #69778a;
+  border: 1px solid #6d7b8e;
   border-radius: 7px;
   background: #282f3a;
   color: var(--text);
@@ -455,7 +455,7 @@ main{padding-block:var(--space-5) 32px}
 /* Premium Graphite — desktop visual tokens. Keep navigation and behavior intact. */
 :root {
  --bg:#101318; --rail:#171b22; --panel:#1e232c; --inset:#171b22;
- --control:#282f3a; --hover:#323b48; --border:#2d3541; --control-border:#69778a;
+ --control:#282f3a; --hover:#323b48; --border:#2d3541; --control-border:#6d7b8e;
  --text:#e8ecf2; --muted:#a0aaba; --accent:#7795f8; --info:#b0c1ff;
  --radius:8px; --space-6:32px; --gutter:clamp(12px,3vw,24px);
  --category-combat:#7795f8; --category-visual:#b39af5; --category-performance:#51c6d8;
@@ -473,7 +473,7 @@ main {padding-block:24px 32px}
 .setting small,.modulehead small {margin-top:4px;font-size:12px;line-height:1.5}
 .setting b {font-weight:550}
 button {border-radius:6px}
-button:not(.primary):not(.quiet):not(:disabled):hover {border-color:var(--control-border)}
+button:not(.primary):not(.quiet):not(:disabled):hover {border-color:#78869a}
 button.primary {color:#101318;background:var(--accent);border-color:var(--accent)}
 button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 .rail nav button {border-radius:6px;gap:8px}
