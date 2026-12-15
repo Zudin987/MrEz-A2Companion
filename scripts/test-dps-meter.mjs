@@ -208,3 +208,27 @@ assert.equal(m.motionPreset("classic").animation,"instant");assert.equal(m.motio
 // Continuous preview is deterministic, finite per simulated fight and isolated from capture.
 for(const count of [3,8,16]){const first=m.motionDemo(0,count),next=m.motionDemo(1,count),dead=m.motionDemo(6,count),revived=m.motionDemo(8,count),cleared=m.motionDemo(17,count),wipe=m.motionDemo(37,count);assert.equal(first.rows.length,count);assert.equal(first.rows.filter(r=>r.own).length,1);assert.equal(next.id,first.id);assert(next.total>first.total);assert(next.rows.some((r,i)=>r.dps!==first.rows[i].dps));assert(dead.rows.find(r=>r.own).dead);assert(!revived.rows.find(r=>r.own).dead);assert.equal(cleared.outcome,"kill");assert.equal(cleared.hpPercent,0);assert.equal(wipe.outcome,"wipe");assert.notEqual(m.motionDemo(20,count).id,first.id);assert(m.motionDemo(1,count,"dead").rows.find(r=>r.own).dead);assert(Math.abs(next.rows.reduce((n,r)=>n+r.share,0)-100)<.0001);}
 console.log("PASS continuous appearance simulation: counts, damage changes, death, revival, clear, wipe and restart");
+
+const Accuracy=vm.runInNewContext(fs.readFileSync(new URL("../assistants/dps-meter/pvp-accuracy.js",import.meta.url),"utf8")+"\nPvpAccuracy",{TextDecoder,Uint8Array});
+const rankingBytes=s=>Array.from(Buffer.from(s),byte=>({byte}));
+const ranking=(kill,death,assist)=>({status:0,type:1,place:123,character:456,nameBytes:rankingBytes("Tester"),recordBytes:rankingBytes(JSON.stringify({kill_count:kill,death_count:death,assist_count:assist}))});
+const who={name:"Tester",serverId:1301},accuracy=Accuracy.create(),local=(kill,death,assist)=>({kill,death,assist});
+assert.equal(Accuracy.decode(ranking(8069,456,7298)).official.assist,7298);
+assert.equal(Accuracy.decode({...ranking(1,2,3),recordBytes:rankingBytes('{"kill_count":1,"death_count":2}')}),null);
+assert.equal(Accuracy.decode({...ranking(1,2,3),type:5}),null);
+assert.equal(Accuracy.decode({...ranking(1,2,3),recordBytes:rankingBytes('{"kill_count":-1,"death_count":2,"assist_count":3}')}),null);
+assert(accuracy.observe(ranking(10,5,20),{character:who,at:t},who,local(1,1,2),t));
+assert.equal(accuracy.view().official.assist,0);
+assert(accuracy.observe(ranking(10,5,21),{character:who,at:t+1000},who,local(1,1,2),t+1000));
+assert.equal(accuracy.view().difference.assist,-1);
+assert(accuracy.observe(ranking(10,5,21),{character:who,at:t+2000},who,local(1,1,3),t+2000));
+assert.equal(accuracy.view().difference.assist,0);
+assert(!accuracy.observe(ranking(10,5,21),{character:who,at:t+2000},who,local(1,1,3),t+2000));
+assert(accuracy.observe(ranking(10,5,22),{character:{...who,serverId:1302},at:t+3000},who,local(1,1,3),t+3000));
+assert.equal(accuracy.view().samples,3);assert.equal(accuracy.view().rejected,1);
+assert(accuracy.observe(ranking(10,5,22),{character:who,at:t},who,local(1,1,3),t+30000));
+assert.equal(accuracy.view().samples,3);
+assert(accuracy.observe(ranking(0,0,0),{character:who,at:t+31000},who,local(1,1,3),t+31000));
+assert.equal(accuracy.view().official.assist,0);assert.equal(accuracy.view().difference.assist,0);
+accuracy.reset();assert.equal(accuracy.view().server,null);assert.equal(accuracy.view().samples,0);
+console.log("PASS personal ranking KDA diagnostic validation, deltas, replay, identity, and reset");

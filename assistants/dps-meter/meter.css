@@ -1226,3 +1226,4 @@ body>.hud.detail-window.player-report{
 @media(max-width:620px){#meter-panel-settings,#meter-panel-appearance{padding:12px}}
 @media(forced-colors:active){.meter-tabs [aria-selected=true],.editor-tabs .editor-tab[aria-selected=true]{border:2px solid Highlight!important}}
 
+.pvp-accuracy{margin:16px 0;padding:12px;border:1px solid #7b879334;border-radius:8px}.pvp-accuracy summary{cursor:pointer;font-weight:600}.pvp-accuracy-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:8px 0;font-size:12px}.pvp-accuracy-table th,.pvp-accuracy-table td{padding:7px 4px;border-bottom:1px solid #7b879334;text-align:right}.pvp-accuracy-table th:first-child{text-align:left}.pvp-accuracy-table tbody th{font-weight:500}.pvp-accuracy p{overflow-wrap:anywhere}
