@@ -1185,3 +1185,18 @@ body>.hud.detail-window.player-report{
 
 /* Streamlined history filters and standby options */
 .history-browser #history-primary-filters{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.standby-choices{border:0;padding:0;margin:8px 0;min-width:0}.standby-choices legend{font-weight:600;margin-bottom:4px}.standby-choices label{margin:0}@media(max-width:480px){.history-browser #history-primary-filters{grid-template-columns:1fr}}
+
+/* Motion & Effects: finite, composited overlay layers; no perpetual frame loop. */
+.meter-motion-trail,.meter-motion-mask,.meter-motion-flare{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit}.meter-motion-trail,.meter-motion-flare{opacity:0}
+.meter-motion-trail{background:var(--job);transform-origin:left center}.meter[data-bar-direction=right] .meter-motion-trail{transform-origin:right center}
+.meter-motion-mask{clip-path:inset(0 calc((1 - var(--effect-fill,0))*100%) 0 0)}.meter-motion-flare{background:linear-gradient(100deg,transparent 15%,#ffffffbb 50%,transparent 80%)}
+.meter[data-bar-direction=right] .meter-motion-mask{clip-path:inset(0 0 0 calc((1 - var(--effect-fill,0))*100%))}
+.meter-motion-flare[data-kind=neon]{background:linear-gradient(90deg,transparent 65%,#fff9)}
+.meter[data-bar-direction=right] .meter-motion-flare[data-kind=neon]{background:linear-gradient(270deg,transparent 65%,#fff9)}
+.meter-motion-flare[data-kind=segment]{background:repeating-linear-gradient(90deg,#fff9 0 7px,transparent 7px 12px)}
+.meter-motion-flare[data-kind=shock]{background:repeating-linear-gradient(115deg,transparent 0 17px,#fff9 18px 22px,transparent 23px 34px)}
+.meter.no-motion .meter-motion-trail,.meter.no-motion .meter-motion-flare,.meter.collapsed .meter-motion-trail,.meter.collapsed .meter-motion-flare{display:none}
+@media(prefers-reduced-motion:reduce){.meter-motion-trail,.meter-motion-flare{display:none!important}}
+#motion-effects #motion-controls{margin-top:12px}#motion-effects h4{margin-top:14px}#motion-effects #motion-replay{margin-top:8px}
+
+.preview-playback{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:3px 0 6px}.preview-playback small{font-size:11px}.preview-playback button{font-size:11px;padding:4px 8px;white-space:nowrap}.editor-standby-mode .preview-playback{display:none!important}

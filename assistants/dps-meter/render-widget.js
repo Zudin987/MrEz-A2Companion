@@ -1,4 +1,4 @@
-let previous="",collapsed=false,current=null,grip=null,drag=null,meterLocked=false,wallpaperRequest=null;
+let previous="",collapsed=false,current=null,lastMode=null,modeEffect=null,grip=null,drag=null,meterLocked=false,wallpaperRequest=null;
 const root=document.getElementById("meter");
 document.documentElement.classList.add("meter-overlay-document");
 const detailWindow=a2.widget.name==="player-details";
@@ -9,6 +9,7 @@ function paint(){if(!current)return;root.hidden=false;
  root.classList.toggle("is-standby",!!standby);
  root.classList.toggle("collapsed",!standby&&collapsed);
  const prefs={...current.prefs,...(drag?{width:drag.width}:{})};
+ const mode=standby?"standby":"combat",entry=prefs.motionEntry||"fade";if(lastMode!==mode){modeEffect?.cancel();if(lastMode!==null&&entry!=="off"&&MeterLogic.motionAllowed(prefs,current.view,document.hidden)&&!matchMedia("(prefers-reduced-motion: reduce)").matches){const from=entry==="slide"?{opacity:0,transform:"translateY(4px)"}:entry==="scale"?{opacity:0,transform:"scale(.97)"}:{opacity:0};modeEffect=root.animate([from,{opacity:1,transform:"none"}],{duration:MeterLogic.motionDuration(260,prefs),easing:"ease-out"});}lastMode=mode;}
  if(standby){
   StandbyCard.render(root,standby,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"settings"}).catch(()=>{});},prefs.canShowLast?()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"last-encounter"}).catch(()=>{});}:null,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"pvp-collapse"}).catch(()=>{});});
   const revision=current.wallpaperRevision||0;

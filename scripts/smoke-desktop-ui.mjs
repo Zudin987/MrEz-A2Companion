@@ -714,7 +714,7 @@ try{
  await meter.locator('#meter-tab-appearance').click();
  const appearancePage=async id=>{await meter.locator('#appearance-pages-'+id+'-tab').click();assert.equal(await meter.locator('#appearance-pages-'+id+'-tab').getAttribute('aria-selected'),'true');assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1);};
  const settingsPage=async id=>{await meter.locator('#settings-pages-'+id+'-tab').click();assert.equal(await meter.locator('#meter-panel-settings .editor-page:visible').count(),1);};
- await appearancePage('presets');
+ await appearancePage('motion');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
  assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0,'Appearance must have no accordion interaction');
  assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),7);
  await shell.screenshot({path:path.join(output,'dps-appearance-presets.png')});
@@ -800,8 +800,7 @@ try{
  await meter.locator('#meter-tab-settings').click();await settingsPage('general');assert(!await meter.locator('#playerFilter').isVisible());await meter.locator('#meter-tab-appearance').click();
  assert((await appearance.locator('.meter-row:not(.is-exiting)').count())>1);
 
- await meter.getByRole('button',{name:'Replay sample changes'}).click();
- await appearance.locator('.meter-row:not(.is-exiting)').first().getByText('Sielva',{exact:true}).waitFor();
+ const sampleTick=await appearance.getAttribute('data-preview-tick');await meter.locator('#appearance-replay').click();assert.notEqual(await appearance.getAttribute('data-preview-tick'),sampleTick);
  await chooseLook('aurora');assert.equal(await appearance.getAttribute('data-bar-fill'),'metal');assert.equal(await meter.locator('[data-theme-key=aurora]').getAttribute('aria-pressed'),'true');await meter.locator('#visual-preview-size').selectOption('3');assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),3);await meter.locator('#visual-preview-state').selectOption('dead');await appearance.locator('.meter-row.own.dead').waitFor();await meter.locator('#visual-preview-state').selectOption('normal');await meter.locator('#visual-preview-size').selectOption('8');
  await appearancePage('bars');
  assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1,'Only one appearance category should be visible');

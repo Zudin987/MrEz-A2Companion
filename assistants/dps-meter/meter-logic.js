@@ -15,7 +15,19 @@ const MeterLogic=(()=>{
   standbyIdleOpacity:[70,10,100],standbyHoverOpacity:[100,10,100],
   standbyIdentity:[true],standbyEnergy:[true],standbyPerformance:[true]
  };
- Object.assign(visualSpecs,standbySpecs);
+ const motionSpecs={motionBar:["smooth","off smooth flow shock trail neon segment"],motionRank:["slide","off slide spring fade"],motionNumbers:["instant","instant smooth rolling impact color"],motionEntry:["fade","off fade slide scale"],motionSpeed:[100,25,200],motionIntensity:[30,0,100],motionRankFlash:[true],motionBurst:[false],motionFirst:[false],motionLife:[true],motionBoss:[true],motionBest:[false],motionProtect:[true]};
+ Object.assign(visualSpecs,standbySpecs,motionSpecs);
+ const motionPresets={
+  classic:{animation:"instant",motionBar:"off",motionRank:"off",motionNumbers:"instant",motionEntry:"off",motionIntensity:0,motionRankFlash:false,motionLife:false,motionBoss:false},
+  premium:{animation:"smooth"},
+  competitive:{animation:"smooth",motionBar:"trail",motionRank:"spring",motionNumbers:"color",motionEntry:"slide",motionSpeed:125,motionIntensity:45,motionBurst:true,motionFirst:true,motionBest:true},
+  ether:{animation:"smooth",motionBar:"flow",motionRank:"slide",motionNumbers:"smooth",motionEntry:"fade",motionIntensity:60,motionBurst:true},
+  neon:{animation:"smooth",motionBar:"neon",motionNumbers:"color",motionEntry:"scale",motionIntensity:70,motionFirst:true},
+  overdrive:{animation:"smooth",motionBar:"shock",motionRank:"spring",motionNumbers:"rolling",motionEntry:"slide",motionSpeed:150,motionIntensity:90,motionBurst:true,motionFirst:true,motionBest:true}
+ };
+ function motionPreset(key){if(!Object.hasOwn(motionPresets,key))return null;const out={...Object.fromEntries(Object.entries(motionSpecs).map(([k,[v]])=>[k,v])),...motionPresets[key]};return {...out,motion:out.animation!=="instant"};}
+ function motionAllowed(p,v,hidden=false){return !hidden&&p.animation!=="instant"&&p.motion!==false&&(!p.motionProtect||(!(Number.isFinite(v?.fps)&&v.fps>0&&v.fps<30)&&v?.captureScope!=="nearby"&&Number(v?.mapId)!==20));}
+ function motionDuration(base,p){return Math.round(base*100/Math.max(25,Math.min(200,Number(p.motionSpeed)||100)));}
  const appearanceDefaults={...Object.fromEntries(Object.entries(visualSpecs).map(([key,[value]])=>[key,value])),
  meterStyle:"standard",barShape:"original",barBasis:"share",percentBasis:"share",barDirection:"left",barOpacity:-1,rowHeight:0,barFill:"original",numberFormat:"original",ownHighlight:"original",animation:"smooth",showHeader:true,showColumnLabels:true,showPerformance:true,compact:true,motion:true};
  const appearanceKeys=[...Object.keys(appearanceDefaults),"opacity","overall","scale"];
@@ -30,7 +42,7 @@ const MeterLogic=(()=>{
   return {...appearanceDefaults,opacity:64,overall:100,scale:110,...safe};
  }
  // Explicit opt-in list: new keys never become cosmetic just by being added to defaults.
- const cosmeticKeys=Object.freeze("meterStyle barShape barFill ownHighlight gradientDirection barColorMode barBrightness barSaturation barContrast barIntensity barTexture barSheen barBorder barRadius barEdge customGradient gradientStart gradientEnd singleColor fontFamily numberFont fontWeight numberWeight nameSize numberSize smallSize headerSize letterSpacing textShadow textContrast iconSize highlightColor highlightStrength highlightAnimation rowStyle rowOpacity rowGap rowRadius rowBorder hoverBrightness deadStyle panelColor panelTint panelRadius panelBorder panelBorderColor panelShadow accentColor accentStrength backgroundDarkness lowOpacityProtection headerStyle footerStyle color_templar color_gladiator color_assassin color_ranger color_sorcerer color_elementalist color_cleric color_chanter color_fighter barDirection barOpacity rowHeight numberFormat animation compact motion".split(" "));
+ const cosmeticKeys=Object.freeze("meterStyle barShape barFill ownHighlight gradientDirection barColorMode barBrightness barSaturation barContrast barIntensity barTexture barSheen barBorder barRadius barEdge customGradient gradientStart gradientEnd singleColor fontFamily numberFont fontWeight numberWeight nameSize numberSize smallSize headerSize letterSpacing textShadow textContrast iconSize highlightColor highlightStrength highlightAnimation rowStyle rowOpacity rowGap rowRadius rowBorder hoverBrightness deadStyle panelColor panelTint panelRadius panelBorder panelBorderColor panelShadow accentColor accentStrength backgroundDarkness lowOpacityProtection headerStyle footerStyle color_templar color_gladiator color_assassin color_ranger color_sorcerer color_elementalist color_cleric color_chanter color_fighter barDirection barOpacity rowHeight numberFormat animation compact motion motionBar motionRank motionNumbers motionEntry motionSpeed motionIntensity motionRankFlash motionBurst motionFirst motionLife motionBoss motionBest motionProtect".split(" "));
  function cosmeticPatch(input){const clean=appearance(input);return Object.fromEntries(cosmeticKeys.filter(k=>Object.hasOwn(clean,k)).map(k=>[k,clean[k]]));}
  const standbyCosmeticKeys=Object.freeze("standbyBrightness standbyTint standbyTintAmount standbyImageOpacity standbyPanel standbyRadius standbyNameFont standbyNameSize standbyPowerFont standbyPowerSize standbyIcon standbyAccent".split(" "));
  function activityPatch(input,scope,full=false){const clean=appearance(input||{});if(full)return clean;const keys=scope==="standby"?standbyCosmeticKeys:cosmeticKeys;return Object.fromEntries(keys.filter(k=>Object.hasOwn(clean,k)).map(k=>[k,clean[k]]));}
@@ -75,6 +87,21 @@ const MeterLogic=(()=>{
    partyCurrentDps:rows.reduce((total,row)=>total+row.currentDps,0),partyAverageDps:sum*1e6,
    hpPercent:alternate?41.8:47.5,hpCurrent:alternate?418e6:475e6,hpMax:1e9,killEta:alternate?91000:104000,attempt:2,npc:42,mapId:1,
    fps:144,ping:38,rollingPerformance:{fps:132,ping:42,windows:{30:{fps:140,ping:39},60:{fps:138,ping:40},300:{fps:135,ping:41}}},rows};
+ }
+ // Deterministic, synthetic fight snapshots for the appearance editor only.
+ function motionDemo(tick=0,count=8,scene="normal"){
+  tick=Math.max(0,Math.floor(Number(tick)||0));count=[3,8,16].includes(count)?count:8;
+  const cycle=Math.floor(tick/20),phase=tick%20,step=Math.min(phase,17),base=demo();
+  const seeds=count===3?[base.rows[0],base.rows[1],base.rows.find(r=>r.own)]:base.rows.slice();
+  for(let i=seeds.length;i<count;i++){const row=base.rows[i%base.rows.length];seeds.push({...row,id:100+i,name:"Sample "+(i+1),own:false,dps:row.dps*.48,cp:Math.round(row.cp*.85)});}
+  const deadAt=(r,k)=>scene==="dead"&&r.own||r.own&&k>=6&&k<=7||r.id===2&&k>=10&&k<=11;
+  const rate=(r,i,k)=>{if(deadAt(r,k))return 0;const swing=1+.32*Math.sin(k*1.65+i*1.7)+.19*Math.cos(k*.71-i*2);const burst=(k+i*3)%5===2?1.42:1;return Math.max(0,Math.round(r.dps*swing*burst));};
+  const seconds=6+step*2;
+  const rows=seeds.map((r,i)=>{let damage=Math.round(r.dps*4);for(let k=0;k<=step;k++)damage+=2*rate(r,i,k);const dead=deadAt(r,step);
+   return {...r,damage,dps:Math.round(damage/seconds),currentDps:rate(r,i,step),dead,deaths:(r.own&&step>=6?1:0)+(r.id===2&&step>=10?1:0)};});
+  const total=rows.reduce((n,r)=>n+r.damage,0);for(const r of rows)r.share=total?100*r.damage/total:0;
+  const ended=phase>=17,wipe=cycle%2===1,percent=ended?(wipe?16:0):Math.max(4,86-step*5.2);
+  return {...base,id:"appearance-preview-"+cycle,attempt:cycle+1,targetName:"Sample encounter",duration:seconds*1000,elapsed:seconds*1000,partySize:count,total,rows,partyCurrentDps:rows.reduce((n,r)=>n+r.currentDps,0),partyAverageDps:rows.reduce((n,r)=>n+r.dps,0),hpPercent:percent,hpCurrent:Math.round(percent*1e7),hpMax:1e9,killEta:ended?null:Math.round(percent/5.2*2000),ended,outcome:ended?(wipe?"wipe":"kill"):undefined,personalBest:ended&&!wipe};
  }
  function rates(r){const skills=Array.isArray(r.skills)?r.skills:[],sum=k=>skills.reduce((a,s)=>a+(Number(s[k])||0),0),hits=Number.isFinite(r.hits)?r.hits:sum("hits"),crits=Number.isFinite(r.crits)?r.crits:sum("crits"),known=Number.isFinite(r.misses)&&Number.isFinite(r.resists),misses=known?r.misses:0,resists=known?r.resists:0;return {hits,crits,misses,resists,crit:hits?100*crits/hits:null,hit:known&&hits+misses+resists>0?100*hits/(hits+misses+resists):null};}
  function retentionStart(mode,now=Date.now()){const d=new Date(now);d.setHours(0,0,0,0);if(mode==="week")d.setDate(d.getDate()-(d.getDay()+6)%7);return mode==="day"||mode==="week"?+d:0;}
@@ -343,5 +370,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
