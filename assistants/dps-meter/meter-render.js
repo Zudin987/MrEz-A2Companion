@@ -495,7 +495,7 @@ const MeterDetails=(()=>{
  }
  function init(root){
   root.classList.add("player-report");
-  root.replaceChildren();const st={root,rows:new Map(),segments:new Map(),expanded:new Set(),actor:"",chart:true};
+  root.replaceChildren();const st={root,standalone:root.classList.contains("detail-window"),rows:new Map(),segments:new Map(),expanded:new Set(),actor:"",chart:true};
   const top=E("div","analysis-title premium-player"),avatar=E("img","analysis-class-icon"),title=E("div","analysis-identity");avatar.alt="";avatar.onerror=()=>avatar.hidden=true;st.avatar=avatar;st.name=E("strong","");st.sub=E("small","");title.append(st.name,st.sub);
   const copy=button("Copy",async()=>{const r=st.r,v=st.v;const value=[r.name+" · "+(v.targetName||"Encounter"),"DPS: "+num(r.dps)+" · Damage: "+num(r.damage)+" · "+MeterLogic.elapsed(v.duration),"Direct hit rate (Accuracy): "+rate(st.analysis.directHit)+" · Event hit rate: "+rate(st.analysis.all.hit)+" · Misses: "+num(r.misses)+" · Resists: "+num(r.resists),...effectLabels.flatMap(([k,label])=>{const value=MeterLogic.effectiveness(r)?.[k];return Number.isFinite(value)?[label+": "+rate(value)]:[];}),...st.skills.slice().sort((a,b)=>b.damage-a.damage).map(s=>label(s)+": "+num(s.damage)+" ("+rate(share(s,r))+") · Crit "+rate(st.analysis.data.get(s)?.rate)+" · Impact "+delta(st.analysis.data.get(s)?.impact))].join("\n");try{await navigator.clipboard.writeText(value);put(st.notice,"Copied combat summary.");}catch{st.text.hidden=false;st.text.value=value;st.text.focus();st.text.select();put(st.notice,"Select and copy with Ctrl+C.");}});
   st.close=button("Close",()=>st.onClose?.());st.close.setAttribute("aria-label","Close player details");st.status=E("span","detail-status");st.status.setAttribute("role","status");top.append(avatar,title,st.status,copy,st.close);root.append(top);
@@ -534,11 +534,24 @@ const MeterDetails=(()=>{
   st.chartMode=E("select","review-range-select");st.chartMode.setAttribute("aria-label","Timeline series");for(const [v,l] of [["group","Tracked group"],["self","Personal"],["both","Group + personal"]])st.chartMode.append(new Option(l,v));
  st.chartMetric=E("select","review-range-select");st.chartMetric.setAttribute("aria-label","Timeline metric");st.chartMetric.append(new Option("DPS","dps"),new Option("Damage per bucket","damage"));
  const chartTools=E("div","timeline-tools");chartTools.append(st.chartMode,st.chartMetric,st.rangeStart,st.rangeEnd,st.rangeReset,st.rangeLast,st.rangeMinute);
- st.timelineChart=E("div","timeline-chart");st.chartStats=E("div","timeline-stats");st.chartHint=E("p","analysis-note","Hover or use Left/Right on the chart to inspect a bucket.");st.chartReadout=E("div","timeline-readout");st.chartReadout.setAttribute("aria-live","polite");
+ st.timelineChart=E("div","timeline-chart");st.chartStats=E("div","timeline-stats");st.chartHint=E("p","analysis-note","Hover or use Left/Right on the chart to inspect a bucket.");st.chartReadout=E("div","timeline-readout");st.chartReadout.setAttribute("aria-label","Selected timeline bucket");
  st.range.append(chartTools,st.timelineChart,st.chartStats,st.chartReadout,st.chartHint,st.rangeRows,st.personalRangeRows);root.append(st.range);st.chartMode.onchange=st.chartMetric.onchange=()=>{st.chartSig=null;renderRoadmap(st);};
   st.rotationFilter.onchange=st.rangeStart.onchange=st.rangeEnd.onchange=()=>renderRoadmap(st);for(const box of [st.rotation,st.survival,st.range])box.ontoggle=()=>{if(box.open)renderRoadmap(st);};
-  const sections={overview:E("section","ux-analysis-section"),skills:E("section","ux-analysis-section"),timeline:E("section","ux-analysis-section"),advanced:E("section","ux-analysis-section")};
-  const nav=E("div","ux-analysis-nav");nav.setAttribute("role","group");nav.setAttribute("aria-label","Player analysis sections");st.topSkills=E("p","analysis-note");st.topSkills.setAttribute("aria-label","Top damage skills");sections.overview.append(st.topSkills,st.connection,st.glossary);sections.skills.append(modes,st.guide,heading,st.distribution,tools,st.columns,st.list,st.other);sections.timeline.append(st.range,st.rotation,st.survival,st.castBox);sections.advanced.append(st.hitDetails,st.effects.box,st.effectUnavailable,more);const note=root.querySelector(":scope > p.analysis-note");if(note)sections.advanced.append(note);const tabs2=[];st.chooseSection=value=>{st.section=value;for(const [key,section] of Object.entries(sections))section.hidden=key!==value;for(const b of tabs2)b.setAttribute("aria-pressed",String(b.dataset.section===value));if(value==="timeline"&&st.r)renderRoadmap(st);if(value==="skills"&&st.r)draw(st);};for(const [key,label] of Object.entries({overview:"Overview",skills:"Skills",timeline:"Timeline",advanced:"Advanced"})){const b=button(label,()=>st.chooseSection(key));b.dataset.section=key;tabs2.push(b);nav.append(b);}root.append(nav,...Object.values(sections));st.chooseSection("overview");
+  const sections={...(st.standalone?{}:{overview:E("section","ux-analysis-section")}),skills:E("section","ux-analysis-section"),timeline:E("section","ux-analysis-section"),advanced:E("section","ux-analysis-section")};
+  const nav=E("div","ux-analysis-nav");nav.setAttribute("role","group");nav.setAttribute("aria-label","Player analysis sections");
+  st.topSkills=E("p","analysis-note");st.topSkills.setAttribute("aria-label","Top damage skills");
+  sections.skills.append(modes,st.guide,heading,st.distribution,tools,st.columns,st.list,st.other);
+  sections.timeline.append(st.range,st.rotation,st.survival,st.castBox);
+  if(st.standalone){
+   const expand=(details)=>{const title=details.querySelector(":scope > summary");if(title){const heading=E("h3","detail-section-title",title.textContent);title.replaceWith(heading);}details.open=true;details.addEventListener("toggle",()=>{if(!details.open)details.open=true;});details.classList.add("detail-expanded-section");};
+   for(const box of [st.hitDetails,st.effects.box,more,st.glossary])expand(box);
+   const connection=E("section","analysis-effect detail-expanded-section");connection.append(E("h3","detail-section-title","Connection & performance"),st.connection);
+   sections.advanced.append(st.hitDetails,st.effects.box,st.effectUnavailable,more,connection,st.glossary);
+   st.range.open=true;
+  }else{sections.overview.append(st.topSkills,st.connection,st.glossary);sections.advanced.append(st.hitDetails,st.effects.box,st.effectUnavailable,more);}
+  const note=root.querySelector(":scope > p.analysis-note");if(note)sections.advanced.append(note);
+  const tabs2=[];st.chooseSection=value=>{if(!sections[value])value="skills";const changed=st.section!==value;st.section=value;for(const [key,section] of Object.entries(sections))section.hidden=key!==value;for(const b of tabs2)b.setAttribute("aria-pressed",String(b.dataset.section===value));if(value==="timeline"&&st.r)renderRoadmap(st);if(value==="skills"&&st.r)draw(st);if(changed&&st.standalone){root.scrollTop=0;const panel=sections[value];panel.getAnimations?.().forEach(a=>a.cancel());if(!matchMedia("(prefers-reduced-motion: reduce)").matches)panel.animate?.([{opacity:.7,transform:"translateY(3px)"},{opacity:1,transform:"none"}],{duration:150,easing:"ease-out"});}};
+  for(const [key,label] of Object.entries(st.standalone?{skills:"Skills",timeline:"Timeline",advanced:"Advanced"}:{overview:"Overview",skills:"Skills",timeline:"Timeline",advanced:"Advanced"})){const b=button(label,()=>st.chooseSection(key));b.dataset.section=key;tabs2.push(b);nav.append(b);}root.append(nav,...Object.values(sections));st.chooseSection(st.standalone?"skills":"overview");
   select.onchange=search.oninput=()=>draw(st);states.set(root,st);return st;
  }
  function renderRoadmap(st){
@@ -584,26 +597,26 @@ const MeterDetails=(()=>{
  for(const mark of (Array.isArray(v.review?.markers)?v.review.markers.slice(0,4):[])){if(Number.isFinite(mark?.ms)&&Number.isFinite(mark.threshold))marks.push({at:start+mark.ms,label:"Boss HP crossed "+mark.threshold+"%",kind:"hp"});}
  for(const mark of (Array.isArray(v.review?.buffMarkers)?v.review.buffMarkers.slice(-24):[])){if(Number.isFinite(mark?.ms)&&typeof mark.label==="string")marks.push({at:start+mark.ms,label:mark.label.slice(0,90),kind:"buff"});}
  const markers=marks.filter(x=>x.at>=from&&x.at<to).sort((a,b)=>a.at-b.at);
- const sig=JSON.stringify([v.id,mode,metric,series,markers,start]);if(sig===st.chartSig)return;const focusHeld=st.timelineChart.contains(document.activeElement),inspectAt=st.chartInspectId===String(v.id)?st.chartInspectAt:null;st.chartSig=sig;st.timelineChart.replaceChildren();st.chartStats.replaceChildren();st.chartReadout.textContent="";
- st.timelineChart.hidden=st.chartHint.hidden=st.chartStats.hidden=!series;if(!series)return;
+ const sig=JSON.stringify([v.id,mode,metric,series,markers,start]);if(sig===st.chartSig)return;const inspectAt=st.chartInspectId===String(v.id)?st.chartInspectAt:null;st.chartSig=sig;if(st.chartMoveFrame){cancelAnimationFrame(st.chartMoveFrame);st.chartMoveFrame=0;}
+ st.timelineChart.hidden=st.chartHint.hidden=st.chartStats.hidden=st.chartReadout.hidden=!series;if(!series){put(st.chartReadout,"");return;}
  const ns="http://www.w3.org/2000/svg",make=(tag,attrs={},text)=>{const e=document.createElementNS(ns,tag);for(const [k,val] of Object.entries(attrs))e.setAttribute(k,String(val));if(text!==undefined)e.textContent=text;return e;};
  const W=440,H=180,L=60,R=15,T=14,B=31,plotW=W-L-R,plotH=H-T-B,span=Math.max(5000,series.to-series.from),X=at=>L+(at-series.from)/span*plotW,Y=n=>T+plotH*(1-n/series.axis);
- const svg=make("svg",{viewBox:"0 0 "+W+" "+H,role:"img",tabindex:0,"aria-label":"Observed combat timeline. Use left and right arrows to inspect buckets."});
+ const svg=st.chartSvg||(st.chartSvg=make("svg",{viewBox:"0 0 "+W+" "+H,role:"img",tabindex:0,"aria-label":"Observed combat timeline. Use left and right arrows to inspect buckets."}));svg.replaceChildren();if(!svg.isConnected)st.timelineChart.append(svg);
  const grid=make("g",{class:"timeline-grid"});for(let i=0;i<=4;i++){const val=series.axis*i/4,y=Y(val);grid.append(make("line",{x1:L,y1:y,x2:W-R,y2:y}),make("text",{x:L-6,y:y+3,"text-anchor":"end"},val>0&&val<10?String(+val.toFixed(2)):fmt(val)));}const ticks=Math.min(4,Math.ceil(span/5000));for(let i=0;i<=ticks;i++){const at=series.from+span*i/ticks;grid.append(make("text",{x:X(at),y:H-12,"text-anchor":i===0?"start":i===ticks?"end":"middle"},MeterLogic.elapsed(Math.max(0,at-start))));}svg.append(grid);
  const draw=(key,klass)=>{let chunks=[],chunk=[];for(const point of series.points){const val=point[key];if(!Number.isFinite(val)){if(chunk.length)chunks.push(chunk);chunk=[];continue;}if(chunk.length&&point.at-chunk.at(-1).at!==5000){chunks.push(chunk);chunk=[];}chunk.push(point);}if(chunk.length)chunks.push(chunk);
  for(const part of chunks){const coords=part.map(point=>[X(point.at+2500),Y(point[key])]);if(coords.length===1){svg.append(make("circle",{cx:coords[0][0],cy:coords[0][1],r:3,class:klass+" timeline-point"}));continue;}
  const line=coords.map(([x,y],i)=>(i?"L":"M")+x+" "+y).join(" ");svg.append(make("path",{d:line+" L"+coords.at(-1)[0]+" "+(H-B)+" L"+coords[0][0]+" "+(H-B)+" Z",class:klass+" timeline-area"}),make("path",{d:line,class:klass+" timeline-line"}));}};
  if(mode!=="self")draw("group","timeline-group");if(mode!=="group"&&series.ownAvailable)draw("self","timeline-self");
  const markGroup=make("g",{class:"timeline-markers"});for(const mark of markers){const x=X(mark.at),node=make("g",{class:"timeline-mark-"+mark.kind});node.append(make("line",{x1:x,x2:x,y1:T,y2:H-B}),make("circle",{cx:x,cy:T+4,r:2.8}),make("title",{},mark.label));markGroup.append(node);}svg.append(markGroup);
- const cursor=make("g",{class:"timeline-cursor",visibility:"hidden"}),line=make("line",{y1:T,y2:H-B}),dot=make("circle",{r:3.5});cursor.append(line,dot);svg.append(cursor);st.timelineChart.append(svg);
- const summary=(label,value)=>{const n=E("div","timeline-stat");n.append(E("small","",label),E("strong","",value));st.chartStats.append(n);};const which=mode==="self"?"Self ":"Group ";summary(which+(metric==="damage"?"avg / bucket":"avg DPS"),fmt(series.average));summary(which+(metric==="damage"?"peak damage":"peak DPS"),fmt(series.peak));summary("Bucket time",series.seconds+"s");
+ const cursor=make("g",{class:"timeline-cursor",visibility:"hidden"}),line=make("line",{y1:T,y2:H-B}),dot=make("circle",{r:3.5});cursor.append(line,dot);svg.append(cursor);
+ let statIndex=0;const summary=(label,value)=>{let n=st.chartStats.children[statIndex++];if(!n){n=E("div","timeline-stat");n.append(E("small",""),E("strong",""));st.chartStats.append(n);}put(n.firstChild,label);put(n.lastChild,value);};const which=mode==="self"?"Self ":"Group ";summary(which+(metric==="damage"?"avg / bucket":"avg DPS"),fmt(series.average));summary(which+(metric==="damage"?"peak damage":"peak DPS"),fmt(series.peak));summary("Bucket time",series.seconds+"s");
  if(mode==="both"&&series.ownAvailable){
   summary(metric==="damage"?"Self avg / bucket":"Self avg DPS",fmt(series.selfAverage));
   summary(metric==="damage"?"Self peak damage":"Self peak DPS",fmt(series.selfPeak));
   summary("Buckets",String(series.points.length));
  }
- const info=E("div","timeline-legend");if(mode!=="self")info.append(E("span","timeline-group","● Tracked group"));if(mode!=="group")info.append(E("span","timeline-self","● Personal"));for(const [kind,label] of [["death","Death"],["hp","Boss HP"],["buff","Buff"]])if(markers.some(x=>x.kind===kind))info.append(E("span","timeline-"+kind,"│ "+label));st.timelineChart.append(info);
- let index=-1;function inspect(i){const next=Math.max(0,Math.min(series.points.length-1,i));if(index===next)return;index=next;const q=series.points[index],x=X(q.at+2500);st.chartInspectId=String(v.id);st.chartInspectAt=q.at;cursor.setAttribute("visibility","visible");line.setAttribute("x1",x);line.setAttribute("x2",x);dot.setAttribute("cx",x);dot.setAttribute("cy",Y(mode==="self"?q.self:q.group));const events=markers.filter(m=>m.at>=q.at&&m.at<q.at+5000).map(m=>m.label);const label=MeterLogic.elapsed(Math.max(0,q.at-start))+"–"+MeterLogic.elapsed(Math.max(0,q.at+5000-start));put(st.chartReadout,label+" · "+(mode==="self"?"Self "+fmt(q.self):"Group "+fmt(q.group))+(mode==="both"?" · Self "+fmt(q.self):"")+(metric==="dps"?" DPS":" damage")+(events.length?" · "+events.join("; "):""));}
+ while(st.chartStats.children.length>statIndex)st.chartStats.lastChild.remove();const info=st.chartLegend||(st.chartLegend=E("div","timeline-legend"));info.replaceChildren();if(mode!=="self")info.append(E("span","timeline-group","● Tracked group"));if(mode!=="group")info.append(E("span","timeline-self","● Personal"));for(const [kind,label] of [["death","Death"],["hp","Boss HP"],["buff","Buff"]])if(markers.some(x=>x.kind===kind))info.append(E("span","timeline-"+kind,"│ "+label));if(!info.isConnected)st.timelineChart.append(info);
+ let index=-1;function inspect(i){const next=Math.max(0,Math.min(series.points.length-1,i));if(index===next)return;index=next;const q=series.points[index],x=X(q.at+2500);st.chartInspectId=String(v.id);st.chartInspectAt=q.at;cursor.setAttribute("visibility","visible");line.setAttribute("x1",x);line.setAttribute("x2",x);dot.setAttribute("cx",x);const val=mode==="self"?q.self:q.group;dot.setAttribute("visibility",Number.isFinite(val)?"visible":"hidden");if(Number.isFinite(val))dot.setAttribute("cy",Y(val));const events=markers.filter(m=>m.at>=q.at&&m.at<q.at+5000).map(m=>m.label);const label=MeterLogic.elapsed(Math.max(0,q.at-start))+"–"+MeterLogic.elapsed(Math.max(0,q.at+5000-start));put(st.chartReadout,label+" · "+(mode==="self"?"Self "+fmt(q.self):"Group "+fmt(q.group))+(mode==="both"?" · Self "+fmt(q.self):"")+(metric==="dps"?" DPS":" damage")+(events.length?" · "+events.join("; "):""));}
  const selection=make("rect",{y:T,height:plotH,fill:"#8dd4f12a",visibility:"hidden"});
  svg.insertBefore(selection,cursor);
  function bucketAt(e){
@@ -612,9 +625,9 @@ const MeterDetails=(()=>{
   return series.points.findIndex(p=>at>=p.at&&at<p.at+5000);
  }
  function clearCursor(){
-  index=-1;st.chartInspectAt=null;cursor.setAttribute("visibility","hidden");put(st.chartReadout,"");
+  index=-1;st.chartInspectAt=null;cursor.setAttribute("visibility","hidden");put(st.chartReadout,"Hover over the chart to inspect a bucket.");
  }
- svg.addEventListener("pointermove",e=>{
+ const move=e=>{
   const i=bucketAt(e);
   if(i<0){if(!st.selecting)clearCursor();return;}
   inspect(i);
@@ -623,32 +636,32 @@ const MeterDetails=(()=>{
   selection.setAttribute("x",X(Math.min(a,b)));
   selection.setAttribute("width",X(Math.max(a,b)+5000)-X(Math.min(a,b)));
   selection.setAttribute("visibility","visible");
- });
- svg.addEventListener("pointerleave",()=>{if(!st.selecting&&document.activeElement!==svg)clearCursor();});
- svg.addEventListener("focus",()=>inspect(index<0?0:index));
- svg.addEventListener("keydown",e=>{
+ };
+ svg.onpointermove=e=>{st.chartPointer=e;if(!st.chartMoveFrame)st.chartMoveFrame=requestAnimationFrame(()=>{st.chartMoveFrame=0;move(st.chartPointer);});};
+ svg.onpointerleave=()=>{if(st.chartMoveFrame){cancelAnimationFrame(st.chartMoveFrame);st.chartMoveFrame=0;}if(!st.selecting&&document.activeElement!==svg)clearCursor();};
+ svg.onfocus=()=>inspect(index<0?0:index);
+ svg.onkeydown=e=>{
   if(["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){
    e.preventDefault();inspect(e.key==="Home"?0:e.key==="End"?series.points.length-1:index+(e.key==="ArrowRight"?1:-1));
   }
- });
- svg.addEventListener("pointerdown",e=>{
+ };
+ svg.onpointerdown=e=>{
   e.stopPropagation();const i=bucketAt(e);
   if(e.button!==0||i<0||st.selecting)return;
   svg.setPointerCapture(e.pointerId);st.selecting={id:e.pointerId,at:series.points[i].at};
   inspect(i);
- });
+ };
  function finish(e){
   if(e.pointerId!==st.selecting?.id)return;
-  const a=st.selecting.at,b=series.points[index]?.at;st.selecting=null;
+  if(st.chartMoveFrame){cancelAnimationFrame(st.chartMoveFrame);st.chartMoveFrame=0;}const finalIndex=e.type==="pointerup"?bucketAt(e):-1;const a=st.selecting.at,b=series.points[finalIndex>=0?finalIndex:index]?.at;st.selecting=null;
   selection.setAttribute("visibility","hidden");
   if(e.type==="pointerup"&&a!==b&&b!=null&&st.v.id===v.id){
    st.rangeStart.value=String(Math.min(a,b));st.rangeEnd.value=String(Math.max(a,b));
   }
   renderRoadmap(st);
  }
- for(const event of ["pointerup","pointercancel","lostpointercapture"])svg.addEventListener(event,finish);
- if(inspectAt!=null){const i=series.points.findIndex(q=>q.at===inspectAt);if(i>=0)inspect(i);}
- if(focusHeld)svg.focus({preventScroll:true});
+ svg.onpointerup=svg.onpointercancel=svg.onlostpointercapture=finish;
+ if(inspectAt!=null){const i=series.points.findIndex(q=>q.at===inspectAt);if(i>=0)inspect(i);else clearCursor();}else if(document.activeElement===svg)inspect(0);else clearCursor();
  st.chartHint.textContent=(series.partial?"Partial observation. ":"")+"Five-second buckets. Edges may be partial. Drag to select a range or use the arrow keys to inspect.";
  }
  function createSkill(st,k){
@@ -682,7 +695,7 @@ const MeterDetails=(()=>{
   for(let i=0;i<segments.length;i++){const s=segments[i];let n=st.segments.get(s.key);if(!n){n=E("span","");st.segments.set(s.key,n);}n.style.background=s.color;n.style.flexBasis=(denom?s.damage/denom*100:0)+"%";n.title=s.name+" · "+rate(denom?s.damage/denom*100:null);if(st.stack.children[i]!==n)st.stack.insertBefore(n,st.stack.children[i]||null);}
   st.stack.setAttribute("aria-label",segments.map(s=>s.name+" "+rate(denom?s.damage/denom*100:null)).join(", ")||"No damage distribution");put(st.legend,denom?"Top "+Math.min(3,ranked.length)+(ranked.length===1?" skill":" skills")+" · "+rate(100*ranked.slice(0,3).reduce((a,s)=>a+Math.max(0,s.damage||0),0)/denom)+" of damage":"No damage distribution yet");put(st.other,r.omitted?"Unlisted skill damage: "+fmt(r.omitted):"");
  }
- function render(root,r,v,close){if(!r||!v)return;let st=states.get(root);if(!st||!st.name.isConnected)st=init(root);const actor=JSON.stringify([!!r.own,r.own?"self":r.id,r.name]);if(st.actor!==actor){for(const node of st.rows.values())node.item.remove();st.rows.clear();st.actor=actor;st.expanded.clear();st.search.value="";st.select.value="damage";mode(st,"damage");st.list.scrollTop=0;st.text.hidden=true;put(st.notice,"");st.chooseSection("overview");}
+ function render(root,r,v,close){if(!r||!v)return;let st=states.get(root);if(!st||!st.name.isConnected)st=init(root);const actor=JSON.stringify([!!r.own,r.own?"self":r.id,r.name]);if(st.actor!==actor){for(const node of st.rows.values())node.item.remove();st.rows.clear();st.actor=actor;st.expanded.clear();st.search.value="";st.select.value="damage";mode(st,"damage");st.list.scrollTop=0;st.text.hidden=true;put(st.notice,"");st.chooseSection(st.standalone?"skills":"overview");}
   st.r=r;st.v=v;st.onClose=close;st.analysis=MeterLogic.breakdown(r);updateSummary(st,r,v);updateEffects(st.effects,r);st.effectUnavailable.hidden=!!MeterLogic.effectiveness(r)||!Number.isFinite(r.hits)||r.hits<=0;st.close.hidden=!close;st.skills=(Array.isArray(r.skills)?r.skills:[]).slice(0,96);const top=st.skills.slice().sort((a,b)=>b.damage-a.damage).slice(0,3);put(st.topSkills,top.length?"Top damage skills: "+top.map(s=>label(s)+" ("+rate(share(s,r))+")").join(" · "):"No skill breakdown received yet.");const job=MeterLogic.job(r.job),file=MeterRender.iconFiles[job];root.style.setProperty("--analysis-accent",MeterLogic.color(job));
   if(file){const url="assets/classes/"+file+".png";if(st.avatar.getAttribute("src")!==url){st.avatar.hidden=false;st.avatar.src=url;}}else st.avatar.hidden=true;
   put(st.name,r.name||"Unknown");put(st.sub,(job?job[0].toUpperCase()+job.slice(1)+" · ":"")+(v.targetName||"Encounter"));
