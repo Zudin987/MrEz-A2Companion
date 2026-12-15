@@ -206,6 +206,7 @@ function renderHistoryReport(force=false){
  if(!selected){historyReportSig="";$("history-skills").replaceChildren();return;}
  const sig=JSON.stringify([selected.id,historyDetailId,prefs.metric,prefs.cp,prefs.share,selected.last,selected.total,history.length,history[0]?.id]);if(!force&&sig===historyReportSig)return;historyReportSig=sig;
  Companion.put($("history-title"),selected.targetName||"Encounter");const pb=MeterLogic.personalBest(history,selected);Companion.put($("history-date-label"),(Number.isFinite(selected.last)?new Date(selected.last).toLocaleString():"Saved encounter")+" · "+MeterLogic.coverage(selected)+" coverage"+(pb? " · Personal best (matching recorded clears): "+MeterLogic.fmt(pb.ownDps)+" DPS":""));
+ StandbyCard.setWallpaper($("history-preview"),wallpaper);
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,{...selected,detailStatus:"History"});else $("history-skills").replaceChildren();
 }
@@ -222,7 +223,7 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
  const practiceView=v?.dummy===true?v:null;const panelData=visible&&activeMeterTab==="live"?embedded.update(practiceView):null;
  syncDetailWatch();
  paintDetails(windowData);
- if(visible&&activeMeterTab==="live"){const sig=practiceView;if(force||sig!==lastPaint){lastPaint=sig;MeterRender.render($("preview"),practiceView,{...resolveTheme("dummy"),enrageDurations,historyView:false},details);
+ if(visible&&activeMeterTab==="live"){const sig=practiceView;if(force||sig!==lastPaint){lastPaint=sig;StandbyCard.setWallpaper($("preview"),wallpaper);MeterRender.render($("preview"),practiceView,{...resolveTheme("dummy"),enrageDurations,historyView:false},details);
  if(panelData)MeterDetails.render($("skills"),panelData.row,{...panelData.view,detailStatus:panelData.status});}}if(visible&&activeMeterTab==="history"&&(historyDirty||force)){showHistory();renderHistoryReport(false);}
  if(visible&&activeMeterTab==="appearance"){
   const sig=JSON.stringify([StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow),wallpaperRevision]);
@@ -247,7 +248,7 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(output.kind==="hidden"){void overlay(null);return;}
- const displayed=quickFight||shown,best=displayed.ended&&displayed.outcome==="kill"&&MeterLogic.coverage(displayed)==="Good"?MeterLogic.personalBest(history,displayed):null,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,personalBest:!!best&&best.id===displayed.id,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),trackingUi:trackingUi(),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,best=displayed.ended&&displayed.outcome==="kill"&&MeterLogic.coverage(displayed)==="Good"?MeterLogic.personalBest(history,displayed):null,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,personalBest:!!best&&best.id===displayed.id,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,wallpaperRevision,prefs:{...combatPrefs(displayed),trackingUi:trackingUi(),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -291,6 +292,7 @@ function paintAppearance(overrides={}){
  root.dataset.previewTick=String(previewFrame);
  // Synthetic raid fixture only; shared layout and real warning logic, no effect on capture.
  const raidDemo={...demo,mapId:600081,boss:true,groupSize:count,groupCoverage:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,initialHpPercent:100};
+ StandbyCard.setWallpaper(root,wallpaper);
  MeterRender.render(root,raidDemo,{...look,enrageDurations:{"600081:42":scene==="warning"?Math.floor(demo.duration/1000)+15:465}});
 
 }
@@ -501,7 +503,7 @@ async function saveWallpaper(choosePhoto){
   wallpaperRevision=next?Math.max(Date.now(),wallpaperRevision+1):0;
   restore.hidden=!next;
   status.textContent=next?"Standby background saved.":"Default standby background restored.";
-  paint();
+  paint(true);
  }catch(error){
   status.dataset.error="true";
   status.textContent=error.message||String(error);
