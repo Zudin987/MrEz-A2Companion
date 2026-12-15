@@ -26,17 +26,31 @@ if(detailWindow){
 }
 else {
 let trackingOpen=false,trackingButton=null,trackingPanel=null,trackingFields=null;
-function closeTracking(){trackingOpen=false;if(trackingPanel)trackingPanel.hidden=true;trackingButton?.setAttribute("aria-expanded","false");const active=document.activeElement;if(active===trackingButton||trackingPanel?.contains(active))active.blur();}
+function closeTracking(){trackingOpen=false;root.classList.remove("tracking-open");if(trackingPanel)trackingPanel.hidden=true;trackingButton?.setAttribute("aria-expanded","false");const active=document.activeElement;if(active===trackingButton||trackingPanel?.contains(active))active.blur();}
 function buildTracking(){
  trackingButton=document.createElement("button");trackingButton.type="button";trackingButton.className="quick-tracking-button";trackingButton.title="Quick tracking";trackingButton.setAttribute("aria-label","Quick tracking");trackingButton.setAttribute("aria-expanded","false");
  trackingButton.textContent="◎";
  trackingPanel=document.createElement("section");trackingPanel.className="quick-tracking-panel";trackingPanel.hidden=true;
- const title=document.createElement("strong");title.textContent="Quick tracking";trackingPanel.append(title);
- const defs=[["preset","Track",[["party","Dungeon / raid & dummy"],["all","All except Abyss"],["abyss","All including Abyss"],["custom","My custom tracking"]]],["targets","Targets",[["boss","Bosses only"],["current","Current target"],["all","All PvE targets"]]],["filter","Show",[["all","All players"],["top5","Top 5"],["top8","Top 8"],["mine","My DPS"]]],["metric","Metric",[["dps","DPS"],["damage","Damage"]]]];
- trackingFields={};for(const [key,label,options] of defs){const row=document.createElement("label"),name=document.createElement("span"),select=document.createElement("select");name.textContent=label;select.setAttribute("aria-label",label);for(const [v,t] of options)select.add(new Option(t,v));row.append(name,select);trackingPanel.append(row);trackingFields[key]=select;select.onchange=()=>{void a2.widget.post({action:"quick-tracking",value:{key,value:select.value}}).catch(()=>{trackingFields.status.textContent="Could not change tracking.";});};}
- const status=document.createElement("p");status.setAttribute("role","status");trackingFields.status=status;trackingPanel.append(status);
+ const make=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text)node.textContent=text;return node;};
+ const header=make("header","tracking-head"),heading=make("div","tracking-heading");
+ heading.append(make("strong","","Combat tracking"),make("small","","Choose a setup; customize below if needed."));
+ const close=make("button","tracking-close","×");close.type="button";close.setAttribute("aria-label","Close combat tracking");close.onclick=closeTracking;header.append(heading,close);trackingPanel.append(header);
+ trackingFields={};
+ const send=(key,value)=>{void a2.widget.post({action:"quick-tracking",value:{key,value}}).catch(()=>{trackingFields.status.textContent="Could not change tracking.";trackingFields.status.dataset.state="error";});};
+ function addSelect(key,label,options,wide=false){const row=make("label",wide?"tracking-select tracking-preset":"tracking-select"),name=make("span","",label),select=make("select");select.setAttribute("aria-label",label);for(const [v,t] of options)select.add(new Option(t,v));row.append(name,select);trackingPanel.append(row);trackingFields[key]=select;select.onchange=()=>send(key,select.value);}
+ addSelect("preset","What do you want to track?",[["party","Dungeon / raid bosses & dummy"],["all","All targets excluding Abyss"],["abyss","All targets including Abyss"],["custom","Custom"]],true);
+ trackingPanel.append(make("div","tracking-section","Players & targets"));
+ addSelect("scope","Track players",[["self","Self only"],["party","Self and party"],["nearby","Observed nearby players"]]);
+ addSelect("targets","Track targets",[["boss","Bosses only"],["current","Current target"],["all","All PvE targets"]]);
+ trackingPanel.append(make("div","tracking-section","Areas & protection"));
+ for(const [key,label] of [["dungeon","Dungeons and raids"],["dummy","Training dummies"],["world","Open world"],["abyss","Abyss"],["protect","Abyss performance protection"]]){
+  const row=make("label","tracking-toggle"),name=make("span","",label),input=make("input"),switchUI=make("span","tracking-switch");input.type="checkbox";input.setAttribute("aria-label",label);switchUI.setAttribute("aria-hidden","true");row.append(name,input,switchUI);trackingPanel.append(row);trackingFields[key]=input;input.onchange=()=>send(key,input.checked);
+ }
+ const footer=make("footer","tracking-footer"),status=make("p","tracking-status");status.setAttribute("role","status");trackingFields.status=status;
+ const warning=make("p","tracking-warning");warning.hidden=true;trackingFields.warning=warning;
+ footer.append(status,warning,make("small","tracking-note","Changes save automatically. Changing capture rules during combat starts a new measurement."));trackingPanel.append(footer);
  for(const n of [trackingButton,trackingPanel])for(const ev of ["pointerdown","dblclick"])n.addEventListener(ev,e=>e.stopPropagation());
- trackingButton.onclick=()=>{if(trackingOpen){closeTracking();return;}trackingOpen=true;trackingPanel.hidden=false;trackingButton.setAttribute("aria-expanded","true");};
+ trackingButton.onclick=()=>{if(trackingOpen){closeTracking();return;}trackingOpen=true;root.classList.add("tracking-open");trackingPanel.hidden=false;trackingButton.setAttribute("aria-expanded","true");};
  trackingPanel.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeTracking();}});
  document.addEventListener("pointerdown",e=>{if(trackingOpen&&!trackingPanel.contains(e.target)&&!trackingButton.contains(e.target))closeTracking();});
  window.addEventListener("blur",()=>{if(!trackingOpen){const active=document.activeElement;if(active===trackingButton||trackingPanel.contains(active))active.blur();}});
@@ -48,11 +62,13 @@ function syncTracking(prefs,standby){
  const host=standby?root.querySelector(".standby-portrait"):root.querySelector(".meter-actions");
  if(host&&trackingButton.parentNode!==host)host.append(trackingButton);
  trackingButton.hidden=!enabled||!host;if(!enabled||!host){closeTracking();return;}
- trackingFields.preset.value=t.mode;trackingFields.targets.value=t.targets;trackingFields.filter.value=t.filter;trackingFields.metric.value=t.metric;
+ trackingFields.preset.value=t.mode;trackingFields.scope.value=t.scope||"party";trackingFields.targets.value=t.targets||"boss";
  trackingFields.preset.querySelector('option[value="custom"]').disabled=!t.custom&&t.mode!=="custom";
- trackingFields.preset.disabled=trackingFields.targets.disabled=t.practice||t.busy;
- trackingFields.status.textContent=t.practice?"Practice active · saved tracking paused":t.message||"Changes apply immediately. Capture changes start a new measurement.";
- if(t.mode==="abyss"||trackingFields.preset.value==="abyss")trackingFields.status.textContent+=" · Abyss may increase CPU/RAM usage.";
+ for(const key of ["dungeon","dummy","world","abyss","protect"])trackingFields[key].checked=t[key]===true;
+ for(const key of ["preset","scope","targets","dungeon","dummy","world","abyss","protect"])trackingFields[key].disabled=!!(t.practice||t.busy);
+ trackingFields.status.textContent=t.practice?"Practice active · saved tracking paused":t.busy?"Saving tracking…":t.message||"Tracking saved.";
+ trackingFields.status.dataset.state=t.practice||t.busy?"pending":/not saved|could not/i.test(t.message||"")?"error":"ready";
+ trackingFields.warning.hidden=!(t.abyss||t.scope==="nearby");trackingFields.warning.textContent=t.abyss?"Abyss may increase CPU/RAM usage.":"Nearby damage depends on data received by your client.";
  trackingPanel.hidden=!trackingOpen;
 }
 function paint(){if(!current)return;root.hidden=false;
