@@ -63,7 +63,7 @@ try{
   window.shopVisualFrame={x:0,y:0,width:2560,height:1440};
   window.shopCaptures=0;
   window.shopWindows=new Set();
-  window.shopCloseOpens=0;
+  window.shopCloseOpens=0;window.shopDelayNextOpen=false;window.shopLateOpenCompleted=0;window.shopAbyssSaved=null;
   // Synthetic timer rendering used for regression tests, not a captured user screenshot.
   const template=[[1,60,67,45,43,46,48,52,54,51,49,48,47,45,44,45,42,41,42,43,41,41,42,43,44,44,57,70,31,1,1,0],[26,75,60,7,7,7,7,7,7,7,6,7,7,7,6,6,6,6,6,7,6,6,7,7,7,7,7,31,79,1,9,22],[52,52,58,1,60,43,61,39,38,62,43,60,43,44,63,45,45,58,1,1,1,76,80,104,77,80,0,0,59,29,52,84],[45,72,64,1,37,55,79,76,34,82,38,87,50,68,52,84,45,73,1,1,0,66,76,88,87,59,0,0,55,25,48,85],[26,58,78,8,8,8,8,8,8,8,8,8,9,8,8,8,8,7,8,7,8,8,8,7,8,8,10,46,83,1,13,27],[3,80,69,44,39,39,38,38,38,39,39,39,39,40,39,39,40,39,39,39,40,42,44,45,43,44,60,59,25,1,1,2]];
   function shopFrame(mode="grid",rect={x:0,y:0,width:2560,height:1440},anchor={x:118,y:35,w:182,h:16}){
@@ -105,7 +105,7 @@ try{
       history:[{day:'2026-12-11',ping:{average:90,min:82,max:98,count:20},fps:{average:60,min:57,max:64,count:190}}]},theme:{bg:'#11151c',panel:'#1c2330',accent:'#e5c48e'}};
    if(command==='companion_meter_practice'){window.practiceCalls=(window.practiceCalls||0)+1;return args.enabled?{active:true,scope:args.scope,seconds:args.seconds}:{active:false};}
    if(command==='plugin_storage_get')return storage.get(args.plugin+'/'+args.key)??null;
-   if(command==='plugin_storage_set'){if(args.plugin==='dps-meter'&&args.key==='meter-capture-policy')window.capturePolicyWrites=(window.capturePolicyWrites||0)+1;storage.set(args.plugin+'/'+args.key,args.value);return true}
+   if(command==='plugin_storage_set'){if(args.plugin==='black-cloud-cards'&&args.key==='allow-abyss')window.shopAbyssSaved=args.value;if(args.plugin==='dps-meter'&&args.key==='meter-capture-policy')window.capturePolicyWrites=(window.capturePolicyWrites||0)+1;storage.set(args.plugin+'/'+args.key,args.value);return true}
    if(command==='plugin_widget_send'&&args.plugin==='objective-tracker'&&args.data?.view?.rows?.[0]?.status==='Preview')window.setupPreviewSent=true;
    if(command==='plugin_widget_send'&&args.data?.companionDelivery){
     const delivery=args.data.companionDelivery;
@@ -131,6 +131,7 @@ try{
     return shopFrame(window.shopVisualMode,window.shopVisualFrame);
    }
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_open'){
+    if(window.shopDelayNextOpen){window.shopDelayNextOpen=false;await new Promise(resolve=>{window.shopDeferredOpen=resolve;});window.shopLateOpenCompleted++;}
     window.shopWindows.add(args.name);
     if(args.name==='cloud-shop-close')window.shopCloseOpens++;
    }
@@ -408,6 +409,12 @@ try{
  await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
  await shell.evaluate(()=>window.shopVisualMode='purchase');
  await shell.waitForFunction(()=>window.shopWindows.size===0);
+ await shell.evaluate(()=>{window.shopDelayNextOpen=true;window.shopVisualMode='grid';});
+ await shell.waitForFunction(()=>typeof window.shopDeferredOpen==='function');
+ await shell.evaluate(()=>window.shopVisualMode='purchase');
+ await cloud.locator('#shop-live-status').filter({hasText:'Purchase window'}).waitFor({state:'attached'});
+ await shell.evaluate(()=>{window.shopDeferredOpen();window.shopDeferredOpen=null;});
+ await shell.waitForFunction(()=>window.shopLateOpenCompleted===1&&window.shopWindows.size===0);
  await shell.evaluate(()=>window.shopVisualMode='grid');
  await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
  const beforeResize=await shell.evaluate(()=>window.shopCloseOpens);
@@ -427,12 +434,14 @@ try{
    goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1400+i,price:30+i,count:1}))}}));
  await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
  await cloud.locator('#allow-abyss').uncheck();
+ await shell.waitForFunction(()=>window.shopAbyssSaved===false||window.shopAbyssSaved==='false');
  await shell.waitForFunction(()=>window.shopWindows.size===0);
  await shell.waitForTimeout(250);
  const abyssCaptureCount=await shell.evaluate(()=>window.shopCaptures);
  await shell.waitForTimeout(450);
  assert.equal(await shell.evaluate(()=>window.shopCaptures),abyssCaptureCount,'Shop capture continued after Abyss opt-out');
  await cloud.locator('#allow-abyss').check();
+ await shell.waitForFunction(()=>window.shopAbyssSaved===true||window.shopAbyssSaved==='true');
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'blackMarket',data:{kind:103,at:Date.now(),
    goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1500+i,price:30+i,count:1}))}}));
  await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));

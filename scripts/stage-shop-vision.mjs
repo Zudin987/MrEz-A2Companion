@@ -72,7 +72,7 @@ export function stageShopVision(bundle){
 
  // Persist the one shop-specific Abyss opt-out. Existing radar behavior is untouched.
  source=replace(source,"const inAbyss = () => ABYSS_MAPS.has(shopMap);",`let allowAbyss=true;
-const abyssControl=byId('allow-abyss');
+const abyssControl=byId('allow-abyss');abyssControl.checked=true;
 const inAbyss=()=>!allowAbyss&&ABYSS_MAPS.has(shopMap);
 const saveAllowAbyss=window.MrEzLatestWriter(value=>a2.storage.set('allow-abyss',value),error=>{if(error){widgetError='Could not save shop settings.';if(panelVisible)draw();}});
 function applyAllowAbyss(value){

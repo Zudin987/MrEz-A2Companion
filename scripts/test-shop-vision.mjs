@@ -72,4 +72,13 @@ area={x:130,y:80,width:2560,height:1440};await tick();assert(!c.allowed());await
 mode="generic";await tick();assert(!c.allowed());assert.equal([...timers.values()][0].ms,100);clock+=6500;await tick();assert.equal(expirations,1);c.watch(false);assert.equal(timers.size,0);
 const idleReads=reads;assert.equal(c.invalidate(),false);assert.equal(reads,idleReads);assert.equal(timers.size,0);
 mode="grid";c.watch(true);await tick();await tick();assert(c.allowed());c.watch(false);assert.equal(timers.size,0);
-console.log("PASS automatic timer signature, resolution/UI scale, modal, unknown screen and controller regression");
+// An in-flight capture from a previous session must not confirm a reopened shop.
+let finishOld;
+const race=win.createShopVisibility({get,sample:()=>new Promise(resolve=>{finishOld=resolve;}),eligible:()=>true,change:()=>{},expired:()=>{}});
+race.watch(true);
+const [oldId,oldTimer]=[...timers][0];timers.delete(oldId);const oldPoll=oldTimer.fn();await Promise.resolve();
+race.invalidate();const [newId,newTimer]=[...timers][0];timers.delete(newId);const newPoll=newTimer.fn();
+finishOld(shopFrame("grid",area));await oldPoll;await newPoll;
+assert(!race.allowed());assert.equal([...timers.values()][0].ms,100);
+race.watch(false);assert.equal(timers.size,0);
+console.log("PASS automatic timer signature, resolution/UI scale, modal, unknown screen, stale capture and controller regression");
