@@ -4,6 +4,7 @@ import path from 'node:path';
 import {iconColor} from './icon-palette.mjs';
 import {stageShopVision} from './stage-shop-vision.mjs';
 import {simplifyAssistants} from './simplify-assistants.mjs';
+import {stageCombatIcons} from './combat-icon-pack.mjs';
 
 const bundle = path.resolve(process.argv[2]);
 const src = new URL('../assistants/', import.meta.url);
@@ -67,6 +68,9 @@ if(fs.existsSync(meterLogicPath)){
  }
  fs.writeFileSync(meterLogicPath,'globalThis.MeterHistoryContent='+JSON.stringify(content)+';\n'+fs.readFileSync(meterLogicPath,'utf8'));
 }
+// Shared runtime and private local artwork, before the bundle fingerprint.
+for(const id of ['dps-meter','heal-alert'])for(const name of ['combat-icons.js','combat-icons.css'])fs.copyFileSync(new URL('shared/'+name,src),path.join(bundle,id,name));
+stageCombatIcons(bundle,upstream,process.argv[3]);
 // Fingerprint every shipped assistant AFTER all transformations. The marker is
 // separate from the public manifest version and from the user's plugin-data.
 function fingerprint(dir){
