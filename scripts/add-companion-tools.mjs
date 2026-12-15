@@ -45,6 +45,8 @@ stageShopVision(bundle);
 simplifyAssistants(bundle);
 import {hardenAssistants} from './assistant-lifecycle.mjs';
 hardenAssistants(bundle);
+import {expandRaidContent} from './expand-raid-content.mjs';
+expandRaidContent(bundle);
 for(const name of ['panel.js','widget.js']){
  const file=path.join(bundle,'black-cloud-cards',name),old=fs.readFileSync(file,'utf8');
  if(!old.includes('Order in the A2Tools feed'))throw Error('Shop branding label missing: '+name);
