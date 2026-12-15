@@ -1359,3 +1359,31 @@ body>.hud.detail-window.player-report{width:min(var(--detail-width,500px),100vw)
 .meter .tracking-status[data-state=error]{color:#f3a0a0}
 .meter .tracking-warning[hidden]{display:none}
 .meter.is-locked .quick-tracking-panel,.meter.is-locked .quick-tracking-button{display:none!important}
+
+
+/* Standalone player detail: steady geometry and lightweight, local motion. */
+body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavior:contain;background:linear-gradient(155deg,#202634,#141b26 36%,#121821);border-color:#aa92705c}
+.detail-window.player-report .ux-analysis-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:10px 0;padding:3px;background:#0e141e;border:1px solid #75879c29;border-radius:8px}
+.detail-window.player-report .ux-analysis-nav button{min-height:30px;border:1px solid transparent;border-radius:5px;background:transparent;color:#aebaca;font-weight:600;transition:background-color .16s,color .16s,border-color .16s}
+.detail-window.player-report .ux-analysis-nav button[aria-pressed=true]{background:#30333a;border-color:#a58e605c;color:#f1d6a5}
+.detail-window.player-report .ux-analysis-nav button:hover{color:#f4e4c9;background:#ffffff0b}
+.detail-window.player-report .detail-expanded-section{margin:8px 0;padding:10px 11px;border:1px solid #9aa9be24;border-radius:8px;background:#1d263380;min-width:0}
+.detail-window.player-report .detail-section-title{font-size:12px;line-height:1.4;letter-spacing:.025em;color:#ecd2a5;font-weight:650;margin:0 0 9px}
+.detail-window.player-report .detail-defense,.detail-window.player-report .analysis-support{gap:6px}
+.detail-window.player-report .detail-expanded-section .analysis-stat{background:#111924a6;border:1px solid #91a4bb1f;border-radius:5px}
+.detail-window.player-report .detail-expanded-section .effect-grid{gap:10px 12px}
+.detail-window.player-report .detail-expanded-section .effect-rail{height:4px}
+.detail-window.player-report .detail-expanded-section .detail-connection{margin:0}
+.detail-window.player-report .metric-help .analysis-note{line-height:1.5;font-size:10.5px}
+.detail-window.player-report .skill-rail span{transition:width .28s cubic-bezier(.2,.65,.3,1)}
+.detail-window.player-report .effect-rail span{transition:width .28s cubic-bezier(.2,.65,.3,1)}
+.detail-window.player-report .analysis-stack span{transition:flex-basis .28s cubic-bezier(.2,.65,.3,1),background-color .18s}
+.detail-window.player-report .skill-row{transition:background-color .16s,border-color .16s}
+.detail-window.player-report .detail-number>strong,.detail-window.player-report .skill-damage,.detail-window.player-report .skill-share{font-variant-numeric:tabular-nums}
+.timeline-readout:not([hidden]){display:block;box-sizing:border-box;height:44px;min-height:44px;overflow:auto;scrollbar-gutter:stable;line-height:1.35;padding:5px 7px;background:#111923;border:1px solid #93a7bf25;border-radius:5px;font-variant-numeric:tabular-nums}
+.timeline-chart svg{touch-action:none;pointer-events:auto}
+.timeline-chart svg>*{pointer-events:none}
+.timeline-chart svg .timeline-markers{pointer-events:none}
+.detail-window.player-report .timeline-chart{background:linear-gradient(180deg,#172231,#101823);border-radius:8px;padding:7px}
+.detail-window.player-report .timeline-stat{border-radius:6px;background:#121c29;border-color:#8fa0b52a;padding:7px}
+@media(prefers-reduced-motion:reduce){.detail-window.player-report .skill-rail span,.detail-window.player-report .effect-rail span,.detail-window.player-report .analysis-stack span,.detail-window.player-report .skill-row,.detail-window.player-report .ux-analysis-nav button{transition:none!important}}
