@@ -1275,6 +1275,54 @@ body>.hud.detail-window.player-report{width:min(var(--detail-width,500px),100vw)
 .meter.raid-focus .group-pace-value { font-variant-numeric:tabular-nums; overflow:hidden;text-overflow:ellipsis; }
 .meter.raid-focus .group-pace-required,.meter.raid-focus .group-pace-status { max-width:100%;overflow:hidden;text-overflow:ellipsis; }
 
+/* Standby Silk: independent opt-in header and bar finishes, shared live renderer.
+   The artwork is local and static; no blur filter, extra timer, or network request. */
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .meter-header{
+ isolation:isolate;
+ background:linear-gradient(105deg,rgba(37,32,42,var(--alpha)),rgba(25,30,40,var(--alpha)) 75%);
+}
+.meter:not(.is-standby)[data-header-style=portrait] .meter-header::before{
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+ background:linear-gradient(90deg,#171b25e8,#201c2a96 52%,#211c2a22),linear-gradient(0deg,#1b1e27ed,transparent 75%),url("assets/standby.webp") center 46%/cover no-repeat;
+ opacity:calc(var(--alpha)*.63);
+}
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .meter-summary{
+ min-height:43px;padding-block:5px;border-bottom:1px solid #d3b98b24;
+}
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .meter-summary .target{
+ font:400 clamp(16px,calc(24px * var(--v-header-size,1)),30px)/1.1 Georgia,"Times New Roman",serif;
+ letter-spacing:-.035em;color:#f3e9dd;text-shadow:0 2px 7px #0005;
+}
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .group-pace{
+ background:linear-gradient(100deg,rgba(32,35,44,var(--alpha)),rgba(25,31,41,var(--alpha)));
+ border-color:#d3b98b28;
+}
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .group-pace-value:not([data-quality=good],[data-quality=warn],[data-quality=bad]){
+ color:#ead0a6;
+}
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .hp-track{
+ border-radius:4px;background:#42343c;
+}
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .target-hp:not([data-stale]) .target-hp-fill{
+ background:linear-gradient(90deg,#824e59,#ca8584);box-shadow:inset 0 1px #ffffff25;
+}
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .meter-row .power{color:#b7b2b7}
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .meter-footer{
+ border-top:1px solid #d3b98b28;
+ background:linear-gradient(110deg,rgba(32,35,44,var(--alpha)),rgba(25,31,41,var(--alpha)) 74%);
+}
+.meter[data-bar-fill=satin] .meter-row:not(.dead) .meter-bar{
+ background:linear-gradient(var(--v-angle),color-mix(in srgb,var(--job) 35%,transparent),color-mix(in srgb,var(--job) 15%,transparent));
+ box-shadow:inset 0 1px color-mix(in srgb,var(--job) 15%,transparent);
+}
+.meter[data-bar-fill=satin] .meter-row:not(.dead) .meter-bar::after{
+ inset:auto 0 0;height:1px;background:linear-gradient(var(--v-angle),transparent,color-mix(in srgb,var(--job) 60%,transparent));
+}
+.meter.narrow:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .meter-summary .target{
+ font-size:clamp(15px,calc(20px * var(--v-header-size,1)),25px);
+}
+.meter.collapsed:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .meter-summary{min-height:30px}
+
 /* Quick tracking shares the native widget and stays out of the combat rows. */
 .meter .quick-tracking-button{font:700 17px/1 "Segoe UI",sans-serif;color:var(--gold,#e8cc9c);cursor:pointer}
 .meter .quick-tracking-button[hidden],.meter .quick-tracking-panel[hidden]{display:none!important}

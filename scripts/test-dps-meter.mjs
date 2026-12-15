@@ -50,6 +50,11 @@ assert.equal(m.visibleColumns(470,{showDamage:true}).damage,true);
 assert.equal(m.visibleColumns(470,{showDamage:true,metric:"damage"}).damage,false);
 
 assert.equal(m.appearanceDefaults.meterStyle,"standard");
+assert.equal(m.appearanceDefaults.headerStyle,"original");
+assert.equal(m.appearanceDefaults.barFill,"original");
+assert.deepEqual(JSON.parse(JSON.stringify(m.cosmeticPatch({headerStyle:"portrait",barFill:"satin",record:false}))),{barFill:"satin",headerStyle:"portrait"});
+assert.equal(m.appearance({headerStyle:"silk"}).headerStyle,"silk");
+assert.equal(m.appearance({headerStyle:"unknown"}).headerStyle,undefined);
 assert.equal(m.appearance({meterStyle:"combat"}).meterStyle,"combat");
 assert.equal(m.appearance({meterStyle:"unknown"}).meterStyle,undefined);
 assert.equal(m.visibleColumns(398,{meterStyle:"combat"}).now,false);
