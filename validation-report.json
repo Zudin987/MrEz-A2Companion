@@ -1,0 +1,99 @@
+{
+  "validImages": 285,
+  "invalidImages": [
+    {
+      "file": "icons/ICON_TE_SKILL_016.webp",
+      "reason": "HTML document, not an image"
+    }
+  ],
+  "mappedIds": 310,
+  "nameLookupKeys": 885,
+  "unresolved": [
+    {
+      "id": "11250000",
+      "names": [
+        "Zikel's Blessing"
+      ],
+      "classes": [
+        "gladiator"
+      ],
+      "reason": "conflicting source mappings",
+      "sourceMappings": [
+        {
+          "name": "Zikel's Blessing",
+          "class": "gladiator",
+          "icon": "ICON_GL_SKILL_040",
+          "source": "skills"
+        },
+        {
+          "name": "Zikel's Blessing",
+          "class": "gladiator",
+          "icon": "ICON_GL_SKILL_024",
+          "source": "stigma_db"
+        }
+      ]
+    },
+    {
+      "id": "11400000",
+      "names": [
+        "Lunge Stance"
+      ],
+      "classes": [
+        "gladiator"
+      ],
+      "reason": "conflicting source mappings",
+      "sourceMappings": [
+        {
+          "name": "Lunge Stance",
+          "class": "gladiator",
+          "icon": "ICON_GL_SKILL_024",
+          "source": "skills"
+        },
+        {
+          "name": "Lunge Stance",
+          "class": "gladiator",
+          "icon": "ICON_GL_SKILL_040",
+          "source": "stigma_db"
+        }
+      ]
+    },
+    {
+      "id": "11440000",
+      "names": [
+        "Upward Strike"
+      ],
+      "classes": [
+        "gladiator"
+      ],
+      "reason": "image missing or invalid",
+      "sourceMappings": [
+        {
+          "name": "Upward Strike",
+          "class": "gladiator",
+          "icon": "ICON_TE_SKILL_016",
+          "source": "skills"
+        }
+      ]
+    },
+    {
+      "id": "16020000",
+      "names": [
+        "Vacuum Explosion"
+      ],
+      "classes": [
+        "spiritmaster"
+      ],
+      "reason": "no icon specified",
+      "sourceMappings": [
+        {
+          "name": "Vacuum Explosion",
+          "class": "spiritmaster",
+          "icon": null,
+          "source": "skills"
+        }
+      ]
+    }
+  ],
+  "sourceImageBytes": 3069074,
+  "optimizedImageBytes": 963818
+}
