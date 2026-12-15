@@ -106,7 +106,7 @@ async function applyTracking(){
  if(practiceState.active||practiceBusy){captureFields(appliedPolicy);trackingNotice("End practice before changing saved tracking.");return;}
  if(trackingWriting)return;
  if(JSON.stringify(captureRead())===JSON.stringify(appliedPolicy))return;
- trackingWriting=true;trackingNotice("Saving tracking…");
+ trackingWriting=true;renderPractice();trackingNotice("Saving tracking…");
  try{
   while(JSON.stringify(captureRead())!==JSON.stringify(appliedPolicy)){
    if(practiceState.active||practiceBusy){captureFields(appliedPolicy);trackingNotice("End practice before changing saved tracking.");break;}
@@ -116,7 +116,7 @@ async function applyTracking(){
    syncTrackingPreset();trackingNotice(interrupted?"Tracking changed · previous measurement ended; new encounter starts.":"Tracking saved.");
   }
  }catch(e){captureFields(appliedPolicy);trackingNotice("Tracking not saved: "+String(e));}
- finally{trackingWriting=false;trackingSummary();if(ready)paint(true);}
+ finally{trackingWriting=false;renderPractice();if(ready)paint(true);}
 }
 $("capture-preset").onchange=()=>selectTrackingPreset($("capture-preset").value);
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();syncTrackingPreset();void applyTracking();});
@@ -767,7 +767,7 @@ const sessionStatus=MeterRender.el("p","muted","");sessionStatus.id="practice-se
 practicePanel.append(practiceHeading,practiceNote,practiceLabel("Players",practiceScope),practiceLabel("Duration",practiceDuration),sessionAction,sessionStatus,cue);
 practice.after(practicePanel);practice.hidden=true;cue.open=true;cue.querySelector("summary").hidden=true;$("tracking-info").open=true;$("tracking-info").querySelector("summary").hidden=true;$("appearance-preview").hidden=true;
 function renderPractice(){
- practiceScope.disabled=practiceState.active||practiceBusy;practiceDuration.disabled=practiceState.active||practiceBusy;sessionAction.disabled=practiceBusy||typeof a2.meterPractice!=="function";sessionAction.textContent=practiceState.active?"End practice":"Start practice";
+ practiceScope.disabled=practiceState.active||practiceBusy;practiceDuration.disabled=practiceState.active||practiceBusy;sessionAction.disabled=trackingWriting||practiceBusy||typeof a2.meterPractice!=="function";sessionAction.textContent=practiceState.active?"End practice":"Start practice";
  practice.textContent=practiceState.active?"Practice active":"Practice";
  if(practiceState.active){practiceScope.value=practiceState.scope;practiceDuration.value=String(practiceState.seconds);Companion.put(sessionStatus,"Active · attack a training dummy when ready. Saved tracking is unchanged.");}
  else if(!practiceBusy)Companion.put(sessionStatus,"No temporary practice session.");
@@ -779,7 +779,7 @@ function syncPractice(value){
  practiceState=value;renderPractice();
 }
 practice.onclick=()=>{practicePanel.hidden=!practicePanel.hidden;practice.setAttribute("aria-expanded",String(!practicePanel.hidden));if(!practicePanel.hidden){renderPractice();practiceHeading.focus();practiceHeading.dispatchEvent(new Event("companion-reveal",{bubbles:true}));}};
-sessionAction.onclick=async()=>{if(practiceBusy||typeof a2.meterPractice!=="function")return;practiceBusy=true;renderPractice();try{syncPractice(await a2.meterPractice(!practiceState.active,practiceScope.value,Number(practiceDuration.value)));}catch(e){practiceBusy=false;renderPractice();Companion.put(sessionStatus,String(e?.message||e));return;}finally{practiceBusy=false;}renderPractice();};
+sessionAction.onclick=async()=>{if(trackingWriting||practiceBusy||typeof a2.meterPractice!=="function")return;practiceBusy=true;renderPractice();try{syncPractice(await a2.meterPractice(!practiceState.active,practiceScope.value,Number(practiceDuration.value)));}catch(e){practiceBusy=false;renderPractice();Companion.put(sessionStatus,String(e?.message||e));return;}finally{practiceBusy=false;}renderPractice();};
 $("meter-general").querySelector("h3").textContent="In-game meter";
 $("visibilityMode").closest("label").before($("playerFilter").closest("label"));
 const idleEffective=MeterRender.el("p","muted");idleEffective.id="idle-effective";$("idle-summary").after(idleEffective);
