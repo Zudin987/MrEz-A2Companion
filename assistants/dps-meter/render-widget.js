@@ -25,6 +25,34 @@ if(detailWindow){
  window.addEventListener("pagehide",()=>{cancelAnimationFrame(frame);cancelAnimationFrame(fitFrame);pending=null;},{once:true});
 }
 else {
+let trackingOpen=false,trackingButton=null,trackingPanel=null,trackingFields=null;
+function closeTracking(){trackingOpen=false;if(trackingPanel)trackingPanel.hidden=true;trackingButton?.setAttribute("aria-expanded","false");}
+function buildTracking(){
+ trackingButton=document.createElement("button");trackingButton.type="button";trackingButton.className="quick-tracking-button";trackingButton.title="Quick tracking";trackingButton.setAttribute("aria-label","Quick tracking");trackingButton.setAttribute("aria-expanded","false");
+ trackingButton.textContent="◎";
+ trackingPanel=document.createElement("section");trackingPanel.className="quick-tracking-panel";trackingPanel.hidden=true;
+ const title=document.createElement("strong");title.textContent="Quick tracking";trackingPanel.append(title);
+ const defs=[["preset","Track",[["party","Dungeon / raid & dummy"],["all","All except Abyss"],["abyss","All including Abyss"],["custom","My custom tracking"]]],["targets","Targets",[["boss","Bosses only"],["current","Current target"],["all","All PvE targets"]]],["filter","Show",[["all","All players"],["top5","Top 5"],["top8","Top 8"],["mine","My DPS"]]],["metric","Metric",[["dps","DPS"],["damage","Damage"]]]];
+ trackingFields={};for(const [key,label,options] of defs){const row=document.createElement("label"),name=document.createElement("span"),select=document.createElement("select");name.textContent=label;select.setAttribute("aria-label",label);for(const [v,t] of options)select.add(new Option(t,v));row.append(name,select);trackingPanel.append(row);trackingFields[key]=select;select.onchange=()=>{void a2.widget.post({action:"quick-tracking",value:{key,value:select.value}}).catch(()=>{trackingFields.status.textContent="Could not change tracking.";});};}
+ const status=document.createElement("p");status.setAttribute("role","status");trackingFields.status=status;trackingPanel.append(status);
+ for(const n of [trackingButton,trackingPanel])for(const ev of ["pointerdown","dblclick"])n.addEventListener(ev,e=>e.stopPropagation());
+ trackingButton.onclick=()=>{trackingOpen=!trackingOpen;trackingPanel.hidden=!trackingOpen;trackingButton.setAttribute("aria-expanded",String(trackingOpen));};
+ trackingPanel.addEventListener("keydown",e=>{if(e.key==="Escape"){closeTracking();trackingButton.focus();}});
+ root.append(trackingPanel);
+}
+function syncTracking(prefs,standby){
+ const t=prefs.trackingUi,enabled=!!t?.enabled&&!prefs.lock&&!meterLocked&&!prefs.historyView;
+ if(!trackingButton&&enabled)buildTracking();if(!trackingButton)return;
+ const host=standby?root.querySelector(".standby-portrait"):root.querySelector(".meter-actions");
+ if(host&&trackingButton.parentNode!==host)host.append(trackingButton);
+ trackingButton.hidden=!enabled||!host;if(!enabled||!host){closeTracking();return;}
+ trackingFields.preset.value=t.mode;trackingFields.targets.value=t.targets;trackingFields.filter.value=t.filter;trackingFields.metric.value=t.metric;
+ trackingFields.preset.querySelector('option[value="custom"]').disabled=!t.custom&&t.mode!=="custom";
+ trackingFields.preset.disabled=trackingFields.targets.disabled=t.practice||t.busy;
+ trackingFields.status.textContent=t.practice?"Practice active · saved tracking paused":t.message||"Changes apply immediately. Capture changes start a new measurement.";
+ if(t.mode==="abyss"||trackingFields.preset.value==="abyss")trackingFields.status.textContent+=" · Abyss may increase CPU/RAM usage.";
+ trackingPanel.hidden=!trackingOpen;
+}
 function paint(){if(!current)return;root.hidden=false;
  const standby=current.standby;
  root.classList.toggle("is-standby",!!standby);
@@ -43,6 +71,7 @@ function paint(){if(!current)return;root.hidden=false;
   if(action==="collapse"){collapsed=!collapsed;MeterRender.collapse(root,collapsed);return;}
   a2.widget.post({action,value}).catch(()=>{});
  });
+ syncTracking(prefs,standby);
  if(!grip){grip=document.createElement("span");grip.className="meter-resize";grip.title="Drag to resize overlay";root.append(grip);
   grip.addEventListener("pointerdown",e=>{if(e.button!==0||meterLocked||current.prefs?.lock)return;e.stopPropagation();e.preventDefault();const width=Math.max(320,Math.min(640,Number(current.prefs?.width)||398));drag={x:e.screenX,start:width,width,id:e.pointerId};grip.setPointerCapture(e.pointerId);});
   grip.addEventListener("pointermove",e=>{if(!drag||e.pointerId!==drag.id)return;e.stopPropagation();const scale=parseFloat(root.style.getPropertyValue("--scale"))||1;drag.width=Math.max(320,Math.min(640,Math.round(drag.start+(e.screenX-drag.x)/scale)));MeterRender.resize(root,drag.width);});
@@ -67,7 +96,7 @@ document.addEventListener("keydown",e=>{
  }else return;
  e.preventDefault();
 });
-a2.on("locked",v=>{meterLocked=v===true;if(meterLocked)drag=null;});
+a2.on("locked",v=>{meterLocked=v===true;if(meterLocked){drag=null;closeTracking();}if(current)syncTracking(current.prefs||{},current.standby);});
 let lastProof="",proofAt=0;
 function reportBoss(){
  const v=current?.view,p=current?.prefs;
