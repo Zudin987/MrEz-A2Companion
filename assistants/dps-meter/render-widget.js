@@ -26,7 +26,7 @@ if(detailWindow){
 }
 else {
 let trackingOpen=false,trackingButton=null,trackingPanel=null,trackingFields=null;
-function closeTracking(){trackingOpen=false;if(trackingPanel)trackingPanel.hidden=true;trackingButton?.setAttribute("aria-expanded","false");}
+function closeTracking(){trackingOpen=false;if(trackingPanel)trackingPanel.hidden=true;trackingButton?.setAttribute("aria-expanded","false");const active=document.activeElement;if(active===trackingButton||trackingPanel?.contains(active))active.blur();}
 function buildTracking(){
  trackingButton=document.createElement("button");trackingButton.type="button";trackingButton.className="quick-tracking-button";trackingButton.title="Quick tracking";trackingButton.setAttribute("aria-label","Quick tracking");trackingButton.setAttribute("aria-expanded","false");
  trackingButton.textContent="◎";
@@ -36,8 +36,10 @@ function buildTracking(){
  trackingFields={};for(const [key,label,options] of defs){const row=document.createElement("label"),name=document.createElement("span"),select=document.createElement("select");name.textContent=label;select.setAttribute("aria-label",label);for(const [v,t] of options)select.add(new Option(t,v));row.append(name,select);trackingPanel.append(row);trackingFields[key]=select;select.onchange=()=>{void a2.widget.post({action:"quick-tracking",value:{key,value:select.value}}).catch(()=>{trackingFields.status.textContent="Could not change tracking.";});};}
  const status=document.createElement("p");status.setAttribute("role","status");trackingFields.status=status;trackingPanel.append(status);
  for(const n of [trackingButton,trackingPanel])for(const ev of ["pointerdown","dblclick"])n.addEventListener(ev,e=>e.stopPropagation());
- trackingButton.onclick=()=>{trackingOpen=!trackingOpen;trackingPanel.hidden=!trackingOpen;trackingButton.setAttribute("aria-expanded",String(trackingOpen));};
- trackingPanel.addEventListener("keydown",e=>{if(e.key==="Escape"){closeTracking();trackingButton.focus();}});
+ trackingButton.onclick=()=>{if(trackingOpen){closeTracking();return;}trackingOpen=true;trackingPanel.hidden=false;trackingButton.setAttribute("aria-expanded","true");};
+ trackingPanel.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeTracking();}});
+ document.addEventListener("pointerdown",e=>{if(trackingOpen&&!trackingPanel.contains(e.target)&&!trackingButton.contains(e.target))closeTracking();});
+ window.addEventListener("blur",()=>{if(!trackingOpen){const active=document.activeElement;if(active===trackingButton||trackingPanel.contains(active))active.blur();}});
  root.append(trackingPanel);
 }
 function syncTracking(prefs,standby){
