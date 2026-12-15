@@ -698,8 +698,10 @@ try{
  assert.equal(await meter.locator('#capture-preset').inputValue(),'party');
  await meter.locator('#capture-warning').waitFor({state:'hidden'});
  for(const [key,value] of [['scope','self'],['targets','current'],['world',true],['abyss',true],['protect',false],['dungeon',false],['dummy',false]]){
+  const writes=await shell.evaluate(()=>window.capturePolicyWrites||0);
   await shell.evaluate(({key,value})=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'quick-tracking',value:{key,value}}}}),{key,value});
-  await shell.waitForFunction(({key,value})=>window.testMeterPayload?.prefs?.trackingUi?.[key]===value&&!window.testMeterPayload?.prefs?.trackingUi?.busy,{key,value});
+  await shell.waitForFunction(n=>(window.capturePolicyWrites||0)>n,writes);
+  await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
   const field=meter.locator('#capture-'+key);
   assert.equal(typeof value==='boolean'?await field.isChecked():await field.inputValue(),value);
  }
