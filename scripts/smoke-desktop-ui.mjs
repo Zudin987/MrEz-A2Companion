@@ -738,7 +738,7 @@ try{
  const settingsPage=async id=>{await meter.locator('#settings-pages-'+id+'-tab').click();assert.equal(await meter.locator('#meter-panel-settings .editor-page:visible').count(),1);};
  await appearancePage('motion');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
  assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0,'Appearance must have no accordion interaction');
- assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),7);
+ assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),8);
  await shell.screenshot({path:path.join(output,'dps-appearance-presets.png')});
  const commitLook=async (full=false)=>{if(full)await meter.locator('#draft-full').check();await meter.locator('#apply-look').click()};
  const chooseLook=async (key,full=false)=>{
@@ -746,6 +746,12 @@ try{
   await appearancePage('presets');
   await tile.click();await commitLook(full);
  };
+ await chooseLook('standby-silk');
+ await meter.getByText('Standby Silk applied.',{exact:true}).waitFor();
+ assert.equal(await liveSample.getAttribute('data-header-style'),'portrait');
+ assert.equal(await liveSample.getAttribute('data-bar-fill'),'satin');
+ assert.match(await liveSample.locator('.meter-header').evaluate(e=>getComputedStyle(e,'::before').backgroundImage),/standby\.webp/);
+ await chooseLook('original');
  await meter.locator('[data-theme-key=high-contrast]').click();
  await meter.locator('#cancel-look').click();
  assert.equal(await meter.locator('#look-review').isVisible(),false);
