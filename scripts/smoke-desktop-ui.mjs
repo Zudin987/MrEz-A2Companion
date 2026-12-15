@@ -697,6 +697,15 @@ try{
  await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
  assert.equal(await meter.locator('#capture-preset').inputValue(),'party');
  await meter.locator('#capture-warning').waitFor({state:'hidden'});
+ for(const [key,value] of [['scope','self'],['targets','current'],['world',true],['abyss',true],['protect',false],['dungeon',false],['dummy',false]]){
+  await shell.evaluate(({key,value})=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'quick-tracking',value:{key,value}}}}),{key,value});
+  await shell.waitForFunction(({key,value})=>window.testMeterPayload?.prefs?.trackingUi?.[key]===value&&!window.testMeterPayload?.prefs?.trackingUi?.busy,{key,value});
+  const field=meter.locator('#capture-'+key);
+  assert.equal(typeof value==='boolean'?await field.isChecked():await field.inputValue(),value);
+ }
+ assert.equal(await meter.locator('#capture-preset').inputValue(),'custom');
+ await meter.locator('#capture-preset').selectOption('party');
+ await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
  await meter.locator('#meter-tab-live').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',dummy:true,targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
  await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric'&&window.detailTraffic.payload?.view?.id==='test:1');
@@ -1445,14 +1454,26 @@ try{
   await page.mouse.up();
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='resize'&&e.width===352));
   assert.equal(await page.locator('.hud').evaluate(e=>e.style.getPropertyValue('--width')),'352px');
-  const quickFixture={...compact,prefs:{...compact.prefs,trackingUi:{enabled:true,mode:'party',targets:'boss',filter:'top5',metric:'dps',custom:true,practice:false,busy:false}}};
+  const quickFixture={...compact,prefs:{...compact.prefs,trackingUi:{enabled:true,mode:'party',scope:'party',targets:'boss',dungeon:true,dummy:true,world:false,abyss:false,protect:true,custom:true,practice:false,busy:false}}};
   await page.evaluate(v=>emitWidget(v),quickFixture);
   await page.locator('.meter-header').hover();await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
   await page.locator('.quick-tracking-panel').waitFor({state:'visible'});
   await page.locator('.quick-tracking-panel select').nth(0).selectOption('all');
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='preset'&&e.value.value==='all'));
-  await page.locator('.quick-tracking-panel select').nth(2).selectOption('mine');
-  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='filter'&&e.value.value==='mine'));
+  const tracking=page.locator('.quick-tracking-panel');
+  assert.equal(await tracking.locator('select').count(),3);
+  assert.equal(await tracking.locator('input[type=checkbox]').count(),5);
+  assert.equal(await tracking.getByRole('combobox',{name:'Track players',exact:true}).inputValue(),'party');
+  await tracking.getByRole('combobox',{name:'Track players',exact:true}).selectOption('self');
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='scope'&&e.value.value==='self'));
+  await tracking.getByRole('combobox',{name:'Track targets',exact:true}).selectOption('current');
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='targets'&&e.value.value==='current'));
+  await tracking.getByRole('checkbox',{name:'Abyss',exact:true}).check();
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='abyss'&&e.value.value===true));
+  await page.evaluate(v=>emitWidget(v),{...quickFixture,prefs:{...quickFixture.prefs,trackingUi:{...quickFixture.prefs.trackingUi,mode:'custom',scope:'self',targets:'current',abyss:true}}});
+  assert.equal(await tracking.getByRole('combobox',{name:'What do you want to track?',exact:true}).inputValue(),'custom');
+  assert(await tracking.getByRole('checkbox',{name:'Abyss',exact:true}).isChecked());
+  await tracking.locator('.tracking-warning').waitFor({state:'visible'});
   await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
   await page.locator('.quick-tracking-panel').waitFor({state:'hidden'});
   assert(await page.evaluate(()=>!document.querySelector('.quick-tracking-button').matches(':focus')&&!document.querySelector('.quick-tracking-panel').matches(':focus-within')));
