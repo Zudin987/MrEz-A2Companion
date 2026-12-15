@@ -149,6 +149,7 @@ change('boss-telegraph','index.html',s=>{
 });
 change('boss-telegraph','plugin.js',s=>{
  s=once(s,'  $(".mapStatus").textContent =',[
+  '  prefs.enabled=true; $(".enabled").checked=true;',
   '  const modes=[["Text",prefs.widget],["Voice",prefs.tts && Number(prefs.volume)>0],["Bingo",prefs.bingoGrid]];',
   '  $(".raidModes").textContent=reason+" · "+modes.map(([name,on])=>name+(prefs.enabled&&on?" on":" off")).join(" · ");',
   '  $(".mapStatus").textContent ='
