@@ -147,9 +147,9 @@ function remember(view,force=false){
 function details(r){const v=previewMode?MeterLogic.demo():live||retained;embedded.select(v,r);syncDetailWatch();$("detail").textContent="";MeterDetails.render($("skills"),r,v);}
 function prune(){if(prefs.retention!==savedRetention)return;const cutoff=MeterLogic.retentionStart(savedRetention);if(cutoff===pruneCutoff)return;pruneCutoff=cutoff;if(!cutoff)return;void queueHistory(async()=>{if(savedRetention!==prefs.retention||cutoff!==MeterLogic.retentionStart(savedRetention))return;const old=history.filter(f=>(f.last||f.start||0)<cutoff);if(selected&&old.some(f=>f.id===selected.id)){selected=null;historyDetailId=null;renderHistoryReport(true);}await removeHistory(old);}).catch(()=>{});}
 const historyMetadataCache=new Map();let historyIndexBusy=false,comparisonBase=null;
-const historyFilterIds=["history-search","history-sort","history-outcome","history-period","history-from","history-to","history-player","history-class"];
+const historyFilterIds=["history-content","history-search","history-sort","history-outcome","history-period","history-from","history-to","history-player","history-class"];
 let historyQuick="recent";
-function filteredHistory(){return MeterLogic.historyFilter(history.map(f=>Array.isArray(f.players)?f:{...f,...historyMetadataCache.get(f.id)}),{search:$("history-search").value,sort:$("history-sort").value,outcome:$("history-outcome").value,period:$("history-period").value,from:$("history-from").value,to:$("history-to").value,player:$("history-player").value,job:$("history-class").value,type:historyQuick==="dummy"?"dummy":""});}
+function filteredHistory(){return MeterLogic.historyFilter(history.map(f=>Array.isArray(f.players)?f:{...f,...historyMetadataCache.get(f.id)}),{content:$("history-content").value,search:"",sort:"recent",outcome:$("history-outcome").value,period:$("history-period").value,from:$("history-from").value,to:$("history-to").value,player:"",job:"",type:""});}
 for(const button of document.querySelectorAll("[data-history-quick]"))button.onclick=()=>{historyQuick=button.dataset.historyQuick;for(const b of document.querySelectorAll("[data-history-quick]"))b.setAttribute("aria-pressed",String(b===button));$("history-outcome").value=["kill","wipe"].includes(historyQuick)?historyQuick:"all";$("history-sort").value="recent";historyPage=0;showHistory();};
 $("history-outcome").addEventListener("change",()=>{historyQuick=["kill","wipe"].includes($("history-outcome").value)?$("history-outcome").value:"recent";for(const b of document.querySelectorAll("[data-history-quick]"))b.setAttribute("aria-pressed",String(b.dataset.historyQuick===historyQuick));});
 let compareRequest=0;
@@ -168,17 +168,17 @@ function renderHistoryReport(force=false){
 function selectMeterTab(tab){if(!["live","history","pvp","settings","appearance"].includes(tab))return;if(tab!=="settings")cancelRetention();if(tab!=="appearance"){cancelPresetReview();discardDraft(false)}if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
 for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selectMeterTab(b.dataset.meterTab);
 $("open-visuals").onclick=()=>selectMeterTab("appearance");
-$("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-search").focus({preventScroll:true});};
+$("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-content").focus({preventScroll:true});};
 let detailWatchSignature="";function syncDetailWatch(){if(typeof a2.meterDetails!=="function")return;const ids=prefs.record?[null,null]:[visible&&activeMeterTab==="live"&&!previewMode?embedded.id():null,prefs.overlay&&!quickFight?detached.id():null];const sig=JSON.stringify([live?.id,ids,prefs.record]);if(sig===detailWatchSignature)return;detailWatchSignature=sig;void a2.meterDetails(ids).catch(()=>{if(detailWatchSignature===sig)detailWatchSignature="";});}
 function paint(force=false){if(!ready)return;scheduleIdlePaint();if(visible&&activeMeterTab==="pvp"&&force)renderPvp();
  if(visible&&activeMeterTab==="live")trackingEvidence();
  const shown=currentDisplay(),v=previewMode?MeterLogic.demo():live||retained;
  if(!prefs.overlay)detached.clear();
  const windowData=detached.update(quickFight||(manualLast?lastEncounter:null)||live||retained,!!quickFight);
- const panelData=visible&&activeMeterTab==="live"?embedded.update(v):null;
+ const practiceView=v?.dummy===true?v:null;const panelData=visible&&activeMeterTab==="live"?embedded.update(practiceView):null;
  syncDetailWatch();
  paintDetails(windowData);
- if(visible&&activeMeterTab==="live"){const sig=v;if(force||sig!==lastPaint){lastPaint=sig;MeterRender.render($("preview"),v,{...(previewMode?prefs:resolveTheme(themeScope(v))),enrageDurations,historyView:false},details);
+ if(visible&&activeMeterTab==="live"){const sig=practiceView;if(force||sig!==lastPaint){lastPaint=sig;MeterRender.render($("preview"),practiceView,{...resolveTheme("dummy"),enrageDurations,historyView:false},details);
  if(panelData)MeterDetails.render($("skills"),panelData.row,{...panelData.view,detailStatus:panelData.status});}}if(visible&&activeMeterTab==="history"&&(historyDirty||force)){showHistory();renderHistoryReport(false);}
  if(visible&&activeMeterTab==="appearance"){
   const sig=JSON.stringify([StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow),wallpaperRevision]);
@@ -369,7 +369,7 @@ function changePreference(key,value){
  if(key==="panelColor"&&!prefs.panelTint){prefs.panelTint=60;syncControls();}
  if(key==="standbyTint"&&!prefs.standbyTintAmount){prefs.standbyTintAmount=30;syncControls();}
  if(key.startsWith("color_")){prefs.barColorMode="custom";syncControls();}
- if(key==="pvpTimeout")schedulePvp();
+ if(key==="pvpTimeout")schedulePvp();if(key==="standbyInfo")syncStandbyChecks();
  if(key==="visibilityMode"){standbyForIdle=false;manualLast=false;}
  if(["overlay","visibilityMode","preserveEncounter"].includes(key))describeIdle();
  if(key==="animation"&&value!=="legacy")prefs.motion=value!=="instant";
@@ -393,7 +393,7 @@ for(const [key,initial] of Object.entries(defaults)){
     const cutoff=MeterLogic.retentionStart(value);
     const count=history.filter(f=>(f.last||f.start||0)<cutoff).length;
     node.value=prefs.retention;
-    $("retention-note").textContent=(value==="day"?"Keep only today’s fights and reset at midnight.":"Keep only this week’s fights and reset every Monday.")+" "+count+" older saved fight"+(count===1?"":"s")+" will be removed now. Back up history first if needed.";
+    $("retention-note").textContent=(value==="day"?"Keep only today’s fights and reset at midnight.":"Keep only this week’s fights and reset every Monday.")+" "+count+" older saved fight"+(count===1?"":"s")+" will be removed now. Previously recorded fights outside this period will be removed.";
     $("retention-review").hidden=false;$("retention-keep").focus();return;
    }
   }
@@ -460,7 +460,7 @@ a2.on("widget-message",({name,data})=>{
 function cancelSingleDelete(){deleteEntry=null;$("history-delete-confirm").hidden=true;$("history-delete").hidden=!selected||selected.id===live?.id;}
 $("history-delete").onclick=()=>{if(deleteBusy||!selected||selected.id===live?.id)return;deleteEntry=history.find(f=>f.id===selected.id)||null;if(!deleteEntry)return;$("history-delete").hidden=true;$("history-delete-confirm").hidden=false;$("history-delete-cancel").focus();};
 $("history-delete-cancel").onclick=()=>{cancelSingleDelete();$("history-delete").focus();};
-$("history-delete-accept").onclick=()=>{const entry=deleteEntry;if(!entry||deleteBusy||entry.id===live?.id)return;deleteBusy=true;cancelSingleDelete();void queueHistory(async()=>{try{if(entry.id===live?.id)throw Error("Cannot delete the encounter currently being recorded.");await removeHistory([entry]);if(selected?.id===entry.id){historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-search").focus({preventScroll:true});}feedback("Encounter deleted.");}finally{deleteBusy=false;paint(true);}}).catch(()=>{});};
+$("history-delete-accept").onclick=()=>{const entry=deleteEntry;if(!entry||deleteBusy||entry.id===live?.id)return;deleteBusy=true;cancelSingleDelete();void queueHistory(async()=>{try{if(entry.id===live?.id)throw Error("Cannot delete the encounter currently being recorded.");await removeHistory([entry]);if(selected?.id===entry.id){historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-content").focus({preventScroll:true});}feedback("Encounter deleted.");}finally{deleteBusy=false;paint(true);}}).catch(()=>{});};
 function cancelClear(){clearEntries=null;$("clear-confirm").hidden=true;$("clear").hidden=false;}
  $("clear").onclick=()=>{if(!history.length){feedback("No saved encounters to clear.");return;}clearEntries=[...history];$("clear-question").textContent="Delete "+clearEntries.length+" saved encounter"+(clearEntries.length===1?"":"s")+"? This cannot be undone.";$("clear-confirm").hidden=false;$("clear").hidden=true;$("clear-cancel").focus();};
  $("clear-cancel").onclick=()=>{cancelClear();$("clear").focus();};
@@ -478,7 +478,7 @@ a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?
  if(data?.action==="pvp-collapse"&&!prefs.lock){pvpCollapsed=true;paint(true);return;}
  if(data?.action==="last-encounter"&&!prefs.lock&&!quickFight&&lastEncounter&&(!live||live.idle)){manualLast=true;standbyForIdle=false;paint(true);return;}
  if(data?.action==="standby"&&!prefs.lock&&!quickFight&&(!live||live.idle)&&gameRunning){manualLast=false;standbyForIdle=true;paint(true);return;}
- if(data?.action==="history"){const token=++quickToken;if(!data.value){quickFight=null;paint(true);return;}const entry=history.find(f=>f.id===data.value);if(entry){const saved=await a2.storage.get(entry.key).catch(()=>null);if(token===quickToken&&currentDisplay()&&saved&&Array.isArray(saved.rows)){quickFight=saved;paint(true);}}return;}if(data?.action==="details"){const source=quickFight||currentDisplay(),row=MeterLogic.rows(source).find(r=>r.id===data.id);if(row)detached.select(source,row);paint(true);}else if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="resize"&&!prefs.lock){const width=Math.max(320,Math.min(640,Math.round(Number(data.width)||398)));prefs={...prefs,width};storePrefs();paint(true);}else if(data?.action==="metric"){prefs={...prefs,metric:prefs.metric==="dps"?"damage":"dps"};$("metric").value=prefs.metric;storePrefs();paint(true);}else if(data?.action==="hide"){$("overlay").checked=false;prefs={...prefs,overlay:false};describeIdle();storePrefs();paint(true);}else if(data?.action==="lock"){try{await a2.widgets.lock(!prefs.lock);prefs={...prefs,lock:!prefs.lock};$("lock").checked=prefs.lock;storePrefs();paint(true);}catch(e){feedback(String(e));}}});
+ if(data?.action==="history"){const token=++quickToken;if(!data.value){quickFight=null;paint(true);return;}const entry=history.find(f=>f.id===data.value);if(entry){const saved=await a2.storage.get(entry.key).catch(()=>null);if(token===quickToken&&currentDisplay()&&saved&&Array.isArray(saved.rows)){quickFight=saved;paint(true);}}return;}if(data?.action==="details"){const source=quickFight||currentDisplay(),row=MeterLogic.rows(source).find(r=>r.id===data.id);if(row)detached.select(source,row);paint(true);}else if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="resize"&&!prefs.lock){const width=Math.max(320,Math.min(640,Math.round(Number(data.width)||398)));prefs={...prefs,width};storePrefs();paint(true);}else if(data?.action==="metric"){prefs={...prefs,metric:prefs.metric==="dps"?"damage":"dps"};$("metric").value=prefs.metric;storePrefs();paint(true);}else if(data?.action==="hide"){paint(true);}else if(data?.action==="lock"){try{await a2.widgets.lock(!prefs.lock);prefs={...prefs,lock:!prefs.lock};$("lock").checked=prefs.lock;storePrefs();paint(true);}catch(e){feedback(String(e));}}});
 $("save-enrage").onclick=async()=>{if(!live||live.dummy||live.npc==null||live.mapId==null){feedback("Engage a dungeon boss first to configure its verified enrage duration.");return;}const seconds=Number($("enrage-seconds").value);if(!Number.isInteger(seconds)||seconds<0||seconds>3600){feedback("Enter a duration from 0 to 3600 seconds.");return;}const key=live.mapId+":"+live.npc;const next={...enrageDurations};if(seconds===0)delete next[key];else next[key]=seconds;if(Object.keys(next).length>128){feedback("Enrage configuration limit reached.");return;}try{await a2.storage.set("meter-enrage",next);enrageDurations=next;feedback("Enrage duration saved for "+live.targetName);paint(true);}catch(e){feedback(String(e));}};
 const originalLook={...MeterLogic.appearanceDefaults,opacity:64,overall:100,scale:110};
 const builtins=Object.fromEntries(Object.entries({
@@ -702,7 +702,7 @@ const practiceLabel=(label,control)=>{const node=MeterRender.el("label","setting
 const sessionAction=MeterRender.el("button","","Start practice");sessionAction.type="button";sessionAction.id="practice-session-action";
 const sessionStatus=MeterRender.el("p","muted","");sessionStatus.id="practice-session-status";sessionStatus.setAttribute("role","status");
 practicePanel.append(practiceHeading,practiceNote,practiceLabel("Players",practiceScope),practiceLabel("Duration",practiceDuration),sessionAction,sessionStatus,cue);
-practice.after(practicePanel);practice.hidden=true;cue.open=true;cue.querySelector("summary").hidden=true;
+practice.after(practicePanel);practice.hidden=true;cue.open=true;cue.querySelector("summary").hidden=true;$("tracking-info").open=true;$("tracking-info").querySelector("summary").hidden=true;$("appearance-preview").hidden=true;
 function renderPractice(){
  practiceScope.disabled=practiceState.active||practiceBusy;practiceDuration.disabled=practiceState.active||practiceBusy;sessionAction.disabled=practiceBusy||typeof a2.meterPractice!=="function";sessionAction.textContent=practiceState.active?"End practice":"Start practice";
  practice.textContent=practiceState.active?"Practice active":"Practice";
@@ -732,7 +732,7 @@ const record=$("record").closest("label");
 record.querySelector("b").textContent="Record fights and full detail";
 record.querySelector("span").append(MeterRender.el("small","","Turning off limits live analysis and clears some detail from this pull. Saved fights stay on this PC."));
 $("meter-history-config").querySelector("summary").textContent="Recording and retention";
-practicePanel.append($("capture-dummySeconds").closest("label"));
+practicePanel.append($("capture-dummySeconds").closest("label"));const saveTraining=MeterRender.el("button","","Apply saved training duration");saveTraining.type="button";practicePanel.append(saveTraining);saveTraining.onclick=async()=>{if(!appliedPolicy||practiceState.active||practiceBusy){Companion.put(sessionStatus,"End practice before changing saved duration.");return;}const seconds=Number($("capture-dummySeconds").value);if(![0,60,180,300].includes(seconds))return;try{const next={...appliedPolicy,dummySeconds:seconds};await a2.storage.set("meter-capture-policy",next);appliedPolicy=next;pendingTracking();Companion.put(sessionStatus,"Saved training duration updated.");}catch(e){Companion.put(sessionStatus,String(e?.message||e));}};
 // Persistent training duration remains searchable separately from session practice.
 $("appearance-heading").textContent="Appearance";
 $("meter-tab-appearance").textContent="Appearance";
@@ -857,7 +857,7 @@ $("preset-import").textContent="Preview import";
 $("preset-load").textContent="Preview saved";
 $("appearance-reset").textContent="Restore default appearance";
 $("meter-panel-settings").querySelector(".section-head p").textContent="Display changes save immediately. Apply tracking changes separately.";
-for(const id of ["overlay","playerFilter","meterKeys","record","capture-frames","enrage-seconds"])$(id).closest("label").hidden=true; $("save-enrage").hidden=true; $("transfer-out").closest("details").hidden=true;
+for(const id of ["overlay","playerFilter","meterKeys","record","capture-frames","enrage-seconds"])$(id).closest("label").hidden=true; $("save-enrage").hidden=true; $("transfer-out").closest("details").hidden=true;const primaryFilters=$("history-primary-filters");primaryFilters.append($("history-outcome"),$("history-period"));primaryFilters.after($("history-custom"));
 
 async function start(){await a2.ready();$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;const capture=await a2.storage.get("meter-capture-policy");if(capture!=null&&(typeof capture!=="object"||Array.isArray(capture)))throw Error("Saved tracking policy is invalid; restart or restore before editing.");captureSync(capture);const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs");if(p!=null&&(typeof p!=="object"||Array.isArray(p)))throw Error("Saved meter preferences could not be read safely. Restart or restore the saved profile before editing.");if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyInfo=MeterLogic.standbyMode(p.standbyInfo,p);delete prefs.idle;}
  Object.assign(prefs,{overlay:true,playerFilter:"all",meterKeys:"off",record:true});prefs.pvpTimeout=PvpSessions.timeout(prefs.pvpTimeout);try{pvp=PvpSessions.create(await a2.storage.get(PVP_KEY)??null);if(gameRunning){pvp.character(character);for(const pending of pvpPending)if(pending.key===pvp.key()){pvp.area(pending.map);recordPvpEvent(pending.event);}if(pvp.area(standbyTelemetry?.mapId))pvpChanged();schedulePvp();}}catch(e){pvpSaveError="PvP recording unavailable: "+String(e?.message||e);}finally{pvpLoading=false;pvpPending=[];}pvpStatus();
@@ -880,7 +880,7 @@ a2.on("companionTask",id=>{
   selectMeterTab("appearance");changed.hidden=false;showChanges();
   const focus=changesHeading;focus.focus();focus.dispatchEvent(new Event("companion-reveal",{bubbles:true}));return;
  }
- if(id==="meter-history"){selectMeterTab("history");return;}if(id==="meter-live"){selectMeterTab("live");return;}if(id==="preview"){selectMeterTab("live");if(!previewMode)$("appearance-preview").click();return;}
+ if(id==="meter-history"){selectMeterTab("history");return;}if(id==="meter-live"){selectMeterTab("live");return;}if(id==="preview"){selectMeterTab("appearance");return;}
  if(!["meter-standby","meter-appearance","meter-history-config","meter-tracking","meter-general","meter-combat","saved-looks"].includes(id))return;
  selectMeterTab(["meter-appearance","meter-standby","saved-looks"].includes(id)?"appearance":"settings");
  jumpToSettings(id);
@@ -956,7 +956,7 @@ $("transfer-in").onclick=()=>transfer("in");
 $("transfer-out").onclick=()=>transfer("out");
 
 function trackingEvidence(){
- const p=appliedPolicy||captureDefaults,v=live;
+ const p=appliedPolicy||captureDefaults,v=live?.dummy?live:null;
  const reason=$("tracking-reason");
  const warning=previewMode?"Sample encounter · return to live to see your combat.":!v?"":v.unresolvedActors>0?"Some player identities are still pending.":v.groupCoverage===false?"Incomplete party data. Only observed members are shown.":v.truncated?"Actor limit reached. The ranking is incomplete.":v.idle?"Showing the previous encounter.":"";
  if(v||previewMode){Companion.put(reason,warning);reason.hidden=!warning;}

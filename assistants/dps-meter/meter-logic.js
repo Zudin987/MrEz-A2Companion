@@ -157,6 +157,7 @@ const MeterLogic=(()=>{
   result.required=required;result.tone=ratio<.9?"bad":ratio<=1.1?"warn":"good";result.reason="Recent observed group DPS versus required remaining DPS";return result;
  }
  function historyMetadata(v){const rs=rows(v),own=rs.find(r=>r.own);return {ownClass:own?.job?job(own.job):null,players:rs.map(r=>r.name).filter(n=>typeof n==="string").slice(0,32),partySize:Number.isFinite(v.partySize)?v.partySize:null,dummy:typeof v.dummy==="boolean"?v.dummy:null};}
+function historyContent(x){if(x?.dummy===true)return "dummy";const id=Number(x?.mapId);if([620021,620022].includes(id))return "sanctuary";if([600081,600082,600083,620011].includes(id))return "raid";return globalThis.MeterHistoryContent?.[id]||"other";}
 function historyFilter(items,f,now=Date.now()){
  const day=new Date(now);day.setHours(0,0,0,0);let from=null,to=null;
  if(f.period==="today")from=+day;
@@ -164,7 +165,7 @@ function historyFilter(items,f,now=Date.now()){
  else if(f.period==="custom"){if(f.from)from=Date.parse(f.from+"T00:00:00");if(f.to){const end=new Date(f.to+"T00:00:00");end.setDate(end.getDate()+1);to=+end;}}
  const q=String(f.search||"").trim().toLowerCase(),player=String(f.player||"").trim().toLowerCase();
  const result=items.filter(x=>{
- const at=x.last??x.start,target=String(x.targetName||"Encounter");
+ const at=x.last??x.start,target=String(x.targetName||"Encounter");if(f.content&&f.content!=="all"&&historyContent(x)!==f.content)return false;
  if(q&&!target.toLowerCase().includes(q)&&!String(x.id||"").toLowerCase().includes(q))return false;
  if(f.boss&&target!==f.boss)return false;
  if(f.outcome&&f.outcome!=="all"&&(f.outcome==="other"?["kill","wipe"].includes(x.outcome):x.outcome!==f.outcome))return false;
@@ -332,5 +333,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

@@ -81,7 +81,7 @@ fn installed_publisher()->&'static Publisher{
  PUBLISHER.get_or_init(current_publisher)
 }
 fn unsigned_opt_in(app:&tauri::AppHandle)->bool{
- app.try_state::<AppState>().and_then(|s|s.settings.get(UNSIGNED_OPT_IN)).as_deref()!=Some("false")
+ app.try_state::<AppState>().map_or(false,|s|s.settings.get(UNSIGNED_OPT_IN).as_deref()!=Some("false"))
 }
 const UNSIGNED_CONSENT:&str="Unsigned updates are disabled in Settings. Enable them there or download manually.";
 fn consent_allowed(kind:UpdateKind,opt_in:bool)->bool{kind==UpdateKind::Signed||opt_in}

@@ -18,7 +18,7 @@ s=rep(s,'"overlay", "age", "locked", "autoBoss"];','"overlay", "age", "locked", 
 s=rep(s,'const scope = inAbyss ? "Abyss" : "Paused outside Abyss";','const scope = inAbyss ? "Abyss" : [600081,600082,600083,620021,620022].includes(tracker.map) ? "Sanctuary" : "Outside supported zones";');
 s=rep(s,'Waiting for active boss reports. You can also pin any objective.','Waiting for live boss HP. Enter the objective area and engage the boss.');
 s=rep(s,'const discover = settings.autoBoss && settings.types.includes("abyss");','const discover = false; // cloud reports never auto-create objectives');
-s=rep(s,'(!tracker.items.size && !settings.autoBoss) || feedActive','!settings.feed || !tracker.items.size || feedActive');
+s=rep(s,'(!tracker.items.size && !settings.autoBoss) || feedActive','true /* local-only: never fetch community HP */');
 s=rep(s,'if (allLocal && !(key === "boss" && discover)) {','if (allLocal) {');
 const a=s.indexOf('  a2.on("bossHp", (data) => {'),b=s.indexOf('  a2.on("second",',a);
 if(a<0||b<a)throw Error('old local feed handler not found');

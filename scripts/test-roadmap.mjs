@@ -115,7 +115,7 @@ assert.equal(m.appearance({barBrightness:900}).barBrightness,180);assert.equal(m
 const chart=m.timelineSeries({...fight,timeline:[[0,100],[5000,200],[15000,300]],ownTimeline:[[0,50,1,1],[15000,75,2,1]]},0,20000,"both","dps");assert.equal(chart.points.length,3);assert.equal(chart.points[0].self,10);assert.equal(chart.points[1].self,0);assert.equal(chart.peak,60);assert.equal(chart.partial,true);assert.equal(m.timelineSeries({...fight,timeline:[[0,100]],ownTimelinePartial:true},0,5000,"self"),null);assert.equal(m.timelineSeries({...fight,timeline:[[0,100],[0,200]]},0,5000),null);console.log("PASS timeline series, gaps, partial capture and bounded buckets");
 
 const migrated=m.completeLook({barFill:'glass',record:false,lock:true,overlay:false,standbyScale:900,standbyAccent:'bad',standbyEnergy:'false'});
-assert.equal(migrated.standbyScale,125);
+assert.equal(migrated.standbyScale,140);
 assert.equal(migrated.standbyAccent,'#e8cc9c');
 assert.equal(migrated.standbyEnergy,true);
 assert.equal(migrated.numberFont,'default');

@@ -451,7 +451,7 @@ function revealWorkspacePage(owner,target){workspacePageRoutes.get(owner)?.revea
  const root=$("overlay-visibility"),tools=root.querySelector(".session-tools"),positions=$("layout-profiles"),visibility=$("visibility-custom").closest(".panel"),locks=$("overlay-locks").closest("details");
  $("visibility-shortcut").hidden=true;$("profiles-shortcut").hidden=true;
  for(const node of [positions,$("visibility-custom"),locks])flatWorkspaceSection(node);
- locks.hidden=true; positions.hidden=true; makeWorkspacePages("overlay-visibility","overlay-pages",tools,[["positions","Window positions",[tools,positions]],["visibility","Visibility rules",[visibility]]]);
+ locks.hidden=true; positions.hidden=true; const recovery=make("div","panel");recovery.id="position-recovery";recovery.hidden=true;recovery.append(make("h2","","Recover off-screen windows"),$("profile-recover"),$("recover-review"),$("profile-undo"),$("profile-status"));tools.after(recovery);visibility.querySelector("h2").textContent="Visibility rules";
  const settings=$("preferences"),legacy=settings.querySelector(".ux-settings-links"),updates=$("settings-updates"),backup=$("workspace-backup"),general=$("settings-general");
  legacy.hidden=true;flatWorkspaceSection(backup);
  const help=make("section","panel");help.append(make("h2","","Help and diagnostics"),make("p","","Check the game connection, recover off-screen overlays and access support readings."),$("help-page"));
@@ -680,8 +680,8 @@ const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical 
  {tab:"raid",name:"Change raid voice and warnings",desc:"sound audio bingo mechanics callout",task:"focus:raid-voice"},
  {tab:"combat",name:"Add skill or buff",desc:"select skill cooldown timer popup voice alert early",task:"focus:cooldown"},
  {tab:"utility",name:"Black Cloud badge setup",desc:"calibrate shop purchase panel align",task:"focus:shop-align"},
- {tab:"meter",name:"DPS history, compare and export",desc:"saved encounters clears wipes dummy reports",task:"meter-history"},
- {tab:"meter",name:"Player damage and skills",desc:"crit accuracy damage combat timeline",task:"meter-live"},
+ {tab:"meter",name:"DPS history and compare",desc:"saved encounters clears wipes dummy reports",task:"meter-history"},
+ {tab:"meter",name:"Training dummy",desc:"practice countdown timed trial damage and skills",task:"meter-live"},
  {tab:"raid",name:"Test raid warning",desc:"preview callout voice text",task:"preview"},
  {tab:"objective",name:"Test boss HP overlay",desc:"preview objective boss health",task:"preview"},
  {tab:"cube",name:"Test cube radar",desc:"preview cube keys chime",task:"preview"},
@@ -701,18 +701,16 @@ const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical 
  {"tab":"timers","name":"Event reminders and server settings","desc":"pin sound chime lead minutes community manual server","task":"focus:timer-options"},
  {"tab":"performance","name":"Performance recording and overlay","desc":"FPS sample daily stats ping lock administrator","task":"focus:perf-record"},
  {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
- {tab:"meter",name:"Boss enrage timers",desc:"DPS pace",task:"meter-history-config"},
  {tab:"meter",name:"Appearance presets",desc:"meter bars",task:"meter-appearance"},
  {tab:"performance",name:"Export daily CSV",desc:"ping FPS history",task:"csv"},
- {tab:"preferences",name:"Layout profiles",desc:"save overlay positions",task:"profiles"},
  {tab:"preferences",name:"Overlay recovery",desc:"missing off-screen windows",task:"recovery"},
- {tab:"preferences",name:"Backup and restore",desc:"configuration JSON import",task:"backup"},
  ...specs.map(s=>({tab:s.tab,name:s.name+" · Modified settings",desc:"Compare changed settings with defaults",task:"changes"}))
 ];
 function openResult(s){
  nav(["layout","recovery"].includes(s.task)?"overlay-visibility":s.tab);
  if(!s.task)return;
  if(s.task==="visibility"){revealWorkspacePage("overlay-visibility",$("visibility-profile"));$("visibility-profile").focus({preventScroll:true});return;}
+ if(s.task==="recovery"){nav("overlay-visibility");$("position-recovery").hidden=false;$("profile-recover").focus({preventScroll:true});$("position-recovery").scrollIntoView({block:"start"});return;}
  if(s.task==="backup"||s.tab==="preferences"){
   const panel=$(s.task==="backup"?"workspace-backup":"layout-profiles");if(panel.id==="layout-profiles")nav("overlay-visibility");revealWorkspacePage(panel.id==="layout-profiles"?"overlay-visibility":"preferences",panel);
   panel.open=true;
@@ -794,7 +792,7 @@ $("setup-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants t
  catch(e){setText("setup-profile-note","Setup failed. "+String(e?.message||e));throw e;}
  setText("setup-profile-note","Setup applied. "+(ids.includes("heal-alert")?"Choose tracked skills under Cooldowns & Buffs. ":ids.includes("black-cloud-cards")?"Align your cards in Black Cloud Shop. ":"Go to DPS Meter to choose combat tracking. "));},"Assistant setup applied.");};
 $("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility-custom").open=true;return;}const target=profileTarget(key);const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
-for(const id of ["home-recover","diag-recover"])$(id).onclick=()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("layout-profiles"));$("layout-profiles").hidden=false;$("layout-profiles").open=true;$("profile-recover").focus();profileMessage("Recover repositions off-screen windows. Saved positions stay intact.");};
+for(const id of ["home-recover","diag-recover"])$(id).onclick=()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("layout-profiles"));$("position-recovery").hidden=false;$("profile-recover").focus();profileMessage("Recover repositions off-screen windows. Saved positions stay intact.");};
 $("diag-technical").onclick=()=>{const on=$("diag-technical").getAttribute("aria-expanded")!=="true";$("diag-technical").setAttribute("aria-expanded",String(on));$("diag-technical").textContent=on?"Hide technical readings":"Show technical readings";$("diagnostics").classList.toggle("ux-show-technical",on);};
 function profileTarget(key){
  const ids=specs.map(s=>s.id);
