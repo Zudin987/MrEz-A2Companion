@@ -3,11 +3,22 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 const source=JSON.parse(fs.readFileSync(new URL('./raid-content-reference.json',import.meta.url),'utf8'));
+// Explicit user exclusion: this retired encounter is never eligible for recovery.
+const retiredBosses=new Set(['central-abyss-fusion-reactor']);
+const retiredSkillIds=new Set([1802550]);
+const isRetired=c=>retiredBosses.has(c.b)||retiredSkillIds.has(Number(c.id));
 export function expandRaidContent(bundle){
  const dir=path.join(bundle,'boss-telegraph'),read=f=>fs.readFileSync(path.join(dir,f),'utf8'),write=(f,s)=>fs.writeFileSync(path.join(dir,f),s);
  function replace(s,a,b){if(s.split(a).length!==2)throw Error('Raid expansion anchor: '+a.slice(0,120));return s.replace(a,b)}
  let file=read('bosses.js'),prefix='window.BOSS_CALLOUTS = ',d=JSON.parse(file.split(prefix)[1].trim().replace(/;$/,''));
+ // The old asset archive can contain retired records even when they are not intended
+ // to appear in the released assistant. Do not carry those records into the new catalog.
+ d.calls=d.calls.filter(c=>!isRetired(c));
+ for(const key of retiredBosses)delete d.bosses[key];
+ const baselineCalls=d.calls.map(c=>JSON.stringify(c));
  const initial=d.calls.length,oldBosses=new Set(Object.keys(d.bosses)),oldGroups=new Set(Object.keys(d.groups));
+ const baselineBosses=new Map(Object.entries(d.bosses).map(([k,b])=>[k,JSON.stringify(b)]));
+ const baselineGroups=new Map(Object.entries(d.groups).map(([k,g])=>[k,JSON.stringify(g)]));
  const texts=new Map(d.texts.map((t,i)=>[JSON.stringify(t),i]));
  function addText(t){if(!t||typeof t.en!=='string')throw Error('Invalid raid reference text');const key=JSON.stringify(t);if(!texts.has(key)){texts.set(key,d.texts.length);d.texts.push(t)}return texts.get(key)}
  const remap=i=>i==null?i:addText(source.texts[i]);
@@ -15,7 +26,10 @@ export function expandRaidContent(bundle){
  d.contentKinds={};
  for(const e of source.entries){
   const c=e.call,b=source.bosses[e.boss],g=source.groups[e.group];
-  if(oldBosses.has(e.boss)||oldGroups.has(e.group)||!g||!b||used.has(c.k+'|'+c.id))continue;
+  if(retiredBosses.has(e.boss)||isRetired(c)||oldBosses.has(e.boss)||oldGroups.has(e.group)||!g||!b||used.has(c.k+'|'+c.id))continue;
+  // Restore only new content with a nonempty, exact map scope; never broaden
+  // a legacy mechanic to a different map or override an existing raid entry.
+  if(!Array.isArray(c.allowedMaps)||!c.allowedMaps.length||c.allowedMaps.some(id=>!g.maps.includes(id)||!source.mapKinds[id]))continue;
   if(!d.groups[e.group])d.groups[e.group]={n:g.n==null?addText({en:e.group==='c:Other'?'Nightmare':'Additional expedition'}):remap(g.n),kind:'expanded',maps:g.maps};
   if(!d.bosses[e.boss])d.bosses[e.boss]={...b,n:remap(b.n)};
   const copy={...c,act:addText({en:e.action})};
@@ -25,6 +39,11 @@ export function expandRaidContent(bundle){
   for(const id of c.allowedMaps)d.contentKinds[id]=source.mapKinds[id];
  }
  assert(d.calls.length>initial,'No verified callouts added');
+ assert(d.calls.every(c=>!isRetired(c)),'Retired reactor call restored');
+ assert([...retiredBosses].every(k=>!Object.hasOwn(d.bosses,k)),'Retired reactor boss restored');
+ assert.deepEqual(d.calls.slice(0,initial).map(c=>JSON.stringify(c)),baselineCalls,'Existing release callouts changed');
+ for(const [k,v] of baselineBosses)assert.equal(JSON.stringify(d.bosses[k]),v,'Existing boss changed: '+k);
+ for(const [k,v] of baselineGroups)assert.equal(JSON.stringify(d.groups[k]),v,'Existing content group changed: '+k);
  write('bosses.js',file.split(prefix)[0]+prefix+JSON.stringify(d)+';\n');
  let logic=read('logic.js');
  logic=replace(logic,'return mapGroups.get(map)?.kind ||','return root.BOSS_CALLOUTS?.contentKinds?.[map] || mapGroups.get(map)?.kind ||');
