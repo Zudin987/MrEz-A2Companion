@@ -4,6 +4,8 @@ import path from 'node:path';
 import {iconColor} from './icon-palette.mjs';
 import {stageShopVision} from './stage-shop-vision.mjs';
 import {simplifyAssistants} from './simplify-assistants.mjs';
+import {stageCombatIcons} from './combat-icon-pack.mjs';
+import {buildHistoryContent} from './history-content-catalog.mjs';
 
 const bundle = path.resolve(process.argv[2]);
 const src = new URL('../assistants/', import.meta.url);
@@ -48,6 +50,15 @@ for(const name of ['panel.js','widget.js']){
  if(!old.includes('Order in the A2Tools feed'))throw Error('Shop branding label missing: '+name);
  fs.writeFileSync(file,old.replaceAll('Order in the A2Tools feed','Order in the shop stock feed'));
 }
+// Content filters use explicit boss categories and dungeon difficulty.
+const meterLogicPath=path.join(bundle,'dps-meter','meter-logic.js');
+const upstream=path.resolve(bundle,'..','..');
+const maps=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/dungeons/en.json'),'utf8'));
+const npcs=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/npcs/en.json'),'utf8'));
+fs.writeFileSync(meterLogicPath,'globalThis.MeterHistoryContent='+JSON.stringify(buildHistoryContent(maps,npcs))+';\n'+fs.readFileSync(meterLogicPath,'utf8'));
+// Shared runtime and private local artwork, before the bundle fingerprint.
+for(const id of ['dps-meter','heal-alert'])for(const name of ['combat-icons.js','combat-icons.css'])fs.copyFileSync(new URL('shared/'+name,src),path.join(bundle,id,name));
+stageCombatIcons(bundle,upstream,process.argv[3]);
 // Fingerprint every shipped assistant AFTER all transformations. The marker is
 // separate from the public manifest version and from the user's plugin-data.
 function fingerprint(dir){

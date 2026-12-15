@@ -7,3 +7,7 @@ node_modules/
 
 # Verified personal assets are allowed only in this private repository.
 !/Companion-Plugin-Assets.zip
+
+# Personal-use downloaded combat artwork (never publish).
+.private-combat-icons/
+ui-preview/

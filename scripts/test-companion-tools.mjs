@@ -95,6 +95,40 @@ await send(null);
 
 assert.equal(art.teleport({id:"field:101014",side:"elyos"},1506),"42");assert.equal(art.teleport({id:"field:101013",side:"elyos"},1506),"43");assert.equal(art.teleport({id:"field:111001",side:"asmodian"},2506),"5");assert.equal(art.teleport({id:"field:2001",side:null},1506),"");assert.equal(logic.bossVisible(logic.worldBoss(local,null,now+600000,true),now+600000),true);const killed=logic.observation({state:"up",reportedAt:now/1000,hp:0,hpAt:now/1000+1},now);assert.equal(killed.state,"dead");assert.equal(logic.bossVisible(logic.worldBoss(null,killed,now+1000,true),now+1000),false);
 
+const localHp=read("objective-tracker","plugin.js");
+assert.match(localHp,/return; \/\/ Companion local HP only; never request remote reports\./);
+assert(!read("objective-tracker","index.html").includes('id="feed"'));
+assert.match(read("black-cloud-cards","index.html"),/id="shop-diagnostics" hidden/);
+assert.match(read("dps-meter","meter-logic.js"),/globalThis\.MeterHistoryContent=/);
+const contentLogic=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogic");
+for(const id of [600081,600082,600083,620011,620021,620022,620025,620026,620027])assert.equal(contentLogic.historyContent({mapId:id}),"sanctuary");
+assert.equal(contentLogic.historyContent({npc:2300282}),"sanctuary");
+assert.equal(contentLogic.historyContent({targetName:"Eternal Ludra"}),"sanctuary");
+assert.equal(contentLogic.historyContent({targetName:"Isolation Specialist Rahu"}),"sanctuary");
+assert.equal(contentLogic.historyContent({targetName:"Submerged Emon"}),"transcendence");
+assert.equal(contentLogic.historyContent({npc:2300188}),"exploration");
+assert.equal(contentLogic.historyContent({npc:2300104}),"conquest");
+assert.equal(contentLogic.historyContent({mapId:600002,targetName:"Enhanced Harcon"}),"exploration");
+assert.equal(contentLogic.historyContent({mapId:600001,targetName:"Enhanced Harcon"}),"conquest");
+assert.equal(contentLogic.historyContent({targetName:"Enhanced Harcon"}),"other","ambiguous name cannot identify difficulty");
+assert.equal(contentLogic.historyContent({dummy:true,targetName:"Eternal Ludra"}),"dummy");
+assert.equal(contentLogic.historyContent({targetName:"Unrecognized boss"}),"other");
+assert(!read("dps-meter","index.html").includes('value="raid">Ludra'));
+assert.match(read("dps-meter","meter-render.js"),/Direct hit rate \(Accuracy\)/);
+console.log("PASS history classification by map, NPC and legacy boss name; ambiguous difficulty stays unknown.");
+// Local assets are optional; effect IDs and skill families must never collide.
+const iconCode=read("dps-meter","combat-icons.js");
+const iconApi=vm.runInNewContext(iconCode+"\nCombatIcons",{CompanionCombatIcons:{skills:{"1701":"ICON_CL_SKILL_001.png"},effects:{"1701":"ICON_Abnormal_DotHp.png","12":"../invalid.png"}}});
+assert.equal(iconApi.resolve(17010001),"assets/combat-icons/ICON_CL_SKILL_001.png");
+assert.equal(iconApi.resolve("1701","effect"),"assets/combat-icons/ICON_Abnormal_DotHp.png");
+assert.equal(iconApi.resolve(17010001,"effect"),null);
+assert.equal(iconApi.resolve("12","effect"),null);
+assert.equal(iconApi.resolve("https://example.com/a.png"),null);
+assert.equal(iconApi.resolve(99999999),null);
+const iconFallback=vm.runInNewContext(iconCode+"\nCombatIcons",{});
+assert.equal(iconFallback.resolve(17010001),null);
+for(const id of ["dps-meter","heal-alert"])assert.match(read(id,"combat-icons-data.js"),/^globalThis\.CompanionCombatIcons=/);
+console.log("PASS combat icon lookup: exact effect IDs, skill families, missing assets and unsafe paths.");
 const colored=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogic");for(const job of ["templar","gladiator","assassin","ranger","sorcerer","elementalist","cleric","chanter","fighter"])assert.match(colored.color(job),/^#[0-9a-f]{6}$/i);
 
 assert.equal(events.filter(x=>x.id.startsWith("boss-executor-")).length,3);assert.equal(bosses.find(x=>x.id==="field:2001").starts.join(","),"630,1350");

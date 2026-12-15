@@ -1,0 +1,8 @@
+.combat-icon-img{display:block;width:100%;height:100%;object-fit:contain;border-radius:3px;pointer-events:none}
+.tracker-entry-icon{display:none;width:23px;height:23px;flex:none;vertical-align:middle;margin-right:6px}
+.tracker-entry-icon[data-combat-icon=true]{display:inline-block}
+.skill-symbol[data-combat-icon=true]{width:24px;height:24px;padding:0;border-radius:4px;overflow:hidden}
+.player-report .skill-row .skill-symbol[data-combat-icon=true]{width:24px;height:24px;border-radius:4px;background:transparent}
+.skill-dot[data-combat-icon=true]{width:20px;height:20px;border-radius:4px;background:transparent!important;overflow:hidden}
+.skill:has(.skill-dot[data-combat-icon=true]){grid-template-columns:20px minmax(0,1fr) auto}
+.hud[data-layout=tiles] .skill:has(.skill-dot[data-combat-icon=true]){grid-template-columns:20px minmax(0,1fr)}

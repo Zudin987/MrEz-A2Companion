@@ -35,7 +35,7 @@ const MeterRender=(()=>{
  function init(root,onPlayer,onAction){
   const header=el("div","meter-header");
   const state={rows:new Map(),onPlayer,onAction,order:"",ghosts:new Set(),locked:null,metric:null,sortKey:null,descending:true,lastView:null,lastPrefs:null,hpKey:null,lastHp:null};
-  if(onAction){const controls=el("div","meter-actions");state.lock=action("lock","Lock position",()=>state.onAction("lock"));state.collapse=action("collapse","Collapse or expand meter",()=>state.onAction("collapse"));controls.append(action("reset","Reset encounter",()=>state.onAction("reset")),action("metric","Switch DPS / damage",()=>state.onAction("metric")),state.lock,action("settings","Open DPS Meter settings",()=>state.onAction("settings")),state.collapse,action("hide","Hide overlay",()=>state.onAction("hide")));header.append(controls);}
+  if(onAction){const controls=el("div","meter-actions");state.lock=action("lock","Lock position",()=>state.onAction("lock"));state.collapse=action("collapse","Collapse or expand meter",()=>state.onAction("collapse"));controls.append(action("reset","Reset encounter",()=>state.onAction("reset")),action("metric","Switch DPS / damage",()=>state.onAction("metric")),state.lock,action("settings","Open DPS Meter settings",()=>state.onAction("settings")),state.collapse);header.append(controls);}
   const summary=el("div","meter-summary"),target=el("span","target"),attempt=el("span","attempt");
   const clock=el("strong","clock"),total=el("strong","total");
   const historyControl=el("label","history-control"),historyLabel=el("span","history-mode","Live"),history=el("select","quick-history");
@@ -134,7 +134,7 @@ const MeterRender=(()=>{
   const sig=[opacity,overall,scale,prefs.width,prefs.lock].join("/");
   if(layout.get(root)===sig)return Math.max(320,Math.min(640,Number(prefs.width)||398));
   layout.set(root,sig);
-  root.style.setProperty("--alpha",String(Math.max(.1,Math.min(1,(Number.isFinite(opacity)?opacity:72)/100))));root.style.setProperty("--overall",String(Math.max(.2,Math.min(1,(Number.isFinite(overall)?overall:100)/100))));root.style.setProperty("--scale",String(Math.max(.65,Math.min(1.25,(Number.isFinite(scale)?scale:100)/100))));
+  root.style.setProperty("--alpha",String(Math.max(.1,Math.min(1,(Number.isFinite(opacity)?opacity:72)/100))));root.style.setProperty("--overall",String(Math.max(.2,Math.min(1,(Number.isFinite(overall)?overall:100)/100))));root.style.setProperty("--scale",String(Math.max(.65,Math.min(1.4,(Number.isFinite(scale)?scale:110)/100))));
   const width=Math.max(320,Math.min(640,Number(prefs.width)||398));
   root.style.setProperty("--width",width+"px");root.classList.toggle("narrow",width<=352);root.classList.toggle("is-locked",prefs.lock===true);
   return width;
@@ -408,7 +408,7 @@ const MeterDetails=(()=>{
   const directKnown=st.analysis.attempts!=null;
   const landed=directKnown?direct:all.hits,attempts=directKnown?st.analysis.attempts:all.hits+all.misses+all.resists;
   const accuracy=directKnown?st.analysis.directHit:all.hit;
-  put(st.hit.caption,directKnown?"Direct hit rate":"Event hit rate");
+  put(st.hit.caption,directKnown?"Direct hit rate (Accuracy)":"Event hit rate");
   put(st.hit.value,rate(accuracy));put(st.hit.note,accuracy==null?"Unavailable":num(landed)+" landed / "+num(attempts)+" attempts");
   put(st.accuracyNote,"All events · Hit "+rate(all.hit)+" · Crit "+rate(all.crit)+(flags?" · Periodic crit "+rate(st.analysis.periodicCrit)+" ("+num(st.analysis.periodic)+" ticks) · Direct miss "+rate(st.analysis.missRate)+" · Resist "+rate(st.analysis.resistRate):" · Direct split unavailable"));
   const ranked=MeterLogic.rows(v).sort((a,b)=>b.damage-a.damage),rank=ranked.findIndex(x=>x.id===r.id);
@@ -440,7 +440,7 @@ const MeterDetails=(()=>{
   root.classList.add("player-report");
   root.replaceChildren();const st={root,rows:new Map(),segments:new Map(),expanded:new Set(),actor:"",chart:true};
   const top=E("div","analysis-title premium-player"),avatar=E("img","analysis-class-icon"),title=E("div","analysis-identity");avatar.alt="";avatar.onerror=()=>avatar.hidden=true;st.avatar=avatar;st.name=E("strong","");st.sub=E("small","");title.append(st.name,st.sub);
-  const copy=button("Copy",async()=>{const r=st.r,v=st.v;const value=[r.name+" · "+(v.targetName||"Encounter"),"DPS: "+num(r.dps)+" · Damage: "+num(r.damage)+" · "+MeterLogic.elapsed(v.duration),"Direct hit rate: "+rate(st.analysis.directHit)+" · Event hit rate: "+rate(st.analysis.all.hit)+" · Misses: "+num(r.misses)+" · Resists: "+num(r.resists),...effectLabels.flatMap(([k,label])=>{const value=MeterLogic.effectiveness(r)?.[k];return Number.isFinite(value)?[label+": "+rate(value)]:[];}),...st.skills.slice().sort((a,b)=>b.damage-a.damage).map(s=>label(s)+": "+num(s.damage)+" ("+rate(share(s,r))+") · Crit "+rate(st.analysis.data.get(s)?.rate)+" · Impact "+delta(st.analysis.data.get(s)?.impact))].join("\n");try{await navigator.clipboard.writeText(value);put(st.notice,"Copied combat summary.");}catch{st.text.hidden=false;st.text.value=value;st.text.focus();st.text.select();put(st.notice,"Select and copy with Ctrl+C.");}});
+  const copy=button("Copy",async()=>{const r=st.r,v=st.v;const value=[r.name+" · "+(v.targetName||"Encounter"),"DPS: "+num(r.dps)+" · Damage: "+num(r.damage)+" · "+MeterLogic.elapsed(v.duration),"Direct hit rate (Accuracy): "+rate(st.analysis.directHit)+" · Event hit rate: "+rate(st.analysis.all.hit)+" · Misses: "+num(r.misses)+" · Resists: "+num(r.resists),...effectLabels.flatMap(([k,label])=>{const value=MeterLogic.effectiveness(r)?.[k];return Number.isFinite(value)?[label+": "+rate(value)]:[];}),...st.skills.slice().sort((a,b)=>b.damage-a.damage).map(s=>label(s)+": "+num(s.damage)+" ("+rate(share(s,r))+") · Crit "+rate(st.analysis.data.get(s)?.rate)+" · Impact "+delta(st.analysis.data.get(s)?.impact))].join("\n");try{await navigator.clipboard.writeText(value);put(st.notice,"Copied combat summary.");}catch{st.text.hidden=false;st.text.value=value;st.text.focus();st.text.select();put(st.notice,"Select and copy with Ctrl+C.");}});
   st.close=button("Close",()=>st.onClose?.());st.close.setAttribute("aria-label","Close player details");st.status=E("span","detail-status");st.status.setAttribute("role","status");top.append(avatar,title,st.status,copy,st.close);root.append(top);
   st.text=E("textarea","analysis-copy");st.text.readOnly=true;st.text.hidden=true;st.text.setAttribute("aria-label","Combat summary to copy");st.notice=E("small","analysis-notice");st.notice.setAttribute("role","status");root.append(st.text,st.notice);
   buildSummary(st,root);
@@ -609,7 +609,7 @@ const MeterDetails=(()=>{
   const ranked=skills.slice().sort((a,b)=>(b.damage||0)-(a.damage||0)||key(a).localeCompare(key(b))),palette=new Map(ranked.slice(0,5).map((s,i)=>[key(s),colors[i]])),filtered=skills.filter(s=>String(s.name||s.code).toLowerCase().includes(q)).sort((a,b)=>sort==="name"?String(a.name||a.code).localeCompare(String(b.name||b.code)):score(b)-score(a)||(b.damage||0)-(a.damage||0)||key(a).localeCompare(key(b)));
   const needed=new Set(filtered.map(key));for(const [k,node] of st.rows)if(!needed.has(k)){node.item.remove();st.rows.delete(k);}
   for(let i=0;i<filtered.length;i++){const s=filtered[i],k=key(s);let n=st.rows.get(k);if(!n){n=createSkill(st,k);st.rows.set(k,n);}
-   const accent=palette.get(k)||colors[5],percent=share(s,r),open=st.expanded.has(k);n.item.style.setProperty("--skill-accent",accent);put(n.icon,s.dot?"◈":"✦");n.icon.title=s.dot?"Damage over time":"Damage skill (generic icon)";put(n.name,(s.name||String(s.code))+(s.dot?" · DoT":""));n.name.title=n.name.textContent;const x=stats.get(s);
+   const accent=palette.get(k)||colors[5],percent=share(s,r),open=st.expanded.has(k);n.item.style.setProperty("--skill-accent",accent);if(typeof CombatIcons!=="undefined")CombatIcons.paint(n.icon,s.code,"skill",s.dot?"◈":"✦");else put(n.icon,s.dot?"◈":"✦");n.icon.title=s.dot?"Damage over time":"Damage skill";put(n.name,(s.name||String(s.code))+(s.dot?" · DoT":""));n.name.title=n.name.textContent;const x=stats.get(s);
    const values=st.mode==="crit"?[x.rate==null?"—":num(x.k)+"/"+num(x.n),rate(x.rate),delta(x.impact)]:
     st.mode==="hit"?[s.dot?"DoT":rate(hit(s)),num(s.misses),num(s.resists)]:[rate(x.rate),fmt(s.damage),rate(percent)];
    put(n.extra,values[0]);put(n.damage,values[1]);put(n.pct,values[2]);

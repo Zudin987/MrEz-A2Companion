@@ -1,4 +1,4 @@
-param([switch]$PrepareOnly,[switch]$BrowserOnly,[switch]$SkipBrowserCheck,[string]$Bundle)
+param([switch]$PrepareOnly,[switch]$BrowserOnly,[switch]$SkipBrowserCheck,[switch]$PrivateCombatIcons,[string]$Bundle)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $src=Join-Path $root '.upstream'
@@ -53,7 +53,14 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/redesign-assistants.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/refine-overlays.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-v040.mjs'),$dest)
-  Run 'node' @((Join-Path $root 'scripts/add-companion-tools.mjs'),$dest)
+  $toolArgs=@((Join-Path $root 'scripts/add-companion-tools.mjs'),$dest)
+  if($PrivateCombatIcons){
+    if($env:GITHUB_ACTIONS -eq 'true'){throw 'Private combat artwork must not be downloaded by public CI.'}
+    $privateCache=Join-Path $root '.private-combat-icons'
+    Run 'node' @((Join-Path $root 'scripts/import-combat-icons.mjs'),$src,$privateCache)
+    $toolArgs+=@($privateCache)
+  }
+  Run 'node' $toolArgs
   Run 'node' @((Join-Path $root 'scripts/test-companion-tools.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-dps-meter.mjs'))
   Run 'node' @((Join-Path $root 'scripts/test-shop-vision.mjs'))

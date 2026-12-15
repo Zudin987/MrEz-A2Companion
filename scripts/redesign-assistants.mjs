@@ -32,7 +32,7 @@ const supported=Object.values(calls.groups).map(group=>{
 }).join('');
 const raid=shell(
  '<details class="callout-options" open><summary>Live callout settings</summary><div class="compact-settings">'+
- check('enabled','Live mechanic detection','Controls live alerts and callout tests.')+check('widget','On-screen mechanic text')+check('tts','Spoken callouts')+check('bingoGrid','Ludra Bingo grid')+
+ check('enabled','Live mechanic detection','Controls live alerts and callout tests.').replace('class="setting"','class="setting" hidden')+check('widget','On-screen mechanic text')+check('tts','Spoken callouts')+check('bingoGrid','Ludra Bingo grid')+
  '</div><p class="mapStatus status-line" role="status"></p></details>' +
  '<div class="raid-quick"><div><strong>Test raid alerts</strong><p><span class="testStatus" role="status">Preview alerts with your current settings.</span></p></div>'+tools(btn('test','Test callout',false,true)+btn('bingoPreview','Test Bingo grid'))+'</div>'+
  tabs([['bosses','Mechanics'],['look','Overlay'],['voice','Voice & audio']],true)+
@@ -131,8 +131,9 @@ function adjustRuntime(file, edits){
 }
 adjustRuntime("hidden-cube-radar/panel.js",[
  ['if (Array.isArray(dismissed)) model.dismiss(dismissed, false);',`if(saved==null){
-      if(!editedPreferences.has("sound"))preferences.sound=false;
-      if(!editedPreferences.has("compact"))preferences.compact=true;
+      if(!editedPreferences.has("sound"))preferences.sound=true;
+      if(!editedPreferences.has("volume"))preferences.volume=50;
+      if(!editedPreferences.has("compact"))preferences.compact=false;
     }
     if (Array.isArray(dismissed)) model.dismiss(dismissed, false);`],
  ['function chime() {','function chime() { if(window.companionQuiet)return;']
