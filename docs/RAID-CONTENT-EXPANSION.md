@@ -10,3 +10,20 @@ Sources pinned in raid-content-reference.json. The reference includes 54 bosses,
 
 ## Expanded client-dialogue fallback
 89 additional exact cast/use client-dialogue records are included where no approved Global directional instruction matches the difficulty. They display an explicitly labelled boss quote rather than an invented action, with no inferred phase. Full regional registry references are retained separately for later review, including unreleased content. Field-boss client skill IDs for Nahma and Executor Kaira are recorded as reference only; their generic Attack labels are not a verified skill-to-mechanic mapping. These field maps remain inactive pending actual mapping. Source: https://aion2pedia.com/db/npc/2600084/ and https://aion2pedia.com/db/npc/2600098/. The expanded map count is 34.
+
+## Recovered legacy Boss Telegraph audit (2026-12-02)
+
+The user's archived `boss-telegraph-callout-audit.csv` predates the raid-only restriction in v0.1.9-action.37. It contains 389 rows, 57 boss names and 20 dungeon labels; rows include cast/use/status and supporting signals, not 389 distinct actionable warnings. Use the historical review alongside the current pinned upstream registry; it is not independent verification of the current Global client.
+
+The 54 boss names in the current expansion registry all occur in the historical audit. The following three names occur only in the historical audit relative to that registry:
+
+| Dungeon / boss | Event / ID | Historical action | Review status |
+|---|---|---|---|
+| Abyssal Forge: Ludra / Central Abyss Fusion Reactor | cast 1802550 | Lasers up. Watch the floor. | Global Normal; four laser NPCs appeared after a recorded cast. Check the existing packaged raid catalog before adding anything; avoid duplicate warnings. |
+| Fire Temple / Black Smoke Murute | cast 1600720 | Get out now. | Boss owner/player response needs corroboration. Keep inactive. |
+| Fire Temple / Red Spark Ignus | cast 1600850 | Move in close to Ignus. | Boss owner/player response needs corroboration. Keep inactive. |
+| Fire Temple / Red Spark Ignus | self-abnormal 16008401 | Fire bomb on you. Drop it at the edge. | Boss owner/player response needs corroboration. Keep inactive. |
+
+Before release, reconcile the full archived audit against the packaged baseline and the expansion registry using event type, ID, boss, map, difficulty and stage; don't compare phrase counts as trigger counts. Review existing wording and use precise, short action instructions in preference to dialogue fallback when the exact trigger and difficulty are supported. Keep unsupported regional/owner mappings inactive; preserve Ludra Bingo and existing raid audio compatibility. The archived evidence scopes include 108 shared boss-status rows, 91 client-dialogue/named-mechanic rows and 28 rows requiring live mode/owner corroboration. These must not be promoted wholesale into live directional callouts.
+
+Legacy source references recorded in the audit: https://github.com/taengu/A2Tools-Plugins/blob/0ebf38883d448f8fadb2b4f07cb09dbf6fb42e46/plugins/boss-telegraph/bosses.js and https://github.com/taengu/A2Tools-Plugins/blob/0ebf38883d448f8fadb2b4f07cb09dbf6fb42e46/tools/boss-telegraph/mechanics.json.
