@@ -100,6 +100,22 @@ assert.match(localHp,/return; \/\/ Companion local HP only; never request remote
 assert(!read("objective-tracker","index.html").includes('id="feed"'));
 assert.match(read("black-cloud-cards","index.html"),/id="shop-diagnostics" hidden/);
 assert.match(read("dps-meter","meter-logic.js"),/globalThis\.MeterHistoryContent=/);
+const contentLogic=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogic");
+for(const id of [600081,600082,600083,620011,620021,620022,620025,620026,620027])assert.equal(contentLogic.historyContent({mapId:id}),"sanctuary");
+assert.equal(contentLogic.historyContent({npc:2300282}),"sanctuary");
+assert.equal(contentLogic.historyContent({targetName:"Eternal Ludra"}),"sanctuary");
+assert.equal(contentLogic.historyContent({targetName:"Isolation Specialist Rahu"}),"sanctuary");
+assert.equal(contentLogic.historyContent({targetName:"Submerged Emon"}),"transcendence");
+assert.equal(contentLogic.historyContent({npc:2300188}),"exploration");
+assert.equal(contentLogic.historyContent({npc:2300104}),"conquest");
+assert.equal(contentLogic.historyContent({mapId:600002,targetName:"Enhanced Harcon"}),"exploration");
+assert.equal(contentLogic.historyContent({mapId:600001,targetName:"Enhanced Harcon"}),"conquest");
+assert.equal(contentLogic.historyContent({targetName:"Enhanced Harcon"}),"other","ambiguous name cannot identify difficulty");
+assert.equal(contentLogic.historyContent({dummy:true,targetName:"Eternal Ludra"}),"dummy");
+assert.equal(contentLogic.historyContent({targetName:"Unrecognized boss"}),"other");
+assert(!read("dps-meter","index.html").includes('value="raid">Ludra'));
+assert.match(read("dps-meter","meter-render.js"),/Direct hit rate \(Accuracy\)/);
+console.log("PASS history classification by map, NPC and legacy boss name; ambiguous difficulty stays unknown.");
 // Local assets are optional; effect IDs and skill families must never collide.
 const iconCode=read("dps-meter","combat-icons.js");
 const iconApi=vm.runInNewContext(iconCode+"\nCombatIcons",{CompanionCombatIcons:{skills:{"1701":"ICON_CL_SKILL_001.png"},effects:{"1701":"ICON_Abnormal_DotHp.png","12":"../invalid.png"}}});

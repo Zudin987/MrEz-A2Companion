@@ -638,7 +638,7 @@ try{
  await meter.locator('#meter-tab-live').click();const practiceWrites=await shell.evaluate(()=>window.capturePolicyWrites||0);await meter.locator('#practice-duration').selectOption('60');await meter.locator('#practice-session-action').click();await meter.locator('#practice-session-status').getByText(/Active/).waitFor();assert.match(await meter.locator('#tracking-mode-summary').textContent(),/saved tracking paused/);await meter.locator('#practice-session-action').click();await meter.locator('#practice-session-status').getByText('No temporary practice session.').waitFor();assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),practiceWrites);assert.equal(await shell.evaluate(()=>window.practiceCalls),2);
  assert(await meter.locator('#capture-dummySeconds').isVisible());assert(await meter.locator('#practice-panel').isVisible());
  await meter.locator('#meter-tab-history').click();
- assert(await meter.locator('#history-period').isVisible());assert(await meter.locator('#history-content').isVisible());assert(await meter.locator('#history-outcome').isVisible());
+ assert(await meter.locator('#history-period').isVisible());assert(await meter.locator('#history-content').isVisible());assert.equal(await meter.locator('#history-content option[value=raid]').count(),0);assert(await meter.locator('#history-outcome').isVisible());
  assert.equal(await meter.locator('#history-period').inputValue(),'all');
  assert(!await meter.locator('#history-search').isVisible());assert(!await meter.locator('#transfer-out').isVisible());
  assert(!await meter.locator('#history-sort').isVisible());

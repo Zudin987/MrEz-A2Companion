@@ -157,7 +157,17 @@ const MeterLogic=(()=>{
   result.required=required;result.tone=ratio<.9?"bad":ratio<=1.1?"warn":"good";result.reason="Recent observed group DPS versus required remaining DPS";return result;
  }
  function historyMetadata(v){const rs=rows(v),own=rs.find(r=>r.own);return {ownClass:own?.job?job(own.job):null,players:rs.map(r=>r.name).filter(n=>typeof n==="string").slice(0,32),partySize:Number.isFinite(v.partySize)?v.partySize:null,dummy:typeof v.dummy==="boolean"?v.dummy:null};}
-function historyContent(x){if(x?.dummy===true)return "dummy";const id=Number(x?.mapId);if([620021,620022].includes(id))return "sanctuary";if([600081,600082,600083,620011].includes(id))return "raid";return globalThis.MeterHistoryContent?.[id]||"other";}
+function historyContent(x){
+ if(x?.dummy===true)return "dummy";
+ const data=globalThis.MeterHistoryContent||{},id=Number(x?.mapId),npc=Number(x?.npc);
+ const get=(table,key)=>table&&Object.hasOwn(table,key)?table[key]:null;
+ if([600081,600082,600083,620011,620021,620022,620025,620026,620027].includes(id))return "sanctuary";
+ const map=get(data.maps,id);if(map)return map;
+ const exact=get(data.npcs,npc);if(exact)return exact;
+ const name=String(x?.targetName??"").normalize("NFKC").trim().toLowerCase().replace(/\s+/g," ");
+ if(["eternal ludra","isolation specialist rahu"].includes(name))return "sanctuary";
+ return get(data.names,name)||"other";
+}
 function historyFilter(items,f,now=Date.now()){
  const day=new Date(now);day.setHours(0,0,0,0);let from=null,to=null;
  if(f.period==="today")from=+day;

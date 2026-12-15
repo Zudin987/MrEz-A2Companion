@@ -5,6 +5,7 @@ import {iconColor} from './icon-palette.mjs';
 import {stageShopVision} from './stage-shop-vision.mjs';
 import {simplifyAssistants} from './simplify-assistants.mjs';
 import {stageCombatIcons} from './combat-icon-pack.mjs';
+import {buildHistoryContent} from './history-content-catalog.mjs';
 
 const bundle = path.resolve(process.argv[2]);
 const src = new URL('../assistants/', import.meta.url);
@@ -49,25 +50,12 @@ for(const name of ['panel.js','widget.js']){
  if(!old.includes('Order in the A2Tools feed'))throw Error('Shop branding label missing: '+name);
  fs.writeFileSync(file,old.replaceAll('Order in the A2Tools feed','Order in the shop stock feed'));
 }
-// Content filters use the pinned upstream game catalog.
+// Content filters use explicit boss categories and dungeon difficulty.
 const meterLogicPath=path.join(bundle,'dps-meter','meter-logic.js');
 const upstream=path.resolve(bundle,'..','..');
-if(fs.existsSync(meterLogicPath)){
- const maps=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/dungeons/en.json'),'utf8'));
- const npcs=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/npcs/en.json'),'utf8'));
- const stageFamilies=new Set(Object.values(npcs).filter(n=>n&&typeof n==='object'&&n.dungeonId&&/\d/.test(String(n.tier||''))).map(n=>Math.floor(Number(n.dungeonId)/10)*10));
- const content={};
- for(const [key,row] of Object.entries(maps)){
-   const id=Number(key),family=Math.floor(id/10)*10;
-   if(stageFamilies.has(family))content[id]='transcendence';
-   else if(row.difficulty==='exploration')content[id]='exploration';
-   else if(['normal','hard'].includes(row.difficulty))content[id]='conquest';
-   else if(id>=600000&&id<610000&&Object.keys(maps).filter(k=>Math.floor(Number(k)/10)*10===family).length<9){
-     const type={1:'exploration',2:'conquest',3:'conquest'}[id%10];if(type)content[id]=type;
-   }
- }
- fs.writeFileSync(meterLogicPath,'globalThis.MeterHistoryContent='+JSON.stringify(content)+';\n'+fs.readFileSync(meterLogicPath,'utf8'));
-}
+const maps=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/dungeons/en.json'),'utf8'));
+const npcs=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/npcs/en.json'),'utf8'));
+fs.writeFileSync(meterLogicPath,'globalThis.MeterHistoryContent='+JSON.stringify(buildHistoryContent(maps,npcs))+';\n'+fs.readFileSync(meterLogicPath,'utf8'));
 // Shared runtime and private local artwork, before the bundle fingerprint.
 for(const id of ['dps-meter','heal-alert'])for(const name of ['combat-icons.js','combat-icons.css'])fs.copyFileSync(new URL('shared/'+name,src),path.join(bundle,id,name));
 stageCombatIcons(bundle,upstream,process.argv[3]);
