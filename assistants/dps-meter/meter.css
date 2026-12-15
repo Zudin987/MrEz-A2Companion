@@ -1235,3 +1235,42 @@ body>.hud.detail-window.player-report{width:min(var(--detail-width,500px),100vw)
 .detail-window .detail-resize{position:fixed;right:3px;bottom:3px;margin:0;width:19px;height:19px;z-index:9;cursor:nwse-resize;border:0;border-radius:3px;opacity:.8;background:linear-gradient(135deg,transparent 48%,#b6a17b 49%,#b6a17b 54%,transparent 55%,transparent 68%,#b6a17b 69%,#b6a17b 75%,transparent 76%)}
 .detail-window .detail-resize:hover,.detail-window .detail-resize:focus-visible{opacity:1;outline:1px solid #b6a17b}
 .detail-window.detail-locked .detail-resize{display:none}
+
+/* Raid Focus: one glance at live group output, then HP and clear forecast.
+   Shared renderer; no preference migration or extra opaque panel. */
+.meter .group-pace { display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;gap:4px 10px;padding:5px var(--inset,8px) 6px;min-width:0; }
+.meter .group-pace-main,.meter .group-pace-right { display:flex;flex-direction:column;gap:1px;min-width:0; }
+.meter .group-pace-right { align-items:flex-end;text-align:right; }
+.meter .group-pace-label,.meter .group-pace-required-label { font-size:calc(10px * var(--v-small-size,1));line-height:1.2;color:#c5ceda; }
+.meter .group-pace-value { font-size:clamp(19px,calc(25px * var(--v-number-size,1)),30px);font-weight:750;line-height:1.12;letter-spacing:-.025em;color:#eef3f8; }
+.meter .group-pace-required { font-size:clamp(13px,calc(17px * var(--v-number-size,1)),21px);font-weight:650;line-height:1.15;color:#e7edf5;white-space:nowrap; }
+.meter .group-pace-average,.meter .group-pace-need { font-size:calc(10px * var(--v-small-size,1));line-height:1.2;color:#b1bdcb;margin:0;white-space:normal; }
+.meter .group-pace-status { font-size:calc(12px * var(--v-small-size,1));font-weight:650;line-height:1.15;color:#c2ccd8; }
+.meter .group-pace :is(.group-pace-value,.group-pace-status)[data-quality=good]{color:#8ed3ad}
+.meter .group-pace :is(.group-pace-value,.group-pace-status)[data-quality=warn]{color:#e4bd73}
+.meter .group-pace :is(.group-pace-value,.group-pace-status)[data-quality=bad]{color:#f28b8b}
+.meter.accessible-pace .group-pace :is(.group-pace-value,.group-pace-status)[data-quality=good]{color:#70d9ff}
+.meter.accessible-pace .group-pace :is(.group-pace-value,.group-pace-status)[data-quality=bad]{color:#ffab57}
+.meter .group-pace [hidden],.meter .raid-eta[hidden]{display:none!important}
+.meter.raid-focus .meter-summary .target{font-size:calc(13px * var(--v-header-size,1))}
+.meter.raid-focus .meter-summary .total{font-size:11px;color:#acb8c5;font-weight:500}
+.meter.raid-focus .target-hp-label{font-size:clamp(14px,calc(18px * var(--v-header-size,1)),22px);line-height:1.15}
+.meter.raid-focus .hp-track{height:7px}
+.meter.raid-focus .meter-prediction{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:4px;font-size:clamp(11px,calc(14px * var(--v-number-size,1)),17px);font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.meter.raid-focus .meter-prediction[hidden]{display:none}
+.meter.raid-focus .meter-prediction .enrage{font-size:clamp(12px,calc(16px * var(--v-number-size,1)),19px);color:#e9c991}
+.meter.raid-focus .meter-prediction .raid-eta{text-align:center;color:#e3eaf1}
+.meter.raid-focus .meter-prediction .enrage-margin{text-align:right}
+.meter.raid-focus .meter-prediction .enrage[data-urgency=critical]{color:#ff9398}
+.meter.raid-focus .meter-prediction .enrage[data-urgency=soon]{color:#f3c56e}
+.meter.raid-focus .meter-row .power{color:#a9b7c6;font-weight:500}
+.meter.raid-focus .meter-row .metric{font-size:clamp(12px,calc(14.5px * var(--v-number-size,1)),19px)}
+.meter.raid-focus .meter-row .now-dps{font-size:calc(11px * var(--v-small-size,1))}
+.meter.narrow .group-pace{gap:4px 6px}
+.meter.narrow .group-pace-value{font-size:clamp(17px,calc(22px * var(--v-number-size,1)),26px)}
+.meter.narrow.raid-focus .meter-prediction{font-size:11px}
+.meter.narrow.raid-focus .meter-prediction .enrage{font-size:12px}
+
+.meter.raid-focus .group-pace-need { min-height:1.2em }
+.meter.raid-focus .group-pace-value { font-variant-numeric:tabular-nums; overflow:hidden;text-overflow:ellipsis; }
+.meter.raid-focus .group-pace-required,.meter.raid-focus .group-pace-status { max-width:100%;overflow:hidden;text-overflow:ellipsis; }
