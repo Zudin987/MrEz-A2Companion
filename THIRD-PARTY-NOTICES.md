@@ -10,3 +10,8 @@ The v1.1 timer catalog uses English names and schedule data from the supplied A2
 ## Cooldown protocol references
 
 The new independent Rust decoder uses protocol layout facts from [RATmeter (GPL-3.0)](https://github.com/Kuroukihime/AIon2-Dps-Meter/blob/master/AionDpsMeter.Services/PacketProcessing/Processors/SkillCdUpdateProcessor.cs) and [Wingbeat SkillStartWire](https://github.com/Klauensprung/Wingbeat-Aion-Dps-Meter/blob/main/AionDpsMeter/SkillStartWire.cs). The cooldown decoder includes protocol references only. Its implementation does not introduce any additional executable, artwork or voice assets.
+
+
+## Personal ranking diagnostic
+
+The own-ranking (57 8D) layout is adapted from the [A2Tools PvP Tracker decoder](https://github.com/taengu/A2Tools-Plugins/blob/main/plugins/death-recap/manifest.json) by A2 Tools and Nullception. The ranking JSON KDA keys are corroborated by the pinned A2Tools capture/rankings.rs fixture. The comparison logic is local to Companion; no external upload or active game request is used.

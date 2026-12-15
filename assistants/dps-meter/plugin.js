@@ -29,7 +29,22 @@ async function savePvp(){if(!pvp||pvpWriting)return;pvpWriting=true;try{while(pv
 function pvpChanged(){pvpDirty=true;pvpHistorySig="";pvpStatus();void savePvp();}
 function schedulePvp(){clearTimeout(pvpTimer);pvpTimer=null;const view=pvp?.view();if(!view)return;const remaining=view.last+PvpSessions.timeout(prefs.pvpTimeout)*60000-Date.now();if(remaining<=0){pvp.end();pvpChanged();return;}pvpTimer=setTimeout(()=>{if(pvp?.expire(Date.now(),prefs.pvpTimeout)){pvpChanged();paint(true);}else schedulePvp();},remaining+5);}
 function endPvp(){pvpCollapsed=false;if(pvp?.end()){schedulePvp();pvpChanged();paint(true);}}
+const pvpAccuracy=PvpAccuracy.create();
+function renderPvpAccuracy(){
+ const v=pvpAccuracy.view(),fmt=n=>n==null?"—":n.toLocaleString();
+ $("pvp-accuracy-status").textContent=v.status;
+ $("pvp-accuracy-timing").textContent="Samples: "+v.samples+" · Ignored: "+v.rejected+(v.baselineAt?" · Baseline: "+new Date(v.baselineAt).toLocaleTimeString()+" · Last row: "+new Date(v.lastAt).toLocaleTimeString():"");
+ const rows=[["Official total",v.server],["Official change",v.official],["Companion change",v.local],["Difference (Companion − official)",v.difference]];
+ $("pvp-accuracy-rows").replaceChildren(...rows.map(([label,values])=>{const tr=document.createElement("tr"),th=document.createElement("th");th.scope="row";th.textContent=label;tr.append(th);for(const k of PvpSessions.kinds){const td=document.createElement("td");td.textContent=fmt(values?.[k]);tr.append(td);}return tr;}));
+}
+$("pvp-accuracy-reset").onclick=()=>{pvpAccuracy.reset();renderPvpAccuracy();};
+a2.on("decoded:own-ranking-kda",(row,meta)=>{
+ if(!gameRunning||pvpLoading||!pvp||!pvp.key()||pvp.key()!==PvpSessions.identity(character))return;
+ const total=pvp.data().profiles.find(p=>p.key===pvp.key())?.total||{kill:0,death:0,assist:0};
+ if(pvpAccuracy.observe(row,meta,character,total,Date.now()))renderPvpAccuracy();
+});
 function renderPvp(){
+ renderPvpAccuracy();
  const data=pvp?.data(),select=$("pvp-character"),list=$("pvp-history-list"),totals=$("pvp-totals");
  const profiles=data?.profiles||[],selected=pvpSelected&&profiles.some(p=>p.key===pvpSelected)?pvpSelected:pvp?.key()||profiles[0]?.key||"";
  const options=[...new Set([selected,...profiles.map(p=>p.key)].filter(Boolean))];
@@ -225,7 +240,7 @@ a2.on("character",value=>{
  if(character?.name&&value?.name&&(character.name!==value.name||character.serverId&&value.serverId&&character.serverId!==value.serverId)){
   forgetEncounter();buffSample=null;
  }
- const identityChanged=PvpSessions.identity(character)!==PvpSessions.identity(value);character=value;if(pvp){if(pvp.character(value))pvpChanged();if(identityChanged){pvpCollapsed=false;pvpSelected=null;schedulePvp();}}paint(identityChanged);
+ const identityChanged=PvpSessions.identity(character)!==PvpSessions.identity(value);character=value;if(pvp){if(pvp.character(value))pvpChanged();if(identityChanged){pvpAccuracy.reset();pvpCollapsed=false;pvpSelected=null;schedulePvp();}}paint(identityChanged);
 });
 a2.on("companionStandby",value=>{
  const wasOutside=standbyTelemetry?.outside===true;
@@ -235,7 +250,7 @@ a2.on("companionStandby",value=>{
 });
 a2.on("game",value=>{
  gameRunning=value?.running===true;
- if(!gameRunning){pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
+ if(!gameRunning){pvpAccuracy.reset();pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
  paint();
 });
 function paintAppearance(overrides={}){

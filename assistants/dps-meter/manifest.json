@@ -9,9 +9,85 @@
     "storage",
     "widgets",
     "events:character",
-    "events:kda"
+    "events:kda",
+    "decoder:own-ranking-kda"
   ],
-  "decoders": [],
+  "decoders": [
+    {
+      "name": "own-ranking-kda",
+      "opcode": "57 8D",
+      "fields": [
+        {
+          "name": "status",
+          "type": "u16"
+        },
+        {
+          "name": "type",
+          "type": "u8"
+        },
+        {
+          "type": "skip:1"
+        },
+        {
+          "name": "place",
+          "type": "u32"
+        },
+        {
+          "name": "character",
+          "type": "u32"
+        },
+        {
+          "type": "skip:4"
+        },
+        {
+          "name": "nameBytes",
+          "type": "list",
+          "count": "varint",
+          "fields": [
+            {
+              "name": "byte",
+              "type": "u8"
+            }
+          ]
+        },
+        {
+          "name": "legionBytes",
+          "type": "list",
+          "count": "varint",
+          "fields": [
+            {
+              "type": "skip:1"
+            }
+          ]
+        },
+        {
+          "type": "skip:11"
+        },
+        {
+          "name": "points",
+          "type": "u64"
+        },
+        {
+          "name": "recordBytes",
+          "type": "list",
+          "count": "varint",
+          "fields": [
+            {
+              "name": "byte",
+              "type": "u8"
+            }
+          ]
+        },
+        {
+          "type": "skip:8"
+        },
+        {
+          "name": "grade",
+          "type": "u32"
+        }
+      ]
+    }
+  ],
   "ui": {
     "panel": {
       "width": 680,

@@ -201,3 +201,27 @@ const restored=PvP.create(JSON.parse(JSON.stringify(pv.data())));restored.charac
 const anywhere=PvP.create();anywhere.character({name:"Anywhere",serverId:1301});assert(anywhere.add(ev("kill",11),t,5));assert.equal(anywhere.view().location,"Unknown location");assert(anywhere.area(888888));assert.equal(anywhere.view().counts.kill,1);assert.equal(anywhere.view().location,"Map 888888");assert(anywhere.add(ev("assist",12,t+1000),t+1000,5));assert(anywhere.area(20));assert(anywhere.add(ev("death",13,t+2000),t+2000,5));assert.equal(anywhere.view().total.kill,1);assert.equal(anywhere.view().total.assist,1);assert.equal(anywhere.view().total.death,1);assert.equal(anywhere.view().location,"Abyss");assert.equal(PvP.timeout("bad"),5);assert.equal(PvP.timeout(10),10);console.log("PASS PvP KDA sessions, timeout, deduplication, location, manual close and character persistence");
 
 assert.equal(m.historyContent({dummy:true,mapId:620021}),"dummy");assert.equal(m.historyContent({mapId:620021}),"sanctuary");assert.equal(m.historyContent({mapId:600083}),"sanctuary");assert.equal(m.historyContent({targetName:"Eternal Ludra"}),"sanctuary");assert.equal(m.historyContent({targetName:"  Isolation Specialist Rahu  "}),"sanctuary");assert.equal(m.historyContent({targetName:"Eternal Ludra",dummy:true}),"dummy");assert.equal(m.historyContent({mapId:123}),"other");assert.equal(m.appearance({scale:150}).scale,140);
+
+const Accuracy=vm.runInNewContext(fs.readFileSync(new URL("../assistants/dps-meter/pvp-accuracy.js",import.meta.url),"utf8")+"\nPvpAccuracy",{TextDecoder,Uint8Array});
+const rankingBytes=s=>Array.from(Buffer.from(s),byte=>({byte}));
+const ranking=(kill,death,assist)=>({status:0,type:1,place:123,character:456,nameBytes:rankingBytes("Tester"),recordBytes:rankingBytes(JSON.stringify({kill_count:kill,death_count:death,assist_count:assist}))});
+const who={name:"Tester",serverId:1301},accuracy=Accuracy.create(),local=(kill,death,assist)=>({kill,death,assist});
+assert.equal(Accuracy.decode(ranking(8069,456,7298)).official.assist,7298);
+assert.equal(Accuracy.decode({...ranking(1,2,3),recordBytes:rankingBytes('{"kill_count":1,"death_count":2}')}),null);
+assert.equal(Accuracy.decode({...ranking(1,2,3),type:5}),null);
+assert.equal(Accuracy.decode({...ranking(1,2,3),recordBytes:rankingBytes('{"kill_count":-1,"death_count":2,"assist_count":3}')}),null);
+assert(accuracy.observe(ranking(10,5,20),{character:who,at:t},who,local(1,1,2),t));
+assert.equal(accuracy.view().official.assist,0);
+assert(accuracy.observe(ranking(10,5,21),{character:who,at:t+1000},who,local(1,1,2),t+1000));
+assert.equal(accuracy.view().difference.assist,-1);
+assert(accuracy.observe(ranking(10,5,21),{character:who,at:t+2000},who,local(1,1,3),t+2000));
+assert.equal(accuracy.view().difference.assist,0);
+assert(!accuracy.observe(ranking(10,5,21),{character:who,at:t+2000},who,local(1,1,3),t+2000));
+assert(accuracy.observe(ranking(10,5,22),{character:{...who,serverId:1302},at:t+3000},who,local(1,1,3),t+3000));
+assert.equal(accuracy.view().samples,3);assert.equal(accuracy.view().rejected,1);
+assert(accuracy.observe(ranking(10,5,22),{character:who,at:t},who,local(1,1,3),t+30000));
+assert.equal(accuracy.view().samples,3);
+assert(accuracy.observe(ranking(0,0,0),{character:who,at:t+31000},who,local(1,1,3),t+31000));
+assert.equal(accuracy.view().official.assist,0);assert.equal(accuracy.view().difference.assist,0);
+accuracy.reset();assert.equal(accuracy.view().server,null);assert.equal(accuracy.view().samples,0);
+console.log("PASS personal ranking KDA diagnostic validation, deltas, replay, identity, and reset");
