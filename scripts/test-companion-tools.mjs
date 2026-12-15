@@ -128,7 +128,14 @@ assert.equal(iconApi.resolve(99999999),null);
 const iconFallback=vm.runInNewContext(iconCode+"\nCombatIcons",{});
 assert.equal(iconFallback.resolve(17010001),null);
 for(const id of ["dps-meter","heal-alert"])assert.match(read(id,"combat-icons-data.js"),/^globalThis\.CompanionCombatIcons=/);
-console.log("PASS combat icon lookup: exact effect IDs, skill families, missing assets and unsafe paths.");
+const localIcons=vm.runInNewContext(iconCode+"\nCombatIcons",{CompanionSkillIndex:{byId:{"17010000":"exact.webp"},byName:{"voice of doom":"name.webp","bad":"../bad.webp"}}});
+assert.equal(localIcons.resolve(17010000,"skill","Voice of Doom"),"assets/skills/exact.webp");
+assert.equal(localIcons.resolve(99999999,"skill","  VOICE   OF DOOM "),"assets/skills/name.webp");
+assert.equal(localIcons.resolve(17010001),null);
+assert.equal(localIcons.resolve(1,"skill","bad"),null);
+assert.equal(localIcons.resolve(1,"effect","Voice of Doom"),null);
+assert.match(read("dps-meter","combat-icons-data.js"),/globalThis\.CompanionSkillIndex=/);
+console.log("PASS combat icon lookup: local exact IDs, normalized names, legacy effect IDs, missing assets and unsafe paths.");
 const colored=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogic");for(const job of ["templar","gladiator","assassin","ranger","sorcerer","elementalist","cleric","chanter","fighter"])assert.match(colored.color(job),/^#[0-9a-f]{6}$/i);
 
 assert.equal(events.filter(x=>x.id.startsWith("boss-executor-")).length,3);assert.equal(bosses.find(x=>x.id==="field:2001").starts.join(","),"630,1350");

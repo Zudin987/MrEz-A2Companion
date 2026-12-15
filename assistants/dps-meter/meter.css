@@ -785,7 +785,9 @@ body>.hud.detail-window.player-report{
 .player-report .analysis-columns span:not(:first-child),.player-report .skill-extra{text-align:right}
 .player-report .skill-row{font-size:13px;min-height:37px;row-gap:4px;padding-block:6px;background:#ffffff04}
 .player-report .skill-row:hover,.player-report .skill-row[aria-expanded=true]{background:#ffffff09;border-color:var(--skill-accent)}
-.player-report .skill-row .skill-symbol{width:4px;height:14px;border-radius:3px;background:var(--skill-accent);border:0;font-size:0}
+.player-report .skill-row .skill-symbol{width:26px;height:26px;border-radius:4px;background:#ffffff09;border:1px solid #ffffff18;font-size:15px;flex:none;overflow:hidden}
+.player-report .skill-row .skill-symbol[data-combat-icon=true]{width:26px;height:26px;background:transparent;border-color:transparent}
+.player-report .skill-row .skill-symbol img{width:100%;height:100%;object-fit:contain}
 .player-report .skill-name{font-weight:500}
 .player-report .skill-extra{color:#c4d8e9}
 .player-report .skill-extra,.player-report .skill-share,.player-report .skill-damage{font-size:12px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
