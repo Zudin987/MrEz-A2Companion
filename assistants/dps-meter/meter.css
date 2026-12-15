@@ -1283,7 +1283,7 @@ body>.hud.detail-window.player-report{width:min(var(--detail-width,500px),100vw)
 }
 .meter:not(.is-standby)[data-header-style=portrait] .meter-header::before{
  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
- background:linear-gradient(90deg,#171b25e8,#201c2a96 52%,#211c2a22),linear-gradient(0deg,#1b1e27ed,transparent 75%),url("assets/standby.webp") center 46%/cover no-repeat;
+ background:linear-gradient(90deg,#171b25e8,#201c2a96 52%,#211c2a22),linear-gradient(0deg,#1b1e27ed,transparent 75%),var(--standby-header-image,url("assets/standby.webp")) center 46%/cover no-repeat;
  opacity:calc(var(--alpha)*.63);
 }
 .meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .meter-summary{

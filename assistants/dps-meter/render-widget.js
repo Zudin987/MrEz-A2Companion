@@ -1,4 +1,4 @@
-let previous="",collapsed=false,current=null,lastMode=null,modeEffect=null,grip=null,drag=null,meterLocked=false,wallpaperRequest=null;
+let previous="",collapsed=false,current=null,lastMode=null,modeEffect=null,grip=null,drag=null,meterLocked=false,wallpaperRequest=null,wallpaperValue=null;
 const root=document.getElementById("meter");
 document.documentElement.classList.add("meter-overlay-document");
 const detailWindow=a2.widget.name==="player-details";
@@ -61,16 +61,23 @@ function paint(){if(!current)return;root.hidden=false;
  const mode=standby?"standby":"combat",entry=prefs.motionEntry||"fade";if(lastMode!==mode){modeEffect?.cancel();if(lastMode!==null&&entry!=="off"&&MeterLogic.motionAllowed(prefs,current.view,document.hidden)&&!matchMedia("(prefers-reduced-motion: reduce)").matches){const from=entry==="slide"?{opacity:0,transform:"translateY(4px)"}:entry==="scale"?{opacity:0,transform:"scale(.97)"}:{opacity:0};modeEffect=root.animate([from,{opacity:1,transform:"none"}],{duration:MeterLogic.motionDuration(260,prefs),easing:"ease-out"});}lastMode=mode;}
  if(standby){
   StandbyCard.render(root,standby,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"settings"}).catch(()=>{});},prefs.canShowLast?()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"last-encounter"}).catch(()=>{});}:null,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"pvp-collapse"}).catch(()=>{});});
-  const revision=current.wallpaperRevision||0;
-  if(revision!==wallpaperRequest){
-   wallpaperRequest=revision;
-   StandbyCard.setWallpaper(root,null);
-   if(revision)void a2.widget.post({action:"standby-wallpaper",revision}).catch(()=>{if(wallpaperRequest===revision)wallpaperRequest=null;});
-  }
  }else MeterRender.render(root,current.view,prefs,r=>{if(!meterLocked&&!prefs.lock)a2.widget.post({action:"details",id:r.id}).catch(()=>{});},(action,value)=>{
   if(action==="collapse"){collapsed=!collapsed;MeterRender.collapse(root,collapsed);return;}
   a2.widget.post({action,value}).catch(()=>{});
  });
+ // One cached photo, one request per revision. Combat can be the first
+ // visible mode after startup; artwork-free styles never need a new fetch.
+ const revision=current.wallpaperRevision||0;
+ const needsWallpaper=!!standby||prefs.headerStyle==="portrait";
+ if(revision!==wallpaperRequest){
+  wallpaperValue=null;
+  wallpaperRequest=null;
+  if(!revision||needsWallpaper){
+   wallpaperRequest=revision;
+   if(revision)void a2.widget.post({action:"standby-wallpaper",revision}).catch(()=>{if(wallpaperRequest===revision)wallpaperRequest=null;});
+  }
+ }
+ StandbyCard.setWallpaper(root,wallpaperValue);
  syncTracking(prefs,standby);
  if(!grip){grip=document.createElement("span");grip.className="meter-resize";grip.title="Drag to resize overlay";root.append(grip);
   grip.addEventListener("pointerdown",e=>{if(e.button!==0||meterLocked||current.prefs?.lock)return;e.stopPropagation();e.preventDefault();const width=Math.max(320,Math.min(640,Number(current.prefs?.width)||398));drag={x:e.screenX,start:width,width,id:e.pointerId};grip.setPointerCapture(e.pointerId);});
@@ -112,11 +119,11 @@ document.addEventListener("visibilitychange",reportBoss);
 a2.on("widget",data=>{
  if(!data)return;
  if(Object.hasOwn(data,"standbyWallpaper")){
-  if(data.revision===wallpaperRequest)StandbyCard.setWallpaper(root,data.standbyWallpaper);
+  if(data.revision===wallpaperRequest&&data.revision===current?.wallpaperRevision){wallpaperValue=StandbyCard.validWallpaper(data.standbyWallpaper)?data.standbyWallpaper:null;StandbyCard.setWallpaper(root,wallpaperValue);}
   return;
  }
  const sig=data.companionRevision||JSON.stringify(data);
- if(sig===previous&&!(data.standby&&wallpaperRequest===null)){reportBoss();return;}
+ if(sig===previous&&!((data.standby||data.prefs?.headerStyle==="portrait")&&wallpaperRequest===null)){reportBoss();return;}
  previous=sig;current=data;paint();reportBoss();
 });
 

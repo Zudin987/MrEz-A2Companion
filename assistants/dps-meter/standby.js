@@ -163,10 +163,17 @@ const StandbyCard = (() => {
   }
 
   function setWallpaper(root, value) {
+    // Share the same validated image with the combat portrait, even before
+    // a Standby Card has been created in this root.
+    const custom = validWallpaper(value);
+    const image = custom ? 'url("' + value + '")' : "";
+    if (root.style.getPropertyValue("--standby-header-image") !== image) {
+      if (image) root.style.setProperty("--standby-header-image", image);
+      else root.style.removeProperty("--standby-header-image");
+    }
     const nodes = cards.get(root);
-    if (!nodes) return;
-    const src = validWallpaper(value) ? value : sample;
-    if (nodes.wallpaper.getAttribute("src") !== src) nodes.wallpaper.src = src;
+    const src = custom ? value : sample;
+    if (nodes && nodes.wallpaper.getAttribute("src") !== src) nodes.wallpaper.src = src;
   }
 
   async function readWallpaper(file, width=398) {
