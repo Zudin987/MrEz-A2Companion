@@ -14,8 +14,23 @@ function scheduleIdlePaint(){
 function forgetEncounter(keepWatch=false){standbyForIdle=false;manualLast=false;lastEncounter=null;clearTimeout(idleTimer);idleTimer=null;if(live)remember(live,true);if(!keepWatch){detached.clear();embedded.clear();$("skills").replaceChildren();}retained=null;idleSince=null;live=null;quickFight=null;quickToken++;acc=null;peak=0;}
 const feedback=m=>Companion.put($("feedback"),m);
 const appearanceFeedback=m=>Companion.put($("appearance-feedback"),m);
-const previewDemos=[MeterLogic.demo(),MeterLogic.demo(true)];
-let previewFrame=0,appearanceBase="";
+let previewFrame=0,appearanceBase="",previewTimer=null,previewPaused=false,previewOverrides={};
+const PREVIEW_INTERVAL=700;
+function previewCanAnimate(){return ready&&visible&&activeMeterTab==="appearance"&&!document.hidden&&!previewPaused&&$("visual-preview-state").value!=="standby"&&!$("meter-appearance").querySelector(".editor-standby-mode");}
+function syncPreviewLoop(){
+ const running=previewCanAnimate(),button=$("appearance-auto");
+ button.disabled=$("visual-preview-state").value==="standby";
+ button.textContent=previewPaused?"Resume preview":"Pause preview";
+ button.setAttribute("aria-pressed",String(previewPaused));
+ $("appearance-preview-status").textContent=running?"● Simulated combat · live":previewPaused?"Preview paused":"Static preview";
+ if(!running){clearTimeout(previewTimer);previewTimer=null;return;}
+ if(previewTimer===null)previewTimer=setTimeout(()=>{previewTimer=null;if(!previewCanAnimate())return;previewFrame++;paintAppearance();syncPreviewLoop();},PREVIEW_INTERVAL);
+}
+function advancePreview(resume=false){
+ if(resume)previewPaused=false;
+ previewFrame++;paintAppearance();syncPreviewLoop();
+}
+document.addEventListener("visibilitychange",syncPreviewLoop);
 for(const [height,label] of [[20,"Dense"],[22,"Compact"],[25,"Standard"],[28,"Roomy"],[32,"Large"],[36,"Tall"]])$("rowHeight").add(new Option(label+" ("+height+" px)",String(height)));
 const WALLPAPER_KEY="meter-standby-wallpaper";
 let reportBoss=false;
@@ -170,7 +185,7 @@ for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selec
 $("open-visuals").onclick=()=>selectMeterTab("appearance");
 $("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-content").focus({preventScroll:true});};
 let detailWatchSignature="";function syncDetailWatch(){if(typeof a2.meterDetails!=="function")return;const ids=prefs.record?[null,null]:[visible&&activeMeterTab==="live"&&!previewMode?embedded.id():null,prefs.overlay&&!quickFight?detached.id():null];const sig=JSON.stringify([live?.id,ids,prefs.record]);if(sig===detailWatchSignature)return;detailWatchSignature=sig;void a2.meterDetails(ids).catch(()=>{if(detailWatchSignature===sig)detailWatchSignature="";});}
-function paint(force=false){if(!ready)return;scheduleIdlePaint();if(visible&&activeMeterTab==="pvp"&&force)renderPvp();
+function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint();if(visible&&activeMeterTab==="pvp"&&force)renderPvp();
  if(visible&&activeMeterTab==="live")trackingEvidence();
  const shown=currentDisplay(),v=previewMode?MeterLogic.demo():live||retained;
  if(!prefs.overlay)detached.clear();
@@ -198,12 +213,12 @@ function paint(force=false){if(!ready)return;scheduleIdlePaint();if(visible&&act
    const look=MeterLogic.standbyLook(prefs);
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
-   void overlay({standby,wallpaperRevision,prefs:{width,scale,lock,opacity,overall,animation,motion,...card,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys}});
+   void overlay({standby,wallpaperRevision,prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys}});
    return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(output.kind==="hidden"){void overlay(null);return;}
- const displayed=quickFight||shown,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,best=displayed.ended&&displayed.outcome==="kill"&&MeterLogic.coverage(displayed)==="Good"?MeterLogic.personalBest(history,displayed):null,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,personalBest:!!best&&best.id===displayed.id,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,prefs:{...combatPrefs(displayed),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -220,7 +235,7 @@ a2.on("companionBuffSample",data=>{buffSample={...data,at:Date.now()};});
 a2.on("companionMeter",v=>{if(!ready)return;if(v&&(!v.idle||live?.id!==v.id)){standbyForIdle=false;manualLast=false;}if(live?.id&&live.id!==v?.id){lastEncounter=MeterLogic.freezeEncounter(live);remember(live,true);if(!v&&prefs.preserveEncounter){retained=MeterLogic.freezeEncounter(live);idleSince??=Date.now();}else{retained=null;idleSince=null;}}if(live?.id!==v?.id){peak=0;confirmedTracking=null;}if(live?.id!==v?.id){quickFight=null;quickToken++;acc=null;const key=v?.mapId+":"+v?.npc;$("enrage-seconds").value=String(enrageDurations[key]||0);}live=v&&typeof v==="object"?CombatReview.ingest(v,live,buffSample):null;if(live){retained=null;if(live.idle)idleSince??=Date.now();else idleSince=null;}prune();if(live){acc=MeterLogic.sample(acc,live);live={...live,performance:MeterLogic.averages(acc)};const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);if(live.idle)lastEncounter=MeterLogic.freezeEncounter(live);}paint();});
 a2.on("companionMeterReset",()=>{forgetEncounter(true);paint(true);});
 a2.on("companionOpenSettings",()=>selectMeterTab("settings"));
-a2.on("visible",v=>{visible=v!==false;if(visible)paint(true);else{cancelClear();cancelSingleDelete();cancelPresetReview();confirmedTracking=null;}});
+a2.on("visible",v=>{visible=v!==false;syncPreviewLoop();if(visible)paint(true);else{cancelClear();cancelSingleDelete();cancelPresetReview();confirmedTracking=null;}});
 a2.on("character",value=>{
  if(character?.name&&value?.name&&(character.name!==value.name||character.serverId&&value.serverId&&character.serverId!==value.serverId)){
   forgetEncounter();buffSample=null;
@@ -239,11 +254,14 @@ a2.on("game",value=>{
  paint();
 });
 function paintAppearance(overrides={}){
- const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look={...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...overrides};
+ const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look={...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...previewOverrides,...overrides};
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
  $("effective-theme").textContent=(comparing?"Previewing previous look · ":lookDraft?"Previewing changes to base · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,""))+" ("+themeScopeText(scope).toLowerCase()+" override; overridden base edits may not appear in game)":"base appearance");
  const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,performanceWindow:look.performanceWindow},MeterLogic.standbyLook({...look,standbyInfo:prefs.standbyInfo}));StandbyCard.setWallpaper(preview,wallpaper);return;}
- const demo=previewDemos[previewFrame],count=Number($("visual-preview-size").value),list=count===3?[demo.rows[0],demo.rows[1],demo.rows.find(x=>x.own)]:demo.rows.slice(0,count);for(let i=list.length;i<count;i++){const row=demo.rows[i%demo.rows.length];list.push({...row,id:100+i,name:"Sample "+(i+1),own:false,damage:Math.round(row.damage*.48),dps:Math.round(row.dps*.48)});}const total=list.reduce((n,row)=>n+row.damage,0);$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;MeterRender.render($("appearance-live-preview"),{...demo,rows:list.map(row=>({...row,share:total?100*row.damage/total:0,...($("visual-preview-state").value==="dead"&&row.own?{dead:true,deaths:1}:{})})),total,partySize:count,partyCurrentDps:list.reduce((n,row)=>n+(row.currentDps||0),0),partyAverageDps:list.reduce((n,row)=>n+row.dps,0)},{...look,enrageDurations:{"1:42":$("visual-preview-state").value==="warning"?Math.floor(demo.duration/1000)+15:465}});
+ const count=Number($("visual-preview-size").value),scene=$("visual-preview-state").value,demo=MeterLogic.motionDemo(previewFrame,count,scene),root=$("appearance-live-preview");
+ root.dataset.previewTick=String(previewFrame);
+ MeterRender.render(root,demo,{...look,enrageDurations:{"1:42":scene==="warning"?Math.floor(demo.duration/1000)+15:465}});
+
 }
 function paintStandby(look){
  const preview=$("standby-preview");
@@ -323,7 +341,7 @@ function resetCategory(box,label){
 }
 for(const box of document.querySelectorAll(".appearance-options details.visual-group")){
  if(box.querySelector("input,select")?.id.startsWith("theme-"))continue;
- resetCategory(box,box.querySelector("summary").textContent.toLowerCase());
+ resetCategory(box,box.querySelector("summary").textContent.toLowerCase().replace("layout & motion","layout"));
 }
 resetCategory($("panel-options"),"opacity and scale");
 resetCategory($("bar-options"),"bar layout");
@@ -344,7 +362,7 @@ $("quick-text-size").onchange=()=>{const n=Number($("quick-text-size").value);if
 $("crop-center").onclick=()=>{for(const id of ["crop-x","crop-y"]){$(id).value="0";$(id).dispatchEvent(new Event("input",{bubbles:true}));}};
 let pendingPreview=0;
 function schedulePreview(key,value){
- cancelAnimationFrame(pendingPreview);
+ previewOverrides={[key]:value};cancelAnimationFrame(pendingPreview);
  pendingPreview=requestAnimationFrame(()=>{
   if(!visible||activeMeterTab!=="appearance")return;
   if(!Object.hasOwn(MeterLogic.standbySpecs,key)||$("visual-preview-state").value==="standby")paintAppearance({[key]:value});
@@ -361,7 +379,7 @@ $("retention-confirm").onclick=()=>{
 };
 $("meter-history-config").addEventListener("toggle",()=>{if(!$("meter-history-config").open)cancelRetention();});
 function changePreference(key,value){
- discardDraft(false);
+ previewOverrides={};discardDraft(false);
  $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
  cancelAnimationFrame(pendingPreview);
  if(MeterLogic.appearanceKeys.includes(key)){const valid=MeterLogic.appearance({[key]:value});if(!Object.hasOwn(valid,key))return;value=valid[key];}
@@ -376,7 +394,7 @@ function changePreference(key,value){
  if(key==="preserveEncounter"&&!value)retained=null;
  if(key==="barOpacity"||key==="opacity")syncBarOpacity(prefs.barOpacity);
  if(key==="opacity"||key==="overall"||key==="scale")$(key+"-value").textContent=value+"%";
- syncAppearancePreset();syncRelevant();syncQuickTextSize();
+ syncAppearancePreset();syncRelevant();syncQuickTextSize();syncMotionPreset();
  if($(key+"-visual-value"))$(key+"-visual-value").textContent=visualValue(key,value);
  storePrefs();
  paint(true);
@@ -410,8 +428,21 @@ for(const key of ["opacity","overall","scale","barOpacity"]){
 }
 $("bar-opacity-auto").addEventListener("change",event=>changePreference("barOpacity",event.target.checked?-1:Number($("barOpacity").value)));
 for(const key of Object.keys(MeterLogic.visualSpecs)){const node=$(key);if(node?.type==="range"||node?.type==="color")node.addEventListener("input",()=>{const value=node.type==="range"?Number(node.value):node.value;if($(key+"-visual-value"))$(key+"-visual-value").textContent=visualValue(key,value);schedulePreview(key,value);});}
-for(const id of ["visual-preview-scene","visual-preview-size","visual-preview-state"])$(id).onchange=()=>paintAppearance();
-$("appearance-replay").onclick=()=>{previewFrame=1-previewFrame;paintAppearance();};
+for(const id of ["visual-preview-scene","visual-preview-size","visual-preview-state"])$(id).onchange=()=>{paintAppearance();syncPreviewLoop();};
+$("appearance-replay").onclick=()=>advancePreview();
+$("appearance-auto").onclick=()=>{previewPaused=!previewPaused;if(!previewPaused)advancePreview();else syncPreviewLoop();};
+function syncMotionPreset(){
+ const node=$("motion-preset");if(!node)return;
+ node.value=Object.keys(MeterLogic.motionPresets).find(key=>Object.entries(MeterLogic.motionPreset(key)).every(([k,v])=>prefs[k]===v))||"custom";
+}
+function applyMotionPreset(key){
+ const patch=MeterLogic.motionPreset(key);if(!patch)return;
+ applyLook({...MeterLogic.appearance(prefs),...patch},appearanceBase);
+ appearanceFeedback("Motion preset applied. Undo restores your previous appearance.");
+}
+$("motion-preset").onchange=()=>applyMotionPreset($("motion-preset").value);
+$("motion-reset").onclick=()=>applyMotionPreset("premium");
+$("motion-replay").onclick=()=>{$("visual-preview-state").value="normal";advancePreview(true);};
 
 async function saveWallpaper(choosePhoto){
  if(!ready||savingWallpaper)return;
@@ -509,7 +540,7 @@ function describeIdle(){
  const standby="Standby appears automatically when results expire.";
  $("idle-summary").textContent=!prefs.overlay?"Overlay is off.":until+(mode!=="immediate"&&!prefs.preserveEncounter?" or until you change maps":"")+". "+standby;
 }
-const standbyChoices=[["energy","Odyle Energy"],["ping","Ping"],["average","Average ping"]];const standbySelect=$("standbyInfo");const standbyFields=MeterRender.el("fieldset","standby-choices");standbyFields.append(MeterRender.el("legend","","Information displayed"));const standbyChecks=standbyChoices.map(([key,label])=>{const input=document.createElement("input");input.type="checkbox";input.id="standby-info-"+key;const row=MeterRender.el("label","setting");row.append(MeterRender.el("span","",label),input);standbyFields.append(row);input.onchange=()=>{const [e,p,a]=standbyChecks.map(x=>x.checked);standbySelect.value=e?(p?(a?"full":"energy-ping"):(a?"energy-average":"energy")):(p?(a?"both":"ping"):(a?"average":"identity"));standbySelect.dispatchEvent(new Event("change",{bubbles:true}));};return input;});standbySelect.closest("label").after(standbyFields);standbySelect.closest("label").hidden=true;function syncStandbyChecks(){const m=prefs.standbyInfo;standbyChecks[0].checked=["full","energy","energy-ping","energy-average"].includes(m);standbyChecks[1].checked=["full","ping","both","energy-ping"].includes(m);standbyChecks[2].checked=["full","average","both","energy-average"].includes(m);}function syncControls(){syncStandbyChecks();
+const standbyChoices=[["energy","Odyle Energy"],["ping","Ping"],["average","Average ping"]];const standbySelect=$("standbyInfo");const standbyFields=MeterRender.el("fieldset","standby-choices");standbyFields.append(MeterRender.el("legend","","Information displayed"));const standbyChecks=standbyChoices.map(([key,label])=>{const input=document.createElement("input");input.type="checkbox";input.id="standby-info-"+key;const row=MeterRender.el("label","setting");row.append(MeterRender.el("span","",label),input);standbyFields.append(row);input.onchange=()=>{const [e,p,a]=standbyChecks.map(x=>x.checked);standbySelect.value=e?(p?(a?"full":"energy-ping"):(a?"energy-average":"energy")):(p?(a?"both":"ping"):(a?"average":"identity"));standbySelect.dispatchEvent(new Event("change",{bubbles:true}));};return input;});standbySelect.closest("label").after(standbyFields);standbySelect.closest("label").hidden=true;function syncStandbyChecks(){const m=prefs.standbyInfo;standbyChecks[0].checked=["full","energy","energy-ping","energy-average"].includes(m);standbyChecks[1].checked=["full","ping","both","energy-ping"].includes(m);standbyChecks[2].checked=["full","average","both","energy-average"].includes(m);}function syncControls(){previewOverrides={};syncStandbyChecks();syncMotionPreset();
  cancelAnimationFrame(pendingPreview);syncRelevant();
  describeIdle();
   const row=$("rowHeight");for(const option of [...row.options])if(option.dataset.legacy)option.remove();if(![...row.options].some(o=>o.value===String(prefs.rowHeight))){const option=new Option("Saved custom ("+prefs.rowHeight+" px)",String(prefs.rowHeight));option.dataset.legacy="true";row.add(option);}
@@ -796,6 +827,9 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
  for(const [index,keys] of [[1,["barFill","barDirection","barOpacity"]],[3,["ownHighlight"]],[5,["showHeader","showColumnLabels","showPerformance"]]]){
   for(const key of keys){const row=$(key).closest(".setting");groups[index].querySelector("summary").after(row);}
  }
+ const motionSection=$("motion-effects");
+ for(const key of ["animation","highlightAnimation"])motionSection.querySelector("#motion-controls").prepend($(key).closest(".setting"));
+ groups[0].querySelector("summary").textContent="Layout";
  const saved=$("saved-looks").closest("details");
  const footer=MeterRender.el("div","editor-footer");footer.append($("preset-modified"),$("appearance-reset").parentElement,$("appearance-feedback"));visualOptions.append(footer);
  visualOptions.insertBefore($("look-review"),body);
@@ -806,6 +840,7 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
   ["bars","Bars & color",[groups[1],groups[6]]],
   ["fonts","Text & icons",[$("quick-text-size-field"),groups[2]]],
   ["rows","Rows & highlights",[groups[3],groups[4]]],
+  ["motion","Motion & Effects",[motionSection]],
   ["header","Header & footer",[groups[5]]],
   ["standby","Standby Card",[standbySection]],
   ["profiles","Saved looks",[saved,groups[7]]]
@@ -818,6 +853,7 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
   layout.classList.toggle("editor-standby-mode",isStandby);
   if(isStandby){if(card.parentElement!==slot)slot.append(card);}
   else if(card.parentElement!==origin)origin.prepend(card);
+  syncPreviewLoop();
  }
  nav.addEventListener("click",syncPreview);nav.addEventListener("keydown",syncPreview);
  new MutationObserver(syncPreview).observe(nav,{subtree:true,attributes:true,attributeFilter:["aria-selected"]});

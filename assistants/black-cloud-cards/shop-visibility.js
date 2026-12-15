@@ -1,7 +1,8 @@
-// Automatic, fail-closed visibility. Historical appearance samples are deliberately ignored.
+// Automatic, fail-closed shop visibility. No scans outside a live stock session.
 window.createShopVisibility=({get,sample,eligible,change,expired})=>{
  const model=window.CompanionShopVision;
- let live=false,visible=false,state="unknown",streak=0,rect=null,timer=null,epoch=0,pending=null,anchor=null,unknownSince=null,confirmedSession=false;
+ const ACTIVE=100, IDLE=400, BURST=600;
+ let live=false,visible=false,state="unknown",streak=0,rect=null,timer=null,epoch=0,pending=null,pendingEpoch=0,anchor=null,cached=null,unknownSince=null,confirmedSession=false,startedAt=0;
  const enabled=()=>true,allowed=()=>!live||visible;
  const status=(id,text)=>{const node=get(id);if(node&&node.textContent!==text)node.textContent=text;};
  function verifyReset(){status("shop-verify-grid","Grid: not yet verified");status("shop-verify-purchase","Purchase: not yet verified");}
@@ -19,31 +20,40 @@ window.createShopVisibility=({get,sample,eligible,change,expired})=>{
  }
  function restart(){
   const run=++epoch;clearTimeout(timer);timer=null;
-  rect=null;state="unknown";streak=0;visible=false;anchor=null;unknownSince=null;
+  rect=null;state="unknown";streak=0;visible=false;anchor=null;unknownSince=null;startedAt=Date.now();
   change(null);
   if(!live||!eligible()){status("shop-live-status",live?"Paused - game unavailable":"Detection idle - open the shop normally");return;}
   async function poll(){
-   pending??=Promise.resolve().then(sample).catch(()=>null).finally(()=>{pending=null;});
-   const frame=await pending;
    if(run!==epoch||!live)return;
    if(!eligible()){useState("unknown",null);status("shop-live-status","Paused - game unavailable");return;}
+   if(!pending){pendingEpoch=run;pending=Promise.resolve().then(sample).catch(()=>null).finally(()=>{pending=null;});}
+   const sampleRun=pendingEpoch,frame=await pending;
+   if(run!==epoch||!live)return;
+   // Never use a frame captured before a close/reopen or eligibility change.
+   if(sampleRun!==run){timer=setTimeout(poll,ACTIVE);return;}
+   if(!eligible()){useState("unknown",null);status("shop-live-status","Paused - game unavailable");return;}
    const available=model.validFrame(frame);
-   if(available&&!model.sameRect(frame.rect,rect))anchor=null;
-   const result=available?model.detect(frame,anchor):{state:"unknown",anchor:null};
-   if(result.anchor)anchor=result.anchor;
+   const same=available&&model.sameRect(frame.rect,rect);
+   if(available&&!same)anchor=cached&&model.sameRect(frame.rect,cached.rect)?cached.anchor:null;
+   // A missing known signature is an immediate hide, not a full expensive
+   // scan. Broader detection resumes on a later sample if needed.
+   const quick=Boolean(available&&same&&anchor&&(visible||state==="grid"||state==="purchase"));
+   const result=available?model.detect(frame,anchor,quick):{state:"unknown",anchor:null};
+   if(result.anchor){anchor=result.anchor;if(result.state==="grid"||result.state==="purchase")cached={rect:{...frame.rect},anchor:{...anchor}};}
    useState(result.state,available?frame.rect:null);
    if(!available)status("shop-live-status","Game capture unavailable - badges hidden");
    if(result.state==="unknown"){
     unknownSince??=Date.now();
     if(Date.now()-unknownSince>=(confirmedSession?6000:2500)){status("shop-live-status",available?"Detection idle - timer signature not recognized":"Detection idle - game capture unavailable");expired();return;}
    }else unknownSince=null;
-   timer=setTimeout(poll,result.state==="unknown"?400:250);
+   timer=setTimeout(poll,result.state!=="unknown"||quick||Date.now()-startedAt<BURST?ACTIVE:IDLE);
   }
-  timer=setTimeout(poll,100);
+  timer=setTimeout(poll,0);
  }
  function watch(next){if(live===next)return;live=next;confirmedSession=false;if(next)verifyReset();restart();}
- // Menu events do not establish visibility; the foreground timer sample decides.
- function invalidate(){return live;}
+ // A close/unknown menu signal is only a hint: hide immediately and
+ // require fresh pixel confirmation before showing again. No idle scan.
+ function invalidate(){if(live)restart();return live;}
  async function load(){
   const progress=get("shop-progress");if(progress){progress.dataset.phase="ready";progress.textContent="Automatic detection ready";}
   status("shop-vision-status","Visual detection active. No pixel calibration needed.");
