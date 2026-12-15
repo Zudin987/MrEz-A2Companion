@@ -323,7 +323,7 @@ function resetCategory(box,label){
 }
 for(const box of document.querySelectorAll(".appearance-options details.visual-group")){
  if(box.querySelector("input,select")?.id.startsWith("theme-"))continue;
- resetCategory(box,box.querySelector("summary").textContent.toLowerCase());
+ resetCategory(box,box.querySelector("summary").textContent.toLowerCase().replace("layout & motion","layout"));
 }
 resetCategory($("panel-options"),"opacity and scale");
 resetCategory($("bar-options"),"bar layout");

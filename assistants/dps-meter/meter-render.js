@@ -23,10 +23,10 @@ const MeterRender=(()=>{
   if(!old)return;
   const strength=p.motionIntensity/100,delta=Number.isFinite(old.dps)&&old.dps>0&&Number.isFinite(cur.dps)?(cur.dps-old.dps)/old.dps:0;
   const hit=Number.isFinite(old.damage)&&Number.isFinite(cur.damage)&&cur.damage>old.damage,burst=hit&&delta>=.18;
-  if(eligible&&ctx.budget>0&&Math.abs(fill-old.fill)>.012&&p.motionBar!=="off"&&p.motionBar!=="smooth"){
+  if(eligible&&ctx.budget>0&&(Math.abs(fill-old.fill)>.012||(hit&&Math.abs(delta)>=.08))&&p.motionBar!=="off"&&p.motionBar!=="smooth"){
    if(p.motionBar==="trail"){ctx.budget--;effect(entry.trail,[{transform:"scaleX("+old.fill+")",opacity:.42*strength},{transform:"scaleX("+fill+")",opacity:0}],520,p);}
    else if(p.motionBar!=="shock"||burst){
-    ctx.budget--;entry.flare.dataset.kind=p.motionBar;entry.flare.style.setProperty("--effect-fill",String(fill));
+    ctx.budget--;entry.flare.dataset.kind=p.motionBar;entry.flareMask.style.setProperty("--effect-fill",String(fill));
     const rtl=p.barDirection==="right",from=rtl?"translateX(100%)":"translateX(-100%)",to=rtl?"translateX(-100%)":"translateX(100%)";
     const frames=p.motionBar==="flow"||p.motionBar==="shock"?[{transform:from,opacity:0},{opacity:.75*strength,offset:.45},{transform:to,opacity:0}]:[{opacity:.85*strength},{opacity:0}];
     effect(entry.flare,frames,p.motionBar==="flow"?650:420,p);
@@ -135,8 +135,8 @@ const MeterRender=(()=>{
  }
  function createRow(state,r){
   const line=el(state.onPlayer?"button":"div","meter-row");if(state.onPlayer){line.type="button";line.addEventListener("pointerdown",e=>e.stopPropagation());line.addEventListener("dblclick",e=>e.stopPropagation());line.addEventListener("click",()=>state.onPlayer(entry.data));}
-  const track=el("span","meter-track"),bar=el("span","meter-bar"),trail=el("span","meter-motion-trail"),flare=el("span","meter-motion-flare");track.append(trail,bar,flare);const rank=el("span","rank"),player=el("span","player"),icon=el("span","class-icon"),name=el("span","name"),power=el("span","power"),metric=numberCell("metric"),share=el("span","share");const death=el("span","player-deaths");player.append(icon,name,power,death);const now=numberCell("now-dps"),damage=numberCell("damage-col");line.append(track,rank,player,damage,now,metric,share);
-  const entry={line,bar,trail,flare,rank,icon,name,power,death,metric,share,now,damage,job:null,data:r};return entry;
+  const track=el("span","meter-track"),bar=el("span","meter-bar"),trail=el("span","meter-motion-trail"),flareMask=el("span","meter-motion-mask"),flare=el("span","meter-motion-flare");flareMask.append(flare);track.append(trail,bar,flareMask);const rank=el("span","rank"),player=el("span","player"),icon=el("span","class-icon"),name=el("span","name"),power=el("span","power"),metric=numberCell("metric"),share=el("span","share");const death=el("span","player-deaths");player.append(icon,name,power,death);const now=numberCell("now-dps"),damage=numberCell("damage-col");line.append(track,rank,player,damage,now,metric,share);
+  const entry={line,bar,trail,flareMask,flare,rank,icon,name,power,death,metric,share,now,damage,job:null,data:r};return entry;
  }
  function updateRow(entry,r,i,metric,leader,prefs,ctx){
   entry.data=r;entry.line.classList.toggle("own",r.own===true);entry.line.classList.toggle("dead",r.dead===true);entry.line.title=r.dead?"Dead · "+(r.deaths||0)+" deaths":(r.deaths||0)+" deaths";
