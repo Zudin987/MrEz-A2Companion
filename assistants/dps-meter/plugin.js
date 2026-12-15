@@ -280,7 +280,7 @@ function paintAppearance(overrides={}){
  const count=Number($("visual-preview-size").value),scene=$("visual-preview-state").value,demo=MeterLogic.motionDemo(previewFrame,count,scene),root=$("appearance-live-preview");
  root.dataset.previewTick=String(previewFrame);
  // Synthetic raid fixture only; shared layout and real warning logic, no effect on capture.
- const raidDemo={...demo,mapId:600081,boss:true,groupSize:count,groupCoverage:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,firstHpPercent:100};
+ const raidDemo={...demo,mapId:600081,boss:true,groupSize:count,groupCoverage:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,initialHpPercent:100};
  MeterRender.render(root,raidDemo,{...look,enrageDurations:{"600081:42":scene==="warning"?Math.floor(demo.duration/1000)+15:465}});
 
 }

@@ -1270,3 +1270,7 @@ body>.hud.detail-window.player-report{width:min(var(--detail-width,500px),100vw)
 .meter.narrow .group-pace-value{font-size:clamp(17px,calc(22px * var(--v-number-size,1)),26px)}
 .meter.narrow.raid-focus .meter-prediction{font-size:11px}
 .meter.narrow.raid-focus .meter-prediction .enrage{font-size:12px}
+
+.meter.raid-focus .group-pace-need { min-height:1.2em }
+.meter.raid-focus .group-pace-value { font-variant-numeric:tabular-nums; overflow:hidden;text-overflow:ellipsis; }
+.meter.raid-focus .group-pace-required,.meter.raid-focus .group-pace-status { max-width:100%;overflow:hidden;text-overflow:ellipsis; }

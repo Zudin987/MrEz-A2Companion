@@ -240,13 +240,13 @@ const MeterRender=(()=>{
    const pending=!!state.stablePace.pending;
    const status=group.partial?(group.active?"Partial capture":"Partial avg"):!group.active?"Final avg":!predictive?"":required?(pending?"Reassessing pace":({bad:"Behind",warn:"Near",good:"Ahead"})[tone]||"Sampling"):group.tone==="bad"?"Enraged":group.status||"Pace unavailable";
    put(state.paceLabel,label+(group.active?" · Now":""));
-   put(state.paceValue,MeterLogic.fmt(group.current)+"/s");
+   put(state.paceValue,Number.isFinite(group.current)?MeterLogic.fmt(group.current)+"/s":"—");
    put(state.paceAverage,"Avg "+MeterLogic.fmt(group.average)+"/s");
    put(state.paceRequired,required?MeterLogic.fmt(group.required)+"/s":"—");
    put(state.paceStatus,status);
    put(state.paceNeed,required&&Number.isFinite(group.ratio)&&!pending?(group.ratio>=1?"+":"−")+Math.round(Math.abs(group.ratio-1)*100)+"% pace":"");
    state.paceRequiredLabel.hidden=!group.active||!predictive;state.paceRequired.hidden=!group.active||!predictive;
-   state.paceStatus.dataset.quality=tone;state.paceValue.dataset.quality=tone;
+   state.paceStatus.hidden=!status;state.paceNeed.hidden=!group.active||!predictive;state.paceStatus.dataset.quality=pending?"unknown":tone;state.paceValue.dataset.quality=tone;
    state.pace.title=group.reason+" · Pace estimate "+MeterLogic.fmt(group.paceRate)+"/s · Average "+MeterLogic.fmt(group.average)+"/s";
   }else state.stablePace=null;
   root.classList.toggle("hide-now",!columns.now);root.classList.toggle("hide-damage",!columns.damage);root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="currentDps"&&root.classList.contains("hide-now")||state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"||state.sortKey==="share"&&style.percentBasis==="leader"?metric:state.sortKey;
@@ -331,7 +331,7 @@ const MeterRender=(()=>{
   put(state.hpNumbers,hp?.numbers??"");
   put(state.hpText,hp===null?"":(stale?"Last seen · ":"")+hp.percent.toFixed(1)+"%");
   state.eta.hidden=eta===null||raidTimers;
-  put(state.eta,eta===null?"":"ETA "+MeterLogic.elapsed(eta));
+  put(state.eta,eta===null||raidTimers?"":"ETA "+MeterLogic.elapsed(eta));
   state.status.hidden=!outcome;
   state.status.dataset.outcome=view?.outcome||"";
   put(state.status,outcome);
