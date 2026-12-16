@@ -1619,6 +1619,51 @@ detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(
 }`,'reclaim inactive player report renderer');
 prepared.set(profilePath,detailWidgets);
 
+// Combat Pulse: independent, bounded personal PvE event stream; never alters meter aggregates.
+prepared.set('src-tauri/src/plugins/companion_pulse.rs',fs.readFileSync(path.join(root,'native/companion_pulse.rs'),'utf8'));
+let pulseApp=prepared.get(appKey);
+pulseApp=replaceOnce(pulseApp,'const COMPANION_ASSISTANT_IDS: [&str; 8] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter"];','const COMPANION_ASSISTANT_IDS: [&str; 9] = ["boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards", "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse"];','register Combat Pulse');
+pulseApp=replaceOnce(pulseApp,'            settings.set("dpsMeter.showMeter", "false");',`            settings.set("dpsMeter.showMeter", "false");
+            if settings.get("companion.pulse.initialized").as_deref()!=Some("true"){
+                for key in [crate::plugins::DISABLED_KEY,"dpsMeter.pluginsHideClosed","dpsMeter.pluginsHideUnfocused"] {
+                    let mut ids:Vec<String>=settings.get(key).and_then(|s|serde_json::from_str(&s).ok()).unwrap_or_default();
+                    if !ids.iter().any(|id|id=="combat-pulse"){ids.push("combat-pulse".into());}
+                    settings.set(key,&serde_json::to_string(&ids).unwrap_or_default());
+                }
+                settings.set("companion.pulse.initialized","true");
+            }`,'new floater defaults off');
+prepared.set(appKey,pulseApp);
+let pulseData=prepared.get(dataPath);
+pulseData=replaceOnce(pulseData,'        self.capture_own_hit(&inner, &pdp, resolved);',`        if inner.companion_mode && crate::plugins::companion_pulse::enabled()
+            && inner.local_player_id==Some(i64::from(resolved))
+            && inner.mob_storage.contains_key(&target_id)
+            && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id)
+            && pdp.total_damage()>0 {
+            crate::plugins::companion_pulse::push(serde_json::json!({"skill":skill_code,"target":target_id,"amount":pdp.total_damage(),"at":pdp.timestamp(),"crit":pdp.is_crit(),"dot":pdp.is_dot(),"summon":actor_id!=resolved,"kind":"damage"}));
+        }
+        self.capture_own_hit(&inner, &pdp, resolved);`,'personal PvE hits independent of meter selection');
+pulseData=replaceOnce(pulseData,'        let from = inner.current_map_id.replace(map_id);','        let from = inner.current_map_id.replace(map_id);\\n        crate::plugins::companion_pulse::clear();','clear floater on map transition');
+prepared.set(dataPath,pulseData);
+let pulsePlugins=prepared.get(pluginPath);
+pulsePlugins=replaceOnce(pulsePlugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\\npub(crate) mod companion_pulse;','floater native module');
+pulsePlugins=pulsePlugins.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"');
+pulsePlugins=replaceOnce(pulsePlugins,'            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter"]','            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse"]','startup floater registration proof');
+pulsePlugins=replaceOnce(pulsePlugins,'    if !enabled {\\n        widgets::close_all(app,id);','    if id=="combat-pulse" && !enabled {companion_pulse::set_enabled(false);}\\n    if !enabled {\\n        widgets::close_all(app,id);','immediate floater disable');
+pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());',`                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());
+                        let pulse_on=tracker_connected&&plugin_on(&app,"combat-pulse");
+                        companion_pulse::set_enabled(pulse_on);
+                        if pulse_on {
+                            let mut hits=companion_pulse::drain();
+                            if let Some(state)=app.try_state::<AppState>() {
+                                for h in &mut hits {if let Some(skill)=h["skill"].as_i64(){h["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(skill as i32));}}
+                            }
+                            if !hits.is_empty()||second_due {emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"hits":hits}}));}
+                        } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"hits":[]}}));}`,'bounded floater stream');
+prepared.set(pluginPath,pulsePlugins);
+let pulseWidgets=prepared.get(profilePath);
+pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"))','floater recovery');
+prepared.set(profilePath,pulseWidgets);
+
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
