@@ -31,3 +31,9 @@ icon and one invalid source image. See `validation-report.json` for details.
 The index reflects only the supplied archive and is not guaranteed to cover the
 current Global client or every combat event. Image artwork remains the property
 of its rights holder. Review redistribution permissions before public release.
+
+## December 16 Global screenshot supplement
+
+The 315 user-supplied 48 × 48 WebP images and `MrEz_Screenshot_Skill_Lookup.json` add 35 named skills for each of the nine classes, including Brawler. Keep the original `skill-index.json` as the legacy source of exact IDs and localized names.
+
+During packaging, `scripts/skill-icon-index.mjs` combines the two sources with the pinned upstream English skill catalogue. The generated index is shared by Player Details and Combat Pulse. It preserves every existing exact ID and prefers the original higher-resolution artwork when its exact catalogue name and class agree; otherwise it uses the screenshot artwork. The build validates all referenced WebP files. Explicitly listed eight-digit catalogue IDs are matched by class and normalized exact name; no unknown IDs are guessed or rounded. Class aliases support Brawler/Fighter and Spiritmaster/Elementalist. Ambiguous unqualified names are not guessed when no exact ID or class is available. The screenshot source and pinned catalogue are not proof of all live Global combat variants; unmatched names retain the normal fallback.
