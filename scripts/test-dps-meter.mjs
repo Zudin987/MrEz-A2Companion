@@ -140,6 +140,23 @@ stable=m.stablePace(stable,badPace,"fight:1",104000);assert.equal(stable.tone,"b
 stable=m.stablePace(stable,{tone:"unknown",active:true},"fight:1",105000);assert.equal(stable.tone,"unknown");
 assert.equal(m.stablePace(stable,separate,"fight:2",10000).tone,"good");
 console.log("PASS enrage group pace and Raid Focus stability");
+
+const indicatorFixture={...paceFixture,hpPercent:66.7,initialHpPercent:100,hpAgeMs:0,staggerPercent:78.4};
+assert(Math.abs(m.bossIndicators(indicatorFixture,paceDurations).pace-100*2/3)<1e-9);
+assert.equal(m.bossIndicators(indicatorFixture,paceDurations).stagger,78.4);
+assert.equal(m.bossIndicators({...indicatorFixture,elapsed:300000},paceDurations).pace,0);
+assert.equal(m.bossIndicators({...indicatorFixture,initialHpPercent:90},paceDurations).pace,null);
+assert.equal(m.bossIndicators({...indicatorFixture,initialHpPercent:undefined},paceDurations).pace,null);
+assert.equal(m.bossIndicators(indicatorFixture,{}).pace,null);
+assert.equal(m.bossIndicators(indicatorFixture,paceDurations,false).pace,null);
+assert.equal(m.bossIndicators({...indicatorFixture,staggerPercent:0},paceDurations).stagger,0);
+assert.equal(m.bossIndicators({...indicatorFixture,staggerPercent:100},paceDurations).stagger,100);
+for(const value of [null,undefined,-1,101,NaN,"70"])assert.equal(m.bossIndicators({...indicatorFixture,staggerPercent:value},paceDurations).stagger,null);
+for(const patch of [{hpAgeMs:5001},{hpStale:true},{ended:true},{idle:true},{retained:true},{boss:false},{dummy:true},{hpPercent:0}]){
+ const result=m.bossIndicators({...indicatorFixture,...patch},paceDurations);assert.equal(result.pace,null);assert.equal(result.stagger,null);
+}
+console.log("PASS boss pace and observed stagger visibility");
+
 await import("./test-roadmap.mjs");
 // A weighted rate and a leave-one-out change answer different questions.
 {

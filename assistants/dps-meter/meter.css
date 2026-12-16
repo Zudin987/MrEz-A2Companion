@@ -1391,3 +1391,17 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .detail-window.player-report .timeline-chart{background:linear-gradient(180deg,#172231,#101823);border-radius:8px;padding:7px}
 .detail-window.player-report .timeline-stat{border-radius:6px;background:#121c29;border-color:#8fa0b52a;padding:7px}
 @media(prefers-reduced-motion:reduce){.detail-window.player-report .skill-rail span,.detail-window.player-report .effect-rail span,.detail-window.player-report .analysis-stack span,.detail-window.player-report .skill-row,.detail-window.player-report .ux-analysis-nav button{transition:none!important}}
+
+
+/* Boss indicators use the existing HP strip and inherit the current theme, scale and opacity. */
+.meter .hp-pace-marker{position:absolute;z-index:3;top:0;bottom:0;left:clamp(0px,calc(var(--pace-position,100%) - 1px),calc(100% - 2px));width:2px;background:#fff8e7;box-shadow:0 0 2px 1px #10151bd9;pointer-events:none;transition:left .3s linear}
+.meter .boss-stagger{display:grid;grid-template-columns:auto minmax(0,1fr) 43px;align-items:center;gap:6px;margin-top:4px;min-width:0;font-size:10px;color:#b7c5d3}
+.meter .stagger-label{white-space:nowrap;color:inherit}
+.meter .stagger-track{position:relative;height:4px;background:color-mix(in srgb,#73b8ce 16%,#18212b);border-radius:3px;overflow:hidden}
+.meter .stagger-fill{position:absolute;inset:0;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,color-mix(in srgb,var(--gold,#ead4a3) 25%,#579aae),#91d4e3);transition:transform .3s ease-out;border-radius:inherit}
+.meter .stagger-value{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#b9dcea}
+.meter .boss-stagger[data-full=true] .stagger-fill{background:var(--gold,#ead4a3)}
+.meter .boss-stagger[data-full=true] .stagger-value{color:var(--gold,#ead4a3)}
+.meter.raid-focus .stagger-track{height:5px}
+.meter.no-motion :is(.hp-pace-marker,.stagger-fill){transition:none!important}
+@media(prefers-reduced-motion:reduce){.meter :is(.hp-pace-marker,.stagger-fill){transition:none!important}}

@@ -98,8 +98,12 @@ const MeterRender=(()=>{
   const hpLabels=el("div","hp-labels"),hpNumbers=el("span","hp-numbers"),hpText=el("span","target-hp-label");
   const eta=el("span","kill-eta"),status=el("span","encounter-status");
   hpLabels.append(hpNumbers,eta,status,hpText);
-  hpTrack.append(hpFill);
-  hp.append(hpLabels,hpTrack);
+  const paceMarker=el("span","hp-pace-marker");paceMarker.hidden=true;
+  hpTrack.append(hpFill,paceMarker);
+  const stagger=el("div","boss-stagger"),staggerTrack=el("div","stagger-track"),staggerFill=el("span","stagger-fill"),staggerValue=el("span","stagger-value");
+  stagger.hidden=true;staggerTrack.append(staggerFill);stagger.append(el("span","stagger-label","Stagger"),staggerTrack,staggerValue);
+  hp.append(hpLabels,hpTrack,stagger);
+  Object.assign(state,{paceMarker,stagger,staggerTrack,staggerFill,staggerValue});
 
   const prediction=el("div","meter-prediction"),enrage=el("span","enrage"),margin=el("span","enrage-margin");
   const etaCell=el("span","raid-eta");etaCell.hidden=true;prediction.append(enrage,etaCell,margin);state.etaCell=etaCell;
@@ -328,6 +332,11 @@ const MeterRender=(()=>{
   state.hpTrack.hidden=state.hpNumbers.hidden=state.hpText.hidden=hp===null;
   state.hp.toggleAttribute("data-stale",stale);
   state.hpFill.style.transform="scaleX("+((hp?.percent??0)/100)+")";
+  const indicators=historical||stale||!hp?{pace:null,stagger:null}:MeterLogic.bossIndicators(view,prefs.enrageDurations,prefs.showPrediction!==false);
+  state.paceMarker.hidden=indicators.pace===null;
+  if(indicators.pace!==null){state.paceMarker.style.setProperty("--pace-position",indicators.pace+"%");state.paceMarker.title="Target HP to finish before enrage: "+indicators.pace.toFixed(1)+"% · linear benchmark";}
+  state.stagger.hidden=indicators.stagger===null;
+  if(indicators.stagger!==null){state.staggerFill.style.transform="scaleX("+indicators.stagger/100+")";put(state.staggerValue,indicators.stagger.toFixed(1)+"%");state.stagger.dataset.full=String(indicators.stagger===100);state.stagger.setAttribute("aria-label","Last observed boss stagger progress "+indicators.stagger.toFixed(1)+"%");}
   put(state.hpNumbers,hp?.numbers??"");
   put(state.hpText,hp===null?"":(stale?"Last seen · ":"")+hp.percent.toFixed(1)+"%");
   state.eta.hidden=eta===null||raidTimers;
