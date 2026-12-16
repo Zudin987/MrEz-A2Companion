@@ -1147,10 +1147,28 @@ try{
    await page.waitForFunction(n=>window.writes.length>n,beforeRestore,{timeout:8000});
    await summary.focus();await summary.press('Enter');
    assert.equal(await content.evaluate(node=>node.open),false,'Content preferences must close by keyboard');
+   const nav=frame.locator('#safe-tile-navigation');
+   assert.equal(await nav.count(),1);
+   assert(await nav.isHidden(),'Optional tile arrow belongs on Overlay, not Overview');
+   await frame.getByRole('tab',{name:'Overlay',exact:true}).click();
+   assert(await nav.isVisible());
+   assert.equal(await nav.isChecked(),false);
+   await nav.check();
+   await page.waitForFunction(()=>window.writes.includes('safe-tile-navigation'));
+   await nav.uncheck();
+   await frame.locator('#tab-raid-overview').click();
    await check();
   }
   if(name==='hidden-cube-radar'){
    assert(await frame.locator('#sound').isChecked());assert(!await frame.locator('#compact').isChecked());assert.equal(await frame.locator('#volume').inputValue(),'50');
+   const nav=frame.locator('#directional-navigation'), fine=frame.locator('#radar-display-fine-tuning');
+   assert(await nav.isVisible());assert.equal(await nav.isChecked(),false);
+   await nav.check();await page.waitForFunction(()=>window.writes.includes('directional-navigation'));await nav.uncheck();
+   assert.equal(await fine.evaluate(node=>node.open),false);
+   assert(await frame.locator('#opacity').isHidden());assert(await frame.locator('#size').isHidden());
+   await fine.locator('summary').click();
+   assert(await frame.locator('#opacity').isVisible());assert(await frame.locator('#size').isVisible());
+   await fine.locator('summary').click();
   }
   const primary=frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible');
   const count=await primary.count();

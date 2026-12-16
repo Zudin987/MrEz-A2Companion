@@ -15,7 +15,11 @@ for(const id of [cube,raid]){
  edit(id,'widget.html',s=>insertScript(s,'widget.js'));
  edit(id,'widget.js',s=>'if(window.a2?.widget?.name==="navigation" || new URLSearchParams(location.search).get("name")==="navigation"){DirectionNavigation.mount(window.a2);}else{\n'+s+'\n}\n');
 }
-edit(cube,'index.html',s=>{s=insertScript(s,'panel.js');const re=/<label class="setting"><span><b>Show radar<\/b>[\s\S]*?<\/label>/;if(!re.test(s))throw Error('Missing radar setting');return s.replace(re,m=>m+checkbox('directional-navigation','Directional arrow','Nearest cube · travel-relative or north-up when camera heading is unavailable.'));});
+edit(cube,'index.html',s=>{s=insertScript(s,'panel.js');const re=/<label class="setting"><span><b>Show radar<\/b>[\s\S]*?<\/label>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Directional arrow','Nearest cube · travel-relative or north-up when camera heading is unavailable.'));
+ // Keep the independent overlay switch visible; group the two cosmetic sliders.
+ const appearance=/<label class="field"><span><b>Background opacity<\/b>[\s\S]*?<\/label><label class="field"><span><b>Radar size<\/b>[\s\S]*?<\/label>/;
+ if(!appearance.test(s))throw Error('Missing radar appearance fields');
+ return s.replace(appearance,m=>'<details id="radar-display-fine-tuning"><summary>Size &amp; opacity</summary>'+m+'</details>');});
 edit(cube,'panel.js',s=>{
  // Leave localPosition to assistant-lifecycle.mjs, which applies the canonical
  // stale-position guard after this stage. Rewriting it here breaks that strict anchor.
@@ -35,7 +39,7 @@ edit(cube,'panel.js',s=>{
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');
  return s;
 });
-edit(raid,'index.html',s=>{s=insertScript(s,'plugin.js');const re=/<label class="setting"><span><b>Ludra Bingo grid<\/b>[\s\S]*?<\/label>/;if(!re.test(s))throw Error('Missing existing navigation grid setting');return s.replace(re,m=>m+checkbox('safe-tile-navigation','Safe tile navigation','Optional arrow for the verified safe tile; north-up fallback.'));});
+edit(raid,'index.html',s=>{s=insertScript(s,'plugin.js');const re=/<label class="setting"><span><b>Lock overlay<\/b>[\s\S]*?<\/label>/;if(!re.test(s))throw Error('Missing raid overlay layout setting');return s.replace(re,m=>m+checkbox('safe-tile-navigation','Safe tile navigation','Optional arrow for the verified safe tile; north-up fallback.'));});
 edit(raid,'bingo-board.js',s=>{
  s=once(s,'north: Math.round(-angle * 180 / Math.PI) || 0, count: tiles.length','north: Math.round(-angle * 180 / Math.PI) || 0, count: tiles.length, safePoint:(()=>{const t=tiles.find(t=>t.safe);return {x:t.x,y:t.y,z:t.z};})()');
  s=once(s,'display(now) {','display(now, navigation=false) {');
