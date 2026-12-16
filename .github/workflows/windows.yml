@@ -37,6 +37,7 @@ jobs:
       - run: node scripts/prune-reconciled-branches.mjs --self-test
       - run: node scripts/test-pve-stat-check.mjs
       - run: node scripts/test-dps-meter.mjs
+      - run: node scripts/test-combat-pulse.mjs
       - run: node scripts/test-roadmap.mjs
       - run: node scripts/test-shop-vision.mjs
   build:
