@@ -42,7 +42,7 @@ class Impact{
  classify(n,p,learn=true,now=Date.now()){
   const limits=p.adaptive&&this.thresholds?this.thresholds:p.thresholds;
   const tier=limits.reduce((t,v)=>t+(n>=v?1:0),0);
-  if(learn&&p.adaptive&&Number.isFinite(n)&&n>0){this.samples.push(n);if(this.samples.length>256)this.samples.shift();if(this.samples.length>=32&&now-this.last>10000){const s=this.samples.slice().sort((a,b)=>a-b);this.thresholds=[.15,.45,.75,.95].map(q=>s[Math.floor((s.length-1)*q)]);this.last=now;}}
+  if(learn&&p.adaptive&&Number.isFinite(n)&&n>0){this.samples.push(n);if(this.samples.length>256)this.samples.shift();if(this.samples.length>=32&&now-this.last>10000){const s=this.samples.slice().sort((a,b)=>a-b);this.thresholds=[.15,.45,.75,.95].map(q=>s[Math.floor((s.length-1)*q)]).map((v,i)=>v*(1+i*.00001));this.last=now;}}
   return tier;
  }
 }
@@ -55,13 +55,14 @@ class HitBuffer{
   if(p.group==="Individual")return [{...h,count:1}];
   const key=[h.skill,h.target,h.kind||"damage",!!h.dot].join(":");
   const current=this.pending.get(key);let ready=[];
-  if(current&&now-current.opened>=p.groupMs){ready.push(current.hit);this.pending.delete(key);}
+  if(current&&(now-current.opened>=p.groupMs||Math.abs(h.at-current.hit.at)>=p.groupMs)){if(p.group!=="Accumulating")ready.push(current.hit);this.pending.delete(key);}
   const prev=this.pending.get(key);
   if(prev){prev.hit.amount=p.group==="Largest hit"?Math.max(prev.hit.amount,h.amount):prev.hit.amount+h.amount;prev.hit.count++;prev.hit.crit=prev.hit.crit||h.crit;}
-  else{if(this.pending.size>=64){const oldest=this.pending.keys().next().value;ready.push(this.pending.get(oldest).hit);this.pending.delete(oldest);}this.pending.set(key,{opened:now,hit:{...h,count:1}});}
+  else{if(this.pending.size>=64){const oldest=this.pending.keys().next().value;if(p.group!=="Accumulating")ready.push(this.pending.get(oldest).hit);this.pending.delete(oldest);}this.pending.set(key,{opened:now,hit:{...h,count:1,accKey:key+":"+now+":"+h.at}});}
+  if(p.group==="Accumulating")ready.push({...this.pending.get(key).hit});
   return ready;
  }
- flush(p,now=Date.now()){const out=[];for(const [k,v] of this.pending)if(now-v.opened>=p.groupMs){out.push(v.hit);this.pending.delete(k);}return out;}
+ flush(p,now=Date.now()){const out=[];for(const [k,v] of this.pending)if(now-v.opened>=p.groupMs){if(p.group!=="Accumulating")out.push(v.hit);this.pending.delete(k);}return out;}
  clear(){this.pending.clear();}
 }
 function renderer(stage,resolveIcon){
@@ -72,6 +73,7 @@ function renderer(stage,resolveIcon){
   if(!accepted(h,p))return;
   const tier=impact.classify(h.amount,p,!h.dot&&h.kind!=="heal"&&h.kind!=="incoming");
   if(p.heavyOnly&&tier<3)return;
+  if(p.group==="Accumulating"&&h.accKey){const existing=active.find(a=>a.accKey===h.accKey);if(existing){if(existing.tier===tier&&existing.crit===!!h.crit){existing.num.textContent=(h.kind==="heal"?"+":h.kind==="incoming"?"−":"")+amountText(h.amount,p)+(h.crit&&p.criticalMark?"!":"")+(h.count>1?" ×"+h.count:"");return;}remove(existing);}}
   while(active.length>=p.maxVisible){let victim=active.reduce((a,b)=>b.tier<a.tier?b:a);if(victim.tier>tier)return;remove(victim);}
   const el=document.createElement("div"),icon=document.createElement("span"),num=document.createElement("span");
   el.className="pulse-hit";icon.className="pulse-icon";num.className="pulse-number";
@@ -98,7 +100,7 @@ function renderer(stage,resolveIcon){
   if(p.tierEffect[tier]&&p.effect!=="Clean"&&!p.reducedMotion){const fx=document.createElement("i");fx.className="pulse-fx";fx.dataset.effect=p.effect;el.append(fx);}
   el.append(...(p.iconSide==="Left"?[icon,num]:[num,icon]));if(p.skillName&&h.name){const label=document.createElement("small");label.textContent=h.name;el.append(label);}
   stage.append(el);
-  const item={el,tier,x,y,width:estWidth,height:slotHeight};active.push(item);
+  const item={el,num,tier,crit:!!h.crit,accKey:h.accKey,x,y,width:estWidth,height:slotHeight};active.push(item);
   const dx=dir*35*p.distance/100,dy=-travel,peak=tier>=3?1.14:1.03;
   let endX=0,endY=dy,midX=0,midY=dy*.5;
   if(motion==="Drift"||motion==="Scatter"||motion==="Arc"){endX=dx;midX=dx*.5;}if(motion==="Arc")midY=dy*1.2;if(motion==="Wave"){midX=28;endX=-15;}if(motion==="Cascade"){endY=travel;midY=travel*.5;}if(motion==="Sticky"||motion==="Impact"){midY=0;endY=p.reducedMotion?0:dy*.35;}
