@@ -8,6 +8,12 @@ const validFile=file=>typeof file==="string"&&/^[a-zA-Z0-9_]+\.webp$/.test(file)
 export function mergeSkillIcons(legacy,screenshots,catalog){
  if(legacy?.schemaVersion!==1||!legacy.byId||!legacy.byName||screenshots?.schemaVersion!==1||!screenshots.byClassName||!catalog)throw Error("Invalid skill icon inputs");
  const byId={...legacy.byId},byName={...legacy.byName},byClassName={},groups=new Map(),oldMatches=new Map();
+ // Level/MAX labels are separate exact catalogue entries. Only inherit art
+ // when the plain skill name is independently present in the same family.
+ const familyNames=new Set();
+ for(const [id,raw] of Object.entries(catalog)){
+  if(catalogClass(id))familyNames.add(id.slice(0,4)+"|"+normalizeSkillName(raw));
+ }
  for(const [id,file] of Object.entries(legacy.byId)){
   const c=catalogClass(id),name=normalizeSkillName(catalog[id]);if(!c||!name)continue;
   const key=c+"|"+name;if(!oldMatches.has(key))oldMatches.set(key,new Set());oldMatches.get(key).add(file);
@@ -38,7 +44,9 @@ export function mergeSkillIcons(legacy,screenshots,catalog){
  for(const [id,raw] of Object.entries(catalog)){
   const c=catalogClass(id);if(!c||Object.hasOwn(byId,id))continue;
   const name=normalizeSkillName(raw),map=byClassName[c];
-  if(map&&Object.hasOwn(map,name))byId[id]=map[name];
+  if(map&&Object.hasOwn(map,name)){byId[id]=map[name];continue;}
+  const base=name.replace(/ (?:level [12]|max)$/,"");
+  if(base!==name&&map&&Object.hasOwn(map,base)&&familyNames.has(id.slice(0,4)+"|"+base))byId[id]=map[base];
  }
  return {byId,byName,byClassName,ambiguousNames:ambiguousNames.sort()};
 }
