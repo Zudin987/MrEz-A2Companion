@@ -1436,3 +1436,17 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter .tracking-close,.meter .standby-pvp-close{width:25px;height:25px;min-width:25px;min-height:25px;flex:0 0 25px;border:1px solid #8996aa45;background:#18212a;color:#c8d1df;transition:background .12s,color .12s,border-color .12s}
 .meter :is(.tracking-close,.standby-pvp-close):hover{color:#fff;background:#5c3039;border-color:#d67e8a80}.meter :is(.quick-tracking-button,.tracking-close,.standby-pvp-close,.standby-settings):focus-visible{outline:2px solid #c4d5f7;outline-offset:-2px}.meter .quick-tracking-button:hover{color:#f2e0b9;background:#314052;border-color:#adbbcf66}
 .meter .tracking-head{align-items:flex-start}.meter .tracking-heading{padding-top:1px}
+
+/* Reference-inspired finish: a restrained flat glass tint, no animated sheen or blur. */
+.meter[data-bar-fill=light-glass] .meter-row:not(.dead) .meter-bar{background:linear-gradient(90deg,color-mix(in srgb,var(--job) 36%,#231f1b),color-mix(in srgb,var(--job) 66%,#302c27));box-shadow:none}
+.meter[data-bar-fill=light-glass] .meter-row:not(.dead) .meter-bar::after{background:linear-gradient(180deg,rgba(255,255,255,var(--v-sheen)),transparent 42%)}
+.meter.v-gauge-fade .meter-row:not(.dead) .meter-bar{mask-image:linear-gradient(90deg,#000,rgba(0,0,0,var(--v-gauge-end)))}
+.meter.v-gauge-fade[data-bar-direction=right] .meter-row:not(.dead) .meter-bar{mask-image:linear-gradient(270deg,#000,rgba(0,0,0,var(--v-gauge-end)))}
+.meter.v-custom-track .meter-row:not(.dead) .meter-track{background:color-mix(in srgb,var(--v-track-color) var(--v-track-opacity),transparent)}
+.meter.v-text-palette .meter-row:not(.dead) .name{color:var(--v-nameColor)}
+.meter.v-text-palette .meter-row.own:not(.dead) .player .name{color:var(--v-ownNameColor)}
+.meter.v-text-palette .meter-row:not(.dead) :is(.metric,.now-dps){color:var(--v-dpsColor)}
+.meter.v-text-palette .meter-row:not(.dead) .power{color:var(--v-cpColor)}
+.meter.v-text-palette .meter-row:not(.dead) .share{color:var(--v-shareColor)}
+.meter.v-text-palette .meter-row:not(.dead) .damage-col,.meter.v-text-palette .meter-summary .total{color:var(--v-totalColor)}
+.meter.v-text-palette .meter-summary .clock{color:var(--v-clockColor)}

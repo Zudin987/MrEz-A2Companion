@@ -795,7 +795,7 @@ try{
   await tile.click();await commitLook(full);
  };
  await chooseLook('competitive');
- assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'solid');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'16px');
+ assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(255, 229, 102)');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'16px');
  await meter.locator('#visual-preview-size').selectOption('16');assert.equal(await liveSample.locator('.meter-row:not(.is-exiting)').count(),16);assert(await meter.locator('.appearance-preview-panel').evaluate(e=>e.scrollHeight<=e.clientHeight+2&&getComputedStyle(e).overflowY==='visible'));await meter.locator('#visual-preview-size').selectOption('8');
  await chooseLook('standby-silk');
  await meter.getByText('Standby Silk applied.',{exact:true}).waitFor();
@@ -964,7 +964,7 @@ try{
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
   await meter.locator('#theme-'+scope).selectOption('competitive');assert(!await meter.locator('#theme-full-'+scope).isChecked());
   await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
-  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='standard'&&window.testMeterPayload.prefs.barRadius===16&&window.testMeterPayload.prefs.barFill==='solid',scope);
+  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='standard'&&window.testMeterPayload.prefs.barRadius===16&&window.testMeterPayload.prefs.barFill==='light-glass',scope);
   assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),await meter.locator('#barBasis').inputValue());assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
   assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
   await meter.locator('#theme-'+scope).selectOption('');
