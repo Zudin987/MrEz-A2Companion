@@ -14,7 +14,7 @@ const tiers=["Minor","Normal","Strong","Heavy","Exceptional"];
 const iconModes=["Match damage number size","Fixed icon size","Independent scaling"];
 const durationModes=["Short","Normal","Long"],effectModes=["All hits","Heavy & exceptional","Exceptional only"];
 const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overlap"];
-const base={preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[700,1000,1200,1500,1800],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
+const base={preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
 Signature:{},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
@@ -50,7 +50,7 @@ function normalize(value={}){
  if(!effectModes.includes(value?.effectTier)&&Array.isArray(value?.tierEffect)&&value.tierEffect.length===5){if(value.tierEffect.slice(0,3).some(Boolean))out.effectTier="All hits";else if(!value.tierEffect[3]&&value.tierEffect[4])out.effectTier="Exceptional only";else if(!value.tierEffect.some(Boolean))out.effect="Clean";}
  out.tierScale=[-22,0,18,38,58].map(delta=>Math.round(100+delta*out.emphasis/65));
  out.tierIcon=out.tierIcon.map(n=>clamp(n,50,180));
- const durationFactor=out.duration==="Short"?.72:out.duration==="Long"?1.35:1;out.tierLife=[700,1000,1200,1500,1800].map(n=>Math.round(n*durationFactor));
+ const durationFactor=out.duration==="Short"?.72:out.duration==="Long"?1.35:1;out.tierLife=[650,950,1350,2200,3000].map(n=>Math.round(n*durationFactor));
  out.tierEffect=tiers.map((_,i)=>out.effectTier==="All hits"||i>=(out.effectTier==="Exceptional only"?4:3));
  return out;
 }
@@ -107,8 +107,23 @@ function animationProfile(p,tier,critical,pressure,active){
  const busy=pressure>=8||active>=Math.max(3,Math.ceil(p.maxVisible*.6));
  const heavy=tier>=3||critical;
  const duration=p.tierLife[tier]/(p.speed/100)*(critical?p.criticalLife/100:1);
- const life=duration*(busy&&!heavy?.64:1);
+ const life=Math.min(4500,duration*(busy&&!heavy?.64:1));
  return {life,enter:clamp(Math.min(p.fadeIn/100,(heavy?65:35)/life),.01,.30),opacityStart:p.reducedMotion?1:.72};
+}
+// Display-only priority. Never modify the captured damage or DPS totals.
+function canDisplace(tier,amount,old,now){
+ if(old.retiring)return true;
+ if(tier!==old.tier)return tier>old.tier;
+ if(tier>=3)return amount>old.amount||(amount===old.amount&&now-old.born>=250);
+ return now-old.born>=180;
+}
+function victimOrder(a,b){return Number(!!b.retiring)-Number(!!a.retiring)||a.tier-b.tier||a.amount-b.amount||a.born-b.born;}
+function skipMinor(tier,pressure,active,maxVisible,serial,critical=false){
+ if(tier>=2)return false;
+ const busy=pressure>=24||active>=Math.max(3,Math.ceil(maxVisible*.6));
+ if(!busy)return false;
+ if(tier===0)return (!critical||pressure>=64)&&serial%3!==0;
+ return pressure>=64&&!critical&&serial%2!==0;
 }
 // A short, bounded horizontal impulse; no changes to the main float trajectory.
 function shakeProfile(p,tier,hit,pressure=0,active=0,systemReduced=false){
@@ -205,7 +220,7 @@ function choosePlacement({w,h,width,height,x,y,motion,dir,travel,distance,peak,g
  return null;
 }
 function renderer(stage,resolveIcon){
- const active=[],pool=[],measureCache=new Map(),imageCache=new Map();let seq=0,shown=0,suppressed=0,evicted=0;const impact=new Impact();
+ const active=[],pool=[],measureCache=new Map(),imageCache=new Map();let seq=0,minorSeq=0,shown=0,suppressed=0,evicted=0;const impact=new Impact();
  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
  let dimensions={w:stage.clientWidth,h:stage.clientHeight};const observer=typeof ResizeObserver==="function"?new ResizeObserver(()=>{const next={w:stage.clientWidth,h:stage.clientHeight};if(next.w!==dimensions.w||next.h!==dimensions.h){dimensions=next;clear();}}):null;observer?.observe(stage);
  const dim=()=>dimensions.w&&dimensions.h?dimensions:(dimensions={w:stage.clientWidth,h:stage.clientHeight});
@@ -217,13 +232,25 @@ function renderer(stage,resolveIcon){
  function destroy(){clear();observer?.disconnect();pool.length=0;measureCache.clear();imageCache.clear();}
  const EASE_IN="cubic-bezier(.16,1,.3,1)",EASE_OUT="cubic-bezier(.4,0,.75,1)";
  function clear(){for(const h of [...active])remove(h);}
- function reset(){clear();impact.samples=[];impact.thresholds=null;impact.last=0;seq=shown=suppressed=evicted=0;}
+ function reset(){clear();impact.samples=[];impact.thresholds=null;impact.last=0;seq=minorSeq=shown=suppressed=evicted=0;}
  function remove(entry){const i=active.indexOf(entry);if(i<0)return;active.splice(i,1);for(const a of [...(entry.anims||[]),entry.slide,entry.pulse].filter(Boolean)){a.onfinish=null;a.oncancel=null;a.cancel();}entry.el.remove();entry.el.replaceChildren();entry.nodes.icon.replaceChildren();entry.nodes.cluster.replaceChildren();if(pool.length<24)pool.push(entry.nodes);}
+ // Retire in place only when a new label has independent space. Otherwise
+ // remove synchronously; never crossfade overlapping collision envelopes.
+ function retire(entry,p){
+  if(entry.retiring||p.reducedMotion){remove(entry);return;}
+  entry.retiring=true;
+  const opacity=Number(getComputedStyle(entry.el).opacity);
+  const fade=entry.el.animate([{opacity:Number.isFinite(opacity)?opacity:1},{opacity:0}],{duration:90,easing:EASE_OUT,fill:"both"});
+  entry.anims.push(fade);fade.onfinish=()=>remove(entry);
+ }
  function hit(h,p,pressure=0){
   if(!accepted(h,p))return false;
   p={...p,group:groupMode(p)};
   const tier=impact.classify(h.amount,p,!h.dot&&h.kind!=="heal"&&h.kind!=="incoming"&&(h.count||1)===1);
   if(p.heavyOnly&&tier<3)return false;
+  const now=Date.now(),kind=h.kind||"damage",accumulating=p.group==="Accumulating"&&h.accKey&&active.some(a=>a.accKey===h.accKey&&!a.retiring);
+  if(!accumulating&&tier<2&&!fixed(p)&&skipMinor(tier,pressure,active.length,p.maxVisible,++minorSeq,!!h.crit)){suppressed++;return false;}
+  if(!accumulating&&fixed(p)&&p.displayMode!=="Fixed — Stack"&&active.some(a=>a.tier>=3&&!canDisplace(tier,h.amount,a,now))){suppressed++;return false;}
   const number=(h.kind==="heal"?"+":h.kind==="incoming"?"−":"")+amountText(h.amount,p);
   const mark=h.crit&&p.criticalMark?"!":"",count=h.count>1?"×"+h.count:h.multi>0?"×"+(h.multi+1):"";
   const details=[p.backMark&&h.back?"BACK":null,p.hitBreakdown&&Array.isArray(h.parts)&&h.parts.length>1?h.parts.slice(0,4).map(v=>amountText(v,p)).join(" + "):null,p.skillName&&h.name?h.name:null].filter(Boolean).join(" · ");
@@ -245,9 +272,24 @@ function renderer(stage,resolveIcon){
   const artUrl=p.tierEffect[tier]&&!p.reducedMotion&&p.effectIntensity>0&&(!busy||tier>=3)&&(!extreme||tier>=4)?effectUrl(p.effect):null;
   const art=artUrl?effectGeometry(labelWidth,labelHeight,tier,(anchor?Math.max(0,2*Math.min(anchor.x,w-anchor.x)-12):w-14)/peak,(anchor?Math.max(0,2*Math.min(anchor.y,hh-anchor.y)-12):hh-14)/peak):null;
   const width=Math.max(labelWidth,art?.width||0),height=Math.max(labelHeight,art?.height||0);
-  const existing=p.group==="Accumulating"&&h.accKey&&active.find(a=>a.accKey===h.accKey);
-  if(existing){if(existing.tier===tier&&existing.crit===!!h.crit&&width<=existing.width&&fit>=existing.fit*.96){existing.num.textContent=number;existing.mark.textContent=mark;existing.count.textContent=count;if(existing.label)existing.label.textContent=details;const a=existing.main;if(a){const time=Number(a.currentTime)||0,duration=existing.life;if(fixed(p))a.currentTime=Math.min(time,duration*timing(p).enter);else if(time>duration*.25){const next=Math.min(existing.baseLife*2,Math.max(duration,time+existing.baseLife*.55));if(next>duration){a.effect.updateTiming({duration:next});a.currentTime=time/duration*next;existing.life=next;}}}if(!p.reducedMotion&&!busy){existing.pulse?.cancel();existing.pulse=existing.nodes.cluster.animate([{scale:".97"},{scale:"1"}],{duration:130,easing:EASE_IN});}shown++;return true;}remove(existing);}
-  while(active.length>=p.maxVisible){const victim=fixed(p)?active[0]:active.reduce((a,b)=>b.tier<a.tier?b:a);if(!fixed(p)&&(victim.tier>tier||(tier<3&&Date.now()-victim.born<180))){suppressed++;return false;}evicted++;remove(victim);}
+  const existing=p.group==="Accumulating"&&h.accKey&&active.find(a=>a.accKey===h.accKey&&!a.retiring);
+  if(existing){if(existing.tier===tier&&existing.crit===!!h.crit&&width<=existing.width&&fit>=existing.fit*.96){existing.num.textContent=number;existing.mark.textContent=mark;existing.count.textContent=count;if(existing.label)existing.label.textContent=details;existing.amount=h.amount;const a=existing.main;if(a){const time=Number(a.currentTime)||0,duration=existing.life;if(fixed(p))a.currentTime=Math.min(time,duration*timing(p).enter);else if(time>duration*.25){const next=Math.min(5000,existing.baseLife*2,Math.max(duration,time+existing.baseLife*.55));if(next>duration){a.effect.updateTiming({duration:next});a.currentTime=time/duration*next;existing.life=next;}}}if(!p.reducedMotion&&!busy){existing.pulse?.cancel();existing.pulse=existing.nodes.cluster.animate([{scale:".97"},{scale:"1"}],{duration:130,easing:EASE_IN});}shown++;return true;}remove(existing);}
+  const victims=new Set();
+  const remaining=()=>active.filter(a=>!victims.has(a));
+  // Reserve a slot for the next major hit in Dynamic mode. A smaller hit
+  // cannot evict a stronger one merely because the display is full.
+  const limit=!fixed(p)&&tier<3?Math.max(2,p.maxVisible-1):p.maxVisible;
+  while(remaining().length>=limit){
+   const victim=remaining().filter(a=>canDisplace(tier,h.amount,a,now)).sort(victimOrder)[0];
+   if(!victim){suppressed++;return false;}victims.add(victim);
+  }
+  // A new stronger major hit supersedes the current major hit of its kind.
+  // Keep the old one until placement of the new hit has actually succeeded.
+  let replacement=null;
+  if(!fixed(p)&&tier>=3){
+   const leader=remaining().filter(a=>!a.retiring&&a.kind===kind&&a.tier>=3).sort((a,b)=>b.tier-a.tier||b.amount-a.amount||b.born-a.born)[0];
+   if(leader&&canDisplace(tier,h.amount,leader,now))replacement=leader;
+  }
   const color=h.kind==="heal"?"#8ce0b6":h.kind==="incoming"?"#ff9292":h.crit?p.criticalColor:tier>=3?p.heavyColor:tier===2?p.strongColor:p.normalColor;
   const motion=p.reducedMotion||fixed(p)?"Still":tier>=3?p.heavyMotion:p.motion;
   const col=seq++%5,dir=col-2,side=p.layout==="Left Wing"?-1:p.layout==="Right Wing"?1:p.layout==="Dual Wing"?(h.kind==="heal"?1:col%2===0?-1:1):0;
@@ -268,27 +310,48 @@ function renderer(stage,resolveIcon){
    const noArt=!fits(width,height);if(noArt&&!fits(labelWidth,labelHeight)){suppressed++;return false;}
    const fixedWidth=noArt?labelWidth:width,fixedHeight=noArt?labelHeight:height;
    if(p.displayMode==="Fixed — Stack"){
+    // Preflight stack overflow before moving anything. Low hits cannot
+    // push a protected major hit off the visible region.
+    let probe=cy-fixedHeight*peak/2-gap;
+    for(const old of [...remaining()].reverse()){
+     const oldH=old.height*old.peak;
+     if(probe-oldH<5){if(!canDisplace(tier,h.amount,old,now)){suppressed++;return false;}victims.add(old);continue;}
+     probe-=oldH+gap;
+    }
+    for(const old of victims){evicted++;remove(old);}victims.clear();
     let nextY=cy-fixedHeight*peak/2-gap;
     for(const old of [...active].reverse()){const oldH=old.height*old.peak,oldY=nextY-oldH/2;if(oldY-oldH/2<5){evicted++;remove(old);continue;}const previousY=old.y,offset=old.slide&&old.slide.playState==="running"?(parseFloat(getComputedStyle(old.el).translate.split(" ")[1])||0):0;old.slide?.cancel();old.el.style.top=oldY+"px";old.y=oldY;if(!p.reducedMotion&&!busy&&Number.isFinite(previousY)&&previousY+offset!==oldY){old.slide=old.el.animate([{translate:"0 "+(previousY+offset-oldY)+"px"},{translate:"0 0px"}],{duration:120,easing:EASE_IN});}old.rect=sweptRect(old.x,oldY,old.width,old.height,points,old.peak);nextY=oldY-oldH/2-gap;}
-   }else clear();
+   }else{clear();victims.clear();}
    placement={x:cx,y:cy,points,noArt,rect:sweptRect(cx,cy,fixedWidth,fixedHeight,points,peak)};
-  }else placement=choosePlacement(request,active.map(a=>a.rect));
-  if(!placement&&!fixed(p)&&art){const compact={...request,width:labelWidth,height:labelHeight};placement=choosePlacement(compact,active.map(a=>a.rect));if(placement)placement.noArt=true;}
+  }else{
+   placement=choosePlacement(request,remaining().map(a=>a.rect));
+   if(!placement&&art){placement=choosePlacement({...request,width:labelWidth,height:labelHeight},remaining().map(a=>a.rect));if(placement)placement.noArt=true;}
+  }
   // Compact stationary fallback preserves the selected overlap policy.
   if(!placement&&!fixed(p)){
    const compactScale=tier>=3?.88:.80;
    const compact={...request,width:labelWidth*compactScale+16,height:labelHeight*compactScale+12,travel:0,distance:0,reduced:true,gap};
-   const attempt=choosePlacement(compact,active.map(a=>a.rect));
+   const attempt=choosePlacement(compact,remaining().map(a=>a.rect));
    if(attempt)placement={...attempt,noArt:true,compactScale};
    if(!placement){
-    const candidates=active.filter(a=>a.tier<=tier&&Date.now()-a.born>=(a.tier>=3?650:230)).sort((a,b)=>a.tier-b.tier||a.born-b.born);
+    const candidates=remaining().filter(a=>canDisplace(tier,h.amount,a,now)).sort(victimOrder);
+    // Try a bounded set of weakest labels, cumulatively, so one large
+    // hit can reclaim multiple small lanes without dropping them on failure.
+    const trial=new Set();
     for(const victim of candidates.slice(0,4)){
-     const attempt=choosePlacement(compact,active.filter(a=>a!==victim).map(a=>a.rect));
-     if(attempt){evicted++;remove(victim);placement={...attempt,noArt:true,compactScale};break;}
+     trial.add(victim);
+     const attempt=choosePlacement(compact,remaining().filter(a=>!trial.has(a)).map(a=>a.rect));
+     if(attempt){for(const old of trial)victims.add(old);placement={...attempt,noArt:true,compactScale};break;}
     }
    }
   }
   if(!placement){suppressed++;return false;}
+  for(const old of victims){evicted++;remove(old);}
+  if(replacement&&active.includes(replacement)){
+   evicted++;
+   if(active.length<p.maxVisible&&!collision(placement.rect,replacement.rect,gap,overlapModes[0]))retire(replacement,p);
+   else remove(replacement);
+  }
   if(placement.compactScale){const k=placement.compactScale;size*=k;ic*=k;labelWidth=labelWidth*k+16;labelHeight=labelHeight*k+12;glow=glowGeometry(size,ic,tier,p.glow);}
   const shake=shakeProfile(p,tier,h,pressure,active.length,globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches===true);
   const room=shakeRoom(placement.rect,fixed(p)?[]:active.map(a=>a.rect),w,gap,p.overlapMode,placement.compactScale?0:shake.amplitude);
@@ -303,7 +366,7 @@ function renderer(stage,resolveIcon){
   if(artUrl&&art&&!placement.noArt){fx=imageFor(artUrl);fx.className="pulse-fx";fx.alt="";fx.setAttribute("aria-hidden","true");fx.style.width=art.width+"px";fx.style.height=art.height+"px";fx.onerror=()=>fx.remove();el.append(fx);}
   el.append(...(p.iconSide==="Left"?[icon,cluster]:[cluster,icon]));let label=null;if(details){label=document.createElement("small");label.textContent=details;el.append(label);}
   stage.append(el);
-  const item={el,nodes,num,mark:suffix,count:counter,label,born:Date.now(),tier,crit:!!h.crit,accKey:h.accKey,width:placement.noArt?labelWidth:width,height:placement.noArt?labelHeight:height,peak,x:placement.x,y:placement.y,fit,rect:placement.rect,anims:[]};active.push(item);
+  const item={el,nodes,num,mark:suffix,count:counter,label,born:now,tier,amount:h.amount,kind,crit:!!h.crit,accKey:h.accKey,width:placement.noArt?labelWidth:width,height:placement.noArt?labelHeight:height,peak,x:placement.x,y:placement.y,fit,rect:placement.rect,anims:[]};active.push(item);
   const profile=animationProfile(p,tier,!!h.crit,pressure,active.length),[,mid,last]=placement.points,life=profile.life,opacity=p.opacity/100,t=timing({...p,fadeIn:profile.enter*100});
   const pos=(v,s=1)=>"translate(calc(-50% + "+v[0]+"px),calc(-50% + "+v[1]+"px)) scale("+s+")";
   const stackDelay=0; // New hits enter immediately; old stack rows slide independently.
@@ -322,6 +385,6 @@ function renderer(stage,resolveIcon){
  }
  return {hit,prewarm,clear,reset,destroy,active:()=>active.length,stats:()=>({shown,suppressed,evicted,active:active.length,pooled:pool.length,measurements:measureCache.size,images:imageCache.size})};
 }
-const api={shakeModes,shakeProfile,shakeRoom,featuredPresets,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);

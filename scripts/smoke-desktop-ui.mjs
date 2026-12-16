@@ -1108,6 +1108,19 @@ try{
     try{for(const amount of [4000,86420,428960]){renderer.hit({amount,skill:1,target:2,at:Date.now(),crit:false},p);const items=stage.querySelectorAll('.pulse-hit');positions.push({count:items.length,x:items[0]?.style.left,y:items[0]?.style.top});}}finally{renderer.clear();stage.remove();}
     return positions;
    });
+   const prioritySafety=await frame.locator('#preview').evaluate(()=>{
+    const P=globalThis.CombatPulse,stage=document.createElement('div');stage.className='pulse-stage';stage.style.cssText='position:fixed;width:520px;height:270px;visibility:hidden';document.body.append(stage);const renderer=P.renderer(stage,()=>null);
+    const p=P.normalize({displayMode:'Fixed — Replace',adaptive:false,group:'Individual',effect:'Clean'}),dynamic=P.normalize({...p,displayMode:'Dynamic',overlapMode:'Allow full overlap',maxVisible:3});
+    const hit=(amount,prefs)=>renderer.hit({amount,skill:1,target:2,at:Date.now(),crit:false},prefs);
+    const nums=()=>[...stage.querySelectorAll('.pulse-number')].map(x=>x.textContent);
+    try{
+     hit(100000,p);const weak=hit(4000,p),sameTierWeak=hit(90000,p),held=nums();hit(400000,p);const replaced=nums();renderer.clear();
+     hit(400000,dynamic);for(let i=0;i<12;i++)hit(3000,dynamic);const protectedCount=nums().filter(x=>x==='400,000').length,capacity=renderer.active();
+     hit(500000,dynamic);const stronger=nums().includes('500,000');
+     return {weak,sameTierWeak,held,replaced,protectedCount,capacity,stronger};
+    }finally{renderer.destroy();stage.remove();}
+   });
+   assert.equal(prioritySafety.weak,false);assert.equal(prioritySafety.sameTierWeak,false);assert.deepEqual(prioritySafety.held,['100,000']);assert.deepEqual(prioritySafety.replaced,['400,000']);assert.equal(prioritySafety.protectedCount,1);assert(prioritySafety.capacity<=3);assert(prioritySafety.stronger);
    assert.equal(fixedSafety.length,3);assert.ok(fixedSafety.every(x=>x.count===1&&x.x==='260px'&&x.y==='162px'),'Fixed replace must use identical anchor: '+JSON.stringify(fixedSafety));
    assert(motionSafety.peak>=2,'Motion fixture failed to produce concurrent hits: '+JSON.stringify(motionSafety));
    assert.equal(motionSafety.overlaps,0,'Moving damage labels must not collide: '+JSON.stringify(motionSafety));

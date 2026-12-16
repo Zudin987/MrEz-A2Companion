@@ -69,3 +69,16 @@ console.log("Combat Pulse live scripts parse successfully");
 const shakePrefs=P.normalize();const crit={kind:"damage",crit:true};const normal={kind:"damage",crit:false};
 assert.equal(shakePrefs.impactShake,"Adaptive");assert.equal(P.normalize({impactShake:"bad"}).impactShake,"Adaptive");assert.equal(P.shakeProfile(shakePrefs,1,normal).amplitude,0);assert.equal(P.shakeProfile(shakePrefs,1,crit).duration,80);assert.equal(P.shakeProfile(shakePrefs,3,normal).duration,120);assert.equal(P.shakeProfile(shakePrefs,4,normal).duration,160);assert.ok(P.shakeProfile(shakePrefs,4,normal).amplitude>P.shakeProfile(shakePrefs,3,normal).amplitude);assert.ok(P.shakeProfile(shakePrefs,4,normal,12,0).amplitude<P.shakeProfile(shakePrefs,4,normal).amplitude);assert.equal(P.shakeProfile(shakePrefs,3,normal,24,0).amplitude,0);for(const h of [{...crit,dot:true},{...crit,kind:"heal"},{...crit,kind:"incoming"},{...crit,count:2},{...crit,multi:1}])assert.equal(P.shakeProfile(shakePrefs,4,h).amplitude,0);assert.equal(P.shakeProfile({...shakePrefs,reducedMotion:true},4,crit).amplitude,0);assert.equal(P.shakeProfile(shakePrefs,4,crit,0,0,true).amplitude,0);assert.equal(P.shakeProfile({...shakePrefs,impactShake:"Off"},4,crit).amplitude,0);assert.ok(P.shakeProfile({...shakePrefs,impactShake:"Cinematic"},4,crit).amplitude<=6);assert.ok(P.shakeProfile({...shakePrefs,impactShake:"Subtle"},4,crit).amplitude<P.shakeProfile(shakePrefs,4,crit).amplitude);
 const shakeRect={left:10,right:90,top:10,bottom:30};assert.equal(P.shakeRoom(shakeRect,[],100,5,P.overlapModes[0],6).amplitude,5);assert.equal(P.shakeRoom(shakeRect,[{left:95,right:110,top:10,bottom:30}],120,5,P.overlapModes[0],6).amplitude,0);console.log("Adaptive shake and safe footprint tests passed");
+
+// Priority is visual only. Protect large hits against lower tiers and weaker
+// same-tier hits, preserve the duration setting and bound the maximum hold.
+const priority=P.normalize({adaptive:false});
+const life=t=>P.animationProfile(priority,t,false,0,0).life;
+assert.deepEqual([0,1,2,3,4].map(life),[650,950,1350,2200,3000]);
+assert(P.animationProfile(P.normalize({duration:"Long"}),4,false,0,0).life>life(4));
+assert(P.animationProfile(P.normalize({duration:"Long",speed:50,criticalLife:160}),4,true,0,0).life<=4500);
+const oldMajor={tier:3,amount:100000,born:1000};
+assert(!P.canDisplace(2,90000,oldMajor,2000));assert(!P.canDisplace(3,95000,oldMajor,2000));assert(P.canDisplace(3,110000,oldMajor,1001));assert(P.canDisplace(4,200000,oldMajor,1001));
+assert(!P.canDisplace(3,100000,oldMajor,1100));assert(P.canDisplace(3,100000,oldMajor,1250));
+assert(!P.skipMinor(0,0,0,10,1));assert(P.skipMinor(0,24,6,10,1));assert(!P.skipMinor(0,24,6,10,3));assert(!P.skipMinor(4,128,24,24,1));
+console.log("PASS major hit retention, bounded priority replacement and adaptive minor suppression");
