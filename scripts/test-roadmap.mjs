@@ -23,9 +23,12 @@ let acc=m.sample(null,{...fight,sampleAt:100,ping:50,fps:100});
 acc=m.sample(acc,{...fight,sampleAt:1100,ping:150,fps:10});
 acc=m.sample(acc,{...fight,sampleAt:1100,ping:0,fps:10});
 assert.equal(m.averages(acc).ping,100);assert.equal(m.averages(acc).fps,55);
-const pace={...fight,dummy:false,elapsed:20000,boss:true,hpCurrent:800,hpMax:1000,hpStale:false,groupCurrentDps:150,groupAverageDps:150,groupSize:2,groupCoverage:true};
-assert.equal(m.groupPace({...pace,hpAgeMs:5001},{"600081:7":60}).tone,"unknown");
-assert.equal(m.groupPace({...pace,hpAgeMs:5000},{"600081:7":60}).tone,"good");
+const pace={...fight,mapId:600082,dummy:false,elapsed:20000,boss:true,hpCurrent:800,hpMax:1000,hpStale:false,groupCurrentDps:150,groupAverageDps:150,groupSize:2,groupCoverage:true};
+assert.equal(m.groupPace({...pace,hpAgeMs:5001},{"600082:7":60}).tone,"unknown");
+assert.equal(m.groupPace({...pace,hpAgeMs:5000},{"600082:7":60}).tone,"good");
+const easyPace={...pace,mapId:600081,hpAgeMs:0};
+assert.equal(m.enrage(easyPace,{"600081:7":60}),null);
+assert.equal(m.groupPace(easyPace,{"600081:7":60}).required,null);
 const delta=()=>({...fight,rows:[{...me,skillDetailsIncluded:false,skills:[],reuseSkills:true}]});
 assert.equal(review.ingest(delta(),null).skillDetailsComplete,false);
 assert.equal(review.ingest(delta(),fight).rows[0].skills[0].damage,9000);
@@ -143,8 +146,8 @@ for(const change of [{initialHpPercent:60},{groupCoverage:false},{serverId:undef
 }
 assert.equal(m.compareFights({...clear,serverId:undefined},{...clear,serverId:undefined}).comparable,false);
 assert.equal(m.personalBest([clearEntry],clear).ownDps,150);
-assert.equal(m.enrage({...pace,initialHpPercent:60,killEta:9000},{"600081:7":60}),null);
-assert.equal(m.enrage({...pace,groupCoverage:false},{"600081:7":60}),null);
+assert.equal(m.enrage({...pace,initialHpPercent:60,killEta:9000},{"600082:7":60}),null);
+assert.equal(m.enrage({...pace,groupCoverage:false},{"600082:7":60}),null);
 assert.equal(m.publicReport({...clear,truncated:true}).coverage,"Limited");
 const sparse=m.reviewRange({timeline:[[0,50000],[15000,50000]]},0,20000);
 assert.equal(sparse.seconds,10);assert.equal(sparse.span,20);assert.equal(sparse.coverage,50);
@@ -153,9 +156,9 @@ console.log("PASS coverage, comparisons, incomplete timelines and enrage suppres
 assert.equal(m.trialRemaining({...fight,elapsed:50501}),10);
 assert.equal(m.trialRemaining({...fight,elapsed:60000,ended:true}),null);
 assert.equal(m.trialRemaining({...fight,elapsed:3000,dummySeconds:0}),null);
-assert.equal(m.groupPace({...pace,smoothedDps:1000,groupCurrentDps:0},{"600081:7":60}).current,0);
+assert.equal(m.groupPace({...pace,smoothedDps:1000,groupCurrentDps:0},{"600082:7":60}).current,0);
 assert.equal(m.coverage({...clear,unresolvedActors:1}),"Partial");
-assert.equal(m.enrage({...pace,unresolvedActors:1},{"600081:7":60}),null);
+assert.equal(m.enrage({...pace,unresolvedActors:1},{"600082:7":60}),null);
 assert.equal(m.coverage({...clear,detailsLimited:true}),"Limited");
 
 const visitA={...runBase,runLabel:""},visitB={...runB,runLabel:""};
