@@ -15,11 +15,12 @@ const CombatIcons=(()=>{
    const code=String(id??"");
    const exact=/^\d{1,10}$/.test(code)&&Object.hasOwn(local.byId,code)?local.byId[code]:null;
    // No speculative family truncation: exact IDs come from the pinned catalogue.
-   const raw=exact?"":normalized(name),key=canonical(raw),c=classKey(job);
+   if(exact)return typeof exact==="string"&&/^[A-Za-z0-9_]+\.webp$/.test(exact)?"assets/skills/"+exact:null;
+   const raw=normalized(name),key=canonical(raw),c=classKey(job);
    const classMap=Object.hasOwn(byClass,c)?byClass[c]:null;
    const classFile=classMap&&Object.hasOwn(classMap,key)?classMap[key]:null;
    const blocked=ambiguous.has(key)||(classMap&&knownClassNames.has(key)&&!classFile);
-   const file=exact||classFile||(!blocked&&key?(Object.hasOwn(local.byName,key)?local.byName[key]:Object.hasOwn(local.byName,raw)?local.byName[raw]:null):null);
+   const file=classFile||(!blocked&&key?(Object.hasOwn(local.byName,key)?local.byName[key]:Object.hasOwn(local.byName,raw)?local.byName[raw]:null):null);
    return typeof file==="string"&&/^[A-Za-z0-9_]+\.webp$/.test(file)?"assets/skills/"+file:null;
   }
   const code=String(id??"");
