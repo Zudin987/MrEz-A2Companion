@@ -1061,6 +1061,15 @@ try{
    assert.equal(await frame.locator('.pulse-tabs [role=tab]').count(),4);
    await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
    assert.equal(await frame.locator('.pulse-preset').count(),10);
+   assert.equal(await frame.locator('#pulse-iconMode').inputValue(),'Match damage number size');
+   for(const removed of ['spacing','precision','separator','iconOpacity','iconGap','iconBorder'])assert.equal(await frame.locator('#pulse-'+removed).count(),0);
+   await frame.locator('#pulse-iconMode').selectOption('Independent scaling');
+   await frame.getByRole('tab',{name:'Motions & Effects',exact:true}).click();
+   await frame.getByText('Advanced impact tiers',{exact:true}).click();
+   assert(await frame.locator('#pulse-tierIcon-0').isVisible());
+   await frame.getByText('Advanced impact tiers',{exact:true}).click();
+   await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
+   await frame.locator('#pulse-iconMode').selectOption('Match damage number size');
    await frame.getByRole('tab',{name:'General',exact:true}).click();
    await frame.locator('#pulse-group').selectOption('Individual');
    assert(await frame.locator('#pulse-groupMs').isDisabled());
