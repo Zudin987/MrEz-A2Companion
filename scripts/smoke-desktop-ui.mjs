@@ -11,7 +11,7 @@ const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-card
 const sdk=path.join(upstream,'src-tauri/src/plugins/a2.js');
 const output=path.resolve(process.argv[3]||'ui-preview');fs.mkdirSync(output,{recursive:true});
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
-const parent=(name)=>'<!doctype html><html><head><style>html,body{margin:0;background:#11151c;color-scheme:dark}iframe{width:100%;height:1500px;border:0}</style></head><body><iframe sandbox="allow-scripts" src="/'+name+'/index.html"></iframe><script>window.ready=false;window.writes=[];window.reported=[];const iframe=document.querySelector("iframe");const store=new Map();addEventListener("message",e=>{if(e.source!==iframe.contentWindow||e.data?.a2!==1)return;const m=e.data;if(m.companionHeight){iframe.style.height=Math.max(120,Math.min(16000,m.companionHeight))+"px";return;}if(!m.id)return;let r=true;if(m.call==="storage.get")r=store.get(m.args[0])??null;else if(m.call==="storage.set"){store.set(m.args[0],m.args[1]);writes.push(m.args[0]);}else if(m.call==="log"&&String(m.args[0]).includes("page error:"))reported.push(m.args[0]);else if(m.call==="widgets.locked")r=false;else if(m.call==="widgets.where")r=null;else if(["bossTimers","abyssSiege"].includes(m.call))r=null;e.source.postMessage({a2:1,id:m.id,result:r},"*");if(m.call==="ready"){window.ready=true;for(const [event,data] of [["theme",{bg:"#11151c",panel:"#1b2029",accent:"#dec18a"}],["language","en"],["game",{running:false}],["visible",true],["compact",false]])e.source.postMessage({a2:1,event,data},"*");}});</script></body></html>';
+const parent=(name)=>'<!doctype html><html><head><style>html,body{margin:0;background:#11151c;color-scheme:dark}iframe{width:100%;height:1500px;border:0}</style></head><body><iframe sandbox="allow-scripts" src="/'+name+'/index.html"></iframe><script>window.ready=false;window.writes=[];window.reported=[];window.bingoCalls=[];const iframe=document.querySelector("iframe");window.emitAssistant=(event,data,at=Date.now())=>iframe.contentWindow.postMessage({a2:1,event,data,at},"*");const store=new Map();addEventListener("message",e=>{if(e.source!==iframe.contentWindow||e.data?.a2!==1)return;const m=e.data;if(m.companionHeight){iframe.style.height=Math.max(120,Math.min(16000,m.companionHeight))+"px";return;}if(!m.id)return;if(m.call.startsWith("widgets.")&&m.args?.[0]==="bingo")window.bingoCalls.push({call:m.call,args:m.args});let r=true;if(m.call==="storage.get")r=store.get(m.args[0])??null;else if(m.call==="storage.set"){store.set(m.args[0],m.args[1]);writes.push(m.args[0]);}else if(m.call==="log"&&String(m.args[0]).includes("page error:"))reported.push(m.args[0]);else if(m.call==="widgets.locked")r=false;else if(m.call==="widgets.where")r=null;else if(["bossTimers","abyssSiege"].includes(m.call))r=null;e.source.postMessage({a2:1,id:m.id,result:r},"*");if(m.call==="ready"){window.ready=true;for(const [event,data] of [["theme",{bg:"#11151c",panel:"#1b2029",accent:"#dec18a"}],["language","en"],["game",{running:false}],["visible",true],["compact",false]])e.source.postMessage({a2:1,event,data},"*");}});</script></body></html>';
 const server=http.createServer((req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');
@@ -1258,6 +1258,25 @@ try{
    await tabs.getByRole('tab',{name:'Overlay'}).press('Home');
    await frame.locator('#tab-raid-overview').click();await frame.locator('.callout-options').evaluate(node=>node.open=true);
    await frame.locator('#recent-raid-log > summary').waitFor({state:'attached'});
+   // Drive the actual plugin through the SDK and inspect widget IPC, rather
+   // than injecting an already solved preview into the renderer.
+   assert(await frame.locator('.bingoGrid').isChecked(),'Default Bingo grid preference');
+   await page.evaluate(()=>{
+    emitAssistant("game",{running:true});
+    emitAssistant("decoded:raid-map-loaded",{map:600083});
+   });
+   await frame.locator('.mapStatus').filter({hasText:/Active.*600083/}).waitFor();
+   await page.evaluate(()=>{
+    const at=Date.now(),bits=new DataView(new ArrayBuffer(4));
+    const word=v=>{bits.setFloat32(0,v,true);return bits.getUint32(0,true);};
+    emitAssistant("decoded:raid-npc-spawn",{entity:101,npc:2300290},at);
+    for(let i=0;i<36;i++)emitAssistant("decoded:raid-bingo-tile-spawn",{entity:1000+i,npc:i===16?2920771:2920772,x:word(10000+600*(i%6)),y:word(20000+600*Math.floor(i/6)),z:word(100)},at+i+1);
+   });
+   await page.waitForFunction(()=>window.bingoCalls.some(m=>m.call==="widgets.send"&&m.args[1]?.board?.safe===16&&!m.args[1]?.board?.preview),{},{timeout:8000});
+   assert(await page.evaluate(()=>window.bingoCalls.some(m=>m.call==="widgets.open")),'Live Bingo must open its overlay');
+   await page.evaluate(()=>emitAssistant("game",{running:false}));
+   await page.waitForFunction(()=>window.bingoCalls.some(m=>m.call==="widgets.close"),{},{timeout:8000});
+   await check();
   }
   // Stabilize layout after disclosure/viewport changes; the shell separately tests pointer interaction.
   if(name!=='boss-telegraph'&&name!=='dps-meter'){

@@ -47,6 +47,15 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
 // Validate the final packaged raid runtime, not the earlier pre-expansion stage.
 {
  const id='boss-telegraph',dir=path.join(bundle,id);
+ const manifest=JSON.parse(read(id,'manifest.json'));
+ const required=['raid-map-loaded','raid-npc-spawn','raid-bingo-tile-spawn','boss-cast','boss-skill','raid-entity-gone'];
+ for(const name of required){
+  assert.equal(manifest.decoders.filter(d=>d.name===name).length,1,'Missing or duplicate live raid decoder: '+name);
+  assert(manifest.permissions.includes('decoder:'+name),'Missing live raid permission: '+name);
+ }
+ const npc=manifest.decoders.find(d=>d.name==='raid-npc-spawn'),tile=manifest.decoders.find(d=>d.name==='raid-bingo-tile-spawn');
+ assert.equal(tile.opcode,npc.opcode,'Original same-opcode spawn decoders must both be retained');
+ assert.deepEqual(tile.fields.filter(f=>['entity','npc','x','y','z'].includes(f.name)).map(f=>f.name),['entity','npc','x','y','z']);
  assert(!fs.existsSync(path.join(dir,'navigation.js')),'Experimental navigation must not ship in the raid assistant');
  for(const file of ['index.html','widget.html','plugin.js','widget.js','logic.js','bingo-board.js']){
   assert(!/DirectionNavigation|safe-tile-navigation|syncNavigation\(/.test(read(id,file)),'Unexpected raid navigation coupling: '+file);
