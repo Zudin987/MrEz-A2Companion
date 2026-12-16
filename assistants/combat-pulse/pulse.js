@@ -121,7 +121,11 @@ function sweptRect(x,y,width,height,points,peak=1){
 function collision(a,b,gap,mode=overlapModes[0]){if(mode===overlapModes[2])return false;if(mode===overlapModes[0])return overlaps(a,b,gap);const iw=Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left)),ih=Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));return iw*ih>Math.min((a.right-a.left)*(a.bottom-a.top),(b.right-b.left)*(b.bottom-b.top))*.18;}
 function choosePlacement({w,h,width,height,x,y,motion,dir,travel,distance,peak,gap,reduced,overlapMode},occupied){
  const margin=5,stepX=Math.max(20,width*.55+gap),stepY=Math.max(16,height*.65+gap);
- for(const factor of [1,.5,0]){
+ // Large labels should leave a viable second lane rather than consume the full stage with decorative travel.
+ const full=sweptRect(0,0,width,height,trajectory(motion,dir,travel,distance,reduced),peak);
+ const crowdedEnvelope=(full.right-full.left)>w*.40&&(full.bottom-full.top)>h*.50;
+ const factors=crowdedEnvelope&&overlapMode!==overlapModes[2]?[.5,0,1]:[1,.5,0];
+ for(const factor of factors){
   const points=trajectory(motion,dir,travel*factor,distance*factor,reduced||factor===0);
   const rel=sweptRect(0,0,width,height,points,peak),minX=margin-rel.left,maxX=w-margin-rel.right,minY=margin-rel.top,maxY=h-margin-rel.bottom;
   if(minX>maxX||minY>maxY)continue;
@@ -197,12 +201,14 @@ function renderer(stage,resolveIcon){
   let placement;
   if(fixed(p)){
    const points=[[0,0],[0,0],[0,0]],cx=anchor.x,cy=anchor.y;
-   if(cx-width*peak/2<3||cx+width*peak/2>w-3||cy-height*peak/2<3||cy+height*peak/2>hh-3)return;
+   const fits=(ww,hhit)=>cx-ww*peak/2>=3&&cx+ww*peak/2<=w-3&&cy-hhit*peak/2>=3&&cy+hhit*peak/2<=hh-3;
+   const noArt=!fits(width,height);if(noArt&&!fits(labelWidth,labelHeight))return;
+   const fixedWidth=noArt?labelWidth:width,fixedHeight=noArt?labelHeight:height;
    if(p.displayMode==="Fixed — Stack"){
-    let nextY=cy-height*peak/2-gap;
-    for(const old of [...active].reverse()){const oldH=old.height*old.peak,oldY=nextY-oldH/2;if(oldY-oldH/2<5){remove(old);continue;}const previousY=old.y;old.slide?.cancel();old.el.style.top=oldY+"px";old.y=oldY;if(!p.reducedMotion&&!busy&&Number.isFinite(previousY)&&previousY!==oldY){old.slide=old.el.animate([{translate:"0 "+(previousY-oldY)+"px"},{translate:"0 0px"}],{duration:120,easing:EASE_IN});}old.rect=sweptRect(old.x,oldY,old.width,old.height,points,old.peak);nextY=oldY-oldH/2-gap;}
+    let nextY=cy-fixedHeight*peak/2-gap;
+    for(const old of [...active].reverse()){const oldH=old.height*old.peak,oldY=nextY-oldH/2;if(oldY-oldH/2<5){remove(old);continue;}const previousY=old.y,offset=old.slide&&old.slide.playState==="running"?(parseFloat(getComputedStyle(old.el).translate.split(" ")[1])||0):0;old.slide?.cancel();old.el.style.top=oldY+"px";old.y=oldY;if(!p.reducedMotion&&!busy&&Number.isFinite(previousY)&&previousY+offset!==oldY){old.slide=old.el.animate([{translate:"0 "+(previousY+offset-oldY)+"px"},{translate:"0 0px"}],{duration:120,easing:EASE_IN});}old.rect=sweptRect(old.x,oldY,old.width,old.height,points,old.peak);nextY=oldY-oldH/2-gap;}
    }else clear();
-   placement={x:cx,y:cy,points,rect:sweptRect(cx,cy,width,height,points,peak)};
+   placement={x:cx,y:cy,points,noArt,rect:sweptRect(cx,cy,fixedWidth,fixedHeight,points,peak)};
   }else placement=choosePlacement(request,active.map(a=>a.rect));
   if(!placement&&!fixed(p)&&art){const compact={...request,width:labelWidth,height:labelHeight};placement=choosePlacement(compact,active.map(a=>a.rect));if(placement)placement.noArt=true;}
   if(!placement&&tier>=3){
@@ -223,10 +229,11 @@ function renderer(stage,resolveIcon){
   const item={el,nodes,num,mark:suffix,count:counter,label,tier,crit:!!h.crit,accKey:h.accKey,width:placement.noArt?labelWidth:width,height:placement.noArt?labelHeight:height,peak,x:placement.x,y:placement.y,fit,rect:placement.rect,anims:[]};active.push(item);
   const [,mid,last]=placement.points,life=p.tierLife[tier]/(p.speed/100)*(h.crit?p.criticalLife/100:1),opacity=p.opacity/100,t=timing(p);
   const pos=(v,s=1)=>"translate(calc(-50% + "+v[0]+"px),calc(-50% + "+v[1]+"px)) scale("+s+")";
-  const stackDelay=p.displayMode==="Fixed — Stack"&&!p.reducedMotion&&!busy&&active.length>1?Math.min(80/life,t.enter*.8):0;
-  const frames=[{offset:0,opacity:0,transform:pos([0,0],p.reducedMotion?1:tier>=3?.84:.94),easing:EASE_IN},...(stackDelay?[{offset:stackDelay,opacity:0,transform:pos([0,0],.94),easing:EASE_IN}]:[]),{offset:t.enter,opacity,transform:pos([0,0],peak),easing:EASE_IN},{offset:t.hold,opacity,transform:pos(mid),easing:"ease-in-out"},{offset:t.exit,opacity,transform:pos(mid),easing:EASE_OUT},{offset:1,opacity:0,transform:pos(last,p.reducedMotion?1:.98)}];
-  const anim=el.animate(frames,{duration:life,easing:"linear",fill:"both"});item.main=anim;item.life=life;item.baseLife=life;item.anims.push(anim);anim.onfinish=()=>remove(item);anim.oncancel=()=>remove(item);
-  if(fx){const strength=p.effectIntensity/100*(tier>=4?.94:tier===3?.62:.40);item.anims.push(fx.animate([{opacity:0,transform:"translate(-50%,-50%) scale(.88)"},{offset:.14,opacity:strength,transform:"translate(-50%,-50%) scale(1)"},{offset:.50,opacity:strength*.72,transform:"translate(-50%,-50%) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) scale(.99)"}],{duration:Math.min(life,tier>=4?1250:980),easing:"ease-out",fill:"both"}));}
+  const stackDelay=p.displayMode==="Fixed — Stack"&&!p.reducedMotion&&!busy&&active.length>1?120:0;
+  const totalLife=life+stackDelay,offsetAt=v=>(stackDelay+v*life)/totalLife;
+  const frames=[{offset:0,opacity:0,transform:pos([0,0],p.reducedMotion?1:tier>=3?.84:.94),easing:EASE_IN},...(stackDelay?[{offset:stackDelay/totalLife,opacity:0,transform:pos([0,0],.94),easing:EASE_IN}]:[]),{offset:offsetAt(t.enter),opacity,transform:pos([0,0],peak),easing:EASE_IN},{offset:offsetAt(t.hold),opacity,transform:pos(mid),easing:"ease-in-out"},{offset:offsetAt(t.exit),opacity,transform:pos(mid),easing:EASE_OUT},{offset:1,opacity:0,transform:pos(last,p.reducedMotion?1:.98)}];
+  const anim=el.animate(frames,{duration:totalLife,easing:"linear",fill:"both"});item.main=anim;item.life=totalLife;item.baseLife=totalLife;item.anims.push(anim);anim.onfinish=()=>remove(item);anim.oncancel=()=>remove(item);
+  if(fx){const strength=p.effectIntensity/100*(tier>=4?.94:tier===3?.62:.40);item.anims.push(fx.animate([{opacity:0,transform:"translate(-50%,-50%) scale(.88)"},{offset:.14,opacity:strength,transform:"translate(-50%,-50%) scale(1)"},{offset:.50,opacity:strength*.72,transform:"translate(-50%,-50%) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) scale(.99)"}],{delay:stackDelay,duration:Math.min(life,tier>=4?1250:980),easing:"ease-out",fill:"both"}));}
  }
  return {hit,clear,reset,destroy,active:()=>active.length,stats:()=>({active:active.length,pooled:pool.length,measurements:measureCache.size,images:imageCache.size})};
 }

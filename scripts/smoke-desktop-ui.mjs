@@ -1119,6 +1119,8 @@ try{
    assert.equal(await frame.locator('#pulse-overlapMode').inputValue(),'Prevent overlap');
    await frame.locator('#pulse-overlapMode').selectOption('Allow full overlap');
    await frame.locator('#pulse-overlapMode').selectOption('Prevent overlap');
+   await frame.locator("#pulse-displayMode").selectOption("Fixed — Stack");assert(await frame.locator("#pulse-overlapMode").isHidden());
+   await frame.locator("#pulse-displayMode").selectOption("Dynamic");assert(await frame.locator("#pulse-overlapMode").isVisible());
    await frame.locator('#preview-mode').selectOption('Normal combat');
    await frame.getByRole('tab',{name:'Motions & Effects',exact:true}).click();
    assert.equal(await frame.locator('.pulse-advanced[open]').count(),0);
