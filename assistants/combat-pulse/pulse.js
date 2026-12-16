@@ -69,6 +69,7 @@ function timing(p){const enter=clamp(p.fadeIn/100,.01,.30),exit=clamp(1-p.fadeOu
 function renderer(stage,resolveIcon){
  const active=[];let seq=0;const impact=new Impact();
  function clear(){for(const h of [...active])remove(h);}
+ function reset(){clear();impact.samples=[];impact.thresholds=null;impact.last=0;seq=0;}
  function remove(entry){const i=active.indexOf(entry);if(i>=0)active.splice(i,1);if(entry.anim){entry.anim.onfinish=null;entry.anim.oncancel=null;entry.anim.cancel();}entry.el.remove();}
  function hit(h,p){
   if(!accepted(h,p))return;
@@ -113,7 +114,7 @@ function renderer(stage,resolveIcon){
   const frames=[{offset:0,opacity:0,transform:pos(0,0,p.reducedMotion?1:.85)},{offset:t.enter,opacity,transform:pos(0,0,scale)},{offset:t.hold,opacity,transform:pos(midX,midY)},{offset:t.exit,opacity,transform:pos(midX,midY)},{offset:1,opacity:0,transform:pos(endX,endY,p.reducedMotion?1:.95)}];
   const anim=el.animate(frames,{duration:life,easing:"linear",fill:"both"});item.anim=anim;anim.onfinish=()=>remove(item);anim.oncancel=()=>remove(item);
  }
- return {hit,clear,active:()=>active.length};
+ return {hit,clear,reset,active:()=>active.length};
 }
 const api={base,presets,motions,effects,layouts,fonts,tiers,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
