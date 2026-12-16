@@ -96,7 +96,7 @@ a2.on("companionPulse",data=>{
  if(Number.isSafeInteger(nextGeneration)&&Number.isSafeInteger(generation)&&nextGeneration<generation)return;
  const was=game;game=data?.game===true;
  if(!game){receivedAt=0;if(Number.isSafeInteger(nextGeneration))generation=nextGeneration;if(was)send();report(!prefs.overlay?"Overlay off":"Waiting for supported PvE area and character");return;}
- if(!was||nextGeneration!==generation){generation=nextGeneration;epoch=Date.now().toString(36)+":"+String(generation)+":"+ ++epochSerial;history=[];acknowledged=seq;receivedAt=0;lastDelivery=0;
+ if(!was||nextGeneration!==generation){generation=nextGeneration;epoch=Date.now().toString(36)+":"+String(generation)+":"+ ++epochSerial;history=[];acknowledged=seq;receivedAt=0;lastDelivery=0;}
  const now=Date.now();
  if(prefs.overlay&&Array.isArray(data.hits)){
   for(const h of data.hits.slice(-128)){

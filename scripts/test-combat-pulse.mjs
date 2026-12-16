@@ -59,3 +59,8 @@ assert.equal(P.featuredPresets.length,7);assert.equal(oldLook.preset,"Custom");a
 const look=P.simplifyLook();const idle=P.animationProfile(look,1,false,0,0),busy=P.animationProfile(look,1,false,25,8);assert.ok(busy.life<idle.life);assert.ok(idle.enter*idle.life<=35.001);assert.ok(idle.opacityStart>=.7);assert.equal(P.animationProfile(look,4,true,50,10).life,P.animationProfile(look,4,true,0,0).life);
 const delayed=new P.StreamQueue();for(let i=0;i<5;i++)delayed.push(event(1000),0);assert.ok(delayed.take(100,1000).hits.length>1);assert.equal(delayed.peak,5);delayed.take(1000,2000);assert.ok(delayed.dropped>0);
 console.log("Simplified appearance, adaptive animation and latency pressure passed");
+
+// Fast checks must parse the real live plugin and widget scripts as well as the model.
+import {Script} from "node:vm";
+for(const file of ["plugin.js","render-widget.js","pulse.js"]){new Script(fs.readFileSync(new URL("../assistants/combat-pulse/"+file,import.meta.url),"utf8"),{filename:file});}
+console.log("Combat Pulse live scripts parse successfully");
