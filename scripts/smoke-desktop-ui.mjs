@@ -1066,9 +1066,9 @@ try{
    // All local effect artwork must actually decode inside the packaged assistant.
    const effects=await frame.locator('#preview').evaluate(async stage=>{
     const P=globalThis.CombatPulse;
-    return Promise.all(Object.values(P.effectAssets).map(async name=>{const img=new Image();img.src='assets/impact/'+name+'.svg';await img.decode();return [name,img.naturalWidth>0&&img.naturalHeight>0];}));
+    return Promise.all(Object.values(P.effectAssets).map(async name=>{const img=new Image();img.src='assets/impact/'+name;await img.decode();return [name,img.naturalWidth===768&&img.naturalHeight===256];}));
    });
-   assert.equal(effects.length,9);assert.ok(effects.every(([,ok])=>ok),'Impact art failed to decode');
+   assert.equal(effects.length,6);assert.ok(effects.every(([,ok])=>ok),'Impact art failed to decode');
    await frame.locator('#preview-mode').selectOption('Manual');
    await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
    await frame.locator('#preview .pulse-fx').first().waitFor({state:'attached'});

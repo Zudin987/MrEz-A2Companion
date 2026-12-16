@@ -2,19 +2,20 @@
 (function(root){
 "use strict";
 const motions=["Rise","Arc","Drift","Wave","Sticky","Scatter","Stream","Cascade","Impact"];
-const effects=["Clean","Brush Stroke","Fire","Water","Lightning","Crystal","Holy Light","Shadow","Shockwave","Wind"];
+const effects=["Clean","Divine","Fire","Water","Crystal","Lightning","Wing"];
+const legacyEffects=Object.freeze({"Brush Stroke":"Divine","Holy Light":"Divine","Shadow":"Lightning","Shockwave":"Lightning","Wind":"Wing"});
 const layouts=["Central","Left Wing","Right Wing","Dual Wing","Wide Scatter","Vertical Lane","Horizontal","Arc Halo","Custom Region"];
 const fonts={"Modern":"Segoe UI, sans-serif","Classic RPG":"Georgia, serif","Action":"Impact, sans-serif","Elegant":"Georgia, serif","Technical":"Consolas, monospace","Heavy":"Arial Black, sans-serif"};
 const tiers=["Minor","Normal","Strong","Heavy","Exceptional"];
-const base={preset:"Signature",scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Brush Stroke",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Combined",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[700,1000,1200,1500,1800],tierEffect:[false,false,false,true,true],reducedMotion:false,overlay:true,lock:true,customPresets:{}};
+const base={preset:"Signature",scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Combined",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[700,1000,1200,1500,1800],tierEffect:[false,false,false,true,true],reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
 Signature:{},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
-Overdrive:{motion:"Scatter",heavyMotion:"Impact",group:"Accumulating",effect:"Shockwave",effectIntensity:80,weight:750},
-Inkblade:{font:"Modern",weight:700,italic:true,motion:"Drift",heavyMotion:"Impact",effect:"Brush Stroke",effectIntensity:85},
+Overdrive:{motion:"Scatter",heavyMotion:"Impact",group:"Accumulating",effect:"Lightning",effectIntensity:72,weight:700,heavyColor:"#d3c5ff",criticalColor:"#eee5ff"},
+Seraph:{font:"Elegant",weight:650,italic:true,motion:"Drift",heavyMotion:"Impact",effect:"Wing",effectIntensity:68,heavyColor:"#f2dfbe",criticalColor:"#fff0d2"},
 Phantom:{scale:75,opacity:75,effect:"Clean",motion:"Drift",heavyMotion:"Sticky",maxVisible:7},
 Resonance:{motion:"Arc",heavyMotion:"Sticky",effect:"Crystal",group:"Accumulating",heavyColor:"#b0e3dc",criticalColor:"#d5fff3"},
-Divinity:{layout:"Dual Wing",healing:true,effect:"Holy Light",heavyColor:"#f6e4a6",motion:"Rise"},
+Divinity:{layout:"Dual Wing",healing:true,effect:"Divine",effectIntensity:72,heavyColor:"#f6e4a6",motion:"Rise"},
 Ember:{effect:"Fire",heavyColor:"#ffc49a",criticalColor:"#ffdaaf",heavyMotion:"Impact",italic:false,weight:700},
 Tempest:{effect:"Water",motion:"Wave",heavyMotion:"Arc",heavyColor:"#b8e3ef",criticalColor:"#e1f5ff"}};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -27,6 +28,8 @@ function normalize(value={}){
   else if(typeof d==="string"&&typeof v==="string")out[k]=v.slice(0,300);
   else if(Array.isArray(d)&&Array.isArray(v)&&v.length===d.length&&v.every((n,i)=>typeof n===typeof d[i]&&(typeof n!=="number"||Number.isFinite(n))))out[k]=v.slice();
  }
+ if(Object.hasOwn(legacyEffects,out.effect))out.effect=legacyEffects[out.effect];
+ if(out.preset==="Inkblade")out.preset="Seraph";
  const limits={scale:[50,200],iconScale:[60,140],iconOpacity:[20,100],iconGap:[0,20],weight:[400,900],spacing:[-1,4],outline:[0,4],shadow:[0,5],opacity:[20,100],precision:[0,3],effectIntensity:[0,100],speed:[50,180],distance:[25,180],fadeIn:[0,30],fadeOut:[10,70],hold:[0,60],regionWidth:[30,100],regionHeight:[30,100],gap:[0,30],maxVisible:[3,24],groupMs:[30,300],minDamage:[1,1e9]};
  for(const [k,[a,b]] of Object.entries(limits))out[k]=clamp(out[k],a,b);
  for(const [k,opts] of Object.entries({motion:motions,heavyMotion:motions,effect:effects,layout:layouts,font:Object.keys(fonts),iconSide:["Left","Right"],iconShape:["Rounded","Square","Circle"],format:["Full","Compact","Precise"],group:["Individual","Combined","Accumulating","Largest hit"]}))if(!opts.includes(out[k]))out[k]=base[k];
@@ -66,7 +69,13 @@ class HitBuffer{
  clear(){this.pending.clear();}
 }
 function timing(p){const enter=clamp(p.fadeIn/100,.01,.30),exit=clamp(1-p.fadeOut/100,enter+.04,.95),hold=clamp(enter+(exit-enter)*(p.hold/100),enter+.01,exit-.01);return {enter,hold,exit};}
-const effectAssets=Object.freeze({"Brush Stroke":"brush-stroke",Fire:"fire",Water:"water",Lightning:"lightning",Crystal:"crystal","Holy Light":"holy-light",Shadow:"shadow",Shockwave:"shockwave",Wind:"wind"});
+const effectAssets=Object.freeze({Divine:"divine.webp",Fire:"fire.webp",Water:"water.webp",Crystal:"crystal.webp",Lightning:"lightning.webp",Wing:"wing.webp"});
+function effectUrl(effect){return Object.hasOwn(effectAssets,effect)?"assets/impact/"+effectAssets[effect]:null;}
+// Maintain the 3:1 aspect ratio of the uploaded textures; use the same envelope in the collision solver.
+function effectGeometry(labelWidth,labelHeight,tier,availableWidth,availableHeight){
+ const width=Math.min(Math.max(labelWidth*(tier>=4?1.24:1.14),labelHeight*3.65),availableWidth,availableHeight*3);
+ return {width:Math.max(0,width),height:Math.max(0,width)/3};
+}
 function overlaps(a,b,gap=0){return a.left<b.right+gap&&a.right+gap>b.left&&a.top<b.bottom+gap&&a.bottom+gap>b.top;}
 function trajectory(motion,dir,travel,distance,reduced=false){
  const dy=-travel,dx=dir*27*distance/100;
@@ -125,7 +134,10 @@ function renderer(stage,resolveIcon){
   const fit=Math.min(1,(w-22)/Math.max(1,desiredWidth),(hh-24)/(Math.max(desiredSize,desiredIcon)+(p.skillName?14:0)));
   if(fit<=0)return;
   const size=desiredSize*fit,ic=desiredIcon*fit,peak=p.reducedMotion?1:tier>=3?1.08:1.025;
-  const width=Math.min(w-16,desiredWidth*fit+5),height=Math.max(size*1.18,ic)+8+(p.skillName&&h.name?15:0);
+  const labelWidth=Math.min(w-16,desiredWidth*fit+5),labelHeight=Math.max(size*1.18,ic)+8+(p.skillName&&h.name?15:0);
+  const artUrl=p.tierEffect[tier]&&!p.reducedMotion&&p.effectIntensity>0?effectUrl(p.effect):null;
+  const art=artUrl?effectGeometry(labelWidth,labelHeight,tier,(w-14)/peak,(hh-14)/peak):null;
+  const width=Math.max(labelWidth,art?.width||0),height=Math.max(labelHeight,art?.height||0);
   const existing=p.group==="Accumulating"&&h.accKey&&active.find(a=>a.accKey===h.accKey);
   if(existing){if(existing.tier===tier&&existing.crit===!!h.crit&&width<=existing.width&&fit>=existing.fit*.96){existing.num.textContent=number;existing.mark.textContent=mark;existing.count.textContent=count;return;}remove(existing);}
   while(active.length>=p.maxVisible){const victim=active.reduce((a,b)=>b.tier<a.tier?b:a);if(victim.tier>=tier)return;remove(victim);}
@@ -154,7 +166,7 @@ function renderer(stage,resolveIcon){
   const url=resolveIcon?.(h.skill,h.name);if(url){const img=document.createElement("img");img.src=url;img.alt="";img.onerror=()=>{img.remove();icon.textContent="·";};icon.append(img);}else icon.textContent="·";
   num.textContent=number;suffix.textContent=mark;counter.textContent=count;cluster.append(num,suffix,counter);
   let fx=null;
-  if(p.tierEffect[tier]&&effectAssets[p.effect]&&!p.reducedMotion){fx=document.createElement("img");fx.className="pulse-fx";fx.src="assets/impact/"+effectAssets[p.effect]+".svg";fx.alt="";fx.setAttribute("aria-hidden","true");el.append(fx);}
+  if(artUrl&&art){fx=document.createElement("img");fx.className="pulse-fx";fx.src=artUrl;fx.alt="";fx.setAttribute("aria-hidden","true");fx.style.width=art.width+"px";fx.style.height=art.height+"px";fx.onerror=()=>fx.remove();el.append(fx);}
   el.append(...(p.iconSide==="Left"?[icon,cluster]:[cluster,icon]));if(p.skillName&&h.name){const label=document.createElement("small");label.textContent=h.name;el.append(label);}
   stage.append(el);
   const item={el,num,mark:suffix,count:counter,tier,crit:!!h.crit,accKey:h.accKey,width,fit,rect:placement.rect,anims:[]};active.push(item);
@@ -162,10 +174,10 @@ function renderer(stage,resolveIcon){
   const pos=(v,s=1)=>"translate(calc(-50% + "+v[0]+"px),calc(-50% + "+v[1]+"px)) scale("+s+")";
   const frames=[{offset:0,opacity:0,transform:pos([0,0],p.reducedMotion?1:.91)},{offset:t.enter,opacity,transform:pos([0,0],peak)},{offset:t.hold,opacity,transform:pos(mid)},{offset:t.exit,opacity,transform:pos(mid)},{offset:1,opacity:0,transform:pos(last,p.reducedMotion?1:.98)}];
   const anim=el.animate(frames,{duration:life,easing:"linear",fill:"both"});item.anims.push(anim);anim.onfinish=()=>remove(item);anim.oncancel=()=>remove(item);
-  if(fx){const strength=p.effectIntensity/100*(tier>=4?1:.66);item.anims.push(fx.animate([{opacity:0,transform:"translateX(-5%) scaleX(.75)"},{offset:.16,opacity:strength,transform:"translateX(0) scaleX(1)"},{offset:.58,opacity:strength*.65},{opacity:0,transform:"translateX(3%) scaleX(1.02)"}],{duration:Math.min(life,1100),easing:"ease-out",fill:"both"}));}
+  if(fx){const strength=p.effectIntensity/100*(tier>=4?.94:tier===3?.62:.40);item.anims.push(fx.animate([{opacity:0,transform:"translate(-50%,-50%) scale(.88)"},{offset:.14,opacity:strength,transform:"translate(-50%,-50%) scale(1)"},{offset:.50,opacity:strength*.72,transform:"translate(-50%,-50%) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) scale(.99)"}],{duration:Math.min(life,tier>=4?1250:980),easing:"ease-out",fill:"both"}));}
  }
  return {hit,clear,reset,active:()=>active.length};
 }
-const api={base,presets,motions,effects,layouts,fonts,tiers,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={base,presets,motions,effects,layouts,fonts,tiers,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);

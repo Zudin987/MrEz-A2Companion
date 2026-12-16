@@ -73,6 +73,9 @@ for(const file of new Set([...Object.values(skillIndex.byId),...Object.values(sk
 fs.appendFileSync(path.join(meterDir,'combat-icons-data.js'),'globalThis.CompanionSkillIndex='+JSON.stringify({byId:skillIndex.byId,byName:skillIndex.byName})+';\n');
 // The floater uses the exact same local icon index as the meter.
 const pulseDir=path.join(bundle,'combat-pulse');
+// Ship only the six approved transparent impact textures.
+const impactDir=path.join(pulseDir,'assets','impact');
+for(const name of ['divine','fire','water','crystal','lightning','wing']){const bytes=fs.readFileSync(path.join(impactDir,name+'.webp'));if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Invalid floater texture '+name);}
 fs.cpSync(skillDir,path.join(pulseDir,'assets','skills'),{recursive:true});
 fs.copyFileSync(path.join(meterDir,'combat-icons-data.js'),path.join(pulseDir,'combat-icons-data.js'));
 // Fingerprint every shipped assistant AFTER all transformations. The marker is
