@@ -1333,7 +1333,7 @@ body>.hud.detail-window.player-report{width:min(var(--detail-width,500px),100vw)
 .meter.is-standby.tracking-open .quick-tracking-button{opacity:1;pointer-events:auto}
 /* Keep the combat action strip interactive while its detached tracking panel is open. */
 .meter:not(.is-standby).tracking-open .meter-header{z-index:7}
-.meter:not(.is-standby).tracking-open .meter-header .meter-actions{opacity:1;pointer-events:auto;z-index:8}
+.meter:not(.is-standby).tracking-open .meter-header .meter-actions{position:relative;inset:auto;display:flex;width:max-content;max-width:100%;margin:3px var(--inset) 3px auto;opacity:1;pointer-events:auto;z-index:8;box-shadow:none}
 .meter:not(.is-standby).tracking-open .meter-actions .quick-tracking-button{pointer-events:auto}
 .meter .quick-tracking-button[aria-expanded=true]{color:#f4d8a4;border-color:#bc9b6e88;background:#423b34}
 .meter .quick-tracking-panel{position:relative;z-index:6;display:grid;gap:4px;margin:5px 6px 8px;padding:10px 11px;border:1px solid #a28a6455;border-radius:8px;background:linear-gradient(150deg,#29303d,#1a202b 65%);box-shadow:inset 0 1px 0 #e8cc9c0e,0 4px 12px #0002;color:#e8ebf0;font:12px/1.35 "Segoe UI",sans-serif;text-align:left;white-space:normal}
