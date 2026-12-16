@@ -1635,6 +1635,8 @@ pulseApp=replaceOnce(pulseApp,'            settings.set("dpsMeter.showMeter", "f
 prepared.set(appKey,pulseApp);
 let pulseData=prepared.get(dataPath);
 pulseData=replaceOnce(pulseData,'        self.capture_own_hit(&inner, &pdp, resolved);',`        if inner.companion_mode && crate::plugins::companion_pulse::enabled()
+            && inner.login_started.is_none() && inner.local_identity_from_game
+            && inner.current_map_id.is_some_and(|map|map>0 && !(20..=23).contains(&map))
             && inner.local_player_id==Some(i64::from(resolved))
             && inner.mob_storage.contains_key(&target_id)
             && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id)
@@ -1643,6 +1645,7 @@ pulseData=replaceOnce(pulseData,'        self.capture_own_hit(&inner, &pdp, reso
         }
         self.capture_own_hit(&inner, &pdp, resolved);`,'personal PvE hits independent of meter selection');
 pulseData=replaceOnce(pulseData,'        let from = inner.current_map_id.replace(map_id);','        let from = inner.current_map_id.replace(map_id);\n        crate::plugins::companion_pulse::clear();','clear floater on map transition');
+pulseData=replaceOnce(pulseData,'        crate::plugins::companion_pet_collection::begin_login();','        crate::plugins::companion_pet_collection::begin_login();\n        crate::plugins::companion_pulse::clear();','clear floater on login');
 prepared.set(dataPath,pulseData);
 let pulsePlugins=prepared.get(pluginPath);
 pulsePlugins=replaceOnce(pulsePlugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_pulse;','floater native module');
@@ -1650,14 +1653,14 @@ pulsePlugins=pulsePlugins.replaceAll('"event-timers"|"performance-monitor"|"dps-
 pulsePlugins=replaceOnce(pulsePlugins,'            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter"]','            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse"]','startup floater registration proof');
 pulsePlugins=replaceOnce(pulsePlugins,'    if !enabled {\n        widgets::close_all(app,id);','    if id=="combat-pulse" && !enabled {companion_pulse::set_enabled(false);}\n    if !enabled {\n        widgets::close_all(app,id);','immediate floater disable');
 pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());',`                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());
-                        let pulse_on=tracker_connected&&plugin_on(&app,"combat-pulse");
+                        let pulse_on=tracker_connected&&plugin_on(&app,"combat-pulse")&&app.try_state::<AppState>().is_some_and(|state|state.data_storage.companion_pet_identity_ready()&&state.data_storage.companion_map_id().is_some_and(|map|map>0&&!(20..=23).contains(&map)));
                         companion_pulse::set_enabled(pulse_on);
                         if pulse_on {
-                            let mut hits=companion_pulse::drain();
+                            let (generation,mut hits)=companion_pulse::drain();
                             if let Some(state)=app.try_state::<AppState>() {
                                 for h in &mut hits {if let Some(skill)=h["skill"].as_i64(){h["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(skill as i32));}}
                             }
-                            if !hits.is_empty()||second_due {emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"hits":hits}}));}
+                            if !hits.is_empty()||second_due {emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"generation":generation,"hits":hits}}));}
                         } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"hits":[]}}));}`,'bounded floater stream');
 prepared.set(pluginPath,pulsePlugins);
 let pulseWidgets=prepared.get(profilePath);
