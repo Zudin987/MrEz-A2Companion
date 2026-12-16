@@ -6,7 +6,7 @@ function schedule(){if(flushTimer)return;flushTimer=setTimeout(()=>{flushTimer=0
 a2.on("widget",view=>{
  if(!view||typeof view!=="object")return;
  if(view.epoch!==epoch){epoch=view.epoch;last=0;clear();}
- const next=JSON.stringify(view.prefs);if(next!==signature){signature=next;prefs=CombatPulse.normalize(view.prefs);buffer.clear();}
+ const next=JSON.stringify(view.prefs);if(next!==signature){signature=next;prefs=CombatPulse.normalize(view.prefs);clear();}
  if(view.clear){clear();return;}
  for(const h of (Array.isArray(view.hits)?view.hits:[]).slice(-128)){
   if(!Number.isSafeInteger(h.seq)||h.seq<=last)continue;last=h.seq;
