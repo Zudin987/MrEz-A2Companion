@@ -88,6 +88,10 @@ export function expandRaidContent(bundle){
  logic=replace(logic,'return prefs().enabled !== false && mapGroups.has(sceneMap);','return prefs().enabled !== false && mapGroups.has(sceneMap) && contentMode(sceneMap,prefs()) !== "off";');
  logic=replace(logic,'return acceptsCombat() && bossInMap(c.b) &&','return acceptsCombat() && bossInMap(c.b) && (!c.allowedMaps || c.allowedMaps.includes(sceneMap)) &&');
  logic=logic.replaceAll('filter(c => bossInMap(c.b))','filter(c => bossInMap(c.b) && (!c.allowedMaps || c.allowedMaps.includes(sceneMap)))');
+ // The standalone Bingo grid preference controls the tile overlay. Do not
+ // require the individual spoken/text mechanic to be enabled as well.
+ // Explicitly disabled content and the master switch still suppress it.
+ logic=replace(logic,'if (!acceptsCombat() || !grid || !ludraScene() || !on(bingo.call)) return null;','if (!acceptsCombat() || !grid || !ludraScene() || prefs().bingoGrid === false) return null;');
  logic=replace(logic,'root.BossLogic = { create, callEnabled, mapKind };','root.BossLogic = { create, callEnabled, mapKind, contentMode, CONTENT_LABELS };');
  write('logic.js',logic);
  let plugin=read('plugin.js');
@@ -163,5 +167,32 @@ export function expandRaidContent(bundle){
  assert(templeCalls.every(e=>!e.call.allowedMaps.includes(610012)&&!e.call.allowedMaps.includes(610013)));
  engine.mapLoaded({map:600081},++now);assert.equal(engine.acceptsCombat(),true);assert.equal(ctx.BossLogic.contentMode(600081,prefs),'both');
  engine.mapLoaded({map:20},++now);assert.equal(engine.acceptsCombat(),false);
+ // Replay decoded events against the final engine (not an injected board).
+ // Coordinates are synthetic, following the archived 600 cm grid spacing;
+ // NPCs, map IDs and mechanic IDs come directly from the pinned archive.
+ const bingo=d.ludraBingo;
+ const wordView=new DataView(new ArrayBuffer(4));
+ const word=v=>{wordView.setFloat32(0,v,true);return wordView.getUint32(0,true);};
+ for(const [difficulty,info] of Object.entries(bingo.modes)){
+  let clock=200000,settings={enabled:true,bingoGrid:true,contentModes:{},fixedCalls:{},offBoss:{[bingo.call.b]:true},offCall:{},waves:{}};
+  const replay=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>clock,prefs:()=>settings,lang:()=>'en',show:()=>{},say:()=>{},beep:()=>{}});
+  replay.mapLoaded({map:info.map},++clock);
+  assert(replay.acceptsCombat(),difficulty+' Ludra not accepted');
+  replay.npcSpawn({entity:101,npc:info.npc},++clock);
+  for(let tile=0;tile<36;tile++){
+   replay.bingoTileSpawn({entity:1000+tile,npc:tile===16?bingo.safeNpc:bingo.unsafeNpc,x:word(10000+600*(tile%6)),y:word(20000+600*Math.floor(tile/6)),z:word(100)},++clock);
+   if(tile<35)assert.equal(replay.bingoBoard(),null,difficulty+' incomplete fallback board');
+  }
+  const board=replay.bingoBoard();
+  assert(board,difficulty+' decoded spawn replay did not produce a grid');
+  assert.equal(board.safe,16,difficulty+' incorrect safe tile');
+  assert.equal(replay.items().length,0,'Disabled individual boss callouts must remain silent');
+  settings.bingoGrid=false;assert.equal(replay.bingoBoard(),null,'Grid preference must still work');
+  settings.bingoGrid=true;assert.equal(replay.bingoBoard()?.safe,16);
+  settings.contentModes={sanctuary:'off'};assert.equal(replay.bingoBoard(),null,'Respect explicit content disable');
+  settings.contentModes={};settings.enabled=false;assert.equal(replay.bingoBoard(),null,'Respect master disable');
+  settings.enabled=true;replay.mapLoaded({map:20},++clock);assert.equal(replay.bingoBoard(),null,'Map change must clear the old board');
+ }
+ console.log('PASS decoded Ludra tile replay for all three difficulties, independent grid preference and map reset.');
  console.log('Raid content expansion: '+(d.calls.length-initial)+' scoped triggers, '+Object.keys(d.contentKinds).length+' additional maps; content gate tests passed.');
 }
