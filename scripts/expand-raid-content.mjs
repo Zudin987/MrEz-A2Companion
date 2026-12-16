@@ -23,15 +23,41 @@ export function expandRaidContent(bundle){
  function addText(t){if(!t||typeof t.en!=='string')throw Error('Invalid raid reference text');const key=JSON.stringify(t);if(!texts.has(key)){texts.set(key,d.texts.length);d.texts.push(t)}return texts.get(key)}
  const remap=i=>i==null?i:addText(source.texts[i]);
  const used=new Set(d.calls.map(c=>c.k+'|'+c.id));
+ const templeGroup='d:STR_Map_SunkenTemple';
+ const templeMaps=[610010,610011];
+ const season2Temple=e=>e.group===templeGroup&&e.call.allowedMaps?.length===2&&templeMaps.every(id=>e.call.allowedMaps.includes(id));
+ const intentionallyScopedCalls=new Map();
+ const intentionallyExtendedBosses=new Map();
  d.contentKinds={};
  for(const e of source.entries){
-  const c=e.call,b=source.bosses[e.boss],g=source.groups[e.group];
-  if(retiredBosses.has(e.boss)||isRetired(c)||oldBosses.has(e.boss)||oldGroups.has(e.group)||!g||!b||used.has(c.k+'|'+c.id))continue;
-  // Restore only new content with a nonempty, exact map scope; never broaden
-  // a legacy mechanic to a different map or override an existing raid entry.
+  const c=e.call,b=source.bosses[e.boss],g=source.groups[e.group],temple=season2Temple(e);
+  if(retiredBosses.has(e.boss)||isRetired(c)||!g||!b)continue;
+  // Only the explicit Temple update may reconcile an existing boss/group.
+  if(!temple&&(oldBosses.has(e.boss)||oldGroups.has(e.group)||used.has(c.k+'|'+c.id)))continue;
   if(!Array.isArray(c.allowedMaps)||!c.allowedMaps.length||c.allowedMaps.some(id=>!g.maps.includes(id)||!source.mapKinds[id]))continue;
   if(!d.groups[e.group])d.groups[e.group]={n:g.n==null?addText({en:e.group==='c:Other'?'Nightmare':'Additional expedition'}):remap(g.n),kind:'expanded',maps:g.maps};
   if(!d.bosses[e.boss])d.bosses[e.boss]={...b,n:remap(b.n)};
+  if(temple){
+   // Existing archive entries can already contain the same boss or trigger.
+   // Preserve their keys, metadata and instructions, but explicitly scope
+   // matching triggers to the two currently supported Temple stages.
+   const existingBoss=d.bosses[e.boss],actualGroup=d.groups[existingBoss.g];
+   assert(actualGroup&&templeMaps.every(id=>actualGroup.maps.includes(id)), 'Temple boss group does not cover supported stages: '+e.boss);
+   if(!Array.isArray(existingBoss.s)||!existingBoss.s.includes(c.id)){
+    existingBoss.s=[...new Set([...(existingBoss.s||[]),c.id])];
+    if(oldBosses.has(e.boss))intentionallyExtendedBosses.set(e.boss,JSON.stringify(existingBoss));
+   }
+   const matching=d.calls.map((call,index)=>({call,index})).filter(({call})=>call.b===e.boss&&call.t===c.t&&Number(call.id)===Number(c.id));
+   if(matching.length){
+    for(const {call,index} of matching){
+     // Scope only exact matching Temple events; leave other legacy triggers untouched.
+     call.allowedMaps=[...templeMaps];
+     if(index<initial)intentionallyScopedCalls.set(index,JSON.stringify(call));
+    }
+    for(const id of templeMaps)d.contentKinds[id]='transcendence';
+    continue;
+   }
+  }
   const copy={...c,act:addText({en:e.action})};
   for(const k of ['line','n'])if(c[k]!=null)copy[k]=remap(c[k]);
   if(c.phase)copy.phase={...c.phase,label:remap(c.phase.label),n:remap(c.phase.n)};
@@ -41,8 +67,8 @@ export function expandRaidContent(bundle){
  assert(d.calls.length>initial,'No verified callouts added');
  assert(d.calls.every(c=>!isRetired(c)),'Retired reactor call restored');
  assert([...retiredBosses].every(k=>!Object.hasOwn(d.bosses,k)),'Retired reactor boss restored');
- assert.deepEqual(d.calls.slice(0,initial).map(c=>JSON.stringify(c)),baselineCalls,'Existing release callouts changed');
- for(const [k,v] of baselineBosses)assert.equal(JSON.stringify(d.bosses[k]),v,'Existing boss changed: '+k);
+ assert.deepEqual(d.calls.slice(0,initial).map(c=>JSON.stringify(c)),baselineCalls.map((c,i)=>intentionallyScopedCalls.get(i)??c),'Unrelated existing release callouts changed');
+ for(const [k,v] of baselineBosses)assert.equal(JSON.stringify(d.bosses[k]),intentionallyExtendedBosses.get(k)??v,'Existing boss changed: '+k);
  for(const [k,v] of baselineGroups)assert.equal(JSON.stringify(d.groups[k]),v,'Existing content group changed: '+k);
  write('bosses.js',file.split(prefix)[0]+prefix+JSON.stringify(d)+';\n');
  let logic=read('logic.js');
