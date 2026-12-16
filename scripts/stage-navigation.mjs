@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 const root=path.resolve(process.argv[2]);
 const engine=fs.readFileSync(new URL('../assistants/shared/navigation.js',import.meta.url),'utf8');
 const read=(id,file)=>fs.readFileSync(path.join(root,id,file),'utf8');
@@ -9,9 +11,25 @@ function edit(id,file,fn){const old=read(id,file),next=fn(old);if(next===old)thr
 function once(s,from,to){if(s.split(from).length!==2)throw Error('Navigation anchor not unique: '+from);return s.replace(from,()=>to);}
 function insertScript(s,filename){const re=new RegExp('<script\\b[^>]*src=["\\\'](?:\\.\\/)?'+filename.replace('.','\\.')+'["\\\'][^>]*><\\/script>');if(!re.test(s))throw Error('Missing script '+filename);return s.replace(re,m=>'<script src="navigation.js"></script>'+m);}
 function checkbox(id,label,help){return '<label class="setting"><span><b>'+label+'</b><small>'+help+'</small></span><input id="'+id+'" type="checkbox" role="switch"></label>';}
-const cube='hidden-cube-radar', raid='boss-telegraph';
+const cube='hidden-cube-radar';
+// v1.10.21 is the user-confirmed working raid baseline. Keep experimental
+// navigation completely outside the raid assistant (including its decoders).
+// Existing Bingo grid and saved preferences must remain untouched.
+function raidSnapshot(){
+ const dir=path.join(root,'boss-telegraph'),hash=createHash('sha256');
+ function walk(rel=''){
+  for(const name of fs.readdirSync(path.join(dir,rel)).sort()){
+   const child=path.join(rel,name),full=path.join(dir,child),stat=fs.statSync(full);
+   if(stat.isDirectory())walk(child);
+   else if(stat.isFile()){const bytes=fs.readFileSync(full);hash.update(JSON.stringify([child,bytes.length]));hash.update(bytes);}
+   else throw Error('Unexpected raid asset '+child);
+  }
+ }
+ walk();return hash.digest('hex');
+}
+const raidBefore=raidSnapshot();
 write(cube,'waypoint.js',fs.readFileSync(new URL('../assistants/shared/cube-waypoint.js',import.meta.url),'utf8'));
-for(const id of [cube,raid]){
+for(const id of [cube]){
  write(id,'navigation.js',engine);
  edit(id,'widget.html',s=>insertScript(s,'widget.js'));
  edit(id,'widget.js',s=>'if(window.a2?.widget?.name==="navigation" || new URLSearchParams(location.search).get("name")==="navigation"){DirectionNavigation.mount(window.a2);}else{\n'+s+'\n}\n');
@@ -41,39 +59,5 @@ edit(cube,'panel.js',s=>{
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');
  return s;
 });
-edit(raid,'index.html',s=>{s=insertScript(s,'plugin.js');const re=/<label class="setting"><span><b>Lock overlay<\/b>[\s\S]*?<\/label>/;if(!re.test(s))throw Error('Missing raid overlay layout setting');return s.replace(re,m=>m+checkbox('safe-tile-navigation','Safe tile navigation','Optional arrow for the verified safe tile; north-up fallback.'));});
-edit(raid,'bingo-board.js',s=>{
- s=once(s,'north: Math.round(-angle * 180 / Math.PI) || 0, count: tiles.length','north: Math.round(-angle * 180 / Math.PI) || 0, count: tiles.length, safePoint:(()=>{const t=tiles.find(t=>t.safe);return {x:t.x,y:t.y,z:t.z};})()');
- s=once(s,'display(now) {','display(now, navigation=false) {');
- return once(s,'return { safe, north, until: floor.until };','return { safe, north, until: floor.until, ...(navigation?{safePoint:floor.solution.safePoint}:{}) };');
-});
-edit(raid,'logic.js',s=>once(once(s,'bingoBoard() {','bingoBoard(navigation=false) {'),'const board = grid.display(t);','const board = grid.display(t,navigation);'));
-edit(raid,'plugin.js',s=>{
- s=once(s,'let bingoOpen = false;',`const navigation=DirectionNavigation.controller(a2), navPose=DirectionNavigation.pose();
-let navEnabled=false;
-const navToggle=document.getElementById("safe-tile-navigation");
-navToggle.disabled=true;
-navToggle.addEventListener("change",()=>{navEnabled=navToggle.checked;if(navEnabled)navPose.setMap(engine.currentMap());else navPose.reset();void a2.storage.set("safe-tile-navigation",navEnabled).catch(()=>{});syncNavigation();});
-void a2.storage.get("safe-tile-navigation").catch(()=>false).then(v=>{navEnabled=v===true;navToggle.checked=navEnabled;navToggle.disabled=false;if(navEnabled)navPose.setMap(engine.currentMap());syncNavigation();});
-function syncNavigation(){
- const board=navEnabled&&prefs.enabled&&prefs.bingoGrid&&gameOpen?engine.bingoBoard(true):null;
- const target=board?.safePoint?navPose.target(board.safePoint,engine.currentMap()):null;
- navigation.update(target&&!(board.protectedUntil>Date.now())?{...target,until:Math.min(target.until,board.until)}:null);
-}
-let bingoOpen = false;`);
- s=once(s,'async function syncBingoWidget() {','async function syncBingoWidget() {\n  syncNavigation();');
- s=once(s,'a2.on("decoded:raid-map-loaded",',`for(const type of ["map-position","teleport-position","own-cast-position","own-buff-position","own-buff-position-b"]){
- a2.on("decoded:"+type,(d,meta)=>{if(!navEnabled||!prefs.enabled||!prefs.bingoGrid||!gameOpen)return;if(navPose.record(type,d,atOf(meta)))syncNavigation();});
-}
-a2.on("decoded:raid-map-loaded",`);
- s=once(s,'if (engine.mapLoaded(d, atOf(meta))) {','if (engine.mapLoaded(d, atOf(meta))) {\n    navPose.setMap(engine.currentMap());');
- s=once(s,'a2.on("widget-message", ({ name, data } = {}) => {','a2.on("widget-message", ({ name, data } = {}) => {\n  if(name==="navigation"){if(data?.ready)navigation.ready();return;}');
- // A game stop always clears guidance; the existing grid lifecycle remains unchanged.
- s=once(s,'  gameOpen = open;','  gameOpen = open;\n  if(!open){navPose.reset();navigation.update(null);}');
- return s;
-});
-const cm=JSON.parse(read(cube,'manifest.json')),rm=JSON.parse(read(raid,'manifest.json'));
-const names=['map-position','teleport-position','own-cast-position','own-buff-position','own-buff-position-b'];
-for(const name of names){const decoder=cm.decoders.find(d=>d.name===name);if(!decoder)throw Error('Missing verified coordinate decoder '+name);if(!rm.decoders.some(d=>d.name===name))rm.decoders.push(decoder);if(!rm.permissions.includes('decoder:'+name))rm.permissions.push('decoder:'+name);}
-write(raid,'manifest.json',JSON.stringify(rm,null,2)+'\n');
-console.log('Staged optional navigation overlays in Companion assistant bundle');
+assert.equal(raidSnapshot(),raidBefore,'Navigation must not modify any Boss Telegraph asset or decoder');
+console.log('Staged Hidden Cube navigation; Boss Telegraph bundle unchanged');

@@ -44,6 +44,29 @@ const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");a
 
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse'])assert.match(read(id,'companion-build.sha256').trim(),/^[a-f0-9]{64}$/);
 
+// Validate the final packaged raid runtime, not the earlier pre-expansion stage.
+{
+ const id='boss-telegraph',dir=path.join(bundle,id);
+ assert(!fs.existsSync(path.join(dir,'navigation.js')),'Experimental navigation must not ship in the raid assistant');
+ for(const file of ['index.html','widget.html','plugin.js','widget.js','logic.js','bingo-board.js']){
+  assert(!/DirectionNavigation|safe-tile-navigation|syncNavigation\(/.test(read(id,file)),'Unexpected raid navigation coupling: '+file);
+ }
+ const raid=vm.createContext({console,setTimeout,clearTimeout});raid.window=raid;
+ for(const file of ['bosses.js','actions.js','bingo-board.js','mechanic-catalog.js','logic.js'])vm.runInContext(read(id,file),raid,{filename:file});
+ let stamp=Date.now(),shown=[],spoken=0;
+ const prefs={enabled:true,contentModes:{},offBoss:{},offCall:{},fixedCalls:{},waves:{}};
+ const engine=raid.BossLogic.create(raid.BOSS_CALLOUTS,{now:()=>stamp,prefs:()=>prefs,lang:()=>'en',show:items=>{shown=Array.from(items)},say:()=>{spoken++},beep:()=>{}});
+ engine.test();assert(shown.some(i=>i.key==='test'));assert(spoken>0);
+ engine.testLease(stamp+7000);stamp+=3000;engine.tick();assert(shown.some(i=>i.key==='test'));
+ engine.testLease(stamp+650);stamp+=800;engine.tick();assert(!shown.some(i=>i.key==='test'));
+ for(const map of [600081,600082,600083]){
+  engine.mapLoaded({map},++stamp);assert(engine.acceptsCombat(),'Legacy raid no longer accepts combat: '+map);
+  engine.mapLoaded({map:20},++stamp);assert(!engine.acceptsCombat());assert.equal(engine.bingoBoard(),null);
+ }
+ assert(!raid.BOSS_CALLOUTS.calls.some(c=>Number(c.id)===1802550),'Retired reactor must stay excluded');
+ console.log('PASS final packaged raid runtime, preview delivery, legacy map gates and navigation isolation.');
+}
+
 // Classic scripts share their top-level lexical scope in the actual WebView.
 for(const id of ['event-timers','performance-monitor','dps-meter','combat-pulse']){
  const doc=read(id,'widget.html');const scripts=[...doc.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]).filter(p=>!p.startsWith('/'));
