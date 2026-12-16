@@ -1,13 +1,15 @@
 //! Bounded display-only stream from already decoded, confirmed personal hits.
 use serde_json::Value;
-use std::{collections::VecDeque,sync::{Mutex,OnceLock,atomic::{AtomicBool,Ordering}}};
+use std::{collections::VecDeque,sync::{Mutex,OnceLock,atomic::{AtomicBool,AtomicU64,Ordering}}};
 const LIMIT:usize=128;
+static GENERATION:AtomicU64=AtomicU64::new(1);
+pub(crate) fn generation()->u64{GENERATION.load(Ordering::Acquire)}
 static ENABLED:AtomicBool=AtomicBool::new(false);
 static QUEUE:OnceLock<Mutex<VecDeque<Value>>>=OnceLock::new();
 fn queue()->&'static Mutex<VecDeque<Value>>{QUEUE.get_or_init(||Mutex::new(VecDeque::new()))}
 pub(crate) fn enabled()->bool{ENABLED.load(Ordering::Relaxed)}
 pub(crate) fn set_enabled(on:bool){let before=ENABLED.swap(on,Ordering::AcqRel);if before&&!on{clear();}}
-pub(crate) fn clear(){if let Some(q)=QUEUE.get(){q.lock().unwrap_or_else(|p|p.into_inner()).clear();}}
+pub(crate) fn clear(){if let Some(q)=QUEUE.get(){let mut q=q.lock().unwrap_or_else(|p|p.into_inner());q.clear();GENERATION.fetch_add(1,Ordering::AcqRel);}else{GENERATION.fetch_add(1,Ordering::AcqRel);}}
 pub(crate) fn push(value:Value){
  if !enabled(){return;}
  let mut q=queue().lock().unwrap_or_else(|p|p.into_inner());
@@ -15,14 +17,14 @@ pub(crate) fn push(value:Value){
  if q.len()>=LIMIT{q.pop_front();}
  q.push_back(value);
 }
-pub(crate) fn drain()->Vec<Value>{
- if !enabled(){return Vec::new();}
- queue().lock().unwrap_or_else(|p|p.into_inner()).drain(..).collect()
+pub(crate) fn drain()->(u64,Vec<Value>){
+ let mut q=queue().lock().unwrap_or_else(|p|p.into_inner());let generation=generation();
+ (generation,if enabled(){q.drain(..).collect()}else{Vec::new()})
 }
 #[cfg(test)]
 #[test]
 fn pulse_queue_is_bounded_and_disable_clears(){
  set_enabled(true);for i in 0..1000{push(serde_json::json!({"amount":i}));}
- assert_eq!(drain().len(),LIMIT);push(serde_json::json!({"amount":1}));set_enabled(false);
- assert!(drain().is_empty());set_enabled(true);assert!(drain().is_empty());set_enabled(false);
+ assert_eq!(drain().1.len(),LIMIT);push(serde_json::json!({"amount":1}));set_enabled(false);
+ assert!(drain().1.is_empty());set_enabled(true);assert!(drain().1.is_empty());set_enabled(false);
 }
