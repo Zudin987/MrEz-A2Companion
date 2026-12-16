@@ -22,16 +22,16 @@ window.createShopVisibility=({get,sample,eligible,change,expired})=>{
   const run=++epoch;clearTimeout(timer);timer=null;
   rect=null;state="unknown";streak=0;visible=false;anchor=null;unknownSince=null;startedAt=Date.now();
   change(null);
-  if(!live||!eligible()){status("shop-live-status",live?"Paused - game unavailable":"Detection idle - open the shop normally");return;}
+  if(!live){status("shop-live-status","Detection idle - open the shop normally");return;}
   async function poll(){
    if(run!==epoch||!live)return;
-   if(!eligible()){useState("unknown",null);status("shop-live-status","Paused - game unavailable");return;}
+   if(!eligible()){useState("unknown",null);status("shop-live-status","Paused - game unavailable");timer=setTimeout(poll,IDLE);return;}
    if(!pending){pendingEpoch=run;pending=Promise.resolve().then(sample).catch(()=>null).finally(()=>{pending=null;});}
    const sampleRun=pendingEpoch,frame=await pending;
    if(run!==epoch||!live)return;
    // Never use a frame captured before a close/reopen or eligibility change.
    if(sampleRun!==run){timer=setTimeout(poll,ACTIVE);return;}
-   if(!eligible()){useState("unknown",null);status("shop-live-status","Paused - game unavailable");return;}
+   if(!eligible()){useState("unknown",null);status("shop-live-status","Paused - game unavailable");timer=setTimeout(poll,IDLE);return;}
    const available=model.validFrame(frame);
    const same=available&&model.sameRect(frame.rect,rect);
    if(available&&!same)anchor=cached&&model.sameRect(frame.rect,cached.rect)?cached.anchor:null;

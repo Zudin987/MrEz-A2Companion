@@ -18,7 +18,7 @@ function render(now){
 function schedule(){
  clearTimeout(flushTimer);flushTimer=0;
  if(!buffer.pending.size)return;
- const deadline=Math.min(...Array.from(buffer.pending.values(),v=>v.opened+prefs.groupMs));
+ let deadline=Infinity;for(const v of buffer.pending.values())deadline=Math.min(deadline,v.opened+prefs.groupMs);
  flushTimer=setTimeout(()=>{flushTimer=0;for(const hit of buffer.flush(prefs))enqueue(hit);schedule();},Math.max(1,deadline-Date.now()));
 }
 a2.on("widget",view=>{
@@ -26,7 +26,7 @@ a2.on("widget",view=>{
  if(view.epoch!==epoch){clearTimeout(ackTimer);ackTimer=0;epoch=view.epoch;last=0;clear();engine.reset();latencySum=latencyCount=stale=diagAt=0;}
  const next=JSON.stringify(view.prefs);if(next!==signature){signature=next;prefs=CombatPulse.normalize(view.prefs);clear();}
  if(view.clear){clear();return;}
- const hits=(Array.isArray(view.hits)?view.hits:[]).slice(-128).filter(h=>Number.isSafeInteger(h.seq)&&h.seq>last);engine.prewarm(hits);
+ const hits=(Array.isArray(view.hits)?view.hits:[]).slice(-128).filter(h=>h&&Number.isSafeInteger(h.seq)&&h.seq>last);engine.prewarm(hits.filter(h=>CombatPulse.freshHit(h)));
  for(const h of hits){
   if(!Number.isSafeInteger(h.seq)||h.seq<=last)continue;last=h.seq;
   if(!CombatPulse.freshHit(h)){stale++;continue;}

@@ -998,11 +998,15 @@ body>.hud.detail-window.player-report{
 .meter.wide-type .meter-row .long-number .number-full{display:none}
 .meter.wide-type .meter-row .long-number .number-short{display:inline}
 @container(max-width:430px){
- .meter.wide-type .meter-row :is(.power,.player-deaths){display:none}
+ .meter.wide-type .meter-row .player-deaths{display:none}
+ /* Preserve explicitly enabled CP; use compact numeric columns rather than hiding it. */
+ .meter.wide-type:not(.hide-cp) :is(.meter-row,.meter-head){--dps-w:70px}
+ .meter.wide-type:not(.hide-cp):not(.hide-share) :is(.meter-row,.meter-head){--share-w:48px}
+ .meter.wide-type:not(.hide-cp):not(.hide-now) :is(.meter-row,.meter-head){--now-w:54px}
  .meter.wide-type .meter-row .player{gap:3px;padding-inline:3px}
 }
 @container(max-width:340px){
- .meter[data-own-highlight=badge] .meter-row.own .power{display:none}
+ .meter[data-own-highlight=badge]:not(.hide-cp) .meter-row.own:not(.dead) .player::after{padding-inline:2px;font-size:8px}
 }
 #barBrightness-visual-value::after{content:"%"}
 .timeline-chart[hidden],.timeline-stats[hidden],.timeline-readout:empty{display:none}
@@ -1025,7 +1029,9 @@ body>.hud.detail-window.player-report{
  .appearance-options .setting:has(>select){flex-wrap:wrap}
 }
 @container(max-width:520px){
- .meter.wide-type:not(.hide-now):not(.hide-damage) .meter-row :is(.power,.player-deaths){display:none}
+ .meter.wide-type:not(.hide-now):not(.hide-damage) .meter-row .player-deaths{display:none}
+ .meter.wide-type:not(.hide-cp):not(.hide-now):not(.hide-damage) :is(.meter-row,.meter-head){--dps-w:70px;--damage-w:64px;--now-w:58px}
+ .meter.wide-type:not(.hide-cp):not(.hide-now):not(.hide-damage):not(.hide-share) :is(.meter-row,.meter-head){--share-w:48px}
 }
 .meter[data-bar-shape=original]:not([data-bar-edge=off]) .meter-row .meter-bar{width:calc(var(--fill)*100%);transition-property:width;transform:none}
 .meter[data-bar-shape=original][data-bar-direction=right]:not([data-bar-edge=off]) .meter-row .meter-bar{left:auto}
@@ -1038,7 +1044,8 @@ body>.hud.detail-window.player-report{
 .meter.strong-ink .meter-row :is(.name,.power,.metric,.share,.now-dps,.damage-col),
 .meter.low-panel .meter-row .name{text-shadow:0 1px 2px #000,0 0 3px #000,0 0 5px #000}
 .meter.strong-ink .meter-head,.meter.strong-ink .meter-header,.meter.strong-ink .hp-labels{background-color:#0b1322d9}
-.meter.tight-names .meter-row.long-name .player .power{display:none}
+.meter:not(.hide-cp) .meter-row .player .power{white-space:nowrap;flex:0 0 auto}
+.meter .meter-row .player .name{white-space:nowrap}
 .meter .meter-head{box-shadow:inset 0 1px #ffffff13,inset 0 -1px #ffffff12}
 .meter.accessible-pace :is(.group-pace-value,.enrage-margin)[data-quality=good]{color:#70d9ff}
 .meter.accessible-pace :is(.group-pace-value,.enrage-margin)[data-quality=bad]{color:#ffab57;text-decoration:underline}

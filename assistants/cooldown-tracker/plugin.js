@@ -151,7 +151,7 @@ function clear(g){discoverPending.delete(g.key);latestDiscovered.delete(g.key);C
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
  if(data.identity!==live.identity||!data.game||data.dead===true||Date.now()-(live.sampledAt||Date.now())>4500){for(const g of groups)clear(g);clearSpeech()}
- const valid=r=>Number.isSafeInteger(r.id)&&r.id>0&&typeof r.name==="string"&&Number.isFinite(r.remaining)&&r.remaining>=0;
+ const valid=r=>r&&Number.isSafeInteger(r.id)&&r.id>0&&typeof r.name==="string"&&Number.isFinite(r.remaining)&&r.remaining>=0;
  live={...data,sampledAt:Date.now(),rows:modes.cooldowns?data.rows.filter(valid).slice(0,128):[],buffs:modes.buffs&&Array.isArray(data.buffs)?data.buffs.filter(valid).slice(0,128):[]};
  const ended=new Set(modes.buffs&&Array.isArray(data.endedBuffs)?data.endedBuffs.slice(0,128):[]);
  if(live.game&&live.identity)for(const g of groups){
@@ -189,7 +189,7 @@ function sample(data){
  }
  render();
 }
-a2.on("companionCooldowns",sample);a2.on("game",data=>{if(data?.running===false&&live.game)sample({game:false,identity:"",rows:[],buffs:[]})});window.addEventListener("pagehide",clearSpeech,{once:true});a2.on("visible",v=>{visible=v!==false;if(visible){for(const g of groups)settings(g,true);render()}});
+a2.on("companionCooldowns",sample);a2.on("game",data=>{if(data?.running===false&&live.game)sample({game:false,identity:"",rows:[],buffs:[]})});window.addEventListener("pagehide",()=>{clearSpeech();for(const g of groups)clearTimeout(g.noticeTimer);},{once:true});a2.on("visible",v=>{visible=v!==false;if(visible){for(const g of groups)settings(g,true);render()}});
 for(const g of groups){
  $(g.search).addEventListener("input",()=>settings(g,true));$(g.list+"-selected-only").addEventListener("change",()=>settings(g,true));
  $(g.list).addEventListener("focusout",()=>queueMicrotask(()=>{if(g.deferred&&!$(g.list).contains(document.activeElement))settings(g,true)}));

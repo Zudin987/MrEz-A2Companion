@@ -271,3 +271,10 @@ const dailyCsv=new Function(perfSource.slice(perfSource.indexOf("function dailyC
 assert.equal(dailyCsv([{day:"2026-12-12",ping:{average:80,min:60,max:100,count:4}}]).split("\r\n")[1],"2026-12-12,80,60,100,4,,,,");
 assert.equal(dailyCsv([{day:"=cmd",fps:{average:100}}]).split("\r\n").length,1);
 console.log("PASS performance export preserves missing samples and rejects invalid dates");
+
+// Exact IDs must not fall through to potentially ambiguous class or name matches.
+const exactPriority=vm.runInNewContext(iconCode+"\nCombatIcons",{CompanionSkillIndex:{byId:{"1234":"valid.webp","1235":"../bad.webp"},byName:{bolt:"fallback.webp"},byClassName:{cleric:{bolt:"cleric.webp"}},ambiguousNames:["bolt"]}});
+assert.equal(exactPriority.resolve(1234,"skill","Bolt","Cleric"),"assets/skills/valid.webp");
+assert.equal(exactPriority.resolve(1235,"skill","Bolt","Cleric"),null);
+assert.equal(exactPriority.resolve(1236,"skill","Bolt","Cleric"),"assets/skills/cleric.webp");
+assert.equal(exactPriority.resolve(1236,"skill","Bolt","Ranger"),null);

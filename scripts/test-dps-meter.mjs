@@ -285,3 +285,7 @@ assert.equal(m.historyContent({mapId:200003,dummy:true}),"dummy");assert.equal(m
 
 assert.equal(m.job("Brawler"),"fighter");assert.equal(m.displayJob("Fighter"),"Brawler");assert.equal(m.displayJob("Brawler"),"Brawler");assert.equal(m.color("Brawler"),m.color("Fighter"));
 const standbySource=fs.readFileSync(new URL("../assistants/dps-meter/standby.js",import.meta.url),"utf8");const standbyTest=vm.runInNewContext(standbySource.replace("return { profile, render, validWallpaper, setWallpaper, readWallpaper };","return { classLabel };")+"\nStandbyCard",{MeterLogic:m,MeterRender:{el:()=>{}}});assert.equal(standbyTest.classLabel(19,""),"Brawler");assert.equal(standbyTest.classLabel(null,"Fighter"),"Brawler");assert.equal(standbyTest.classLabel(null,"Brawler"),"Brawler");assert.equal(standbyTest.classLabel(null,"권성"),"Brawler");console.log("Brawler display aliases passed");
+
+// A new character can emit KDA before its first location snapshot.
+const switchMap=PvP.create();switchMap.character({name:"First",serverId:1301});switchMap.area(20);assert(switchMap.add(ev("kill",1),t,5));switchMap.character({name:"Second",serverId:1301});assert(switchMap.add(ev("death",2,t+1),t+1,5));assert.equal(switchMap.view().location,"Unknown location");assert(switchMap.area(700001));assert.equal(switchMap.view().location,"Map 700001");assert.equal(switchMap.view().counts.death,1);assert.equal(switchMap.view().total.kill,0);
+console.log("PASS PvP character switch before new map telemetry");

@@ -1,8 +1,8 @@
 // Included in plugins/widgets.rs; only the trusted settings window can invoke these commands.
-const PROFILE_WIDGETS: [(&str, &str); 9] = [
+const PROFILE_WIDGETS: [(&str, &str); 10] = [
     ("dps-meter","meter"), ("boss-telegraph","callout"), ("boss-telegraph","bingo"),
     ("heal-alert","cooldowns"), ("heal-alert","buffs"), ("objective-tracker","tracked-objectives"),
-    ("hidden-cube-radar","radar"), ("event-timers","event-timers"), ("combat-pulse","floater"),
+    ("hidden-cube-radar","radar"), ("hidden-cube-radar","navigation"), ("event-timers","event-timers"), ("combat-pulse","floater"),
 ];
 const PROFILE_PERFORMANCE: (&str,&str) = ("performance-monitor","performance");
 
@@ -65,7 +65,7 @@ fn preferred_display(point: (i32,i32), size: (u32,u32), displays: &[(String,Work
 }
 
 fn validate_profile_positions(rows: &[CompanionProfilePosition]) -> Result<(),String> {
-    if rows.is_empty() || rows.len()>10 {return Err("Choose a profile with 1–10 overlay positions.".into());}
+    if rows.is_empty() || rows.len()>PROFILE_WIDGETS.len()+1 {return Err("Choose a profile with 1–11 overlay positions.".into());}
     let mut seen=std::collections::HashSet::new();
     let allowed: std::collections::HashSet<_>=profile_labels().collect();
     for row in rows {
@@ -221,6 +221,7 @@ mod companion_profile_tests{
     fn profile_rejects_unknown_duplicate_and_out_of_range(){
         let p=CompanionProfilePosition{label:"pw_dps-meter_meter".into(),x:-1920,y:25,anchor:None};
         assert!(validate_profile_positions(&[p.clone()]).is_ok());
+        assert!(validate_profile_positions(&[CompanionProfilePosition{label:"pw_hidden-cube-radar_navigation".into(),..p.clone()}]).is_ok());
         assert!(validate_profile_positions(&[p.clone(),p.clone()]).is_err());
         assert!(validate_profile_positions(&[CompanionProfilePosition{label:"pw_black-cloud-cards_cloud-card-1".into(),..p.clone()}]).is_err());
         assert!(validate_profile_positions(&[CompanionProfilePosition{x:1000000,..p}]).is_err());

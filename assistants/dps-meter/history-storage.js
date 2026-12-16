@@ -131,6 +131,8 @@ const CompanionHistory = (() => {
     return {
       add(view,final){
         const old=pending.get(view.id);
+        // A late live checkpoint must not replace a queued final encounter.
+        if(old?.final&&!final)return true;
         if(!old&&pending.size>=12){
           const expendable=[...pending.values()].find(j=>!j.final&&!j.tries);
           if(!final||!expendable){status("Storage backlog full. This capture could not be queued.");return false;}

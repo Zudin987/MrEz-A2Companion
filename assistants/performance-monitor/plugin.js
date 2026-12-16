@@ -16,7 +16,11 @@ const overlay = Companion.overlay("performance", {width: 215, height: 48}, feedb
 
 function setDay(day) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day?.day ?? "")) return;
-  if (day.ping || day.fps) days.set(day.day, day);
+  if (day.ping || day.fps) {
+    days.set(day.day, day);
+    // Bound the retained history even if the dashboard is never opened.
+    if(days.size>60){const oldest=[...days.keys()].sort().slice(0,days.size-60);for(const key of oldest)days.delete(key);}
+  }
 }
 
 let trendSignature="";
@@ -98,6 +102,7 @@ function sample(data) {
   render();
 }
 a2.on("companionPerformance", sample);
+a2.on("game", data => {if(data?.running===false&&live.game){live={...live,game:false,ping:null,fps:null,jitter:null,transition:false,fpsState:"noGame"};render();}});
 a2.on("performanceInitial", data => {
   for (const item of (Array.isArray(data?.history) ? data.history : []).slice(0, 60)) setDay(item);
   captureFps = data?.captureFps !== false;

@@ -48,13 +48,14 @@ const Companion = (() => {
     let opened = false, wanted = null, sent = "";
     const revisioned=name==="meter"||name==="player-details", epoch=Date.now().toString(36)+":"+Math.random().toString(36).slice(2);let revision=0;
     let sequence = 0, waiting = 0, deadline = 0, nextProbe = 0;
-    let failures = 0, paused = false, recovery = false, scheduled = 0;
+    let failures = 0, paused = false, recovery = false, scheduled = 0, disposed = false;
     function cancelProbe() {
       clearTimeout(deadline);
       waiting = 0;
     }
     function reportFailure() {
       cancelProbe();
+      if (disposed || !wanted) return;
       if (++failures > 2) {
         paused = true;
         status?.("Overlay paused. Turn it off and on to try again.");
@@ -68,6 +69,7 @@ const Companion = (() => {
       }, failures * 300);
     }
     const update = latest(async view => {
+      if (disposed) return;
       if (!view) {
         clearTimeout(scheduled);
         scheduled = 0;
@@ -81,8 +83,8 @@ const Companion = (() => {
       }
       if (paused || scheduled) return;
       if (recovery) {
-        recovery = false;
         await a2.widgets.recover(name);
+        recovery = false;
         opened = false;
         nextProbe = 0;
         sent = "";
@@ -91,6 +93,9 @@ const Companion = (() => {
         await a2.widgets.open(name, typeof size==="function"?size():size);
         opened = true;
       }
+      // An off request or destroyed iframe may arrive while opening/recovering.
+      // Do not publish stale content; the queued off request owns closure.
+      if (disposed || !wanted) return;
       const signature = JSON.stringify(view);
       if (signature === sent && (waiting || Date.now() < nextProbe + 10000)) return;
       const probe = !waiting && Date.now() >= nextProbe ? ++sequence : 0;
@@ -109,17 +114,20 @@ const Companion = (() => {
       else if (error && !wanted) status?.(error);
     });
     a2.on("widget-message", ({name: sender, data}) => {
-      if (sender !== name || !data?.companionDelivery || data.companionDelivery !== waiting) return;
+      if (disposed || sender !== name || !data?.companionDelivery || data.companionDelivery !== waiting) return;
       cancelProbe();
       if (failures) status?.("");
       failures = 0;
       nextProbe = Date.now() + 5000;
     });
     window.addEventListener("pagehide", () => {
+      disposed = true;
+      wanted = null;
       clearTimeout(scheduled);
       cancelProbe();
     }, {once:true});
     return view => {
+      if (disposed) return Promise.resolve();
       wanted = view;
       return update(view);
     };

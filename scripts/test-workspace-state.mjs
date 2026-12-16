@@ -103,6 +103,7 @@ console.log("PASS workspace backup validation and scoped restore plan");
 const profilesApi=new Function(section("const layoutProfileKey=","let profiles=[];")+"\nreturn {validPositions,safeProfiles}")();
 const layoutPosition={label:"pw_dps-meter_meter",x:-1920,y:25};
 assert(profilesApi.validPositions([layoutPosition]));
+assert(profilesApi.validPositions([{...layoutPosition,label:"pw_hidden-cube-radar_navigation"}]));
 assert(!profilesApi.validPositions([layoutPosition,layoutPosition]));
 assert(!profilesApi.validPositions([{...layoutPosition,label:"pw_black-cloud-cards_cloud-card-1"}]));
 assert(!profilesApi.validPositions([{...layoutPosition,x:1000000}]));

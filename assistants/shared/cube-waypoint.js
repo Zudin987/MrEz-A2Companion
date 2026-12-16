@@ -32,20 +32,22 @@ function renderer(container){
  container.append(node);
  const q=s=>node.querySelector(s),glyph=q("[data-glyph]"),marker=q("[data-marker]"),arrow=q("[data-arrow]"),label=q("[data-label]"),distance=q("[data-distance]"),height=q("[data-height]");
  let next=null,shown=null,frame=0,previous=0,opts={};
+ const angleDelta=(a,b)=>(((b-a+180)%360+360)%360)-180;
+ const put=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
  function paint(t){
   frame=0;if(!next)return;
   const dt=Math.min(50,Math.max(0,t-previous));previous=t;
   const k=1-Math.exp(-dt/45);
   if(!shown)shown={...next};
-  else{shown.x+=(next.x-shown.x)*k;shown.y+=(next.y-shown.y)*k;const da=((next.angle-shown.angle+540)%360)-180;shown.angle+=da*k;}
+  else{shown.x+=(next.x-shown.x)*k;shown.y+=(next.y-shown.y)*k;const da=angleDelta(shown.angle,next.angle);shown.angle+=da*k;}
   node.style.display="block";node.style.transform="translate3d("+shown.x.toFixed(2)+"px,"+shown.y.toFixed(2)+"px,0)";
   const edge=next.mode==="edge";marker.style.display=edge?"none":"";arrow.style.display=edge?"":"none";
   glyph.style.transform="rotate("+(edge?shown.angle:0)+"deg)";
   glyph.style.filter="drop-shadow(0 0 "+(3+next.glow*7).toFixed(1)+"px rgba(94,234,212,"+next.glow.toFixed(2)+"))";
   label.style.display=edge?"none":"";
-  distance.textContent=opts.distance===false?"":Math.round(next.distance)+" m";
-  height.textContent=opts.elevation===false||Math.abs(next.height)<3?"":(next.height>0?"↑ ":"↓ ")+Math.round(Math.abs(next.height))+" m";
-  if(Math.abs(next.x-shown.x)+Math.abs(next.y-shown.y)>.3||Math.abs(((next.angle-shown.angle+540)%360)-180)>.3)frame=requestAnimationFrame(paint);
+  put(distance,opts.distance===false?"":Math.round(next.distance)+" m");
+  put(height,opts.elevation===false||Math.abs(next.height)<3?"":(next.height>0?"↑ ":"↓ ")+Math.round(Math.abs(next.height))+" m");
+  if(Math.abs(next.x-shown.x)+Math.abs(next.y-shown.y)>.3||Math.abs(angleDelta(shown.angle,next.angle))>.3)frame=requestAnimationFrame(paint);
  }
  function hide(){next=shown=null;cancelAnimationFrame(frame);frame=0;node.style.display="none";}
  return {update(value,options={}){if(!value){hide();return;}next=value;opts=options;if(!frame){previous=performance.now();frame=requestAnimationFrame(paint);}},hide,destroy(){hide();node.remove();}};
@@ -62,13 +64,14 @@ function mountPreview(root){
   status.textContent=value?(value.mode==="edge"?"Off-screen arrow":"In-view waypoint")+" · Simulated camera":"Expand panel to preview";
   view.update(value,{distance:distance.checked,elevation:elevation.checked});
  }
- for(const el of [yaw,pitch,distance,elevation])el.addEventListener("input",refresh);
  // The host auto-resizes its iframe. Avoid writing layout from ResizeObserver
  // callbacks, which can form an observer feedback loop in the SDK.
  let pending=0;
  function schedule(){if(!root.open){cancelAnimationFrame(pending);pending=0;view.hide();return;}if(!pending)pending=requestAnimationFrame(()=>{pending=0;refresh();});}
+ for(const el of [yaw,pitch,distance,elevation])el.addEventListener("input",schedule);
  root.addEventListener("toggle",schedule);
  window.addEventListener("resize",schedule,{passive:true});
+ window.addEventListener("pagehide",()=>{cancelAnimationFrame(pending);pending=0;view.destroy();window.removeEventListener("resize",schedule);},{once:true});
  schedule();
 }
 root.CubeWaypoint={project,renderer,mountPreview};if(typeof module!=="undefined")module.exports=root.CubeWaypoint;
