@@ -13,7 +13,7 @@ const tiers=["Minor","Normal","Strong","Heavy","Exceptional"];
 const iconModes=["Match damage number size","Fixed icon size","Independent scaling"];
 const durationModes=["Short","Normal","Long"],effectModes=["All hits","Heavy & exceptional","Exceptional only"];
 const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overlap"];
-const base={preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Combined",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[700,1000,1200,1500,1800],tierEffect:[false,false,false,true,true],reducedMotion:false,overlay:true,lock:true,customPresets:{}};
+const base={preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[700,1000,1200,1500,1800],tierEffect:[false,false,false,true,true],reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
 Signature:{},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
@@ -90,6 +90,34 @@ class HitBuffer{
  }
  flush(p,now=Date.now()){p={...p,group:groupMode(p)};const out=[];for(const [k,v] of this.pending)if(now-v.opened>=p.groupMs){if(p.group!=="Accumulating")out.push(v.hit);this.pending.delete(k);}return out;}
  clear(){this.pending.clear();}
+}
+// Keep the first hit immediate. Preserve short capture-time gaps in a delivered
+// burst, compress long gaps rather than replaying old combat, and bound pressure.
+const STREAM_MAX_AGE=750, STREAM_MAX_DELAY=48;
+function freshHit(h,now=Date.now()){const stamp=Number.isFinite(h.capturedAt)?h.capturedAt:h.received;return !Number.isFinite(stamp)||now-stamp<=STREAM_MAX_AGE;}
+class StreamQueue{
+ constructor(){this.items=[];this.lastAt=null;this.lastDue=-Infinity;}
+ clear(){this.items.length=0;this.lastAt=null;this.lastDue=-Infinity;}
+ push(hit,now,accumulate=false){
+  if(accumulate&&hit.accKey){const i=this.items.findIndex(item=>item.hit.accKey===hit.accKey);if(i>=0){this.items[i].hit=hit;return true;}}
+  if(this.items.length>=128){const i=this.items.findIndex(item=>item.hit.amount<hit.amount);if(i<0)return false;this.items.splice(i,1);}
+  const at=Number.isFinite(hit.at)?hit.at:hit.capturedAt;
+  const delta=Number.isFinite(at)&&Number.isFinite(this.lastAt)?at-this.lastAt:0;
+  const spacing=delta>0?clamp(delta,12,32):12;
+  const due=Math.min(now+STREAM_MAX_DELAY,Math.max(now,this.lastDue+spacing));
+  this.items.push({hit,due});this.lastAt=at;this.lastDue=due;return true;
+ }
+ take(now,wall=Date.now()){
+  const pressure=this.items.length,budget=pressure>=64?6:pressure>=24?4:pressure>=8?3:2,out=[];
+  while(this.items.length&&out.length<budget){
+   const next=this.items[0];
+   if(!freshHit(next.hit,wall)){this.items.shift();continue;}
+   if(next.due>now)break;
+   out.push(this.items.shift().hit);
+  }
+  return {hits:out,pressure};
+ }
+ get length(){return this.items.length;}
 }
 function timing(p){const enter=clamp(p.fadeIn/100,.01,.30),exit=clamp(1-p.fadeOut/100,enter+.04,.95),hold=clamp(enter+(exit-enter)*(p.hold/100),enter+.01,exit-.01);return {enter,hold,exit};}
 const effectAssets=Object.freeze({Divine:"divine.webp",Fire:"fire.webp",Water:"water.webp",Crystal:"crystal.webp",Lightning:"lightning.webp",Wing:"wing.webp"});
@@ -229,7 +257,7 @@ function renderer(stage,resolveIcon){
   const item={el,nodes,num,mark:suffix,count:counter,label,tier,crit:!!h.crit,accKey:h.accKey,width:placement.noArt?labelWidth:width,height:placement.noArt?labelHeight:height,peak,x:placement.x,y:placement.y,fit,rect:placement.rect,anims:[]};active.push(item);
   const [,mid,last]=placement.points,life=p.tierLife[tier]/(p.speed/100)*(h.crit?p.criticalLife/100:1),opacity=p.opacity/100,t=timing(p);
   const pos=(v,s=1)=>"translate(calc(-50% + "+v[0]+"px),calc(-50% + "+v[1]+"px)) scale("+s+")";
-  const stackDelay=p.displayMode==="Fixed — Stack"&&!p.reducedMotion&&!busy&&active.length>1?120:0;
+  const stackDelay=0; // New hits enter immediately; old stack rows slide independently.
   const totalLife=life+stackDelay,offsetAt=v=>(stackDelay+v*life)/totalLife;
   const frames=[{offset:0,opacity:0,transform:pos([0,0],p.reducedMotion?1:tier>=3?.84:.94),easing:EASE_IN},...(stackDelay?[{offset:stackDelay/totalLife,opacity:0,transform:pos([0,0],.94),easing:EASE_IN}]:[]),{offset:offsetAt(t.enter),opacity,transform:pos([0,0],peak),easing:EASE_IN},{offset:offsetAt(t.hold),opacity,transform:pos(mid),easing:"ease-in-out"},{offset:offsetAt(t.exit),opacity,transform:pos(mid),easing:EASE_OUT},{offset:1,opacity:0,transform:pos(last,p.reducedMotion?1:.98)}];
   const anim=el.animate(frames,{duration:totalLife,easing:"linear",fill:"both"});item.main=anim;item.life=totalLife;item.baseLife=totalLife;item.anims.push(anim);anim.onfinish=()=>remove(item);anim.oncancel=()=>remove(item);
@@ -237,6 +265,6 @@ function renderer(stage,resolveIcon){
  }
  return {hit,clear,reset,destroy,active:()=>active.length,stats:()=>({active:active.length,pooled:pool.length,measurements:measureCache.size,images:imageCache.size})};
 }
-const api={base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);

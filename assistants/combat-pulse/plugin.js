@@ -84,8 +84,26 @@ $("reset").onclick=()=>{if(!ready)return;const {overlay,lock}=prefs;prefs=P.norm
 const iconIds=Object.keys(globalThis.CompanionSkillIndex?.byId||{}).filter(x=>/^\d+$/.test(x)).map(Number);
 function sample(force=false){const r=Math.random(),n=force||mode==="Heavy hits"||mode==="Burst"?186520+Math.round(r*250000):mode==="DoT spam"?1000+Math.round(r*6000):Math.round((r<.2?4280:r<.65?28640:r<.9?86420:r<.98?186520:428960)*(.8+Math.random()*.4));const k=serial++;const h={back:k%5===0,parts:mode==="Multi-hit"?[Math.round(n*.7),n-Math.round(n*.7)]:undefined,amount:n,skill:iconIds[k%Math.max(1,iconIds.length)]||0,target:1,kind:mode==="Healer"&&k%3===0?"heal":mode==="PvP"&&k%3===0?"incoming":"damage",at:Date.now(),crit:k%3===0,dot:!force&&mode==="DoT spam"};const scenePrefs=mode==="Healer"?{...prefs,healing:true}:mode==="PvP"?{...prefs,incoming:true}:prefs;const demoPrefs=force?{...scenePrefs,minDamage:1,critOnly:false,heavyOnly:false,dot:true,exclude:"",adaptive:false}:scenePrefs;const hits=mode==="Multi-hit"?Array.from({length:4},()=>({...h,amount:Math.round(n/4)})):[h];if(force||mode==="Manual"){engine.hit(h,demoPrefs);return;}for(const hit of hits)for(const output of buffer.push(hit,demoPrefs))engine.hit(output,demoPrefs);}
 let lastSample=0;function syncPreview(){clearInterval(previewTimer);previewTimer=0;if(!ready||!visible||document.hidden){engine.clear();buffer.clear();return;}if(paused){buffer.clear();return;}previewTimer=setInterval(()=>{if(mode!=="Manual"&&Date.now()-lastSample>({"Fast rotation":180,"Stress test":100,"DoT spam":120,"Burst":260,"Heavy hits":720}[mode]||420)){lastSample=Date.now();sample();}for(const h of buffer.flush(prefs))engine.hit(h,{...prefs,healing:mode==="Healer"||prefs.healing,incoming:mode==="PvP"||prefs.incoming});},30);}
-let lastSentSeq=0;function send(){if(!ready)return;if(!prefs.overlay||!game){history=[];void overlay(null);return;}const now=Date.now();history=history.filter(h=>now-h.received<1800).slice(-128);void overlay({epoch,prefs,hits:history,clear:false});lastDelivery=now;lastSentSeq=seq;}
-a2.on("companionPulse",data=>{if(!ready)return;const was=game;game=data?.game===true;if(!game){receivedAt=0;generation=null;if(was)send();window.reportAssistant?.(!prefs.overlay?"Overlay off":"Waiting for supported PvE area and character");return;}if(!was||data.generation!==generation){generation=data.generation;epoch=Date.now().toString(36)+':'+String(generation);history=[];receivedAt=0;lastDelivery=0;}if(Array.isArray(data.hits)){for(const h of data.hits.slice(-128)){if(Number.isFinite(h.amount)&&h.amount>0&&(!h.abyss||prefs.abyss)&&(!h.pvp||prefs.pvp))history.push({...h,seq:++seq,received:Date.now()});}history=history.slice(-128);}if(prefs.overlay&&(seq!==lastSentSeq||!was||!lastDelivery||Date.now()-lastDelivery>5000))send();else if(!prefs.overlay)history=[];if(data.hits?.length)receivedAt=Date.now();window.reportAssistant?.(!prefs.overlay?"Overlay off":Date.now()-receivedAt<5000?"Receiving personal damage":"Waiting for personal damage");});
+let lastSentSeq=0,epochSerial=0,lastReported="";function report(message){if(message!==lastReported){lastReported=message;window.reportAssistant?.(message);}}function send(){if(!ready)return;if(!prefs.overlay||!game){history=[];void overlay(null);return;}const now=Date.now();history=history.filter(h=>P.freshHit(h,now)).slice(-128);void overlay({epoch,prefs,hits:history,clear:false});lastDelivery=now;lastSentSeq=seq;}
+a2.on("companionPulse",data=>{
+ if(!ready)return;
+ const nextGeneration=data?.generation;
+ // Ignore an older worker/heartbeat already in transit after a login or map change.
+ if(Number.isSafeInteger(nextGeneration)&&Number.isSafeInteger(generation)&&nextGeneration<generation)return;
+ const was=game;game=data?.game===true;
+ if(!game){receivedAt=0;if(Number.isSafeInteger(nextGeneration))generation=nextGeneration;if(was)send();report(!prefs.overlay?"Overlay off":"Waiting for supported PvE area and character");return;}
+ if(!was||nextGeneration!==generation){generation=nextGeneration;epoch=Date.now().toString(36)+":"+String(generation)+":"+ ++epochSerial;history=[];receivedAt=0;lastDelivery=0;}
+ const now=Date.now();
+ if(prefs.overlay&&Array.isArray(data.hits)){
+  for(const h of data.hits.slice(-128)){
+   if(Number.isFinite(h.amount)&&h.amount>0&&P.freshHit(h,now)&&(!h.abyss||prefs.abyss)&&(!h.pvp||prefs.pvp))history.push({...h,seq:++seq,received:now});
+  }
+  history=history.filter(h=>P.freshHit(h,now)).slice(-128);
+ }
+ if(prefs.overlay&&(seq!==lastSentSeq||!was||!lastDelivery||now-lastDelivery>5000))send();else if(!prefs.overlay)history=[];
+ if(data.hits?.length)receivedAt=now;
+ report(!prefs.overlay?"Overlay off":now-receivedAt<5000?"Receiving personal damage":"Waiting for personal damage");
+});
 a2.on("game",v=>{if(v?.running===false){game=false;send();}});a2.on("visible",v=>{visible=v!==false;syncPreview();});document.addEventListener("visibilitychange",syncPreview);
 window.addEventListener("pagehide",()=>{clearInterval(previewTimer);buffer.clear();engine.destroy();},{once:true});
 (async()=>{await a2.ready();const saved=await a2.storage.get("pulse-prefs");prefs=P.normalize(saved||{});customPresets=P.cleanCustom(await a2.storage.get("pulse-custom-presets"));refreshCustom();update();await a2.widgets.lock(prefs.lock);ready=true;document.body.dataset.pulseReady="true";update();syncPreview();window.reportAssistant?.("Waiting for personal damage");})().catch(e=>{status.textContent="Unable to load settings: "+String(e);});
