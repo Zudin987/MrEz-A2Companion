@@ -4,7 +4,7 @@ export function buildHistoryContent(maps,npcs){
  const add=(table,key,category)=>{if(!key)return;let set=table.get(key);if(!set)table.set(key,set=new Set());set.add(category);};
  const one=set=>set?.size===1?[...set][0]:null;
  const normalize=value=>String(value??"").normalize("NFKC").trim().toLowerCase().replace(/\s+/g," ");
- const explicit=(row)=>row.category==="Sanctuary"?"sanctuary":row.category==="Transcendence"?"transcendence":row.category==="Dungeon"?row.tier==="Exploration"?"exploration":/^Conquest(?:\s|$)/.test(row.tier||"")?"conquest":row.tier?"other":null:row.category?"other":null;
+ const explicit=(row)=>row.category==="Nightmare"?"nightmare":row.category==="Ascension Trial"?"ascension":row.category==="Sanctuary"?"sanctuary":row.category==="Transcendence"?"transcendence":row.category==="Dungeon"?row.tier==="Exploration"?"exploration":/^Conquest(?:\s|$)/.test(row.tier||"")?"conquest":row.tier?"other":null:row.category?"other":null;
  for(const row of Object.values(npcs)){if(!row||typeof row!=="object"||!row.dungeonId)continue;const type=explicit(row);if(type){const id=String(row.dungeonId);add(evidence,id,type);add(families,Math.floor(Number(id)/10)*10,type);}}
  const byMap={};
  for(const [id,set] of evidence){const type=one(set);if(type)byMap[id]=type;}

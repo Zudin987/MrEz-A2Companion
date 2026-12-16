@@ -335,7 +335,7 @@ function combatPrefs(view){
  combatCache.set(scope,{base:prefs,presets:customPresets,theme:contentThemes[scope],full:contentThemeFull[scope],look});
  return look;
 }
-function themeScope(view){if(view?.dummy)return "dummy";const map=view?.mapId??standbyTelemetry?.mapId;if(Number.isInteger(map)&&map>=600000&&map<700000)return "dungeon";if(Number.isInteger(map)&&map>=20&&map<=23)return "abyss";return "world";}
+function themeScope(view){if(view?.dummy)return "dummy";const map=view?.mapId??standbyTelemetry?.mapId;if(MeterLogic.dungeonMap(map))return "dungeon";if(Number.isInteger(map)&&map>=20&&map<=23)return "abyss";return "world";}
 function syncContentThemes(){for(const scope of ["dungeon","dummy","abyss","world"]){
  const node=$("theme-"+scope),mode=$("theme-full-"+scope),note=$("theme-note-"+scope);
  node.replaceChildren(new Option("Use current appearance",""),...Object.entries(presetLabels).map(([key,label])=>new Option(label,key)),...customPresets.map(x=>new Option(x.name,"custom:"+x.name)));
@@ -1078,7 +1078,7 @@ function trackingEvidence(){
   if(v.dummy&&v.dummySeconds)lines.push(v.outcome==="timed"?"Timed run complete":MeterLogic.trialRemaining(v)!=null?MeterLogic.trialRemaining(v)+"s left":"Trial inactive");
   if(v.targets?.length>1)lines.push(v.targets.length+" separate targets");
   if(v.unresolvedActors>0)lines.push(v.unresolvedActors+" identities pending");
- }else {const map=standbyTelemetry?.mapId;if(!gameRunning)lines.push("Start AION 2 and enter your character");else if(!Number.isInteger(map))lines.push("Waiting for map and character data");else if(map>=20&&map<=23&&!p.abyss)lines.push("Abyss tracking is off");else if(map>=600000&&map<700000&&!p.dungeon)lines.push("Dungeon tracking is off");else if(!(map>=600000&&map<700000)&&!(map>=20&&map<=23)&&!p.world)lines.push(p.dummy?"Field tracking off; training dummies only":"Open-world tracking is off");else lines.push(p.targets==="boss"?"Waiting for a boss"+(p.dummy?" or training dummy":"")+" hit":"Waiting for an eligible damaging hit");
+ }else {const map=standbyTelemetry?.mapId;if(!gameRunning)lines.push("Start AION 2 and enter your character");else if(!Number.isInteger(map))lines.push("Waiting for map and character data");else if(map>=20&&map<=23&&!p.abyss)lines.push("Abyss tracking is off");else if(MeterLogic.dungeonMap(map)&&!p.dungeon)lines.push("Dungeon and solo trial tracking is off");else if(!MeterLogic.dungeonMap(map)&&!(map>=20&&map<=23)&&!p.world)lines.push(p.dummy?"Field tracking off; training dummies only":"Open-world tracking is off");else lines.push(p.targets==="boss"?"Waiting for a boss"+(p.dummy?" or training dummy":"")+" hit":"Waiting for an eligible damaging hit");
   if(!previewMode){reason.hidden=false;Companion.put(reason,lines.at(-1));}
  }
  if(p.scope!=="self")lines.push("On a dummy, only identified players on the same target appear"+(p.scope==="party"?" after party confirmation.":"."));
