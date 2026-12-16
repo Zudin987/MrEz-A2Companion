@@ -52,3 +52,10 @@ console.log("Continuous floater delivery and bounded pacing tests passed");
 const framePacing=new P.StreamQueue();framePacing.push(event(1000),0);framePacing.push(event(1000),0);
 assert.equal(framePacing.take(16,1000).hits.length,1);
 assert.equal(framePacing.take(32,1000).hits.length,1);
+
+// Simplified settings migrate without losing grouping, placement or colors.
+const oldLook=P.simplifyLook({preset:"Phantom",group:"Combined",groupMs:300,iconMode:"Independent scaling",fadeIn:30,normalColor:"#123456",anchorX:20,adaptive:false});
+assert.equal(P.featuredPresets.length,7);assert.equal(oldLook.preset,"Custom");assert.equal(oldLook.group,"Combined");assert.equal(oldLook.groupMs,100);assert.equal(oldLook.normalColor,"#123456");assert.equal(oldLook.anchorX,20);assert.equal(oldLook.iconMode,P.iconModes[0]);assert.equal(oldLook.adaptive,true);
+const look=P.simplifyLook();const idle=P.animationProfile(look,1,false,0,0),busy=P.animationProfile(look,1,false,25,8);assert.ok(busy.life<idle.life);assert.ok(idle.enter*idle.life<=35.001);assert.ok(idle.opacityStart>=.7);assert.equal(P.animationProfile(look,4,true,50,10).life,P.animationProfile(look,4,true,0,0).life);
+const delayed=new P.StreamQueue();for(let i=0;i<5;i++)delayed.push(event(1000),0);assert.ok(delayed.take(100,1000).hits.length>1);assert.equal(delayed.peak,5);delayed.take(1000,2000);assert.ok(delayed.dropped>0);
+console.log("Simplified appearance, adaptive animation and latency pressure passed");
