@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 const upstream=path.resolve(process.argv[2]),bundle=path.join(upstream,'src-tauri/companion-bundle');
 const require=createRequire(path.join(process.env.COMPANION_UI_TOOLS||upstream,'package.json'));
 const {chromium}=require('playwright');
-const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter'];
+const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse'];
 const sdk=path.join(upstream,'src-tauri/src/plugins/a2.js');
 const output=path.resolve(process.argv[3]||'ui-preview');fs.mkdirSync(output,{recursive:true});
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
@@ -193,10 +193,10 @@ try{
  assert(await shell.locator('#exit-dialog').isVisible());await shell.locator('#exit-cancel').click();
  await shell.evaluate(()=>window.exitFailure=false);await shell.locator('#quit').click();await shell.locator('#exit-confirm').click();await shell.locator('#exit-dialog').waitFor({state:'hidden'});
  assert.deepEqual(await shell.evaluate(()=>window.exitCalls),['close_settings_window','quit_app','quit_app']);
- await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
+ await shell.locator('#activeCount').filter({hasText:'8 of 9 enabled'}).waitFor();
  const meterToggle=shell.locator('#cards input[aria-label="Enable DPS Meter"]');assert(!await meterToggle.isChecked());await meterToggle.click();
  await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);
- await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
+ await shell.locator('#activeCount').filter({hasText:'9 of 9 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());await shell.locator('#check-overlays').click();await shell.locator('#overlay-check-result').getByText(/Visible at last check: DPS Meter/).waitFor();
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
@@ -237,9 +237,9 @@ try{
 
  const stableMeter=await shell.locator('#cards input[aria-label="Enable DPS Meter"]').elementHandle();
  const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube Radar"]');
- assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
+ assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'8 of 9 enabled'}).waitFor();
  assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');assert(await stableMeter.evaluate(e=>e.isConnected),'Unchanged assistant should retain its DOM control');
- await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
+ await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'9 of 9 enabled'}).waitFor();
  await shell.evaluate(()=>window.failEnable=true);await cubeToggle.click();await shell.locator('#notice-text').getByText('Simulated settings failure',{exact:true}).waitFor();assert(await cubeToggle.isChecked(),'Failed switch must roll back');await shell.evaluate(()=>window.failEnable=false);await shell.locator('#notice-dismiss').click();
  await shell.locator('#notice').waitFor({state:'hidden'});
  await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,gameOpen:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
@@ -284,8 +284,8 @@ try{
 
 
  await shell.setViewportSize({width:1107,height:999});
- assert.equal(await shell.locator('#visibility tbody tr').count(),8);
- assert.equal(await shell.locator('#visibility input').count(),23);
+ assert.equal(await shell.locator('#visibility tbody tr').count(),9);
+ assert.equal(await shell.locator('#visibility input').count(),26);
  assert.equal(await shell.locator('#visibility .managed-note').textContent(),'Automatic');
  const visibilityBefore=await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'));
  await shell.locator('#visibility-reset').click();await shell.locator('#visibility-reset-cancel').click();
@@ -293,7 +293,7 @@ try{
  await shell.locator('#visibility-reset').click();await shell.locator('#visibility-reset-confirm').click();
  await shell.locator('#notice-text, #overlay-visibility .save-feedback').getByText('Overlay visibility restored to defaults.',{exact:true}).waitFor();
  const visibilityAfter=await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'));
- assert.equal(visibilityAfter.hideClosed.length,8);assert.equal(visibilityAfter.hideUnfocused.length,7);
+ assert.equal(visibilityAfter.hideClosed.length,9);assert.equal(visibilityAfter.hideUnfocused.length,8);
  assert.equal(visibilityAfter.showInMenus.filter(x=>x!=='black-cloud-cards').length,3);
  await shell.locator('#visibility-undo').click();
  await shell.locator('#notice-text, #overlay-visibility .save-feedback').getByText('Overlay visibility reset undone.',{exact:true}).waitFor();
@@ -307,9 +307,9 @@ try{
  const countControls=async root=>({buttons:await root.locator('button:visible').count(),choices:await root.locator('input:visible,select:visible,textarea:visible').count(),disclosures:await root.locator('summary:visible').count()});
  for(const width of [1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
-  for(const tab of ['overview','directory','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','meter','pve-stat','preferences','diagnostics']){
+  for(const tab of ['overview','directory','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','pulse','meter','pve-stat','preferences','diagnostics']){
    await route(tab);
-   if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)){
+   if(['raid','combat','objective','utility','cube','timers','performance','pulse','meter'].includes(tab)){
     const active=shell.locator('.embedded-panel:visible');
     await active.locator('iframe').waitFor();
     await active.locator('.loading').waitFor({state:'detached'});
@@ -988,7 +988,7 @@ try{
   }
  }
  await shell.setViewportSize({width:1107,height:999});
- await route('directory');await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
+ await route('directory');await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 9 enabled'}).waitFor();
  await shell.reload();
  await route('overlay-visibility');assert(!await shell.locator('#profile-select').isVisible());assert(await shell.locator('#visibility-custom').isVisible());
 
@@ -1015,11 +1015,11 @@ try{
  assert.equal(await shell.locator('.embedded-panel iframe').count(),1,'Start only the meter');
  assert.deepEqual(shellErrors,[]);
  await shell.context().tracing.stop();
- await shell.close();console.log('PASS shell: eight loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
+ await shell.close();console.log('PASS shell: nine loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
  // Primary decisions only. Opening a disclosure is one decision.
  // Raid: 11 controls intentionally allow direct Overview, Mechanics, Overlay and Voice tabs.
  // The content-preferences disclosure counts as one primary decision; its eight activity selectors are on demand.
- const budget={'boss-telegraph':11,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16};
+ const budget={'boss-telegraph':11,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16,'combat-pulse':22};
  const counts={},regressionFailures=[];
  function recordFailure(scope,error){
   const detail={scope,error:String(error?.stack||error)};
@@ -1105,7 +1105,7 @@ try{
   if(name==='event-timers')await frame.locator('#timer-pages-notifications-tab').click();if(name==='dps-meter')await frame.getByRole('tab',{name:'Settings',exact:true}).click();
   if(name==='objective-tracker')await frame.locator('#objective-pages-tracking-tab').click();
   if(name==='boss-telegraph')await frame.locator('#tab-bosses').click();
-  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#overlay','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay'}[name]);
+  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#overlay','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay','combat-pulse':'#overlay'}[name]);
   if(name==='boss-telegraph'){
    await frame.locator('.allOff').click();
    await frame.getByRole('button',{name:'Undo disable all'}).click();
