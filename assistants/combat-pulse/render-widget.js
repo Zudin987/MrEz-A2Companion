@@ -5,7 +5,7 @@ function clear(){clearTimeout(flushTimer);flushTimer=0;buffer.clear();engine.cle
 function schedule(){if(flushTimer)return;flushTimer=setTimeout(()=>{flushTimer=0;for(const hit of buffer.flush(prefs))engine.hit(hit,prefs);if(buffer.pending.size)schedule();},25);}
 a2.on("widget",view=>{
  if(!view||typeof view!=="object")return;
- if(view.epoch!==epoch){epoch=view.epoch;last=0;clear();}
+ if(view.epoch!==epoch){epoch=view.epoch;last=0;clear();engine.reset();}
  const next=JSON.stringify(view.prefs);if(next!==signature){signature=next;prefs=CombatPulse.normalize(view.prefs);clear();}
  if(view.clear){clear();return;}
  for(const h of (Array.isArray(view.hits)?view.hits:[]).slice(-128)){
