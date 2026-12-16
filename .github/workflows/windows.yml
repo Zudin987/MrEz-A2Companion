@@ -281,6 +281,14 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.12.0'){$notes=@'
+          - Cross-assistant performance and reliability improvements, including reduced Combat Pulse placement work and cached combat icon lookups.
+          - Fixed missing combat power in compact DPS Meter layouts and protected final encounter records from delayed live updates.
+          - Improved Black Cloud detection recovery, overlay lifecycle cleanup, PvP character-switch isolation and Hidden Cube compass layout recovery.
+          - Expanded runtime, navigation, history and memory measurement regressions. Actual gameplay performance varies by PC and workload.
+          - Existing preferences and manual updates while AION 2 is open remain supported.
+          '@
+          }
           if($version -ceq '1.10.8'){$notes=@'
           - Personal PvP KDA sessions activate automatically on observed kills, deaths or assists in any map.
           - Standby Card shows session KDA and lifetime totals, with a manual collapse button and configurable inactivity timeout.
