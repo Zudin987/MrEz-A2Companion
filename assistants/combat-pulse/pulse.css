@@ -2,11 +2,11 @@
 .pulse-stage{position:relative;overflow:hidden;isolation:isolate;min-height:200px}
 .pulse-hit{position:absolute;display:flex;align-items:center;white-space:nowrap;pointer-events:none;line-height:1.1;font-variant-numeric:tabular-nums lining-nums;will-change:transform,opacity}
 .pulse-text{position:relative;z-index:1;display:flex;align-items:baseline;gap:.045em;min-width:0;white-space:nowrap}
-.pulse-number,.pulse-critical,.pulse-count{-webkit-text-stroke:var(--outline) #0b101a;paint-order:stroke fill;text-shadow:0 1px 1px #000b,0 2px var(--shadow) #000a}
+.pulse-number,.pulse-critical,.pulse-count{-webkit-text-stroke:var(--outline) #0b101a;paint-order:stroke fill;text-shadow:0 1px 1px #000b,0 2px var(--shadow) #000a,0 0 var(--glow-text,0px) color-mix(in srgb,currentColor calc(var(--glow-alpha,0)*100%),transparent)}
 .pulse-number{letter-spacing:inherit}
 .pulse-critical{font-size:.68em;opacity:.94;align-self:flex-start;margin-top:.08em}
 .pulse-count{font-size:.5em;color:#d5e1ec;margin-left:.16em;align-self:center}
-.pulse-icon{position:relative;z-index:1;width:var(--ic);height:var(--ic);display:grid;place-items:center;background:#202a39bd;overflow:hidden;flex:none;font-size:.65em;box-shadow:0 1px 4px #0006}
+.pulse-icon{position:relative;z-index:1;width:var(--ic);height:var(--ic);display:grid;place-items:center;background:#202a39bd;overflow:hidden;flex:none;font-size:.65em;box-shadow:0 1px 4px #0006,0 0 var(--glow-icon,0px) color-mix(in srgb,currentColor calc(var(--glow-alpha,0)*100%),transparent)}
 .pulse-icon img{width:100%;height:100%;object-fit:cover}
 .pulse-hit small{position:absolute;z-index:1;top:100%;left:50%;transform:translateX(-50%);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:11px Segoe UI,sans-serif;color:#e2e8f1;text-shadow:0 1px 3px black}
 .pulse-fx{position:absolute;pointer-events:none;z-index:0;left:50%;top:50%;max-width:none;object-fit:contain;opacity:0;transform:translate(-50%,-50%);transform-origin:center;will-change:transform,opacity}
@@ -77,3 +77,5 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .pulse-custom-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:9px}.pulse-custom-row input,.pulse-custom-row select{min-width:120px;flex:1 1 170px}.pulse-custom-row button{flex:none}
 
 .pulse-control[hidden]{display:none!important}
+
+.pulse-advanced[hidden]{display:none!important}

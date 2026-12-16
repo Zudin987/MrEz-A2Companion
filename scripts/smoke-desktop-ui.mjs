@@ -1118,6 +1118,8 @@ try{
    await frame.locator('#preview-mode').selectOption('Normal combat');
    await frame.getByRole('tab',{name:'Motions & Effects',exact:true}).click();
    assert.equal(await frame.locator('.pulse-advanced[open]').count(),0);
+   assert(await frame.locator('#pulse-emphasis').isVisible());assert(await frame.locator('#pulse-duration').isVisible());assert(await frame.locator('#pulse-glow').isVisible());assert(await frame.locator('#pulse-advanced-tiers').isHidden());
+   assert.equal(await frame.locator('[id^="pulse-tierScale-"]').count(),0);assert.equal(await frame.locator('[id^="pulse-tierLife-"]').count(),0);assert.equal(await frame.locator('[id^="pulse-tierEffect-"]').count(),0);
    await frame.getByRole('tab',{name:'General',exact:true}).click();
    await check();
   }
