@@ -12,7 +12,7 @@ const PvpSessions=(()=>{
   let key=null,map=null,active=null;
   const profile=()=>data.profiles.find(p=>p.key===key);
   function end(){const had=!!active;active=null;return had;}
-  function character(c){const next=identity(c);if(next===key)return false;const changed=end();key=next;return changed;}
+  function character(c){const next=identity(c);if(next===key)return false;const changed=end();if(key!==null)map=null;key=next;return changed;}
   function area(next){if(!Number.isSafeInteger(next)||next<=0||next===map)return false;let changed=false;if(active){if(active.map===null){active.map=next;changed=true;}else changed=end();}map=next;return changed;}
   function disconnect(){const changed=end();key=null;map=null;return changed;}
   function expire(now,minutes){return !!active&&now-active.last>=timeout(minutes)*60000&&end();}

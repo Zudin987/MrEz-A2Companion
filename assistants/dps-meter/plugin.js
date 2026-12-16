@@ -272,7 +272,7 @@ a2.on("character",value=>{
  if(character?.name&&value?.name&&(character.name!==value.name||character.serverId&&value.serverId&&character.serverId!==value.serverId)){
   forgetEncounter();buffSample=null;
  }
- const identityChanged=PvpSessions.identity(character)!==PvpSessions.identity(value);character=value;if(pvp){if(pvp.character(value))pvpChanged();if(identityChanged){pvpAccuracy.reset();pvpCollapsed=false;pvpSelected=null;schedulePvp();}}paint(identityChanged);
+ const oldIdentity=PvpSessions.identity(character),identityChanged=oldIdentity!==PvpSessions.identity(value);if(identityChanged&&oldIdentity){standbyTelemetry=null;pvpPending=[];}character=value;if(pvp){if(pvp.character(value))pvpChanged();if(identityChanged){pvpAccuracy.reset();pvpCollapsed=false;pvpSelected=null;schedulePvp();}}paint(identityChanged);
 });
 a2.on("companionNextEvent",value=>{
  nextStandbyEvent=value&&typeof value.name==="string"&&Number.isFinite(value.at)?{name:value.name.slice(0,100),at:value.at,seen:Date.now()}:null;

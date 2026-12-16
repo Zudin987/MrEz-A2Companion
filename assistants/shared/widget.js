@@ -23,11 +23,12 @@ box.addEventListener("pointermove", e => {
 });
 box.addEventListener("pointerup", () => { pointer = null; });
 box.addEventListener("pointercancel", () => { pointer = null; });
+box.addEventListener("lostpointercapture", () => { pointer = null; });
 box.addEventListener("dblclick", e => { if (!locked && !e.target.closest("button,input,select,option,textarea,a,summary,[role=button]")) a2.widget.post({open: true}).catch(() => {}); });
-a2.on("locked", value => { locked = value === true; });
+a2.on("locked", value => { locked = value === true; if(locked)pointer=null; });
 let areaTimer=0;
-new ResizeObserver(()=>{if(!areaTimer)areaTimer=setTimeout(()=>{areaTimer=0;area();},40);}).observe(box);
-window.addEventListener('pagehide',()=>clearTimeout(areaTimer),{once:true});
+const areaObserver=new ResizeObserver(()=>{if(!areaTimer)areaTimer=setTimeout(()=>{areaTimer=0;area();},40);});areaObserver.observe(box);
+window.addEventListener('pagehide',()=>{areaObserver.disconnect();clearTimeout(areaTimer);pointer=null;},{once:true});
 a2.on("widget", payload => {
   if (Number.isSafeInteger(payload?.companionDelivery)) {
     a2.widget.post({companionDelivery:payload.companionDelivery}).catch(() => {});
