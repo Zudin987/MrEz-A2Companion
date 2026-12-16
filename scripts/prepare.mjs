@@ -1660,7 +1660,7 @@ pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_conne
                             if let Some(state)=app.try_state::<AppState>() {
                                 for h in &mut hits {if let Some(skill)=h["skill"].as_i64(){h["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(skill as i32));}}
                             }
-                            if !hits.is_empty()||second_due {emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"generation":generation,"hits":hits}}));}
+                            if generation==companion_pulse::generation() && (!hits.is_empty()||second_due) {emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"generation":generation,"hits":hits}}));}
                         } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"hits":[]}}));}`,'bounded floater stream');
 prepared.set(pluginPath,pulsePlugins);
 let pulseWidgets=prepared.get(profilePath);
