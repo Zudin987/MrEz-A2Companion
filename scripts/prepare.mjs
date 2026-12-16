@@ -1642,13 +1642,13 @@ pulseData=replaceOnce(pulseData,'        self.capture_own_hit(&inner, &pdp, reso
             crate::plugins::companion_pulse::push(serde_json::json!({"skill":skill_code,"target":target_id,"amount":pdp.total_damage(),"at":pdp.timestamp(),"crit":pdp.is_crit(),"dot":pdp.is_dot(),"summon":actor_id!=resolved,"kind":"damage"}));
         }
         self.capture_own_hit(&inner, &pdp, resolved);`,'personal PvE hits independent of meter selection');
-pulseData=replaceOnce(pulseData,'        let from = inner.current_map_id.replace(map_id);','        let from = inner.current_map_id.replace(map_id);\\n        crate::plugins::companion_pulse::clear();','clear floater on map transition');
+pulseData=replaceOnce(pulseData,'        let from = inner.current_map_id.replace(map_id);','        let from = inner.current_map_id.replace(map_id);\n        crate::plugins::companion_pulse::clear();','clear floater on map transition');
 prepared.set(dataPath,pulseData);
 let pulsePlugins=prepared.get(pluginPath);
-pulsePlugins=replaceOnce(pulsePlugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\\npub(crate) mod companion_pulse;','floater native module');
+pulsePlugins=replaceOnce(pulsePlugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_pulse;','floater native module');
 pulsePlugins=pulsePlugins.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"');
 pulsePlugins=replaceOnce(pulsePlugins,'            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter"]','            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse"]','startup floater registration proof');
-pulsePlugins=replaceOnce(pulsePlugins,'    if !enabled {\\n        widgets::close_all(app,id);','    if id=="combat-pulse" && !enabled {companion_pulse::set_enabled(false);}\\n    if !enabled {\\n        widgets::close_all(app,id);','immediate floater disable');
+pulsePlugins=replaceOnce(pulsePlugins,'    if !enabled {\n        widgets::close_all(app,id);','    if id=="combat-pulse" && !enabled {companion_pulse::set_enabled(false);}\n    if !enabled {\n        widgets::close_all(app,id);','immediate floater disable');
 pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());',`                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());
                         let pulse_on=tracker_connected&&plugin_on(&app,"combat-pulse");
                         companion_pulse::set_enabled(pulse_on);
