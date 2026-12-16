@@ -4,13 +4,13 @@ const StandbyCard = (() => {
   const maxWallpaperLength = 48000;
   const cards = new WeakMap();
   const el = MeterRender.el;
-  const classes = {11:"Gladiator",12:"Templar",13:"Assassin",14:"Ranger",15:"Sorcerer",16:"Elementalist",17:"Cleric",18:"Chanter",19:"Fighter"};
+  const classes = {11:"Gladiator",12:"Templar",13:"Assassin",14:"Ranger",15:"Sorcerer",16:"Elementalist",17:"Cleric",18:"Chanter",19:"Brawler"};
   const localized = {검성:11,수호성:12,살성:13,궁성:14,마도성:15,정령성:16,치유성:17,호법성:18,권성:19};
   function classLabel(id, name) {
     if (classes[id]) return classes[id];
     if (classes[localized[name]]) return classes[localized[name]];
     const key = MeterLogic.job(name);
-    return Object.values(classes).find(v => v.toLowerCase() === key) || "";
+    return Object.values(classes).find(v => MeterLogic.job(v) === key) || "";
   }
 
   function put(node, value) {
