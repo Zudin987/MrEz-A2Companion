@@ -73,23 +73,25 @@ class Impact{
  }
 }
 function valid(h){return h&&Number.isFinite(h.amount)&&h.amount>0&&Number.isSafeInteger(h.skill)&&h.skill>=0&&Number.isFinite(h.at);}
-function accepted(h,p){return valid(h)&&(!h.abyss||p.abyss)&&(!h.pvp||p.pvp)&&h.amount>=p.minDamage&&(!p.critOnly||h.crit)&&(!h.dot||p.dot)&&(!h.summon||p.summon)&&(h.kind!=="heal"||p.healing)&&(h.kind!=="incoming"||p.incoming)&&!p.exclude.split(/[,\s]+/).includes(String(h.skill));}
+let excludeText,excludeIds=new Set();
+function excluded(skill,text){if(text!==excludeText){excludeText=text;excludeIds=new Set(text.split(/[,\s]+/));}return excludeIds.has(String(skill));}
+function accepted(h,p){return valid(h)&&(!h.abyss||p.abyss)&&(!h.pvp||p.pvp)&&h.amount>=p.minDamage&&(!p.critOnly||h.crit)&&(!h.dot||p.dot)&&(!h.summon||p.summon)&&(h.kind!=="heal"||p.healing)&&(h.kind!=="incoming"||p.incoming)&&!excluded(h.skill,p.exclude);}
 class HitBuffer{
  constructor(){this.pending=new Map();}
  push(h,p,now=Date.now()){
   if(!accepted(h,p))return [];
-  p={...p,group:groupMode(p)};
-  if(p.group==="Individual")return [{...h,count:1}];
+  const group=groupMode(p);
+  if(group==="Individual")return [{...h,count:1}];
   const key=[h.skill,h.target,h.kind||"damage",!!h.dot].join(":");
   const current=this.pending.get(key);let ready=[];
-  if(current&&(now-current.opened>=p.groupMs||Math.abs(h.at-current.hit.at)>=p.groupMs)){if(p.group!=="Accumulating")ready.push(current.hit);this.pending.delete(key);}
+  if(current&&(now-current.opened>=p.groupMs||Math.abs(h.at-current.hit.at)>=p.groupMs)){if(group!=="Accumulating")ready.push(current.hit);this.pending.delete(key);}
   const prev=this.pending.get(key);
-  if(prev){const old=prev.hit;const parts=(old.parts||[old.amount]).concat(h.parts||[h.amount]).slice(0,8);if(p.group==="Largest hit"){if(h.amount>old.amount)prev.hit={...h,count:old.count+1,accKey:old.accKey};else old.count++;}else{old.amount+=h.amount;old.count++;old.crit=old.crit||h.crit;old.back=old.back||h.back;old.parts=parts;}}
-  else{if(this.pending.size>=64){const oldest=this.pending.keys().next().value;if(p.group!=="Accumulating")ready.push(this.pending.get(oldest).hit);this.pending.delete(oldest);}this.pending.set(key,{opened:now,hit:{...h,count:1,accKey:key+":"+now+":"+h.at}});}
-  if(p.group==="Accumulating")ready.push({...this.pending.get(key).hit});
+  if(prev){const old=prev.hit;const parts=(old.parts||[old.amount]).concat(h.parts||[h.amount]).slice(0,8);if(group==="Largest hit"){if(h.amount>old.amount)prev.hit={...h,count:old.count+1,accKey:old.accKey};else old.count++;}else{old.amount+=h.amount;old.count++;old.crit=old.crit||h.crit;old.back=old.back||h.back;old.parts=parts;}}
+  else{if(this.pending.size>=64){const oldest=this.pending.keys().next().value;if(group!=="Accumulating")ready.push(this.pending.get(oldest).hit);this.pending.delete(oldest);}this.pending.set(key,{opened:now,hit:{...h,count:1,accKey:key+":"+now+":"+h.at}});}
+  if(group==="Accumulating")ready.push({...this.pending.get(key).hit});
   return ready;
  }
- flush(p,now=Date.now()){p={...p,group:groupMode(p)};const out=[];for(const [k,v] of this.pending)if(now-v.opened>=p.groupMs){if(p.group!=="Accumulating")out.push(v.hit);this.pending.delete(k);}return out;}
+ flush(p,now=Date.now()){const group=groupMode(p);const out=[];for(const [k,v] of this.pending)if(now-v.opened>=p.groupMs){if(group!=="Accumulating")out.push(v.hit);this.pending.delete(k);}return out;}
  clear(){this.pending.clear();}
 }
 // Keep the first hit immediate. Preserve short capture-time gaps in a delivered
@@ -201,21 +203,25 @@ function choosePlacement({w,h,width,height,x,y,motion,dir,travel,distance,peak,g
  // Large labels should leave a viable second lane rather than consume the full stage with decorative travel.
  const full=sweptRect(0,0,width,height,trajectory(motion,dir,travel,distance,reduced),peak);
  const crowdedEnvelope=(full.right-full.left)>w*.40&&(full.bottom-full.top)>h*.50;
- const factors=crowdedEnvelope&&overlapMode!==overlapModes[2]?[.5,0,1]:[1,.5,0];
+ const factors=reduced||motion==="Still"?[1]:crowdedEnvelope&&overlapMode!==overlapModes[2]?[.5,0,1]:[1,.5,0];
  for(const factor of factors){
   const points=trajectory(motion,dir,travel*factor,distance*factor,reduced||factor===0);
   const rel=sweptRect(0,0,width,height,points,peak),minX=margin-rel.left,maxX=w-margin-rel.right,minY=margin-rel.top,maxY=h-margin-rel.bottom;
   if(minX>maxX||minY>maxY)continue;
+  // Compute trajectory extrema once per motion, not for every candidate.
+  // Preserve the arithmetic order used by sweptRect, including boundary rounding.
+  const minDX=Math.min(...points.map(v=>v[0])),maxDX=Math.max(...points.map(v=>v[0])),minDY=Math.min(...points.map(v=>v[1])),maxDY=Math.max(...points.map(v=>v[1])),halfW=width*peak/2,halfH=height*peak/2;
+  const rectAt=(cx,cy)=>({left:cx+minDX-halfW,right:cx+maxDX+halfW,top:cy+minDY-halfH,bottom:cy+maxDY+halfH});
   for(const [ox,oy] of [[0,0],[0,-1],[0,1],[-1,0],[1,0],[-1,-1],[1,-1],[-1,1],[1,1],[0,-2],[0,2],[-2,0],[2,0],[-2,-1],[2,-1],[-2,1],[2,1],[0,-3],[0,3]]){
-   const cx=clamp(x+ox*stepX,minX,maxX),cy=clamp(y+oy*stepY,minY,maxY),rect=sweptRect(cx,cy,width,height,points,peak);
+   const cx=clamp(x+ox*stepX,minX,maxX),cy=clamp(y+oy*stepY,minY,maxY),rect=rectAt(cx,cy);
    if(!occupied.some(other=>collision(rect,other,gap,overlapMode)))return {x:cx,y:cy,rect,points};
   }
   // Search the free edges of existing envelopes, rather than only a coarse lattice.
   const xs=[minX,maxX,clamp(x,minX,maxX)],ys=[minY,maxY,clamp(y,minY,maxY)];
   for(const r of occupied){xs.push(r.left-gap-rel.right-.01,r.right+gap-rel.left+.01);ys.push(r.top-gap-rel.bottom-.01,r.bottom+gap-rel.top+.01);}
-  const candidates=[];for(const cx of new Set(xs))for(const cy of new Set(ys)){if(cx>=minX&&cx<=maxX&&cy>=minY&&cy<=maxY)candidates.push([cx,cy]);}
-  candidates.sort((a,b)=>(a[0]-x)**2+(a[1]-y)**2-((b[0]-x)**2+(b[1]-y)**2));
-  for(const [cx,cy] of candidates){const rect=sweptRect(cx,cy,width,height,points,peak);if(!occupied.some(r=>collision(rect,r,gap,overlapMode)))return {x:cx,y:cy,rect,points};}
+  const candidates=[];for(const cx of new Set(xs))for(const cy of new Set(ys)){if(cx>=minX&&cx<=maxX&&cy>=minY&&cy<=maxY)candidates.push([cx,cy,(cx-x)**2+(cy-y)**2]);}
+  candidates.sort((a,b)=>a[2]-b[2]);
+  for(const [cx,cy] of candidates){const rect=rectAt(cx,cy);if(!occupied.some(r=>collision(rect,r,gap,overlapMode)))return {x:cx,y:cy,rect,points};}
  }
  return null;
 }
@@ -245,7 +251,7 @@ function renderer(stage,resolveIcon){
  }
  function hit(h,p,pressure=0){
   if(!accepted(h,p))return false;
-  p={...p,group:groupMode(p)};
+  const group=groupMode(p);if(group!==p.group)p={...p,group};
   const tier=impact.classify(h.amount,p,!h.dot&&h.kind!=="heal"&&h.kind!=="incoming"&&(h.count||1)===1);
   if(p.heavyOnly&&tier<3)return false;
   const now=Date.now(),kind=h.kind||"damage",accumulating=p.group==="Accumulating"&&h.accKey&&active.some(a=>a.accKey===h.accKey&&!a.retiring);

@@ -82,3 +82,40 @@ assert(!P.canDisplace(2,90000,oldMajor,2000));assert(!P.canDisplace(3,95000,oldM
 assert(!P.canDisplace(3,100000,oldMajor,1100));assert(P.canDisplace(3,100000,oldMajor,1250));
 assert(!P.skipMinor(0,0,0,10,1));assert(P.skipMinor(0,24,6,10,1));assert(!P.skipMinor(0,24,6,10,3));assert(!P.skipMinor(4,128,24,24,1));
 console.log("PASS major hit retention, bounded priority replacement and adaptive minor suppression");
+
+// Differential regression: preserve the original geometry and priority order in dense scenes.
+{
+ const {trajectory,sweptRect,collision,overlapModes}=P,clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+ function referencePlacement({w,h,width,height,x,y,motion,dir,travel,distance,peak,gap,reduced,overlapMode},occupied){
+ const margin=5,stepX=Math.max(20,width*.55+gap),stepY=Math.max(16,height*.65+gap);
+ // Large labels should leave a viable second lane rather than consume the full stage with decorative travel.
+ const full=sweptRect(0,0,width,height,trajectory(motion,dir,travel,distance,reduced),peak);
+ const crowdedEnvelope=(full.right-full.left)>w*.40&&(full.bottom-full.top)>h*.50;
+ const factors=crowdedEnvelope&&overlapMode!==overlapModes[2]?[.5,0,1]:[1,.5,0];
+ for(const factor of factors){
+  const points=trajectory(motion,dir,travel*factor,distance*factor,reduced||factor===0);
+  const rel=sweptRect(0,0,width,height,points,peak),minX=margin-rel.left,maxX=w-margin-rel.right,minY=margin-rel.top,maxY=h-margin-rel.bottom;
+  if(minX>maxX||minY>maxY)continue;
+  for(const [ox,oy] of [[0,0],[0,-1],[0,1],[-1,0],[1,0],[-1,-1],[1,-1],[-1,1],[1,1],[0,-2],[0,2],[-2,0],[2,0],[-2,-1],[2,-1],[-2,1],[2,1],[0,-3],[0,3]]){
+   const cx=clamp(x+ox*stepX,minX,maxX),cy=clamp(y+oy*stepY,minY,maxY),rect=sweptRect(cx,cy,width,height,points,peak);
+   if(!occupied.some(other=>collision(rect,other,gap,overlapMode)))return {x:cx,y:cy,rect,points};
+  }
+  // Search the free edges of existing envelopes, rather than only a coarse lattice.
+  const xs=[minX,maxX,clamp(x,minX,maxX)],ys=[minY,maxY,clamp(y,minY,maxY)];
+  for(const r of occupied){xs.push(r.left-gap-rel.right-.01,r.right+gap-rel.left+.01);ys.push(r.top-gap-rel.bottom-.01,r.bottom+gap-rel.top+.01);}
+  const candidates=[];for(const cx of new Set(xs))for(const cy of new Set(ys)){if(cx>=minX&&cx<=maxX&&cy>=minY&&cy<=maxY)candidates.push([cx,cy]);}
+  candidates.sort((a,b)=>(a[0]-x)**2+(a[1]-y)**2-((b[0]-x)**2+(b[1]-y)**2));
+  for(const [cx,cy] of candidates){const rect=sweptRect(cx,cy,width,height,points,peak);if(!occupied.some(r=>collision(rect,r,gap,overlapMode)))return {x:cx,y:cy,rect,points};}
+ }
+ return null;
+}
+
+ let seed=987654321;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ for(let i=0;i<100;i++){
+  const req={w:300+rand()*500,h:170+rand()*350,width:30+rand()*180,height:20+rand()*85,x:rand()*600,y:rand()*360,motion:P.motions[i%P.motions.length],dir:i%5-2,travel:rand()*90,distance:50+rand()*100,peak:1.08,gap:5,reduced:i%7===0,overlapMode:overlapModes[i%3]};
+  const occupied=[];for(let j=0;j<i%25;j++){const x=rand()*req.w,y=rand()*req.h;occupied.push({left:x,right:x+20+rand()*120,top:y,bottom:y+20+rand()*70});}
+  const actual=P.choosePlacement(req,occupied),expected=referencePlacement(req,occupied);assert.deepEqual(actual,expected,'placement equivalence '+i);
+ }
+}
+const exclusion=P.normalize({exclude:"1, 12"});assert.equal(P.accepted(hit,exclusion),false);assert.equal(P.accepted({...hit,skill:2},exclusion),true);exclusion.exclude="2";assert.equal(P.accepted(hit,exclusion),true);assert.equal(P.accepted({...hit,skill:2},exclusion),false);
+console.log("PASS dense placement equivalence and changing exclusion preferences");
