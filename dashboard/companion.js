@@ -4,7 +4,6 @@ const invoke=window.__TAURI__?.core?.invoke;
 const listen=window.__TAURI__?.event?.listen;
 const $=id=>document.getElementById(id);
 const specs=[
- {id:"combat-pulse",tab:"pulse",name:"Combat Pulse (Floater)",icon:"⌁",desc:"Personal floating skill damage with adaptive impact and live customization."},
  {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."},
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
  {id:"heal-alert",tab:"combat",name:"Cooldowns & Buffs",icon:"◉",desc:"Track your own skill cooldowns, charges and timed buffs."},
@@ -12,7 +11,8 @@ const specs=[
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"See item recommendations and skin ownership."},
  {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube Radar",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
  {id:"event-timers",tab:"timers",name:"Event Timers",icon:"◷",desc:"See upcoming events and pin field boss respawns."},
- {id:"performance-monitor",tab:"performance",name:"Ping & FPS",icon:"⌁",desc:"Performance monitor: live ping, game FPS and daily averages."}
+ {id:"performance-monitor",tab:"performance",name:"Ping & FPS",icon:"⌁",desc:"Performance monitor: live ping, game FPS and daily averages."},
+ {id:"combat-pulse",tab:"pulse",name:"Combat Pulse (Floater)",icon:"⌁",desc:"Personal floating skill damage with adaptive impact and live customization."},
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map(),assistantReportTimes=new Map();let meterSettingsPending=false;
@@ -856,9 +856,9 @@ $("visibility-undo").onclick=()=>{
  void action(async()=>{view=await invoke("companion_workspace_restore",{changes:visibilityUndo});visibilityUndo=null;$("visibility-undo").hidden=true;},"Overlay visibility reset undone.");
 };
 const layoutProfileKey="mrez.workspace.layouts.v1";
-const layoutLabels=new Set(["pw_combat-pulse_floater","pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_event-timers_event-timers","pw_performance-monitor_performance"]);
+const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater"]);
 function validPositions(rows){
- return Array.isArray(rows)&&rows.length>=1&&rows.length<=9&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000&&(
+ return Array.isArray(rows)&&rows.length>=1&&rows.length<=10&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000&&(
   r.anchor===undefined||r.anchor!==null&&typeof r.anchor.monitor==="string"&&new TextEncoder().encode(r.anchor.monitor).length<=256&&
   [r.anchor.x,r.anchor.y].every(value=>Number.isInteger(value)&&value>=0&&value<=10000)
  ));
@@ -869,7 +869,7 @@ function safeProfiles(raw){
 let profiles=[];try{profiles=safeProfiles(localStorage.getItem(layoutProfileKey))}catch{}
 let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
-const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Event timers","Performance"];
+const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Event timers","Performance","Combat Pulse"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
 let pendingLayoutDelete=null,pendingRecovery=null,positionUndo=null;
 function cancelRecovery(){pendingRecovery=null;$("recover-review").hidden=true;}
