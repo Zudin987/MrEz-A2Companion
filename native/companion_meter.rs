@@ -16,14 +16,19 @@ const PENDING_MS:i64=3000;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Policy{pub dungeon:bool,pub dummy:bool,pub world:bool,pub abyss:bool,pub scope:u8,pub targets:u8,pub protect:bool,pub frames:bool,pub dummy_seconds:u32}
 impl Default for Policy{fn default()->Self{Self{dungeon:true,dummy:true,world:false,abyss:false,scope:1,targets:0,protect:true,frames:false,dummy_seconds:0}}}
+// Pinned client NPC catalog: Nightmare and Ascension Trial boss maps are outside
+// the 600000-series expedition/raid range. Keep explicit IDs, not a broad 910000 wildcard.
+// https://aion2.gaming.tools/maps/dungeon/bosschallenge
+// https://aion2.gaming.tools/maps/dungeon/awaken
+pub(super) fn dungeon_map(map:i32)->bool{(600_000..700_000).contains(&map)||matches!(map,200003|910011|910012|910013|910014|910015|910016|910021|910022|910023|910024|910025|910026|910031|910032|910033|910034|910035|910036|910041|910042|910043|910044|910045|910046|910051|910052|910053|910054|910055|910056|910057|910061|910062|910063|910064|910065|910066|910067)}
 impl Policy{
  pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:v["protect"].as_bool().unwrap_or(true),frames:false,dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|60|180|300)).unwrap_or(0) as u32}}
- pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if (600_000..700_000).contains(&m){self.dungeon}else{self.world&&super::is_open_world_map(m)},_=>false}}
+ pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if dungeon_map(m){self.dungeon}else{self.world&&super::is_open_world_map(m)},_=>false}}
  pub fn eligible(self,map:Option<i32>,dummy:bool,boss:bool)->bool{self.area(map,dummy)&&(dummy||boss||self.targets!=0)}
  pub fn actor(self,own:bool,party:bool,known:bool,_dummy:bool)->bool{own||(self.scope>=1&&party)||(self.scope==2&&known)}
  pub fn label(self)->&'static str{match self.scope{0=>"self",2=>"nearby",_=>"party"}}
 }
-pub(super) fn allowed(map:Option<i32>,dummy:bool)->bool{map.is_some_and(|m| m>0 && !(20..=23).contains(&m) && ((600_000..700_000).contains(&m)||dummy))}
+pub(super) fn allowed(map:Option<i32>,dummy:bool)->bool{map.is_some_and(|m| m>0 && !(20..=23).contains(&m) && (dungeon_map(m)||dummy))}
 pub(super) fn eligible(map:Option<i32>,dummy:bool,boss:bool)->bool{allowed(map,dummy)&&(dummy||boss)}
 // Bounded trailing window. At most 99 ms of boundary uncertainty.
 struct Recent { buckets:[(i64,i64);50] }
@@ -609,4 +614,13 @@ fn companion_timeline_keeps_gaps_and_accepts_late_buckets() {
  assert_eq!(meter.snapshot(11000).unwrap()["timeline"],json!([[0,100],[10000,100]]));
  meter.note(hit(6100));
  assert_eq!(meter.snapshot(11000).unwrap()["timeline"],json!([[0,100],[5000,100],[10000,100]]));
+}
+
+#[cfg(test)] #[test] fn companion_solo_trial_maps_and_target_filters(){
+ let mut p=Policy::default();
+ for map in [200003,910011,910012,910013,910014,910015,910016,910021,910022,910023,910024,910025,910026,910031,910032,910033,910034,910035,910036,910041,910042,910043,910044,910045,910046,910051,910052,910053,910054,910055,910056,910057,910061,910062,910063,910064,910065,910066,910067]{assert!(p.area(Some(map),false));assert!(p.eligible(Some(map),false,true));assert!(!p.eligible(Some(map),false,false));assert!(p.actor(true,false,false,false));assert!(allowed(Some(map),false));}
+ p.targets=2;for map in [200003,910011,910067]{assert!(p.eligible(Some(map),false,false));}
+ p.targets=1;assert!(p.eligible(Some(200003),false,false));
+ p.dungeon=false;assert!(!p.eligible(Some(200003),false,true));assert!(!p.eligible(Some(910011),false,true));
+ assert!(!p.area(Some(20),false));assert!(!dungeon_map(910010));assert!(!dungeon_map(910018));assert!(!dungeon_map(910070));assert!(!dungeon_map(200004));assert!(p.eligible(Some(100001),true,false));
 }

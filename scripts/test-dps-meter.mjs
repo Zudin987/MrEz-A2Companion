@@ -276,3 +276,9 @@ assert.equal(m.appearance({barFill:"ink"}).barFill,"ink");assert.equal(m.cosmeti
 assert.equal(m.appearance({barFill:"light-glass",gaugeFade:12}).barFill,"light-glass");assert.equal(m.appearance({gaugeFade:12}).gaugeFade,30);assert.equal(m.appearance({gaugeFade:180}).gaugeFade,100);assert.equal(m.appearance({cpColor:"#invalid"}).cpColor,undefined);assert.equal(m.cosmeticPatch({customTextColors:true,cpColor:"#66E9FF",trackOpacity:72}).cpColor,"#66e9ff");assert.equal(m.appearanceDefaults.customTextColors,false);assert.equal(m.appearanceDefaults.gaugeFade,100);
 
 for(const barFill of ["brush-stroke","cut-crystal"])assert.equal(m.appearance({barFill}).barFill,barFill);for(const barEdge of ["fire","water"])assert.equal(m.cosmeticPatch({barEdge}).barEdge,barEdge);assert.equal(m.appearance({edgeIntensity:150}).edgeIntensity,100);assert.equal(m.appearance({edgeOpacity:-1}).edgeOpacity,0);assert.equal(m.appearanceDefaults.barEdge,"off");
+
+// Solo instance coverage must match the native policy and history categories.
+assert.equal(m.historyContent({mapId:200003}),"nightmare");assert.equal(m.dungeonMap(200003),true);
+for(const id of [910011,910012,910013,910014,910015,910016,910021,910022,910023,910024,910025,910026,910031,910032,910033,910034,910035,910036,910041,910042,910043,910044,910045,910046,910051,910052,910053,910054,910055,910056,910057,910061,910062,910063,910064,910065,910066,910067]){assert.equal(m.historyContent({mapId:id}),"ascension");assert.equal(m.dungeonMap(id),true);}
+for(const id of [910010,910018,910070,200004,20,100001,null])assert.equal(m.dungeonMap(id),false);
+assert.equal(m.historyContent({mapId:200003,dummy:true}),"dummy");assert.equal(m.historyFilter([{mapId:200003},{mapId:910011},{mapId:600081}],{content:"nightmare"}).length,1);assert.equal(m.historyFilter([{mapId:200003},{mapId:910011}],{content:"ascension"}).length,1);

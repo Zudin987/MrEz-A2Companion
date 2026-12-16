@@ -42,7 +42,7 @@ function buildTracking(){
  addSelect("scope","Track players",[["self","Self only"],["party","Self and party"],["nearby","Observed nearby players"]]);
  addSelect("targets","Track targets",[["boss","Bosses only"],["current","Current target"],["all","All PvE targets"]]);
  trackingPanel.append(make("div","tracking-section","Areas & protection"));
- for(const [key,label] of [["dungeon","Dungeons and raids"],["dummy","Training dummies"],["world","Open world"],["abyss","Abyss"],["protect","Abyss performance protection"]]){
+ for(const [key,label] of [["dungeon","Dungeons, raids & solo trials"],["dummy","Training dummies"],["world","Open world"],["abyss","Abyss"],["protect","Abyss performance protection"]]){
   const row=make("label","tracking-toggle"),name=make("span","",label),input=make("input"),switchUI=make("span","tracking-switch");input.type="checkbox";input.setAttribute("aria-label",label);switchUI.setAttribute("aria-hidden","true");row.append(name,input,switchUI);trackingPanel.append(row);trackingFields[key]=input;input.onchange=()=>send(key,input.checked);
  }
  const footer=make("footer","tracking-footer"),status=make("p","tracking-status");status.setAttribute("role","status");trackingFields.status=status;

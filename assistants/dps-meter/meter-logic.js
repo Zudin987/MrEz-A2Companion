@@ -212,10 +212,15 @@ const MeterLogic=(()=>{
   return elapsed-since>=3000?{key,tone,pending:null,since:elapsed,last:elapsed}:{key,tone:previous.tone,pending:tone,since,last:elapsed};
  }
  function historyMetadata(v){const rs=rows(v),own=rs.find(r=>r.own);return {ownClass:own?.job?job(own.job):null,players:rs.map(r=>r.name).filter(n=>typeof n==="string").slice(0,32),partySize:Number.isFinite(v.partySize)?v.partySize:null,dummy:typeof v.dummy==="boolean"?v.dummy:null};}
+// Same explicit solo instance IDs as the native tracking policy; do not classify unknown maps by name.
+const ascensionTrialMaps=new Set([910011,910012,910013,910014,910015,910016,910021,910022,910023,910024,910025,910026,910031,910032,910033,910034,910035,910036,910041,910042,910043,910044,910045,910046,910051,910052,910053,910054,910055,910056,910057,910061,910062,910063,910064,910065,910066,910067]);
+function dungeonMap(id){return Number.isInteger(id)&&((id>=600000&&id<700000)||id===200003||ascensionTrialMaps.has(id));}
 function historyContent(x){
  if(x?.dummy===true)return "dummy";
  const data=globalThis.MeterHistoryContent||{},id=Number(x?.mapId),npc=Number(x?.npc);
  const get=(table,key)=>table&&Object.hasOwn(table,key)?table[key]:null;
+ if(id===200003)return "nightmare";
+ if(ascensionTrialMaps.has(id))return "ascension";
  if([600081,600082,600083,620011,620021,620022,620025,620026,620027].includes(id))return "sanctuary";
  const map=get(data.maps,id);if(map)return map;
  const exact=get(data.npcs,npc);if(exact)return exact;
@@ -398,5 +403,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
