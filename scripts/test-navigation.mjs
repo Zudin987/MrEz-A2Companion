@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+const N=vm.runInNewContext(fs.readFileSync(new URL('../assistants/shared/navigation.js',import.meta.url),'utf8')+'\nDirectionNavigation');
+const now=10000,target={east:10,north:0,height:3,until:now+100};
+assert.equal(N.guidance(target,{},now).angle,90);
+assert.equal(N.guidance(target,{travel:{degrees:90,until:now+10}},now).angle,0);
+assert.equal(N.guidance(target,{camera:{degrees:180,until:now+10}},now).angle,270);
+assert.equal(N.guidance(target,{travel:{degrees:90,until:now-1}},now).mode,'North up');
+assert.equal(N.guidance(target,{},now+101),null);assert.equal(N.delta(359,1),2);
+const bits=new DataView(new ArrayBuffer(4));const word=n=>{bits.setFloat32(0,n,true);return bits.getUint32(0,true);};
+const pose=N.pose(),d={map:7,x:word(10000),y:word(10000),z:word(0)};
+pose.record('map-position',d,now);const p={x:11000,y:10000,z:0};assert.equal(pose.target(p,7,now).east,10);assert.equal(pose.target(p,8,now),null);assert.equal(pose.target(p,7,now+6001),null);pose.setMap(8);assert.equal(pose.target(p,8,now),null);
+console.log('Companion navigation model tests passed');
