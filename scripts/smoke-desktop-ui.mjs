@@ -1080,7 +1080,7 @@ try{
     const renderer=P.renderer(stage,()=>null);let peak=0,overlaps=0;
     try{
      for(let i=0;i<30;i++){
-      renderer.hit({amount:i%4===0?400000:40000+i*900,skill:i+1,target:2,at:Date.now(),crit:i%2===0},P.normalize({...P.preset('Ember'),adaptive:false,motion:'Drift',heavyMotion:'Arc',scale:100,group:'Individual'}));
+      renderer.hit({amount:i%4===0?400000:40000+i*900,skill:i+1,target:2,at:Date.now(),crit:i%2===0},P.normalize({...P.preset('Ember'),adaptive:false,motion:'Arc',heavyMotion:'Arc',scale:100,group:'Individual'}));
       await new Promise(requestAnimationFrame);
       const bounds=[...stage.querySelectorAll('.pulse-hit')].map(el=>el.getBoundingClientRect());
       peak=Math.max(peak,bounds.length);

@@ -1641,9 +1641,20 @@ pulseData=replaceOnce(pulseData,'        self.capture_own_hit(&inner, &pdp, reso
             && inner.mob_storage.contains_key(&target_id)
             && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id)
             && pdp.total_damage()>0 {
-            crate::plugins::companion_pulse::push(serde_json::json!({"skill":skill_code,"target":target_id,"amount":pdp.total_damage(),"at":pdp.timestamp(),"crit":pdp.is_crit(),"dot":pdp.is_dot(),"summon":actor_id!=resolved,"kind":"damage"}));
+            crate::plugins::companion_pulse::push(serde_json::json!({"skill":skill_code,"target":target_id,"amount":pdp.total_damage(),"at":pdp.timestamp(),"crit":pdp.is_crit(),"dot":pdp.is_dot(),"summon":actor_id!=resolved,"kind":"damage","back":pdp.specials().contains(&crate::entity::special_damage::SpecialDamage::Back),"multi":pdp.multi_hit_count().max(0),"parts":if pdp.multi_hit_damage()>0&&pdp.multi_hit_damage()<=pdp.total_damage(){vec![pdp.total_damage()-pdp.multi_hit_damage(),pdp.multi_hit_damage()]}else{vec![pdp.total_damage()]}}));
         }
         self.capture_own_hit(&inner, &pdp, resolved);`,'personal PvE hits independent of meter selection');
+pulseData=replaceOnce(pulseData,'        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);',`        if inner.companion_mode && crate::plugins::companion_pulse::enabled() && inner.login_started.is_none() && inner.local_identity_from_game
+            && inner.current_map_id.is_some_and(|map|map>0 && !(20..=23).contains(&map))
+            && skill_code!=PASSIVE_REGEN_SKILL && amount>0 && inner.local_player_id==Some(i64::from(summon_resolver::resolve(actor_id,&inner.summon_storage))){
+            crate::plugins::companion_pulse::push(serde_json::json!({"skill":skill_code,"target":target_id,"amount":amount,"at":timestamp,"crit":false,"dot":is_hot,"summon":false,"kind":"heal"}));
+        }
+        self.capture_own_heal(&inner, actor_id, target_id, skill_code, amount, is_hot, timestamp);`,'observed personal healing floater');
+pulseData=replaceOnce(pulseData,'            self.capture_incoming(&inner, &pdp, false);',`            if inner.companion_mode && crate::plugins::companion_pulse::enabled() && inner.login_started.is_none() && inner.local_identity_from_game
+                && inner.current_map_id.is_some_and(|map|map>0 && !(20..=23).contains(&map)) && inner.local_player_id==Some(i64::from(resolved_target)) && pdp.total_damage()>0 {
+                crate::plugins::companion_pulse::push(serde_json::json!({"skill":skill_code,"target":resolved_target,"amount":pdp.total_damage(),"at":pdp.timestamp(),"crit":pdp.is_crit(),"dot":pdp.is_dot(),"summon":false,"kind":"incoming"}));
+            }
+            self.capture_incoming(&inner, &pdp, false);`,'confirmed NPC damage taken floater');
 pulseData=replaceOnce(pulseData,'        let from = inner.current_map_id.replace(map_id);','        let from = inner.current_map_id.replace(map_id);\n        crate::plugins::companion_pulse::clear();','clear floater on map transition');
 pulseData=replaceOnce(pulseData,'        crate::plugins::companion_pet_collection::begin_login();','        crate::plugins::companion_pet_collection::begin_login();\n        crate::plugins::companion_pulse::clear();','clear floater on login');
 prepared.set(dataPath,pulseData);

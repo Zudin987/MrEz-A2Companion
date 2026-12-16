@@ -73,3 +73,5 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 @media(forced-colors:active){.pulse-page .pulse-control input[role=switch]{appearance:auto!important}.pulse-page .pulse-control input[role=switch]::after{display:none}}
 
 .pulse-preset .pulse-swatch{position:relative;display:flex;align-items:center;min-height:30px;isolation:isolate;font-size:20px;line-height:1.15}.pulse-preset .pulse-swatch>span{position:relative;z-index:1}.pulse-preset .pulse-swatch img{position:absolute;z-index:0;pointer-events:none;left:50%;top:50%;width:124%;height:auto;aspect-ratio:3/1;transform:translate(-50%,-50%);opacity:.72;object-fit:contain}
+
+.pulse-custom-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:9px}.pulse-custom-row input,.pulse-custom-row select{min-width:120px;flex:1 1 170px}.pulse-custom-row button{flex:none}
