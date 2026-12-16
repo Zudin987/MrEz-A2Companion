@@ -28,13 +28,12 @@ else {
 let trackingOpen=false,trackingButton=null,trackingPanel=null,trackingFields=null;
 function closeTracking(){trackingOpen=false;root.classList.remove("tracking-open");if(trackingPanel)trackingPanel.hidden=true;trackingButton?.setAttribute("aria-expanded","false");const active=document.activeElement;if(active===trackingButton||trackingPanel?.contains(active))active.blur();}
 function buildTracking(){
- trackingButton=document.createElement("button");trackingButton.type="button";trackingButton.className="quick-tracking-button";trackingButton.title="Quick tracking";trackingButton.setAttribute("aria-label","Quick tracking");trackingButton.setAttribute("aria-expanded","false");
- trackingButton.textContent="◎";
+ trackingButton=MeterRender.action("tracking","Quick tracking",()=>{});trackingButton.className="quick-tracking-button";trackingButton.setAttribute("aria-expanded","false");
  trackingPanel=document.createElement("section");trackingPanel.className="quick-tracking-panel";trackingPanel.hidden=true;
  const make=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text)node.textContent=text;return node;};
  const header=make("header","tracking-head"),heading=make("div","tracking-heading");
  heading.append(make("strong","","Combat tracking"),make("small","","Choose a setup; customize below if needed."));
- const close=make("button","tracking-close","×");close.type="button";close.setAttribute("aria-label","Close combat tracking");close.onclick=closeTracking;header.append(heading,close);trackingPanel.append(header);
+ const close=MeterRender.action("hide","Close combat tracking",closeTracking);close.className="tracking-close";header.append(heading,close);trackingPanel.append(header);
  trackingFields={};
  const send=(key,value)=>{void a2.widget.post({action:"quick-tracking",value:{key,value}}).catch(()=>{trackingFields.status.textContent="Could not change tracking.";trackingFields.status.dataset.state="error";});};
  function addSelect(key,label,options,wide=false){const row=make("label",wide?"tracking-select tracking-preset":"tracking-select"),name=make("span","",label),select=make("select");select.setAttribute("aria-label",label);for(const [v,t] of options)select.add(new Option(t,v));row.append(name,select);trackingPanel.append(row);trackingFields[key]=select;select.onchange=()=>send(key,select.value);}

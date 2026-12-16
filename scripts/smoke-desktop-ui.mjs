@@ -794,6 +794,9 @@ try{
   await appearancePage('presets');
   await tile.click();await commitLook(full);
  };
+ await chooseLook('competitive');
+ assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'solid');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'16px');
+ await meter.locator('#visual-preview-size').selectOption('16');assert.equal(await liveSample.locator('.meter-row:not(.is-exiting)').count(),16);assert(await meter.locator('.appearance-preview-panel').evaluate(e=>e.scrollHeight<=e.clientHeight+2&&getComputedStyle(e).overflowY==='visible'));await meter.locator('#visual-preview-size').selectOption('8');
  await chooseLook('standby-silk');
  await meter.getByText('Standby Silk applied.',{exact:true}).waitFor();
  assert.equal(await liveSample.getAttribute('data-header-style'),'portrait');
@@ -961,7 +964,7 @@ try{
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
   await meter.locator('#theme-'+scope).selectOption('competitive');assert(!await meter.locator('#theme-full-'+scope).isChecked());
   await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
-  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='standard'&&window.testMeterPayload.prefs.barFill==='ink',scope);
+  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='standard'&&window.testMeterPayload.prefs.barRadius===16&&window.testMeterPayload.prefs.barFill==='solid',scope);
   assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),await meter.locator('#barBasis').inputValue());assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
   assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
   await meter.locator('#theme-'+scope).selectOption('');
@@ -1488,6 +1491,7 @@ try{
   await page.locator('.quick-tracking-panel select').nth(0).selectOption('all');
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='preset'&&e.value.value==='all'));
   const tracking=page.locator('.quick-tracking-panel');
+  for(const name of ['Quick tracking','Close combat tracking'])assert(await page.getByRole('button',{name,exact:true}).evaluate(e=>{const svg=e.querySelector('svg'),r=e.getBoundingClientRect(),v=svg?.getBoundingClientRect();return !!v&&Math.abs(r.x+r.width/2-v.x-v.width/2)<=1&&Math.abs(r.y+r.height/2-v.y-v.height/2)<=1;}),'Centered tracking glyph: '+name);
   assert.equal(await tracking.locator('select').count(),3);
   assert.equal(await tracking.locator('input[type=checkbox]').count(),5);
   assert.equal(await tracking.getByRole('combobox',{name:'Track players',exact:true}).inputValue(),'party');
@@ -1514,6 +1518,8 @@ try{
   await page.locator('.quick-tracking-panel').waitFor({state:'hidden'});
   assert(await page.evaluate(()=>!document.querySelector('.quick-tracking-button').matches(':focus')&&!document.querySelector('.quick-tracking-panel').matches(':focus-within')));
   await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
+  await page.getByRole('button',{name:'Close combat tracking',exact:true}).click();await tracking.waitFor({state:'hidden'});
+  await page.locator('.meter-header').hover();await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
   await page.evaluate(()=>emitWidgetLock(true));await page.locator('.quick-tracking-panel').waitFor({state:'hidden'});
   await page.evaluate(()=>emitWidgetLock(false));
   compact.prefs.playerFilter='mine';await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await page.locator('.meter-row.own').count(),1);
