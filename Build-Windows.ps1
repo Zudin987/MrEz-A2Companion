@@ -53,6 +53,8 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/redesign-assistants.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/refine-overlays.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-v040.mjs'),$dest)
+  Run 'node' @((Join-Path $root 'scripts/stage-navigation.mjs'),$dest)
+  Run 'node' @((Join-Path $root 'scripts/test-navigation.mjs'))
   $toolArgs=@((Join-Path $root 'scripts/add-companion-tools.mjs'),$dest)
   if($PrivateCombatIcons){
     if($env:GITHUB_ACTIONS -eq 'true'){throw 'Private combat artwork must not be downloaded by public CI.'}

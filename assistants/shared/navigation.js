@@ -1,0 +1,85 @@
+/* Shared optional navigation. Coordinates in metres, world north = negative Y. */
+(function(root){
+"use strict";
+const AGE=6000, HEADING_AGE=2000, bits=new DataView(new ArrayBuffer(4));
+const finite=Number.isFinite, norm=a=>((a%360)+360)%360, delta=(a,b)=>((b-a+540)%360)-180;
+function guidance(target,heading,now=Date.now()){
+ if(!target||!finite(target.east)||!finite(target.north)||!finite(target.until)||target.until<=now)return null;
+ const bearing=norm(Math.atan2(target.east,target.north)*180/Math.PI);
+ const camera=heading?.camera,travel=heading?.travel;
+ const valid=h=>h&&finite(h.degrees)&&finite(h.until)&&h.until>now;
+ const h=valid(camera)?camera:valid(travel)?travel:null;
+ return {angle:norm(bearing-(h?.degrees??0)),mode:valid(camera)?"Camera relative":h?"Travel relative":"North up",distance:Math.hypot(target.east,target.north),height:target.height};
+}
+function coordinate(word){if(!Number.isInteger(word)||word<0||word>0xffffffff)return NaN;bits.setUint32(0,word,true);return bits.getFloat32(0,true);}
+function pose(){
+ let current=null,map=null,anchor=null,heading=null,lastAt=-Infinity;
+ function reset(){current=anchor=heading=null;map=null;lastAt=-Infinity;}
+ function record(type,d,at){
+  if(!d||!finite(at)||at<lastAt)return false;
+  const warp=type==="map-position"||type==="teleport-position";
+  if(type==="map-position"&&(!Number.isSafeInteger(d.map)||d.map<=0))return false;
+  if(type==="own-cast-position"&&(d.kind!==2||d.actor!==d.target))return false;
+  if(type==="own-buff-position"&&(d.flags!==0x11||d.marker!==1||d.caster!==d.entity))return false;
+  if(type==="own-buff-position-b"&&(d.flags!==0x13||d.marker!==2))return false;
+  if(type==="teleport-position"&&(d.marker!==0||d.markerTail!==0))return false;
+  if(!["map-position","teleport-position","own-cast-position","own-buff-position","own-buff-position-b"].includes(type))return false;
+  if(warp){current=anchor=heading=null;if(type==="map-position")map=d.map;lastAt=at;}
+  const x=coordinate(d.x),y=coordinate(d.y),z=coordinate(d.z);
+  if(![x,y,z].every(finite)||Math.abs(x)>=420000||Math.abs(y)>=420000||Math.abs(z)>=120000||Math.hypot(x,y)<=2000)return warp;
+  if(!map)return false;
+  const p={x,y,z,at};
+  if(anchor&&at-anchor.at>=120){const dx=x-anchor.x,dy=y-anchor.y,dt=at-anchor.at,dist=Math.hypot(dx,dy);
+   if(dist>=150&&dist/dt<=2.8&&dt<=1600)heading={degrees:norm(Math.atan2(dx,-dy)*180/Math.PI),until:at+HEADING_AGE};
+   else if(dist/dt>2.8||dist<15)heading=null;
+   if(dist>=150||dt>1600)anchor=p;
+  }else if(!anchor)anchor=p;
+  current=p;lastAt=at;return true;
+ }
+ function target(point,expectedMap,now=Date.now()){
+  if(!current||!point||map!==expectedMap||now-current.at>AGE||now<current.at-1000||![point.x,point.y,point.z].every(finite))return null;
+  return {east:(point.x-current.x)/100,north:(current.y-point.y)/100,height:(point.z-current.z)/100,until:current.at+AGE,heading:{travel:heading}};
+ }
+ function setMap(id){if(map===id)return;reset();if(Number.isSafeInteger(id)&&id>0)map=id;}
+ return {record,target,reset,setMap,map:()=>map};
+}
+function controller(a2,name="navigation"){
+ let opened=false,ready=false,latest=null,last="",busy=false,queued=false,revision=0;
+ async function flush(){if(busy){queued=true;return;}busy=true;try{
+  do{queued=false;const p=latest&&latest.until>Date.now()?latest:null;
+   if(!p){if(opened){await a2.widgets.send(name,{navigation:null}).catch(()=>{});await a2.widgets.close(name);opened=ready=false;last="";}continue;}
+   if(!opened){await a2.widgets.open(name,{width:190,height:142});opened=true;last="";}
+   const signature=JSON.stringify(p);if(ready&&signature!==last){const token=revision;await a2.widgets.send(name,{navigation:p});if(token===revision)last=signature;}
+  }while(queued);
+ }catch{last="";}finally{busy=false;}}
+ return {update(p){latest=p;void flush();},ready(){ready=true;revision++;last="";void flush();},active:()=>opened};
+}
+function mount(a2){
+ document.body.replaceChildren();document.body.style.cssText="margin:0;background:transparent;overflow:hidden;pointer-events:none;";
+ const card=document.createElement("div");card.style.cssText="position:absolute;inset:5px;display:grid;justify-items:center;align-content:center;gap:3px;color:#f6e7bd;font:600 13px Segoe UI,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none";
+ const mode=document.createElement("div"),dial=document.createElement("div"),arrow=document.createElement("div"),label=document.createElement("strong"),height=document.createElement("div");
+ dial.style.cssText="width:64px;height:64px;border:1px solid #d8c38b88;border-radius:50%;display:grid;place-items:center;background:#11192366;box-shadow:0 0 12px #0005";
+ arrow.textContent="↑";arrow.style.cssText="font-size:48px;line-height:1;will-change:transform;transform-origin:center;color:#ffe1a0";mode.style.cssText="font-size:11px;color:#dbe2ec";height.style.cssText="font-size:11px;color:#dbe2ec";
+ dial.append(arrow);card.append(mode,dial,label,height);document.body.append(card);card.hidden=true;
+ let p=null,frame=0,angle=null,previous=0;
+ function stop(){cancelAnimationFrame(frame);frame=0;angle=null;card.style.display="none";}
+ function paint(t){frame=0;if(document.hidden||!p){stop();return;}const now=Date.now(),q=p.projection,dt=q?Math.max(0,Math.min(now,q.until)-q.at):0;
+ const g=guidance({...p,east:p.east+(q?.east||0)*dt,north:p.north+(q?.north||0)*dt,height:p.height+(q?.height||0)*dt},p.heading,now);
+ if(!g){stop();return;}card.style.display="grid";card.hidden=false;
+ const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
+ angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/55));arrow.style.transform="rotate("+angle+"deg)";
+ const here=g.distance<2;arrow.style.opacity=here?".35":"1";
+ const m=(p.preview?"TEST · ":"")+g.mode+(g.mode==="North up"?" · N ↑":"");if(mode.textContent!==m)mode.textContent=m;
+ const l=(here?"Nearby · ":"")+Math.round(g.distance)+" m";if(label.textContent!==l)label.textContent=l;
+ const z=finite(g.height)&&Math.abs(g.height)>=3?(g.height>0?"Above ":"Below ")+Math.round(Math.abs(g.height))+" m":"Level";if(height.textContent!==z)height.textContent=z;
+ // No redraw loop once interpolation settles; wake for expiry or heading changes.
+ if(Math.abs(delta(norm(angle),g.angle))>.2||(q&&now<q.until))frame=requestAnimationFrame(paint);
+ else{angle=g.angle;arrow.style.transform="rotate("+angle+"deg)";const expiry=Math.min(p.until,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
+ }
+ let timer=0;function wake(){clearTimeout(timer);if(!frame&&!document.hidden){previous=performance.now();frame=requestAnimationFrame(paint);}}
+ a2.on("widget",d=>{p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else wake();});
+ document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTimeout(timer);stop();}else if(p)wake();});
+ void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
+}
+root.DirectionNavigation={guidance,pose,controller,mount,norm,delta};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+})(globalThis);
