@@ -39,6 +39,7 @@ jobs:
       - run: node scripts/test-dps-meter.mjs
       - run: node scripts/test-combat-pulse.mjs
       - run: node scripts/test-navigation.mjs
+      - run: node scripts/test-runtime-lifecycle.mjs
       - run: node scripts/test-roadmap.mjs
       - run: node scripts/test-shop-vision.mjs
   build:

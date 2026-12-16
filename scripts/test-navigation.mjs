@@ -31,3 +31,5 @@ assert.equal(W.project(cube,camera,view,now+251),null);
 assert.equal(W.project({...cube,until:now},camera,view,now),null);
 assert.equal(W.project(cube,camera,{width:0,height:0},now),null);
 console.log('Camera-relative waypoint projection tests passed');
+
+assert.equal(N.delta(1081,-719),0);assert.equal(N.delta(-1081,719),0);assert.equal(N.delta(1,359),-2);console.log("PASS navigation angle wrap across repeated rotations");

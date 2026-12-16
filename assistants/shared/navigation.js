@@ -2,7 +2,7 @@
 (function(root){
 "use strict";
 const AGE=6000, HEADING_AGE=2000, bits=new DataView(new ArrayBuffer(4));
-const finite=Number.isFinite, norm=a=>((a%360)+360)%360, delta=(a,b)=>((b-a+540)%360)-180;
+const finite=Number.isFinite, norm=a=>((a%360)+360)%360, delta=(a,b)=>norm(b-a+180)-180;
 function guidance(target,heading,now=Date.now()){
  if(!target||!finite(target.east)||!finite(target.north)||!finite(target.until)||target.until<=now)return null;
  const bearing=norm(Math.atan2(target.east,target.north)*180/Math.PI);
@@ -76,9 +76,10 @@ function mount(a2){
  if(Math.abs(delta(norm(angle),g.angle))>.2||(q&&now<q.until))frame=requestAnimationFrame(paint);
  else{angle=g.angle;arrow.style.transform="rotate("+angle+"deg)";const expiry=Math.min(p.until,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
  }
- let timer=0;function wake(){clearTimeout(timer);if(!frame&&!document.hidden){previous=performance.now();frame=requestAnimationFrame(paint);}}
- a2.on("widget",d=>{p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else wake();});
+ let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame&&!document.hidden){previous=performance.now();frame=requestAnimationFrame(paint);}}
+ a2.on("widget",d=>{if(disposed)return;p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else wake();});
  document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTimeout(timer);stop();}else if(p)wake();});
+ window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
 root.DirectionNavigation={guidance,pose,controller,mount,norm,delta};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
