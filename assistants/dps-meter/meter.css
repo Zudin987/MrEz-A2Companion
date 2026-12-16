@@ -1329,8 +1329,65 @@ body>.hud.detail-window.player-report{width:min(var(--detail-width,500px),100vw)
 .meter.is-standby .quick-tracking-button{position:absolute;top:7px;right:39px;width:25px;height:25px;border:1px solid #cfba8a55;border-radius:4px;background:#18212ddd;z-index:3;opacity:0;pointer-events:none}
 .meter.is-standby:has(.quick-tracking-button:not([hidden])) .standby-last{right:70px}
 .meter.is-standby:hover .quick-tracking-button,.meter.is-standby:focus-within .quick-tracking-button{opacity:1;pointer-events:auto}
-.meter .quick-tracking-panel{position:relative;z-index:6;display:grid;gap:5px;margin:3px 6px 7px;padding:8px;border:1px solid #9c886657;border-radius:6px;background:#222936;color:#e8ebf0;font-size:11px}
-.meter .quick-tracking-panel label{display:grid;grid-template-columns:52px minmax(0,1fr);gap:7px;align-items:center}
-.meter .quick-tracking-panel select{min-width:0;width:100%;font:inherit;color:#e8ebf0;background:#141c28;border:1px solid #73819766;border-radius:4px;padding:4px}
-.meter .quick-tracking-panel p{margin:2px 0;color:#d6c09b;white-space:normal}
+.meter.is-standby.tracking-open{opacity:calc(var(--overall)*var(--standby-hover,1))}
+.meter.is-standby.tracking-open .quick-tracking-button{opacity:1;pointer-events:auto}
+/* Keep the combat action strip interactive while its detached tracking panel is open. */
+.meter:not(.is-standby).tracking-open .meter-header{z-index:7}
+.meter:not(.is-standby).tracking-open .meter-header .meter-actions{position:relative;inset:auto;display:flex;width:max-content;max-width:100%;margin:3px var(--inset) 3px auto;opacity:1;pointer-events:auto;z-index:8;box-shadow:none}
+.meter:not(.is-standby).tracking-open .meter-actions .quick-tracking-button{pointer-events:auto}
+.meter .quick-tracking-button[aria-expanded=true]{color:#f4d8a4;border-color:#bc9b6e88;background:#423b34}
+.meter .quick-tracking-panel{position:relative;z-index:6;display:grid;gap:4px;margin:5px 6px 8px;padding:10px 11px;border:1px solid #a28a6455;border-radius:8px;background:linear-gradient(150deg,#29303d,#1a202b 65%);box-shadow:inset 0 1px 0 #e8cc9c0e,0 4px 12px #0002;color:#e8ebf0;font:12px/1.35 "Segoe UI",sans-serif;text-align:left;white-space:normal}
+.meter .tracking-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:5px}
+.meter .tracking-heading{display:grid;gap:2px;min-width:0}
+.meter .tracking-heading strong{font-size:14px;font-weight:650;color:#efd7ae}
+.meter .tracking-heading small,.meter .tracking-note{font-size:10px;line-height:1.4;color:#a8b2c1}
+.meter .tracking-close{flex:0 0 24px;height:24px;padding:0;border:1px solid #a28a6440;border-radius:5px;background:#141a2455;color:#b9c3cf;font:18px/1 "Segoe UI",sans-serif;cursor:pointer}
+.meter .tracking-close:hover{color:#fff;background:#45404a}
+.meter .tracking-section{margin-top:4px;padding-top:7px;border-top:1px solid #a28a6426;font-size:10px;font-weight:650;letter-spacing:.065em;text-transform:uppercase;color:#c5af8b}
+.meter .quick-tracking-panel .tracking-select{display:grid;grid-template-columns:minmax(76px,1fr) minmax(0,1.65fr);gap:8px;align-items:center;min-height:29px}
+.meter .quick-tracking-panel .tracking-preset{grid-template-columns:1fr;gap:4px;font-weight:600}
+.meter .quick-tracking-panel select{box-sizing:border-box;min-width:0;width:100%;font:inherit;font-weight:400;color:#e9edf3;background:#171e29;border:1px solid #8090a34d;border-radius:5px;padding:5px 6px}
+.meter .quick-tracking-panel select:hover:not(:disabled){border-color:#c6ab7f88}
+.meter .quick-tracking-panel .tracking-toggle{display:grid;grid-template-columns:minmax(0,1fr) 30px;align-items:center;position:relative;gap:6px;min-height:24px;cursor:pointer}
+.meter .tracking-toggle input{position:absolute;right:0;width:30px;height:20px;opacity:0;cursor:pointer;margin:0}
+.meter .tracking-switch{grid-column:2;grid-row:1;pointer-events:none;position:relative;width:28px;height:16px;border:1px solid #74839866;border-radius:10px;background:#111823;box-sizing:border-box;transition:background .14s,border-color .14s}
+.meter .tracking-switch::after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#7d8a9a;transition:transform .14s,background .14s}
+.meter .tracking-toggle input:checked+.tracking-switch{background:#a88a59;border-color:#d6b77c}
+.meter .tracking-toggle input:checked+.tracking-switch::after{transform:translateX(12px);background:#fff0d3}
+.meter .tracking-toggle input:focus-visible+.tracking-switch,.meter .quick-tracking-panel select:focus-visible,.meter .tracking-close:focus-visible{outline:2px solid #e8cc9c;outline-offset:2px}
+.meter .tracking-toggle input:disabled+.tracking-switch,.meter .quick-tracking-panel select:disabled{opacity:.5;cursor:default}
+.meter .tracking-footer{display:grid;gap:4px;margin-top:4px;padding-top:7px;border-top:1px solid #a28a6433}
+.meter .tracking-footer p{margin:0;font-size:10px;line-height:1.4;white-space:normal}
+.meter .tracking-status{color:#91c7aa}
+.meter .tracking-status[data-state=pending],.meter .tracking-warning{color:#e0bd82}
+.meter .tracking-status[data-state=error]{color:#f3a0a0}
+.meter .tracking-warning[hidden]{display:none}
 .meter.is-locked .quick-tracking-panel,.meter.is-locked .quick-tracking-button{display:none!important}
+
+
+/* Standalone player detail: steady geometry and lightweight, local motion. */
+body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavior:contain;background:linear-gradient(155deg,#202634,#141b26 36%,#121821);border-color:#aa92705c}
+.detail-window.player-report .ux-analysis-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:10px 0;padding:3px;background:#0e141e;border:1px solid #75879c29;border-radius:8px}
+.detail-window.player-report .ux-analysis-nav button{min-height:30px;border:1px solid transparent;border-radius:5px;background:transparent;color:#aebaca;font-weight:600;transition:background-color .16s,color .16s,border-color .16s}
+.detail-window.player-report .ux-analysis-nav button[aria-pressed=true]{background:#30333a;border-color:#a58e605c;color:#f1d6a5}
+.detail-window.player-report .ux-analysis-nav button:hover{color:#f4e4c9;background:#ffffff0b}
+.detail-window.player-report .detail-expanded-section{margin:8px 0;padding:10px 11px;border:1px solid #9aa9be24;border-radius:8px;background:#1d263380;min-width:0}
+.detail-window.player-report .detail-section-title{font-size:12px;line-height:1.4;letter-spacing:.025em;color:#ecd2a5;font-weight:650;margin:0 0 9px}
+.detail-window.player-report .detail-defense,.detail-window.player-report .analysis-support{gap:6px}
+.detail-window.player-report .detail-expanded-section .analysis-stat{background:#111924a6;border:1px solid #91a4bb1f;border-radius:5px}
+.detail-window.player-report .detail-expanded-section .effect-grid{gap:10px 12px}
+.detail-window.player-report .detail-expanded-section .effect-rail{height:4px}
+.detail-window.player-report .detail-expanded-section .detail-connection{margin:0}
+.detail-window.player-report .metric-help .analysis-note{line-height:1.5;font-size:10.5px}
+.detail-window.player-report .skill-rail span{transition:width .28s cubic-bezier(.2,.65,.3,1)}
+.detail-window.player-report .effect-rail span{transition:width .28s cubic-bezier(.2,.65,.3,1)}
+.detail-window.player-report .analysis-stack span{transition:flex-basis .28s cubic-bezier(.2,.65,.3,1),background-color .18s}
+.detail-window.player-report .skill-row{transition:background-color .16s,border-color .16s}
+.detail-window.player-report .detail-number>strong,.detail-window.player-report .skill-damage,.detail-window.player-report .skill-share{font-variant-numeric:tabular-nums}
+.timeline-readout:not([hidden]){display:block;box-sizing:border-box;height:44px;min-height:44px;overflow:auto;scrollbar-gutter:stable;line-height:1.35;padding:5px 7px;background:#111923;border:1px solid #93a7bf25;border-radius:5px;font-variant-numeric:tabular-nums}
+.timeline-chart svg{touch-action:none;pointer-events:auto}
+.timeline-chart svg>*{pointer-events:none}
+.timeline-chart svg .timeline-markers{pointer-events:none}
+.detail-window.player-report .timeline-chart{background:linear-gradient(180deg,#172231,#101823);border-radius:8px;padding:7px}
+.detail-window.player-report .timeline-stat{border-radius:6px;background:#121c29;border-color:#8fa0b52a;padding:7px}
+@media(prefers-reduced-motion:reduce){.detail-window.player-report .skill-rail span,.detail-window.player-report .effect-rail span,.detail-window.player-report .analysis-stack span,.detail-window.player-report .skill-row,.detail-window.player-report .ux-analysis-nav button{transition:none!important}}

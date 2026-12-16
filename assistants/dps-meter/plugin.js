@@ -11,7 +11,7 @@ function scheduleIdlePaint(){
  const remaining=Number(mode)*1000-(Date.now()-idleSince);
  if(remaining>0)idleTimer=setTimeout(()=>paint(true),remaining+5);
 }
-function forgetEncounter(keepWatch=false){standbyForIdle=false;manualLast=false;lastEncounter=null;clearTimeout(idleTimer);idleTimer=null;if(live)remember(live,true);if(!keepWatch){detached.clear();embedded.clear();$("skills").replaceChildren();}retained=null;idleSince=null;live=null;quickFight=null;quickToken++;acc=null;peak=0;}
+function forgetEncounter(keepWatch=false){standbyForIdle=false;manualLast=false;lastEncounter=null;clearTimeout(idleTimer);idleTimer=null;if(live)remember(live,true);if(!keepWatch){autoDummyDetailId=null;detached.clear();embedded.clear();$("skills").replaceChildren();}retained=null;idleSince=null;live=null;quickFight=null;quickToken++;acc=null;peak=0;}
 const feedback=m=>Companion.put($("feedback"),m);
 const appearanceFeedback=m=>Companion.put($("appearance-feedback"),m);
 let previewFrame=0,appearanceBase="",previewTimer=null,previewPaused=false,previewOverrides={};
@@ -99,7 +99,7 @@ function captureWarning(){const v=captureRead();$("capture-warning").hidden=!(v.
 function captureFields(v){for(const k of captureKeys){const e=$("capture-"+k),value=k==="frames"?false:v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}captureWarning();syncTrackingPreset();}
 function captureSync(v){captureFields(v);appliedPolicy=captureRead();syncTrackingPreset();trackingSummary();}
 function trackingNotice(message){trackingMessage=message;Companion.put($("capture-status"),message);trackingSummary();if(ready)paint(true);}
-function trackingUi(){return {enabled:prefs.quickTracking!==false,mode:trackingPreset(appliedPolicy||captureDefaults),targets:(appliedPolicy||captureDefaults).targets,filter:prefs.playerFilter,metric:prefs.metric,custom:!!prefs.customTrackingPolicy||trackingPreset(appliedPolicy||captureDefaults)==="custom",practice:practiceState.active||practiceBusy,busy:trackingWriting,message:trackingMessage};}
+function trackingUi(){const p=appliedPolicy||captureDefaults;return {enabled:prefs.quickTracking!==false,mode:trackingPreset(p),scope:p.scope,targets:p.targets,dungeon:p.dungeon,dummy:p.dummy,world:p.world,abyss:p.abyss,protect:p.protect,custom:!!prefs.customTrackingPolicy||trackingPreset(p)==="custom",practice:practiceState.active||practiceBusy,busy:trackingWriting,message:trackingMessage};}
 function selectTrackingPreset(key){if(!Object.hasOwn(trackingPresets,key)&&key!=="custom")return;const current=captureRead();if(trackingPreset(current)==="custom"){prefs={...prefs,customTrackingPolicy:current};storePrefs();}const next=key==="custom"?prefs.customTrackingPolicy:trackingPresets[key];if(!next){$("capture-custom").open=true;syncTrackingPreset();return;}captureFields({...next,dummySeconds:current.dummySeconds});void applyTracking();}
 async function applyTracking(){
  if(!appliedPolicy)return;
@@ -154,7 +154,7 @@ async function loadHistory(){
  await a2.storage.set("meter-history",null);
 }
 
-let detailSize=null,detailSession=0;
+let detailSize=null,detailSession=0,autoDummyDetailId=null;
 const detailSizeValue=v=>v&&Number.isFinite(v.width)&&Number.isFinite(v.height)?{width:Math.max(380,Math.min(4000,Math.round(v.width))),height:Math.max(260,Math.min(4000,Math.round(v.height)))}:null;
 const saveDetailSize=Companion.latest(v=>a2.storage.set("meter-detail-size",v),feedback);
 $("detail-lock").onchange=async()=>{const node=$("detail-lock"),value=node.checked;node.disabled=true;try{await a2.widgets.send("player-details",{detailControl:"lock",locked:value});}catch(e){node.checked=!value;feedback(String(e));}finally{node.disabled=false;}};
@@ -219,6 +219,7 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
  if(visible&&activeMeterTab==="live")trackingEvidence();
  const shown=currentDisplay(),v=previewMode?MeterLogic.demo():live||retained;
  if(!prefs.overlay)detached.clear();
+ if(prefs.overlay&&!quickFight&&live?.dummy===true&&!live.idle&&!live.ended&&live.id!=null&&autoDummyDetailId!==live.id){const own=MeterLogic.rows(live).find(r=>r.own&&Number(r.damage)>0);if(own){autoDummyDetailId=live.id;detailSession++;detached.select(live,own);}}
  const windowData=detached.update(quickFight||(manualLast?lastEncounter:null)||live||retained,!!quickFight);
  const practiceView=v?.dummy===true?v:null;const panelData=visible&&activeMeterTab==="live"?embedded.update(practiceView):null;
  syncDetailWatch();
@@ -539,7 +540,7 @@ $("history-unpin").onclick=()=>{compareRequest++;comparisonBase=null;renderHisto
 $("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,250)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
 $("appearance-preview").onclick=()=>{previewMode=!previewMode;embedded.clear();$("skills").replaceChildren();$("appearance-preview").textContent=previewMode?"Return to live data":"Preview appearance";paint(true);};
 a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="details-save-size"){detailSize=detailSizeValue(data.size);void saveDetailSize(detailSize);}else if(data?.action==="detail-lock-state")$("detail-lock").checked=data.locked===true;return;}if(name!=="meter")return;
- if(data?.action==="quick-tracking"&&!prefs.lock&&prefs.quickTracking!==false){const key=data.value?.key,value=data.value?.value;if(key==="preset"&&["party","all","abyss","custom"].includes(value)&&!practiceState.active&&!practiceBusy)selectTrackingPreset(value);else if(key==="targets"&&["boss","current","all"].includes(value)&&!practiceState.active&&!practiceBusy){$("capture-targets").value=value;syncTrackingPreset();void applyTracking();}else if(key==="filter"&&["all","top5","top8","mine"].includes(value)){ $("playerFilter").value=value;changePreference("playerFilter",value);}else if(key==="metric"&&["dps","damage"].includes(value)){ $("metric").value=value;changePreference("metric",value);}return;}
+ if(data?.action==="quick-tracking"&&!prefs.lock&&prefs.quickTracking!==false){if(practiceState.active||practiceBusy||!appliedPolicy||quickFight)return;const key=data.value?.key,value=data.value?.value;if(key==="preset"&&["party","all","abyss","custom"].includes(value)){selectTrackingPreset(value);return;}const valid=key==="scope"?["self","party","nearby"].includes(value):key==="targets"?["boss","current","all"].includes(value):["dungeon","dummy","world","abyss","protect"].includes(key)&&typeof value==="boolean";if(valid){const field=$("capture-"+key);if(typeof value==="boolean")field.checked=value;else field.value=value;captureWarning();syncTrackingPreset();void applyTracking();}return;}
  if(data?.action==="pvp-collapse"&&!prefs.lock){pvpCollapsed=true;paint(true);return;}
  if(data?.action==="last-encounter"&&!prefs.lock&&!quickFight&&lastEncounter&&(!live||live.idle)){manualLast=true;standbyForIdle=false;paint(true);return;}
  if(data?.action==="standby"&&!prefs.lock&&!quickFight&&(!live||live.idle)&&gameRunning){manualLast=false;standbyForIdle=true;paint(true);return;}

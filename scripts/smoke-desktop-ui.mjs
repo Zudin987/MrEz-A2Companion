@@ -697,8 +697,20 @@ try{
  await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
  assert.equal(await meter.locator('#capture-preset').inputValue(),'party');
  await meter.locator('#capture-warning').waitFor({state:'hidden'});
+ for(const [key,value] of [['scope','self'],['targets','current'],['world',true],['abyss',true],['protect',false],['dungeon',false],['dummy',false]]){
+  const writes=await shell.evaluate(()=>window.capturePolicyWrites||0);
+  await shell.evaluate(({key,value})=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'quick-tracking',value:{key,value}}}}),{key,value});
+  await shell.waitForFunction(n=>(window.capturePolicyWrites||0)>n,writes);
+  await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
+  const field=meter.locator('#capture-'+key);
+  assert.equal(typeof value==='boolean'?await field.isChecked():await field.inputValue(),value);
+ }
+ assert.equal(await meter.locator('#capture-preset').inputValue(),'custom');
+ await meter.locator('#capture-preset').selectOption('party');
+ await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
  await meter.locator('#meter-tab-live').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:1',dummy:true,targetName:'Test boss',duration:12000,total:120000,last:12000,rows:[{id:1,name:'Test Cleric',job:'Cleric',cp:323000,damage:120000,dps:10000,share:100,own:true,skills:[{code:17000000,name:'Test Skill',damage:120000,hits:10,crits:5,max:20000}]}]}}));
+ await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric'&&window.detailTraffic.payload?.view?.id==='test:1');
  const liveMeter=meter.locator('#meter-panel-live');await liveMeter.getByText('Test Cleric',{exact:true}).waitFor();await liveMeter.getByText('323.0K',{exact:true}).waitFor();await liveMeter.getByText('Test Cleric',{exact:true}).click();await liveMeter.getByRole('button',{name:'Skills',exact:true}).click();await liveMeter.getByText('Test Skill',{exact:true}).waitFor();await liveMeter.getByText('50.0%',{exact:true}).first().waitFor();await meter.getByRole('combobox',{name:'Sort skills'}).selectOption('hits');await meter.getByRole('searchbox',{name:'Find skill'}).fill('not found');await meter.getByText('No matching skill data.',{exact:true}).waitFor();await meter.getByRole('searchbox',{name:'Find skill'}).fill('');await meter.getByRole('tab',{name:'History',exact:true}).click();await meter.locator('#history').getByRole('button').first().waitFor();await meter.locator('#history-content').selectOption('sanctuary');await meter.getByText('No recorded fights match.',{exact:true}).waitFor();await meter.locator('#history-content').selectOption('dummy');await meter.locator('#history-period').selectOption('all');await meter.locator('#history').getByRole('button').first().click();await meter.locator('#history-pin').click();assert.match(await meter.locator('#history-comparison').textContent(),/Baseline/);await meter.locator('#history-unpin').click();
  await meter.locator('#review-panel > summary').click();
  await meter.locator('#review-body').getByText(/Elapsed DPS/).waitFor();
@@ -759,6 +771,15 @@ try{
  assert.deepEqual(await shell.evaluate(()=>[detailTraffic.opens,detailTraffic.closes]),[1,0]);
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'player-details',data:{action:'close-details'}}}));
  await shell.waitForFunction(()=>detailTraffic.closes===1);
+ // A new dummy opens once; closing it during the same encounter is respected.
+ const dummyView={id:'auto-dummy',dummy:true,duration:1000,last:15000,total:5000,rows:[{id:7,own:true,name:'Test Cleric',damage:5000,dps:5000,skills:[]}]};
+ await shell.evaluate(data=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data}),dummyView);
+ await shell.waitForFunction(()=>detailTraffic.opens===2&&detailTraffic.payload?.view?.id==='auto-dummy');
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'player-details',data:{action:'close-details'}}}));
+ await shell.waitForFunction(()=>detailTraffic.closes===2);
+ await shell.evaluate(data=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data}),{...dummyView,duration:2000,last:16000,total:10000});
+ await shell.waitForFunction(()=>window.testMeterPayload?.view?.duration===2000);
+ assert.equal(await shell.evaluate(()=>detailTraffic.opens),2);
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeterReset',data:null}));
  await meter.locator('#meter-tab-appearance').click();
  const appearancePage=async id=>{await meter.locator('#appearance-pages-'+id+'-tab').click();assert.equal(await meter.locator('#appearance-pages-'+id+'-tab').getAttribute('aria-selected'),'true');assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1);};
@@ -1222,8 +1243,11 @@ try{
   });
   assert.deepEqual(await page.locator(".driver-impact").allTextContents(),["+23.3 pp","−16.4 pp"]);
   assert.deepEqual(await page.locator(".detail-number strong").allTextContents(),["42,261","53.3%","98.4%"]);
+  assert.equal(await page.getByRole("button",{name:"Overview",exact:true}).count(),0);
+  assert.equal(await page.getByRole("button",{name:"Skills",exact:true}).getAttribute("aria-pressed"),"true");
   await page.getByRole("button",{name:"Advanced",exact:true}).click();
-  await page.getByText("More hit statistics",{exact:true}).click();
+  await page.getByRole("heading",{name:"More hit statistics",exact:true}).waitFor();
+  assert.equal(await page.locator(".ux-analysis-section:visible details").count(),0);
   await page.locator(".ux-stat-details .driver-note").waitFor();
   assert.match(await page.locator(".ux-stat-details .driver-note").textContent(),/Without Condemnation, direct crit is 30.0%/);
   await page.getByRole("button",{name:"Skills",exact:true}).click();
@@ -1236,7 +1260,7 @@ try{
  });
  await widget('dps-meter','player-details',500,800,async page=>{
   await page.evaluate(()=>emitWidget({view:{id:'detail-test',targetName:'Training Scarecrow',duration:12000,performance:{ping:42,fps:92,accuracyStat:2100,criticalStat:1850}},detail:{id:0,name:'Krynel',job:'templar',own:true,damage:164700,dps:13725,hits:180,crits:90,misses:18,resists:0,effectsV1:[180,180,90,36,18,54,36,108,0,0,0,144700,20000,0,90000,54700,0],skills:Array.from({length:18},(_,i)=>({name:'Sample Skill '+(i+1),code:i+1,damage:10000-i*100,hits:10,crits:5,misses:1,resists:0,max:2000,effectsV1:[10,10,5,2,1,3,2,6,0,0,0,9000-i*100,1000,0,5000,4000-i*100,0]}))}}));
-  await page.getByText('42 ms',{exact:true}).waitFor();await page.getByRole('button',{name:'Skills',exact:true}).click();await page.getByText('Sample Skill 1',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),18);await fits(page.locator('.hud'),page,'standalone player details');await page.locator('.skill-row').first().click();assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');await page.locator('.skill-expanded .analysis-effect').first().getByText('Double / Smite',{exact:true}).waitFor();assert.equal(await page.locator('.skill-expanded .analysis-effect .effect-cell').nth(1).locator('strong').textContent(),'20.0%');await page.locator('.skill-row').first().click();await page.getByRole('button',{name:'Hide chart'}).click();assert.equal(await page.locator('.analysis-distribution').isVisible(),false);await page.getByRole('button',{name:'Show chart'}).click();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.locator('.skill-row').first().click();
+  await page.getByRole('button',{name:'Advanced',exact:true}).click();await page.getByText('42 ms',{exact:true}).waitFor();await page.getByRole('button',{name:'Skills',exact:true}).click();await page.getByText('Sample Skill 1',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),18);await fits(page.locator('.hud'),page,'standalone player details');await page.locator('.skill-row').first().click();assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');await page.locator('.skill-expanded .analysis-effect').first().getByText('Double / Smite',{exact:true}).waitFor();assert.equal(await page.locator('.skill-expanded .analysis-effect .effect-cell').nth(1).locator('strong').textContent(),'20.0%');await page.locator('.skill-row').first().click();await page.getByRole('button',{name:'Hide chart'}).click();assert.equal(await page.locator('.analysis-distribution').isVisible(),false);await page.getByRole('button',{name:'Show chart'}).click();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.locator('.skill-row').first().click();
   await page.getByRole('button',{name:'Crit impact',exact:true}).click();
   await page.evaluate(()=>emitWidget({view:{id:'next',detailStatus:'Live',start:1000,duration:30000,targetName:'Another target',rows:[{id:99,own:true,damage:600000}],castOrder:[[1100,12],[2100,13]],ownCasts:[{code:12,name:'Rotation sample'}],timeline:[[5000,1000],[10000,2000]],ownTimeline:[[5000,400,2,1],[10000,600,3,2]],deathRecaps:[[15000,false,[[14000,7,1000,42]]]],deathSkillNames:{42:'Observed attack'}},
    detail:{id:99,name:'Krynel',own:true,job:'templar',hits:100,crits:52,misses:3,resists:1,damage:600000,dps:20000,
@@ -1251,12 +1275,19 @@ try{
   await rotationPanel.getByText(/Rotation sample/).waitFor();
   await rotationPanel.locator('summary').click();
   const rangePanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Damage timeline'})});
-  await rangePanel.locator('summary').click();
+  assert(await rangePanel.evaluate(e=>e.open));
   await rangePanel.getByText(/all-hit crit 60.0%/).waitFor();await rangePanel.locator('svg').waitFor();await rangePanel.getByRole('combobox',{name:'Timeline series'}).selectOption('both');await rangePanel.locator('svg').focus();await rangePanel.locator('svg').press('ArrowRight');await rangePanel.locator('.timeline-readout').getByText(/Group .*Self/).waitFor();
   await rangePanel.getByRole('combobox',{name:'Timeline metric'}).selectOption('damage');
   await rangePanel.getByText('Self peak damage',{exact:true}).waitFor();
   await rangePanel.locator('svg').press('End');
   await rangePanel.locator('.timeline-readout').getByText(/Group .*Self .* damage/).waitFor();
+  const chart=rangePanel.locator('svg');await chart.scrollIntoViewIfNeeded();
+  await chart.evaluate(e=>{window.stableTimelineSvg=e;window.stableTimelineHeight=document.querySelector('.timeline-readout').getBoundingClientRect().height;});
+  const rect=await chart.boundingBox();for(const fraction of [.2,.45,.75,.9])await page.mouse.move(rect.x+rect.width*fraction,rect.y+rect.height*.45);
+  await page.waitForTimeout(80);
+  assert(await chart.evaluate(e=>e===window.stableTimelineSvg&&document.querySelector('.timeline-readout').getBoundingClientRect().height===window.stableTimelineHeight));
+  await page.evaluate(()=>{document.querySelector('.timeline-tools [aria-label="Timeline metric"]').value='dps';document.querySelector('.timeline-tools [aria-label="Timeline metric"]').dispatchEvent(new Event('change'));});
+  assert(await chart.evaluate(e=>e===window.stableTimelineSvg));
   await rangePanel.screenshot({path:path.join(output,'timeline-combined.png')});
   await rangePanel.locator('summary').click();
   const survivalPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Deaths & survival (observed damage)'})});
@@ -1435,14 +1466,39 @@ try{
   await page.mouse.up();
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='resize'&&e.width===352));
   assert.equal(await page.locator('.hud').evaluate(e=>e.style.getPropertyValue('--width')),'352px');
-  const quickFixture={...compact,prefs:{...compact.prefs,trackingUi:{enabled:true,mode:'party',targets:'boss',filter:'top5',metric:'dps',custom:true,practice:false,busy:false}}};
+  const quickFixture={...compact,prefs:{...compact.prefs,trackingUi:{enabled:true,mode:'party',scope:'party',targets:'boss',dungeon:true,dummy:true,world:false,abyss:false,protect:true,custom:true,practice:false,busy:false}}};
   await page.evaluate(v=>emitWidget(v),quickFixture);
   await page.locator('.meter-header').hover();await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
   await page.locator('.quick-tracking-panel').waitFor({state:'visible'});
   await page.locator('.quick-tracking-panel select').nth(0).selectOption('all');
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='preset'&&e.value.value==='all'));
-  await page.locator('.quick-tracking-panel select').nth(2).selectOption('mine');
-  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='filter'&&e.value.value==='mine'));
+  const tracking=page.locator('.quick-tracking-panel');
+  assert.equal(await tracking.locator('select').count(),3);
+  assert.equal(await tracking.locator('input[type=checkbox]').count(),5);
+  assert.equal(await tracking.getByRole('combobox',{name:'Track players',exact:true}).inputValue(),'party');
+  await tracking.getByRole('combobox',{name:'Track players',exact:true}).selectOption('self');
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='scope'&&e.value.value==='self'));
+  await tracking.getByRole('combobox',{name:'Track targets',exact:true}).selectOption('current');
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='targets'&&e.value.value==='current'));
+  await tracking.getByRole('checkbox',{name:'Abyss',exact:true}).check();
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='abyss'&&e.value.value===true));
+  await page.evaluate(v=>emitWidget(v),{...quickFixture,prefs:{...quickFixture.prefs,trackingUi:{...quickFixture.prefs.trackingUi,mode:'custom',scope:'self',targets:'current',abyss:true}}});
+  assert.equal(await tracking.getByRole('combobox',{name:'What do you want to track?',exact:true}).inputValue(),'custom');
+  assert(await tracking.getByRole('checkbox',{name:'Abyss',exact:true}).isChecked());
+  await tracking.locator('.tracking-warning').waitFor({state:'visible'});
+  // The native host expands the overlay to its measured area. Mirror that
+  // resize here so the click test measures hit testing, not viewport clipping.
+  const previousViewport=page.viewportSize(),expanded=await page.locator('.hud').boundingBox();
+  await page.setViewportSize({width:previousViewport.width,height:Math.max(previousViewport.height,Math.ceil(expanded.height)+8)});
+  await tracking.locator('.tracking-warning').hover();
+  const quickButton=page.getByRole('button',{name:'Quick tracking',exact:true});
+  const hit=await quickButton.evaluate(e=>{const r=e.getBoundingClientRect(),target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {ok:e===target||e.contains(target),rect:r.toJSON(),viewport:[innerWidth,innerHeight],target:target?.outerHTML.slice(0,300),pointerEvents:getComputedStyle(e).pointerEvents,actions:getComputedStyle(e.parentElement).pointerEvents,open:e.closest('.meter').classList.contains('tracking-open')};});
+  assert(hit.ok,'Open tracking button must remain clickable after the pointer leaves the combat header: '+JSON.stringify(hit));
+  await quickButton.click();
+  await page.setViewportSize(previousViewport);
+  await page.locator('.quick-tracking-panel').waitFor({state:'hidden'});
+  assert(await page.evaluate(()=>!document.querySelector('.quick-tracking-button').matches(':focus')&&!document.querySelector('.quick-tracking-panel').matches(':focus-within')));
+  await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
   await page.evaluate(()=>emitWidgetLock(true));await page.locator('.quick-tracking-panel').waitFor({state:'hidden'});
   await page.evaluate(()=>emitWidgetLock(false));
   compact.prefs.playerFilter='mine';await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await page.locator('.meter-row.own').count(),1);
