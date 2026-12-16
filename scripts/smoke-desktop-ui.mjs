@@ -1503,6 +1503,22 @@ try{
   await page.evaluate(()=>emitWidgetLock(false));
   compact.prefs.playerFilter='mine';await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await page.locator('.meter-row.own').count(),1);
   for(const width of [320,398,520]){
+    const boss=fixture(3,false,100,80,false,'dps');
+    Object.assign(boss.prefs,{width,compact:true,enrageDurations:{'600081:7':300},headerStyle:width===320?'minimal':width===398?'portrait':'original'});
+    Object.assign(boss.view,{id:'indicator-'+width,target:99,npc:7,mapId:600081,boss:true,duration:120000,elapsed:120000,hpPercent:48.2,hpCurrent:482000,hpMax:1000000,initialHpPercent:100,hpAgeMs:0,hpStale:false,staggerPercent:78.4,groupCoverage:true});
+    await page.evaluate(v=>emitWidget(v),boss);
+    await page.locator('.stagger-value').getByText('78.4%',{exact:true}).waitFor();
+    assert(await page.locator('.hp-pace-marker').isVisible());
+    assert.equal(await page.locator('.hp-pace-marker').evaluate(e=>e.style.getPropertyValue('--pace-position')),'60%');
+    await fits(page.locator('.hud'),page,'boss indicators '+width);
+    boss.view.staggerPercent=100;await page.evaluate(v=>emitWidget(v),boss);
+    await page.locator('.boss-stagger[data-full=true]').waitFor();
+    boss.view.hpStale=true;await page.evaluate(v=>emitWidget(v),boss);
+    await page.locator('.boss-stagger').waitFor({state:'hidden'});await page.locator('.hp-pace-marker').waitFor({state:'hidden'});
+    boss.view.hpStale=false;delete boss.view.staggerPercent;boss.view.initialHpPercent=50;
+    await page.evaluate(v=>emitWidget(v),boss);assert.equal(await page.locator('.hp-pace-marker').isVisible(),false);assert.equal(await page.locator('.boss-stagger').isVisible(),false);
+  }
+  for(const width of [320,398,520]){
     const data=fixture(5,false,100,80,false,'dps');data.prefs={...data.prefs,width,compact:true,showNow:false,quickHistory:compact.prefs.quickHistory};data.view.id='design-'+width;data.view.targetName='Ultimate Berk';data.view.duration=83000;data.view.total=6820000;data.view.hpPercent=64.2;data.view.killEta=63000;data.view.rows[0].name='非常に長い名前찐빵LongLatinName';data.view.rows[0].share=50.3;data.view.rows[0].deaths=1;
     await page.evaluate(v=>emitWidget(v),data);await page.locator('.meter-row').first().getByText('50.3%',{exact:true}).waitFor();await fits(page.locator('.hud'),page,'guide width '+width);
     assert.equal(await page.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),.503);
