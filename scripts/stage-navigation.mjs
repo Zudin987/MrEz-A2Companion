@@ -17,7 +17,8 @@ for(const id of [cube,raid]){
 }
 edit(cube,'index.html',s=>{s=insertScript(s,'panel.js');const re=/<label class="setting"><span><b>Show radar<\/b>[\s\S]*?<\/label>/;if(!re.test(s))throw Error('Missing radar setting');return s.replace(re,m=>m+checkbox('directional-navigation','Directional arrow','Nearest cube · travel-relative or north-up when camera heading is unavailable.'));});
 edit(cube,'panel.js',s=>{
- s=once(s,'const localPosition = canProject() ? estimate(position, at) : position;','const localPosition = canProject() ? estimate(position, at) : position && at-position.at<=POSITION_AGE ? position : null;');
+ // Leave localPosition to assistant-lifecycle.mjs, which applies the canonical
+ // stale-position guard after this stage. Rewriting it here breaks that strict anchor.
  s=once(s,'return { running, paused, targets, travelHeading, projection, keys, blocked,','return { running, paused, targets, travelHeading, projection, keys, blocked, positionUntil:localPosition?position.at+POSITION_AGE:null, headingUntil:travelHeading!==null?position.at+TRAVEL_HEADING_AGE:null,');
  s=once(s,'const widgetName = "radar";',`const widgetName = "radar";
   const navigation=DirectionNavigation.controller(a2);
