@@ -63,8 +63,13 @@ function mountPreview(root){
   view.update(value,{distance:distance.checked,elevation:elevation.checked});
  }
  for(const el of [yaw,pitch,distance,elevation])el.addEventListener("input",refresh);
- root.addEventListener("toggle",refresh);if(typeof ResizeObserver!=="undefined")new ResizeObserver(refresh).observe(viewport);
- refresh();
+ // The host auto-resizes its iframe. Avoid writing layout from ResizeObserver
+ // callbacks, which can form an observer feedback loop in the SDK.
+ let pending=0;
+ function schedule(){if(!root.open){cancelAnimationFrame(pending);pending=0;view.hide();return;}if(!pending)pending=requestAnimationFrame(()=>{pending=0;refresh();});}
+ root.addEventListener("toggle",schedule);
+ window.addEventListener("resize",schedule,{passive:true});
+ schedule();
 }
 root.CubeWaypoint={project,renderer,mountPreview};if(typeof module!=="undefined")module.exports=root.CubeWaypoint;
 })(globalThis);

@@ -1048,7 +1048,7 @@ try{
    assert.equal(await frame.locator('body').evaluate(e=>getComputedStyle(e).getPropertyValue('--accent').trim().toLowerCase()),'#7795f8',name+' desktop controls must share the graphite accent');
    const result=await frame.locator('body').evaluate(e=>({width:e.scrollWidth,viewport:document.documentElement.clientWidth}));
    assert(result.width<=result.viewport+4,name+' horizontal overflow');
-   assert.equal(await page.evaluate(()=>window.reported.length),0,name+' SDK errors');
+   assert.deepEqual(await page.evaluate(()=>window.reported),[],name+' SDK errors');
    assert.deepEqual(errors,[],name+' runtime errors');
   };
   await check();
