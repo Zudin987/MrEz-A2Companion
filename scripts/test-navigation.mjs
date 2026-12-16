@@ -10,3 +10,24 @@ const bits=new DataView(new ArrayBuffer(4));const word=n=>{bits.setFloat32(0,n,t
 const pose=N.pose(),d={map:7,x:word(10000),y:word(10000),z:word(0)};
 pose.record('map-position',d,now);const p={x:11000,y:10000,z:0};assert.equal(pose.target(p,7,now).east,10);assert.equal(pose.target(p,8,now),null);assert.equal(pose.target(p,7,now+6001),null);pose.setMap(8);assert.equal(pose.target(p,8,now),null);
 console.log('Companion navigation model tests passed');
+
+const W=vm.runInNewContext(fs.readFileSync(new URL('../assistants/shared/cube-waypoint.js',import.meta.url),'utf8')+'\nCubeWaypoint');
+const camera={verified:true,at:now,yaw:0,pitch:0,verticalFov:60,offsetEast:0,offsetNorth:0,offsetUp:0};
+const view={width:800,height:450},cube={east:0,north:40,height:0,until:now+1000};
+// Perspective projection uses floating-point trigonometry; subpixel error is expected.
+const near=(actual,expected)=>assert.ok(Number.isFinite(actual)&&Math.abs(actual-expected)<1e-6,`Expected ${actual} within 1e-6 px of ${expected}`);
+assert.equal(W.project(cube,camera,view,now).mode,'marker');
+near(W.project(cube,camera,view,now).x,400);
+near(W.project(cube,camera,view,now).y,225);
+assert.equal(W.project(cube,{...camera,yaw:90},view,now).mode,'edge');
+near(W.project(cube,{...camera,yaw:90},view,now).x,62);
+assert.equal(W.project(cube,{...camera,yaw:180},view,now).mode,'edge');
+near(W.project({...cube,east:500},camera,view,now).x,738);
+assert.ok(W.project({...cube,height:10},camera,view,now).y<225);
+assert.ok(W.project(cube,{...camera,offsetEast:5},view,now).x<400);
+assert.equal(W.project(cube,{...camera,verified:false},view,now),null);
+assert.equal(W.project(cube,{...camera,pitch:100},view,now),null);
+assert.equal(W.project(cube,camera,view,now+251),null);
+assert.equal(W.project({...cube,until:now},camera,view,now),null);
+assert.equal(W.project(cube,camera,{width:0,height:0},now),null);
+console.log('Camera-relative waypoint projection tests passed');

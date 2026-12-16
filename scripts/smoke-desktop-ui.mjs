@@ -1048,7 +1048,7 @@ try{
    assert.equal(await frame.locator('body').evaluate(e=>getComputedStyle(e).getPropertyValue('--accent').trim().toLowerCase()),'#7795f8',name+' desktop controls must share the graphite accent');
    const result=await frame.locator('body').evaluate(e=>({width:e.scrollWidth,viewport:document.documentElement.clientWidth}));
    assert(result.width<=result.viewport+4,name+' horizontal overflow');
-   assert.equal(await page.evaluate(()=>window.reported.length),0,name+' SDK errors');
+   assert.deepEqual(await page.evaluate(()=>window.reported),[],name+' SDK errors');
    assert.deepEqual(errors,[],name+' runtime errors');
   };
   await check();
@@ -1190,9 +1190,20 @@ try{
    assert.equal(await nav.isChecked(),false);
    assert.equal(await fine.evaluate(node=>node.open),false);
    assert(await frame.locator('#opacity').isHidden());assert(await frame.locator('#size').isHidden());
-   await fine.locator('summary').click();
+   const fineSummary=fine.locator(':scope > summary');
+   const preview=frame.locator('#cube-waypoint-preview');
+   assert(await preview.isHidden(),'Experimental preview must not add a primary control');
+   await fineSummary.click();
    assert(await frame.locator('#opacity').isVisible());assert(await frame.locator('#size').isVisible());
-   await fine.locator('summary').click();
+   await preview.locator('summary').click();
+   const yaw=preview.locator('[data-yaw]');
+   assert(await yaw.isVisible());
+   await yaw.fill('0');
+   await preview.locator('[data-status]').filter({hasText:'In-view waypoint · Simulated camera'}).waitFor();
+   await yaw.fill('90');
+   assert.equal(await preview.locator('[data-status]').textContent(),'Off-screen arrow · Simulated camera');
+   await preview.locator('summary').click();
+   await fineSummary.click();
   }
   const primary=frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible');
   const count=await primary.count();
