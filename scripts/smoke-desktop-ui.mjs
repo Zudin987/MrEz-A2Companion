@@ -1089,6 +1089,13 @@ try{
     }finally{renderer.clear();stage.remove();}
     return {peak,overlaps};
    });
+   const fixedSafety=await frame.locator('#preview').evaluate(()=>{
+    const P=globalThis.CombatPulse,stage=document.createElement('div');stage.className='pulse-stage';stage.style.cssText='position:fixed;width:520px;height:270px;visibility:hidden';document.body.append(stage);const renderer=P.renderer(stage,()=>null);
+    const p=P.normalize({displayMode:'Fixed — Replace',anchorX:50,anchorY:60,adaptive:false,group:'Individual'});let positions=[];
+    try{for(const amount of [4000,86420,428960]){renderer.hit({amount,skill:1,target:2,at:Date.now(),crit:false},p);const items=stage.querySelectorAll('.pulse-hit');positions.push({count:items.length,x:items[0]?.style.left,y:items[0]?.style.top});}}finally{renderer.clear();stage.remove();}
+    return positions;
+   });
+   assert.equal(fixedSafety.length,3);assert.ok(fixedSafety.every(x=>x.count===1&&x.x==='260px'&&x.y==='162px'),'Fixed replace must use identical anchor: '+JSON.stringify(fixedSafety));
    assert(motionSafety.peak>=2,'Motion fixture failed to produce concurrent hits');
    assert.equal(motionSafety.overlaps,0,'Moving damage labels must not collide: '+JSON.stringify(motionSafety));
    await frame.locator('#preview-mode').selectOption('Normal combat');

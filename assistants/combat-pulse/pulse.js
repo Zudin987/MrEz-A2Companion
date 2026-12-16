@@ -10,7 +10,7 @@ const layouts=["Central","Left Wing","Right Wing","Dual Wing","Wide Scatter","Ve
 const layoutAliases={Horizontal:"Wide Scatter","Arc Halo":"Central","Custom Region":"Central"};
 const fonts={"Modern":"Segoe UI, sans-serif","Classic RPG":"Georgia, serif","Action":"Impact, sans-serif","Elegant":"Georgia, serif","Technical":"Consolas, monospace","Heavy":"Arial Black, sans-serif"};
 const tiers=["Minor","Normal","Strong","Heavy","Exceptional"];
-const base={preset:"Signature",displayMode:"Dynamic",anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Combined",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[700,1000,1200,1500,1800],tierEffect:[false,false,false,true,true],reducedMotion:false,overlay:true,lock:true,customPresets:{}};
+const base={preset:"Signature",displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Combined",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[700,1000,1200,1500,1800],tierEffect:[false,false,false,true,true],reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
 Signature:{},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
@@ -58,7 +58,7 @@ class Impact{
  }
 }
 function valid(h){return h&&Number.isFinite(h.amount)&&h.amount>0&&Number.isSafeInteger(h.skill)&&h.skill>=0&&Number.isFinite(h.at);}
-function accepted(h,p){return valid(h)&&h.amount>=p.minDamage&&(!p.critOnly||h.crit)&&(!h.dot||p.dot)&&(!h.summon||p.summon)&&(h.kind!=="heal"||p.healing)&&(h.kind!=="incoming"||p.incoming)&&!p.exclude.split(/[,\s]+/).includes(String(h.skill));}
+function accepted(h,p){return valid(h)&&(!h.abyss||p.abyss)&&(!h.pvp||p.pvp)&&h.amount>=p.minDamage&&(!p.critOnly||h.crit)&&(!h.dot||p.dot)&&(!h.summon||p.summon)&&(h.kind!=="heal"||p.healing)&&(h.kind!=="incoming"||p.incoming)&&!p.exclude.split(/[,\s]+/).includes(String(h.skill));}
 class HitBuffer{
  constructor(){this.pending=new Map();}
  push(h,p,now=Date.now()){
@@ -69,7 +69,7 @@ class HitBuffer{
   const current=this.pending.get(key);let ready=[];
   if(current&&(now-current.opened>=p.groupMs||Math.abs(h.at-current.hit.at)>=p.groupMs)){if(p.group!=="Accumulating")ready.push(current.hit);this.pending.delete(key);}
   const prev=this.pending.get(key);
-  if(prev){prev.hit.amount=p.group==="Largest hit"?Math.max(prev.hit.amount,h.amount):prev.hit.amount+h.amount;prev.hit.count++;prev.hit.crit=prev.hit.crit||h.crit;prev.hit.back=prev.hit.back||h.back;prev.hit.parts=(prev.hit.parts||[prev.hit.amount-h.amount]).concat(h.parts||[h.amount]).slice(0,8);}
+  if(prev){const old=prev.hit;const parts=(old.parts||[old.amount]).concat(h.parts||[h.amount]).slice(0,8);if(p.group==="Largest hit"){if(h.amount>old.amount)prev.hit={...h,count:old.count+1,accKey:old.accKey};else old.count++;}else{old.amount+=h.amount;old.count++;old.crit=old.crit||h.crit;old.back=old.back||h.back;old.parts=parts;}}
   else{if(this.pending.size>=64){const oldest=this.pending.keys().next().value;if(p.group!=="Accumulating")ready.push(this.pending.get(oldest).hit);this.pending.delete(oldest);}this.pending.set(key,{opened:now,hit:{...h,count:1,accKey:key+":"+now+":"+h.at}});}
   if(p.group==="Accumulating")ready.push({...this.pending.get(key).hit});
   return ready;
@@ -139,15 +139,17 @@ function renderer(stage,resolveIcon){
   const desiredSize=24*p.scale/100*p.tierScale[tier]/100*(h.crit?p.criticalScale/100:1),desiredIcon=24*p.iconScale/100*p.tierIcon[tier]/100;
   const reservedText=p.group==="Accumulating"?number+"88":number;
   const desiredWidth=measure(reservedText,desiredSize)+measure(mark,desiredSize*.68)+measure(count|| (p.group==="Accumulating"?"×88":""),desiredSize*.5)+desiredIcon+p.iconGap+16;
-  const fit=Math.min(1,(w-22)/Math.max(1,desiredWidth),(hh-24)/(Math.max(desiredSize,desiredIcon)+(details?14:0)));
+  const anchor=fixed(p)?fixedAnchor(p,w,hh):null;
+  const fitW=anchor?Math.max(1,2*Math.min(anchor.x,w-anchor.x)-24):w-22,fitH=anchor?Math.max(1,2*Math.min(anchor.y,hh-anchor.y)-24):hh-24;
+  const fit=Math.min(1,fitW/Math.max(1,desiredWidth*1.35),fitH/(Math.max(desiredSize,desiredIcon)*1.35+(details?14:0)));
   if(fit<=0)return;
   const size=desiredSize*fit,ic=desiredIcon*fit,peak=p.reducedMotion?1:tier>=3?1.08:1.025;
   const labelWidth=Math.min(w-16,desiredWidth*fit+5),labelHeight=Math.max(size*1.18,ic)+8+(details?15:0);
   const artUrl=p.tierEffect[tier]&&!p.reducedMotion&&p.effectIntensity>0?effectUrl(p.effect):null;
-  const art=artUrl?effectGeometry(labelWidth,labelHeight,tier,(w-14)/peak,(hh-14)/peak):null;
+  const art=artUrl?effectGeometry(labelWidth,labelHeight,tier,(anchor?Math.max(0,2*Math.min(anchor.x,w-anchor.x)-12):w-14)/peak,(anchor?Math.max(0,2*Math.min(anchor.y,hh-anchor.y)-12):hh-14)/peak):null;
   const width=Math.max(labelWidth,art?.width||0),height=Math.max(labelHeight,art?.height||0);
   const existing=p.group==="Accumulating"&&h.accKey&&active.find(a=>a.accKey===h.accKey);
-  if(existing){if(existing.tier===tier&&existing.crit===!!h.crit&&width<=existing.width&&fit>=existing.fit*.96){existing.num.textContent=number;existing.mark.textContent=mark;existing.count.textContent=count;return;}remove(existing);}
+  if(existing){if(existing.tier===tier&&existing.crit===!!h.crit&&width<=existing.width&&fit>=existing.fit*.96){existing.num.textContent=number;existing.mark.textContent=mark;existing.count.textContent=count;if(existing.label)existing.label.textContent=details;return;}remove(existing);}
   while(active.length>=p.maxVisible){const victim=fixed(p)?active[0]:active.reduce((a,b)=>b.tier<a.tier?b:a);if(!fixed(p)&&victim.tier>tier)return;remove(victim);}
   const color=h.kind==="heal"?"#8ce0b6":h.kind==="incoming"?"#ff9292":h.crit?p.criticalColor:tier>=3?p.heavyColor:tier===2?p.strongColor:p.normalColor;
   const motion=p.reducedMotion||fixed(p)?"Still":tier>=3?p.heavyMotion:p.motion;
@@ -164,7 +166,8 @@ function renderer(stage,resolveIcon){
   const request={w,h:hh,width,height,x,y,motion,dir,travel,distance:p.distance,peak,gap,reduced:p.reducedMotion};
   let placement;
   if(fixed(p)){
-   const anchor=fixedAnchor(p,w,hh),points=[[0,0],[0,0],[0,0]],cx=clamp(anchor.x,width*peak/2+5,w-width*peak/2-5),cy=clamp(anchor.y,height*peak/2+5,hh-height*peak/2-5);
+   const points=[[0,0],[0,0],[0,0]],cx=anchor.x,cy=anchor.y;
+   if(cx-width*peak/2<3||cx+width*peak/2>w-3||cy-height*peak/2<3||cy+height*peak/2>hh-3)return;
    if(p.displayMode==="Fixed — Stack"){
     let nextY=cy-height*peak/2-gap;
     for(const old of [...active].reverse()){const oldH=old.height*old.peak,oldY=nextY-oldH/2;if(oldY-oldH/2<5){remove(old);continue;}old.el.style.top=oldY+"px";old.rect=sweptRect(old.x,oldY,old.width,old.height,points,old.peak);nextY=oldY-oldH/2-gap;}
@@ -184,9 +187,9 @@ function renderer(stage,resolveIcon){
   num.textContent=number;suffix.textContent=mark;counter.textContent=count;cluster.append(num,suffix,counter);
   let fx=null;
   if(artUrl&&art){fx=document.createElement("img");fx.className="pulse-fx";fx.src=artUrl;fx.alt="";fx.setAttribute("aria-hidden","true");fx.style.width=art.width+"px";fx.style.height=art.height+"px";fx.onerror=()=>fx.remove();el.append(fx);}
-  el.append(...(p.iconSide==="Left"?[icon,cluster]:[cluster,icon]));if(details){const label=document.createElement("small");label.textContent=details;el.append(label);}
+  el.append(...(p.iconSide==="Left"?[icon,cluster]:[cluster,icon]));let label=null;if(details){label=document.createElement("small");label.textContent=details;el.append(label);}
   stage.append(el);
-  const item={el,num,mark:suffix,count:counter,tier,crit:!!h.crit,accKey:h.accKey,width,height,peak,x:placement.x,fit,rect:placement.rect,anims:[]};active.push(item);
+  const item={el,num,mark:suffix,count:counter,label,tier,crit:!!h.crit,accKey:h.accKey,width,height,peak,x:placement.x,fit,rect:placement.rect,anims:[]};active.push(item);
   const [,mid,last]=placement.points,life=p.tierLife[tier]/(p.speed/100)*(h.crit?p.criticalLife/100:1),opacity=p.opacity/100,t=timing(p);
   const pos=(v,s=1)=>"translate(calc(-50% + "+v[0]+"px),calc(-50% + "+v[1]+"px)) scale("+s+")";
   const frames=[{offset:0,opacity:0,transform:pos([0,0],p.reducedMotion?1:.91)},{offset:t.enter,opacity,transform:pos([0,0],peak)},{offset:t.hold,opacity,transform:pos(mid)},{offset:t.exit,opacity,transform:pos(mid)},{offset:1,opacity:0,transform:pos(last,p.reducedMotion?1:.98)}];
