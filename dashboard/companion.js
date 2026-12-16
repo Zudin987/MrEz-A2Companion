@@ -494,6 +494,14 @@ function requestMeterProof(wanted){
  frames.get("dps-meter")?.frame.deliver("companionReportBoss",wanted);
 }
 window.addEventListener("message",event=>{
+ if(event.data&&Object.hasOwn(event.data,"companionNextEvent")){
+  const source=frames.get("event-timers")?.container.querySelector("iframe")?.contentWindow;
+  if(!source||source!==event.source||!enabled("event-timers"))return;
+  const v=event.data.companionNextEvent;
+  const next=v&&typeof v.name==="string"&&v.name.length<=100&&Number.isFinite(v.at)&&v.at>Date.now()?{name:v.name,at:v.at}:null;
+  frames.get("dps-meter")?.frame.deliver("companionNextEvent",next);
+  return;
+ }
  if(typeof event.data?.companionNeedsMeter!=="boolean")return;
  const source=frames.get("objective-tracker")?.container.querySelector("iframe")?.contentWindow;
  if(source&&source===event.source)requestMeterProof(event.data.companionNeedsMeter);

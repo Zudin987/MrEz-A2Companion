@@ -107,7 +107,7 @@ const MeterLogic=(()=>{
  function retentionStart(mode,now=Date.now()){const d=new Date(now);d.setHours(0,0,0,0);if(mode==="week")d.setDate(d.getDate()-(d.getDay()+6)%7);return mode==="day"||mode==="week"?+d:0;}
  function sample(acc,v){if(!acc||acc.id!==v.id)acc={id:v.id,last:null,samples:{}};const tick=v.sampleAt??v.last;if(v.idle||acc.last===tick)return acc;acc.last=tick;for(const k of ["ping","fps","accuracyStat","criticalStat"]){if(v.rollingPerformance?.transition===true&&(k==="ping"||k==="fps"))continue;const x=v[k];if(!Number.isFinite(x)||x<0||(k==="fps"&&x===0))continue;const s=acc.samples[k]??={sum:0,n:0};s.sum+=x;s.n++;}return acc;}
  function averages(acc){return Object.fromEntries(Object.entries(acc?.samples||{}).map(([k,s])=>[k,s.sum/s.n]));}
- function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";return "unknown";}
+ function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";if(metric==="jitter")return value>25?"bad":value>=10?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:20;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
  function trialRemaining(v){
   if(!v?.dummy||v.idle||v.ended||v.retained||![60,180,300].includes(v.dummySeconds)||!Number.isFinite(v.elapsed))return null;
@@ -153,15 +153,21 @@ const MeterLogic=(()=>{
  }
  // The same decision drives the widget and the explanation of its effective state.
  function standbyAllowed(){return true;}
- const standbyModes=["full","energy","energy-ping","energy-average","ping","average","both","identity"];
+ const standbyMetrics=Object.freeze(["energy","ping","average","fps","avgfps","jitter","event"]);
+ const standbyLegacy=Object.freeze({full:["energy","ping","average"],energy:["energy"],"energy-ping":["energy","ping"],"energy-average":["energy","average"],ping:["ping"],average:["average"],both:["ping","average"],identity:[]});
+ function standbySelection(value,legacy={}){
+  if(typeof value==="string"&&Object.hasOwn(standbyLegacy,value))return [...standbyLegacy[value]];
+  if(typeof value==="string"&&value.startsWith("metrics:")){const requested=value.slice(8).split(",");return standbyMetrics.filter(k=>requested.includes(k)).slice(0,3);}
+  return [...standbyLegacy[legacy.standbyEnergy===false?(legacy.standbyPerformance===false?"identity":"both"):legacy.standbyPerformance===false?"energy":"full"]];
+ }
  function standbyMode(value,legacy={}){
-  if(standbyModes.includes(value))return value;
-  return legacy.standbyEnergy===false?(legacy.standbyPerformance===false?"identity":"both"):legacy.standbyPerformance===false?"energy":"full";
+  const chosen=standbySelection(value,legacy);
+  return Object.keys(standbyLegacy).find(k=>standbyLegacy[k].join(",")===chosen.join(","))??"metrics:"+chosen.join(",");
  }
  function standbyLook(prefs){
   const mode=standbyMode(prefs.standbyInfo,prefs);
   const fixed=Object.fromEntries(Object.entries(standbySpecs).map(([k,[v]])=>[k,v]));
-  return {...prefs,...fixed,standbyInfo:mode,standbyEnergy:["full","energy","energy-ping","energy-average"].includes(mode),standbyPerformance:["full","energy-ping","energy-average","ping","average","both"].includes(mode)};
+  return {...prefs,...fixed,standbyInfo:mode,standbyEnergy:standbySelection(mode).includes("energy"),standbyPerformance:standbySelection(mode).some(k=>["ping","average","fps","avgfps","jitter"].includes(k))};
  }
  function meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry,hasIdentity,standbyForIdle}){
   if(!prefs.overlay)return {kind:"hidden",reason:"Show overlay is off."};
@@ -390,5 +396,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

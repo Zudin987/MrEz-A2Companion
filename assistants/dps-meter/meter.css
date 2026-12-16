@@ -1405,3 +1405,9 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter.raid-focus .stagger-track{height:5px}
 .meter.no-motion :is(.hp-pace-marker,.stagger-fill){transition:none!important}
 @media(prefers-reduced-motion:reduce){.meter :is(.hp-pace-marker,.stagger-fill){transition:none!important}}
+
+/* Standby readings: fixed slot count, no extra panel or sampling. */
+.standby-stats .standby-stat.first-reading{border-inline-start:0;padding-inline-start:0}
+.standby-stats dt{overflow:hidden;text-overflow:ellipsis}
+.standby-stats .standby-reading{font-size:clamp(12px,5vw,21px);overflow:hidden;text-overflow:ellipsis}
+.standby-stats .reading-event{color:var(--gold);font-size:clamp(12px,4.5vw,18px)}
