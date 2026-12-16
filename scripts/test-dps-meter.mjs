@@ -268,3 +268,5 @@ assert(accuracy.observe(ranking(0,0,0),{character:who,at:t+31000},who,local(1,1,
 assert.equal(accuracy.view().official.assist,0);assert.equal(accuracy.view().difference.assist,0);
 accuracy.reset();assert.equal(accuracy.view().server,null);assert.equal(accuracy.view().samples,0);
 console.log("PASS personal ranking KDA diagnostic validation, deltas, replay, identity, and reset");
+
+assert.equal(m.appearance({barFill:"ink"}).barFill,"ink");assert.equal(m.cosmeticPatch({barFill:"ink",opacity:88}).barFill,"ink");assert.equal(m.cosmeticPatch({barFill:"ink",opacity:88}).opacity,undefined);
