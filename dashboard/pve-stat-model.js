@@ -13,11 +13,12 @@ const PveStatModel = (function buildModel(catalog){
  function scenario(base,o={}){
   if(!base)return null;
   const aura=o.aura||"none", food=o.food||"none";
-  const addA=(["mantra10","light10"].includes(aura)?100:0)+(food==="accuracy"?(o.foodValue??100):0)+(o.deltaA||0)+(o.accord?100:0);
+  const addA=(["light10"].includes(aura)?100:0)+(food==="accuracy"?(o.foodValue??100):0)+(o.deltaA||0)+(o.accord?100:0);
   const addC=(["mantra5","mantra10"].includes(aura)?100:0)+(food==="crit"?(o.foodValue??100):0)+(o.deltaC||0)+(o.ranger?300:0)+(o.bow?200:0);
   const pos=o.pos==="front"?base.front:o.pos==="back"?base.back:0;
   return {accuracy:round(Math.max(0,base.weapon+base.bonus+addA)*base.af+base.pve),accuracyRaw:round(Math.max(0,base.weapon+base.bonus+addA)+base.pve),critical:round(Math.max(0,base.crit+addC)*base.cf+pos+(o.doom?200:0))};
  }
+ function displayClass(value){return /^(fighter|brawler)$/i.test(String(value??""))?"Brawler":value;}
  function mapTarget(map){return ({600081:"ludra-easy",600082:"ludra-nm",600083:"ludra-hm",600093:"horn"})[map]||null;}
  function compareAccuracy(s,b){return b?.accBasis==="raw"?s?.accuracyRaw:s?.accuracy;}
  function assessment(n,r){
@@ -183,7 +184,7 @@ const PveStatModel = (function buildModel(catalog){
   rows.push({name:stat==="crit"?"Critical Hit increase contribution":"Accuracy increase contribution",value:round(raw*(factor-1))});
   return {rows,boards,total:round(raw*factor+pve),genusKnown:!!genus,armoryConflict,manualConflict,petConflict,raw,pve,genusDirect:g,genusPve:gp};
  }
- return {catalog,decode,scenario,assessment,distribution,armorySources,mapTarget,compareAccuracy,wingReference,wingEffects,effectRatings,equippedTitles,validateManual,petRatings,resolvePets,petComplete,armoryCacheKey,validArmoryCache};
+ return {catalog,decode,scenario,displayClass,assessment,distribution,armorySources,mapTarget,compareAccuracy,wingReference,wingEffects,effectRatings,equippedTitles,validateManual,petRatings,resolvePets,petComplete,armoryCacheKey,validArmoryCache};
 })([
   {
     "id": "ludra-hm",
@@ -196,7 +197,7 @@ const PveStatModel = (function buildModel(catalog){
       1700,
       1850
     ],
-    "note": "Hard/Normal equivalence is inferred; front-facing phases matter."
+    "note": "Pre-2026-12-16 community estimate, not a verified Season 2 cap. Hard/Normal equivalence is inferred; front-facing phases matter."
   },
   {
     "id": "ludra-nm",
@@ -209,7 +210,7 @@ const PveStatModel = (function buildModel(catalog){
       1700,
       1850
     ],
-    "note": "Community measurements differ; 1,200 is a conservative accuracy reference."
+    "note": "Pre-2026-12-16 community estimate, not a verified Season 2 cap. Community measurements differ; 1,200 is a conservative accuracy reference."
   },
   {
     "id": "ludra-mid",
@@ -219,7 +220,7 @@ const PveStatModel = (function buildModel(catalog){
       1615,
       1650
     ],
-    "note": "Parries are rare; no reliable accuracy target."
+    "note": "Pre-2026-12-16 community estimate, not a verified Season 2 cap. No reliable accuracy target."
   },
   {
     "id": "ludra-easy",
@@ -231,7 +232,7 @@ const PveStatModel = (function buildModel(catalog){
   {
     "id": "trans-deus",
     "accBasis": "raw",
-    "name": "Transcendence T4 · Deus",
+    "name": "Transcendence T4 · Deus (S1 historical)",
     "acc": [
       800,
       1000
@@ -240,12 +241,12 @@ const PveStatModel = (function buildModel(catalog){
       1420,
       1420
     ],
-    "note": "Grouped estimates; published accuracy references exclude Accuracy increase and may be noncomparable."
+    "note": "Season 1 historical estimate only (before 2026-12-16); not a current stage recommendation. Current Global stage ratings remain unverified."
   },
   {
     "id": "trans-arkanis",
     "accBasis": "raw",
-    "name": "Transcendence T4 · Arkanis",
+    "name": "Transcendence T4 · Arkanis (S1 historical)",
     "acc": [
       800,
       1075
@@ -254,7 +255,7 @@ const PveStatModel = (function buildModel(catalog){
       1420,
       1420
     ],
-    "note": "Grouped estimates; published accuracy references exclude Accuracy increase and may be noncomparable."
+    "note": "Season 1 historical estimate only (before 2026-12-16); not a current stage recommendation. Current Global stage ratings remain unverified."
   },
   {
     "id": "conquest-mid",

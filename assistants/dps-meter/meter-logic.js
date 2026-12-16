@@ -133,13 +133,14 @@ const MeterLogic=(()=>{
   return !!v&&!v.dummy&&!v.ended&&!v.idle&&!v.retained&&!v.truncated&&!lateStart(v)&&v.groupCoverage!==false&&
    !(v.unresolvedActors>0)&&v.hpStale!==true&&!(v.hpAgeMs>5000)&&v.boss!==false&&Number.isFinite(v.elapsed??v.duration);
  }
- function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!predictionReady(view)||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
+ function enrageSeconds(view,durations){if(Number(view?.mapId)===600081)return null;return durations?.[String(view?.mapId??"")+":"+String(view?.npc??"")];}
+ function enrage(view,durations){const seconds=enrageSeconds(view,durations);if(!predictionReady(view)||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
  // Linear full-health benchmark, not a forecast of the boss's mechanics.
  function bossIndicators(v,durations,showPace=true){
   const live=v?.boss===true&&!v.dummy&&!v.ended&&!v.idle&&!v.retained&&!v.outcome;
   const fresh=live&&v.hpStale!==true&&!(v.hpAgeMs>5000)&&Number.isFinite(v.hpPercent)&&v.hpPercent>0&&v.hpPercent<=100;
   const stagger=fresh&&Number.isFinite(v.staggerPercent)&&v.staggerPercent>=0&&v.staggerPercent<=100?v.staggerPercent:null;
-  const key=String(v?.mapId??"")+":"+String(v?.npc??""),seconds=durations?.[key],elapsed=v?.elapsed??v?.duration;
+  const seconds=enrageSeconds(v,durations),elapsed=v?.elapsed??v?.duration;
   const pace=showPace&&fresh&&predictionReady(v)&&Number.isFinite(v.initialHpPercent)&&v.initialHpPercent>=95&&v.initialHpPercent<=100&&Number.isFinite(seconds)&&seconds>0&&Number.isFinite(elapsed)&&elapsed>=0?Math.max(0,100*(1-elapsed/(seconds*1000))):null;
   return {pace,stagger};
  }

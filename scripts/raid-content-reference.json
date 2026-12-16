@@ -3238,6 +3238,13 @@
         600132,
         600133
       ]
+    },
+    "d:STR_Map_SunkenTemple": {
+      "n": 14,
+      "maps": [
+        610010,
+        610011
+      ]
     }
   },
   "bosses": {
@@ -3340,7 +3347,16 @@
     },
     "deep-sea-pydeon": {
       "n": 25,
-      "g": "d:STR_Map_SunkenTemple"
+      "g": "d:STR_Map_SunkenTemple",
+      "s": [
+        1804850,
+        1804853,
+        1804880,
+        1804890,
+        1804891,
+        1804892,
+        1804893
+      ]
     },
     "devouring-klawfly": {
       "n": 26,
@@ -3559,7 +3575,12 @@
     },
     "singing-ellyde": {
       "n": 58,
-      "g": "d:STR_Map_SunkenTemple"
+      "g": "d:STR_Map_SunkenTemple",
+      "s": [
+        1804640,
+        1804660,
+        1804680
+      ]
     },
     "solemn-valkan": {
       "n": 59,
@@ -3579,6 +3600,7 @@
         1803550,
         1803560,
         1803570,
+        1803571,
         1803600,
         1803610,
         1803650,
@@ -6181,8 +6203,8 @@
       },
       "boss": "afflicted-bakarma",
       "group": "d:STR_Map_CradleNihility",
-      "action": "Boss: Pain is impartial.",
-      "verification": "client-dialogue",
+      "action": "Stack in the spear's path to share damage",
+      "verification": "prepatch-client-guide-corroborated",
       "source": {
         "field": "line",
         "en": "Pain is impartial."
@@ -6191,8 +6213,15 @@
         "regions": [
           "Global"
         ],
-        "categories": [],
-        "difficulties": [],
+        "categories": [
+          "conquest",
+          "exploration"
+        ],
+        "difficulties": [
+          "exploration",
+          "normal",
+          "hard"
+        ],
         "stages": []
       }
     },
@@ -6212,8 +6241,8 @@
       },
       "boss": "afflicted-bakarma",
       "group": "d:STR_Map_CradleNihility",
-      "action": "Boss: I see your every move.",
-      "verification": "client-dialogue",
+      "action": "Move through the safe gaps",
+      "verification": "prepatch-client-guide-corroborated",
       "source": {
         "field": "line",
         "en": "I see your every move."
@@ -6222,8 +6251,15 @@
         "regions": [
           "Global"
         ],
-        "categories": [],
-        "difficulties": [],
+        "categories": [
+          "conquest",
+          "exploration"
+        ],
+        "difficulties": [
+          "exploration",
+          "normal",
+          "hard"
+        ],
         "stages": []
       }
     },
@@ -6243,8 +6279,8 @@
       },
       "boss": "afflicted-bakarma",
       "group": "d:STR_Map_CradleNihility",
-      "action": "Boss: I see your every move.",
-      "verification": "client-dialogue",
+      "action": "Move through the safe gaps",
+      "verification": "prepatch-client-guide-corroborated",
       "source": {
         "field": "line",
         "en": "I see your every move."
@@ -6253,8 +6289,15 @@
         "regions": [
           "Global"
         ],
-        "categories": [],
-        "difficulties": [],
+        "categories": [
+          "conquest",
+          "exploration"
+        ],
+        "difficulties": [
+          "exploration",
+          "normal",
+          "hard"
+        ],
         "stages": []
       }
     },
@@ -6274,8 +6317,8 @@
       },
       "boss": "afflicted-bakarma",
       "group": "d:STR_Map_CradleNihility",
-      "action": "Boss: It's the nature of bugs to swarm together.",
-      "verification": "client-dialogue",
+      "action": "Gather inside the marked player's safe ring",
+      "verification": "prepatch-client-guide-corroborated",
       "source": {
         "field": "line",
         "en": "It's the nature of bugs to swarm together."
@@ -6284,8 +6327,15 @@
         "regions": [
           "Global"
         ],
-        "categories": [],
-        "difficulties": [],
+        "categories": [
+          "conquest",
+          "exploration"
+        ],
+        "difficulties": [
+          "exploration",
+          "normal",
+          "hard"
+        ],
         "stages": []
       }
     },
@@ -6305,8 +6355,8 @@
       },
       "boss": "afflicted-bakarma",
       "group": "d:STR_Map_CradleNihility",
-      "action": "Boss: Embrace pain and emptiness.",
-      "verification": "client-dialogue",
+      "action": "Spread out; avoid the target's danger zone",
+      "verification": "prepatch-client-guide-corroborated",
       "source": {
         "field": "line",
         "en": "Embrace pain and emptiness."
@@ -6315,8 +6365,15 @@
         "regions": [
           "Global"
         ],
-        "categories": [],
-        "difficulties": [],
+        "categories": [
+          "conquest",
+          "exploration"
+        ],
+        "difficulties": [
+          "exploration",
+          "normal",
+          "hard"
+        ],
         "stages": []
       }
     },
@@ -6328,16 +6385,14 @@
         "b": "afflicted-bakarma",
         "line": 138,
         "allowedMaps": [
-          600121,
-          600122,
           600123
         ],
         "lead": 3630
       },
       "boss": "afflicted-bakarma",
       "group": "d:STR_Map_CradleNihility",
-      "action": "Boss: Even mercy shall lie beneath my feet.",
-      "verification": "client-dialogue",
+      "action": "Collapsed Cradle: evade the impact",
+      "verification": "prepatch-client-guide-corroborated",
       "source": {
         "field": "line",
         "en": "Even mercy shall lie beneath my feet."
@@ -6346,8 +6401,12 @@
         "regions": [
           "Global"
         ],
-        "categories": [],
-        "difficulties": [],
+        "categories": [
+          "conquest"
+        ],
+        "difficulties": [
+          "hard"
+        ],
         "stages": []
       }
     },
@@ -6367,8 +6426,8 @@
       },
       "boss": "multiverse-veltiras",
       "group": "d:STR_Map_CradleNihility",
-      "action": "Boss: This dimension will burn around you.",
-      "verification": "client-dialogue",
+      "action": "Aim the boss's attack at the energy orbs",
+      "verification": "prepatch-client-guide-corroborated",
       "source": {
         "field": "line",
         "en": "This dimension will burn around you."
@@ -6377,8 +6436,15 @@
         "regions": [
           "Global"
         ],
-        "categories": [],
-        "difficulties": [],
+        "categories": [
+          "conquest",
+          "exploration"
+        ],
+        "difficulties": [
+          "exploration",
+          "normal",
+          "hard"
+        ],
         "stages": []
       }
     },
@@ -6398,8 +6464,8 @@
       },
       "boss": "multiverse-veltiras",
       "group": "d:STR_Map_CradleNihility",
-      "action": "Boss: Have you grasped the logic of this dimension yet?",
-      "verification": "client-dialogue",
+      "action": "Enter the circle matching your mark",
+      "verification": "prepatch-client-guide-corroborated",
       "source": {
         "field": "line",
         "en": "Have you grasped the logic of this dimension yet?"
@@ -6408,8 +6474,15 @@
         "regions": [
           "Global"
         ],
-        "categories": [],
-        "difficulties": [],
+        "categories": [
+          "conquest",
+          "exploration"
+        ],
+        "difficulties": [
+          "exploration",
+          "normal",
+          "hard"
+        ],
         "stages": []
       }
     },
@@ -6429,8 +6502,8 @@
       },
       "boss": "solemn-valkan",
       "group": "d:STR_Map_CradleNihility",
-      "action": "Boss: An intruder! You will burn!",
-      "verification": "client-dialogue",
+      "action": "Guide the boss into the pillars",
+      "verification": "prepatch-client-guide-corroborated",
       "source": {
         "field": "line",
         "en": "An intruder! You will burn!"
@@ -6439,8 +6512,15 @@
         "regions": [
           "Global"
         ],
-        "categories": [],
-        "difficulties": [],
+        "categories": [
+          "conquest",
+          "exploration"
+        ],
+        "difficulties": [
+          "exploration",
+          "normal",
+          "hard"
+        ],
         "stages": []
       }
     },
@@ -7579,6 +7659,529 @@
         "difficulties": [],
         "stages": []
       }
+    },
+    {
+      "call": {
+        "k": "cast:1803570:submerged-emon:s2",
+        "t": "cast",
+        "id": 1803570,
+        "b": "submerged-emon",
+        "line": 257,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 4000
+      },
+      "boss": "submerged-emon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Ride an updraft and glide above the storm",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "There's no escape from the storm!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1803571:submerged-emon:s2",
+        "t": "cast",
+        "id": 1803571,
+        "b": "submerged-emon",
+        "line": 258,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 4000
+      },
+      "boss": "submerged-emon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Stay airborne and follow the moving boss",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "No respite from the stalking storm."
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1803600:submerged-emon:s2",
+        "t": "cast",
+        "id": 1803600,
+        "b": "submerged-emon",
+        "line": 259,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 1000
+      },
+      "boss": "submerged-emon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "If chained, return to your soul",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "Only agony awaits those severed from their soul!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1803610:submerged-emon:s2",
+        "t": "cast",
+        "id": 1803610,
+        "b": "submerged-emon",
+        "line": 260,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 3000
+      },
+      "boss": "submerged-emon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Avoid the rotating wall; collect souls",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "As long as your soul remains, you will not escape judgment!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1803655:submerged-emon:s2",
+        "t": "cast",
+        "id": 1803655,
+        "b": "submerged-emon",
+        "line": 261,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 1200
+      },
+      "boss": "submerged-emon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Leave the danger zone; help bubbled allies",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "Without a savior, you will be swallowed by the waters!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "use:1804640:singing-ellyde:s2",
+        "t": "use",
+        "id": 1804640,
+        "b": "singing-ellyde",
+        "line": 254,
+        "allowedMaps": [
+          610010,
+          610011
+        ]
+      },
+      "boss": "singing-ellyde",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Jump into trapped allies' bubbles",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "La... La... La..."
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1804660:singing-ellyde:s2",
+        "t": "cast",
+        "id": 1804660,
+        "b": "singing-ellyde",
+        "line": 255,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 2000
+      },
+      "boss": "singing-ellyde",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Enter safe circles in the order they appear",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "La, la, la, laaaaaa!!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "use:1804680:singing-ellyde:s2",
+        "t": "use",
+        "id": 1804680,
+        "b": "singing-ellyde",
+        "line": 256,
+        "allowedMaps": [
+          610010,
+          610011
+        ]
+      },
+      "boss": "singing-ellyde",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Move through the gaps in the water walls",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "Lala! Lalalala!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1804850:deep-sea-pydeon:s2",
+        "t": "cast",
+        "id": 1804850,
+        "b": "deep-sea-pydeon",
+        "line": 251,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 1000
+      },
+      "boss": "deep-sea-pydeon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Jump the waves while moving sideways",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "Be swallowed by the tide!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1804853:deep-sea-pydeon:s2",
+        "t": "cast",
+        "id": 1804853,
+        "b": "deep-sea-pydeon",
+        "line": 251,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 1000
+      },
+      "boss": "deep-sea-pydeon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Jump the waves while moving sideways",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "Be swallowed by the tide!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1804880:deep-sea-pydeon:s2",
+        "t": "cast",
+        "id": 1804880,
+        "b": "deep-sea-pydeon",
+        "line": 252,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 1000
+      },
+      "boss": "deep-sea-pydeon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Follow the gap between rotating walls",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "The fires will engulf you..."
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1804890:deep-sea-pydeon:s2",
+        "t": "cast",
+        "id": 1804890,
+        "b": "deep-sea-pydeon",
+        "line": 253,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 2500
+      },
+      "boss": "deep-sea-pydeon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Take cover behind the blue stone",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "Feel the might of the Spirits!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1804891:deep-sea-pydeon:s2",
+        "t": "cast",
+        "id": 1804891,
+        "b": "deep-sea-pydeon",
+        "line": 253,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 2500
+      },
+      "boss": "deep-sea-pydeon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Take cover behind the blue stone",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "Feel the might of the Spirits!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1804892:deep-sea-pydeon:s2",
+        "t": "cast",
+        "id": 1804892,
+        "b": "deep-sea-pydeon",
+        "line": 253,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 2500
+      },
+      "boss": "deep-sea-pydeon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Take cover behind the blue stone",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "Feel the might of the Spirits!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "call": {
+        "k": "cast:1804893:deep-sea-pydeon:s2",
+        "t": "cast",
+        "id": 1804893,
+        "b": "deep-sea-pydeon",
+        "line": 253,
+        "allowedMaps": [
+          610010,
+          610011
+        ],
+        "lead": 2500
+      },
+      "boss": "deep-sea-pydeon",
+      "group": "d:STR_Map_SunkenTemple",
+      "action": "Take cover behind the blue stone",
+      "verification": "regional-guide-prepatch-client-corroborated",
+      "source": {
+        "field": "line",
+        "en": "Feel the might of the Spirits!"
+      },
+      "scope": {
+        "regions": [
+          "Global"
+        ],
+        "categories": [
+          "transcendence"
+        ],
+        "difficulties": [],
+        "stages": [
+          1,
+          2
+        ]
+      }
     }
   ],
   "mapKinds": {
@@ -7615,6 +8218,8 @@
     "600144": "exploration",
     "600145": "conquest",
     "600146": "conquest",
+    "610010": "transcendence",
+    "610011": "transcendence",
     "610044": "conquest"
   },
   "reference": {
@@ -13096,6 +13701,28 @@
         "source": "https://aion2pedia.com/db/npc/2600098/",
         "status": "reference-only: no verified individual mechanic mapping"
       }
-    ]
+    ],
+    "season2Review": {
+      "date": "2026-12-16",
+      "status": "provisional; no day-one Global packet validation",
+      "sources": [
+        "https://aion2data.com/dungeons/cradle-of-nihility/guide",
+        "https://aion2data.com/dungeons/submerged-life-temple/guide",
+        "https://aion2.mgn.gg/submerged-life-temple-guide",
+        "https://gamerstogether.cz/en/aion-2-cradle-of-nihility/",
+        "https://daevaos.com/news/global_asia-2026-12-12-other-50001294"
+      ],
+      "cradleImproved": 9,
+      "templeCandidateTriggers": 15,
+      "templeActiveMaps": [
+        610010,
+        610011
+      ],
+      "excludedTempleMaps": [
+        610012,
+        610013
+      ],
+      "notes": "Exact IDs and event kinds are from the pinned regional reference; November client dialogue and regional guides corroborate mechanic identity, not December Global packet compatibility. Valkan 1804160 dialogue remains unchanged because boss attribution is ambiguous. Red/blue abnormal variants and generic Frenzy abnormal require reliable source actor attribution before activation. No HP-threshold triggers."
+    }
   }
 }

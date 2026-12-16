@@ -346,7 +346,7 @@ try{
  await shell.locator('#pve-food-value').fill('140');
  await shell.locator('#pve-position').selectOption('back');
  await shell.locator('#pve-doom').check();
- assert.match(await shell.locator('#pve-scenario-body tr').last().textContent(),/1,305.*2,094/);
+ assert.match(await shell.locator('#pve-scenario-body tr').last().textContent(),/1,195.*2,094/);
  assert.match(await shell.locator('#pve-sources').textContent(),/Genus Insight.*100/);
  assert.equal(await shell.evaluate(()=>window.pveArmoryReads||0),0,'Armory must not be fetched automatically');
  await shell.locator('#pve-armory-refresh').click();
@@ -1607,13 +1607,19 @@ try{
   compact.prefs.playerFilter='mine';await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);assert.equal(await page.locator('.meter-row.own').count(),1);
   for(const width of [320,398,520]){
     const boss=fixture(3,false,100,80,false,'dps');
-    Object.assign(boss.prefs,{width,compact:true,enrageDurations:{'600081:7':300},headerStyle:width===320?'minimal':width===398?'portrait':'original'});
-    Object.assign(boss.view,{id:'indicator-'+width,target:99,npc:7,mapId:600081,boss:true,duration:120000,elapsed:120000,hpPercent:48.2,hpCurrent:482000,hpMax:1000000,initialHpPercent:100,hpAgeMs:0,hpStale:false,staggerPercent:78.4,groupCoverage:true});
+    Object.assign(boss.prefs,{width,compact:true,enrageDurations:{'600082:7':300,'600081:7':300},headerStyle:width===320?'minimal':width===398?'portrait':'original'});
+    Object.assign(boss.view,{id:'indicator-'+width,target:99,npc:7,mapId:600082,boss:true,duration:120000,elapsed:120000,hpPercent:48.2,hpCurrent:482000,hpMax:1000000,initialHpPercent:100,hpAgeMs:0,hpStale:false,staggerPercent:78.4,groupCoverage:true});
     await page.evaluate(v=>emitWidget(v),boss);
     await page.locator('.stagger-value').getByText('78.4%',{exact:true}).waitFor();
     assert(await page.locator('.hp-pace-marker').isVisible());
     assert.equal(await page.locator('.hp-pace-marker').evaluate(e=>e.style.getPropertyValue('--pace-position')),'60%');
     await fits(page.locator('.hud'),page,'boss indicators '+width);
+    const easy={...boss,view:{...boss.view,id:'easy-indicator-'+width,mapId:600081}};
+    await page.evaluate(v=>emitWidget(v),easy);
+    await page.locator('.hp-pace-marker').waitFor({state:'hidden'});
+    await page.locator('.stagger-value').getByText('78.4%',{exact:true}).waitFor();
+    await page.evaluate(v=>emitWidget(v),boss);
+    await page.locator('.hp-pace-marker').waitFor({state:'visible'});
     boss.view.staggerPercent=100;await page.evaluate(v=>emitWidget(v),boss);
     await page.locator('.boss-stagger[data-full=true]').waitFor();
     boss.view.hpStale=true;await page.evaluate(v=>emitWidget(v),boss);
