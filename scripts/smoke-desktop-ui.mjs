@@ -961,11 +961,11 @@ try{
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
   await meter.locator('#theme-'+scope).selectOption('competitive');assert(!await meter.locator('#theme-full-'+scope).isChecked());
   await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
-  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='vivid',scope);
+  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='standard'&&window.testMeterPayload.prefs.barFill==='ink',scope);
   assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),await meter.locator('#barBasis').inputValue());assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
   assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
   await meter.locator('#theme-'+scope).selectOption('');
-  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.meterStyle==='standard');
+  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.meterStyle==='standard'&&window.testMeterPayload.prefs.barFill==='original');
  }
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:false,ping:90,averagePing:91}});
