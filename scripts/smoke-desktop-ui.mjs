@@ -1160,15 +1160,10 @@ try{
    await page.waitForFunction(n=>window.writes.length>n,beforeRestore,{timeout:8000});
    await summary.focus();await summary.press('Enter');
    assert.equal(await content.evaluate(node=>node.open),false,'Content preferences must close by keyboard');
-   const nav=frame.locator('#safe-tile-navigation');
-   assert.equal(await nav.count(),1);
-   assert(await nav.isHidden(),'Optional tile arrow belongs on Overlay, not Overview');
+   // Hotfix: navigation is independent of the raid panel; the original Bingo grid remains.
+   assert.equal(await frame.locator('#safe-tile-navigation').count(),0,'Experimental navigation must not be initialized in Raid Assistant');
    await frame.getByRole('tab',{name:'Overlay',exact:true}).click();
-   assert(await nav.isVisible());
-   assert.equal(await nav.isChecked(),false);
-   await nav.check();
-   await page.waitForFunction(()=>window.writes.includes('safe-tile-navigation'));
-   await nav.uncheck();
+   assert.equal(await frame.locator('#safe-tile-navigation').count(),0);
    await frame.locator('#tab-raid-overview').click();
    await check();
   }
