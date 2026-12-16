@@ -9,7 +9,7 @@ import {buildHistoryContent} from './history-content-catalog.mjs';
 
 const bundle = path.resolve(process.argv[2]);
 const src = new URL('../assistants/', import.meta.url);
-const tools = ['event-timers', 'performance-monitor', 'dps-meter'];
+const tools = ['event-timers', 'performance-monitor', 'dps-meter', 'combat-pulse'];
 
 for (const id of tools) {
  const dest = path.join(bundle, id);
@@ -59,7 +59,7 @@ const maps=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/dungeons
 const npcs=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/npcs/en.json'),'utf8'));
 fs.writeFileSync(meterLogicPath,'globalThis.MeterHistoryContent='+JSON.stringify(buildHistoryContent(maps,npcs))+';\n'+fs.readFileSync(meterLogicPath,'utf8'));
 // Shared runtime and private local artwork, before the bundle fingerprint.
-for(const id of ['dps-meter','heal-alert'])for(const name of ['combat-icons.js','combat-icons.css'])fs.copyFileSync(new URL('shared/'+name,src),path.join(bundle,id,name));
+for(const id of ['dps-meter','heal-alert','combat-pulse'])for(const name of ['combat-icons.js','combat-icons.css'])fs.copyFileSync(new URL('shared/'+name,src),path.join(bundle,id,name));
 stageCombatIcons(bundle,upstream,process.argv[3]);
 // The supplied skill pack is staged with the meter, independent of the optional legacy cache.
 const skillDir=path.join(meterDir,'assets','skills');
@@ -71,6 +71,13 @@ for(const file of new Set([...Object.values(skillIndex.byId),...Object.values(sk
  if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Invalid WebP: '+file);
 }
 fs.appendFileSync(path.join(meterDir,'combat-icons-data.js'),'globalThis.CompanionSkillIndex='+JSON.stringify({byId:skillIndex.byId,byName:skillIndex.byName})+';\n');
+// The floater uses the exact same local icon index as the meter.
+const pulseDir=path.join(bundle,'combat-pulse');
+// Ship only the six approved transparent impact textures.
+const impactDir=path.join(pulseDir,'assets','impact');
+for(const name of ['divine','fire','water','crystal','lightning','wing']){const bytes=fs.readFileSync(path.join(impactDir,name+'.webp'));if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Invalid floater texture '+name);}
+fs.cpSync(skillDir,path.join(pulseDir,'assets','skills'),{recursive:true});
+fs.copyFileSync(path.join(meterDir,'combat-icons-data.js'),path.join(pulseDir,'combat-icons-data.js'));
 // Fingerprint every shipped assistant AFTER all transformations. The marker is
 // separate from the public manifest version and from the user's plugin-data.
 function fingerprint(dir){
@@ -82,6 +89,6 @@ function fingerprint(dir){
   else throw Error('Unexpected assistant resource '+file);
  }}walk();return hash.digest('hex');
 }
-for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter']){
+for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse']){
  const dir=path.join(bundle,id);fs.writeFileSync(path.join(dir,'companion-build.sha256'),fingerprint(dir)+'\n');
 }

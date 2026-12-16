@@ -1,0 +1,19 @@
+{
+  "id": "combat-pulse",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "author": "MrEz Companion",
+  "name": "Combat Pulse (Floater)",
+  "description": "Personal skill damage with adaptive impact and customizable motion.",
+  "permissions": [
+    "storage",
+    "widgets"
+  ],
+  "decoders": [],
+  "ui": {
+    "panel": {
+      "width": 680,
+      "height": 740
+    }
+  }
+}
