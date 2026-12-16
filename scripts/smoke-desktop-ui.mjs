@@ -1486,10 +1486,16 @@ try{
   assert.equal(await tracking.getByRole('combobox',{name:'What do you want to track?',exact:true}).inputValue(),'custom');
   assert(await tracking.getByRole('checkbox',{name:'Abyss',exact:true}).isChecked());
   await tracking.locator('.tracking-warning').waitFor({state:'visible'});
+  // The native host expands the overlay to its measured area. Mirror that
+  // resize here so the click test measures hit testing, not viewport clipping.
+  const previousViewport=page.viewportSize(),expanded=await page.locator('.hud').boundingBox();
+  await page.setViewportSize({width:previousViewport.width,height:Math.max(previousViewport.height,Math.ceil(expanded.height)+8)});
   await tracking.locator('.tracking-warning').hover();
   const quickButton=page.getByRole('button',{name:'Quick tracking',exact:true});
-  assert(await quickButton.evaluate(e=>{const r=e.getBoundingClientRect(),target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return e===target||e.contains(target);}), 'Open tracking button must remain clickable after the pointer leaves the combat header');
+  const hit=await quickButton.evaluate(e=>{const r=e.getBoundingClientRect(),target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {ok:e===target||e.contains(target),rect:r.toJSON(),viewport:[innerWidth,innerHeight],target:target?.outerHTML.slice(0,300),pointerEvents:getComputedStyle(e).pointerEvents,actions:getComputedStyle(e.parentElement).pointerEvents,open:e.closest('.meter').classList.contains('tracking-open')};});
+  assert(hit.ok,'Open tracking button must remain clickable after the pointer leaves the combat header: '+JSON.stringify(hit));
   await quickButton.click();
+  await page.setViewportSize(previousViewport);
   await page.locator('.quick-tracking-panel').waitFor({state:'hidden'});
   assert(await page.evaluate(()=>!document.querySelector('.quick-tracking-button').matches(':focus')&&!document.querySelector('.quick-tracking-panel').matches(':focus-within')));
   await page.getByRole('button',{name:'Quick tracking',exact:true}).click();
