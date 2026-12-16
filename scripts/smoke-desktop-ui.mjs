@@ -1063,6 +1063,35 @@ try{
    await frame.locator('#pulse-group').selectOption('Combined');
    await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
    await frame.locator('#preview .pulse-hit').first().waitFor();
+   // All local effect artwork must actually decode inside the packaged assistant.
+   const effects=await frame.locator('#preview').evaluate(async stage=>{
+    const P=globalThis.CombatPulse;
+    return Promise.all(Object.values(P.effectAssets).map(async name=>{const img=new Image();img.src='assets/impact/'+name+'.svg';await img.decode();return [name,img.naturalWidth>0&&img.naturalHeight>0];}));
+   });
+   assert.equal(effects.length,9);assert.ok(effects.every(([,ok])=>ok),'Impact art failed to decode');
+   await frame.locator('#preview-mode').selectOption('Manual');
+   await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
+   await frame.locator('#preview .pulse-fx').first().waitFor({state:'attached'});
+   await frame.locator('#preview .pulse-fx').first().evaluate(img=>img.decode());
+   await page.waitForTimeout(190);
+   await frame.locator('.pulse-preview-card').screenshot({path:path.join(output,'combat-pulse-impact-art.png')});
+   const motionSafety=await frame.locator('#preview').evaluate(async ()=>{
+    const P=globalThis.CombatPulse,stage=document.createElement('div');stage.className='pulse-stage';stage.style.cssText='position:fixed;left:0;top:0;width:520px;height:270px;visibility:hidden;pointer-events:none';document.body.append(stage);
+    const renderer=P.renderer(stage,()=>null);let peak=0,overlaps=0;
+    try{
+     for(let i=0;i<30;i++){
+      renderer.hit({amount:i%4===0?400000:40000+i*900,skill:i+1,target:2,at:Date.now(),crit:i%2===0},P.normalize({...P.preset('Ember'),adaptive:false,motion:'Drift',heavyMotion:'Arc',scale:100,group:'Individual'}));
+      await new Promise(requestAnimationFrame);
+      const bounds=[...stage.querySelectorAll('.pulse-hit')].map(el=>el.getBoundingClientRect());
+      peak=Math.max(peak,bounds.length);
+      for(let a=0;a<bounds.length;a++)for(let b=a+1;b<bounds.length;b++){const x=bounds[a],y=bounds[b];if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>3&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>3)overlaps++;}
+     }
+    }finally{renderer.clear();stage.remove();}
+    return {peak,overlaps};
+   });
+   assert(motionSafety.peak>=2,'Motion fixture failed to produce concurrent hits');
+   assert.equal(motionSafety.overlaps,0,'Moving damage labels must not collide: '+JSON.stringify(motionSafety));
+   await frame.locator('#preview-mode').selectOption('Normal combat');
    await frame.getByRole('tab',{name:'Motions & Effects',exact:true}).click();
    assert.equal(await frame.locator('.pulse-advanced[open]').count(),0);
    await frame.getByRole('tab',{name:'General',exact:true}).click();
