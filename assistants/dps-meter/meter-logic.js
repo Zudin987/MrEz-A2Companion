@@ -133,6 +133,15 @@ const MeterLogic=(()=>{
    !(v.unresolvedActors>0)&&v.hpStale!==true&&!(v.hpAgeMs>5000)&&v.boss!==false&&Number.isFinite(v.elapsed??v.duration);
  }
  function enrage(view,durations){const key=String(view?.mapId??"")+":"+String(view?.npc??"");const seconds=durations?.[key];if(!predictionReady(view)||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
+ // Linear full-health benchmark, not a forecast of the boss's mechanics.
+ function bossIndicators(v,durations,showPace=true){
+  const live=v?.boss===true&&!v.dummy&&!v.ended&&!v.idle&&!v.retained&&!v.outcome;
+  const fresh=live&&v.hpStale!==true&&!(v.hpAgeMs>5000)&&Number.isFinite(v.hpPercent)&&v.hpPercent>0&&v.hpPercent<=100;
+  const stagger=fresh&&Number.isFinite(v.staggerPercent)&&v.staggerPercent>=0&&v.staggerPercent<=100?v.staggerPercent:null;
+  const key=String(v?.mapId??"")+":"+String(v?.npc??""),seconds=durations?.[key],elapsed=v?.elapsed??v?.duration;
+  const pace=showPace&&fresh&&predictionReady(v)&&Number.isFinite(v.initialHpPercent)&&v.initialHpPercent>=95&&v.initialHpPercent<=100&&Number.isFinite(seconds)&&seconds>0&&Number.isFinite(elapsed)&&elapsed>=0?Math.max(0,100*(1-elapsed/(seconds*1000))):null;
+  return {pace,stagger};
+ }
  function visibilityMode(value,legacy=false){return ["always","30","60","180","300","immediate"].includes(value)?value:legacy===true?"immediate":"30";}
  function freezeEncounter(v){return v?{...v,idle:true,retained:true,elapsed:v.duration,killEta:null,partyCurrentDps:0,groupCurrentDps:null,targets:[],targetLocked:false,rows:rows(v).map(r=>({...r,currentDps:0}))}:null;}
  function visibleEncounter(live,last,prefs,idleSince,now=Date.now()){
@@ -381,5 +390,5 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
