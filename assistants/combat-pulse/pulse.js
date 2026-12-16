@@ -1,6 +1,7 @@
 /* Shared deterministic appearance and bounded hit model; no capture or storage. */
 (function(root){
 "use strict";
+const shakeModes=["Off","Subtle","Adaptive","Cinematic"];
 const motions=["Rise","Arc","Scatter","Cascade","Impact","Still"];
 const displayModes=["Dynamic","Fixed — Replace","Fixed — Accumulate","Fixed — Stack"];
 const motionAliases={Drift:"Arc",Wave:"Arc",Sticky:"Still",Stream:"Rise"};
@@ -13,7 +14,7 @@ const tiers=["Minor","Normal","Strong","Heavy","Exceptional"];
 const iconModes=["Match damage number size","Fixed icon size","Independent scaling"];
 const durationModes=["Short","Normal","Long"],effectModes=["All hits","Heavy & exceptional","Exceptional only"];
 const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overlap"];
-const base={preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[700,1000,1200,1500,1800],tierEffect:[false,false,false,true,true],reducedMotion:false,overlay:true,lock:true,customPresets:{}};
+const base={preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[700,1000,1200,1500,1800],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
 Signature:{},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
@@ -39,7 +40,7 @@ function normalize(value={}){
  if(Object.hasOwn(motionAliases,out.motion))out.motion=motionAliases[out.motion];if(Object.hasOwn(motionAliases,out.heavyMotion))out.heavyMotion=motionAliases[out.heavyMotion];if(Object.hasOwn(layoutAliases,out.layout))out.layout=layoutAliases[out.layout];
  const limits={emphasis:[0,100],glow:[0,100],anchorX:[5,95],anchorY:[5,95],criticalScale:[75,160],criticalWeight:[400,900],criticalLife:[75,160],scale:[50,200],iconScale:[60,140],iconOpacity:[20,100],iconGap:[0,20],weight:[400,900],spacing:[-1,4],outline:[0,4],shadow:[0,5],opacity:[20,100],precision:[0,3],effectIntensity:[0,100],speed:[50,180],distance:[25,180],fadeIn:[0,30],fadeOut:[10,70],hold:[0,60],regionWidth:[30,100],regionHeight:[30,100],gap:[0,30],maxVisible:[3,24],groupMs:[30,300],minDamage:[1,1e9]};
  for(const [k,[a,b]] of Object.entries(limits))out[k]=clamp(out[k],a,b);
- for(const [k,opts] of Object.entries({overlapMode:overlapModes,duration:durationModes,effectTier:effectModes,iconMode:iconModes,displayMode:displayModes,criticalFont:["Same",...Object.keys(fonts)],motion:motions,heavyMotion:motions,effect:effects,layout:layouts,font:Object.keys(fonts),iconSide:["Left","Right"],iconShape:["Rounded","Square","Circle"],format:["Full","Compact","Precise"],group:["Individual","Combined","Accumulating","Largest hit"]}))if(!opts.includes(out[k]))out[k]=base[k];
+ for(const [k,opts] of Object.entries({impactShake:shakeModes,overlapMode:overlapModes,duration:durationModes,effectTier:effectModes,iconMode:iconModes,displayMode:displayModes,criticalFont:["Same",...Object.keys(fonts)],motion:motions,heavyMotion:motions,effect:effects,layout:layouts,font:Object.keys(fonts),iconSide:["Left","Right"],iconShape:["Rounded","Square","Circle"],format:["Full","Compact","Precise"],group:["Individual","Combined","Accumulating","Largest hit"]}))if(!opts.includes(out[k]))out[k]=base[k];
  for(const k of ["normalColor","criticalColor","strongColor","heavyColor"])if(!/^#[0-9a-f]{6}$/i.test(out[k]))out[k]=base[k];
  out.thresholds=out.thresholds.map(n=>Math.round(clamp(n,1,1e12-4))).sort((a,b)=>a-b);for(let i=1;i<4;i++)out.thresholds[i]=Math.max(out.thresholds[i],out.thresholds[i-1]+1);for(const k of ["precision","maxVisible","groupMs","minDamage"])out[k]=Math.round(out[k]);
  out.spacing=0;out.iconOpacity=100;out.iconGap=6;out.iconBorder=true;out.separator=true;out.precision=1;if(out.format==="Precise")out.format="Compact";
@@ -108,6 +109,24 @@ function animationProfile(p,tier,critical,pressure,active){
  const duration=p.tierLife[tier]/(p.speed/100)*(critical?p.criticalLife/100:1);
  const life=duration*(busy&&!heavy?.64:1);
  return {life,enter:clamp(Math.min(p.fadeIn/100,(heavy?65:35)/life),.01,.30),opacityStart:p.reducedMotion?1:.72};
+}
+// A short, bounded horizontal impulse; no changes to the main float trajectory.
+function shakeProfile(p,tier,hit,pressure=0,active=0,systemReduced=false){
+ const mode=p.impactShake??"Adaptive";
+ if(mode==="Off"||p.reducedMotion||systemReduced||hit.dot||hit.kind==="heal"||hit.kind==="incoming"||(hit.count||1)>1||hit.multi>0||(!hit.crit&&tier<3))return {amplitude:0,duration:0};
+ const crowded=pressure>=8||active>=Math.max(3,Math.ceil(p.maxVisible*.6)),extreme=pressure>=24||active>=Math.min(8,p.maxVisible);
+ if(extreme&&tier<4)return {amplitude:0,duration:0};
+ const strength=mode==="Subtle"?.5:mode==="Cinematic"?1.3:1;
+ const amplitude=Math.min(6,(tier>=4?5:tier===3?3.5:1.5)*strength*(extreme?.25:crowded?.45:1));
+ return {amplitude,duration:tier>=4?160:tier===3?120:80};
+}
+function shakeRoom(rect,occupied,w,gap,mode,amplitude){
+ // Reserve the swept horizontal footprint, respecting the selected overlap policy.
+ const limit=Math.max(0,Math.min(amplitude,rect.left-5,w-5-rect.right));
+ for(const a of [limit,limit*.5,0]){
+  const expanded={...rect,left:rect.left-a,right:rect.right+a};
+  if(a===0||occupied.every(other=>!collision(expanded,other,gap,mode)))return {amplitude:a,rect:expanded};
+ }
 }
 function freshHit(h,now=Date.now()){const stamp=Number.isFinite(h.capturedAt)?h.capturedAt:h.received;return !Number.isFinite(stamp)||now-stamp<=STREAM_MAX_AGE;}
 class StreamQueue{
@@ -271,6 +290,9 @@ function renderer(stage,resolveIcon){
   }
   if(!placement){suppressed++;return false;}
   if(placement.compactScale){const k=placement.compactScale;size*=k;ic*=k;labelWidth=labelWidth*k+16;labelHeight=labelHeight*k+12;glow=glowGeometry(size,ic,tier,p.glow);}
+  const shake=shakeProfile(p,tier,h,pressure,active.length,globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches===true);
+  const room=shakeRoom(placement.rect,fixed(p)?[]:active.map(a=>a.rect),w,gap,p.overlapMode,placement.compactScale?0:shake.amplitude);
+  placement.rect=room.rect;
   const nodes=take(),{el,icon,num,suffix,counter,cluster}=nodes;
   el.className="pulse-hit";el.dataset.tier=String(tier);icon.className="pulse-icon";num.className="pulse-number";suffix.className="pulse-critical";counter.className="pulse-count";cluster.className="pulse-text";
   el.style.cssText="left:"+placement.x+"px;top:"+placement.y+"px;font-size:"+size+"px;color:"+color+";font-family:"+font+";font-weight:"+weight+";font-style:"+(p.italic?"italic":"normal")+";letter-spacing:"+p.spacing+"px;gap:"+p.iconGap+"px;--ic:"+ic+"px;--outline:"+p.outline+"px;--shadow:"+p.shadow+"px;--glow-text:"+(glow.text*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-icon:"+(glow.icon*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-alpha:"+glow.alpha.toFixed(3)+";--effect:"+p.effectIntensity/100+";z-index:"+(tier+1);
@@ -288,12 +310,18 @@ function renderer(stage,resolveIcon){
   const totalLife=life+stackDelay,offsetAt=v=>(stackDelay+v*life)/totalLife;
   const frames=[{offset:0,opacity:opacity*profile.opacityStart,transform:pos([0,0],p.reducedMotion?1:tier>=3?.84:.94),easing:EASE_IN},...(stackDelay?[{offset:stackDelay/totalLife,opacity:0,transform:pos([0,0],.94),easing:EASE_IN}]:[]),{offset:offsetAt(t.enter),opacity,transform:pos([0,0],peak),easing:EASE_IN},{offset:offsetAt(t.hold),opacity,transform:pos(mid),easing:"ease-in-out"},{offset:offsetAt(t.exit),opacity,transform:pos(mid),easing:EASE_OUT},{offset:1,opacity:0,transform:pos(last,p.reducedMotion?1:.98)}];
   const anim=el.animate(frames,{duration:totalLife,easing:"linear",fill:"both"});item.main=anim;item.life=totalLife;item.baseLife=totalLife;item.anims.push(anim);anim.onfinish=()=>remove(item);anim.oncancel=()=>remove(item);
+  if(room.amplitude>=.4){
+   const amplitude=room.amplitude,frames=[0,1,-.72,.42,-.18,0].map((v,i)=>({offset:i/5,translate:(v*amplitude).toFixed(2)+"px 0px"}));
+   // Separate translate animations leave the parent float, stack slide and scale punch intact.
+   const opts={duration:Math.min(shake.duration,life*.35),easing:"linear"};
+   item.anims.push(icon.animate(frames,opts),cluster.animate(frames,opts));
+  }
   shown++;
   if(fx){const strength=p.effectIntensity/100*(tier>=4?.94:tier===3?.62:.40);item.anims.push(fx.animate([{opacity:0,transform:"translate(-50%,-50%) scale(.88)"},{offset:.14,opacity:strength,transform:"translate(-50%,-50%) scale(1)"},{offset:.50,opacity:strength*.72,transform:"translate(-50%,-50%) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) scale(.99)"}],{delay:stackDelay,duration:Math.min(life,tier>=4?1250:980),easing:"ease-out",fill:"both"}));}
   return true;
  }
  return {hit,prewarm,clear,reset,destroy,active:()=>active.length,stats:()=>({shown,suppressed,evicted,active:active.length,pooled:pool.length,measurements:measureCache.size,images:imageCache.size})};
 }
-const api={featuredPresets,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={shakeModes,shakeProfile,shakeRoom,featuredPresets,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);
