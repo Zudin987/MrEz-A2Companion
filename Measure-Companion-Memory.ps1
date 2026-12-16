@@ -61,6 +61,7 @@ do {
         CompanionVersion=$version
         HostCount=$hostProcesses.Count
         ChildCount=$childProcesses.Count
+        MissingProcessCount=[Math]::Max(0,$ids.Count-$processes.Count)
         HostPrivateMB=(SumMB $hostProcesses 'PrivateMemorySize64')
         ChildPrivateMB=(SumMB $childProcesses 'PrivateMemorySize64')
         TotalPrivateMB=(SumMB $processes 'PrivateMemorySize64')
@@ -79,6 +80,8 @@ do {
 Write-Host "Finished. CSV: $OutputPath"
 
 if($samples.Count -gt 0){
+    $complete=@($samples | Where-Object {$_.MissingProcessCount -eq 0})
+    $incomplete=$samples.Count-$complete.Count
     $private=@($samples | ForEach-Object {$_.TotalPrivateMB} | Sort-Object)
     $p95=$private[[Math]::Max(0,[Math]::Ceiling($private.Count*.95)-1)]
     $cpu=@($samples | ForEach-Object {$_.OneCoreCPUPercent} | Where-Object {$null -ne $_})
@@ -91,6 +94,8 @@ if($samples.Count -gt 0){
     $growth=[Math]::Round($samples[$samples.Count-1].TotalPrivateMB-$samples[0].TotalPrivateMB,2)
     Write-Host ("Scenario {0} · {1} samples · private memory p95 {2} MiB · average CPU {3}% of one logical core" -f $Scenario,$samples.Count,$p95,$cpuMean)
     Write-Host ("Peak private {0} MiB · peak aggregate working set {1} MiB · CPU p95 {2}% of one logical core · first-to-last change {3} MiB · {4} samples at/above {5} MiB" -f $peak,$workingPeak,$cpuP95,$growth,$above,$BudgetMiB)
+    Write-Host ("Complete process-tree samples: {0}/{1} (incomplete: {2})" -f $complete.Count,$samples.Count,$incomplete)
     if($EnforceBudget -and $above -gt 0){throw "Sampled private memory exceeded budget. See $OutputPath"}
+    if($EnforceBudget -and $complete.Count -lt [Math]::Ceiling($samples.Count*.95)){throw "Insufficient complete process-tree samples to verify the memory budget. See $OutputPath"}
 }
 if($EnforceBudget -and $samples.Count -eq 0){throw "No Companion process samples collected."}
