@@ -1196,6 +1196,8 @@ try{
    await yaw.fill('0');
    await preview.locator('[data-status]').filter({hasText:'In-view waypoint · Simulated camera'}).waitFor();
    await yaw.fill('90');
+   // Preview input is coalesced to the next animation frame; verify the actual rendered result.
+   await preview.locator('[data-status]').filter({hasText:'Off-screen arrow · Simulated camera'}).waitFor();
    assert.equal(await preview.locator('[data-status]').textContent(),'Off-screen arrow · Simulated camera');
    await preview.locator('summary').click();
    await fineSummary.click();

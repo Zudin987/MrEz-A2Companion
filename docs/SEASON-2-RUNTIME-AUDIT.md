@@ -47,3 +47,10 @@ Scope: all nine registered assistants plus dashboard, native capture/dispatch, d
 5. Do not release a build just because synthetic tests pass. Record known gaps explicitly.
 
 The packed source archive cannot be fully extracted in the current audit environment; its transformed runtime must be verified by existing CI and actual installed replay. No claim of flawless live behavior is made.
+
+## Third review pass
+- Windows browser run 49869503806: fast checks passed; prepared package successfully replayed all Ludra difficulties, tested original raid decoders, 100,000 bounded objective samples, and all nine staged assistants. Browser check failed solely because the coalesced waypoint preview assertion read before the next frame. Updated assertion to await the actual expected status, not to skip it.
+- Black Cloud controller previously stopped polling permanently when eligibility was temporarily false. Now rechecks eligibility every 400 ms during a live stock session without capturing any pixels while ineligible; fresh two-frame confirmation is still mandatory on recovery. Closing the session stops polling. Added regression for starting unfocused and losing eligibility mid-session.
+- DPS History: ignore a late non-final checkpoint when a final encounter is already pending; test final precedence during a blocked disk write.
+- Layout profiles: include the independent Hidden Cube compass in both native and dashboard allowlists; old profiles remain valid, 11 eligible overlays now supported. Test the new label in both layers.
+- Reviewed native dispatch byte accounting, Abyss bounded entity cache, cooldown charge/identity paths and updater download/verification/defer policy. Existing tests cover model behavior; native build and installed Windows verification remain required. No changes to decoder selection or signed/unsigned update policy in this pass.

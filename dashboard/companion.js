@@ -856,9 +856,9 @@ $("visibility-undo").onclick=()=>{
  void action(async()=>{view=await invoke("companion_workspace_restore",{changes:visibilityUndo});visibilityUndo=null;$("visibility-undo").hidden=true;},"Overlay visibility reset undone.");
 };
 const layoutProfileKey="mrez.workspace.layouts.v1";
-const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater"]);
+const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_hidden-cube-radar_navigation","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater"]);
 function validPositions(rows){
- return Array.isArray(rows)&&rows.length>=1&&rows.length<=10&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000&&(
+ return Array.isArray(rows)&&rows.length>=1&&rows.length<=layoutLabels.size&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000&&(
   r.anchor===undefined||r.anchor!==null&&typeof r.anchor.monitor==="string"&&new TextEncoder().encode(r.anchor.monitor).length<=256&&
   [r.anchor.x,r.anchor.y].every(value=>Number.isInteger(value)&&value>=0&&value<=10000)
  ));
@@ -869,7 +869,7 @@ function safeProfiles(raw){
 let profiles=[];try{profiles=safeProfiles(localStorage.getItem(layoutProfileKey))}catch{}
 let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
-const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Event timers","Performance","Combat Pulse"];
+const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Cube compass","Event timers","Performance","Combat Pulse"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
 let pendingLayoutDelete=null,pendingRecovery=null,positionUndo=null;
 function cancelRecovery(){pendingRecovery=null;$("recover-review").hidden=true;}

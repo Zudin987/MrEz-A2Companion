@@ -76,6 +76,7 @@ assert.deepEqual(written,["b:1"]);
 queue.retry();await turn();assert.deepEqual(written,["b:1","a:1"]);
 queue.add({id:"c",v:1,pause:true},false);
 for(let i=2;i<=50;i++)queue.add({id:"c",v:i},i===50);
+queue.add({id:"c",v:51},false); // delayed live checkpoint cannot replace final
 queue.add({id:"delete",v:9},true);queue.forget(["delete"]);
 release();await turn();assert.equal(queue.size(),0);assert.deepEqual(written,["b:1","a:1","c:50"]);
 console.log("PASS roadmap: server and duration isolation, anonymous transfer, sample timing, 28,800 synthetic ticks, bounded telemetry, failed writes, final flush and cancellation");

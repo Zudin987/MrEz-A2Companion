@@ -81,4 +81,12 @@ race.invalidate();const [newId,newTimer]=[...timers][0];timers.delete(newId);con
 finishOld(shopFrame("grid",area));await oldPoll;await newPoll;
 assert(!race.allowed());assert.equal([...timers.values()][0].ms,100);
 race.watch(false);assert.equal(timers.size,0);
-console.log("PASS automatic timer signature, resolution/UI scale, modal, unknown screen, stale capture and controller regression");
+// A shop session may begin while the game is unfocused, or lose focus during
+// capture. Recheck eligibility cheaply without reading any pixels until eligible.
+let eligible=false,pausedReads=0;
+const paused=win.createShopVisibility({get,sample:async()=>{pausedReads++;return shopFrame("grid",area)},eligible:()=>eligible,change:()=>{},expired:()=>{}});
+paused.watch(true);await tick();assert.equal(pausedReads,0);assert(!paused.allowed());assert.equal([...timers.values()][0].ms,400);
+eligible=true;await tick();await tick();assert(paused.allowed());assert.equal(pausedReads,2);
+eligible=false;await tick();assert(!paused.allowed());assert.equal(pausedReads,2);assert.equal([...timers.values()][0].ms,400);
+eligible=true;await tick();await tick();assert(paused.allowed());paused.watch(false);assert.equal(timers.size,0);
+console.log("PASS automatic timer signature, resolution/UI scale, modal, unknown screen, stale capture, eligibility recovery and controller regression");
