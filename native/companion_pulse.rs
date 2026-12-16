@@ -1,25 +1,41 @@
 //! Bounded display-only stream from already decoded, confirmed personal hits.
 use serde_json::Value;
-use std::{collections::VecDeque,sync::{Mutex,OnceLock,atomic::{AtomicBool,AtomicU64,Ordering}}};
+use std::{collections::VecDeque,sync::{Condvar,Mutex,OnceLock,atomic::{AtomicBool,AtomicU64,Ordering}}};
 const LIMIT:usize=128;
 static GENERATION:AtomicU64=AtomicU64::new(1);
 pub(crate) fn generation()->u64{GENERATION.load(Ordering::Acquire)}
 static ENABLED:AtomicBool=AtomicBool::new(false);
 static QUEUE:OnceLock<Mutex<VecDeque<Value>>>=OnceLock::new();
+static READY:Condvar=Condvar::new();
 fn queue()->&'static Mutex<VecDeque<Value>>{QUEUE.get_or_init(||Mutex::new(VecDeque::new()))}
 pub(crate) fn enabled()->bool{ENABLED.load(Ordering::Relaxed)}
 pub(crate) fn set_enabled(on:bool){let before=ENABLED.swap(on,Ordering::AcqRel);if before&&!on{clear();}}
 pub(crate) fn clear(){if let Some(q)=QUEUE.get(){let mut q=q.lock().unwrap_or_else(|p|p.into_inner());q.clear();GENERATION.fetch_add(1,Ordering::AcqRel);}else{GENERATION.fetch_add(1,Ordering::AcqRel);}}
-pub(crate) fn push(value:Value){
+pub(crate) fn push(mut value:Value){
  if !enabled(){return;}
  let mut q=queue().lock().unwrap_or_else(|p|p.into_inner());
  if !enabled(){return;}
  if q.len()>=LIMIT{q.pop_front();}
+ if let Some(object)=value.as_object_mut(){object.insert("capturedAt".into(),serde_json::json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64));}
  q.push_back(value);
+ drop(q);
+ READY.notify_one();
 }
 pub(crate) fn drain()->(u64,Vec<Value>){
  let mut q=queue().lock().unwrap_or_else(|p|p.into_inner());let generation=generation();
  (generation,if enabled(){q.drain(..).collect()}else{Vec::new()})
+}
+// A dedicated sleeping consumer avoids the unrelated plugin batching/idle timeout.
+// Never emit or resolve names while holding the capture queue lock.
+pub(crate) fn start(mut deliver:impl FnMut(u64,Vec<Value>)+Send+'static)->std::io::Result<()> {
+ std::thread::Builder::new().name("companion-pulse".into()).spawn(move||loop {
+  let (generation,hits)={
+   let q=queue().lock().unwrap_or_else(|p|p.into_inner());
+   let mut q=READY.wait_while(q,|q|q.is_empty()).unwrap_or_else(|p|p.into_inner());
+   (generation(),q.drain(..).collect::<Vec<_>>())
+  };
+  if enabled()&&generation==self::generation(){deliver(generation,hits);}
+ }).map(|_|())
 }
 #[cfg(test)]
 #[test]

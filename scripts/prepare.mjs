@@ -1672,17 +1672,33 @@ let pulsePlugins=prepared.get(pluginPath);
 pulsePlugins=replaceOnce(pulsePlugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_pulse;','floater native module');
 pulsePlugins=pulsePlugins.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"');
 pulsePlugins=replaceOnce(pulsePlugins,'            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter"]','            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse"]','startup floater registration proof');
+pulsePlugins=replaceOnce(pulsePlugins,'        if !self.flusher.swap(true, Ordering::SeqCst) {\n            let host = Arc::clone(self);',`        if !self.flusher.swap(true, Ordering::SeqCst) {
+            let pulse_app=app.clone();
+            let pulse_stream=match companion_pulse::start(move |generation,mut hits| {
+                if let Some(state)=pulse_app.try_state::<AppState>() {
+                    for h in &mut hits {if let Some(skill)=h["skill"].as_i64(){h["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(skill as i32));}}
+                }
+                if companion_pulse::enabled() && generation==companion_pulse::generation() {
+                    emit_plugin(&pulse_app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"generation":generation,"hits":hits}}));
+                }
+            }) {
+                Ok(())=>true,
+                Err(e)=>{tracing::warn!("Combat Pulse worker unavailable; using plugin-loop fallback: {e}");false}
+            };
+            let host = Arc::clone(self);`,'independent wake-driven floater delivery');
 pulsePlugins=replaceOnce(pulsePlugins,'    if !enabled {\n        widgets::close_all(app,id);','    if id=="combat-pulse" && !enabled {companion_pulse::set_enabled(false);}\n    if !enabled {\n        widgets::close_all(app,id);','immediate floater disable');
 pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());',`                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());
                         let pulse_on=tracker_connected&&plugin_on(&app,"combat-pulse")&&app.try_state::<AppState>().is_some_and(|state|state.data_storage.companion_pet_identity_ready()&&state.data_storage.companion_map_id().is_some_and(|map|map>0));
                         companion_pulse::set_enabled(pulse_on);
                         if pulse_on {
-                            let (generation,mut hits)=companion_pulse::drain();
-                            if let Some(state)=app.try_state::<AppState>() {
+                            // The worker owns the queue; the shared loop provides state/heartbeat only.
+                            // If thread creation failed, keep the former bounded delivery as a fallback.
+                            let (generation,mut hits)=if pulse_stream{(companion_pulse::generation(),Vec::new())}else{companion_pulse::drain()};
+                            if !hits.is_empty(){if let Some(state)=app.try_state::<AppState>() {
                                 for h in &mut hits {if let Some(skill)=h["skill"].as_i64(){h["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(skill as i32));}}
-                            }
+                            }}
                             if generation==companion_pulse::generation() && (!hits.is_empty()||second_due) {emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"generation":generation,"hits":hits}}));}
-                        } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"hits":[]}}));}`,'bounded floater stream');
+                        } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"generation":companion_pulse::generation(),"hits":[]}}));}`,'bounded floater stream');
 prepared.set(pluginPath,pulsePlugins);
 let pulseWidgets=prepared.get(profilePath);
 pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"))','floater recovery');
