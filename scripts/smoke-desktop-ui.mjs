@@ -786,7 +786,7 @@ try{
  const settingsPage=async id=>{await meter.locator('#settings-pages-'+id+'-tab').click();assert.equal(await meter.locator('#meter-panel-settings .editor-page:visible').count(),1);};
  await appearancePage('motion');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
  assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0,'Appearance must have no accordion interaction');
- assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),8);
+ assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),10);
  await shell.screenshot({path:path.join(output,'dps-appearance-presets.png')});
  const commitLook=async (full=false)=>{await meter.locator(full?'#draft-full':'#draft-style').check();await meter.locator('#apply-look').click()};
  const chooseLook=async (key,full=false)=>{
@@ -794,6 +794,11 @@ try{
   await appearancePage('presets');
   await tile.click();await commitLook(full);
  };
+ for(const [key,fill,edge] of [['ember-atelier','brush-stroke','fire'],['tideglass','cut-crystal','water']]){
+  await chooseLook(key);assert.equal(await liveSample.getAttribute('data-bar-fill'),fill);assert.equal(await liveSample.getAttribute('data-bar-edge'),edge);
+  const tip=liveSample.locator('.meter-row:not(.dead) .meter-elemental-edge:not([hidden])').first();await tip.waitFor({state:'visible'});assert(await tip.evaluate(e=>{const css=getComputedStyle(e),bar=e.parentElement.getBoundingClientRect(),r=e.getBoundingClientRect();return css.backgroundImage.includes('data:image/svg+xml')&&css.animationName==='none'&&r.width<=bar.width+1&&Math.abs(r.right-bar.right)<1;}));
+  await shell.screenshot({path:path.join(output,'dps-'+key+'.png')});
+ }
  await chooseLook('competitive');
  assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(255, 229, 102)');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'16px');
  await meter.locator('#visual-preview-size').selectOption('16');assert.equal(await liveSample.locator('.meter-row:not(.is-exiting)').count(),16);assert(await meter.locator('.appearance-preview-panel').evaluate(e=>e.scrollHeight<=e.clientHeight+2&&getComputedStyle(e).overflowY==='visible'));await meter.locator('#visual-preview-size').selectOption('8');

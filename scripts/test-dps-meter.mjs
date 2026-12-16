@@ -272,3 +272,5 @@ console.log("PASS personal ranking KDA diagnostic validation, deltas, replay, id
 assert.equal(m.appearance({barFill:"ink"}).barFill,"ink");assert.equal(m.cosmeticPatch({barFill:"ink",opacity:88}).barFill,"ink");assert.equal(m.cosmeticPatch({barFill:"ink",opacity:88}).opacity,undefined);
 
 assert.equal(m.appearance({barFill:"light-glass",gaugeFade:12}).barFill,"light-glass");assert.equal(m.appearance({gaugeFade:12}).gaugeFade,30);assert.equal(m.appearance({gaugeFade:180}).gaugeFade,100);assert.equal(m.appearance({cpColor:"#invalid"}).cpColor,undefined);assert.equal(m.cosmeticPatch({customTextColors:true,cpColor:"#66E9FF",trackOpacity:72}).cpColor,"#66e9ff");assert.equal(m.appearanceDefaults.customTextColors,false);assert.equal(m.appearanceDefaults.gaugeFade,100);
+
+for(const barFill of ["brush-stroke","cut-crystal"])assert.equal(m.appearance({barFill}).barFill,barFill);for(const barEdge of ["fire","water"])assert.equal(m.cosmeticPatch({barEdge}).barEdge,barEdge);assert.equal(m.appearance({edgeIntensity:150}).edgeIntensity,100);assert.equal(m.appearance({edgeOpacity:-1}).edgeOpacity,0);assert.equal(m.appearanceDefaults.barEdge,"off");
