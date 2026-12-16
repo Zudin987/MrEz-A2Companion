@@ -10,12 +10,13 @@ function once(s,from,to){if(s.split(from).length!==2)throw Error('Navigation anc
 function insertScript(s,filename){const re=new RegExp('<script\\b[^>]*src=["\\\'](?:\\.\\/)?'+filename.replace('.','\\.')+'["\\\'][^>]*><\\/script>');if(!re.test(s))throw Error('Missing script '+filename);return s.replace(re,m=>'<script src="navigation.js"></script>'+m);}
 function checkbox(id,label,help){return '<label class="setting"><span><b>'+label+'</b><small>'+help+'</small></span><input id="'+id+'" type="checkbox" role="switch"></label>';}
 const cube='hidden-cube-radar', raid='boss-telegraph';
+write(cube,'waypoint.js',fs.readFileSync(new URL('../assistants/shared/cube-waypoint.js',import.meta.url),'utf8'));
 for(const id of [cube,raid]){
  write(id,'navigation.js',engine);
  edit(id,'widget.html',s=>insertScript(s,'widget.js'));
  edit(id,'widget.js',s=>'if(window.a2?.widget?.name==="navigation" || new URLSearchParams(location.search).get("name")==="navigation"){DirectionNavigation.mount(window.a2);}else{\n'+s+'\n}\n');
 }
-edit(cube,'index.html',s=>{s=insertScript(s,'panel.js');const re=/<label class="setting"><span><b>Show radar<\/b>[\s\S]*?<\/label>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Directional arrow','Nearest cube · travel-relative or north-up when camera heading is unavailable.'));
+edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<label class="setting"><span><b>Show radar<\/b>[\s\S]*?<\/label>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Legacy direction compass','Movement-relative or north-up; not camera-relative.')+"<details id=\"cube-waypoint-preview\"><summary>Modern waypoint preview (not live)</summary><p>Simulated camera only. Live waypoint navigation requires a verified camera pose and game viewport. Your radar and legacy compass are unchanged.</p><div data-viewport style=\"position:relative;height:210px;min-width:0;overflow:hidden;border-radius:10px;background:linear-gradient(160deg,#35535d,#182b28);pointer-events:none\"><div style=\"position:absolute;inset:50% 0 0;background:linear-gradient(145deg,#31473e,#172a23);clip-path:polygon(0 36%,23% 2%,42% 41%,70% 10%,100% 35%,100% 100%,0 100%)\"></div><div style=\"position:absolute;left:50%;top:70%;width:2px;height:10px;background:#c2d9d4;opacity:.6\"></div></div><label>Camera rotation <input data-yaw type=\"range\" min=\"-180\" max=\"180\" value=\"60\" style=\"width:100%\"></label><label>Camera pitch <input data-pitch type=\"range\" min=\"-65\" max=\"65\" value=\"0\" style=\"width:100%\"></label><label><input data-distance-toggle type=\"checkbox\" checked> Distance</label> <label><input data-elevation-toggle type=\"checkbox\" checked> Elevation</label><p data-status aria-live=\"polite\"></p></details>");
  // Keep the independent overlay switch visible; group the two cosmetic sliders.
  const appearance=/<label class="field"><span><b>Background opacity<\/b>[\s\S]*?<\/label><label class="field"><span><b>Radar size<\/b>[\s\S]*?<\/label>/;
  if(!appearance.test(s))throw Error('Missing radar appearance fields');
@@ -29,6 +30,7 @@ edit(cube,'panel.js',s=>{
   let navEnabled=false;
   const navToggle=document.getElementById("directional-navigation");
   navToggle.disabled=true;
+  CubeWaypoint.mountPreview(document.getElementById("cube-waypoint-preview"));
   navToggle.addEventListener("change",()=>{navEnabled=navToggle.checked;void a2.storage.set("directional-navigation",navEnabled).catch(()=>{});update();});
   void a2.storage.get("directional-navigation").catch(()=>false).then(v=>{navEnabled=v===true;navToggle.checked=navEnabled;navToggle.disabled=false;update();});`);
  s=once(s,'      render(state);\n      try {',`      render(state);
