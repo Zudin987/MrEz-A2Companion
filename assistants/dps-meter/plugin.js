@@ -555,15 +555,15 @@ $("save-enrage").onclick=async()=>{if(!live||live.dummy||live.npc==null||live.ma
 const originalLook={...MeterLogic.appearanceDefaults,opacity:64,overall:100,scale:110};
 const builtins=Object.fromEntries(Object.entries({
  "original":{},
- "rounded":{"meterStyle":"crystal","barShape":"rounded","barBasis":"leader","barOpacity":83,"rowHeight":25,"barFill":"glass","ownHighlight":"edge","barBrightness":119,"barSaturation":110,"barContrast":115,"fontFamily":"segoe","numberFont":"bahnschrift","panelTint":55,"panelColor":"#192937","panelRadius":10,"accentColor":"#9fdbe9","headerStyle":"minimal","rowGap":2,"highlightColor":"#99eafb","barSheen":48,"rowStyle":"flat","panelBorderColor":"#688fa6","footerStyle":"minimal","iconStyle":"clean"},
- "combat":{"meterStyle":"combat","barShape":"rounded","barBasis":"leader","barOpacity":90,"rowHeight":27,"barFill":"gradient","numberFormat":"full","ownHighlight":"border","showColumnLabels":false,"barBrightness":112,"barSaturation":115,"barContrast":108,"gradientDirection":"vertical","fontFamily":"trebuchet","numberFont":"bahnschrift","highlightColor":"#efd19a","highlightStrength":80,"headerStyle":"fantasy","panelRadius":12,"accentColor":"#edc584","panelTint":46,"panelColor":"#29201e","panelBorderColor":"#b49765","rowGap":4,"numberWeight":"bold","textShadow":"soft"},
+ "rounded":{"meterStyle":"standard","barShape":"soft","barBasis":"leader","barOpacity":78,"rowHeight":25,"barFill":"satin","barColorMode":"muted","barSaturation":95,"barSheen":8,"ownHighlight":"edge","highlightColor":"#9dbfd8","highlightStrength":48,"fontFamily":"segoe","numberFont":"segoe","numberWeight":"semibold","panelColor":"#172530","panelTint":65,"panelRadius":9,"panelBorder":1,"panelBorderColor":"#516b80","panelShadow":"subtle","opacity":60,"headerStyle":"minimal","footerStyle":"minimal","rowStyle":"flat","rowGap":2,"rowRadius":3,"accentColor":"#b0cfe4","animation":"gentle","motion":true,"motionIntensity":18,"motionRankFlash":false},
+ "combat":{"meterStyle":"standard","barShape":"soft","barBasis":"leader","barOpacity":84,"rowHeight":26,"barFill":"gradient","gradientDirection":"horizontal","barColorMode":"muted","barBrightness":100,"barSaturation":85,"barSheen":0,"ownHighlight":"underline","highlightColor":"#dcc9a2","highlightStrength":53,"fontFamily":"segoe","numberFont":"segoe","numberWeight":"semibold","panelColor":"#242520","panelTint":60,"panelRadius":6,"panelBorder":1,"panelBorderColor":"#686452","panelShadow":"subtle","accentColor":"#dfcba6","headerStyle":"fantasy","footerStyle":"minimal","rowStyle":"flat","rowGap":2,"rowRadius":2,"animation":"gentle","motion":true,"motionIntensity":20,"motionRankFlash":false},
  "minimal":{"meterStyle":"obsidian","barShape":"original","barBasis":"leader","barOpacity":64,"rowHeight":22,"barFill":"minimal","ownHighlight":"underline","barColorMode":"muted","barBrightness":95,"fontFamily":"segoe","numberFont":"consolas","numberWeight":"semibold","panelTint":65,"panelColor":"#11171e","panelBorder":0,"panelShadow":"off","headerStyle":"minimal","footerStyle":"minimal","rowStyle":"flat","animation":"instant","motion":false,"showPerformance":false,"rowGap":1,"iconStyle":"mono","highlightColor":"#b6c6d5","panelRadius":3,"accentColor":"#bbc6cf","showColumnLabels":false},
- "competitive":{"meterStyle":"vivid","barShape":"angle","barBasis":"leader","barOpacity":92,"rowHeight":26,"barFill":"gradient","ownHighlight":"class","barColorMode":"vivid","barBrightness":112,"barContrast":107,"barSaturation":115,"fontFamily":"bahnschrift","numberFont":"bahnschrift","numberWeight":"bold","textShadow":"soft","rowStyle":"flat","headerStyle":"strong","panelRadius":4,"highlightStrength":85,"barEdge":"line","rowGap":1,"accentColor":"#8ecbff","highlightColor":"#c2e7ff"},
- "high-contrast":{"meterStyle":"broadcast","opacity":100,"overall":100,"barShape":"soft","barBasis":"leader","rowHeight":30,"barOpacity":76,"barFill":"solid","ownHighlight":"number","barColorMode":"contrast","barBrightness":104,"barContrast":115,"fontFamily":"verdana","numberFont":"arial","numberWeight":"bold","textShadow":"outline","headerStyle":"framed","footerStyle":"pills","panelTint":70,"panelColor":"#11151c","rowBorder":1,"animation":"instant","motion":false,"highlightColor":"#fff196","highlightStrength":96,"rowStyle":"split","rowGap":2,"numberSize":110,"headerSize":110,"panelRadius":4,"accentColor":"#ffdf81"},
+ "competitive":{"meterStyle":"standard","barShape":"original","barBasis":"leader","barOpacity":75,"rowHeight":21,"barFill":"ink","barColorMode":"class","barBrightness":92,"barSaturation":90,"ownHighlight":"edge","highlightStrength":60,"highlightColor":"#b1d1e0","fontFamily":"segoe","numberFont":"consolas","numberWeight":"semibold","smallSize":90,"headerSize":95,"panelColor":"#121b22","panelTint":75,"panelRadius":2,"panelBorder":0,"panelShadow":"off","accentColor":"#acd1de","headerStyle":"minimal","footerStyle":"minimal","rowStyle":"flat","rowGap":0,"rowRadius":0,"animation":"instant","motion":false},
+ "high-contrast":{"meterStyle":"standard","barShape":"soft","barBasis":"leader","barOpacity":78,"rowHeight":25,"barFill":"ink","barColorMode":"single","singleColor":"#a3adba","ownHighlight":"name","highlightColor":"#f0f3f5","highlightStrength":65,"fontFamily":"segoe","numberFont":"segoe","numberWeight":"semibold","panelColor":"#20242a","panelTint":90,"panelRadius":5,"panelBorder":1,"panelBorderColor":"#454b52","panelShadow":"off","opacity":88,"accentColor":"#c5cdd5","headerStyle":"minimal","footerStyle":"minimal","rowStyle":"flat","rowGap":1,"rowRadius":2,"animation":"smooth","motion":true,"motionIntensity":12,"motionRankFlash":false},
  "standby-silk":{"meterStyle":"standard","headerStyle":"portrait","barShape":"soft","barFill":"satin","barColorMode":"muted","barSaturation":85,"barBrightness":100,"barOpacity":90,"barSheen":15,"rowHeight":27,"rowGap":3,"rowRadius":4,"rowStyle":"flat","rowOpacity":92,"ownHighlight":"border","highlightStrength":43,"highlightColor":"#d9bb84","fontFamily":"segoe","numberFont":"segoe","numberWeight":"semibold","numberSize":110,"panelColor":"#1b1e28","panelTint":48,"panelRadius":8,"panelBorder":1,"panelBorderColor":"#6d625a","panelShadow":"subtle","accentColor":"#e8cc9c","footerStyle":"minimal","animation":"gentle","motion":true},
- "aurora":{"meterStyle":"arcane","barShape":"bevel","barBasis":"leader","rowHeight":28,"barOpacity":76,"barFill":"metal","ownHighlight":"glow","barBrightness":108,"barSaturation":125,"barContrast":110,"fontFamily":"georgia","numberFont":"bahnschrift","numberWeight":"bold","rowStyle":"card","rowGap":3,"rowRadius":5,"barSheen":32,"accentColor":"#e3c3f7","highlightColor":"#e2c4ff","panelColor":"#251c2b","panelTint":55,"panelRadius":8,"headerStyle":"original","footerStyle":"boxed","panelBorderColor":"#9478a9","textShadow":"soft"}
+ "aurora":{"meterStyle":"standard","barShape":"soft","barBasis":"leader","barOpacity":82,"rowHeight":26,"barFill":"ink","barColorMode":"muted","barBrightness":112,"barSaturation":95,"ownHighlight":"edge","highlightColor":"#a9aecf","highlightStrength":45,"fontFamily":"segoe","numberFont":"segoe","numberWeight":"semibold","panelColor":"#0c1019","panelTint":100,"panelRadius":7,"panelBorder":1,"panelBorderColor":"#3e455a","panelShadow":"subtle","opacity":85,"accentColor":"#adb7d8","headerStyle":"transparent","footerStyle":"minimal","rowStyle":"flat","rowGap":2,"rowRadius":3,"animation":"gentle","motion":true,"motionIntensity":18,"motionRankFlash":false}
 }).map(([key,value])=>[key,{...originalLook,...value}]));
-const presetLabels={"original":"Companion Original","rounded":"Glacier","combat":"Gilded Vanguard","minimal":"Obsidian Minimal","competitive":"Prism Competitive","high-contrast":"Broadcast Contrast","aurora":"Arcane Alloy","standby-silk":"Standby Silk"};
+const presetLabels={"original":"Companion Original","rounded":"Phantom Glass","combat":"Aether","minimal":"Obsidian Minimal","competitive":"Tactical","high-contrast":"Monochrome","aurora":"Eclipse","standby-silk":"Standby Silk"};
 function matchesLook(look){return Object.entries(visualPatch(look)).every(([key,value])=>prefs[key]===value);}
 function syncAppearancePreset(){
  // Bar fill has one canonical selector; no duplicate gallery to synchronize.
@@ -649,7 +649,7 @@ function applyLook(values,base="",remember=true){
 // A preview is disposable UI state. Saved full looks and activity overrides
 // keep their legacy schema. Never send a draft to the overlay or to storage.
 let lookDraft=null;
-const protectedLookKeys=new Set(MeterLogic.appearanceKeys.filter(k=>!MeterLogic.cosmeticKeys.includes(k)));
+let lastApplyFull=false;
 function visualPatch(values){
  return MeterLogic.cosmeticPatch(values);
 }
@@ -659,7 +659,8 @@ function previewLook(values,base,title){
  lookDraft={values:checked,base,title};
  $("appearance-before").setAttribute("aria-pressed","false");
  $("appearance-before").textContent="Compare previous look";
- $("draft-full").checked=false;
+ $("draft-full").checked=lastApplyFull;
+ $("draft-style").checked=!lastApplyFull;
  $("look-review").hidden=false;
  updateDraft();
  $("apply-look").focus({preventScroll:true});
@@ -668,10 +669,9 @@ function updateDraft(){
  if(!lookDraft)return;
  const full=$("draft-full").checked;
  lookDraft.patch=full?lookDraft.values:visualPatch(lookDraft.values);
- const changed=Object.keys(lookDraft.patch).filter(k=>lookDraft.patch[k]!==prefs[k]);
- const extra=changed.filter(k=>protectedLookKeys.has(k)||k.startsWith("standby"));
- $("look-status").textContent=lookDraft.title+" · "+changed.length+" changes. "+
-  (full?(extra.length?"Also changes "+extra.map(k=>$(k)?.closest("label")?.querySelector("b")?.textContent||k).join(", ")+".":"No extra fields change."):"Keeps bar meaning, columns, size, panel opacity, overall opacity and standby.");
+ $("look-status").textContent=lookDraft.title;
+ $("look-mode-note").textContent=full?"Replaces saved display and Standby appearance settings. Personal photo, tracking and encounter history are kept.":"Keeps bar calculation, displayed columns, overlay scale and panel opacity, and Standby settings.";
+ $("apply-look").textContent=full?"Apply complete look":"Apply appearance";
  paintAppearance();
 }
 function discardDraft(redraw=true){
@@ -681,9 +681,11 @@ function discardDraft(redraw=true){
 }
 $("cancel-look").onclick=()=>{discardDraft();document.querySelector('#appearance-pages [aria-selected="true"]')?.focus({preventScroll:true})};
 $("draft-full").onchange=updateDraft;
+$("draft-style").onchange=updateDraft;
 $("apply-look").onclick=()=>{
  if(!lookDraft)return;
  const {patch,base,title}=lookDraft;
+ lastApplyFull=$("draft-full").checked;
  discardDraft(false);
  applyLook({...MeterLogic.appearance(prefs),...patch},base);
  appearanceFeedback(title+" applied.");
@@ -833,8 +835,8 @@ const standbySection=disclosure("standby-editor","Standby card and photo",[$("me
 const gallery=document.querySelector(".theme-gallery");
 const allLooks=$("all-looks");
 function expandLooks(yes){
- allLooks.setAttribute("aria-expanded",String(yes));allLooks.textContent=yes?"Show featured":"All 7 looks";
- for(const b of gallery.querySelectorAll("[data-theme-key]"))b.hidden=!yes&&!["original","minimal","high-contrast"].includes(b.dataset.themeKey);
+ allLooks.setAttribute("aria-expanded",String(yes));allLooks.textContent=yes?"Show featured":"All 8 looks";
+ for(const b of gallery.querySelectorAll("[data-theme-key]"))b.hidden=!yes&&!["original","minimal","standby-silk"].includes(b.dataset.themeKey);
 }
 allLooks.onclick=()=>expandLooks(allLooks.getAttribute("aria-expanded")!=="true");
 expandLooks(false);

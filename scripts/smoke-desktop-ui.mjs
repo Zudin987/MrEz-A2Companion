@@ -788,7 +788,7 @@ try{
  assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0,'Appearance must have no accordion interaction');
  assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),8);
  await shell.screenshot({path:path.join(output,'dps-appearance-presets.png')});
- const commitLook=async (full=false)=>{if(full)await meter.locator('#draft-full').check();await meter.locator('#apply-look').click()};
+ const commitLook=async (full=false)=>{await meter.locator(full?'#draft-full':'#draft-style').check();await meter.locator('#apply-look').click()};
  const chooseLook=async (key,full=false)=>{
   const tile=meter.locator('[data-theme-key="'+key+'"]');
   await appearancePage('presets');
@@ -803,9 +803,15 @@ try{
  await meter.locator('[data-theme-key=high-contrast]').click();
  await meter.locator('#cancel-look').click();
  assert.equal(await meter.locator('#look-review').isVisible(),false);
- await chooseLook('high-contrast',true);
- await meter.getByText('Broadcast Contrast applied.',{exact:true}).waitFor();
- assert.equal(await meter.locator('#opacity').inputValue(),'100');
+ await meter.locator('[data-theme-key=high-contrast]').click();
+ assert.equal(await meter.locator('#draft-style').isChecked(),true);
+ assert.equal(await meter.locator('#apply-look').textContent(),'Apply appearance');
+ await meter.locator('#draft-full').check();assert.equal(await meter.locator('#apply-look').textContent(),'Apply complete look');
+ await commitLook(true);
+ await meter.getByText('Monochrome applied.',{exact:true}).waitFor();
+ assert.equal(await meter.locator('#opacity').inputValue(),'88');
+ await meter.locator('[data-theme-key=original]').click();assert.equal(await meter.locator('#draft-full').isChecked(),true);await commitLook(false);
+ assert.equal(await meter.locator('#opacity').inputValue(),'88','Appearance-only preserves panel opacity');
  await chooseLook('original',true);
  await meter.locator('#meter-tab-appearance').click();
  await appearancePage('standby');assert(await meter.locator('#standby-image').isVisible(),'Standby card must be directly editable');
@@ -874,7 +880,7 @@ try{
  await meter.locator('#meter-tab-appearance').click();
  await chooseLook('rounded',true);
  const appearance=meter.locator('#appearance-live-preview');
- assert.equal(await appearance.getAttribute('data-bar-shape'),'rounded');
+ assert.equal(await appearance.getAttribute('data-bar-shape'),'soft');
  assert.equal(await meter.locator('#appearance-preset').inputValue(),'rounded');
  assert(await appearance.evaluate(root=>{
   const label=root.querySelector('.meter-head .metric').getBoundingClientRect();
@@ -884,38 +890,38 @@ try{
  assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
  await appearancePage('fonts');await meter.locator('#quick-text-size').selectOption('115');assert.equal(await meter.locator('#nameSize').inputValue(),'115');await meter.locator('#appearance-undo').click();await appearancePage('layout');await meter.locator('#percentBasis').selectOption('leader');
  assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
- assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier');
- await meter.locator('#barShape').selectOption('soft');
- assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier (Modified)');
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Phantom Glass');
+ await meter.locator('#barShape').selectOption('original');
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Phantom Glass (Modified)');
  await meter.locator('#preset-reapply').click();await commitLook();assert.equal(await meter.locator('#percentBasis').inputValue(),'leader');
- assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Glacier');
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Phantom Glass');
  await meter.locator('#meter-tab-settings').click();await settingsPage('general');assert(await meter.locator('#playerFilter').isVisible());await meter.locator('#meter-tab-appearance').click();
  assert((await appearance.locator('.meter-row:not(.is-exiting)').count())>1);
 
  const sampleTick=await appearance.getAttribute('data-preview-tick');await meter.locator('#appearance-replay').click();assert.notEqual(await appearance.getAttribute('data-preview-tick'),sampleTick);
- await chooseLook('aurora');assert.equal(await appearance.getAttribute('data-bar-fill'),'metal');assert.equal(await meter.locator('[data-theme-key=aurora]').getAttribute('aria-pressed'),'true');await meter.locator('#visual-preview-size').selectOption('3');assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),3);await meter.locator('#visual-preview-state').selectOption('dead');await appearance.locator('.meter-row.own.dead').waitFor();await meter.locator('#visual-preview-state').selectOption('normal');await meter.locator('#visual-preview-size').selectOption('8');
+ await chooseLook('aurora');assert.equal(await appearance.getAttribute('data-bar-fill'),'ink');assert.equal(await meter.locator('[data-theme-key=aurora]').getAttribute('aria-pressed'),'true');await meter.locator('#visual-preview-size').selectOption('3');assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),3);await meter.locator('#visual-preview-state').selectOption('dead');await appearance.locator('.meter-row.own.dead').waitFor();await meter.locator('#visual-preview-state').selectOption('normal');await meter.locator('#visual-preview-size').selectOption('8');
  await appearancePage('bars');
  assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1,'Only one appearance category should be visible');
  assert(await meter.locator('#appearance-live-preview').isVisible(),'Preview remains visible during editing');
  await meter.locator('#appearance-pages-bars-tab').press('ArrowRight');assert.equal(await meter.locator('#appearance-pages-fonts-tab').getAttribute('aria-selected'),'true');await appearancePage('bars');
  await shell.screenshot({path:path.join(output,'dps-appearance-bars.png')});await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
  await chooseLook('combat',true);
- assert.equal(await appearance.getAttribute('data-meter-style'),'combat');
- assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Gilded Vanguard');
- assert.equal(await appearance.locator('.meter-head').isVisible(),false);
+ assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
+ assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Aether');
+ assert.equal(await appearance.locator('.meter-head').isVisible(),true);
  assert.match(await appearance.locator('.meter-row .share').first().textContent(),/^\d+\.\d%$/);
- assert(await appearance.locator('.meter-row .metric').first().evaluate(e=>getComputedStyle(e,'::after').content.includes('/s')));
+ assert.equal(await appearance.getAttribute('data-header-style'),'fantasy');
  await appearancePage('profiles');
  await meter.locator('#preset-export').click();
  const exported=JSON.parse(await meter.locator('#preset-json').inputValue());
- assert.equal(exported.appearance.meterStyle,'combat');
+ assert.equal(exported.appearance.meterStyle,'standard');
  delete exported.appearance.meterStyle;
  await meter.locator('#preset-json').fill(JSON.stringify(exported));
  await meter.locator('#preset-import').click();await commitLook(true);
  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
  await meter.getByRole('button',{name:'Restore default appearance',exact:true}).click();await commitLook(true);
  await meter.locator('#appearance-undo').click();
- assert.equal(await appearance.getAttribute('data-bar-shape'),'rounded');
+ assert.equal(await appearance.getAttribute('data-bar-shape'),'soft');
  await meter.getByRole('button',{name:'Restore default appearance',exact:true}).click();await commitLook(true);
  assert.equal(await appearance.getAttribute('data-bar-shape'),'original');
  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
@@ -955,11 +961,11 @@ try{
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
   await meter.locator('#theme-'+scope).selectOption('competitive');assert(!await meter.locator('#theme-full-'+scope).isChecked());
   await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
-  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='vivid',scope);
+  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='standard'&&window.testMeterPayload.prefs.barFill==='ink',scope);
   assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),await meter.locator('#barBasis').inputValue());assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
   assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
   await meter.locator('#theme-'+scope).selectOption('');
-  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.meterStyle==='standard');
+  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.meterStyle==='standard'&&window.testMeterPayload.prefs.barFill==='original');
  }
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{outside:false,ping:90,averagePing:91}});
