@@ -4,13 +4,22 @@ const CombatIcons=(()=>{
  const valid=/^[A-Za-z0-9_]+\.(?:png|webp)$/;
  const local=globalThis.CompanionSkillIndex;
  const normalized=name=>typeof name==="string"?name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g," "):"";
- function resolve(id,kind="skill",name=""){
+ const canonical=name=>normalized(name).replace(/[‘’]/g,"'");
+ const aliases={fighter:"brawler",elementalist:"spiritmaster",guardian:"templar",warrior:"gladiator",swordman:"gladiator",swordsman:"gladiator",mage:"sorcerer",healer:"cleric",scout:"assassin"};
+ const classKey=job=>{const key=String(job||"").toLowerCase().replace(/[^a-z]/g,"");return Object.hasOwn(aliases,key)?aliases[key]:key;};
+ const byClass=local?.byClassName||{};
+ const ambiguous=new Set(local?.ambiguousNames||[]);
+ const knownClassNames=new Set(Object.values(byClass).flatMap(map=>Object.keys(map)));
+ function resolve(id,kind="skill",name="",job=""){
   if(kind==="skill"&&local){
    const code=String(id??"");
    const exact=/^\d{1,10}$/.test(code)&&Object.hasOwn(local.byId,code)?local.byId[code]:null;
-   // No speculative family truncation; only the supplied exact IDs and names.
-   const key=exact?"":normalized(name);
-   const file=exact||(key&&Object.hasOwn(local.byName,key)?local.byName[key]:null);
+   // No speculative family truncation: exact IDs come from the pinned catalogue.
+   const raw=exact?"":normalized(name),key=canonical(raw),c=classKey(job);
+   const classMap=Object.hasOwn(byClass,c)?byClass[c]:null;
+   const classFile=classMap&&Object.hasOwn(classMap,key)?classMap[key]:null;
+   const blocked=ambiguous.has(key)||(classMap&&knownClassNames.has(key)&&!classFile);
+   const file=exact||classFile||(!blocked&&key?(Object.hasOwn(local.byName,key)?local.byName[key]:Object.hasOwn(local.byName,raw)?local.byName[raw]:null):null);
    return typeof file==="string"&&/^[A-Za-z0-9_]+\.webp$/.test(file)?"assets/skills/"+file:null;
   }
   const code=String(id??"");
@@ -22,8 +31,8 @@ const CombatIcons=(()=>{
   return typeof file==="string"&&valid.test(file)?"assets/combat-icons/"+file:null;
  }
  const states=new WeakMap();
- function paint(el,id,kind="skill",fallback="",name=""){
-  const url=resolve(id,kind,name),previous=states.get(el);
+ function paint(el,id,kind="skill",fallback="",name="",job=""){
+  const url=resolve(id,kind,name,job),previous=states.get(el);
   if(previous&&previous.url===url&&previous.fallback===fallback)return;
   const state={url,fallback};states.set(el,state);
   delete el.dataset.combatIcon;el.textContent=fallback;

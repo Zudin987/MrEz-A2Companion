@@ -136,6 +136,26 @@ assert.equal(localIcons.resolve(1,"skill","bad"),null);
 assert.equal(localIcons.resolve(1,"effect","Voice of Doom"),null);
 assert.match(read("dps-meter","combat-icons-data.js"),/globalThis\.CompanionSkillIndex=/);
 console.log("PASS combat icon lookup: local exact IDs, normalized names, legacy effect IDs, missing assets and unsafe paths.");
+
+// The build must stage the merged index for both the meter and damage floater.
+const mergedIcons=vm.runInNewContext(read("dps-meter","combat-icons-data.js")+"\nCompanionSkillIndex");
+assert.equal(Object.keys(mergedIcons.byClassName).length,9);
+for(const map of Object.values(mergedIcons.byClassName))assert.equal(Object.keys(map).length,35);
+assert(Object.keys(mergedIcons.byId).length>4000);
+assert.equal(mergedIcons.byId["12040000"],"icon_te_skill_006.webp");
+assert.equal(mergedIcons.byId["19200000"],"brawler_exploding_fist.webp");
+const mergedApi=vm.runInNewContext(iconCode+"\nCombatIcons",{CompanionSkillIndex:mergedIcons});
+assert.equal(mergedApi.resolve(19200000),"assets/skills/brawler_exploding_fist.webp");
+assert.equal(mergedApi.resolve(99999999,"skill","Exploding Fist","Fighter"),"assets/skills/brawler_exploding_fist.webp");
+assert.equal(mergedApi.resolve(99999999,"skill","Defiance","Brawler"),"assets/skills/brawler_defiance.webp");
+assert.equal(mergedApi.resolve(99999999,"skill","Defiance"),null);
+assert.equal(mergedApi.resolve(99999999,"skill","Exploding Fist","Cleric"),null);
+assert.equal(mergedApi.resolve(99999999,"skill","Earth’s Retribution","Cleric"),"assets/skills/"+mergedIcons.byClassName.cleric["earth's retribution"]);
+assert.equal(mergedApi.resolve(99999999,"skill","Condemnation","Cleric"),"assets/skills/icon_cl_skill_035.webp");
+assert.equal(mergedApi.resolve(99999999,"skill","Unknown skill"),null);
+assert.equal(read("combat-pulse","combat-icons-data.js"),read("dps-meter","combat-icons-data.js"));
+console.log("PASS merged screenshot lookup, nine classes, exact catalogue variants, class aliases and ambiguous names.");
+
 const colored=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogic");for(const job of ["templar","gladiator","assassin","ranger","sorcerer","elementalist","cleric","chanter","fighter"])assert.match(colored.color(job),/^#[0-9a-f]{6}$/i);
 
 assert.equal(events.filter(x=>x.id.startsWith("boss-executor-")).length,3);assert.equal(bosses.find(x=>x.id==="field:2001").starts.join(","),"630,1350");

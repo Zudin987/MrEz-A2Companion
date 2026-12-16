@@ -5,6 +5,7 @@ import {iconColor} from './icon-palette.mjs';
 import {stageShopVision} from './stage-shop-vision.mjs';
 import {simplifyAssistants} from './simplify-assistants.mjs';
 import {stageCombatIcons} from './combat-icon-pack.mjs';
+import {mergeSkillIcons} from './skill-icon-index.mjs';
 import {buildHistoryContent} from './history-content-catalog.mjs';
 
 const bundle = path.resolve(process.argv[2]);
@@ -63,14 +64,16 @@ for(const id of ['dps-meter','heal-alert','combat-pulse'])for(const name of ['co
 stageCombatIcons(bundle,upstream,process.argv[3]);
 // The supplied skill pack is staged with the meter, independent of the optional legacy cache.
 const skillDir=path.join(meterDir,'assets','skills');
-const skillIndex=JSON.parse(fs.readFileSync(path.join(skillDir,'skill-index.json'),'utf8'));
-if(skillIndex.schemaVersion!==1||!skillIndex.byId||!skillIndex.byName)throw Error('Invalid local skill index');
-for(const file of new Set([...Object.values(skillIndex.byId),...Object.values(skillIndex.byName)])){
+const legacySkillIndex=JSON.parse(fs.readFileSync(path.join(skillDir,'skill-index.json'),'utf8'));
+const screenshots=JSON.parse(fs.readFileSync(path.join(skillDir,'MrEz_Screenshot_Skill_Lookup.json'),'utf8'));
+const skillCatalog=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/skills/en.json'),'utf8'));
+const skillIndex=mergeSkillIcons(legacySkillIndex,screenshots,skillCatalog);
+for(const file of new Set([...Object.values(skillIndex.byId),...Object.values(skillIndex.byName),...Object.values(skillIndex.byClassName).flatMap(Object.values),...Object.values(screenshots.byClassName).flatMap(Object.values)])){
  if(typeof file!=='string'||!/^[A-Za-z0-9_]+\.webp$/.test(file)||!fs.statSync(path.join(skillDir,file)).isFile())throw Error('Missing or invalid local skill icon: '+file);
  const bytes=fs.readFileSync(path.join(skillDir,file));
  if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Invalid WebP: '+file);
 }
-fs.appendFileSync(path.join(meterDir,'combat-icons-data.js'),'globalThis.CompanionSkillIndex='+JSON.stringify({byId:skillIndex.byId,byName:skillIndex.byName})+';\n');
+fs.appendFileSync(path.join(meterDir,'combat-icons-data.js'),'globalThis.CompanionSkillIndex='+JSON.stringify(skillIndex)+';\n');
 // The floater uses the exact same local icon index as the meter.
 const pulseDir=path.join(bundle,'combat-pulse');
 // Ship only the six approved transparent impact textures.
