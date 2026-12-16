@@ -108,7 +108,7 @@ class StreamQueue{
   this.items.push({hit,due});this.lastAt=at;this.lastDue=due;return true;
  }
  take(now,wall=Date.now()){
-  const pressure=this.items.length,budget=pressure>=64?6:pressure>=24?4:pressure>=8?3:2,out=[];
+  const pressure=this.items.length,budget=pressure>=64?6:pressure>=24?4:pressure>=8?3:1,out=[];
   while(this.items.length&&out.length<budget){
    const next=this.items[0];
    if(!freshHit(next.hit,wall)){this.items.shift();continue;}

@@ -16,7 +16,7 @@ pub(crate) fn push(mut value:Value){
  let mut q=queue().lock().unwrap_or_else(|p|p.into_inner());
  if !enabled(){return;}
  if q.len()>=LIMIT{q.pop_front();}
- if let Some(object)=value.as_object_mut(){object.insert("capturedAt".into(),serde_json::json!(crate::clock::now_ms()));}
+ if let Some(object)=value.as_object_mut(){object.insert("capturedAt".into(),serde_json::json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64));}
  q.push_back(value);
  drop(q);
  READY.notify_one();

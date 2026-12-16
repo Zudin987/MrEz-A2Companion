@@ -46,3 +46,9 @@ assert.equal(P.freshHit({capturedAt:1000,received:1800},1800),false);
 assert.equal(P.freshHit({received:1000},1001),true);
 stream.clear();assert.equal(stream.length,0);assert.equal(stream.take(100,1000).hits.length,0);
 console.log("Continuous floater delivery and bounded pacing tests passed");
+
+// A low-pressure burst must not show two new hits in one display frame,
+// even if both are already due (e.g. first callback at 60 Hz).
+const framePacing=new P.StreamQueue();framePacing.push(event(1000),0);framePacing.push(event(1000),0);
+assert.equal(framePacing.take(16,1000).hits.length,1);
+assert.equal(framePacing.take(32,1000).hits.length,1);
