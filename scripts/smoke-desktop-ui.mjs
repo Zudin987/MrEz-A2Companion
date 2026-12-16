@@ -814,16 +814,25 @@ try{
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  assert.equal(await standby.locator('.standby-charge').textContent(),' +90');
  assert.equal(await standby.getByText('160 ms',{exact:true}).getAttribute('data-quality'),'bad');
+ // Test the new FPS selection before switching to the legacy average-ping combination.
+ if(!(await meter.locator('#standby-info-fps').isChecked())){await meter.locator('#standby-info-average').uncheck();await meter.locator('#standby-info-fps').check();}
+ assert.equal(await standby.getByText('144 FPS',{exact:true}).getAttribute('data-quality'),'good');
+ assert.equal(await meter.locator('#standby-info-jitter').isDisabled(),true);
+ await meter.locator('#standby-info-fps').uncheck();await meter.locator('#standby-info-average').check();
  assert.equal(await standby.getByText('91 ms',{exact:true}).getAttribute('data-quality'),'good');
- assert.equal(await standby.getByText('FPS',{exact:true}).count(),0);
  assert(await standby.locator('.reading-now').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=18));
  for(const [period,label,ping] of [['30','30 s',75],['60','1 min',82],['300','5 min',86],['600','10 min',91]]){
   await meter.locator('#meter-tab-settings').click();await settingsPage('display');await meter.locator('#performanceWindow').selectOption(period);await meter.locator('#meter-tab-appearance').click();await appearancePage('standby');
   await standby.getByText(label+' avg ping',{exact:true}).waitFor();
   await standby.getByText(ping+' ms',{exact:true}).waitFor();
-  await shell.waitForFunction(seconds=>window.testMeterPayload?.standby?.performanceWindow===seconds&&!('fps' in window.testMeterPayload.standby),Number(period));
+  await shell.waitForFunction(seconds=>window.testMeterPayload?.standby?.performanceWindow===seconds&&window.testMeterPayload.standby.fps===144,Number(period));
+  assert.equal(await meter.locator('#standbyPerformanceWindow').inputValue(),period);
   await appearancePage('layout');await meter.locator('#appearance-live-preview .telemetry-heading').getByText('Now / '+label+' avg',{exact:true}).waitFor();await appearancePage('standby');
  }
+ await meter.locator('#standbyPerformanceWindow').selectOption('60');
+ await standby.getByText('1 min avg ping',{exact:true}).waitFor();
+ await meter.locator('#meter-tab-settings').click();await settingsPage('display');assert.equal(await meter.locator('#performanceWindow').inputValue(),'60');
+ await meter.locator('#performanceWindow').selectOption('600');await meter.locator('#meter-tab-appearance').click();await appearancePage('standby');
  const photoFixture=fs.readFileSync(path.join(bundle,'dps-meter','assets','standby.webp')).toString('base64');
  const choosePhoto=async (base64=photoFixture,key)=>{
   const count=await shell.evaluate(base64=>{

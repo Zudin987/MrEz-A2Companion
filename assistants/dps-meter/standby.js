@@ -57,6 +57,8 @@ const StandbyCard = (() => {
     const energy = stat("Odyle Energy", "standby-energy-value");
     const ping = stat("Ping", "standby-reading reading-now");
     const averagePing = stat("Average ping", "standby-reading reading-average");
+    const fps=stat("FPS","standby-reading reading-fps"),averageFps=stat("Average FPS","standby-reading reading-average-fps"),jitter=stat("Jitter","standby-reading reading-jitter"),event=stat("Next event","standby-reading reading-event");
+    const groups={energy:energy.group,ping:ping.group,average:averagePing.group,fps:fps.group,avgfps:averageFps.group,jitter:jitter.group,event:event.group};
     const basic = el("span", "");
     const cap = el("span", "standby-unit");
     const charged = el("span", "standby-unit standby-charge");
@@ -65,10 +67,10 @@ const StandbyCard = (() => {
     track.setAttribute("aria-hidden", "true");
     track.append(fill);
     energy.value.append(basic, cap, charged, track);
-    stats.append(energy.group, ping.group, averagePing.group);
+    stats.append(...Object.values(groups));
     const pvp=el("section","standby-pvp");pvp.hidden=true;pvp.setAttribute("aria-label","PvP session");const pvpHead=el("div","standby-pvp-head"),pvpLabel=el("strong","","PvP session"),pvpClose=el("button","standby-pvp-close","×");pvpClose.type="button";pvpClose.title="Collapse PvP counter (recording continues)";pvpClose.setAttribute("aria-label","Collapse PvP counter");pvpClose.onpointerdown=e=>e.stopPropagation();pvpClose.ondblclick=e=>e.stopPropagation();pvpClose.onclick=()=>cards.get(root)?.onPvpClose?.();pvpHead.append(pvpLabel,pvpClose);const kda=el("div","standby-pvp-grid");const pvpStats={};for(const [key,label] of [["kill","Kills"],["death","Deaths"],["assist","Assists"]]){const group=el("div","standby-pvp-stat "+key),count=el("strong","","0"),total=el("small","","0 total");group.append(el("span","",label),count,total);kda.append(group);pvpStats[key]={count,total};}pvp.append(pvpHead,kda);card.append(portrait,stats,pvp);
     root.append(card);
-    const nodes = { pvp,pvpLabel,pvpClose,pvpStats,card,portrait,identity,stats,energyGroup:energy.group,wallpaper, jobIcon, jobLabel, settings, last, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild };
+    const nodes = { pvp,pvpLabel,pvpClose,pvpStats,card,portrait,identity,stats,energyGroup:energy.group,wallpaper, jobIcon, jobLabel, settings, last, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild,groups,fps:fps.value,averageFps:averageFps.value,averageFpsLabel:averageFps.group.firstElementChild,jitter:jitter.value,event:event.value,eventLabel:event.group.firstElementChild };
     cards.set(root, nodes);
     return nodes;
   }
@@ -85,6 +87,8 @@ const StandbyCard = (() => {
       basic:energy?.basic ?? null, charged:energy?.charged ?? null,
       cap:Number.isFinite(membership) && membership >= 0 ? (membership > now ? 840 : 560) : null,
       transition:telemetry?.rollingPerformance?.transition===true,ping:sample(telemetry?.ping),averagePing:sample(averages.ping??(period===600?telemetry?.averagePing:null)),
+      fps:sample(telemetry?.fps),averageFps:sample(averages.fps),jitter:sample(telemetry?.rollingPerformance?.jitter??telemetry?.jitter),
+      nextEvent:telemetry?.nextEvent&&Number.isFinite(telemetry.nextEvent.at)&&telemetry.nextEvent.at>now&&now-telemetry.nextEvent.seen<6000?{name:telemetry.nextEvent.name,remaining:Math.max(0,telemetry.nextEvent.at-now)}:null,
       performanceWindow:period,
     };
   }
@@ -111,12 +115,11 @@ const StandbyCard = (() => {
     nodes.card.classList.toggle("custom-accent",look.standbyAccent!=="#e8cc9c");
     nodes.wallpaper.hidden=!look.standbyPhoto;
     nodes.identity.hidden=!look.standbyIdentity;
-    nodes.energyGroup.hidden=!look.standbyEnergy;
-    const mode=prefs.standbyInfo;
-    nodes.ping.parentNode.hidden=mode?!["full","energy-ping","ping","both"].includes(mode):!look.standbyPerformance;
-    nodes.averagePing.parentNode.hidden=mode?!["full","energy-average","average","both"].includes(mode):!look.standbyPerformance;
-    nodes.stats.hidden=nodes.energyGroup.hidden&&nodes.ping.parentNode.hidden&&nodes.averagePing.parentNode.hidden;
-    nodes.stats.classList.toggle("limited",nodes.energyGroup.hidden||nodes.ping.parentNode.hidden||nodes.averagePing.parentNode.hidden);
+    const chosen=MeterLogic.standbySelection(prefs.standbyInfo,look);
+    for(const [key,group] of Object.entries(nodes.groups)){group.hidden=!chosen.includes(key);group.classList.toggle("first-reading",key===chosen[0]);}
+    nodes.stats.hidden=!chosen.length;
+    nodes.stats.classList.toggle("limited",chosen.length<3);
+    nodes.stats.style.gridTemplateColumns=chosen.length?"repeat("+chosen.length+", minmax(0,1fr))":"";
     nodes.portrait.classList.toggle("no-photo",!look.standbyPhoto);
     nodes.portrait.classList.toggle("stats-only",!look.standbyPhoto&&!look.standbyIdentity&&!nodes.stats.hidden);
     root.style.setProperty("--standby-radius",vars.radius);
@@ -156,6 +159,15 @@ const StandbyCard = (() => {
     MeterRender.updateTelemetry(nodes.ping,"ping",data.ping," ms");
     if(data.transition)put(nodes.ping,"Loading…");
     MeterRender.updateTelemetry(nodes.averagePing,"ping",data.averagePing," ms");
+    put(nodes.averageFpsLabel,MeterLogic.performanceLabel(data.performanceWindow)+" avg FPS");
+    MeterRender.updateTelemetry(nodes.fps,"fps",data.fps," FPS");
+    MeterRender.updateTelemetry(nodes.averageFps,"fps",data.averageFps," FPS");
+    MeterRender.updateTelemetry(nodes.jitter,"jitter",data.jitter," ms");
+    if(data.transition){put(nodes.fps,"Loading…");put(nodes.jitter,"Loading…");}
+    put(nodes.eventLabel,data.nextEvent?.name||"Next event");
+    nodes.eventLabel.title=data.nextEvent?.name||"Pin an upcoming event in Event Timers";
+    const remaining=data.nextEvent?.remaining;
+    put(nodes.event,Number.isFinite(remaining)?(remaining>=3600000?Math.floor(remaining/3600000)+"h "+String(Math.floor(remaining/60000)%60).padStart(2,"0")+"m":MeterLogic.elapsed(remaining)):"—");
   }
 
   function validWallpaper(value) {

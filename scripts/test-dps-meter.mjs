@@ -211,6 +211,12 @@ for(const mode of ["full","energy","energy-ping","energy-average","ping","averag
  assert.equal(look.standbyInfo,mode);assert.equal(look.standbyPhoto,true);assert.equal(look.standbyIdentity,true);assert.equal(look.standbyRadius,9);assert.equal(look.standbyFollowScale,true);
 }
 assert.equal(m.standbyMode(undefined,{standbyEnergy:false,standbyPerformance:true}),"both");
+assert.deepEqual([...m.standbySelection("metrics:energy,ping,fps,avgfps,jitter")],["energy","ping","fps"]);
+assert.deepEqual([...m.standbySelection("metrics:fps,fps,invalid,jitter,event")],["fps","jitter","event"]);
+assert.equal(m.standbyMode("metrics:energy,ping,average"),"full");
+assert.equal(m.standbyMode("metrics:energy,ping,fps"),"metrics:energy,ping,fps");
+assert.equal(m.standbyLook({standbyInfo:"metrics:fps,avgfps,jitter"}).standbyPerformance,true);
+assert.equal(m.telemetryTone("jitter",26),"bad");
 console.log("PASS effective meter output truth table and simple standby configuration");
 
 // New activity looks are cosmetic. Preserve explicit or migrated full assignments only.

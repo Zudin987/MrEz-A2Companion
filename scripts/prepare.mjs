@@ -836,6 +836,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
                                     "outside":outside,\n                                    "mapId":state.data_storage.companion_map_id(),
                                     "ping":performance.as_ref().map(|(ping,_,_)|ping),
+                                    "fps":performance.as_ref().map(|(_,fps,_)|fps),
                                     "rollingPerformance":performance.as_ref().map(|(_,_,rolling)|rolling)
                                 }}));
                                 let mut snapshot=state.data_storage.companion_stream_snapshot();

@@ -283,6 +283,9 @@ function tick() {
   });
   if(visible)list.sort((a,b)=>Number(isPinned(b.item.id))-Number(isPinned(a.item.id))||(a.state.at??Infinity)-(b.state.at??Infinity)||a.item.name.localeCompare(b.item.name));
   const pinned = effectivePins().flatMap(id => list.find(entry => entry.item.id === id) ?? []);
+  // Publish the next pinned event from the existing timer tick, without another feed request.
+  const upcoming=pinned.filter(({state})=>Number.isFinite(state.at)&&state.at>now).sort((a,b)=>a.state.at-b.state.at)[0];
+  if(window.parent!==window)window.parent.postMessage({companionNextEvent:upcoming?{name:upcoming.item.name,at:Date.now()+upcoming.state.at-now}:null},"*");
   if (visible) {render(list, now);$("sound-options").hidden=!prefs.sound;$("refresh-feed").hidden=!prefs.community;}
   window.reportAssistant?.(!pinned.length?"No pins · browse events":pinned.length+" pinned · reminders "+(prefs.alerts?"on":"off"));
   checkAlerts(pinned, now);
