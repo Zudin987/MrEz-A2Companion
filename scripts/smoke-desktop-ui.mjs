@@ -1044,6 +1044,30 @@ try{
    assert.deepEqual(errors,[],name+' runtime errors');
   };
   await check();
+  if(name==='combat-pulse'){
+   await frame.locator('body[data-pulse-ready=true]').waitFor();
+   const toggle=frame.locator('#overlay');
+   const size=await toggle.boundingBox();
+   assert(size&&size.width>=35&&size.height>=20,'Floater switch must not collapse');
+   assert.equal(await toggle.getAttribute('role'),'switch');
+   assert.equal(await frame.locator('.pulse-tabs [role=tab]').count(),4);
+   await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
+   assert.equal(await frame.locator('.pulse-preset').count(),10);
+   await frame.getByRole('tab',{name:'General',exact:true}).click();
+   await frame.locator('#pulse-group').selectOption('Individual');
+   assert(await frame.locator('#pulse-groupMs').isDisabled());
+   await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
+   await frame.locator('[data-preset="Ember"]').click();
+   await frame.getByRole('tab',{name:'General',exact:true}).click();
+   assert.equal(await frame.locator('#pulse-group').inputValue(),'Individual','Appearance presets must not reset grouping');
+   await frame.locator('#pulse-group').selectOption('Combined');
+   await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
+   await frame.locator('#preview .pulse-hit').first().waitFor();
+   await frame.getByRole('tab',{name:'Motions & Effects',exact:true}).click();
+   assert.equal(await frame.locator('.pulse-advanced[open]').count(),0);
+   await frame.getByRole('tab',{name:'General',exact:true}).click();
+   await check();
+  }
   if(name==='boss-telegraph'){
    assert(!await frame.locator('.tts').isChecked());assert.equal(await frame.locator('.volume').inputValue(),'65');
    const content=frame.locator('#raid-content-modes'), summary=content.locator(':scope > summary'), selectors=content.locator('select[data-content-kind]');
