@@ -494,3 +494,9 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 :where(.quick-dialog input,#layout-profiles input,#layout-profiles select,.ux-profile select,.ux-quick select,.pve-page select,.pve-page input[type=number]) {accent-color:var(--accent)}
 @media(max-width:700px){.panel,.card{padding:12px}.pane > .panel + .panel,.workspace-local-page > .panel{margin-bottom:16px}}
 @media(forced-colors:active){.rail nav button[aria-current=page]{border:2px solid Highlight}.switch{appearance:auto!important}.switch::before{display:none!important}}
+
+/* Consistent square dashboard dismiss controls with optically centered SVG. */
+:is(#notice-dismiss,#quick-close,#setup-close){display:grid;place-items:center;width:30px;height:30px;min-width:30px;min-height:30px;box-sizing:border-box;padding:0;flex:none;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--muted)}
+:is(#notice-dismiss,#quick-close,#setup-close) svg{width:16px;height:16px;display:block;pointer-events:none}
+:is(#notice-dismiss,#quick-close,#setup-close):hover{background:#562c36;border-color:#b96d7c;color:#fff}
+:is(#notice-dismiss,#quick-close,#setup-close):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
