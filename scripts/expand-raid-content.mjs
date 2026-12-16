@@ -53,6 +53,8 @@ export function expandRaidContent(bundle){
     const k=map>=20&&map<=23?'abyss':mapKind(map);
     const v=p?.contentModes?.[k];
     if(v==='off')return 'off';
+    // New Season 2 Temple warnings are text-only until Global mechanic validation.
+    if(map===610010||map===610011)return 'text';
     if(voiceKinds.has(k))return v==='text'?'text':'both';
     return Object.hasOwn(CONTENT_LABELS,k)?'text':'off';
   }
@@ -119,6 +121,20 @@ export function expandRaidContent(bundle){
   assert.equal(ctx.BossLogic.contentMode(Number(id),prefs),'text');assert.equal(engine.acceptsCombat(),true);
   prefs.contentModes={[kind]:'off'};assert.equal(engine.acceptsCombat(),false);prefs.contentModes={};
  }
+ // Require all newly scoped Temple warnings to be present in the prepared bundle.
+ const templeCalls=source.entries.filter(e=>e.group==='d:STR_Map_SunkenTemple');
+ assert.equal(templeCalls.length,15);
+ for(const e of templeCalls){
+  assert.deepEqual(e.call.allowedMaps,[610010,610011]);
+  assert(d.calls.some(c=>c.b===e.boss&&c.id===e.call.id&&c.t===e.call.t&&c.allowedMaps?.includes(610010)&&c.allowedMaps?.includes(610011)), 'Missing staged Temple warning: '+e.call.id);
+ }
+ for(const map of [610010,610011]){
+  engine.mapLoaded({map},++now);assert.equal(ctx.BossLogic.mapKind(map),'transcendence');
+  assert.equal(ctx.BossLogic.contentMode(map,{contentModes:{transcendence:'both'}}),'text');
+  assert.equal(ctx.BossLogic.contentMode(map,{contentModes:{transcendence:'off'}}),'off');
+  assert(engine.acceptsCombat());
+ }
+ assert(templeCalls.every(e=>!e.call.allowedMaps.includes(610012)&&!e.call.allowedMaps.includes(610013)));
  engine.mapLoaded({map:600081},++now);assert.equal(engine.acceptsCombat(),true);assert.equal(ctx.BossLogic.contentMode(600081,prefs),'both');
  engine.mapLoaded({map:20},++now);assert.equal(engine.acceptsCombat(),false);
  console.log('Raid content expansion: '+(d.calls.length-initial)+' scoped triggers, '+Object.keys(d.contentKinds).length+' additional maps; content gate tests passed.');
