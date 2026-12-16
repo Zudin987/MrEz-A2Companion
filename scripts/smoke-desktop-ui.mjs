@@ -1103,7 +1103,7 @@ try{
       peak=Math.max(peak,bounds.length);
       for(let a=0;a<bounds.length;a++)for(let b=a+1;b<bounds.length;b++){const x=bounds[a],y=bounds[b];if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>3&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>3)overlaps++;}
      }
-    }finally{renderer.clear();stage.remove();}
+    }finally{renderer.destroy();stage.remove();}
     return {peak,overlaps};
    });
    const fixedSafety=await frame.locator('#preview').evaluate(()=>{
@@ -1113,8 +1113,12 @@ try{
     return positions;
    });
    assert.equal(fixedSafety.length,3);assert.ok(fixedSafety.every(x=>x.count===1&&x.x==='260px'&&x.y==='162px'),'Fixed replace must use identical anchor: '+JSON.stringify(fixedSafety));
-   assert(motionSafety.peak>=2,'Motion fixture failed to produce concurrent hits');
+   assert(motionSafety.peak>=2,'Motion fixture failed to produce concurrent hits: '+JSON.stringify(motionSafety));
    assert.equal(motionSafety.overlaps,0,'Moving damage labels must not collide: '+JSON.stringify(motionSafety));
+   await frame.getByRole('tab',{name:'Layout & Position',exact:true}).click();
+   assert.equal(await frame.locator('#pulse-overlapMode').inputValue(),'Prevent overlap');
+   await frame.locator('#pulse-overlapMode').selectOption('Allow full overlap');
+   await frame.locator('#pulse-overlapMode').selectOption('Prevent overlap');
    await frame.locator('#preview-mode').selectOption('Normal combat');
    await frame.getByRole('tab',{name:'Motions & Effects',exact:true}).click();
    assert.equal(await frame.locator('.pulse-advanced[open]').count(),0);
