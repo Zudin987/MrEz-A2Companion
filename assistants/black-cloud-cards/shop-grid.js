@@ -84,10 +84,21 @@ window.CompanionShopGrid=(()=>{
  // A sale is price metadata, not purchase eligibility. Collection blocks win
  // even when a stale catalog rank or a 50% discount is present.
  function recommended(card){
-  if(!card||card.soldOut)return false;
+  if(!card||card.soldOut||card.status==='unknown'||card.stoneFiltered)return false;
   const status=[card.status,card.note].filter(v=>typeof v==='string').join(' ');
   if(card.owned===true||card.maxed===true||/\b(?:maxed|sold out|collection not synced|not synced|unverified|chest only)\b/i.test(status)||/\bowned\b/i.test(status.replace(/\bnot owned\b/gi,'')))return false;
   return [card.pveTier,card.pvpTier,card.tier].some(t=>t==='S'||t==='S+');
+ }
+ // A malformed or truncated snapshot must not turn unknown into "not owned".
+ function stoneSnapshot(data,limit=20000){
+  const rows=data?.stones;
+  if(!Array.isArray(rows)||rows.length>limit)return null;
+  const ids=new Set();
+  for(const row of rows){
+   if(!Number.isSafeInteger(row?.stone)||row.stone<=0||!Number.isSafeInteger(row?.count)||row.count<0)return null;
+   if(row.count>0)ids.add(row.stone);
+  }
+  return ids;
  }
  function compose(layout,entries){
   if(!layout||!Array.isArray(entries)||!entries.length)return null;
@@ -111,5 +122,5 @@ window.CompanionShopGrid=(()=>{
   if(width>4096||height>4096)return null;
   return {frame:{x,y,width,height},cards:cards.map(c=>({...c,x:(c.x-x)/dpi,y:(c.y-y)/dpi}))};
  }
- return {calibration,discount,recommended,compose,predictedAnchors,detectAnchors,refine};
+ return {calibration,discount,recommended,stoneSnapshot,compose,predictedAnchors,detectAnchors,refine};
 })();
