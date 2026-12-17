@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:false, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos"]};
+const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:true, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos"]};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -40,7 +40,7 @@ function restore(raw) {
   if (!raw || typeof raw !== "object") return {...defaults,pins:[...defaults.pins]};
   return {
     ...raw,overlay:raw.visualVersion===1?raw.overlay!==false:true, visualVersion:1, lock:raw.lock === true, alerts:raw.alerts !== false,
-    sound:raw.sound === true, chime:Object.hasOwn(CHIMES,raw.chime)?raw.chime:"chime",volume:Number.isFinite(raw.volume)?Math.max(0,Math.min(100,raw.volume)):65, community:typeof raw.community==="boolean"?raw.community:false, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false, size:["small","normal","large"].includes(raw.size)?raw.size:"normal",
+    sound:raw.sound === true, chime:Object.hasOwn(CHIMES,raw.chime)?raw.chime:"chime",volume:Number.isFinite(raw.volume)?Math.max(0,Math.min(100,raw.volume)):65, community:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false, size:["small","normal","large"].includes(raw.size)?raw.size:"normal",
     leadMinutes:[1,3,5,10,15].includes(Number(raw.leadMinutes))?Number(raw.leadMinutes):5,
     autoFactionPins:raw.autoFactionPins===true,
     pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.flatMap(id=>id==="boss-tamasa-argo-kaira"?["boss-executor-tamasa","boss-executor-argo","boss-executor-kaira"]:[id]).filter(id => byId.has(id)) : [])].slice(0, items.length)
@@ -359,7 +359,7 @@ $("options").addEventListener("click", event => {
   if (!settings.hidden) $("show-overlay").focus();
 });
 a2.on("companionTask",task=>{if(task!=="preview")return;const page=$("timer-pages-notifications-tab");if(page)page.click();else if($("settings").hidden)$("options").click();$("test").focus({preventScroll:true});$("test").dispatchEvent(new Event("companion-reveal",{bubbles:true}));});
-const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound", community:"community",motion:"motion",size:"size",chime:"chime",volume:"volume","lead-minutes":"leadMinutes"};
+const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound",motion:"motion",size:"size",chime:"chime",volume:"volume","lead-minutes":"leadMinutes"};
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
     const control = event.target;
@@ -367,7 +367,6 @@ for (const [id, key] of Object.entries(fields)) {
     prefs[key] = control.type === "checkbox" ? control.checked : ["size","chime"].includes(key)?control.value:Number(control.value);
     if (key === "sound") {if(prefs.sound)void enableSound();else if(audio)void audio.suspend().catch(()=>{});}
     if (key === "volume") $("volume-value").textContent=prefs.volume+"%";
-    if (key === "community") { feedEpoch++; retryAt = 0; fetchError = false; if (!prefs.community) shared.clear(); }
     void savePrefs(prefs);
     tick();
   });

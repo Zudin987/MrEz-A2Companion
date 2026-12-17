@@ -19,7 +19,7 @@ export function buildSettingsIndex(bundle){
   if(transient.test(target)||!safe.test(target)||!label||label.length>110||rows.length>=512)return;
   // Prefer the actual destination over duplicate buttons linking to the same tab.
   if(tab==="meter"&&["open-visuals","live","history-back","overlay","playerFilter","meterKeys","record","capture-frames","enrage-seconds","save-enrage","transfer-in","transfer-out","transfer-private","transfer-batch","transfer-text","manage-storage","history-search","history-sort","history-player","history-class","history-index"].includes(target))return;
-  if((tab==="raid"&&target==="enabled")||(tab==="objective"&&target==="refresh-feed")||(tab==="meter"&&["clear","clear-confirm","standbyInfo","appearance-preview"].includes(target)))return;
+  if((tab==="raid"&&target==="enabled")||(tab==="objective"&&["refresh-feed","age","avoidDuplicate"].includes(target))||(tab==="cube"&&["radar-enabled","radar"].includes(target))||(tab==="timers"&&target==="community")||(tab==="meter"&&["clear","clear-confirm","standbyInfo","appearance-preview"].includes(target)))return;
   if(Object.hasOwn(captions,target))label=captions[target];
   if(tab==="meter"&&target.startsWith("theme-"))label+=" appearance by activity";
   const key=tab+":"+kind+":"+target;if(seen.has(key))return;seen.add(key);

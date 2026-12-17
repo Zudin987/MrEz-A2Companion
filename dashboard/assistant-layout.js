@@ -225,13 +225,13 @@
   for(const root of roots()){
    const get=id=>id.startsWith(".")?root.querySelector(id):root.getElementById(id);
    if(get("meter-general"))return;
-   const standards=get("autoBoss")?{autoBoss:true,overlay:true,age:true,locked:false,avoidDuplicate:false,mode:"compact",visible:2,opacity:.95,scale:1,accent:"#dfc08a"}:
-    get("radar-enabled")?{"radar-enabled":true,radar:true,sound:false,compact:true,lock:false,volume:65,opacity:100,size:100}:
+   const standards=get("autoBoss")?{autoBoss:true,overlay:true,age:true,locked:false,avoidDuplicate:true,mode:"compact",visible:2,opacity:.95,scale:1,accent:"#dfc08a"}:
+    get("radar-enabled")?{"radar-enabled":true,radar:true,sound:true,compact:false,lock:false,volume:50,opacity:100,size:100}:
     get("cooldown-enabled")?{"cooldown-enabled":false,"buff-enabled":false,overlay:false,lock:false,opacity:90,"cooldown-layout":"list","buff-layout":"list"}:
     get("shop-progress")?{auto:true,"badge-filter":"needed","hide-after":15}:
     get("record-fps")?{overlay:false,lock:false,"record-fps":true,"record-daily":false}:
-    get("show-overlay")?{"show-overlay":true,lock:false,alerts:true,sound:false,community:false,motion:true,size:"normal",chime:"chime",volume:65,"lead-minutes":5,"server-select":0}:
-    get("pane-bosses")?{".enabled":true,".widget":true,".tts":false,".bingoGrid":true,".size":44,".volume":65,".rate":1,".menuSize":1,".bgOpacity":85}:null;
+    get("show-overlay")?{"show-overlay":true,lock:false,alerts:true,sound:false,motion:true,size:"normal",chime:"chime",volume:65,"lead-minutes":5,"server-select":0}:
+    get("pane-bosses")?{".enabled":true,".widget":true,".tts":true,".bingoGrid":true,".size":44,".volume":65,".rate":1,".menuSize":1,".bgOpacity":85}:null;
    if(!standards)continue;
    get("changes-summary")?.remove();
    const box=Object.assign(document.createElement("section"),{id:"changes-summary",className:"surface"});
@@ -256,7 +256,7 @@
  const shortcuts={
   "raid-voice":"select.voiceName","raid-look":".size",cooldown:"#cooldown-enabled",buffs:"#buff-enabled",
   "boss-auto":"#autoBoss","boss-layout":"#mode","shop-align":"#align","shop-filter":"#badge-filter",
-  "cube-detect":"#radar-enabled","cube-look":"#compact","timer-options":"#show-overlay","perf-record":"#record-fps"
+  "cube-detect":"#sound","cube-look":"#compact","timer-options":"#show-overlay","perf-record":"#record-fps"
  };
  // Search must never enable tracking, change a preset, start a capture or confirm an action.
  const requires={
@@ -303,7 +303,7 @@
   }else if(target.closest("#manual-tracking")&&find("manual-tracking").hidden){
    guide("autoBoss","Manual pinning is available in the Abyss. A pin still needs nearby HP updates.");
   }else if(target.id==="refresh-feed"&&target.hidden){
-   guide("community","Refresh is available with optional community reports. No network setting was changed.");
+   guide("server-select","Community reports are enabled automatically. Select a server to refresh its reports.");
   }else if(target.disabled&&/^preset-(load|copy|delete|rename)$/.test(target.id)){
    guide("custom-preset","Choose a saved appearance first, or name and save the current look.");
   }else if(target.id==="standby-restore"&&target.hidden){
@@ -315,13 +315,13 @@
   }else if(["clear-all","resume-discovery"].includes(target.id)&&target.hidden){
    guide("autoBoss",target.id==="clear-all"?"There are no tracked bosses to dismiss.":"There are no dismissed bosses to show.");
   }else if(["undo-dismissed","clear-dismissed"].includes(target.id)&&target.hidden){
-   guide("radar-enabled","There are no eligible dismissals to restore. Use × on the radar to dismiss a cube.");
+   guide("test-alert","There are no eligible dismissals to restore. Use × on the radar to dismiss a cube.");
   }else if(target.id==="history-index"&&target.hidden){
    guide("history-player","No older fights need indexing. Use the player filter to search saved encounters.");
   }else if(target.id==="volume"&&find("radar-enabled")&&!find("sound")?.checked){
    guide("sound","Turn on the alert sound to adjust its volume.");
   }else if(target.id==="retry-radar"&&target.hidden){
-   guide("radar-enabled","Restart is available after a radar error.");
+   guide("test-alert","Restart is available after a radar error.");
   }
   pageRoutes.get(root)?.(target);
   for(let depth=0;depth<4;depth++){

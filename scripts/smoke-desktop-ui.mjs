@@ -453,19 +453,17 @@ try{
  // readings. An updated activity row must keep the same keyboard action.
  await route('objective');
  const objective=shell.locator('.embedded-panel:visible').frameLocator('iframe');
- await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('show hp update age');await shell.locator('#quick-query').press('Enter');
- await objective.locator('#age:focus').waitFor();
- assert(await objective.locator('#age').isChecked(),'Search modified the HP update age switch');
+ for(const id of ['age','avoidDuplicate']){const fixed=objective.locator('#'+id);assert(await fixed.isHidden()&&await fixed.isDisabled()&&await fixed.isChecked(),id+' must be hardcoded on');}
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('No-such-setting');await shell.locator('#quick-query').press('Escape');
  await shell.locator('#quick-dialog').waitFor({state:'hidden'});
  await shell.evaluate(()=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map:20},seq:1,at:Date.now()}));
  await objective.locator('#session-status').filter({hasText:'Abyss'}).waitFor();
-  await objective.locator('#overlay').uncheck();await objective.locator('#age').uncheck();await objective.locator('#locked').check();
+  await objective.locator('#overlay').uncheck();await objective.locator('#locked').check();
   await objective.locator('#objective-pages-appearance-tab').click();await objective.locator('[data-layout-mode=standard]').click();
   assert.equal(await objective.locator('#mode').inputValue(),'standard');
   await objective.locator('#reset-settings').click();
-  assert(!await objective.locator('#overlay').isChecked()&&!await objective.locator('#age').isChecked()&&await objective.locator('#locked').isChecked(),'Appearance reset changed overlay behavior');
-  await objective.locator('#objective-pages-tracking-tab').click();await objective.locator('#overlay').check();await objective.locator('#age').check();await objective.locator('#locked').uncheck();
+  assert(!await objective.locator('#overlay').isChecked()&&await objective.locator('#age').isChecked()&&await objective.locator('#locked').isChecked(),'Appearance reset changed overlay behavior');
+  await objective.locator('#objective-pages-tracking-tab').click();await objective.locator('#overlay').check();await objective.locator('#locked').uncheck();
  async function objectiveReading(hp){
   await shell.evaluate(hp=>testPluginEvent({
    plugin:'objective-tracker',event:'companionObjectiveHp',
@@ -776,7 +774,7 @@ try{
  // A new dummy opens once; closing it during the same encounter is respected.
  const dummyView={id:'auto-dummy',dummy:true,duration:1000,last:15000,total:5000,rows:[{id:7,own:true,name:'Test Cleric',damage:5000,dps:5000,skills:[]}]};
  await shell.evaluate(data=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data}),dummyView);
- await shell.waitForFunction(()=>detailTraffic.opens===2&&detailTraffic.payload?.view?.id==='auto-dummy');
+ await shell.waitForFunction(()=>detailTraffic.opens===2&&detailTraffic.payload?.view?.id==='auto-dummy'&&detailTraffic.payload.autoFit===true);
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'player-details',data:{action:'close-details'}}}));
  await shell.waitForFunction(()=>detailTraffic.closes===2);
  await shell.evaluate(data=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data}),{...dummyView,duration:2000,last:16000,total:10000});
@@ -1141,7 +1139,7 @@ try{
    await check();
   }
   if(name==='boss-telegraph'){
-   assert(!await frame.locator('.tts').isChecked());assert.equal(await frame.locator('.volume').inputValue(),'65');
+   assert(await frame.locator('.tts').isChecked());assert(await frame.locator('.widget').isChecked());assert.equal(await frame.locator('.volume').inputValue(),'65');
    const content=frame.locator('#raid-content-modes'), summary=content.locator(':scope > summary'), selectors=content.locator('select[data-content-kind]');
    assert.equal(await content.evaluate(node=>node.open),false,'Content preferences must start collapsed');
    assert.equal(await selectors.count(),8,'Each supported activity category has exactly one selector');
@@ -1170,7 +1168,7 @@ try{
    await check();
   }
   if(name==='hidden-cube-radar'){
-   assert(await frame.locator('#sound').isChecked());assert(!await frame.locator('#compact').isChecked());assert.equal(await frame.locator('#volume').inputValue(),'50');
+   for(const id of ['radar-enabled','radar']){const fixed=frame.locator('#'+id);assert(await fixed.isHidden()&&await fixed.isDisabled()&&await fixed.isChecked(),id+' must be hardcoded on');}assert(await frame.locator('#sound').isChecked());assert(!await frame.locator('#compact').isChecked());assert.equal(await frame.locator('#volume').inputValue(),'50');
    const nav=frame.locator('#directional-navigation'), fine=frame.locator('#radar-display-fine-tuning');
    assert(await nav.isVisible());assert.equal(await nav.isChecked(),false);
    // Hidden Cube's isolated SDK adapter namespaces storage keys with "cube-".
@@ -1238,7 +1236,7 @@ try{
   if(name==='event-timers')await frame.locator('#timer-pages-notifications-tab').click();if(name==='dps-meter')await frame.getByRole('tab',{name:'Settings',exact:true}).click();
   if(name==='objective-tracker')await frame.locator('#objective-pages-tracking-tab').click();
   if(name==='boss-telegraph')await frame.locator('#tab-bosses').click();
-  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#overlay','objective-tracker':'#age','black-cloud-cards':'#auto','hidden-cube-radar':'#radar-enabled','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay','combat-pulse':'#overlay'}[name]);
+  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#overlay','objective-tracker':'#overlay','black-cloud-cards':'#auto','hidden-cube-radar':'#sound','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay','combat-pulse':'#overlay'}[name]);
   if(name==='boss-telegraph'){
    await frame.locator('.allOff').click();
    await frame.getByRole('button',{name:'Undo disable all'}).click();
@@ -1426,7 +1424,8 @@ try{
   }
  });
  await widget('dps-meter','player-details',500,800,async page=>{
-  await page.evaluate(()=>emitWidget({view:{id:'detail-test',targetName:'Training Scarecrow',duration:12000,performance:{ping:42,fps:92,accuracyStat:2100,criticalStat:1850}},detail:{id:0,name:'Krynel',job:'templar',own:true,damage:164700,dps:13725,hits:180,crits:90,misses:18,resists:0,effectsV1:[180,180,90,36,18,54,36,108,0,0,0,144700,20000,0,90000,54700,0],skills:Array.from({length:18},(_,i)=>({name:'Sample Skill '+(i+1),code:i+1,damage:10000-i*100,hits:10,crits:5,misses:1,resists:0,max:2000,effectsV1:[10,10,5,2,1,3,2,6,0,0,0,9000-i*100,1000,0,5000,4000-i*100,0]}))}}));
+  await page.evaluate(()=>emitWidget({autoFit:true,detailSession:1,detailSize:{width:500,height:300},view:{id:'detail-test',targetName:'Training Scarecrow',duration:12000,performance:{ping:42,fps:92,accuracyStat:2100,criticalStat:1850}},detail:{id:0,name:'Krynel',job:'templar',own:true,damage:164700,dps:13725,hits:180,crits:90,misses:18,resists:0,effectsV1:[180,180,90,36,18,54,36,108,0,0,0,144700,20000,0,90000,54700,0],skills:Array.from({length:18},(_,i)=>({name:'Sample Skill '+(i+1),code:i+1,damage:10000-i*100,hits:10,crits:5,misses:1,resists:0,max:2000,effectsV1:[10,10,5,2,1,3,2,6,0,0,0,9000-i*100,1000,0,5000,4000-i*100,0]}))}}));
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='details-size'&&e.automatic===true&&e.height>300));
   await page.getByRole('button',{name:'Advanced',exact:true}).click();await page.getByText('42 ms',{exact:true}).waitFor();await page.getByRole('button',{name:'Skills',exact:true}).click();await page.getByText('Sample Skill 1',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),18);await fits(page.locator('.hud'),page,'standalone player details');await page.locator('.skill-row').first().click();assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');await page.locator('.skill-expanded .analysis-effect').first().getByText('Double / Smite',{exact:true}).waitFor();assert.equal(await page.locator('.skill-expanded .analysis-effect .effect-cell').nth(1).locator('strong').textContent(),'20.0%');await page.locator('.skill-row').first().click();await page.getByRole('button',{name:'Hide chart'}).click();assert.equal(await page.locator('.analysis-distribution').isVisible(),false);await page.getByRole('button',{name:'Show chart'}).click();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.locator('.skill-row').first().click();
   await page.getByRole('button',{name:'Crit impact',exact:true}).click();
   await page.evaluate(()=>emitWidget({view:{id:'next',detailStatus:'Live',start:1000,duration:30000,targetName:'Another target',rows:[{id:99,own:true,damage:600000}],castOrder:[[1100,12],[2100,13]],ownCasts:[{code:12,name:'Rotation sample'}],timeline:[[5000,1000],[10000,2000]],ownTimeline:[[5000,400,2,1],[10000,600,3,2]],deathRecaps:[[15000,false,[[14000,7,1000,42]]]],deathSkillNames:{42:'Observed attack'}},

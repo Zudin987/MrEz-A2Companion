@@ -77,7 +77,7 @@ const objective=shell(
  check('autoBoss','Automatically track nearby bosses','Track nearby bosses when their HP is observed.',true)+
  '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP is only updated when your game receives nearby boss data; pinning does not track it remotely.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Dismiss current bosses',true)+btn('resume-discovery','Show dismissed bosses again',true)))+
  section('Overlay controls','',
- check('overlay','Show overlay','',true)+check('avoidDuplicate','Hide duplicate boss HP','Only for an exact, live match on the visible meter. Pinned and primary bosses stay.',true)+check('age','Show HP update age','',true)+check('locked','Lock overlay','Unlock to drag. Lock to pass clicks to the game.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
+ check('overlay','Show overlay','',true)+'<span hidden style="display:none"><input id="avoidDuplicate" type="checkbox" checked disabled><input id="age" type="checkbox" checked disabled></span>'+check('locked','Lock overlay','Unlock to drag. Lock to pass clicks to the game.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
  '<div class="layout-grid">'+section('Appearance','',
  field('Layout',select('mode',[['compact','Compact'],['pvp','Minimal'],['standard','Detailed']],true))+'<p class="muted">Sample layouts · select one to apply it</p><div class="layout-thumbnails"><button type="button" data-layout-mode="compact">Compact<span>Boss · 64%</span><i></i></button><button type="button" data-layout-mode="pvp">Minimal<span>64%</span></button><button type="button" data-layout-mode="standard">Detailed<span>Boss · 64%</span><i></i><span>Est. 2m</span></button></div>'+
  field('Visible objectives','<span class="range-value">'+range('visible',1,4,1,true)+'<output aria-live="off" id="visible-value"></output></span>')+
@@ -99,7 +99,7 @@ const shop=module('shop','<div class="layout-grid">'+section('Badges & collectio
  section('Current shop stock','','<ol class="cards" id="cards" aria-label="Black Cloud Merchant stock"></ol><p class="empty" id="empty">Open Black Cloud Merchant and switch to Special, Pets or Skins.</p>'));
 const cube=module('cube','<div class="layout-grid">'+section('Detection & keys','',
  '<div class="key-summary">'+id('status','Waiting for AION 2','status')+'<p class="muted" id="key-status" hidden></p></div>'+
- check('radar-enabled','Live cube detection','Find nearby cubes when you have enough keys. Turning this off pauses radar alerts.',true)+check('radar','Show radar','',true)+check('sound','Play chime','',true)+field('Volume','<span class="range-value">'+range('volume',0,100,1,true)+'<output aria-live="off" data-readout="volume" data-readout-type="id"></output></span>')+
+ '<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled></span>'+check('sound','Play chime','',true)+field('Volume','<span class="range-value">'+range('volume',0,100,1,true)+'<output aria-live="off" data-readout="volume" data-readout-type="id"></output></span>')+
  tools(btn('test-alert','Test alert',true,true))+'<details id="radar-sample"><summary>Preview radar without a cube</summary><div class="ux-sample">Sample · Hidden Cube · ↗ 28 m · 1 key</div><p>Example only. The live overlay waits for enough compatible keys and pauses in the Abyss.</p></details>' )+
  section('Radar appearance','',
  check('compact','Compact radar','Show only distance, direction and keys.',true)+check('lock','Lock overlay','Unlock to drag. Lock to pass clicks to the game.',true)+
@@ -135,11 +135,13 @@ adjustRuntime("hidden-cube-radar/panel.js",[
       if(!editedPreferences.has("volume"))preferences.volume=50;
       if(!editedPreferences.has("compact"))preferences.compact=false;
     }
+    // Ignore obsolete opt-outs; the assistant master switch remains available.
+    Object.assign(preferences,{enabled:true,radar:true});
     if (Array.isArray(dismissed)) model.dismiss(dismissed, false);`],
  ['function chime() {','function chime() { if(window.companionQuiet)return;']
 ]);
 adjustRuntime("boss-telegraph/plugin.js",[
- ['prefs = {...DEFAULTS};','prefs = stored==null?{...DEFAULTS,tts:false,volume:65}:{...DEFAULTS};'],
+ ['prefs = {...DEFAULTS};','prefs = stored==null?{...DEFAULTS,tts:true,volume:65}:{...DEFAULTS};'],
  ['$(".allOff").addEventListener("click", () => {',`const undoOff=document.createElement("button");
   undoOff.type="button";undoOff.textContent="Undo disable all";undoOff.hidden=true;
   $(".allOff").after(undoOff);
@@ -158,7 +160,7 @@ adjustRuntime("boss-telegraph/plugin.js",[
 ]);
 
 adjustRuntime("objective-tracker/plugin.js",[
- ['age: bool(src.age, true),','age: bool(src.age, true), avoidDuplicate: bool(src.avoidDuplicate,false),'],
+ ['age: bool(src.age, true),','age: true, avoidDuplicate: true,'],
  ['function render() {',`let meterProof=null, requested=false;
   a2.on("companionMeterProof",value=>{meterProof=value;render()});
   function render() {`],
