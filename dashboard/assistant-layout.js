@@ -256,7 +256,7 @@
  const shortcuts={
   "raid-voice":"select.voiceName","raid-look":".size",cooldown:"#cooldown-enabled",buffs:"#buff-enabled",
   "boss-auto":"#autoBoss","boss-layout":"#mode","shop-align":"#align","shop-filter":"#badge-filter",
-  "cube-detect":"#radar-enabled","cube-look":"#compact","timer-options":"#show-overlay","perf-record":"#record-fps"
+  "cube-detect":"#sound","cube-look":"#compact","timer-options":"#show-overlay","perf-record":"#record-fps"
  };
  // Search must never enable tracking, change a preset, start a capture or confirm an action.
  const requires={
@@ -315,13 +315,13 @@
   }else if(["clear-all","resume-discovery"].includes(target.id)&&target.hidden){
    guide("autoBoss",target.id==="clear-all"?"There are no tracked bosses to dismiss.":"There are no dismissed bosses to show.");
   }else if(["undo-dismissed","clear-dismissed"].includes(target.id)&&target.hidden){
-   guide("radar-enabled","There are no eligible dismissals to restore. Use × on the radar to dismiss a cube.");
+   guide("test-alert","There are no eligible dismissals to restore. Use × on the radar to dismiss a cube.");
   }else if(target.id==="history-index"&&target.hidden){
    guide("history-player","No older fights need indexing. Use the player filter to search saved encounters.");
   }else if(target.id==="volume"&&find("radar-enabled")&&!find("sound")?.checked){
    guide("sound","Turn on the alert sound to adjust its volume.");
   }else if(target.id==="retry-radar"&&target.hidden){
-   guide("radar-enabled","Restart is available after a radar error.");
+   guide("test-alert","Restart is available after a radar error.");
   }
   pageRoutes.get(root)?.(target);
   for(let depth=0;depth<4;depth++){
