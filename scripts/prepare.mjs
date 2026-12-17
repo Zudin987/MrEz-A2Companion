@@ -757,15 +757,17 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
     fn companion_view(&self,stream:bool)->Option<serde_json::Value>{
         let inner=self.inner.read();
         let meter=inner.companion_meter.as_ref()?;
-        let mut view=if stream{meter.stream_snapshot(now_ms())?}else{meter.snapshot(now_ms())?};
+        let mut draft=meter.snapshot_draft(now_ms(),stream)?;
+        let view=&mut draft.report;
         view["mapId"]=serde_json::json!(inner.current_map_id);
-        companion_group(&inner,&mut view);
+        companion_group(&inner,view);
         let id=view["target"].as_i64()? as i32;
         view["boss"]=serde_json::json!(inner.boss_entity_ids.contains(&id));
         // Reuse the decoded upstream gauge, never derive stagger from damage.
         if inner.boss_entity_ids.contains(&id)&&!inner.dead_entity_ids.contains(&id)&&!inner.training_dummy_ids.contains(&id)&&!inner.hp_reset_dummy_ids.contains(&id){if let Some(percent)=self.stagger_pct(id){view["staggerPercent"]=serde_json::json!(percent);}}
         if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);view["hpStale"]=serde_json::json!(false);}
-        Some(view)
+        drop(inner);
+        Some(draft.finish())
     }
     pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
  data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            if let Some(m)=inner.companion_meter.as_mut(){m.clear();}','meter zone reset');
