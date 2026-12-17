@@ -13,7 +13,7 @@ pub fn map_event(event: &str) -> bool {
 fn raid(map: i32) -> bool {
     matches!(map, 600081..=600083 | 620011 | 620021..=620022 |
         600053 | 600055 | 600058 | 610052 | 600063 | 600065 | 600068 |
-        610062 | 610010..=610013 | 610020..=610023 | 610070..=610073 |
+        610062 | 610010..=610019 | 610020..=610023 | 610070..=610073 |
         200003 | 600001 | 600002 | 600004 | 600011 | 600012 | 600013 | 600021 | 600022 | 600023 | 600031 | 600032 | 600033 | 600041 | 600042 | 600071 | 600072 | 600073 | 600091 | 600092 | 600093 | 600121 | 600122 | 600123 | 600131 | 600132 | 600133 | 600141 | 600142 | 600143 | 600144 | 600145 | 600146 | 610044)
 }
 fn abyss(map: i32) -> bool { matches!(map, 20..=23) }
@@ -39,6 +39,15 @@ mod tests {
         assert!(allows("boss-telegraph","boss-cast",Some(600081)));
         assert!(!allows("boss-telegraph","boss-cast",Some(600084)));
         assert!(allows("boss-telegraph","raid-map-loaded",None));
+        // Exact Temple variants, not a wildcard for arbitrary new dungeon IDs.
+        for m in 610010..=610019 {
+            for decoder in ["boss-cast","boss-skill","raid-npc-spawn","boss-buff-added"] {
+                assert!(allows("boss-telegraph",decoder,Some(m)), "Temple map {m}, {decoder}");
+            }
+        }
+        assert!(!allows("boss-telegraph","boss-cast",Some(610009)));
+        assert!(!allows("boss-telegraph","boss-cast",Some(610024)));
+        assert!(allows("boss-telegraph","boss-cast",Some(600122)));
     }
     #[test] fn radar_and_collection() {
         for d in ["cube-spawn","cube-remove","teleport-position","own-cast-position","own-buff-position","own-buff-position-b"] {
