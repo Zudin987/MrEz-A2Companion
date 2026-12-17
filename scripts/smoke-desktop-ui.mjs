@@ -1365,6 +1365,13 @@ try{
   assert.equal(await page.getByText('50% Seal',{exact:true}).count(),1);
   await page.evaluate(()=>emitWidget({view:'grid',cards:[{x:4,y:4,w:80,h:120,badgeX:5,badgeY:40,badgeWidth:70,card:{name:'Big sale',discount:50,note:'Owned'},shadeOnly:true,sale:{value:50,featured:true}},{x:100,y:4,w:80,h:120,badgeX:5,badgeY:40,badgeWidth:70,card:{name:'Small sale',discount:20,note:'Owned'},shadeOnly:true,dim:true,sale:{value:20,featured:false}}]}));
   await page.locator('.market-sale-featured').waitFor();assert.equal(await page.locator('.market-sale').count(),2);assert.equal(await page.locator('.market-sale-featured').count(),1);assert.equal(await page.locator('.market-shade').count(),1);
+  const shade=await page.locator('.market-shade').evaluate(node=>getComputedStyle(node).backgroundColor);
+  assert.match(shade,/rgba\(0, 0, 0, 0\.65\)/);
+  await page.evaluate(()=>emitWidget({view:'grid',cards:[{x:4,y:4,w:90,h:120,badgeX:5,badgeY:40,badgeWidth:80,card:{name:'Test stone',pveTier:'S+',pvpTier:'S',stoneEffect:'50% Seal'},shadeOnly:true,dim:true},{x:100,y:4,w:90,h:120,badgeX:5,badgeY:40,badgeWidth:80,card:{name:'Chest item',note:'Chest Only'},shadeOnly:true,dim:true}]}));
+  await page.locator('.market-label').filter({hasText:'PvP S · PvE S+'}).waitFor();
+  await page.locator('.market-label').filter({hasText:'50% Seal'}).waitFor();
+  assert.equal(await page.locator('.market-label').count(),2);
+  await page.locator('.market-label').filter({hasText:/Chest Only/i}).waitFor();
  });
  await widget('hidden-cube-radar','radar',230,312,async page=>{
   const send=async(compact,size,id)=>page.evaluate(({compact,size,id})=>emitWidget({id,state:{revision:id,preview:true,positioned:true,compact,size,opacity:95,spots:[],targets:[{cubeType:'large',east:40,north:30,height:6},{cubeType:'regular',east:-62,north:-34,height:0}],bagKeys:{regular:11,large:6}}}),{compact,size,id});
