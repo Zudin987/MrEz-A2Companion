@@ -431,6 +431,32 @@ function globalAction(e,map){
  const texts=[...new Set(candidates.map(r=>r.text?.trim()).filter(Boolean))];
  return texts.length===1?texts[0]:null;
 }
+// Roadmap review: staged before Global release using exact archived skill IDs,
+// map database and regional walkthroughs. New maps intentionally remain text-only.
+const roadmapActions=[["mirror","rotar",1608080,"cast",[610023],"Find the floor symbol matching yours"],["mirror","rotar",1608110,"cast",[610023],"Break the pillar to release your trapped ally"],["mirror","rotar",1608130,"cast",[610023],"Destroy the pillar matching your own symbol"],["mirror","robstino",1806430,"cast",[610023],"Drop your circle on flowers, away from allies"],["mirror","robstino",1806450,"cast",[610023],"If targeted, bait the charge along the edge"],["mirror","kromede-s-desolation",1807056,"use",[610023],"Rotate pink-heart pickups; avoid blue hearts"],["mirror","kromede-s-desolation",1807061,"use",[610023],"Rotate pink-heart pickups; avoid blue hearts"],["mirror","kromede-s-desolation",1807062,"use",[610023],"Rotate pink-heart pickups; avoid blue hearts"],["mirror","kromede-s-desolation",1807100,"use",[610023],"Marked: place your zone away from allies"],["mirror","kromede-s-desolation",1807110,"cast",[610023],"Rotate farthest targets; join the final share"],["mirror","kromede-s-desolation",1807130,"cast",[610023],"Choose the mirror without a reflection"],["mirror","kromede-s-desolation",1807131,"cast",[610023],"Choose the mirror without a reflection"],["mirror","kromede-s-desolation",1807132,"cast",[610023],"Choose the mirror without a reflection"],["mirror","kromede-s-desolation",1807133,"cast",[610023],"Choose the mirror without a reflection"],["mirror","kromede-s-desolation",1807140,"cast",[610023],"Separate domes; regroup and rotate through them"],["mirror","kromede-s-desolation",1807150,"cast",[610023],"Match the mirror pose and player-count marker"],["mirror","kromede-s-desolation",1807162,"cast",[610023],"Match the mirror pose and player-count marker"],["muspel","iscariel",1808110,"cast",[620021],"Remember your color; separate matching bombs"],["muspel","iscariel",1808120,"cast",[620021],"Push matching bombs outward; enter matching safe circles"],["muspel","iscariel",1808140,"cast",[620021],"Push matching bombs into portals; dodge black holes"],["muspel","iscariel",1808143,"cast",[620021],"Push matching bombs into portals; dodge black holes"],["muspel","kaldrix",1806620,"cast",[620021],"Pass the fireball to a fresh receiver; never take it twice"],["muspel","kaldrix",1806621,"cast",[620021],"Pass the fireball to a fresh receiver; never take it twice"],["muspel","kaldrix",1806630,"cast",[620021,620022],"Rotate orb colors to match the outer ring"],["muspel","kaldrix",1806640,"cast",[620021,620022],"Stack behind the bound player; aim lines outward"],["muspel","kaldrix",1806690,"cast",[620021,620022],"Destroy every fire vein orb; dodge lava waves"]];
+const roadmapPolish={"afflicted-bakarma|cast|1804210":"Stack in the spear's rectangular share","afflicted-bakarma|cast|1804240":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804241":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804290":"Group inside the marked player's safe ring","afflicted-bakarma|cast|1804300":"Spread from the danger marker; stay in safe space","afflicted-bakarma|cast|1804350":"Move together to the green circle under Bakarma","multiverse-veltiras|cast|1802220":"Place your targeted circle on an energy orb; move away","multiverse-veltiras|cast|1802270":"Enter the dome matching your own mark","solemn-valkan|cast|1804100":"Marked: aim the charge through the called-color pillar","broodkeeper-nayatman|use|1605370":"Linked: separate to break tether, then reunite","manager-nasium|cast|1606200":"Hide behind a stone pillar to block the blade","decaying-durvati|cast|1604230":"Drop poison on small eggs; keep rocks clear; return close","decaying-durvati|cast|1604330":"Kill small hatchlings before they destroy shelter","decaying-durvati|cast|1805110":"Climb an intact outer rock","decaying-durvati|cast|1805120":"Climb to the top of a tall rock","nathara|cast|1805490":"Pick up a mirror fragment; guard toward incoming light","nathara|cast|1805530":"Split by number; bring both clones low and kill together","nazarak|cast|1805680":"Lead your ghost into a separate white circle; return close","wise-baumnute|cast|1805940":"Get behind the boss; use stagger skills","expanding-xyrepe|cast|1607970":"Pass through your spore color; dodge the other","awakened-alturadon|use|1806100":"Collect small energy orbs before the boss absorbs them","awakened-alturadon|cast|1806170":"Dodge alternating clone lanes inside the safe arena","awakened-alturadon|use|1806190":"Marked: bait the dash away from crystal pillars"};
+const stageThreeTempleActions={"1803570":"Use an outer updraft; glide toward the inner safe area","1803571":"Stay airborne; follow the moving boss","1803610":"Collect assigned souls while avoiding the rotating wall","1804640":"Jump into a teammate's bubble to free them","1804850":"Move sideways and jump each incoming ring","1804853":"Move sideways and jump each incoming ring","1804880":"Follow rotating wall gaps; reverse when the wall reverses","1804890":"Wait for rotation to stop; enter the blue safe cone","1804891":"Wait for rotation to stop; enter the blue safe cone","1804892":"Wait for rotation to stop; enter the blue safe cone","1804893":"Wait for rotation to stop; enter the blue safe cone"};
+function roadmapEntries(){
+ const groups={
+  mirror:{key:'d:STR_Map_MirrorHeart',name:'Mirror of Scarlet Desire',maps:[610020,610021,610022,610023],kind:'transcendence'},
+  muspel:{key:'d:STR_Map_MusphelHolyGrail',name:'Chalice of Muspel',maps:[620021,620022],kind:'sanctuary'},
+ };
+ const names={'rotar':'Rotar','robstino':'Robstino','kromede-s-desolation':"Kromede's Desolation",'iscariel':'Iscariel','kaldrix':'Kaldrix'};
+ const textIndex=en=>{const i=source.texts.findIndex(t=>t.en===en);return i>=0?i:source.texts.push({en})-1;};
+ for(const g of Object.values(groups)){
+  source.groups[g.key]={n:textIndex(g.name),maps:g.maps};
+  for(const map of g.maps)source.mapKinds[map]=g.kind;
+ }
+ return roadmapActions.map(([group,boss,id,t,allowedMaps,action])=>{
+  const g=groups[group];
+  const match=source.reference.regionalEntries.find(e=>e.bossKey===boss&&Number(e.id)===id&&e.k.startsWith(t+':')&&e.enabled&&!e.referenceOnly);
+  assert(match,'Roadmap trigger missing from pinned registry: '+boss+'/'+id);
+  assert(allowedMaps.every(map=>g.maps.includes(map)),'Invalid roadmap scope');
+  if(!source.bosses[boss])source.bosses[boss]={n:textIndex(names[boss]),g:g.key,s:[]};
+  const b=source.bosses[boss];if(!b.s?.includes(id))b.s=[...(b.s||[]),id];
+  return {boss,group:g.key,action,verification:'roadmap-reference',call:{k:t+':'+id+':'+boss+':roadmap',t,id,b:boss,allowedMaps}};
+ });
+}
 function actionableEntries(){
  const entries=[];
  for(const e of source.entries){
@@ -465,7 +491,20 @@ function actionableEntries(){
   const b=source.bosses[boss];if(!b.s.includes(id))b.s.push(id);
   entries.push({boss,group,action,verification:'global-client-skill-geometry',evidence:reviewSources.fire,call:{k:'cast:'+id+':'+boss,t:'cast',id,b:boss,allowedMaps:maps}});
  }
- return entries;
+ // Polish only existing scoped instructions, never expand their map scope.
+ for(const e of entries){
+  const improved=roadmapPolish[identity(e)];
+  if(improved)e.action=improved;
+  // The second raised poison flood is explicitly Hard-only in the uploaded guide.
+  if(e.boss==='decaying-durvati'&&e.call.id===1805120)e.call={...e.call,allowedMaps:e.call.allowedMaps.filter(m=>m===610044)};
+  if(e.boss==='decaying-durvati'&&e.call.id===1805110&&e.call.allowedMaps.includes(610044)){
+   const other=e.call.allowedMaps.filter(m=>m!==610044);
+   if(other.length)e.call={...e.call,allowedMaps:other};
+   else e.action='Climb your own intact outer rock; avoid allies';
+   if(other.length)entries.push({...e,action:'Climb your own intact outer rock; avoid allies',call:{...e.call,k:e.call.k+':hard',allowedMaps:[610044]}});
+  }
+ }
+ return [...entries.filter(e=>e.call.allowedMaps?.length),...roadmapEntries()];
 }
 // These variants share mechanic IDs, not a verified stage-to-direction mapping.
 // Show the known mechanic identity rather than an unsafe direction or quote.
@@ -524,6 +563,7 @@ export function expandRaidContent(bundle){
   const mechanic=templeMechanics.get(Number(e.call.id));
   assert(mechanic,'Missing Temple mechanic label: '+e.call.id);
   call.templeFallback=addText({en:mechanic});
+  if(stageThreeTempleActions[e.call.id])call.templeStageThree=addText({en:stageThreeTempleActions[e.call.id]});
  }
  for(const [index,call] of d.calls.entries())if(d.bosses[call.b]?.g===templeGroup&&!candidates.some(e=>e.boss===call.b&&e.call.t===call.t&&Number(e.call.id)===Number(call.id))){
   call.allowedMaps=call.allowedMaps?call.allowedMaps.filter(id=>templeLegacyMaps.includes(id)):[...templeLegacyMaps];
@@ -534,12 +574,24 @@ export function expandRaidContent(bundle){
   if(retiredBosses.has(e.boss)||isRetired(c)||!g||!b)continue;
   // Only the explicit Temple update may reconcile an existing boss/group.
   const newFire=e.verification==='global-client-skill-geometry';
-  if(!temple&&!newFire&&(oldBosses.has(e.boss)||oldGroups.has(e.group)||used.has(c.k+'|'+c.id)))continue;
+  const roadmap=e.verification==='roadmap-reference';
+  if(!temple&&!newFire&&!roadmap&&(oldBosses.has(e.boss)||oldGroups.has(e.group)||used.has(c.k+'|'+c.id)))continue;
+  if(roadmap){
+   // Never duplicate an already shipped trigger or override an existing boss's group.
+   if(d.bosses[e.boss]&&d.bosses[e.boss].g!==e.group)continue;
+   if(d.calls.some(x=>x.b===e.boss&&x.t===c.t&&Number(x.id)===Number(c.id)&&(!x.allowedMaps||x.allowedMaps.some(m=>c.allowedMaps.includes(m)))))continue;
+   if(d.groups[e.group]&&!c.allowedMaps.every(m=>d.groups[e.group].maps?.includes(m)))continue;
+   if(Object.entries(d.groups).some(([key,v])=>key!==e.group&&v.maps?.some(m=>c.allowedMaps.includes(m))))continue;
+  }
   if(newFire&&(oldBosses.has(e.boss)||used.has(c.k+'|'+c.id)||d.calls.some(x=>x.b===e.boss&&x.t===c.t&&Number(x.id)===Number(c.id))))continue;
   if(newFire&&oldGroups.has(e.group)&&!c.allowedMaps.every(id=>d.groups[e.group].maps?.includes(id)))continue;
   if(!Array.isArray(c.allowedMaps)||!c.allowedMaps.length||c.allowedMaps.some(id=>!g.maps.includes(id)||!source.mapKinds[id]))continue;
   if(!d.groups[e.group])d.groups[e.group]={n:g.n==null?addText({en:e.group==='c:Other'?'Nightmare':'Additional expedition'}):remap(g.n),kind:'expanded',maps:g.maps};
   if(!d.bosses[e.boss])d.bosses[e.boss]={...b,n:remap(b.n)};
+  else if(roadmap&&!d.bosses[e.boss].s?.includes(c.id)){
+   const boss=d.bosses[e.boss];boss.s=[...(boss.s||[]),c.id];
+   if(oldBosses.has(e.boss))intentionallyExtendedBosses.set(e.boss,JSON.stringify(boss));
+  }
   if(temple){
    // Existing archive entries can already contain the same boss or trigger.
    // Preserve their keys and existing instructions. Extend exact known trigger
@@ -587,7 +639,7 @@ export function expandRaidContent(bundle){
     const v=p?.contentModes?.[k];
     if(v==='off')return 'off';
     // New Season 2 Temple warnings are text-only until Global mechanic validation.
-    if(map>=610010&&map<=610019)return 'text';
+    if((map>=610010&&map<=610023)||map===620021||map===620022)return 'text';
     if(voiceKinds.has(k))return v==='text'?'text':'both';
     return Object.hasOwn(CONTENT_LABELS,k)?'text':'off';
   }
@@ -600,7 +652,7 @@ export function expandRaidContent(bundle){
  logic=replace(logic,'    function words(c, variant = c) {',`    function templeLabelOnly(c){return c.templeFallback!=null && sceneMap>=610012 && sceneMap<=610019;}
     function words(c, variant = c) {
       if(templeLabelOnly(c)){
-        const big=own(c)||T(c.templeFallback);
+        const big=own(c)||T(sceneMap===610012&&c.templeStageThree!=null?c.templeStageThree:c.templeFallback);
         return {big,sub:"",say:big?[big]:[]};
       }
       const result=mechanicWords(c,variant);
@@ -708,7 +760,7 @@ export function expandRaidContent(bundle){
    replay.mapLoaded({map},++clock);
    assert(replay.acceptsCombat(),'Temple map rejected: '+map);
    replay[call.t](event,++clock);
-   const expected=d.texts[templeMaps.includes(map)?call.act:call.templeFallback].en;
+   const expected=d.texts[templeMaps.includes(map)?call.act:map===610012&&call.templeStageThree!=null?call.templeStageThree:call.templeFallback].en;
    assert(shown.some(item=>item.text===expected),'No visible Temple warning: '+map+'/'+call.id);
    if(!templeMaps.includes(map))assert(shown.some(item=>item.text===expected&&!item.end),'Unverified countdown shown: '+map+'/'+call.id);
    settings.contentModes={transcendence:'off'};
