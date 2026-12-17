@@ -43,19 +43,38 @@ function pose(){
  function setMap(id){if(map===id)return;reset();if(Number.isSafeInteger(id)&&id>0)map=id;}
  return {record,target,reset,setMap,map:()=>map};
 }
-function controller(a2,name="navigation"){
+function controller(a2,name="navigation",{clock=Date.now,schedule=setTimeout,cancel=clearTimeout}={}){
  let opened=false,ready=false,latest=null,last="",busy=false,queued=false,revision=0;
- async function flush(){if(busy){queued=true;return;}busy=true;try{
-  do{queued=false;const p=latest&&latest.until>Date.now()?latest:null;
-   if(!p){if(opened){await a2.widgets.send(name,{navigation:null}).catch(()=>{});await a2.widgets.close(name);opened=ready=false;last="";}continue;}
-   if(!opened){await a2.widgets.open(name,{width:190,height:142});opened=true;last="";}
-   // Opening can overlap a teleport, collection or game shutdown. Never
-   // publish the captured pre-open position after a newer update arrives.
-   if(latest!==p||p.until<=Date.now()){queued=true;continue;}
-   const signature=JSON.stringify(p);if(ready&&signature!==last){const token=revision;await a2.widgets.send(name,{navigation:p});if(token===revision)last=signature;}
-  }while(queued);
- }catch{last="";}finally{busy=false;}}
- return {update(p){latest=p;void flush();},ready(){ready=true;revision++;last="";void flush();},active:()=>opened};
+ let retryTimer=null,expiryTimer=null,delay=250;
+ function clearRetry(){if(retryTimer!==null){cancel(retryTimer);retryTimer=null;}}
+ function clearExpiry(){if(expiryTimer!==null){cancel(expiryTimer);expiryTimer=null;}}
+ function retry(){
+  if(retryTimer!==null||(!opened&&(!latest||latest.until<=clock())))return;
+  retryTimer=schedule(()=>{retryTimer=null;void flush();},delay);delay=Math.min(4000,delay*2);
+ }
+ function expiry(){
+  clearExpiry();
+  if(opened&&latest&&latest.until>clock())expiryTimer=schedule(()=>{expiryTimer=null;clearRetry();void flush();},Math.max(1,latest.until-clock()+1));
+ }
+ async function flush(){
+  if(busy){queued=true;return;}if(retryTimer!==null)return;
+  busy=true;let failed=false;
+  try{
+   do{queued=false;const p=latest&&latest.until>clock()?latest:null;
+    if(!p){if(opened){await a2.widgets.send(name,{navigation:null}).catch(()=>{});await a2.widgets.close(name);opened=ready=false;last="";}continue;}
+    if(!opened){await a2.widgets.open(name,{width:190,height:142});opened=true;last="";}
+    // Opening may overlap teleport, collection, expiry or game shutdown.
+    if(latest!==p||p.until<=clock()){queued=true;continue;}
+    const signature=JSON.stringify(p);if(ready&&signature!==last){const token=revision;await a2.widgets.send(name,{navigation:p});if(token===revision)last=signature;}
+   }while(queued);
+   delay=250;
+  }catch{last="";failed=true;}finally{
+   busy=false;
+   if(failed)retry();
+   else expiry();
+  }
+ }
+ return {update(p){latest=p;if(!p||p.until<=clock()){clearRetry();clearExpiry();}void flush();},ready(){ready=true;revision++;last="";clearRetry();void flush();},active:()=>opened};
 }
 function mount(a2){
  document.body.replaceChildren();document.body.style.cssText="margin:0;background:transparent;overflow:hidden;pointer-events:none;";
