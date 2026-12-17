@@ -135,7 +135,7 @@ try{
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_open'){
     if(window.shopDelayNextOpen){window.shopDelayNextOpen=false;await new Promise(resolve=>{window.shopDeferredOpen=resolve;});window.shopLateOpenCompleted++;}
     window.shopWindows.add(args.name);
-    if(args.name==='cloud-shop-close')window.shopCloseOpens++;
+    if(args.name==='cloud-shop-grid')window.shopCloseOpens++;
    }
    if(args?.plugin==='black-cloud-cards'&&command==='plugin_widget_close')window.shopWindows.delete(args.name);
    if(command==='plugin_companion_performance_fps')return true;
@@ -408,7 +408,8 @@ try{
   testPluginEvent({plugin:'black-cloud-cards',event:'blackMarket',data:{kind:103,at:Date.now(),
    goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1300+i,price:30+i,count:1}))}});
  });
- await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-grid'));
+ assert.equal(await shell.evaluate(()=>window.shopWindows.size),1,'Live shop must use exactly one native window');
  await shell.evaluate(()=>window.shopVisualMode='purchase');
  await shell.waitForFunction(()=>window.shopWindows.size===0);
  await shell.evaluate(()=>{window.shopDelayNextOpen=true;window.shopVisualMode='grid';});
@@ -418,23 +419,23 @@ try{
  await shell.evaluate(()=>{window.shopDeferredOpen();window.shopDeferredOpen=null;});
  await shell.waitForFunction(()=>window.shopLateOpenCompleted===1&&window.shopWindows.size===0);
  await shell.evaluate(()=>window.shopVisualMode='grid');
- await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-grid'));
  const beforeResize=await shell.evaluate(()=>window.shopCloseOpens);
  await shell.evaluate(()=>{
   window.shopVisualFrame={x:130,y:80,width:1920,height:1080};
   testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:null}});
  });
- await shell.waitForFunction(count=>window.shopWindows.has('cloud-shop-close')&&window.shopCloseOpens>count,beforeResize);
+ await shell.waitForFunction(count=>window.shopWindows.has('cloud-shop-grid')&&window.shopCloseOpens>count,beforeResize);
  await shell.evaluate(()=>window.shopVisualMode='unfocused');
  await shell.waitForFunction(()=>window.shopWindows.size===0);
  await shell.evaluate(()=>window.shopVisualMode='grid');
- await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-grid'));
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'decoded:shop-map-loaded',data:{map:20},seq:1,at:Date.now()}));
  await shell.waitForFunction(()=>window.shopWindows.size===0);
  assert(await cloud.locator('#allow-abyss').isChecked(),'Abyss shop badges must default on');
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'blackMarket',data:{kind:103,at:Date.now(),
    goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1400+i,price:30+i,count:1}))}}));
- await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-grid'));
  await cloud.locator('#allow-abyss').uncheck();
  await shell.waitForFunction(()=>window.shopAbyssSaved===false||window.shopAbyssSaved==='false');
  await shell.waitForFunction(()=>window.shopWindows.size===0);
@@ -446,7 +447,7 @@ try{
  await shell.waitForFunction(()=>window.shopAbyssSaved===true||window.shopAbyssSaved==='true');
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'blackMarket',data:{kind:103,at:Date.now(),
    goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1500+i,price:30+i,count:1}))}}));
- await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-close'));
+ await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-grid'));
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'decoded:shop-map-loaded',data:{map:100001},seq:2,at:Date.now()}));
  await shell.waitForFunction(()=>window.shopWindows.size===0);
  // Follow the generated bridge and objective renderer through two native-style
@@ -1361,6 +1362,8 @@ try{
   await page.evaluate(()=>emitWidget({view:'card',preview:true,card:{name:'Test stone',pveTier:'S+',pvpTier:'S',stoneEffect:'50% Seal'}}));
   await page.getByText('PvP S · PvE S+',{exact:true}).waitFor();
   assert.equal(await page.getByText('50% Seal',{exact:true}).count(),1);
+  await page.evaluate(()=>emitWidget({view:'grid',cards:[{x:4,y:4,w:80,h:120,badgeX:5,badgeY:40,badgeWidth:70,card:{name:'Big sale',discount:50,note:'Owned'},shadeOnly:true,sale:{value:50,featured:true}},{x:100,y:4,w:80,h:120,badgeX:5,badgeY:40,badgeWidth:70,card:{name:'Small sale',discount:20,note:'Owned'},shadeOnly:true,dim:true,sale:{value:20,featured:false}}]}));
+  await page.locator('.market-sale-featured').waitFor();assert.equal(await page.locator('.market-sale').count(),2);assert.equal(await page.locator('.market-sale-featured').count(),1);assert.equal(await page.locator('.market-shade').count(),1);
  });
  await widget('hidden-cube-radar','radar',230,312,async page=>{
   const send=async(compact,size,id)=>page.evaluate(({compact,size,id})=>emitWidget({id,state:{revision:id,preview:true,positioned:true,compact,size,opacity:95,spots:[],targets:[{cubeType:'large',east:40,north:30,height:6},{cubeType:'regular',east:-62,north:-34,height:0}],bagKeys:{regular:11,large:6}}}),{compact,size,id});

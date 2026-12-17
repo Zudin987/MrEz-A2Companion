@@ -64,12 +64,12 @@ let changes=0;
 const c=win.createShopVisibility({get,sample:async()=>{reads++;return shopFrame(mode,area);},eligible:()=>true,change:()=>changes++,expired:()=>expirations++});
 await c.load();assert(c.enabled());assert.equal(reads,0);
 const tick=async()=>{const [id,t]=[...timers][0];timers.delete(id);await t.fn();};
-c.watch(true);assert.equal([...timers.values()][0].ms,0);await tick();assert(!c.allowed());assert.equal([...timers.values()][0].ms,100);await tick();assert(c.allowed());
+c.watch(true);assert.equal([...timers.values()][0].ms,0);await tick();assert(!c.allowed());assert.equal([...timers.values()][0].ms,85);await tick();assert(c.allowed());
 const fast=vision.detect(shopFrame('grid',area));assert.equal(fast.state,'grid');assert.equal(vision.detect(shopFrame('closed',area),fast.anchor,true).state,'unknown');
 const beforeInvalidate=changes;c.invalidate();assert(!c.allowed());assert(changes>beforeInvalidate);assert.equal([...timers.values()][0].ms,0);await tick();assert(!c.allowed());await tick();assert(c.allowed());
 mode="purchase";await tick();assert(!c.allowed());mode="grid";await tick();assert(!c.allowed());await tick();assert(c.allowed());
 area={x:130,y:80,width:2560,height:1440};await tick();assert(!c.allowed());await tick();assert(c.allowed());
-mode="generic";await tick();assert(!c.allowed());assert.equal([...timers.values()][0].ms,100);clock+=6500;await tick();assert.equal(expirations,1);c.watch(false);assert.equal(timers.size,0);
+mode="generic";await tick();assert(!c.allowed());assert.equal([...timers.values()][0].ms,85);clock+=6500;await tick();assert.equal(expirations,1);c.watch(false);assert.equal(timers.size,0);
 const idleReads=reads;assert.equal(c.invalidate(),false);assert.equal(reads,idleReads);assert.equal(timers.size,0);
 mode="grid";c.watch(true);await tick();await tick();assert(c.allowed());c.watch(false);assert.equal(timers.size,0);
 // An in-flight capture from a previous session must not confirm a reopened shop.
@@ -79,7 +79,7 @@ race.watch(true);
 const [oldId,oldTimer]=[...timers][0];timers.delete(oldId);const oldPoll=oldTimer.fn();await Promise.resolve();
 race.invalidate();const [newId,newTimer]=[...timers][0];timers.delete(newId);const newPoll=newTimer.fn();
 finishOld(shopFrame("grid",area));await oldPoll;await newPoll;
-assert(!race.allowed());assert.equal([...timers.values()][0].ms,100);
+assert(!race.allowed());assert.equal([...timers.values()][0].ms,85);
 race.watch(false);assert.equal(timers.size,0);
 // A shop session may begin while the game is unfocused, or lose focus during
 // capture. Recheck eligibility cheaply without reading any pixels until eligible.
@@ -90,3 +90,39 @@ eligible=true;await tick();await tick();assert(paused.allowed());assert.equal(pa
 eligible=false;await tick();assert(!paused.allowed());assert.equal(pausedReads,2);assert.equal([...timers.values()][0].ms,400);
 eligible=true;await tick();await tick();assert(paused.allowed());paused.watch(false);assert.equal(timers.size,0);
 console.log("PASS automatic timer signature, resolution/UI scale, modal, unknown screen, stale capture, eligibility recovery and controller regression");
+
+const gridRoot={window:{}};
+vm.runInNewContext(fs.readFileSync(new URL("../assistants/black-cloud-cards/shop-grid.js",import.meta.url),"utf8"),gridRoot);
+const grid=gridRoot.window.CompanionShopGrid;
+const points=[[362,504],[689,578],[1018,605],[1345,605],[1672,578],[1998,504],[423,915],[752,973],[1608,973],[1932,915]];
+const base=grid.calibration({x:0,y:0,width:2560,height:1440},{x:118,y:35,w:182,h:16},points,1);
+assert.equal(base.left.x,362);assert.equal(base.right.y,915);
+const half=grid.calibration({x:80,y:100,width:1280,height:720},{x:118,y:35,w:182,h:16},points,1.25);
+assert.equal(half.left.x,261);assert.equal(half.left.y,352);assert.equal(half.dpi,1.25);
+assert.equal(grid.calibration({x:0,y:0,width:2560,height:1440},{x:84,y:28,w:312,h:22},points,1),null);
+for(const d of [10,20,30,49,50,70]){assert.equal(grid.discount({discount:d}).value,d);assert.equal(grid.discount({discount:d}).featured,d>=50);}
+for(const card of [{discount:0},{discount:50,soldOut:true},{discount:101},{discount:"50"},{}])assert.equal(grid.discount(card),null);
+const model={dpi:1,points:points.map(([x,y])=>({x,y})),ownedFrame:{offsetX:24,offsetY:171,shade:{width:228,height:350,badgeX:24,badgeY:171,badgeWidth:195}}};
+const combined=grid.compose(model,[{slot:0,card:{discount:50},dim:true,shadeOnly:true,skip:true},{slot:1,card:{discount:20},dim:true,skip:true},{slot:2,card:{discount:0},skip:true}]);
+assert.equal(combined.cards.length,2);assert.equal(combined.cards[0].dim,false);assert.equal(combined.cards[1].dim,true);assert.equal(combined.cards[0].sale.featured,true);
+assert.equal(combined.frame.x+combined.cards[0].x,338);assert.equal(combined.frame.y+combined.cards[0].y,333);
+console.log("PASS unified market geometry and discount priority");
+
+
+const anchorModel={x:118,y:35,w:182,h:16};
+const expectedPoints=grid.predictedAnchors(anchorModel);
+function anchorPatch([cx,cy],visible=true){
+ const x=cx-65,y=cy-24,width=131,height=49,data=new Uint8Array(width*height).fill(2);
+ const put=(xx,yy,v)=>{if(xx>=x&&yy>=y&&xx<x+width&&yy<y+height)data[(yy-y)*width+xx-x]=v;};
+ if(visible){const ax=cx+5,ay=cy-4;for(let dx=-35;dx<=35;dx++)if(Math.abs(dx)>8){put(ax+dx,ay,70);put(ax+dx,ay+1,55);}
+ for(let dy=1;dy<=8;dy++)for(const dx of [-6,6])put(ax+dx,ay+dy,60);
+ for(let dy=-6;dy<=-4;dy++)for(const dx of [-1,0,1])put(ax+dx,ay+dy,160);
+ }
+ return {x,y,width,height,luma:Array.from(data,v=>v.toString(16).padStart(2,"0")).join("")};
+}
+const matched=grid.detectAnchors(expectedPoints.map(p=>anchorPatch(p)),anchorModel);
+assert.equal(matched.count,10);
+for(let i=0;i<10;i++){assert(Math.abs(matched.points[i].x-expectedPoints[i][0]-5)<=2);assert(Math.abs(matched.points[i].y-expectedPoints[i][1]+4)<=2);}
+assert.equal(grid.detectAnchors(expectedPoints.map((p,i)=>anchorPatch(p,i<5)),anchorModel),null);
+assert.equal(grid.detectAnchors(expectedPoints.map((p,i)=>anchorPatch(p,i<8)),anchorModel).count,8);
+console.log("PASS decorative card anchor consensus and fallback");

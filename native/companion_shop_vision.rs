@@ -10,6 +10,17 @@ const ROWS: i32 = 90;
 pub struct Sample {
     rect: Rect,
     colors: Vec<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card_samples: Option<Vec<CardSample>>,
+}
+
+#[derive(Serialize)]
+struct CardSample {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    luma: String,
 }
 
 #[derive(Serialize)]
@@ -24,11 +35,15 @@ struct Rect {
 pub async fn plugin_companion_shop_sample(
     window: tauri::WebviewWindow,
     plugin: String,
+    anchors: Option<Vec<[i32; 2]>>,
 ) -> Result<Option<Sample>, String> {
     if window.label() != "settings" || plugin != "black-cloud-cards"
         || !super::plugin_on(window.app_handle(), &plugin)
     {
         return Err("Visual shop detection is only available from Black Cloud Shop.".into());
+    }
+    if anchors.as_ref().is_some_and(|points| points.len() != 10 || points.iter().any(|[x,y]| !(30..=769).contains(x) || !(45..=405).contains(y))) {
+        return Err("Invalid shop card anchors.".into());
     }
     #[cfg(target_os = "windows")]
     {
@@ -50,7 +65,7 @@ pub async fn plugin_companion_shop_sample(
             }
             *last = Some(now);
         }
-        return tauri::async_runtime::spawn_blocking(capture)
+        return tauri::async_runtime::spawn_blocking(move || capture(anchors))
             .await.map_err(|_| "Could not sample the AION 2 window.".into());
     }
     #[cfg(not(target_os = "windows"))]
@@ -58,7 +73,7 @@ pub async fn plugin_companion_shop_sample(
 }
 
 #[cfg(target_os = "windows")]
-fn capture() -> Option<Sample> {
+fn capture(anchors: Option<Vec<[i32; 2]>>) -> Option<Sample> {
     use windows::Win32::Foundation::{POINT, RECT};
     use windows::Win32::Graphics::Gdi::{
         ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
@@ -102,33 +117,55 @@ fn capture() -> Option<Sample> {
         }
         let target = CreateCompatibleDC(Some(source));
         let result = (!target.0.is_null()).then(|| {
-            let bitmap = CreateCompatibleBitmap(source, COLUMNS, ROWS);
-            if bitmap.0.is_null() {
-                return None;
-            }
-            let selected = SelectObject(target, bitmap.into());
-            // Preserve thin gold borders and lettering when shrinking high-DPI game frames.
-            SetStretchBltMode(target, HALFTONE);
-            let _ = SetBrushOrgEx(target, 0, 0, None);
-            let copied = StretchBlt(target, 0, 0, COLUMNS, ROWS, Some(source),
-                roi_x, roi_y, roi_width, roi_height, SRCCOPY).as_bool();
-            SelectObject(target, selected);
-            let mut info = BITMAPINFO::default();
-            info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-            info.bmiHeader.biWidth = COLUMNS;
-            info.bmiHeader.biHeight = -ROWS;
-            info.bmiHeader.biPlanes = 1;
-            info.bmiHeader.biBitCount = 32;
-            info.bmiHeader.biCompression = BI_RGB.0;
-            let mut pixels = vec![0u8; (COLUMNS * ROWS * 4) as usize];
-            let complete = copied && GetDIBits(target, bitmap, 0, ROWS as u32,
-                Some(pixels.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS) == ROWS;
-            let _ = DeleteObject(bitmap.into());
-            complete.then(|| Sample {
+            let read_scaled = |dst_width: i32, dst_height: i32, x: i32, y: i32, w: i32, h: i32| -> Option<Vec<u8>> {
+                let bitmap = CreateCompatibleBitmap(source, dst_width, dst_height);
+                if bitmap.0.is_null() { return None; }
+                let selected = SelectObject(target, bitmap.into());
+                SetStretchBltMode(target, HALFTONE);
+                let _ = SetBrushOrgEx(target, 0, 0, None);
+                let copied = StretchBlt(target, 0, 0, dst_width, dst_height, Some(source),
+                    x, y, w, h, SRCCOPY).as_bool();
+                SelectObject(target, selected);
+                let mut info = BITMAPINFO::default();
+                info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+                info.bmiHeader.biWidth = dst_width;
+                info.bmiHeader.biHeight = -dst_height;
+                info.bmiHeader.biPlanes = 1;
+                info.bmiHeader.biBitCount = 32;
+                info.bmiHeader.biCompression = BI_RGB.0;
+                let mut pixels = vec![0u8; (dst_width * dst_height * 4) as usize];
+                let complete = copied && GetDIBits(target, bitmap, 0, dst_height as u32,
+                    Some(pixels.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS) == dst_height;
+                let _ = DeleteObject(bitmap.into());
+                complete.then_some(pixels)
+            };
+            let pixels = read_scaled(COLUMNS, ROWS, roi_x, roi_y, roi_width, roi_height)?;
+            let card_samples = anchors.as_ref().and_then(|points| {
+                let viewport_x = origin.x + (width - sample_width) / 2;
+                let viewport_y = origin.y + (height - sample_height) / 2;
+                let image = read_scaled(800, 450, viewport_x, viewport_y, sample_width, sample_height)?;
+                const HEX: &[u8; 16] = b"0123456789abcdef";
+                Some(points.iter().map(|[cx, cy]| {
+                    let x0 = (*cx - 65).max(0);
+                    let y0 = (*cy - 24).max(0);
+                    let x1 = (*cx + 66).min(800);
+                    let y1 = (*cy + 25).min(450);
+                    let mut luma = String::with_capacity(((x1-x0)*(y1-y0)*2) as usize);
+                    for y in y0..y1 { for x in x0..x1 {
+                        let at = ((y*800+x)*4) as usize;
+                        let value = (77*image[at+2] as u32 + 150*image[at+1] as u32 + 29*image[at] as u32 + 128) >> 8;
+                        luma.push(HEX[(value >> 4) as usize] as char);
+                        luma.push(HEX[(value & 15) as usize] as char);
+                    }}
+                    CardSample { x: x0, y: y0, width: x1-x0, height: y1-y0, luma }
+                }).collect())
+            });
+            Some(Sample {
                 rect: Rect { x: origin.x, y: origin.y, width, height },
                 colors: pixels.chunks_exact(4)
                     .map(|pixel| u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0]))
                     .collect(),
+                card_samples,
             })
         }).flatten();
         if !target.0.is_null() {
