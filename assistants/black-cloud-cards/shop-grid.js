@@ -81,19 +81,28 @@ window.CompanionShopGrid=(()=>{
   const value=card?.discount;
   return !card?.soldOut&&Number.isFinite(value)&&value>0&&value<=100?{value,featured:value>=50}:null;
  }
+ // A sale is price metadata, not purchase eligibility. Collection blocks win
+ // even when a stale catalog rank or a 50% discount is present.
+ function recommended(card){
+  if(!card||card.soldOut)return false;
+  const status=[card.status,card.note].filter(v=>typeof v==='string').join(' ');
+  if(card.owned===true||card.maxed===true||/\b(?:maxed|sold out|collection not synced|not synced|unverified|chest only)\b/i.test(status)||/\bowned\b/i.test(status.replace(/\bnot owned\b/gi,'')))return false;
+  return [card.pveTier,card.pvpTier,card.tier].some(t=>t==='S'||t==='S+');
+ }
  function compose(layout,entries){
   if(!layout||!Array.isArray(entries)||!entries.length)return null;
   const {dpi,ownedFrame:o}=layout;
   if(!o||!Number.isFinite(dpi)||dpi<=0)return null;
-  const cards=entries.map(({slot,card,dim,shadeOnly,skip})=>{
-   const sale=discount(card);
-   // Keep known category annotations even when the collection filter would hide a badge.
-   const categorized=card&&!card.soldOut&&(card.pveTier||card.pvpTier||card.stoneEffect||card.petTags?.length||/chest\s+only/i.test(card.note||''));
-   if(!card||skip&&!sale&&!categorized)return null;
+  const cards=entries.map(({slot,card,shadeOnly})=>{
+   if(!card)return null;
+   const eligible=recommended(card), offer=discount(card);
+   const sale=offer?{...offer,featured:eligible&&offer.featured}:null;
+   // Every mapped card has a visible state, including non-recommended stock.
+   // Never discard collection or category annotations because of the old filter.
    const p=layout.points[slot];if(!p)return null;
    return {x:p.x-o.offsetX,y:p.y-o.offsetY,w:o.shade.width,h:o.shade.height,
     badgeX:(o.shade.width-o.shade.badgeWidth)/2,badgeY:o.shade.badgeY,badgeWidth:o.shade.badgeWidth,
-    card,dim:!!dim&&!sale?.featured,shadeOnly:!!shadeOnly,sale};
+    card,dim:!eligible,shadeOnly:!!shadeOnly,sale};
   }).filter(Boolean);
   if(!cards.length)return null;
   const x=Math.floor(Math.min(...cards.map(c=>c.x)))-4,y=Math.floor(Math.min(...cards.map(c=>c.y)))-4;
@@ -102,5 +111,5 @@ window.CompanionShopGrid=(()=>{
   if(width>4096||height>4096)return null;
   return {frame:{x,y,width,height},cards:cards.map(c=>({...c,x:(c.x-x)/dpi,y:(c.y-y)/dpi}))};
  }
- return {calibration,discount,compose,predictedAnchors,detectAnchors,refine};
+ return {calibration,discount,recommended,compose,predictedAnchors,detectAnchors,refine};
 })();
