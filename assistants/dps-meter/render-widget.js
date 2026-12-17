@@ -4,7 +4,7 @@ document.documentElement.classList.add("meter-overlay-document");
 const detailWindow=a2.widget.name==="player-details";
 if(detailWindow){
  root.className="hud detail-window analysis";root.setAttribute("aria-label","Player combat details");
- let drag=null,locked=false,manual=false,session=null,width=500,height=760,frame=0,sending=false,pending=null,fitFrame=0,lastRevision=null,disposed=false,lastSize=null,fitFingerprint=null;
+ let drag=null,locked=false,manual=false,session=null,width=500,height=760,frame=0,sending=false,pending=null,fitFrame=0,lastRevision=null,disposed=false,lastSize=null,fitFingerprint=null,fitShrink=false,viewportWidth=innerWidth;
  const grip=document.createElement("span");grip.className="detail-resize";grip.setAttribute("role","button");grip.tabIndex=0;grip.setAttribute("aria-label","Resize player details");grip.title="Drag in either direction · double-click for automatic size";
  const clamp=(v,min)=>Math.max(min,Math.min(4000,Math.round(Number(v)||min)));
  function drain(){if(disposed||sending||!pending)return;sending=true;const size=pending;pending=null;void a2.widget.post({action:"details-size",width:size.width,height:size.height,automatic:size.automatic}).catch(()=>{if(lastSize===size.key){lastSize=null;fitFingerprint=null;}}).finally(()=>{sending=false;drain();});}
@@ -12,14 +12,26 @@ if(detailWindow){
   const cssWidth=width+"px",cssHeight=height+"px";if(root.style.getPropertyValue("--detail-width")!==cssWidth)root.style.setProperty("--detail-width",cssWidth);if(root.style.getPropertyValue("--detail-height")!==cssHeight)root.style.setProperty("--detail-height",cssHeight);
   const key=[session,width,height,automatic].join(":");if(key===lastSize)return;lastSize=key;pending={width,height,automatic,key};if(!frame)frame=requestAnimationFrame(()=>{frame=0;drain();});
  }
- function fit(force=false){if(disposed||manual||root.hidden)return;if(force)fitFingerprint=null;if(fitFrame)return;fitFrame=requestAnimationFrame(()=>{fitFrame=0;if(disposed||manual||root.hidden)return;
-  // Content-height, not combat values, determines the window size. Reuse the
-  // last measurement until structure or available dimensions change.
-  const fingerprint=[width,innerWidth,innerHeight,...Array.from(root.children).filter(e=>e!==grip&&!e.hidden).flatMap(e=>[e.offsetHeight,e.scrollHeight])].join(":");
-  if(fingerprint===fitFingerprint)return;fitFingerprint=fingerprint;
-  root.style.setProperty("--detail-width",width+"px");root.style.setProperty("--detail-height","auto");
-  const wanted=clamp(Math.ceil(root.scrollHeight+root.offsetHeight-root.clientHeight),260);size(width,wanted,true);
- });}
+ function fit(force=false){if(disposed||manual||root.hidden||drag)return;
+  if(force){fitFingerprint=null;fitShrink=true;}
+  if(fitFrame)return;
+  fitFrame=requestAnimationFrame(()=>{fitFrame=0;if(disposed||manual||root.hidden||drag)return;
+   const shrink=fitShrink;fitShrink=false;
+   // Measure intrinsic content at the existing width, independently of the native
+   // viewport height. A native resize acknowledgement must not trigger another resize.
+   const fingerprint=[width,innerWidth,...Array.from(root.children).filter(e=>e!==grip&&!e.hidden).flatMap(e=>[e.offsetHeight,e.scrollHeight])].join(":");
+   if(!shrink&&fingerprint===fitFingerprint)return;
+   fitFingerprint=fingerprint;
+   const scroll=root.scrollTop,oldHeight=root.style.getPropertyValue("--detail-height"),oldMax=root.style.maxHeight;
+   root.style.setProperty("--detail-height","auto");root.style.maxHeight="none";
+   const wanted=clamp(Math.ceil(root.getBoundingClientRect().height),260);
+   root.style.maxHeight=oldMax;root.style.setProperty("--detail-height",oldHeight||height+"px");root.scrollTop=scroll;
+   // During a pull, only grow. Explicit tab/filter/expand actions may shrink.
+   // Round growth upward slightly to avoid resizing for every single new row.
+   const next=shrink?wanted:Math.max(height,Math.ceil(wanted/24)*24);
+   if(next!==height||lastSize===null)size(width,next,true);
+  });
+ }
  function save(){void a2.widget.post({action:"details-save-size",size:manual?{width,height}:null}).catch(()=>{});}
  grip.addEventListener("pointerdown",e=>{if(locked||e.button!==0)return;e.stopPropagation();e.preventDefault();const rect=root.getBoundingClientRect();drag={id:e.pointerId,x:e.screenX,y:e.screenY,width:rect.width,height:rect.height};grip.setPointerCapture(e.pointerId);});
  grip.addEventListener("pointermove",e=>{if(drag?.id!==e.pointerId)return;e.stopPropagation();manual=true;size(drag.width+e.screenX-drag.x,drag.height+e.screenY-drag.y);});
@@ -27,11 +39,11 @@ if(detailWindow){
  grip.addEventListener("dblclick",e=>{e.stopPropagation();if(locked)return;manual=false;size(width,height,true);save();fit(true);});
  grip.onkeydown=e=>{if(locked)return;const delta={ArrowLeft:[-20,0],ArrowRight:[20,0],ArrowUp:[0,-20],ArrowDown:[0,20]}[e.key];if(!delta)return;e.preventDefault();manual=true;size(root.offsetWidth+delta[0],root.offsetHeight+delta[1]);save();};
  a2.on("locked",v=>{locked=v===true;root.classList.toggle("detail-locked",locked);if(locked&&drag){const id=drag.id;drag=null;if(grip.hasPointerCapture(id))grip.releasePointerCapture(id);if(manual)save();}});
- a2.on("widget",data=>{if(!data?.detail)return;if(data.companionRevision&&data.companionRevision===lastRevision)return;lastRevision=data.companionRevision||null;const next=data.detailSession??0,fresh=session!==next;if(fresh){session=next;fitFingerprint=null;manual=!!data.detailSize&&!data.autoFit;if(data.detailSize)size(data.detailSize.width,manual?data.detailSize.height:height,true);}
- root.hidden=false;MeterDetails.render(root,data.detail,data.view,()=>a2.widget.post({action:"close-details"}).catch(()=>{}));if(!grip.isConnected)root.append(grip);if(!manual&&(fresh||data.autoFit))fit();});
+ a2.on("widget",data=>{if(!data?.detail)return;if(data.companionRevision&&data.companionRevision===lastRevision)return;lastRevision=data.companionRevision||null;const next=data.detailSession??0,fresh=session!==next;if(fresh){session=next;fitFingerprint=null;fitShrink=true;manual=!!data.detailSize&&!data.autoFit;if(data.detailSize)size(data.detailSize.width,manual?data.detailSize.height:height,true);}
+ root.hidden=false;MeterDetails.render(root,data.detail,data.view,()=>a2.widget.post({action:"close-details"}).catch(()=>{}));if(!grip.isConnected)root.append(grip);if(!manual&&(fresh||data.autoFit))fit(fresh);});
  root.addEventListener("click",e=>{if(!locked&&e.target.closest(".ux-analysis-nav button,.skill-row,summary,.detail-distribution-heading button,.skill-pages button"))fit(true);});
  for(const event of ["input","change","toggle"])root.addEventListener(event,()=>fit(true),true);
- window.addEventListener("resize",()=>fit(true));
+ window.addEventListener("resize",()=>{if(innerWidth!==viewportWidth){viewportWidth=innerWidth;fitFingerprint=null;fit();}});
  root.addEventListener("pointerdown",e=>{if(e.target.closest("button,input,select,option,textarea,summary,[role=button]"))e.stopPropagation();});
  root.addEventListener("dblclick",e=>{if(e.target.closest("button,input,select,option,textarea,summary,[role=button]"))e.stopPropagation();});
  window.addEventListener("pagehide",()=>{disposed=true;drag=null;cancelAnimationFrame(frame);cancelAnimationFrame(fitFrame);pending=null;},{once:true});
