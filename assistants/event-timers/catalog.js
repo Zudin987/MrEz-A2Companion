@@ -228,6 +228,7 @@ const EVENTS = [
     "starts": [
       1265
     ],
+    "serverStartOffsetMinutes": {"1506": 5},
     "minutes": 15
   },
   {"id":"boss-executor-tamasa","kind":"boss","name":"Executor Tamasa","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
