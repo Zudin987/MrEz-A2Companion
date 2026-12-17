@@ -94,6 +94,12 @@ class HitBuffer{
  flush(p,now=Date.now()){const group=groupMode(p);const out=[];for(const [k,v] of this.pending)if(now-v.opened>=p.groupMs){if(group!=="Accumulating")out.push(v.hit);this.pending.delete(k);}return out;}
  clear(){this.pending.clear();}
 }
+// Settings preview wakes at the next sample or pending group deadline, not on a fixed polling loop.
+function previewWakeDelay(nextSample,buffer,prefs,now){
+ let next=nextSample;
+ for(const item of buffer.pending.values())next=Math.min(next,item.opened+prefs.groupMs);
+ return Math.max(1,Math.ceil(next-now));
+}
 // Keep the first hit immediate. Preserve short capture-time gaps in a delivered
 // burst, compress long gaps rather than replaying old combat, and bound pressure.
 const STREAM_MAX_AGE=750, STREAM_MAX_DELAY=48;
@@ -392,6 +398,6 @@ function renderer(stage,resolveIcon){
  }
  return {hit,prewarm,clear,reset,destroy,active:()=>active.length,stats:()=>({shown,suppressed,evicted,active:active.length,pooled:pool.length,measurements:measureCache.size,images:imageCache.size})};
 }
-const api={canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);

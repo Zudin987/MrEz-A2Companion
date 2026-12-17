@@ -17,6 +17,9 @@ $previousCpu=@{}
 $previousTime=$null
 $version=$null
 $samples=[Collections.Generic.List[object]]::new()
+$observations=0
+$missingHost=0
+$multipleHosts=0
 Write-Host "Sampling Companion every $IntervalSeconds seconds for $Minutes minutes. Ctrl+C stops sampling. Output: $OutputPath"
 do {
     $snapshot=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name)
@@ -75,6 +78,9 @@ do {
         HandleCount=($processes | Measure-Object -Property HandleCount -Sum).Sum
     }
     $row | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Append
+    $observations++
+    if($row.HostCount -eq 0){$missingHost++}
+    if($row.HostCount -gt 1){$multipleHosts++}
     if($row.HostCount -gt 0){$samples.Add($row)}
     Write-Host ("{0} | Host {1} MB | Children {2} MB | Total private {3} MB | Processes {4}" -f $row.Timestamp,$row.HostPrivateMB,$row.ChildPrivateMB,$row.TotalPrivateMB,$processes.Count)
     if((Get-Date) -lt $end){Start-Sleep -Seconds $IntervalSeconds}
@@ -100,6 +106,8 @@ if($samples.Count -gt 0){
     Write-Host ("Complete process-tree samples: {0}/{1} (incomplete: {2})" -f $complete.Count,$samples.Count,$incomplete)
     Write-Host "Memory p95 and first-to-last change use complete samples only; sampled peak includes all observations. CPU is estimated for processes present at both observations."
     if($EnforceBudget -and $above -gt 0){throw "Sampled private memory exceeded budget. See $OutputPath"}
-    if($EnforceBudget -and $complete.Count -lt [Math]::Ceiling($samples.Count*.95)){throw "Insufficient complete process-tree samples to verify the memory budget. See $OutputPath"}
+    Write-Host ("Host present: {0}/{1} observations · missing: {2} · multiple hosts: {3}" -f $samples.Count,$observations,$missingHost,$multipleHosts)
+    if($EnforceBudget -and $complete.Count -lt [Math]::Ceiling($observations*.95)){throw "Insufficient complete process-tree observations to verify the memory budget. See $OutputPath"}
+    if($EnforceBudget -and $Scenario -ne "upgrade" -and ($missingHost -gt 0 -or $multipleHosts -gt 0)){throw "Host disappeared or duplicated during a non-upgrade run. See $OutputPath"}
 }
 if($EnforceBudget -and $samples.Count -eq 0){throw "No Companion process samples collected."}

@@ -4,11 +4,11 @@ The Windows build, browser regression, clean and upgrade installed-app checks, i
 
 ## Installation and workspace
 
-- Clean install and upgrade from the previous release. Confirm all eight assistants load, saved preferences, history, custom presets, overlay positions and voice packs survive.
+- Clean install and upgrade from the previous release. Confirm all nine assistants load, saved preferences, history, custom presets, overlay positions and voice packs survive.
 - Verify updater checksum, restart, tray operation, exit confirmation, focus restoration and error recovery.
 - Check small and large windows, DPI scaling (100%, 125%, 150%), Alt+Enter, Alt+Tab, minimize and game exit. Confirm overlay locks, visibility overrides, page navigation and keyboard controls.
 - Validate required GPL notices, asset redistribution permissions, complete corresponding source, and installer digest and Authenticode signature. Feature-branch builds can be unsigned for testing. Signed public releases require a valid signature; v1.3.1 through v1.3.3 may use `MrEz-A2Companion-x64-unsigned-manual-setup.exe`; v1.3.4 onward follow the explicit opt-in policy below. Never provide the signed/legacy filename for an unsigned release.
-- The automated installation jobs launch the candidate on a clean Windows runner and upgrade the pinned public v1.3.0 installer with known preferences, presets and a fight archive. The candidate must emit both runner-only readiness files (completed native host startup and a visible settings IPC registry read with all eight error-free assistants), and remain alive after readiness. Debug log output is retained for diagnosis but is intentionally lossy and is not a candidate readiness gate. Keep manual tests for real user desktops, UAC and interrupted updates.
+- The automated installation jobs launch the candidate on a clean Windows runner and upgrade the pinned public v1.3.0 installer with known preferences, presets and a fight archive. The candidate must emit both runner-only readiness files (completed native host startup and a visible settings IPC registry read with all nine error-free assistants), and remain alive after readiness. Debug log output is retained for diagnosis but is intentionally lossy and is not a candidate readiness gate. Keep manual tests for real user desktops, UAC and interrupted updates.
 - If using a Windows code-signing PFX, configure `COMPANION_SIGNING_PFX_BASE64` and `COMPANION_SIGNING_PFX_PASSWORD` as Actions secrets. The build imports the certificate only on the runner and uses the Windows certificate store to sign. Keep private material out of the repository.
 
 ## Live gameplay
@@ -22,11 +22,13 @@ The Windows build, browser regression, clean and upgrade installed-app checks, i
 - **Event Timers:** local map readings, server-specific caches, region and reset schedules, possible/confirmed Invasions, pinned order and configurable lead times. Test community reports enabled and disabled.
 - **Performance:** compare ping/FPS, administrator requirement, missing samples, midnight and history retention; disable daily recording and verify independent meter telemetry.
 
+- **Combat Pulse (Floater):** personal damage, fixed stack, grouping, effects, preview pause/visibility and Ctrl+K jumps into the generated controls. Verify cosmetic pressure handling does not affect DPS records.
+
 ## Sustained memory and CPU
 
 Collect at least two representative 60–120 minute crowded Abyss sessions using `Measure-Companion-Memory.ps1`. Include combat, map changes, idle recovery, FPS capture on/off and assistant enable/disable cycles. Review host and WebView private memory, CPU, handles, queue sizes and dropped events. Bounded assistant collections do not establish that every inherited capture or identity cache is bounded.
 
-Retain results locally and compare against the preceding version. Do not claim production stability or memory savings solely from CI.
+Retain results locally and compare against the preceding version. Run the same scenario, duration and sample interval on the baseline and candidate. Use `-BudgetMiB 500 -EnforceBudget` for the candidate; check private memory peak, p95, CPU, incomplete observations and first-to-last change. A disappearing host or multiple simultaneous hosts outside an upgrade run must not count as successful verification. Do not claim production stability or memory savings solely from CI.
 
 ## Premium workspace
 
@@ -43,7 +45,7 @@ Retain results locally and compare against the preceding version. Do not claim p
 
 ## Fight history and Abyss regression
 
-- Exercise a failed fight-index write, a partial deletion and an interrupted overwrite. The archived payload and old index should reconcile at startup. Existing keys and saved fight contents remain readable.
+- Exercise a failed fight-index write, a partial deletion and an interrupted overwrite. The archived payload and old index should reconcile at startup. Existing keys and saved fight contents remain readable. On the overhaul candidate, verify 250→1,000 records, 32 pending final slots, full archive and recovery quota, restart replay, deletion, retention and shutdown acknowledgement separately. Confirm that protected queue saturation is reported, not silently ignored.
 - The synthetic Abyss test checks sustained entity churn and protects local identity, identified party members, recent bosses and live objective HP. Record independent live Windows CPU/private memory, native entity counters and queue drops during crowded Abyss. Include an idle interval before entry and recovery after exiting. Use the sampler’s `idle`, `abyss` and `recovery` scenario field for separate recordings so the p95 and one-core CPU summaries identify the measured phase. A bounded native cache test cannot measure the WebView process tree or establish live parser accuracy.
 
 ### Unsigned update migration (v1.3.3 onward)

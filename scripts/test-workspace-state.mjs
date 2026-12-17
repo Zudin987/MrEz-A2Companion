@@ -85,7 +85,7 @@ console.log('PASS branded exit dialog present; no native browser prompt in works
 
 for(const id of ["quick-dialog","quick-query","setup-dialog","notice-dismiss"])assert(exitHtml.includes('id="'+id+'"'));
 
-const backup=new Function(section("function workspaceBackup(","function controlFocus(){")+"\nreturn {workspaceBackup,backupPlan}")();
+const backup=new Function(section("function workspaceBackup(","function controlFocus(){")+"\nreturn {workspaceBackup,backupPlan,validWorkspaceSnapshots,nextWorkspaceSnapshots}")();
 const backupIds=["dps-meter","black-cloud-cards"],registry={plugins:backupIds.map(id=>({id})),disabled:["dps-meter"],hideClosed:[],hideUnfocused:[],showInMenus:["black-cloud-cards"]};
 const config=backup.workspaceBackup(registry,backupIds);
 assert.equal(config.assistants[1].hideMenus,undefined);
@@ -124,3 +124,15 @@ console.log("PASS assistant status separates local preference and native window 
 const rankSession=new Function(section("function rankSession(","function sessionRows(){")+"return rankSession")();const candidates=[{id:"a"},{id:"b"},{id:"c"}];assert.deepEqual(rankSession(candidates,new Set(["disabled","c","b"])).map(s=>s.id),["c","b","a"]);assert.deepEqual(rankSession(candidates,new Set(["disabled"])).map(s=>s.id),["a","b","c"]);console.log("PASS Home prioritizes enabled pins without reserving disabled slots");
 
 const proofApi=new Function(section("function currentBossTarget(","function requestMeterProof(")+"return {currentBossTarget,meterProofMatches}")();const liveFight={id:"A:1",target:901,npc:42,mapId:600081};const target=proofApi.currentBossTarget(liveFight);assert(proofApi.meterProofMatches(target,target,600081,2000,1000));for(const invalid of [{...target,encounter:"A:2"},{...target,entity:902},{...target,npc:43},{...target,map:21},null])assert(!proofApi.meterProofMatches(invalid,target,600081,2000,1000));assert(!proofApi.meterProofMatches(target,target,600081,4500,1000));assert(!proofApi.meterProofMatches(target,target,21,2000,1000));for(const state of [{idle:true},{ended:true},{retained:true},{dummy:true},{target:0}])assert.equal(proofApi.currentBossTarget({...liveFight,...state}),null);console.log("PASS duplicate HP proof requires the exact fresh encounter, target, NPC and map");
+
+// Historical full snapshots remain valid even when a plugin is currently unavailable.
+const fullRaw=JSON.stringify(backup.workspaceBackup(registry,backupIds));
+const partialState={...registry,plugins:[{id:"dps-meter"},{id:"black-cloud-cards",error:"unavailable"}]};
+const partialRaw=JSON.stringify(backup.workspaceBackup(partialState,backupIds));
+let recent=backup.validWorkspaceSnapshots([{at:1,raw:fullRaw},{at:2,raw:"invalid"}],backupIds);
+assert.equal(recent.length,1);
+for(let i=0;i<8;i++){const obj=JSON.parse(partialRaw);obj.assistants[0].enabled=!!(i%2);obj.assistants[0].hideClosed=!!(i%3);obj.assistants[0].hideUnfocused=!!(i%4);recent=backup.nextWorkspaceSnapshots(recent,JSON.stringify(obj),backupIds,i+3);}
+assert.ok(recent.length<=4);assert(recent.some(x=>x.raw===fullRaw));
+assert.throws(()=>backup.backupPlan(fullRaw,partialState,backupIds),/Assistant unavailable/);
+assert.doesNotThrow(()=>backup.backupPlan(partialRaw,partialState,backupIds));
+console.log("PASS partial workspace snapshots preserve the last complete recovery point; restore still validates availability");

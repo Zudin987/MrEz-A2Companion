@@ -87,7 +87,22 @@ $("preview-pause").onclick=()=>{paused=!paused;$("preview-pause").textContent=pa
 $("reset").onclick=()=>{if(!ready)return;const {overlay,lock}=prefs;prefs=P.simplifyLook({...P.base,overlay,lock});engine.clear();clearPreviewQueue();update();void save(prefs);send();if(visible)sample(true);};
 const iconIds=Object.keys(globalThis.CompanionSkillIndex?.byId||{}).filter(x=>/^\d+$/.test(x)).map(Number);
 function sample(force=false){const r=Math.random(),n=force||mode==="Heavy hits"||mode==="Burst"?186520+Math.round(r*250000):mode==="DoT spam"?1000+Math.round(r*6000):Math.round((r<.2?4280:r<.65?28640:r<.9?86420:r<.98?186520:428960)*(.8+Math.random()*.4));const k=serial++;const h={back:k%5===0,parts:mode==="Multi-hit"?[Math.round(n*.7),n-Math.round(n*.7)]:undefined,amount:n,skill:iconIds[k%Math.max(1,iconIds.length)]||0,target:1,kind:mode==="Healer"&&k%3===0?"heal":mode==="PvP"&&k%3===0?"incoming":"damage",at:Date.now(),crit:k%3===0,dot:!force&&mode==="DoT spam"};const scenePrefs=mode==="Healer"?{...prefs,healing:true}:mode==="PvP"?{...prefs,incoming:true}:prefs;const demoPrefs=force?{...scenePrefs,minDamage:1,critOnly:false,heavyOnly:false,dot:true,exclude:"",adaptive:false}:scenePrefs;const hits=mode==="Multi-hit"?Array.from({length:4},()=>({...h,amount:Math.round(n/4)})):mode==="Burst"?Array.from({length:4},(_,i)=>({...h,at:h.at+i*8,amount:Math.round(n*[1,.36,.72,.18][i]),crit:i===0||i===2,skill:iconIds[(k+i)%Math.max(1,iconIds.length)]||0})):[h];if(force||mode==="Manual"){engine.hit(h,demoPrefs);return;}for(const hit of hits)for(const output of buffer.push(hit,demoPrefs))previewEnqueue(output);}
-let lastSample=0;function syncPreview(){clearInterval(previewTimer);previewTimer=0;if(!ready||!visible||document.hidden){engine.clear();clearPreviewQueue();return;}if(paused||mode==="Manual"){clearPreviewQueue();return;}previewTimer=setInterval(()=>{if(mode!=="Manual"&&Date.now()-lastSample>({"Fast rotation":180,"Stress test":100,"DoT spam":120,"Burst":260,"Heavy hits":720}[mode]||420)){lastSample=Date.now();sample();}for(const h of buffer.flush(prefs))previewEnqueue(h);},30);}
+let lastSample=0;
+const samplePeriod=()=>({"Fast rotation":180,"Stress test":100,"DoT spam":120,"Burst":260,"Heavy hits":720}[mode]||420);
+function previewTick(){
+ previewTimer=0;
+ if(!ready||!visible||document.hidden||paused||mode==="Manual")return;
+ const now=Date.now();
+ if(now-lastSample>=samplePeriod()){lastSample=now;sample();}
+ for(const h of buffer.flush(prefs,now))previewEnqueue(h);
+ previewTimer=setTimeout(previewTick,P.previewWakeDelay(lastSample+samplePeriod(),buffer,prefs,Date.now()));
+}
+function syncPreview(){
+ clearTimeout(previewTimer);previewTimer=0;
+ if(!ready||!visible||document.hidden){engine.clear();clearPreviewQueue();return;}
+ if(paused||mode==="Manual"){clearPreviewQueue();return;}
+ previewTick();
+}
 let lastSentSeq=0,epochSerial=0,lastReported="",acknowledged=0;function report(message){if(message!==lastReported){lastReported=message;window.reportAssistant?.(message);}}function send(){if(!ready)return;if(!prefs.overlay||!game){history=[];void overlay(null);return;}const now=Date.now();history=history.filter(h=>h.seq>acknowledged&&P.freshHit(h,now)).slice(-128);void overlay({epoch,prefs,hits:history,clear:false});lastDelivery=now;lastSentSeq=seq;}
 a2.on("companionPulse",data=>{
  if(!ready)return;
@@ -110,5 +125,5 @@ a2.on("companionPulse",data=>{
 });
 a2.on("widget-message",({name,data})=>{if(name!=="floater"||data?.pulseEpoch!==epoch)return;if(Number.isSafeInteger(data.ack)&&data.ack>=acknowledged&&data.ack<=seq){acknowledged=data.ack;history=history.filter(h=>h.seq>acknowledged);}if(data.diagnostics){const d=data.diagnostics;const ms=Number.isFinite(d.meanMs)?Math.round(d.meanMs)+" ms":"—";$("pulse-diagnostics").textContent=`Decoded hit → animation submission: ${ms} average · ${d.shown} displayed/updated · ${d.suppressed} layout suppressions · ${d.dropped} render queue drops · ${d.peak} peak queue`;}});
 a2.on("game",v=>{if(v?.running===false){game=false;send();}});a2.on("visible",v=>{visible=v!==false;syncPreview();});document.addEventListener("visibilitychange",syncPreview);
-window.addEventListener("pagehide",()=>{clearInterval(previewTimer);clearPreviewQueue();engine.destroy();},{once:true});
+window.addEventListener("pagehide",()=>{clearTimeout(previewTimer);clearPreviewQueue();engine.destroy();},{once:true});
 (async()=>{await a2.ready();const saved=await a2.storage.get("pulse-prefs");prefs=P.simplifyLook(saved||{});customPresets=P.cleanCustom(await a2.storage.get("pulse-custom-presets"));refreshCustom();update();await a2.widgets.lock(prefs.lock);ready=true;document.body.dataset.pulseReady="true";update();syncPreview();window.reportAssistant?.("Waiting for personal damage");})().catch(e=>{status.textContent="Unable to load settings: "+String(e);});

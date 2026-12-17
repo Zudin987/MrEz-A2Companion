@@ -246,24 +246,24 @@ const snapshotKey="mrez.workspace.recovery.v1";
 let snapshotSignature="",snapshots=[];
 function rotateWorkspace(state){
  const ids=specs.map(s=>s.id),workspace=workspaceBackup(state,ids);
- if(workspace.assistants.length!==ids.length)return;
+ if(!workspace.assistants.length)return;
  const raw=JSON.stringify(workspace);
  if(snapshotSignature===raw)return;
  try{
   if(!snapshotSignature){
    const stored=JSON.parse(localStorage.getItem(snapshotKey)||"[]");
-   if(Array.isArray(stored))snapshots=stored.slice(0,4).filter(x=>{
-    try{backupPlan(x.raw,state,ids);return Number.isSafeInteger(x.at);}catch{return false;}
-   });
+   snapshots=validWorkspaceSnapshots(stored,ids);
   }
-  if(snapshots[0]?.raw!==raw)snapshots=[{at:Date.now(),raw},...snapshots.slice(0,3)];
+  snapshots=nextWorkspaceSnapshots(snapshots,raw,ids,Date.now());
   localStorage.setItem(snapshotKey,JSON.stringify(snapshots));
   snapshotSignature=raw;
   $("backup-snapshot").replaceChildren(...snapshots.map((x,i)=>{
    const option=document.createElement("option");option.value=String(i);
-   option.textContent=(i?"Previous "+i:"Current")+" · "+new Date(x.at).toLocaleString();return option;
+   const count=JSON.parse(x.raw).assistants.length;
+   option.textContent=(i?"Previous "+i:"Current")+" · "+new Date(x.at).toLocaleString()+(count<ids.length?" · "+count+"/"+ids.length+" available":"");return option;
   }));
   $("backup-snapshot").selectedIndex=Math.min(1,snapshots.length-1);
+  $("backup-previous").disabled=false;
  }catch{$("backup-previous").disabled=true;backupStatus("Local snapshots unavailable. Export the configuration manually.");}
 }
 $("backup-previous").onclick=()=>{
@@ -272,6 +272,23 @@ $("backup-previous").onclick=()=>{
 };
 function workspaceBackup(state,ids){
  return {format:"mrez-workspace",version:1,assistants:ids.filter(id=>state.plugins?.some(p=>p.id===id&&!p.error)).map(id=>({id,enabled:!state.disabled?.includes(id),hideClosed:!!state.hideClosed?.includes(id),hideUnfocused:!!state.hideUnfocused?.includes(id),...(id==="black-cloud-cards"?{}:{hideMenus:!state.showInMenus?.includes(id)})}))};
+}
+// Validate historical snapshots independently from temporary live registry failures.
+function validWorkspaceSnapshots(stored,ids){
+ if(!Array.isArray(stored))return [];
+ const known={plugins:ids.map(id=>({id}))};
+ return stored.slice(0,4).filter(x=>{
+  try{backupPlan(x.raw,known,ids);return Number.isSafeInteger(x.at)&&JSON.parse(x.raw).assistants.length>0;}catch{return false;}
+ });
+}
+function nextWorkspaceSnapshots(previous,raw,ids,at){
+ if(previous[0]?.raw===raw)return previous;
+ const next=[{at,raw},...previous.filter(x=>x.raw!==raw)].slice(0,4);
+ const complete=x=>JSON.parse(x.raw).assistants.length===ids.length;
+ const lastComplete=previous.find(complete);
+ // Partial observations must never rotate away the last complete recovery point.
+ if(lastComplete&&!next.some(complete))next.splice(3,1,lastComplete);
+ return next;
 }
 function backupPlan(raw,state,ids){
  if(typeof raw!=="string"||raw.length>16384)throw Error("Invalid or oversized configuration.");
