@@ -43,6 +43,19 @@ jobs:
       - run: node scripts/test-runtime-lifecycle.mjs
       - run: node scripts/test-roadmap.mjs
       - run: node scripts/test-shop-vision.mjs
+  update-key-check:
+    if: ${{ github.ref == 'refs/heads/feature/update-reliability-overhaul' || github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm owner secret matches pinned public key
+        env:
+          COMPANION_UPDATE_SIGNING_KEY: ${{ secrets.COMPANION_UPDATE_SIGNING_KEY }}
+        run: node scripts/update-signing.mjs check-key
   build:
     needs: fast-checks
     if: >-
@@ -612,15 +625,22 @@ jobs:
           New-Item -ItemType Directory -Path 'update-pages' -Force | Out-Null
           node scripts/update-signing.mjs sign $payload 'update-pages/latest-v1.json'
           if($LASTEXITCODE -ne 0){throw 'Manifest signing failed; draft remains unpublished'}
-          & gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
-          if($LASTEXITCODE -ne 0){throw 'Release publication failed'}
-          Write-Host "Published verified public release $tag"
       - name: Upload signed update feed for Pages
         uses: actions/upload-artifact@v4
         with:
           name: signed-update-feed
           path: update-pages/
           if-no-files-found: error
+      - name: Publish signed-manifest-ready draft
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version=(Get-Content -LiteralPath VERSION -Raw).Trim()
+          $tag="v$version"
+          & gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          if($LASTEXITCODE -ne 0){throw 'Release publication failed'}
+          Write-Host "Published verified public release $tag"
 
       - name: Clean up explicitly reviewed obsolete branches
         if: ${{ success() && github.event_name == 'push' && github.event.head_commit.message == 'Publish release v1.10.0' }}

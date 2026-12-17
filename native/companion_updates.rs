@@ -92,7 +92,7 @@ fn unsigned_opt_in(app:&tauri::AppHandle)->bool{
 }
 const UNSIGNED_CONSENT:&str="Unsigned updates are disabled in Settings. Enable them there or download manually.";
 fn consent_allowed(kind:UpdateKind,opt_in:bool)->bool{kind==UpdateKind::Signed||opt_in}
-enum Latest { Unpublished, Current, NewerInstalled, ManualOnly(String), Available(Candidate) }
+enum Latest { Current, NewerInstalled, ManualOnly(String), Available(Candidate) }
 struct State {status:Status, candidate:Option<Candidate>, last_check:Option<Instant>, busy:bool}
 static STATE:OnceLock<Mutex<State>>=OnceLock::new();
 fn state()->&'static Mutex<State>{STATE.get_or_init(||Mutex::new(State{status:Status::default(),candidate:None,last_check:None,busy:false}))}
@@ -278,7 +278,7 @@ async fn check(app:&tauri::AppHandle)->Result<(),String>{
  let result=match latest(app).await{
   Ok(Latest::Available(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
   Ok(Latest::ManualOnly(v))=>{let mut s=lock();s.candidate=None;s.status.available=Some(v.clone());s.status.phase="manual".into();s.status.message=format!("Version {v} requires a manual download from GitHub Releases.");Ok(())},
-  Ok(other)=>{let mut s=lock();s.candidate=None;s.status.available=None;let (phase,text)=match other{Latest::Current=>("current","You are running the latest published version."),Latest::NewerInstalled=>("current","This development build is newer than the latest published release."),_=>("unpublished","No public release has been published yet.")};s.status.phase=phase.into();s.status.message=text.into();Ok(())},
+  Ok(other)=>{let mut s=lock();s.candidate=None;s.status.available=None;let text=if matches!(other,Latest::NewerInstalled){"This development build is newer than the latest published release."}else{"You are running the latest published version."};s.status.phase="current".into();s.status.message=text.into();Ok(())},
   Err(e)=>{message("error",&e);Err(e)}
  };
  if result.is_ok(){save_cache(app);}

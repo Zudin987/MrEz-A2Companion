@@ -8,7 +8,7 @@ Select GitHub Actions under repository Settings > Pages. Store the contents of t
 
 ## Release flow
 
-The existing release job builds, tests, validates the draft asset digest and size, signs the manifest before publishing the draft, and uploads the signed feed as an Actions artifact. The following Linux job deploys only the signed feed to GitHub Pages. A failed deployment must be repaired before announcing the release; rerun the failed Pages job if the artifact exists. Do not overwrite an already published installer or disable verification to recover. The first Pages-enabled release must be installed through the old updater or manually if the old updater fails. Subsequent builds will use Pages for metadata. Validate both the deployed envelope and a real old-to-new upgrade before relying on it.
+The existing release job builds, tests, validates the draft asset digest and size, signs the manifest and uploads it as an Actions artifact before publishing the draft. The dedicated update-key-check job validates the configured secret without exposing it. The following Linux job deploys only the signed feed to GitHub Pages. A failed deployment must be repaired before announcing the release; rerun the failed Pages job if the artifact exists. Do not overwrite an already published installer or disable verification to recover. The first Pages-enabled release must be installed through the old updater or manually if the old updater fails. Subsequent builds will use Pages for metadata. Validate both the deployed envelope and a real old-to-new upgrade before relying on it.
 
 ## Follow-ups
 
