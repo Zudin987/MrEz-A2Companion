@@ -7,6 +7,80 @@ const source=JSON.parse(fs.readFileSync(new URL('./raid-content-reference.json',
 const retiredBosses=new Set(['central-abyss-fusion-reactor']);
 const retiredSkillIds=new Set([1802550]);
 const isRetired=c=>retiredBosses.has(c.b)||retiredSkillIds.has(Number(c.id));
+// Dialogue remains evidence in the pinned source, never a shipped warning.
+// Explicit in-game hints can be shortened without inventing a new mechanic.
+const explicitHints=new Map([
+ ['basilus-the-false|cast|1808975','Absorb the blades from up close'],
+ ['vakron|use|1604393','Jump over the attack'],
+ ['vakron|cast|1604426','Destroy the rocks and escape'],
+ ['vakron|cast|1604500','Kill the Rafflesia to clear poison clouds'],
+ ['decaying-durvati|use|1604330','Destroy the eggs before they hatch'],
+ ['decaying-durvati|cast|1805115','Climb to the top of the stone pillar'],
+ ['phantasmal-lakshmi|use|1605975','Kill the Handmaiden before she heals the boss'],
+ ['transcendent-bakarma|cast|1800656','Stagger the boss now'],
+ ['kromede-s-desire|cast|1801185','Sprint through the gaps between flame walls'],
+ ['necromancer-duanka|cast|1607011','Collect altar soul orbs; defeat the Mau souls'],
+ ['watchdog-kwapo|cast|1606932','Burst lightning orbs before the howl'],
+ ['ultimate-berk|cast|1800050','Get behind a rock now'],
+ ['divine-auldor|cast|1601035','Stack on the marked player'],
+]);
+const identity=e=>[e.boss,e.call.t,e.call.id].join('|');
+const dialogueText=s=>typeof s==='string'&&/^\s*boss(?:\s+says)?\s*:/i.test(s);
+const mapDifficulty=new Map();
+// Only learn a difficulty from an approved single-difficulty map.
+for(const e of source.entries){
+ if(e.verification==='client-dialogue'||e.scope?.difficulties?.length!==1)continue;
+ for(const map of e.call.allowedMaps||[]){
+  const diff=e.scope.difficulties[0];
+  mapDifficulty.set(map,mapDifficulty.has(map)&&mapDifficulty.get(map)!==diff?null:diff);
+ }
+}
+function globalAction(e,map){
+ const kind=source.mapKinds[map],diff=kind==='exploration'?'exploration':mapDifficulty.get(map);
+ const candidates=source.reference.regionalEntries.filter(r=>{
+  const scope=r.scope||{},categories=scope.categories||[],difficulties=scope.difficulties||[];
+  if(!r.enabled||r.referenceOnly||r.verification!=='guide-exact'||r.bossKey!==e.boss||Number(r.id)!==Number(e.call.id)||!scope.regions?.includes('Global')||scope.stages?.length)return false;
+  if(/^(cast|use|abnormal):/.test(r.k)&&!r.k.startsWith(e.call.t+':'))return false;
+  if(!/^(cast|use|abnormal):/.test(r.k)&&!source.entries.some(a=>identity(a)===identity(e)&&a.verification!=='client-dialogue'&&a.action===r.text))return false;
+  if(!(kind==='exploration'?categories.includes('conquest')||categories.includes('exploration'):categories.includes(kind)))return false;
+  if(!difficulties.length)return false;
+  return diff?difficulties.includes(diff):kind==='conquest'&&difficulties.includes('normal')&&difficulties.includes('hard');
+ });
+ const texts=[...new Set(candidates.map(r=>r.text?.trim()).filter(Boolean))];
+ return texts.length===1?texts[0]:null;
+}
+function actionableEntries(){
+ const entries=[];
+ for(const e of source.entries){
+  if(e.verification!=='client-dialogue'&&!dialogueText(e.action)){entries.push(e);continue;}
+  const explicit=explicitHints.get(identity(e));
+  const byAction=new Map();
+  for(const map of e.call.allowedMaps||[]){
+   const action=explicit||globalAction(e,map);
+   if(!action||dialogueText(action))continue;
+   if(!byAction.has(action))byAction.set(action,[]);
+   byAction.get(action).push(map);
+  }
+  // Unmatched maps remain reference-only, not speculative instructions.
+  if(byAction.size===1){
+   const [action,maps]=[...byAction][0];
+   entries.push({...e,action,call:{...e.call,allowedMaps:maps}});
+  }
+ }
+ return entries;
+}
+// These variants share mechanic IDs, not a verified stage-to-direction mapping.
+// Show the known mechanic identity rather than an unsafe direction or quote.
+const templeMechanics=new Map([
+ [1803570,'Storm phase — updraft mechanic'],[1803571,'Moving storm phase'],
+ [1803600,'Soul-chain mechanic'],[1803610,'Rotating wall and souls'],
+ [1803655,'Danger zone and trapped allies'],[1804640,'Bubble rescue mechanic'],
+ [1804660,'Safe-circle sequence'],[1804680,'Water-wall mechanic'],
+ [1804850,'Incoming waves'],[1804853,'Incoming waves'],
+ [1804880,'Rotating wall mechanic'],[1804890,'Blue-stone cover mechanic'],
+ [1804891,'Blue-stone cover mechanic'],[1804892,'Blue-stone cover mechanic'],
+ [1804893,'Blue-stone cover mechanic'],
+]);
 export function expandRaidContent(bundle){
  const dir=path.join(bundle,'boss-telegraph'),read=f=>fs.readFileSync(path.join(dir,f),'utf8'),write=(f,s)=>fs.writeFileSync(path.join(dir,f),s);
  function replace(s,a,b){if(s.split(a).length!==2)throw Error('Raid expansion anchor: '+a.slice(0,120));return s.replace(a,b)}
@@ -42,20 +116,21 @@ export function expandRaidContent(bundle){
   intentionallyExtendedGroups.set(templeGroup,JSON.stringify(originalTempleGroup));
  }
  for(const id of templeFamily)d.contentKinds[id]='transcendence';
- const candidates=source.entries.filter(season2Temple);
+ const activeEntries=actionableEntries();
+ const candidates=activeEntries.filter(season2Temple);
  function scopeTempleCall(call,e){
   call.allowedMaps=[...templeFamily];
   // The fixed mechanic renderer ignores dialogue-only entries, so supply a real display string.
   if(!d.texts[call.act]?.en?.trim())call.act=addText({en:e.action});
-  const quote=source.texts[e.call.line]?.en?.trim();
-  assert(quote,'Missing Temple dialogue: '+e.call.id);
-  call.templeFallback=addText({en:'Boss says: '+quote});
+  const mechanic=templeMechanics.get(Number(e.call.id));
+  assert(mechanic,'Missing Temple mechanic label: '+e.call.id);
+  call.templeFallback=addText({en:mechanic});
  }
  for(const [index,call] of d.calls.entries())if(d.bosses[call.b]?.g===templeGroup&&!candidates.some(e=>e.boss===call.b&&e.call.t===call.t&&Number(e.call.id)===Number(call.id))){
   call.allowedMaps=call.allowedMaps?call.allowedMaps.filter(id=>templeLegacyMaps.includes(id)):[...templeLegacyMaps];
   intentionallyScopedCalls.set(index,JSON.stringify(call));
  }
- for(const e of source.entries){
+ for(const e of activeEntries){
   const c=e.call,b=source.bosses[e.boss],g=source.groups[e.group],temple=season2Temple(e);
   if(retiredBosses.has(e.boss)||isRetired(c)||!g||!b)continue;
   // Only the explicit Temple update may reconcile an existing boss/group.
@@ -66,7 +141,7 @@ export function expandRaidContent(bundle){
   if(temple){
    // Existing archive entries can already contain the same boss or trigger.
    // Preserve their keys and existing instructions. Extend exact known trigger
-   // coverage to the named map family; other variants use neutral dialogue only.
+   // coverage to the named map family; other variants use mechanic labels only.
    const existingBoss=d.bosses[e.boss],actualGroup=d.groups[existingBoss.g];
    assert(existingBoss.g===templeGroup&&actualGroup,'Unexpected Temple boss group: '+e.boss);
    actualGroup.maps=[...new Set([...actualGroup.maps,...templeFamily])];
@@ -98,6 +173,8 @@ export function expandRaidContent(bundle){
  assert.deepEqual(d.calls.slice(0,initial).map(c=>JSON.stringify(c)),baselineCalls.map((c,i)=>intentionallyScopedCalls.get(i)??c),'Unrelated existing release callouts changed');
  for(const [k,v] of baselineBosses)assert.equal(JSON.stringify(d.bosses[k]),intentionallyExtendedBosses.get(k)??v,'Existing boss changed: '+k);
  for(const [k,v] of baselineGroups)assert.equal(JSON.stringify(d.groups[k]),intentionallyExtendedGroups.get(k)??v,'Existing content group changed: '+k);
+ // Reject any prefixed dialogue accidentally imported as a live action.
+ for(const c of d.calls)assert(!dialogueText(d.texts[c.act]?.en),'Dialogue used as an action: '+c.k);
  write('bosses.js',file.split(prefix)[0]+prefix+JSON.stringify(d)+';\n');
  let logic=read('logic.js');
  logic=replace(logic,'return mapGroups.get(map)?.kind ||','return root.BOSS_CALLOUTS?.contentKinds?.[map] || mapGroups.get(map)?.kind ||');
@@ -116,15 +193,24 @@ export function expandRaidContent(bundle){
  logic=replace(logic,'return prefs().enabled !== false && mapGroups.has(sceneMap);','return prefs().enabled !== false && mapGroups.has(sceneMap) && contentMode(sceneMap,prefs()) !== "off";');
  logic=replace(logic,'return acceptsCombat() && bossInMap(c.b) &&','return acceptsCombat() && bossInMap(c.b) && (!c.allowedMaps || c.allowedMaps.includes(sceneMap)) &&');
  logic=logic.replaceAll('filter(c => bossInMap(c.b))','filter(c => bossInMap(c.b) && (!c.allowedMaps || c.allowedMaps.includes(sceneMap)))');
- // Neutral dialogue, not regional directional advice or an inferred cast countdown,
+ // Mechanic-specific labels, not regional directional advice or an inferred cast countdown,
  // for the additional exact Temple variants. Preserve explicit custom text.
- logic=replace(logic,'    function words(c, variant = c) {',`    function templeDialogueOnly(c){return c.templeFallback!=null && sceneMap>=610012 && sceneMap<=610019;}
+ logic=replace(logic,'    function words(c, variant = c) {',`    function templeLabelOnly(c){return c.templeFallback!=null && sceneMap>=610012 && sceneMap<=610019;}
     function words(c, variant = c) {
-      if(templeDialogueOnly(c)){
+      if(templeLabelOnly(c)){
         const big=own(c)||T(c.templeFallback);
         return {big,sub:"",say:big?[big]:[]};
-      }`);
- logic=replace(logic,'      const preview = entity < 0;\n      if (!preview && (!acceptsCombat() || !bossInMap(c.b))) return;','      const preview = entity < 0;\n      if (!preview && (!acceptsCombat() || !bossInMap(c.b))) return;\n      if (!preview && templeDialogueOnly(c)) lead=0;');
+      }
+      const result=mechanicWords(c,variant);
+      const actions=[T(c.act),T(variant.act)].filter(Boolean);
+      const lines=[T(c.line),T(variant.line)].filter(Boolean);
+      const quote=value=>typeof value==="string"&&(/^\\s*boss(?:\\s+says)?\\s*:/i.test(value)||lines.some(line=>!actions.includes(line)&&(value.trim()===line.trim()||(line.length>15&&value.includes(line)))));
+      if(!result)return result;
+      const big=quote(result.big)?actions.find(value=>!quote(value))||"":result.big;
+      return {...result,big,sub:quote(result.sub)?"":result.sub,say:(result.say||[]).filter(value=>!quote(value))};
+    }
+    function mechanicWords(c, variant = c) {`);
+ logic=replace(logic,'      const preview = entity < 0;\n      if (!preview && (!acceptsCombat() || !bossInMap(c.b))) return;','      const preview = entity < 0;\n      if (!preview && (!acceptsCombat() || !bossInMap(c.b))) return;\n      if (!preview && templeLabelOnly(c)) lead=0;');
  // The standalone Bingo grid preference controls the tile overlay. Do not
  // require the individual spoken/text mechanic to be enabled as well.
  // Explicitly disabled content and the master switch still suppress it.
@@ -197,7 +283,7 @@ export function expandRaidContent(bundle){
   assert.equal(matching.length,1,'Duplicate or missing Temple mechanic: '+e.call.id);
   assert.deepEqual(matching[0].allowedMaps,templeFamily);
   assert(d.texts[matching[0].act]?.en,'Missing displayable Temple action: '+e.call.id);
-  assert(d.texts[matching[0].templeFallback]?.en.startsWith('Boss says: '));
+  assert.equal(d.texts[matching[0].templeFallback]?.en,templeMechanics.get(Number(e.call.id)));
  }
  // Synthetic decoded-event replays, through the real trigger engine, not a preview.
  // These test the entire known map family but do not assert live Global event IDs.
