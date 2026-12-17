@@ -253,9 +253,33 @@ for(const [time,phase,label] of [["12:00:00","prep","Prep in"],["12:04:59","prep
  const state=logic.siegeState(siege,zone,Date.parse("2026-12-12T"+time+"Z"));
  assert.equal(state.phase,phase,time);assert(state.label.startsWith(label),time);
 }
-console.log("PASS Asia schedule offsets and Artifact Siege phase boundaries.");
+// Ariel live observation, 17 Dec 2026: prep 20:10 MYT, battle 20:20, Executors 20:40.
+for(const day of ["2026-12-17","2026-12-19"]){
+ const at=t=>Date.parse(day+"T"+t+"Z");
+ for(const [id,base,actual] of [["artifact","12:05:00","12:10:00"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"12:35:00","12:40:00"])]){
+  const event=events.find(e=>e.id===id);
+  const now=at("12:00:00");
+  assert.equal(logic.nextOf(event,zone,now,1506).at,at(actual),id+" Ariel");
+  assert.equal(logic.nextOf(event,zone,now,1505).at,at(base),id+" other AS server");
+  assert.equal(logic.nextOf(event,zone,now,1506).at,at(actual),id+" cache after server switch");
+  assert.equal(logic.reminderPhase(at(actual),at(actual)-300000),"before");
+ }
+ for(const [time,phase] of [["12:09:59","prep"],["12:10:00","preparation"],["12:19:59","preparation"],["12:20:00","battle"],["12:39:59","battle"],["12:40:00","prep"]]){
+  assert.equal(logic.siegeState(siege,zone,at(time),1506).phase,phase,day+" "+time);
+ }
+}
+console.log("PASS Asia schedule offsets, Ariel override and Artifact Siege phase boundaries.");
 
-const nahma=events.find(e=>e.id==="boss-nahma");assert.equal(nahma.starts[0],1265);const inv=events.find(e=>e.id==="invasion-elyos");const chance=logic.nextOf(inv,zone,now);const unconfirmed=logic.invasionState(inv,zone,chance.at+1000,null);assert.equal(unconfirmed.active,false);assert(unconfirmed.at>chance.at);const confirmed=logic.invasionState(inv,zone,chance.at+1000,{id:inv.id,at:chance.at,end:chance.at+180000});assert.equal(confirmed.active,true);assert.equal(confirmed.source,"Game confirmed");assert.equal(logic.invasionState(inv,zone,chance.at+180001,{id:inv.id,at:chance.at,end:chance.at+180000}).active,false);
+const nahma=events.find(e=>e.id==="boss-nahma");assert.equal(nahma.starts[0],1265);
+for(const day of ["2026-12-18","2026-12-20"]){
+ const at=t=>Date.parse(day+"T"+t+"Z");
+ assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1506).at,at("12:10:00"));
+ assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1505).at,at("12:05:00"));
+ assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1506).at,at("12:10:00"));
+ assert.equal(logic.reminderPhase(at("12:10:00"),at("12:05:00")),"before");
+}
+console.log("PASS Ariel Nahma Friday/Sunday offset and server switching.");
+const inv=events.find(e=>e.id==="invasion-elyos");const chance=logic.nextOf(inv,zone,now);const unconfirmed=logic.invasionState(inv,zone,chance.at+1000,null);assert.equal(unconfirmed.active,false);assert(unconfirmed.at>chance.at);const confirmed=logic.invasionState(inv,zone,chance.at+1000,{id:inv.id,at:chance.at,end:chance.at+180000});assert.equal(confirmed.active,true);assert.equal(confirmed.source,"Game confirmed");assert.equal(logic.invasionState(inv,zone,chance.at+180001,{id:inv.id,at:chance.at,end:chance.at+180000}).active,false);
 
 assert.equal(logic.reminderPhase(now+600000,now,600000),"before");
 assert.equal(logic.reminderPhase(now+600001,now,600000),null);

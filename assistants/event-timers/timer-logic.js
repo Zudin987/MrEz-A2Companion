@@ -18,32 +18,31 @@ const TimerLogic = (() => {
     const offset = at => wallTime(zone, at) - at;
     return wall - offset(wall - offset(wall));
   }
-  function nextOf(event, zone, now) {
+  function nextOf(event, zone, now, serverId) {
     zone = event.utc ? "UTC" : zone;
     if (!zone) return null;
+    const correction = event.serverStartOffsetMinutes?.[serverId] ?? event.regionalStartOffsetMinutes?.[zone] ?? 0;
     const old = cached.get(event);
-    if (old?.zone === zone && now >= old.from && now < old.next.end) return old.next;
+    if (old?.zone === zone && old.correction === correction && now >= old.from && now < old.next.end) return old.next;
     const duration = (event.enter || (event.scheduledWindowMinutes ?? event.minutes) * 60 || 0) * 1000;
     const today = Math.floor(wallTime(zone, Math.floor(now / 1000) * 1000) / DAY) * DAY;
     for (let offset = -1; offset <= 7; offset++) {
       const day = today + offset * DAY;
       if (!event.days.includes(new Date(day).getUTCDay())) continue;
       for (const minutes of event.starts) {
-        // Region-specific observed schedule corrections shift start and end together.
-        const correction = event.regionalStartOffsetMinutes?.[zone] ?? 0;
         const at = fromWall(zone, day + (minutes + correction) * 60_000);
         const end = at + Math.max(duration, 8000);
         if (end <= now) continue;
         const next = {at, end};
-        cached.set(event, {zone, from: now, next});
+        cached.set(event, {zone, correction, from: now, next});
         return next;
       }
     }
     return null;
   }
   // A scheduled window is not confirmation that the battle is still running.
-  function siegeState(event,zone,now){
-    const next=nextOf(event,zone,now);if(!next)return null;
+  function siegeState(event,zone,now,serverId){
+    const next=nextOf(event,zone,now,serverId);if(!next)return null;
     const battle=next.at+event.preparationMinutes*60000;
     if(now<next.at)return {at:next.at,end:battle,label:"Prep in "+countdown(next.at,now),source:"Server schedule",active:false,phase:"prep"};
     if(now<battle)return {at:battle,end:next.end,label:"Battle in "+countdown(battle,now),source:"Server schedule",active:true,phase:"preparation",prepAt:next.at};
