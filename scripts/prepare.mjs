@@ -1508,15 +1508,16 @@ pub(crate) fn companion_meter_watch(app:tauri::AppHandle,window:tauri::WebviewWi
 pub fn plugin_list(app: tauri::AppHandle, window: tauri::WebviewWindow)`,"bounded on-demand details command");
 // Extend only the meter's disk archive. Preserve upstream quotas for every other plugin.
 plugins=replaceOnce(plugins,'    if value.len() > MAX_STORED {\n        return Err("value larger than 1 MB".into());\n    }',`    let history_metadata=id=="dps-meter"&&(key=="meter-history-index-v2"||key=="meter-history-intent-v1");
+    let final_slot=id=="dps-meter"&&key.strip_prefix("meter-final-").and_then(|n|n.parse::<usize>().ok()).is_some_and(|n|n<32&&key==format!("meter-final-{n}"));
     let value_limit=if id=="dps-meter"&&key=="meter-history-index-v2"{4*MAX_STORED}else if history_metadata{2*MAX_STORED}else{MAX_STORED};
     if value.len() > value_limit {
         return Err(format!("value larger than {} MB",value_limit/(1024*1024)));
     }`,'meter index and intent size allowances');
-plugins=replaceOnce(plugins,'        if !file.exists() && keys >= MAX_STORED_KEYS {',`        let key_limit=if id=="dps-meter"{if history_metadata{1064}else{1024}}else{MAX_STORED_KEYS};
+plugins=replaceOnce(plugins,'        if !file.exists() && keys >= MAX_STORED_KEYS {',`        let key_limit=if id=="dps-meter"{if history_metadata||final_slot{1064}else{1024}}else{MAX_STORED_KEYS};
         if !file.exists() && keys >= key_limit {`,'reserve metadata key capacity');
 plugins=plugins.replace('at most {MAX_STORED_KEYS} storage keys','at most {key_limit} storage keys');
 plugins=replaceOnce(plugins,'        if others + value.len() as u64 > MAX_STORED_TOTAL {\n            return Err(format!("plugin storage full ({} MB at most)", MAX_STORED_TOTAL / (1024 * 1024)));\n        }',`        // Normal meter writes cannot consume the reserved transaction budget.
-        let byte_limit=if id=="dps-meter"{if history_metadata{144*1024*1024}else{128*1024*1024}}else{MAX_STORED_TOTAL};
+        let byte_limit=if id=="dps-meter"{if history_metadata||final_slot{176*1024*1024}else{128*1024*1024}}else{MAX_STORED_TOTAL};
         if others + value.len() as u64 > byte_limit {
             return Err(format!("plugin storage full ({} MB at most)", byte_limit / (1024 * 1024)));
         }`,'reserve metadata byte capacity');
@@ -1529,7 +1530,7 @@ plugins=replaceOnce(plugins,'    let file=data_file(&app,&id,&key)?;\n    match 
                 bytes+=entry.metadata().map_err(|e|e.to_string())?.len();keys+=1;
             }
         }
-        return Ok(Some(serde_json::json!({"keys":keys,"limit":1024,"bytes":bytes,"max":128*1024*1024,"transactionMax":144*1024*1024}).to_string()))
+        return Ok(Some(serde_json::json!({"keys":keys,"limit":1024,"bytes":bytes,"max":128*1024*1024,"transactionMax":176*1024*1024}).to_string()))
     }
     match std::fs::read_to_string(file) {`,'read actual meter storage capacity');
 prepared.set(pluginPath,plugins);

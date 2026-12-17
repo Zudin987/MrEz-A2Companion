@@ -137,6 +137,66 @@ const CompanionHistory = (() => {
     };
   }
 
+  // Fixed, independently discoverable files: no manifest can become detached
+  // from its record on a crash. Callers serialize operations with archive writes.
+  // Keep only IDs/slots in memory; load one payload at a time for replay.
+  function finalBacklog(storage) {
+    const limit=32, key=slot=>"meter-final-"+slot;
+    let slots=null;
+    async function load(){
+      if(slots)return;
+      const found=new Map();
+      for(let slot=0;slot<limit;slot++){
+        const record=await storage.get(key(slot));
+        if(record===null)continue;
+        if(!record||typeof record.id!=="string"||!record.id||!Array.isArray(record.rows)||found.has(record.id))
+          throw Error("Pending encounter journal needs recovery; slot "+slot+" is invalid or duplicated.");
+        found.set(record.id,{slot,last:record.last||record.start||0});
+      }
+      slots=found;
+    }
+    async function stage(record){
+      await load();
+      if(typeof record?.id!=="string"||!record.id||!Array.isArray(record.rows))throw Error("Invalid finalized encounter.");
+      const prior=slots.get(record.id);
+      let slot=prior?.slot;
+      if(prior&&prior.last>(record.last||record.start||0))return;
+      if(slot===undefined){
+        const used=new Set([...slots.values()].map(x=>x.slot));
+        for(let i=0;i<limit;i++)if(!used.has(i)){slot=i;break;}
+        if(slot===undefined)throw Object.assign(Error("32 pending encounters on disk. Free history space or retry recovery."),{code:"HISTORY_BACKLOG_FULL"});
+      }else if(record.skillDetailsComplete===false){
+        const old=await storage.get(key(slot));
+        if(old?.id===record.id)record={...record,rows:record.rows.map(row=>{
+          if(row.skillDetailsIncluded)return row;
+          const previous=old.rows.find(r=>r.id===row.id&&r.name===row.name);
+          return previous?.skills?.length?{...row,skills:previous.skills,partialSkills:true}:row;
+        })};
+      }
+      await storage.set(key(slot),record);
+      slots.set(record.id,{slot,last:record.last||record.start||0});
+    }
+    async function forget(ids){
+      await load();
+      for(const id of ids){
+        const item=slots.get(id);
+        if(item){await storage.set(key(item.slot),null);slots.delete(id);}
+      }
+    }
+    async function replayOne(save,cutoff=0){
+      await load();
+      const first=[...slots].sort((a,b)=>a[1].last-b[1].last)[0];
+      if(!first)return false;
+      const [id,item]=first,record=await storage.get(key(item.slot));
+      if(record?.id!==id||!Array.isArray(record.rows))throw Error("Pending encounter journal changed unexpectedly.");
+      if(item.last>=cutoff)await save(record);
+      // Acknowledged archive write (or explicit retention expiry) precedes cleanup.
+      await forget([id]);
+      return true;
+    }
+    return {load,stage,forget,replayOne,has:id=>slots?.has(id)===true,size:()=>slots?.size||0,limit};
+  }
+
   // Keep at most one pending snapshot per fight. A failed final cannot hold
   // up an unrelated new pull. Retry only while the pending record is current.
   function writer(save,notify,clock=Date.now,schedule=setTimeout,cancel=clearTimeout){
@@ -232,5 +292,5 @@ const CompanionHistory = (() => {
     }
     return data.records;
   }
-  return {open,fightKey,writer,parseBackup,importCandidate,capacity};
+  return {open,fightKey,writer,finalBacklog,parseBackup,importCandidate,capacity};
 })();

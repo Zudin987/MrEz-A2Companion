@@ -125,6 +125,29 @@ for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captur
 const historyKey=CompanionHistory.fightKey,historyLimit=CompanionHistory.capacity;
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
+const finalBacklog=CompanionHistory.finalBacklog(a2.storage);
+let backlogTimer=null,backlogBusy=false,backlogError="",backlogDelay=2000,writerStatus={message:"",count:0,failed:false};
+function historyStatus(){
+ const durable=finalBacklog.size(),failed=writerStatus.failed||!!backlogError;
+ $("history-retry").hidden=!failed;
+ $("history-save-status").textContent=[writerStatus.message||(writerStatus.count?writerStatus.count+" awaiting save":""),durable?durable+" pending on disk":"",backlogError].filter(Boolean).join(" · ");
+}
+function scheduleBacklog(delay=0){
+ if(backlogTimer!==null||backlogBusy)return;
+ backlogTimer=setTimeout(()=>{
+  backlogTimer=null;backlogBusy=true;
+  void queueHistory(async()=>{
+   await finalBacklog.load();
+   if(finalBacklog.size())await finalBacklog.replayOne(record=>persistFight(record),MeterLogic.retentionStart(savedRetention));
+   backlogError="";backlogDelay=2000;
+  }).catch(e=>{backlogError=String(e.message||e);backlogDelay=Math.min(120000,backlogDelay*2);})
+    .finally(()=>{backlogBusy=false;historyStatus();if(backlogError||finalBacklog.size())scheduleBacklog(backlogError?backlogDelay:0);});
+ },delay);
+}
+function retryBacklog(){
+ if(backlogTimer!==null){clearTimeout(backlogTimer);backlogTimer=null;}
+ backlogDelay=2000;scheduleBacklog();
+}
 function showCommittedHistory(next){
  if(next===history)return;
  const oldLength=history.length;history=next;historyDirty=true;
@@ -136,16 +159,20 @@ function queueHistory(task){
  historyQueue=run.catch(e=>{showCommittedHistory(archive.current());feedback("History: "+String(e.message||e));});
  return run;
 }
-async function persistFight(view,durable=false){
+function archiveSnapshot(view){
  const {rollingPerformance,partyFrames,...saved}=view;
  if(saved.review){const {buffPrevious,buffLastIdentity,buffLastAt,...review}=saved.review;saved.review=review;}
- showCommittedHistory(await archive.save(saved,{durable}));
+ return saved;
+}
+async function persistFight(view,durable=false){
+ showCommittedHistory(await archive.save(archiveSnapshot(view),{durable}));
 }
 async function removeHistory(entries){
  if(!entries.length)return;
  saves.forget(entries.map(e=>e.id));for(const e of entries)historyMetadataCache.delete(e.id);if(comparisonBase&&entries.some(e=>e.id===comparisonBase.id))comparisonBase=null;
+ await finalBacklog.forget(entries.map(e=>e.id));
  showCommittedHistory(await archive.remove(entries));
- saves.retry();
+ saves.retry();retryBacklog();
  if(quickFight&&entries.some(x=>x.id===quickFight.id)){quickFight=null;quickToken++;detached.clear();paint(true);}
 }
 async function loadHistory(){
@@ -180,13 +207,18 @@ async function showCapacity(){
 }
 const saves=CompanionHistory.writer((view,current,final)=>queueHistory(async()=>{
  if(!current()||(view.last||view.start||0)<MeterLogic.retentionStart(prefs.retention))return;
- await persistFight(view,final);
-}),({message,count,failed})=>{
- $("history-retry").hidden=!failed;
- $("history-save-status").textContent=message||(failed?count+" pending · retrying automatically":"");
- if(message)feedback(message);
+ if(final){
+  // Stage independently of archive capacity, then release the RAM job.
+  await finalBacklog.stage(archiveSnapshot(view));historyStatus();scheduleBacklog();
+ }else{
+  await finalBacklog.load();
+  if(current()&&!finalBacklog.has(view.id))await persistFight(view);
+ }
+}),state=>{
+ writerStatus=state;historyStatus();
+ if(state.message)feedback(state.message);
 });
-$("history-retry").onclick=()=>saves.retry();
+$("history-retry").onclick=()=>{saves.retry();retryBacklog();};
 function saveSignature(view){
  return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.attempt,view.skillDetailsComplete,
   MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms,view.review?.buffMarkers?.at(-1)?.ms]);
@@ -994,7 +1026,7 @@ async function start(){await a2.ready();detailSize=detailSizeValue(await a2.stor
  const saved=await a2.storage.get("meter-appearance-presets");if(saved!=null&&!Array.isArray(saved))throw Error("Saved looks could not be read safely; restart or restore before editing.");
  if(Array.isArray(saved))customPresets=saved.filter(x=>x&&typeof x.name==="string"&&x.name.length<=40&&x.values&&typeof x.values==="object").slice(0,12).map(x=>({name:x.name,values:MeterLogic.completeLook(x.values)})).filter(x=>x.values&&x.name.trim());
  syncPresetList();syncControls();
- prune();ready=true;document.body.dataset.meterReady="true";if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
+ prune();ready=true;scheduleBacklog();document.body.dataset.meterReady="true";if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
 start().catch(e=>{document.body.dataset.meterReady="false";feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
 a2.on("companionTask",id=>{
  if(id==="changes"){

@@ -355,3 +355,36 @@ const standbySource=fs.readFileSync(new URL("../assistants/dps-meter/standby.js"
 // A new character can emit KDA before its first location snapshot.
 const switchMap=PvP.create();switchMap.character({name:"First",serverId:1301});switchMap.area(20);assert(switchMap.add(ev("kill",1),t,5));switchMap.character({name:"Second",serverId:1301});assert(switchMap.add(ev("death",2,t+1),t+1,5));assert.equal(switchMap.view().location,"Unknown location");assert(switchMap.area(700001));assert.equal(switchMap.view().location,"Map 700001");assert.equal(switchMap.view().counts.death,1);assert.equal(switchMap.view().total.kill,0);
 console.log("PASS PvP character switch before new map telemetry");
+
+
+// Independent final slots remain writable while the archive is blocked.
+const pendingFiles=new Map();
+let pendingFault=null;
+const pendingDisk={get:async k=>structuredClone(pendingFiles.get(k)??null),set:async(k,v)=>{
+ if(k===pendingFault)throw Error("pending write fault");
+ if(v===null)pendingFiles.delete(k);else pendingFiles.set(k,structuredClone(v));
+}};
+const pendingOpen=()=>History.finalBacklog(pendingDisk);
+let journal=pendingOpen();
+for(let i=0;i<32;i++)await journal.stage({id:"final-"+i,last:i+1,rows:[]});
+assert.equal(journal.size(),32);
+await assert.rejects(journal.stage({id:"overflow",last:100,rows:[]}),e=>e.code==="HISTORY_BACKLOG_FULL");
+journal=pendingOpen();await journal.load();assert.equal(journal.size(),32);
+await assert.rejects(journal.replayOne(async()=>{throw Error("archive full")}),/archive full/);
+assert.equal(journal.size(),32);
+await journal.stage({id:"final-0",last:99,rows:[]});
+await journal.stage({id:"final-0",last:1,rows:[]});
+assert.equal(pendingFiles.get("meter-final-0").last,99);
+const replayed=[];
+while(await journal.replayOne(async v=>replayed.push(v.id))){} 
+assert.equal(replayed.length,32);assert.equal(new Set(replayed).size,32);
+assert.equal(replayed.at(-1),"final-0");assert.equal(pendingFiles.size,0);
+await journal.stage({id:"ack",last:100,rows:[]});
+pendingFault="meter-final-0";
+await assert.rejects(journal.replayOne(async()=>{}),/pending write fault/);
+pendingFault=null;journal=pendingOpen();await journal.load();assert.equal(journal.size(),1);
+await journal.forget(["ack"]);assert.equal(journal.size(),0);
+await journal.stage({id:"expired",last:1,rows:[]});
+await journal.replayOne(async()=>{throw Error("expired final must not replay");},2);
+assert.equal(journal.size(),0);
+console.log("PASS 32 durable final slots, restart, blocked archive, deduplication, cleanup failure, explicit deletion and retention");
