@@ -151,7 +151,7 @@ class StreamQueue{
  clear(){this.items.length=0;this.lastAt=null;this.lastDue=-Infinity;this.dropped=0;this.peak=0;}
  push(hit,now,accumulate=false){
   if(accumulate&&hit.accKey){const i=this.items.findIndex(item=>item.hit.accKey===hit.accKey);if(i>=0){this.items[i].hit=hit;return true;}}
-  if(this.items.length>=128){const i=this.items.findIndex(item=>item.hit.amount<hit.amount);this.dropped++;if(i<0)return false;this.items.splice(i,1);}
+  if(this.items.length>=128){let i=0;for(let j=1;j<this.items.length;j++)if(this.items[j].hit.amount<this.items[i].hit.amount)i=j;this.dropped++;if(!(this.items[i].hit.amount<hit.amount))return false;this.items.splice(i,1);}
   const at=Number.isFinite(hit.at)?hit.at:hit.capturedAt;
   const delta=Number.isFinite(at)&&Number.isFinite(this.lastAt)?at-this.lastAt:0;
   const spacing=delta>0?clamp(delta,12,32):12;
@@ -226,16 +226,17 @@ function choosePlacement({w,h,width,height,x,y,motion,dir,travel,distance,peak,g
  return null;
 }
 function renderer(stage,resolveIcon){
- const active=[],pool=[],measureCache=new Map(),imageCache=new Map();let seq=0,minorSeq=0,shown=0,suppressed=0,evicted=0;const impact=new Impact();
+ const active=[],pool=[],measureCache=new Map(),imageCache=new Map(),failedImages=new Set();let seq=0,minorSeq=0,shown=0,suppressed=0,evicted=0;const impact=new Impact();
  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
  let dimensions={w:stage.clientWidth,h:stage.clientHeight};const observer=typeof ResizeObserver==="function"?new ResizeObserver(()=>{const next={w:stage.clientWidth,h:stage.clientHeight};if(next.w!==dimensions.w||next.h!==dimensions.h){dimensions=next;clear();}}):null;observer?.observe(stage);
  const dim=()=>dimensions.w&&dimensions.h?dimensions:(dimensions={w:stage.clientWidth,h:stage.clientHeight});
- function warmImage(url){if(!url)return null;let img=imageCache.get(url);if(img)return img;img=new Image();img.src=url;img.decode?.().catch(()=>{});if(imageCache.size>=96)imageCache.delete(imageCache.keys().next().value);imageCache.set(url,img);return img;}
+ function failedImage(url){if(!url)return;if(failedImages.size>=128)failedImages.delete(failedImages.values().next().value);failedImages.add(url);imageCache.delete(url);}
+ function warmImage(url){if(!url||failedImages.has(url))return null;let img=imageCache.get(url);if(img)return img;img=new Image();img.onerror=()=>failedImage(url);img.src=url;img.decode?.().catch(()=>{});if(imageCache.size>=96)imageCache.delete(imageCache.keys().next().value);imageCache.set(url,img);return img;}
  for(const name of Object.values(effectAssets))warmImage("assets/impact/"+name);
  function prewarm(hits){for(const h of hits.slice(0,24))warmImage(resolveIcon?.(h.skill,h.name));}
  function imageFor(url){const img=warmImage(url);return img?img.cloneNode(false):null;}
  function take(){return pool.pop()||{el:document.createElement("div"),icon:document.createElement("span"),num:document.createElement("span"),suffix:document.createElement("span"),counter:document.createElement("span"),cluster:document.createElement("span")};}
- function destroy(){clear();observer?.disconnect();pool.length=0;measureCache.clear();imageCache.clear();}
+ function destroy(){clear();observer?.disconnect();pool.length=0;measureCache.clear();imageCache.clear();failedImages.clear();}
  const EASE_IN="cubic-bezier(.16,1,.3,1)",EASE_OUT="cubic-bezier(.4,0,.75,1)";
  function clear(){for(const h of [...active])remove(h);}
  function reset(){clear();impact.samples=[];impact.thresholds=null;impact.last=0;seq=minorSeq=shown=suppressed=evicted=0;}
@@ -366,10 +367,10 @@ function renderer(stage,resolveIcon){
   el.className="pulse-hit";el.dataset.tier=String(tier);icon.className="pulse-icon";num.className="pulse-number";suffix.className="pulse-critical";counter.className="pulse-count";cluster.className="pulse-text";
   el.style.cssText="left:"+placement.x+"px;top:"+placement.y+"px;font-size:"+size+"px;color:"+color+";font-family:"+font+";font-weight:"+weight+";font-style:"+(p.italic?"italic":"normal")+";letter-spacing:"+p.spacing+"px;gap:"+p.iconGap+"px;--ic:"+ic+"px;--outline:"+p.outline+"px;--shadow:"+p.shadow+"px;--glow-text:"+(glow.text*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-icon:"+(glow.icon*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-alpha:"+glow.alpha.toFixed(3)+";--effect:"+p.effectIntensity/100+";z-index:"+(tier+1);
   icon.style.cssText="opacity:"+p.iconOpacity/100+";border-radius:"+(p.iconShape==="Circle"?"50%":p.iconShape==="Rounded"?"5px":"0")+";border:"+(p.iconBorder?"1px solid currentColor":"none");
-  const url=resolveIcon?.(h.skill,h.name);if(url){const img=imageFor(url);img.alt="";img.onerror=()=>{if(img.parentNode===icon){img.remove();icon.textContent="·";}};icon.append(img);}else icon.textContent="·";
+  const url=resolveIcon?.(h.skill,h.name),img=imageFor(url);if(img){img.alt="";img.onerror=()=>{failedImage(url);if(img.parentNode===icon){img.remove();icon.textContent="·";}};icon.append(img);}else icon.textContent="·";
   num.textContent=number;suffix.textContent=mark;counter.textContent=count;cluster.append(num,suffix,counter);
   let fx=null;
-  if(artUrl&&art&&!placement.noArt){fx=imageFor(artUrl);fx.className="pulse-fx";fx.alt="";fx.setAttribute("aria-hidden","true");fx.style.width=art.width+"px";fx.style.height=art.height+"px";fx.onerror=()=>fx.remove();el.append(fx);}
+  if(artUrl&&art&&!placement.noArt&&(fx=imageFor(artUrl))){fx.className="pulse-fx";fx.alt="";fx.setAttribute("aria-hidden","true");fx.style.width=art.width+"px";fx.style.height=art.height+"px";fx.onerror=()=>{failedImage(artUrl);fx.remove();};el.append(fx);}
   el.append(...(p.iconSide==="Left"?[icon,cluster]:[cluster,icon]));let label=null;if(details){label=document.createElement("small");label.textContent=details;el.append(label);}
   stage.append(el);
   const item={el,nodes,num,mark:suffix,count:counter,label,born:now,tier,amount:h.amount,kind,crit:!!h.crit,accKey:h.accKey,width:placement.noArt?labelWidth:width,height:placement.noArt?labelHeight:height,peak,x:placement.x,y:placement.y,fit,rect:placement.rect,anims:[]};active.push(item);
