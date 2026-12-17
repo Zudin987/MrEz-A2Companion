@@ -522,7 +522,9 @@ const MeterDetails=(()=>{
   const tools=E("div","analysis-tools premium-tools"),select=E("select","skill-sort"),search=E("input","skill-search");search.type="search";search.placeholder="Find skill";search.setAttribute("aria-label","Find skill");select.setAttribute("aria-label","Sort skills");
   for(const [k,label] of [["damage","Most damage"],["hits","Most hits"],["impact","Largest crit impact"],["lost","Misses + resists"],["crit","Critical rate"],["hit","Hit rate"],["max","Largest hit"],["average","Average hit"],["double","Double rate"],["multi","Multi-hit proc rate"],["back","Back attack rate"],["name","Skill name"]])select.append(new Option(label,k));tools.append(select,search);root.append(tools);st.select=select;st.search=search;
   st.columns=E("div","analysis-columns");root.append(st.columns);mode(st,"damage");
-  st.list=E("div","analysis-skills");root.append(st.list);st.empty=E("p","empty","No matching skill data.");st.other=E("small","analysis-other");root.append(st.other);
+  st.list=E("div","analysis-skills");root.append(st.list);
+  const settleOrder=()=>{if(st.deferredOrder&&st.section==="skills"&&!st.list.matches(":hover")&&!st.list.contains(document.activeElement))draw(st,true);};
+  st.list.addEventListener("pointerleave",settleOrder);st.list.addEventListener("focusout",()=>queueMicrotask(settleOrder));st.empty=E("p","empty","No matching skill data.");st.other=E("small","analysis-other");root.append(st.other);
   st.effects=effectPanel(root);
   st.effectUnavailable=E("small","effect-note","Detailed hit flags are unavailable for this record.");root.append(st.effectUnavailable);
   const more=E("details","analysis-effect detail-more");more.append(E("summary","","Character & support"));
@@ -687,7 +689,7 @@ const MeterDetails=(()=>{
   const node={item,b,icon,name,damage,pct,fill,expanded,values,arrow,extra,effect:null};b.onclick=()=>{const open=!st.expanded.has(k);if(open)st.expanded.add(k);else st.expanded.delete(k);draw(st);};
   item.append(b,expanded);return node;
  }
- function draw(st){
+ function draw(st,explicit=false){
   if(!st.r)return;const r=st.r,skills=st.skills,q=st.search.value.trim().toLowerCase(),sort=st.select.value;
   const stats=st.analysis.data;
   const score=s=>sort==="impact"?Math.abs(stats.get(s)?.impact??0):sort==="lost"?(s.misses||0)+(s.resists||0):["double","multi","back"].includes(sort)?stats.get(s)?.e?.[sort]??-1:sort==="crit"?stats.get(s)?.rate??-1:sort==="hit"?hit(s)??-1:sort==="average"?s.hits>0?s.damage/s.hits:-1:s[sort]??-1;
@@ -697,7 +699,14 @@ const MeterDetails=(()=>{
   // move a hovered/focused control under the pointer or animate history/search.
   const oldOrder=Array.from(st.list.children),nextOrder=filtered.map(s=>st.rows.get(key(s))?.item);
   const reorder=nextOrder.some((item,i)=>item&&item!==oldOrder[i]);
-  const animate=reorder&&st.standalone&&st.v?.detailStatus==="Live"&&st.list.isConnected&&!st.list.matches(":hover")&&!st.list.contains(document.activeElement)&&!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const sortKey=JSON.stringify([st.actor,st.v?.id,st.mode,sort,q]);
+  const interacting=st.list.matches(":hover")||st.list.contains(document.activeElement);
+  if(!explicit&&st.sortKey===sortKey&&interacting&&st.v?.detailStatus==="Live"&&reorder){
+   const positions=new Map(oldOrder.map((item,i)=>[item.dataset.skillKey,i]));
+   filtered.sort((a,b)=>(positions.get(key(a))??Infinity)-(positions.get(key(b))??Infinity));st.deferredOrder=true;
+  }else st.deferredOrder=false;
+  st.sortKey=sortKey;
+  const animate=!st.deferredOrder&&reorder&&st.standalone&&st.v?.detailStatus==="Live"&&st.list.isConnected&&!st.list.matches(":hover")&&!st.list.contains(document.activeElement)&&!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   const before=new Map();if(animate){for(const item of oldOrder){if(!needed.has(item.dataset.skillKey))continue;const rect=item.getBoundingClientRect();if(rect.bottom>0&&rect.top<innerHeight)before.set(item,rect.top);}}
   for(const [k,node] of st.rows)if(!needed.has(k)){node.item.remove();if(!available.has(k))st.rows.delete(k);}
   for(let i=0;i<filtered.length;i++){const s=filtered[i],k=key(s);let n=st.rows.get(k);if(!n){n=createSkill(st,k);n.item.dataset.skillKey=k;st.rows.set(k,n);}
@@ -710,7 +719,7 @@ const MeterDetails=(()=>{
    n.b.title=label(s)+" · "+(st.analysis.flags?"Direct":"All-hit")+" crit "+rate(x.rate)+" · "+num(s.hits)+" damage events";
    n.fill.style.width=Math.max(0,Math.min(100,percent||0))+"%";n.expanded.hidden=!open;n.b.setAttribute("aria-expanded",String(open));put(n.arrow,open?"⌄":"›");if(open)[num(s.hits),rate(crit(s)),rate(hit(s)),s.hits>0?fmt(s.damage/s.hits):"—",fmt(s.max),num(s.misses),num(s.resists),num(s.multiHits),rate(x.without)].forEach((v,j)=>put(n.values[j],v));if(open&&x.e){if(!n.effect)n.effect=effectPanel(n.expanded,true);updateEffects(n.effect,s);}else if(n.effect)n.effect.box.hidden=true;if(st.list.children[i]!==n.item)st.list.insertBefore(n.item,st.list.children[i]||null);
   }
-  if(before.size){for(const [item,top] of before){if(!item.isConnected)continue;item._rankMotion?.cancel();const delta=top-item.getBoundingClientRect().top;if(Math.abs(delta)>1&&Math.abs(delta)<160){const motion=item.animate([{transform:`translateY(${delta}px)`},{transform:"translateY(0)"}],{duration:180,easing:"cubic-bezier(.2,.65,.3,1)"});item._rankMotion=motion;motion.onfinish=()=>{if(item._rankMotion===motion)item._rankMotion=null;};}}}
+  if(before.size){for(const [item,top] of before){if(!item.isConnected)continue;item._rankMotion?.cancel();const delta=top-item.getBoundingClientRect().top;if(Math.abs(delta)>1&&Math.abs(delta)<160&&typeof item.animate==="function"){const motion=item.animate([{transform:`translateY(${delta}px)`},{transform:"translateY(0)"}],{duration:180,easing:"cubic-bezier(.2,.65,.3,1)"});item._rankMotion=motion;motion.onfinish=()=>{if(item._rankMotion===motion)item._rankMotion=null;};}}}
   if(filtered.length)st.empty.remove();else{put(st.empty,r.skillDetailsIncluded===false?"Waiting for selected skill details…":"No matching skill data.");if(!st.empty.isConnected)st.list.append(st.empty);}
   const known=ranked.reduce((a,s)=>a+Math.max(0,s.damage||0),0),denom=Math.max(known,Number(r.damage)||0),top=ranked.slice(0,5),rest=Math.max(0,denom-top.reduce((a,s)=>a+Math.max(0,s.damage||0),0));
   const segments=top.map(s=>({key:key(s),name:s.name||String(s.code),damage:Math.max(0,s.damage||0),color:palette.get(key(s))}));if(rest>0)segments.push({key:"other",name:"Other / unlisted",damage:rest,color:colors[5]});
