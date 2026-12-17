@@ -71,7 +71,7 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
   function stopPlaying(){stops();playing=null;}
   function playNext(){const cue=takeVoice();if(cue)playing={...cue,until:Date.now()+3000};}
   returnValue={say,active:()=>playing?.text,finish:()=>{playing=null;playNext();},queued:()=>[waiting,...voiceBacklog].filter(Boolean).map(c=>c.text)};
- `,{Date:{now:()=>now},prefs:{tts:true,volume:1},builtIn:()=>true,clipId:x=>x,canUseSystemVoice:()=>true,stops:()=>stops++,returnValue:null});
+ `,{Date:{now:()=>now},prefs:{tts:true,volume:1},engine:{currentMap:()=>1},BossLogic:{contentMode:()=>"both"},builtIn:()=>true,clipId:x=>x,canUseSystemVoice:()=>true,stops:()=>stops++,returnValue:null});
  // vm returns the assignment expression; active equal-priority warning must finish.
  voiceQueue.say('First urgent','urgent');voiceQueue.say('Second urgent','urgent');
  assert.equal(voiceQueue.active(),'First urgent');assert.equal(stops,0);
