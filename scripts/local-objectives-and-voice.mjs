@@ -129,11 +129,60 @@ s=rep(s,'    return {\n      preview,','    function testLease(until) {\n      c
 write(raid,'logic.js',s);
 s=read(raid,'plugin.js');
 s=rep(s,'function say(text, prio = "high", valid) {','function say(text, prio = "high", valid, test = false) {');
-s=rep(s,'waiting = { text, clip, prio, valid };','waiting = { text, clip, prio, valid, test };');
-s=rep(s,'const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, until: Date.now() + 5000 };','const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, test: next.test, until: Date.now() + 5000 };');
+// Preserve active speech at equal priority. Only urgent live cues may
+// interrupt a lower-priority line when its remaining time is substantial.
+s=rep(s,'let waiting = null;',`let waiting = null;
+const voiceBacklog = [];
+const VOICE_WAIT_LIMIT = 3;
+function voiceFresh(cue) {
+  return cue && (!cue.valid || cue.valid()) && Date.now()-cue.queuedAt <= 4500;
+}
+function queueVoice(cue) {
+  const candidates=[waiting,...voiceBacklog,cue].filter(voiceFresh);
+  const distinct=[];
+  for(const item of candidates) {
+    if(distinct.some(other=>other.text===item.text && other.test===item.test))continue;
+    distinct.push(item);
+  }
+  distinct.sort((a,b)=>priorities[b.prio]-priorities[a.prio] || Number(a.test)-Number(b.test));
+  waiting=distinct.shift()||null;
+  voiceBacklog.splice(0,voiceBacklog.length,...distinct.slice(0,VOICE_WAIT_LIMIT-1));
+}
+function takeVoice() {
+  const next=[waiting,...voiceBacklog].find(voiceFresh)||null;
+  const rest=[waiting,...voiceBacklog].filter(cue=>cue!==next&&voiceFresh(cue));
+  waiting=rest.shift()||null;
+  voiceBacklog.splice(0,voiceBacklog.length,...rest);
+  return next;
+}`);
+const oldVoiceQueue=`  if (playing && Date.now() > playing.until) stopPlaying();
+  if (waiting?.valid && !waiting.valid()) waiting = null;
+  if (prio === "urgent" || (prio === "high" && playing?.prio === "low")) {
+    waiting = null;
+    stopPlaying();
+  }
+  if (waiting && (prio === "low" || priorities[prio] < priorities[waiting.prio])) {
+    if (!playing) playNext();
+    return;
+  }
+  waiting = { text, clip, prio, valid };
+  if (!playing) playNext();`;
+s=rep(s,oldVoiceQueue,`  if (playing && Date.now() > playing.until) stopPlaying();
+  if (playing?.text===text && playing.test===test) return;
+  if (test && (playing&&!playing.test || waiting&&!waiting.test)) return;
+  if (playing && !test && (playing.test || (prio==="urgent" && priorities[playing.prio]<priorities.urgent && playing.until-Date.now()>1800))) {
+    stopPlaying();
+  }
+  queueVoice({text,clip,prio,valid,test,queuedAt:Date.now()});
+  if (!playing) playNext();`);
+s=rep(s,'  waiting = null;\\n  deferredClip = null;\\n  stopPlaying();','  waiting = null;\\n  voiceBacklog.length=0;\\n  deferredClip = null;\\n  stopPlaying();');
+s=rep(s,'  const next = waiting;\\n  waiting = null;\\n  if (!prefs.tts || !next || prefs.volume <= 0 || (next.valid && !next.valid())) return;','  if(playing)return;\\n  const next = takeVoice();\\n  if (!prefs.tts || !next || prefs.volume <= 0) return;');
+s=rep(s,'if (key === "rate") say(MC.preview);','if (key === "rate" && engine.canPreview()) say(MC.preview,"low",()=>engine.canPreview(),true);');
+s=rep(s,'els.volume.addEventListener("change", () => say(MC.preview));','els.volume.addEventListener("change", () => {if(engine.canPreview())say(MC.preview,"low",()=>engine.canPreview(),true);});');
+s=rep(s,'const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, until: Date.now() + 5000 };','const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, text: next.text, test: next.test, until: Date.now() + 5000 };');
 s=rep(s,'  playing = slot;\n  scheduleTick();','  playing = slot;\n  if(slot.test)engine.testLease(slot.until+650);\n  scheduleTick();');
 s=rep(s,'  slot.until = Date.now() + 15_000;','  slot.until = Date.now() + 15_000;\n  if(slot.test)engine.testLease(slot.until+650);');
-s=rep(s,'    slot.until = Date.now() + buffer.duration * 1000 + 1000;','    // Watchdog must cover slow playback as well as decode/scheduling jitter.\n    slot.until = Date.now() + buffer.duration * 1000 / Math.max(0.5, Math.min(2, Number(prefs.rate)||1)) + 2000;\n    if(slot.test)engine.testLease(slot.until+650);');
+s=rep(s,'    slot.until = Date.now() + buffer.duration * 1000 + 1000;','    // The WSOLA buffer already includes the selected playback rate. Use its actual duration, not a second rate adjustment.\n    slot.until = Date.now() + buffer.duration * 1000 + 2000;\n    if(slot.test)engine.testLease(slot.until+650);');
 s=rep(s,'  detachPlayback(slot);\n  playNext();','  detachPlayback(slot);\n  if(slot.test&&!waiting?.test)engine.testLease(Date.now()+650);\n  playNext();');
 s=rep(s,'resetOverlayRetries();engine.test();scheduleTick();',`const status = $(".testStatus");
   if (!engine.canPreview()) {

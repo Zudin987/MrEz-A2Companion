@@ -59,6 +59,26 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  }
  assert(!/tsundere|anime-butler/.test(read(id,'voice-loader.js')));
  console.log('PASS final packaged 550 offline clips in two packs.');
+ // Exercise the actual packaged speech admission logic, independently of OS audio.
+ const speech=read(id,'plugin.js');
+ const begin=speech.indexOf('const priorities ='),end=speech.indexOf('// The built-in voice',begin);
+ assert(begin>=0&&end>begin);
+ let now=10000,stops=0;
+ const voiceQueue=vm.runInNewContext(speech.slice(begin,end)+`
+  function stopPlaying(){stops();playing=null;}
+  function playNext(){const cue=takeVoice();if(cue)playing={...cue,until:Date.now()+3000};}
+  returnValue={say,active:()=>playing?.text,finish:()=>{playing=null;playNext();},queued:()=>[waiting,...voiceBacklog].filter(Boolean).map(c=>c.text)};
+ `,{Date:{now:()=>now},prefs:{tts:true,volume:1},builtIn:()=>true,clipId:x=>x,canUseSystemVoice:()=>true,stops:()=>stops++,returnValue:null});
+ // vm returns the assignment expression; active equal-priority warning must finish.
+ voiceQueue.say('First urgent','urgent');voiceQueue.say('Second urgent','urgent');
+ assert.equal(voiceQueue.active(),'First urgent');assert.equal(stops,0);
+ voiceQueue.say('Second urgent','urgent');assert.equal(voiceQueue.queued().length,1);
+ voiceQueue.finish();assert.equal(voiceQueue.active(),'Second urgent');
+ voiceQueue.say('Expired','high',()=>now<12000);now=15000;voiceQueue.finish();assert.equal(voiceQueue.active(),undefined);
+ voiceQueue.say('Preview','low',undefined,true);voiceQueue.say('Live urgent','urgent');assert.equal(voiceQueue.active(),'Live urgent');assert.equal(stops,1);
+ for(let i=0;i<10;i++)voiceQueue.say('Burst '+i,'high');assert(voiceQueue.queued().length<=3);
+ assert(speech.includes('buffer.duration * 1000 + 2000'),'Watchdog follows the already time-stretched buffer');
+ console.log('PASS raid speech: equal priorities finish, duplicate suppression, stale cue rejection, urgent preview preemption and bounded queue.');
  const manifest=JSON.parse(read(id,'manifest.json'));
  const required=['raid-map-loaded','raid-npc-spawn','raid-bingo-tile-spawn','boss-cast','boss-skill','raid-entity-gone'];
  for(const name of required){

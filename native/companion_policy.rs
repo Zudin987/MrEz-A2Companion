@@ -11,7 +11,7 @@ pub fn map_event(event: &str) -> bool {
         "decoded:map-loaded" | "decoded:map" | "decoded:map-position" | "decoded:party-invite" | "blackMarket")
 }
 pub fn raid_mechanic_event(event:&str)->bool {
-    matches!(event,"decoded:boss-cast"|"decoded:boss-skill"|"decoded:boss-buff-added"|"decoded:raid-npc-spawn"|"decoded:raid-entity-gone"|"decoded:raid-bingo-tile-spawn")
+    matches!(event,"decoded:boss-cast"|"decoded:boss-skill"|"decoded:boss-buff-added"|"decoded:boss-wave"|"decoded:boss-buff-changed"|"decoded:boss-self-buff-added"|"decoded:boss-self-buff-changed"|"decoded:boss-buff-removed"|"decoded:boss-buffs-removed-plain"|"decoded:boss-buffs-removed-sourced"|"decoded:raid-npc-spawn"|"decoded:raid-entity-gone"|"decoded:raid-bingo-tile-spawn")
 }
 fn raid(map: i32) -> bool {
     matches!(map, 600081..=600083 | 620011 | 620021..=620022 |
