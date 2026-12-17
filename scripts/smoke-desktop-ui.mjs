@@ -1427,8 +1427,17 @@ try{
   }
  });
  await widget('dps-meter','player-details',500,800,async page=>{
-  await page.evaluate(()=>emitWidget({autoFit:true,detailSession:1,detailSize:{width:500,height:300},view:{id:'detail-test',targetName:'Training Scarecrow',duration:12000,performance:{ping:42,fps:92,accuracyStat:2100,criticalStat:1850}},detail:{id:0,name:'Krynel',job:'templar',own:true,damage:164700,dps:13725,hits:180,crits:90,misses:18,resists:0,effectsV1:[180,180,90,36,18,54,36,108,0,0,0,144700,20000,0,90000,54700,0],skills:Array.from({length:18},(_,i)=>({name:'Sample Skill '+(i+1),code:i+1,damage:10000-i*100,hits:10,crits:5,misses:1,resists:0,max:2000,effectsV1:[10,10,5,2,1,3,2,6,0,0,0,9000-i*100,1000,0,5000,4000-i*100,0]}))}}));
+  await page.evaluate(()=>{window.testDetailsPayload={autoFit:true,detailSession:1,detailSize:{width:500,height:300},view:{id:'detail-test',detailStatus:'Live',targetName:'Training Scarecrow',duration:12000,performance:{ping:42,fps:92,accuracyStat:2100,criticalStat:1850}},detail:{id:0,name:'Krynel',job:'templar',own:true,damage:164700,dps:13725,hits:180,crits:90,misses:18,resists:0,effectsV1:[180,180,90,36,18,54,36,108,0,0,0,144700,20000,0,90000,54700,0],skills:Array.from({length:18},(_,i)=>({name:'Sample Skill '+(i+1),code:i+1,damage:10000-i*100,hits:10,crits:5,misses:1,resists:0,max:2000,effectsV1:[10,10,5,2,1,3,2,6,0,0,0,9000-i*100,1000,0,5000,4000-i*100,0]}))}};emitWidget(window.testDetailsPayload);});
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='details-size'&&e.automatic===true&&e.height>300));
+  // Live updates must not move the hovered skill beneath the user's pointer.
+  const firstSkill=page.locator('.skill-row').first();await firstSkill.hover();
+  await page.evaluate(()=>{const p=structuredClone(window.testDetailsPayload);p.detail.skills[1].damage=30000;emitWidget(p);});
+  assert.match(await firstSkill.textContent(),/Sample Skill 1(?!\d)/);
+  await page.mouse.move(5,5);
+  await page.waitForFunction(()=>document.querySelector('.skill-row')?.textContent.includes('Sample Skill 2'));
+  await page.evaluate(()=>emitWidget(window.testDetailsPayload));
+  await page.waitForFunction(()=>document.querySelector('.skill-row')?.textContent.includes('Sample Skill 1'));
+
   // A lost pointer capture cannot continue a resize or write a second drag.
   const resizeHandle=page.locator('.detail-resize');const handleBox=await resizeHandle.boundingBox();
   await resizeHandle.evaluate(e=>e.addEventListener('pointerdown',event=>e.dataset.testPointer=String(event.pointerId),{once:true}));
