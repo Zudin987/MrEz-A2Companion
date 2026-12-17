@@ -67,6 +67,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Parse PowerShell build and installation scripts
+        shell: powershell
+        run: |
+          foreach($file in @('Build-Windows.ps1','scripts/Test-InstalledCompanion.ps1')){
+            $tokens=$null;$errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $file).Path,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors | ForEach-Object {Write-Error $_.Message};throw "PowerShell syntax check failed: $file"}
+          }
       - name: Validate release request before build
         shell: powershell
         env:
