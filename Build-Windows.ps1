@@ -83,7 +83,7 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/test-companion-tools.mjs'),$dest)
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-dps-meter.mjs'))}
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-shop-vision.mjs'))}
-  Write-Host 'All nine assistants and two 274-recording offline voice packs staged for installer resources.'
+  Write-Host 'All nine assistants and two 275-recording offline voice packs staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
 Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)

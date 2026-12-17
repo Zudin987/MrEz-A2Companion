@@ -18,7 +18,7 @@ for(const row of rows){
  assert(!row.quote&&!/^boss(?:\s+says)?\s*:/i.test(row.text));assert(!Object.hasOwn(clips,row.text));
  clips[row.text]=row.id;
 }
-const catalogHash=createHash('sha256').update(raw).digest('hex');
+const catalogHash=createHash('sha256').update(JSON.stringify(rows),'utf8').digest('hex');
 const output={};
 for(const [key,label] of Object.entries(packs)){
  const info=JSON.parse(fs.readFileSync(path.join(input,key,'voice-info.json'),'utf8'));
@@ -28,6 +28,23 @@ for(const [key,label] of Object.entries(packs)){
  assert.deepEqual(fs.readdirSync(source).sort(),[...ids].map(id=>id+'.opus').sort());
  output[key]={label,ready:true,clips};
 }
+// Preserve any previous exact, action-only phrase absent from the regenerated
+// catalogue. These two legacy recordings prevent a formerly working warning
+// (or a stored personal phrase matching it) from becoming silent.
+const legacyContext=vm.createContext({});legacyContext.window=legacyContext;
+vm.runInContext(fs.readFileSync(path.join(dir,'voice-packs.js'),'utf8'),legacyContext);
+const oldPacks=legacyContext.BOSS_VOICE_PACKS;
+const oldMissing=Object.keys(oldPacks.yandere.clips).filter(text=>!Object.hasOwn(clips,text));
+assert.deepEqual(oldMissing,['Lasers up. Watch the floor.']);
+const retained=new Map();
+for(const key of Object.keys(packs)){
+ const id=oldPacks[key].clips[oldMissing[0]];
+ const code=fs.readFileSync(path.join(dir,'clips',key,id+'.js'),'utf8');
+ const ctx=vm.createContext({});ctx.window=ctx;let base64=null;
+ ctx.BossVoice={accept:(name,data)=>{assert.equal(name,key+'/'+id);base64=data;}};
+ vm.runInContext(code,ctx);assert(typeof base64==='string');
+ retained.set(key,base64);
+}
 fs.rmSync(path.join(dir,'clips'),{recursive:true,force:true});
 for(const key of Object.keys(packs)){
  const dest=path.join(dir,'clips',key);fs.mkdirSync(dest,{recursive:true});
@@ -36,6 +53,10 @@ for(const key of Object.keys(packs)){
   assert(audio.length>100&&audio.subarray(0,4).toString()==='OggS'&&audio.includes(Buffer.from('OpusHead')),'Invalid Ogg Opus '+key+'/'+id);
   fs.writeFileSync(path.join(dest,id+'.js'),'window.BossVoice.accept('+JSON.stringify(key+'/'+id)+','+JSON.stringify(audio.toString('base64'))+');\n');
  }
+}
+for(const key of Object.keys(packs)){
+ fs.writeFileSync(path.join(dir,'clips',key,'275.js'),'window.BossVoice.accept('+JSON.stringify(key+'/275')+','+JSON.stringify(retained.get(key))+');\n');
+ output[key]={...output[key],clips:{...clips,[oldMissing[0]]:'275'}};
 }
 fs.writeFileSync(path.join(dir,'voice-packs.js'),'window.BOSS_VOICE_PACKS = '+JSON.stringify(output)+';\n');
 const file=path.join(dir,'voice-loader.js');let loader=fs.readFileSync(file,'utf8');
@@ -50,4 +71,4 @@ rep('const previous=String(stored.voiceName||"");','const prior=String(stored.vo
 plugin=plugin.replaceAll('||"david"','||"yandere"');
 new vm.Script(plugin);new vm.Script(loader);
 fs.writeFileSync(pluginFile,plugin);
-console.log('PASS two voice packs, '+rows.length+' exact phrases each, '+(rows.length*2)+' validated Opus recordings.');
+console.log('PASS two voice packs, 548 new Opus recordings plus 2 exact legacy clips (550 total).');
