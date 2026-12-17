@@ -49,16 +49,19 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  const id='boss-telegraph',dir=path.join(bundle,id);
  const voice=vm.createContext({});voice.window=voice;vm.runInContext(read(id,'voice-packs.js'),voice);
  const packs=voice.BOSS_VOICE_PACKS;
- assert.deepEqual(Object.keys(packs),['yandere','demon-lord']);
+ const voiceManifest=JSON.parse(read(id,'voice-manifest.json'));
+ assert.equal(voiceManifest.schema,1);assert.equal(voiceManifest.count,voiceManifest.generated+voiceManifest.retained.length);assert.match(voiceManifest.catalogSha256,/^[a-f0-9]{64}$/);
+ assert.deepEqual(Object.keys(packs),voiceManifest.packs);
  assert.deepEqual(fs.readdirSync(path.join(dir,'clips')).sort(),['demon-lord','yandere']);
  for(const [key,pack] of Object.entries(packs)){
-  assert.equal(Object.keys(pack.clips).length,275);
-  assert.equal(pack.clips['Lasers up. Watch the floor.'],'275');
-  assert.equal(fs.readdirSync(path.join(dir,'clips',key)).length,275);
+  assert.equal(Object.keys(pack.clips).length,voiceManifest.count);
+  assert.equal(new Set(Object.values(pack.clips)).size,voiceManifest.count);
+  for(const {text,id} of voiceManifest.retained)assert.equal(pack.clips[text],id);
+  assert.equal(fs.readdirSync(path.join(dir,'clips',key)).length,voiceManifest.count);
   for(const clip of Object.values(pack.clips))assert(fs.existsSync(path.join(dir,'clips',key,clip+'.js')));
  }
  assert(!/tsundere|anime-butler/.test(read(id,'voice-loader.js')));
- console.log('PASS final packaged 550 offline clips in two packs.');
+ console.log('PASS final packaged '+(voiceManifest.count*voiceManifest.packs.length)+' offline clips in two packs.');
  // Exercise the actual packaged speech admission logic, independently of OS audio.
  const speech=read(id,'plugin.js');
  const begin=speech.indexOf('const priorities ='),end=speech.indexOf('// The built-in voice',begin);

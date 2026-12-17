@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "packs": {
+    "yandere": "Yandere",
+    "demon-lord": "Demon Lord"
+  },
+  "retainLegacy": [
+    "Lasers up. Watch the floor."
+  ],
+  "retireLegacy": []
+}
