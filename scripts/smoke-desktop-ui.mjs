@@ -1368,9 +1368,11 @@ try{
   await page.evaluate(()=>emitWidget({view:'card',preview:true,card:{name:'Test stone',pveTier:'S+',pvpTier:'S',stoneEffect:'50% Seal'}}));
   await page.getByText('PvP S · PvE S+',{exact:true}).waitFor();
   assert.equal(await page.getByText('50% Seal',{exact:true}).count(),1);
-  await page.evaluate(()=>emitWidget({view:'grid',cards:[{x:4,y:4,w:80,h:120,badgeX:5,badgeY:40,badgeWidth:70,card:{name:'Big sale',discount:50,note:'Owned'},shadeOnly:true,sale:{value:50,featured:true}},{x:100,y:4,w:80,h:120,badgeX:5,badgeY:40,badgeWidth:70,card:{name:'Small sale',discount:20,note:'Owned'},shadeOnly:true,dim:true,sale:{value:20,featured:false}}]}));
-  await page.locator('.market-sale-featured').waitFor();assert.equal(await page.locator('.market-sale').count(),2);assert.equal(await page.locator('.market-sale-featured').count(),1);assert.equal(await page.locator('.market-shade').count(),1);
-  const shade=await page.locator('.market-shade').evaluate(node=>getComputedStyle(node).backgroundColor);
+  await page.evaluate(()=>emitWidget({view:'grid',cards:[{x:4,y:4,w:60,h:120,badgeX:4,badgeY:40,badgeWidth:52,card:{name:'Maxed pet',discount:50,note:'Maxed'},shadeOnly:true,dim:true,sale:{value:50,featured:false}},{x:69,y:4,w:60,h:120,badgeX:4,badgeY:40,badgeWidth:52,card:{name:'Owned skin',discount:50,note:'Owned'},shadeOnly:true,dim:true,sale:{value:50,featured:false}},{x:134,y:4,w:60,h:120,badgeX:4,badgeY:40,badgeWidth:52,card:{name:'S-tier sale',pveTier:'S',discount:50},dim:false,sale:{value:50,featured:true}}]}));
+  await page.locator('.market-sale-featured').waitFor();assert.equal(await page.locator('.market-sale').count(),3);assert.equal(await page.locator('.market-sale-featured').count(),1);assert.equal(await page.locator('.market-shade').count(),2);
+  await page.locator('.market-label').filter({hasText:/Maxed/i}).waitFor();
+  await page.locator('.market-label').filter({hasText:/Owned/i}).waitFor();
+  const shade=await page.locator('.market-shade').first().evaluate(node=>getComputedStyle(node).backgroundColor);
   assert.match(shade,/rgba\(0, 0, 0, 0\.65\)/);
   await page.evaluate(()=>emitWidget({view:'grid',cards:[{x:4,y:4,w:90,h:120,badgeX:5,badgeY:40,badgeWidth:80,card:{name:'Test stone',pveTier:'S+',pvpTier:'S',stoneEffect:'50% Seal'},shadeOnly:true,dim:true},{x:100,y:4,w:90,h:120,badgeX:5,badgeY:40,badgeWidth:80,card:{name:'Chest item',note:'Chest Only'},shadeOnly:true,dim:true}]}));
   await page.locator('.market-label').filter({hasText:'PvP S · PvE S+'}).waitFor();

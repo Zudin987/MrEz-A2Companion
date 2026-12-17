@@ -22,6 +22,48 @@ export function stageShopVision(bundle){
  page=replace(page,'<details><summary>Live badge controls</summary>',controls+'<h3>3. Check the result</h3><p>Open Black Cloud: badges should appear. Click an item: badges should disappear. No purchase needed.</p><p id="shop-verify-grid" role="status">Grid: not yet verified</p><p id="shop-verify-purchase" role="status">Purchase: not yet verified</p><div class="toolbar">'+preview+'</div><details><summary>Live badge controls</summary>');
  fs.writeFileSync(html,page);
  let source=fs.readFileSync(panel,'utf8');
+ // Theostone login snapshots can precede the first character event. Unlike
+ // the skin cache, keep these session-local and never claim ownership from stale data.
+ page=replace(page,'<p id="closet-status" class="status-line">Skin collection: waiting to sync</p>','<p id="closet-status" class="status-line">Skin collection: waiting to sync</p><p id="stone-status" class="status-line">Theostone collection: waiting to sync</p>');
+ fs.writeFileSync(html,page);
+ source=replace(source,'let pendingCloset = null;','let pendingCloset = null;\nlet pendingStoneSnapshot = null;');
+ source=replace(source,'  const closet = skinsByCharacter.get(closetOwner);',`  const closet = skinsByCharacter.get(closetOwner);
+  const stoneCollection = stonesByCharacter.get(closetOwner);
+  byId('stone-status').textContent = stoneCollection
+    ? 'Theostone collection: '+stoneCollection.size+' owned types · Synced'
+    : pendingStoneSnapshot && Date.now()-pendingStoneSnapshot.at<=15000
+      ? 'Theostone collection: waiting for character identity'
+      : 'Theostone collection: waiting for a verified snapshot (relog if needed)';`);
+ source=replace(source,'  character = identity(player);',`  character = identity(player);
+  if(pendingStoneSnapshot){
+    const snapshot=pendingStoneSnapshot;pendingStoneSnapshot=null;
+    if(Date.now()-snapshot.at<=15000&&!stonesByCharacter.has(next))rememberCollection(stonesByCharacter,next,snapshot.ids);
+  }`);
+ source=replace(source,'    stonesByCharacter.clear();','    stonesByCharacter.clear();\n    pendingStoneSnapshot = null;');
+ source=replace(source,`a2.on('decoded:theostones-owned', (data, meta) => {
+  const owner = characterKey(meta?.character || character);
+  if (gameRunning === false || !owner || !Array.isArray(data?.stones)) return;
+  const stones = new Set();
+  for (let i = 0; i < Math.min(data.stones.length, COLLECTION_SCAN_LIMIT) && stones.size < closetIdLimit; i++) {
+    const row = data.stones[i];
+    if (validId(row?.stone) && validCount(row?.count) && row.count > 0) stones.add(row.stone);
+  }
+  rememberCollection(stonesByCharacter, owner, stones);
+  updateCards(true);
+});`,`a2.on('decoded:theostones-owned', (data, meta) => {
+  if(gameRunning===false)return;
+  const stones=window.CompanionShopGrid.stoneSnapshot(data,Math.min(COLLECTION_SCAN_LIMIT,closetIdLimit));
+  if(!stones)return;
+  const owner=characterKey(meta?.character)||characterKey(character);
+  if(!owner){
+    pendingStoneSnapshot={ids:stones,at:Date.now()};
+  }else{
+    pendingStoneSnapshot=null;
+    rememberCollection(stonesByCharacter,owner,stones);
+  }
+  refreshClosetView();
+});`);
+
  source=replace(source,'  const mappingFor = (view)',`  let visibilityEpoch=0;
   const closing=new Map();
   const vision = window.createShopVisibility({
@@ -157,11 +199,11 @@ abyssControl.addEventListener('change',()=>{
  widget=replace(widget,"  if (activeView === 'card') {","  if (activeView === 'card' || activeView === 'grid') {");
  widget=replace(widget,"  watchesDisplay = activeView === 'close-overlay' || (activeView === 'anchor' && !data.end);","  watchesDisplay = activeView === 'grid' || activeView === 'close-overlay' || (activeView === 'anchor' && !data.end);");
  widget=replace(widget,"    case 'card':","    case 'grid':\n      if(Array.isArray(data.cards)&&data.cards.length)content=renderGrid(data.cards);\n      break;\n    case 'card':");
- widget=replace(widget,"a2.on('widget', (data) => {","function renderGrid(cards){\n  const root=node('div','market-grid');\n  for(const entry of cards){\n    if(!entry?.card||![entry.x,entry.y,entry.w,entry.h].every(Number.isFinite))continue;\n    const cell=node('div','market-cell'+(entry.sale?.featured?' featured-sale':''));\n    Object.assign(cell.style,{left:entry.x+'px',top:entry.y+'px',width:entry.w+'px',height:entry.h+'px'});\n    if(entry.dim)cell.append(node('div','market-shade'));\n    if(!entry.shadeOnly || !entry.card.soldOut){\n      const label=badge({...entry.card,discount:null,petTags:entry.card.petTags?.filter(tag=>tag!=='Great Deal')});label.classList.add('market-label');\n      Object.assign(label.style,{left:entry.badgeX+'px',top:entry.badgeY+'px',width:Math.max(0,entry.badgeWidth-2)+'px'});\n      cell.append(label);\n    }\n    if(entry.sale){\n      const sale=node('div','market-sale'+(entry.sale.featured?' market-sale-featured':''),'−'+entry.sale.value+'%');\n      sale.setAttribute('aria-label',entry.sale.value+'% discount'+(entry.sale.featured?' · exceptional sale':''));\n      cell.append(sale);\n    }\n    root.append(cell);\n  }\n  return root;\n}\n\na2.on('widget', (data) => {");
+ widget=replace(widget,"a2.on('widget', (data) => {","function renderGrid(cards){\n  const root=node('div','market-grid');\n  for(const entry of cards){\n    if(!entry?.card||![entry.x,entry.y,entry.w,entry.h].every(Number.isFinite))continue;\n    const cell=node('div','market-cell'+(entry.sale?.featured?' featured-sale':''));\n    Object.assign(cell.style,{left:entry.x+'px',top:entry.y+'px',width:entry.w+'px',height:entry.h+'px'});\n    if(entry.dim)cell.append(node('div','market-shade'));\n    {\n      const label=badge({...entry.card,discount:null});label.classList.add('market-label');\n      if(!entry.card.soldOut&&!entry.card.maxed&&(entry.card.pveTier||entry.card.pvpTier)&&entry.card.note)label.append(node('span','market-collection-note',entry.card.note));\n      Object.assign(label.style,{left:entry.badgeX+'px',top:entry.badgeY+'px',width:Math.max(0,entry.badgeWidth-2)+'px'});\n      cell.append(label);\n    }\n    if(entry.sale){\n      const sale=node('div','market-sale'+(entry.sale.featured?' market-sale-featured':''),'−'+entry.sale.value+'%');\n      sale.setAttribute('aria-label',entry.sale.value+'% discount'+(entry.sale.featured?' · exceptional sale':''));\n      cell.append(sale);\n    }\n    root.append(cell);\n  }\n  return root;\n}\n\na2.on('widget', (data) => {");
  widget=replace(widget,"  surface.hidden = !content && !shade;","  surface.classList.toggle('market-grid-surface',activeView==='grid');\n  surface.hidden = !content && !shade;");
  widget=replace(widget,"end ? 'Bottom-right card' : 'Top-left card'","end ? 'Bottom-right card · align crosshair' : 'Top-left card · align crosshair'");
  fs.writeFileSync(widgetFile,widget);
- fs.appendFileSync(path.join(dir,'shop-style.css'),"\n/* Live market: one transparent, non-interactive surface; original preview and\n   interactive calibration remain isolated. All card annotations commit together. */\n.market-grid-surface{position:fixed;inset:0;margin:0;padding:0;overflow:hidden;pointer-events:none}\n.market-grid{position:absolute;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}\n.market-cell{position:absolute;pointer-events:none;isolation:isolate;container-type:inline-size}\n.market-shade{position:absolute;inset:0;background:rgb(0 0 0 / 65%);clip-path:polygon(3% 0,97% 0,100% 2%,100% 86%,50% 100%,0 86%,0 2%)}\n.market-cell .market-label{position:absolute;z-index:1;box-sizing:border-box;max-width:100%;padding:4px 6px;gap:2px;border-radius:5px;box-shadow:0 2px 8px #0007;background:linear-gradient(145deg,var(--badge-top),var(--badge-base));font-size:clamp(9px,7cqw,14px);line-height:1.15}\n.market-cell .stone-effect,.market-cell .pvp-label,.market-cell .pve-label{font-size:clamp(9px,6cqw,13px)}\n.market-sale{position:absolute;z-index:2;top:4%;right:5%;padding:2px 6px;border:1px solid #9d8b65;border-radius:5px;color:#e9dbbb;background:#24221ee8;font-size:clamp(9px,6.7cqw,14px);font-weight:700;line-height:1.2;white-space:nowrap;box-shadow:0 2px 5px #0008}\n.market-sale-featured{top:3%;right:4%;padding:4px 8px;border-color:#ffe5a4;color:#23180c;background:linear-gradient(135deg,#fff2c0,#e8b65e);font-size:clamp(12px,9cqw,20px);font-weight:850;box-shadow:0 0 10px #ffca7088,0 2px 6px #000b}\n.featured-sale::before{content:\"\";position:absolute;inset:0;border:2px solid #f9d48a;border-radius:9px 9px 18px 18px;clip-path:polygon(0 0,100% 0,100% 30%,97% 30%,97% 7%,3% 7%,3% 30%,0 30%);box-shadow:inset 0 0 10px #e9b95b55;pointer-events:none}\n@media(prefers-reduced-motion:no-preference){.market-grid-surface:not([hidden]){animation:market-enter 120ms ease-out both}}@keyframes market-enter{from{opacity:0}to{opacity:1}}\n.anchor{position:relative}.anchor::after{content:\"+\";position:absolute;left:0;top:0;transform:translate(-50%,-50%);font-size:22px;line-height:1;color:#ffda91;text-shadow:0 0 4px #000;pointer-events:none}\n");
+ fs.appendFileSync(path.join(dir,'shop-style.css'),"\n/* Live market: one transparent, non-interactive surface; original preview and\n   interactive calibration remain isolated. All card annotations commit together. */\n.market-grid-surface{position:fixed;inset:0;margin:0;padding:0;overflow:hidden;pointer-events:none}\n.market-grid{position:absolute;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}\n.market-cell{position:absolute;pointer-events:none;isolation:isolate;container-type:inline-size}\n.market-shade{position:absolute;inset:0;background:rgb(0 0 0 / 65%);clip-path:polygon(3% 0,97% 0,100% 2%,100% 86%,50% 100%,0 86%,0 2%)}\n.market-cell .market-label{position:absolute;z-index:1;box-sizing:border-box;max-width:100%;padding:4px 6px;gap:2px;border-radius:5px;background:var(--badge-base);font-size:clamp(9px,7cqw,14px);line-height:1.15}\n.market-cell .stone-effect,.market-cell .pvp-label,.market-cell .pve-label,.market-collection-note{font-size:clamp(9px,6cqw,13px)}\n.market-sale{position:absolute;z-index:2;top:4%;right:5%;padding:2px 6px;border:1px solid #9d8b65;border-radius:5px;color:#e9dbbb;background:#24221ee8;font-size:clamp(9px,6.7cqw,14px);font-weight:700;line-height:1.2;white-space:nowrap}\n.market-sale-featured{top:3%;right:4%;padding:4px 8px;border-color:#ffe5a4;color:#23180c;background:#f5d58f;font-size:clamp(12px,9cqw,20px);font-weight:850}\n.featured-sale::before{content:\"\";position:absolute;inset:0;border:2px solid #f9d48a;border-radius:9px 9px 18px 18px;clip-path:polygon(0 0,100% 0,100% 30%,97% 30%,97% 7%,3% 7%,3% 30%,0 30%);pointer-events:none}\n\n.anchor{position:relative}.anchor::after{content:\"+\";position:absolute;left:0;top:0;transform:translate(-50%,-50%);font-size:22px;line-height:1;color:#ffda91;text-shadow:0 0 4px #000;pointer-events:none}\n");
 
  fs.writeFileSync(panel,source);
 }

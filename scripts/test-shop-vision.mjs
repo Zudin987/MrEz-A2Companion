@@ -103,16 +103,29 @@ assert.equal(grid.calibration({x:0,y:0,width:2560,height:1440},{x:84,y:28,w:312,
 for(const d of [10,20,30,49,50,70]){assert.equal(grid.discount({discount:d}).value,d);assert.equal(grid.discount({discount:d}).featured,d>=50);}
 for(const card of [{discount:0},{discount:50,soldOut:true},{discount:101},{discount:"50"},{}])assert.equal(grid.discount(card),null);
 const model={dpi:1,points:points.map(([x,y])=>({x,y})),ownedFrame:{offsetX:24,offsetY:171,shade:{width:228,height:350,badgeX:24,badgeY:171,badgeWidth:195}}};
-const combined=grid.compose(model,[{slot:0,card:{discount:50},dim:true,shadeOnly:true,skip:true},{slot:1,card:{discount:20},dim:true,skip:true},{slot:2,card:{discount:0},skip:true}]);
-assert.equal(combined.cards.length,2);assert.equal(combined.cards[0].dim,false);assert.equal(combined.cards[1].dim,true);assert.equal(combined.cards[0].sale.featured,true);
+const combined=grid.compose(model,[{slot:0,card:{discount:50,status:"maxed",note:"Maxed"},dim:true,shadeOnly:true,skip:true},{slot:1,card:{discount:50,status:"owned",note:"Owned",pveTier:"S+"},dim:true,skip:true},{slot:2,card:{discount:50,pveTier:"S"},skip:true},{slot:3,card:{discount:20,pveTier:"A"},skip:true},{slot:4,card:{discount:0},skip:true}]);
+assert.equal(combined.cards.length,5);
+assert.equal(combined.cards.map(c=>c.dim).join(","),"true,true,false,true,true");
+assert.equal(combined.cards.map(c=>Boolean(c.sale?.featured)).join(","),"false,false,true,false,false");
 assert.equal(combined.frame.x+combined.cards[0].x,338);assert.equal(combined.frame.y+combined.cards[0].y,333);
-const categories=grid.compose(model,[{slot:0,card:{note:"Chest Only"},dim:true,shadeOnly:true,skip:true},{slot:1,card:{pvpTier:"S",pveTier:"S+"},skip:true},{slot:2,card:{discount:50,pvpTier:"S"},dim:true,skip:true},{slot:3,card:{soldOut:true,pvpTier:"S"},skip:true},{slot:4,card:{},skip:true}]);
-assert.equal(categories.cards.length,3);
-assert.equal(categories.cards[0].dim,true);
+const categories=grid.compose(model,[{slot:0,card:{note:"Chest Only"},dim:true,shadeOnly:true,skip:true},{slot:1,card:{pvpTier:"S",pveTier:"S+"},skip:true},{slot:2,card:{discount:50,pvpTier:"S",note:"Collection not synced"},dim:true,skip:true},{slot:3,card:{soldOut:true,pvpTier:"S"},skip:true},{slot:4,card:{},skip:true}]);
+assert.equal(categories.cards.length,5);
+assert.equal(categories.cards.map(c=>c.dim).join(","),"true,false,true,true,true");
 assert.equal(categories.cards[0].card.note,"Chest Only");
 assert.equal(categories.cards[1].card.pvpTier,"S");
-assert.equal(categories.cards[2].dim,false);
-console.log("PASS unified market geometry and discount priority");
+assert.equal(categories.cards[2].sale.featured,false);
+assert.equal(categories.cards[3].sale,null);
+assert.equal(grid.recommended({pveTier:"S",note:"Not owned"}),true);
+assert.equal(grid.recommended({pvpTier:"S+",maxed:true}),false);
+assert.equal(grid.recommended({pveTier:"S",owned:true}),false);
+assert.equal(grid.recommended({pveTier:"A",pvpTier:"B",discount:50}),false);
+assert.equal(grid.recommended({pvpTier:"S",status:"unknown"}),false);
+assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1},{stone:19940002,count:0}]}).has(19940001),true);
+assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1},{stone:19940002,count:0}]}).size,1);
+assert.equal(grid.stoneSnapshot({stones:[]}).size,0);
+assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1},{stone:0,count:1}]}),null);
+assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1}]},0),null);
+console.log("PASS unified market geometry, strict tier priority and validated Theostone snapshots");
 
 
 const anchorModel={x:118,y:35,w:182,h:16};
@@ -132,3 +145,19 @@ for(let i=0;i<10;i++){assert(Math.abs(matched.points[i].x-expectedPoints[i][0]-5
 assert.equal(grid.detectAnchors(expectedPoints.map((p,i)=>anchorPatch(p,i<5)),anchorModel),null);
 assert.equal(grid.detectAnchors(expectedPoints.map((p,i)=>anchorPatch(p,i<8)),anchorModel).count,8);
 console.log("PASS decorative card anchor consensus and fallback");
+const cachedWindow={CompanionShopVision:vision,CompanionShopGrid:grid};
+new Function("window","setTimeout","clearTimeout","Date",fs.readFileSync(new URL("../assistants/black-cloud-cards/shop-visibility.js",import.meta.url),"utf8"))(cachedWindow,(fn,ms)=>{const id=++nextId;timers.set(id,{fn,ms});return id;},id=>timers.delete(id),{now:()=>clock});
+let detailed=0;
+const cachedController=cachedWindow.createShopVisibility({get,sample:async anchors=>{
+ const frame=shopFrame("grid",area);
+ if(anchors){detailed++;frame.card_samples=anchors.map(p=>anchorPatch(p));}
+ return frame;
+},eligible:()=>true,change:()=>{},expired:()=>{}});
+cachedController.watch(true);await tick();await tick();
+assert(cachedController.allowed());assert(cachedController.cardLayout());assert.equal(detailed,1);
+cachedController.invalidate();await tick();assert(!cachedController.allowed());await tick();
+assert(cachedController.allowed());assert(cachedController.cardLayout());assert.equal(detailed,1);
+cachedController.watch(false);cachedController.watch(true);await tick();await tick();assert.equal(detailed,2);
+cachedController.watch(false);
+console.log("PASS cached alignment reuses verified geometry only within the active shop session");
+
