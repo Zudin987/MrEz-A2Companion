@@ -5,7 +5,7 @@ param(
     [ValidateRange(1,120)][int]$IntervalSeconds=5,
     [ValidateRange(100,4000)][double]$BudgetMiB=500,
     [switch]$EnforceBudget,
-    [ValidateSet("mixed","idle","abyss","recovery")][string]$Scenario="mixed",
+    [ValidateSet("mixed","idle","abyss","recovery","dummy","raid","shop","details","all-assistants","upgrade")][string]$Scenario="mixed",
     [string]$OutputPath=(Join-Path ([Environment]::GetFolderPath('Desktop')) ("Companion-memory-"+(Get-Date -Format 'yyyyMMdd-HHmmss')+".csv"))
 )
 $ErrorActionPreference='Stop'
@@ -39,12 +39,13 @@ do {
     $sampleTime=Get-Date
     $currentCpu=@{}
     $cpuDelta=0.0
+    $cpuMatched=0
     foreach($proc in $processes){
-        try{if($null -ne $proc.CPU){$key=([string]$proc.Id)+":"+$proc.StartTime.ToFileTimeUtc();$currentCpu[$key]=[double]$proc.CPU;if($previousCpu.ContainsKey($key)){$cpuDelta += [math]::Max(0,($currentCpu[$key]-$previousCpu[$key]))}}}catch{}
+        try{if($null -ne $proc.CPU){$key=([string]$proc.Id)+":"+$proc.StartTime.ToFileTimeUtc();$currentCpu[$key]=[double]$proc.CPU;if($previousCpu.ContainsKey($key)){$cpuDelta += [math]::Max(0,($currentCpu[$key]-$previousCpu[$key]));$cpuMatched++}}}catch{}
     }
     $cpuPercent=$null
     $oneCorePercent=$null
-    if($previousTime -and $currentCpu.Count -gt 0 -and $previousCpu.Count -gt 0){
+    if($previousTime -and $cpuMatched -gt 0){
         $elapsed=($sampleTime-$previousTime).TotalSeconds
         if($elapsed -gt 0){
             $oneCorePercent=[math]::Round(100*$cpuDelta/$elapsed,2)
@@ -70,6 +71,7 @@ do {
         TotalWorkingSetMB=(SumMB $processes 'WorkingSet64')
         TotalCPUPercent=$cpuPercent
         OneCoreCPUPercent=$oneCorePercent
+        CPUComparedProcessCount=$cpuMatched
         HandleCount=($processes | Measure-Object -Property HandleCount -Sum).Sum
     }
     $row | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Append
@@ -83,7 +85,8 @@ if($samples.Count -gt 0){
     $complete=@($samples | Where-Object {$_.MissingProcessCount -eq 0})
     $incomplete=$samples.Count-$complete.Count
     $private=@($samples | ForEach-Object {$_.TotalPrivateMB} | Sort-Object)
-    $p95=$private[[Math]::Max(0,[Math]::Ceiling($private.Count*.95)-1)]
+    $completePrivate=@($complete | ForEach-Object {$_.TotalPrivateMB} | Sort-Object)
+    $p95=if($completePrivate.Count){$completePrivate[[Math]::Max(0,[Math]::Ceiling($completePrivate.Count*.95)-1)]}else{"unavailable"}
     $cpu=@($samples | ForEach-Object {$_.OneCoreCPUPercent} | Where-Object {$null -ne $_})
     $cpuMean=if($cpu.Count -gt 0){[Math]::Round(($cpu | Measure-Object -Average).Average,2)}else{"unavailable"}
     $peak=$private[-1]
@@ -91,10 +94,11 @@ if($samples.Count -gt 0){
     $cpuSorted=@($cpu | Sort-Object)
     $cpuP95=if($cpuSorted.Count){$cpuSorted[[Math]::Max(0,[Math]::Ceiling($cpuSorted.Count*.95)-1)]}else{"unavailable"}
     $above=@($samples | Where-Object {$_.TotalPrivateMB -ge $BudgetMiB}).Count
-    $growth=[Math]::Round($samples[$samples.Count-1].TotalPrivateMB-$samples[0].TotalPrivateMB,2)
+    $growth=if($complete.Count -ge 2){[Math]::Round($complete[-1].TotalPrivateMB-$complete[0].TotalPrivateMB,2)}else{"unavailable"}
     Write-Host ("Scenario {0} · {1} samples · private memory p95 {2} MiB · average CPU {3}% of one logical core" -f $Scenario,$samples.Count,$p95,$cpuMean)
     Write-Host ("Peak private {0} MiB · peak aggregate working set {1} MiB · CPU p95 {2}% of one logical core · first-to-last change {3} MiB · {4} samples at/above {5} MiB" -f $peak,$workingPeak,$cpuP95,$growth,$above,$BudgetMiB)
     Write-Host ("Complete process-tree samples: {0}/{1} (incomplete: {2})" -f $complete.Count,$samples.Count,$incomplete)
+    Write-Host "Memory p95 and first-to-last change use complete samples only; sampled peak includes all observations. CPU is estimated for processes present at both observations."
     if($EnforceBudget -and $above -gt 0){throw "Sampled private memory exceeded budget. See $OutputPath"}
     if($EnforceBudget -and $complete.Count -lt [Math]::Ceiling($samples.Count*.95)){throw "Insufficient complete process-tree samples to verify the memory budget. See $OutputPath"}
 }
