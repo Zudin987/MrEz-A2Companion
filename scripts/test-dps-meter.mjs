@@ -133,6 +133,34 @@ blocked=null;
 assert.equal((await reopen().recover())[0].last,456);
 console.log("PASS durable final intent replay, explicit deletion, space recovery and failed journal write");
 
+// Model the distinct normal and transaction budgets at a tiny scale. The
+// normal record quota can block a save while the intent still fits; deleting
+// a different record must recover the final, not silently discard it.
+const quotaFiles=new Map();
+const normalBudget=700,transactionBudget=1800;
+const bytes=v=>Buffer.byteLength(JSON.stringify(v));
+const quotaDisk={
+ get:async k=>structuredClone(quotaFiles.get(k)??null),
+ set:async(k,v)=>{
+  if(v===null){quotaFiles.delete(k);return;}
+  const metadata=k==="meter-history-index-v2"||k==="meter-history-intent-v1";
+  const used=[...quotaFiles].reduce((n,[key,value])=>n+(key===k?0:bytes(value)),0);
+  if(used+bytes(v)>(metadata?transactionBudget:normalBudget))throw Error("simulated storage full");
+  quotaFiles.set(k,structuredClone(v));
+ }
+};
+const quotaOpen=()=>History.open(quotaDisk,f=>({id:f.id,key:History.fightKey(f.id),last:f.last}));
+const q1={id:"quota-old",last:1,rows:[],payload:"x".repeat(450)};
+const q2={id:"quota-new",last:2,rows:[],payload:"y".repeat(230)};
+await quotaOpen().save(q1);
+await assert.rejects(quotaOpen().save(q2,{durable:true}),/storage full/);
+assert.equal(quotaFiles.get("meter-history-intent-v1").record.id,q2.id);
+assert.equal((await quotaOpen().remove([q1]))[0].id,q2.id);
+assert(!quotaFiles.has(History.fightKey(q1.id)));
+assert(!quotaFiles.has("meter-history-intent-v1"));
+console.log("PASS reserved transaction quota supports explicit cleanup and recovery");
+
+
 const historyFixtures=[{id:"a",targetName:"Boss A",last:1000,ownDps:100,ownDamage:500,total:1000,duration:5000,outcome:"kill",players:["Example"],ownClass:"cleric",dummy:false,partySize:4,performance:{ping:50}},{id:"b",targetName:"Boss B",last:2000,ownDps:200,duration:10000,outcome:"wipe",players:["Other"],ownClass:"ranger",dummy:true,partySize:1},{id:"legacy",targetName:"Boss A",last:3000}];
 assert.deepEqual(m.historyFilter(historyFixtures,{boss:"Boss A",sort:"recent"}).map(x=>x.id),["legacy","a"]);
 assert.deepEqual(m.historyFilter(historyFixtures,{player:"example",job:"cleric",outcome:"kill",party:"group",type:"boss"}).map(x=>x.id),["a"]);
