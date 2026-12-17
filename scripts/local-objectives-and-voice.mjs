@@ -175,8 +175,8 @@ s=rep(s,oldVoiceQueue,`  if (playing && Date.now() > playing.until) stopPlaying(
   }
   queueVoice({text,clip,prio,valid,test,queuedAt:Date.now()});
   if (!playing) playNext();`);
-s=rep(s,'  waiting = null;\\n  deferredClip = null;\\n  stopPlaying();','  waiting = null;\\n  voiceBacklog.length=0;\\n  deferredClip = null;\\n  stopPlaying();');
-s=rep(s,'  const next = waiting;\\n  waiting = null;\\n  if (!prefs.tts || !next || prefs.volume <= 0 || (next.valid && !next.valid())) return;','  if(playing)return;\\n  const next = takeVoice();\\n  if (!prefs.tts || !next || prefs.volume <= 0) return;');
+s=rep(s,'  waiting = null;\n  deferredClip = null;\n  stopPlaying();','  waiting = null;\n  voiceBacklog.length=0;\n  deferredClip = null;\n  stopPlaying();');
+s=rep(s,'  const next = waiting;\n  waiting = null;\n  if (!prefs.tts || !next || prefs.volume <= 0 || (next.valid && !next.valid())) return;','  if(playing)return;\n  const next = takeVoice();\n  if (!prefs.tts || !next || prefs.volume <= 0) return;');
 s=rep(s,'if (key === "rate") say(MC.preview);','if (key === "rate" && engine.canPreview()) say(MC.preview,"low",()=>engine.canPreview(),true);');
 s=rep(s,'els.volume.addEventListener("change", () => say(MC.preview));','els.volume.addEventListener("change", () => {if(engine.canPreview())say(MC.preview,"low",()=>engine.canPreview(),true);});');
 s=rep(s,'const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, until: Date.now() + 5000 };','const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, text: next.text, test: next.test, until: Date.now() + 5000 };');
