@@ -2,6 +2,10 @@
 
 Write each release's user-facing changes in `docs/releases/<version>.md` before publication. Existing historical notes are preserved in `docs/release-notes-history.json`. If no dedicated note exists, the release workflow links to the complete comparison with the previous stable release.
 
+## 1.15.1
+
+See [release notes](docs/releases/1.15.1.md) for the Ariel siege, Executor and Nahma schedule hotfix.
+
 ## 1.15.0
 
 See [release notes](docs/releases/1.15.0.md) for encounter history, recovery, performance and workspace reliability improvements.
