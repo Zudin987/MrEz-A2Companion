@@ -66,6 +66,11 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/refine-overlays.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-v040.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/stage-navigation.mjs'),$dest)
+  $voiceArchive=Join-Path $root 'Raid-Assistant-S2-Two-Voices-Opus.zip'
+  if((Get-FileHash -LiteralPath $voiceArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'd19ae086d80d3877cc3092a68af694290398731953e0de78a5a43141eafe9ed7'){throw 'Unexpected Season 2 voice archive checksum.'}
+  $voiceTemp=Join-Path $temp 's2-voices'
+  Expand-Archive -LiteralPath $voiceArchive -DestinationPath $voiceTemp
+  Run 'node' @((Join-Path $root 'scripts/stage-raid-voices.mjs'),$dest,$voiceTemp)
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-navigation.mjs'))}
   $toolArgs=@((Join-Path $root 'scripts/add-companion-tools.mjs'),$dest)
   if($PrivateCombatIcons){
@@ -78,7 +83,7 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/test-companion-tools.mjs'),$dest)
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-dps-meter.mjs'))}
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-shop-vision.mjs'))}
-  Write-Host 'All nine assistants and 548 offline recordings staged for installer resources.'
+  Write-Host 'All nine assistants and two 275-recording offline voice packs staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
 Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)
