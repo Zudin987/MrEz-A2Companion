@@ -107,3 +107,22 @@ const combined=grid.compose(model,[{slot:0,card:{discount:50},dim:true,shadeOnly
 assert.equal(combined.cards.length,2);assert.equal(combined.cards[0].dim,false);assert.equal(combined.cards[1].dim,true);assert.equal(combined.cards[0].sale.featured,true);
 assert.equal(combined.frame.x+combined.cards[0].x,338);assert.equal(combined.frame.y+combined.cards[0].y,333);
 console.log("PASS unified market geometry and discount priority");
+
+
+const anchorModel={x:118,y:35,w:182,h:16};
+const expectedPoints=grid.predictedAnchors(anchorModel);
+function anchorPatch([cx,cy],visible=true){
+ const x=cx-65,y=cy-24,width=131,height=49,data=new Uint8Array(width*height).fill(2);
+ const put=(xx,yy,v)=>{if(xx>=x&&yy>=y&&xx<x+width&&yy<y+height)data[(yy-y)*width+xx-x]=v;};
+ if(visible){const ax=cx+5,ay=cy-4;for(let dx=-35;dx<=35;dx++)if(Math.abs(dx)>8){put(ax+dx,ay,70);put(ax+dx,ay+1,55);}
+ for(let dy=1;dy<=8;dy++)for(const dx of [-6,6])put(ax+dx,ay+dy,60);
+ for(let dy=-6;dy<=-4;dy++)for(const dx of [-1,0,1])put(ax+dx,ay+dy,160);
+ }
+ return {x,y,width,height,luma:Array.from(data,v=>v.toString(16).padStart(2,"0")).join("")};
+}
+const matched=grid.detectAnchors(expectedPoints.map(p=>anchorPatch(p)),anchorModel);
+assert.equal(matched.count,10);
+for(let i=0;i<10;i++){assert(Math.abs(matched.points[i].x-expectedPoints[i][0]-5)<=2);assert(Math.abs(matched.points[i].y-expectedPoints[i][1]+4)<=2);}
+assert.equal(grid.detectAnchors(expectedPoints.map((p,i)=>anchorPatch(p,i<5)),anchorModel),null);
+assert.equal(grid.detectAnchors(expectedPoints.map((p,i)=>anchorPatch(p,i<8)),anchorModel).count,8);
+console.log("PASS decorative card anchor consensus and fallback");

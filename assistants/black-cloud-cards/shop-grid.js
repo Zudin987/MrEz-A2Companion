@@ -18,6 +18,65 @@ window.CompanionShopGrid=(()=>{
   if(left.x<rect.x||left.y<rect.y||right.x>=rect.x+rect.width||right.y>=rect.y+rect.height)return null;
   return {left,right,dpi};
  }
+ const referenceCards=[[145,104],[247,127],[349,136],[451,136],[553,127],[655,104],[164,232],[267,251],[533,251],[636,232]];
+ function predictedAnchors(anchor){
+  if(!anchor||![anchor.x,anchor.y,anchor.w,anchor.h].every(Number.isFinite))return null;
+  const r=anchor.w/reference.w;
+  if(r<.65||r>1.45||Math.abs(anchor.h/reference.h-r)>.35)return null;
+  const ox=200+reference.x+reference.w/2,oy=27+reference.y+reference.h/2;
+  const cx=200+anchor.x+anchor.w/2,cy=27+anchor.y+anchor.h/2;
+  const p=referenceCards.map(([x,y])=>[Math.round(cx+(x-ox)*r),Math.round(cy+(y-oy)*r)]);
+  return p.every(([x,y])=>x>=30&&x<=769&&y>=45&&y<=405)?p:null;
+ }
+ function findAnchor(sample,expected,r){
+  if(!sample||![sample.x,sample.y,sample.width,sample.height].every(Number.isInteger)||sample.x<0||sample.y<0||
+     sample.width<1||sample.width>131||sample.height<1||sample.height>49||sample.x+sample.width>800||sample.y+sample.height>450||
+     typeof sample.luma!=='string'||sample.luma.length!==sample.width*sample.height*2||!/^[0-9a-f]+$/i.test(sample.luma))return null;
+  const data=new Uint8Array(sample.width*sample.height);
+  for(let i=0;i<data.length;i++)data[i]=parseInt(sample.luma.slice(i*2,i*2+2),16);
+  const read=(x,y)=>{x-=sample.x;y-=sample.y;return x>=0&&y>=0&&x<sample.width&&y<sample.height?data[y*sample.width+x]:0;};
+  const offsets=xs=>xs.map(n=>Math.round(n*r));
+  const glowX=offsets([-.5,0,.5]),glowY=offsets([-6,-5,-4]),aroundX=offsets([-4,-3,3,4]);
+  const leftX=offsets([-12,-17,-22,-27,-32]),rightX=offsets([12,17,22,27,32]);
+  const borderY=offsets([-1,0,1]),aboveY=offsets([-3,-4]);
+  const midX=offsets([-2,0,2]),midY=offsets([3,5]),wallY=offsets([2,4,6]);
+  const leftWall=offsets([-5,-6,-7]),rightWall=offsets([5,6,7]);
+  const avg=(x,y,xs,ys)=>{let s=0;for(const dx of xs)for(const dy of ys)s+=read(x+dx,y+dy);return s/(xs.length*ys.length);};
+  const maxRow=(x,y,xs,ys)=>{let best=0;for(const dy of ys){let s=0;for(const dx of xs)s+=read(x+dx,y+dy);best=Math.max(best,s/xs.length);}return best;};
+  const maxColumn=(x,y,xs,ys)=>{let best=0;for(const dx of xs){let s=0;for(const dy of ys)s+=read(x+dx,y+dy);best=Math.max(best,s/ys.length);}return best;};
+  const [cx,cy]=expected;let best=null;
+  for(let y=cy-13;y<=cy+13;y++)for(let x=cx-13;x<=cx+13;x++){
+   let glow=0;for(const dx of glowX)for(const dy of glowY)glow=Math.max(glow,read(x+dx,y+dy));
+   if(glow<30)continue;
+   const contrast=glow-avg(x,y,aroundX,glowY);if(contrast<16)continue;
+   const l=maxRow(x,y,leftX,borderY)-avg(x,y,leftX,aboveY),rr=maxRow(x,y,rightX,borderY)-avg(x,y,rightX,aboveY);
+   if(Math.min(l,rr)<5)continue;
+   const mid=avg(x,y,midX,midY),wl=maxColumn(x,y,leftWall,wallY)-mid,wr=maxColumn(x,y,rightWall,wallY)-mid;
+   if(Math.min(wl,wr)<3)continue;
+   const score=Math.min(contrast,90)*.3+Math.min(l,rr)*1.4+Math.min(wl,wr)*.9+Math.min(l+rr,100)*.16-.12*(Math.abs(x-cx)+Math.abs(y-cy));
+   if(score>=35&&(!best||score>best.score))best={x,y,score};
+  }
+  return best;
+ }
+ function detectAnchors(samples,anchor){
+  const expected=predictedAnchors(anchor);
+  if(!expected||!Array.isArray(samples)||samples.length!==10)return null;
+  const r=anchor.w/reference.w,found=expected.map((p,i)=>findAnchor(samples[i],p,r));
+  const offsets=found.flatMap((v,i)=>v?[{i,dx:v.x-expected[i][0],dy:v.y-expected[i][1]}]:[]);
+  if(offsets.length<6)return null;
+  const median=ns=>{const a=ns.slice().sort((a,b)=>a-b),m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2;};
+  const dx=median(offsets.map(o=>o.dx)),dy=median(offsets.map(o=>o.dy));
+  const consistent=offsets.filter(o=>Math.abs(o.dx-dx)<=5&&Math.abs(o.dy-dy)<=5);
+  if(consistent.length<6)return null;
+  const matched=new Set(consistent.map(o=>o.i));
+  return {count:matched.size,points:expected.map(([x,y],i)=>matched.has(i)?{x:found[i].x,y:found[i].y}:{x:x+dx,y:y+dy})};
+ }
+ function refine(layout,rect,detected){
+  if(!layout||!validRect(rect)||!detected||detected.count<6||detected.points?.length!==layout.points.length)return layout;
+  const s=Math.min(rect.width/800,rect.height/450),ox=rect.x+(rect.width-800*s)/2,oy=rect.y+(rect.height-450*s)/2;
+  const o=layout.ownedFrame,width=o.shade.width*layout.dpi;
+  return {...layout,points:detected.points.map(({x,y})=>({x:Math.round(ox+x*s-width/2+o.offsetX),y:Math.round(oy+y*s+o.offsetY)}))};
+ }
  function discount(card){
   const value=card?.discount;
   return !card?.soldOut&&Number.isFinite(value)&&value>0&&value<=100?{value,featured:value>=50}:null;
@@ -31,7 +90,7 @@ window.CompanionShopGrid=(()=>{
    if(!card||skip&&!sale)return null;
    const p=layout.points[slot];if(!p)return null;
    return {x:p.x-o.offsetX,y:p.y-o.offsetY,w:o.shade.width,h:o.shade.height,
-    badgeX:o.shade.badgeX,badgeY:o.shade.badgeY,badgeWidth:o.shade.badgeWidth,
+    badgeX:(o.shade.width-o.shade.badgeWidth)/2,badgeY:o.shade.badgeY,badgeWidth:o.shade.badgeWidth,
     card,dim:!!dim&&!sale?.featured,shadeOnly:!!shadeOnly,sale};
   }).filter(Boolean);
   if(!cards.length)return null;
@@ -41,5 +100,5 @@ window.CompanionShopGrid=(()=>{
   if(width>4096||height>4096)return null;
   return {frame:{x,y,width,height},cards:cards.map(c=>({...c,x:(c.x-x)/dpi,y:(c.y-y)/dpi}))};
  }
- return {calibration,discount,compose};
+ return {calibration,discount,compose,predictedAnchors,detectAnchors,refine};
 })();
