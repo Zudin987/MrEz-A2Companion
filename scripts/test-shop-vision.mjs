@@ -106,6 +106,12 @@ const model={dpi:1,points:points.map(([x,y])=>({x,y})),ownedFrame:{offsetX:24,of
 const combined=grid.compose(model,[{slot:0,card:{discount:50},dim:true,shadeOnly:true,skip:true},{slot:1,card:{discount:20},dim:true,skip:true},{slot:2,card:{discount:0},skip:true}]);
 assert.equal(combined.cards.length,2);assert.equal(combined.cards[0].dim,false);assert.equal(combined.cards[1].dim,true);assert.equal(combined.cards[0].sale.featured,true);
 assert.equal(combined.frame.x+combined.cards[0].x,338);assert.equal(combined.frame.y+combined.cards[0].y,333);
+const categories=grid.compose(model,[{slot:0,card:{note:"Chest Only"},dim:true,shadeOnly:true,skip:true},{slot:1,card:{pvpTier:"S",pveTier:"S+"},skip:true},{slot:2,card:{discount:50,pvpTier:"S"},dim:true,skip:true},{slot:3,card:{soldOut:true,pvpTier:"S"},skip:true},{slot:4,card:{},skip:true}]);
+assert.equal(categories.cards.length,3);
+assert.equal(categories.cards[0].dim,true);
+assert.equal(categories.cards[0].card.note,"Chest Only");
+assert.equal(categories.cards[1].card.pvpTier,"S");
+assert.equal(categories.cards[2].dim,false);
 console.log("PASS unified market geometry and discount priority");
 
 
