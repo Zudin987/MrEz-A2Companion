@@ -1215,7 +1215,7 @@ mod companion_premium_cache_tests {
 `;
 prepared.set(dataPath,premiumData);
 plugins=prepared.get(pluginPath);
-prepared.set(pluginPath,replaceOnce(plugins,'    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));','    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));\n    if let Some(state)=app.try_state::<crate::app::AppState>(){result["cacheCounts"]=state.data_storage.companion_cache_counts();let (cooldowns,buffs)=companion_cooldowns::resources();result["cacheCounts"]["cooldowns"]=serde_json::json!(cooldowns);result["cacheCounts"]["buffs"]=serde_json::json!(buffs);}','diagnostic cache sizes'));
+prepared.set(pluginPath,replaceOnce(plugins,'    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));','    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));\n    result["criticalQueueDrops"]=serde_json::json!(CRITICAL_DROPPED.load(Ordering::Relaxed));\n    if let Some(state)=app.try_state::<crate::app::AppState>(){result["cacheCounts"]=state.data_storage.companion_cache_counts();let (cooldowns,buffs)=companion_cooldowns::resources();result["cacheCounts"]["cooldowns"]=serde_json::json!(cooldowns);result["cacheCounts"]["buffs"]=serde_json::json!(buffs);}','diagnostic cache sizes'));
 // Native position profiles, deliberately scoped to visible freely positioned widgets.
 const profilePath="src-tauri/src/plugins/widgets.rs";
 prepared.set(profilePath,prepared.get(profilePath)+"\n"+fs.readFileSync(path.join(root,"native/companion_layout_profiles.rs"),"utf8"));
@@ -1225,7 +1225,7 @@ prepared.set(appKey,replaceOnce(mainApp,'            crate::layout::layout_edit_
 prepared.set("src-tauri/src/plugins/companion_dispatch.rs",fs.readFileSync(path.join(root,"native/companion_dispatch.rs"),"utf8"));
 plugins=prepared.get(pluginPath);
 plugins=replaceFunction(plugins,"static DROPPED: std::sync::atomic::AtomicU64", "/// Decoded events reach",
- "mod companion_dispatch;\nuse companion_dispatch::{DROPPED, PendingQueue, wire_size};");
+ "mod companion_dispatch;\nuse companion_dispatch::{DROPPED, CRITICAL_DROPPED, PendingQueue, wire_size};");
 plugins=replaceOnce(plugins,"pending: Mutex<Vec<Pending>>","pending: Mutex<PendingQueue>","incremental queue accounting");
 plugins=plugins.replaceAll("take_ready(&mut pending, Instant::now())","pending.drain_ready(Instant::now())");
 plugins=replaceOnce(plugins,"take_ready(&mut host.pending.lock().unwrap_or_else(|p| p.into_inner()), Instant::now())","host.pending.lock().unwrap_or_else(|p| p.into_inner()).drain_ready(Instant::now())","drain accounted queue");
