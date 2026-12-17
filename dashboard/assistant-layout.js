@@ -115,7 +115,7 @@
    pages("timer-pages",intro,[["upcoming","Upcoming & pinned",[intro,list]],["notifications","Notifications & server",[settings]],["appearance","Appearance",[display]]]);
   }else if(get("shop-progress")){
    const section=get("align").closest(".surface");
-   const box=fold("shop-adjust","Set up shop badges",section);
+   const box=fold("shop-adjust","Automatic shop detection",section);
    box.style.alignSelf="start";
    box.addEventListener("toggle",()=>{
     if(!box.open)delete box.dataset.focusedView;
@@ -127,9 +127,9 @@
     const phase=get("shop-progress").dataset.phase||"loading",ready=phase==="ready",next=ready?"ready":phase==="loading"?"loading":"open";
     if(previous!==next&&next!=="loading"&&!section.contains(root.activeElement))box.open=!ready;
     previous=next;
-    box.dataset.routeLabel=ready?"Automatic shop detection · Ready":step;
+    box.dataset.routeLabel=ready?"Automatic detection ready · no setup required":step;
     if(box.open)box.dataset.focusedView="true";
-    box.dataset.routeAction=ready?"Configure":"Set up";
+    box.dataset.routeAction=ready?"Troubleshoot":"Review";
     box.dataset.calibrationPhase=phase;
     configureSummary(box,box.dataset.routeLabel,box.dataset.routeAction);
    };

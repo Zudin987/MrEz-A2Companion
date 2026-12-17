@@ -919,15 +919,10 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
  visualOptions.insertBefore($("look-review"),body);
  expandLooks(true);allLooks.hidden=true;$("visual-index").closest("label").hidden=true;visualOptions.querySelector(".ux-mode").hidden=true;
  const appearance=pages(nav,body,[
-  ["presets","Presets",[gallery]],
-  ["layout","Layout",[$("panel-options"),$("bar-options"),groups[0]]],
-  ["bars","Bars & color",[groups[1],groups[6]]],
-  ["fonts","Text & icons",[$("quick-text-size-field"),groups[2]]],
-  ["rows","Rows & highlights",[groups[3],groups[4]]],
-  ["motion","Motion & Effects",[motionSection]],
-  ["header","Header & footer",[groups[5]]],
-  ["standby","Standby Card",[standbySection]],
-  ["profiles","Saved looks",[saved,groups[7]]]
+  ["presets","Presets & saved looks",[gallery,saved,groups[7]]],
+  ["layout","Layout & information",[$("panel-options"),$("bar-options"),groups[0],groups[3],groups[4],groups[5]]],
+  ["style","Style & motion",[groups[1],groups[6],$("quick-text-size-field"),groups[2],motionSection]],
+  ["standby","Standby Card",[standbySection]]
  ]);
  for(const detail of root.querySelectorAll("details"))plain(detail);
  const preview=layout.querySelector(".appearance-preview-panel"),card=$("standby-preview"),origin=card.parentElement;
