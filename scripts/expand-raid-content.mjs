@@ -146,7 +146,7 @@ export function expandRaidContent(bundle){
   const kind = map>=20&&map<=23?'abyss':BossLogic.mapKind(map);`);
  const status=/  const reason = !prefs\.enabled \? "Callouts disabled"[\s\S]*?unsupported instance \(Expedition, Conquest or other\)";/;
  if(!status.test(plugin))throw Error('Raid status anchor missing');
- plugin=plugin.replace(status,'  const mode=BossLogic.contentMode(map,prefs);\n  const reason=!prefs.enabled?"Callouts disabled":!map?"Waiting for map load":mode==="off"?"Callouts disabled for this content":engine.acceptsCombat()?"Active — "+(BossLogic.CONTENT_LABELS[kind]||kind)+" · "+(mode==="both"?"Text + voice":"Text only"):"No verified mechanics for this map";');
+ plugin=plugin.replace(status,'  const mode=BossLogic.contentMode(map,prefs);\n  const reason=(!prefs.enabled?"Callouts disabled":!map?"Waiting for map load":mode==="off"?"Callouts disabled for this content":engine.acceptsCombat()?"Active — "+(BossLogic.CONTENT_LABELS[kind]||kind)+" · "+(mode==="both"?"Text + voice":"Text only"):"No verified mechanics for this map")+(map&&(kind==="transcendence"||!engine.acceptsCombat())?" · Map "+map:"");');
  const ui=`function renderContentModes(){
    const anchor=$(".mapStatus");if(!anchor)return;
    let section=document.getElementById("raid-content-modes");
