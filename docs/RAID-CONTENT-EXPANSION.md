@@ -39,3 +39,27 @@ The eight activity selectors are now grouped in a native, collapsed Content pref
 ## Action-only warnings (2026-12-17)
 
 Supersedes the earlier dialogue-fallback policy. Of the 138 reference candidates, 58 already have actions; 31 of the 80 dialogue candidates now resolve to short actions from explicit in-game hints or an existing Global guide entry with matching boss, event, ID and map/difficulty scope. The other 49 dialogue candidates remain reference-only, and unsupported maps of partially resolved records are omitted. These counts are before existing baseline-group and duplicate filtering. No KR-only direction or unverified stage-specific instruction is promoted. The 15 Submerged Life Temple triggers retain the existing scoped instructions and show mechanic-specific names, without an inferred countdown, on the other recognized maps. The renderer strips dialogue from warning text and speech while preserving actual action strings and existing special mechanics. Full packaged Windows regression and live Global validation remain required; no release is triggered by this change.
+
+## Follow-up external mechanic research (2026-12-17)
+
+This review supersedes the 31 recovered / 49 unresolved candidate counts above. A further 31 of those 49 have at least one supported map with a reviewed instruction, yielding 62/80 original dialogue candidates with actionable map coverage and 18 reference-only. The resolver emits 125 action-bearing candidate records (including map-specific partitions and three new Fire Temple casts), before deduplication against the packaged baseline. No raw boss quotation is emitted by the resolver. Not all variants of each recovered record are approved.
+
+### Evidence and implementation
+
+- Global client 2026-11-11 skill effects and Exploration hints: https://aion2data.com/dungeons/citadel-of-the-fallen-daeva/guide ; https://aion2data.com/dungeons/azure-breath-island/guide ; https://aion2data.com/dungeons/vakron-sky-island/guide ; https://aion2data.com/dungeons/ferocious-horn-den/guide ; https://aion2data.com/dungeons/draupnir/guide ; https://aion2data.com/dungeons/krao-cave/guide ; https://aion2data.com/dungeons/urugugu-canyon/guide ; https://aion2data.com/dungeons/hall-of-illusion/guide . Match the source registry by boss + cast/use + skill ID, then use only the corroborated map scope. November client data is not a December 17 live capture.
+- Video-caption-based regional guides (not independent live Global confirmation): https://aion2codex.com/dungeons/citadel-fallen-daeva ; https://aion2codex.com/dungeons/azure-breath-island ; https://aion2base.com/guides/hall-of-illusion/ . Video leads reviewed via searchable descriptions, not direct footage: https://www.youtube.com/watch?v=EfOWx4lTcGE ; https://www.youtube.com/watch?v=-2YzyrnNT4c ; https://www.youtube.com/watch?v=U6mET2Dr6JE ; https://www.youtube.com/watch?v=DOkdiksIxB4 .
+- Fire Temple: https://aion2.gg/guides/fire-temple-guide ; https://aion2maps.com/guides/fire-temple/ ; https://raidquest.app/aion2/dungeons/fire-temple ; https://corpus.gg/games/aion-2/collections/red-spark-ignus . Add Murute 1600720 (expanding quake), Ignus 1600850 (safe inner ring), Ignus 1600840 (conditional fire-bomb positioning). All three are cast-triggered, no fabricated countdown/HP threshold; the self-abnormal ID 16008401 is still not independently confirmed. No new boss owner inferred from a shared generic ID.
+- Read-only comparison of public GitHub registries: https://github.com/dr89mh/aion2-raid-ansager/blob/main/mods/ludra.json and https://github.com/taengu/A2Tools-Plugins/blob/main/tools/boss-telegraph/mechanics.json . No imported code, no upstream PR/comment/notification. Ludra stays unchanged rather than importing speculative HP triggers.
+- Global availability: https://daevaos.com/news/global_asia-2026-12-12-other-50001294 . Hall of Illusion is scheduled January 13 and Azure Breath Island January 20, 2027; regional mechanics are preparatory and are not asserted to be live Global verified. Temple stages 1/2 launched December 16; stage 3 remains future. Preserve existing provisional Temple map behavior and suppress unverified stage-specific directions.
+
+### Still unresolved (18 original records)
+
+| Boss | IDs | Reason |
+|---|---|---|
+| Griosa, Turgen | 1609040, 1806350 | Reference footage describes mechanics but exact cast-to-action pairing is not established. |
+| Dhakan, Gargaum, Kapu | 1607010, 1607051, 1808509, 1808520, 1808650, 1808654, 1808662, 1606930 | Reference registry assigns Nightmare map 200003 but guides place them in Abyssal Horn Den Transcendence; do not reinterpret map ownership without a decoded event trace. |
+| Kaisinel's Illusion, Gartua, Sealed Sura | 1603600, 1600490, 1600390, 1600400 | Guide/video evidence does not reliably distinguish the exact trigger's response from other phases. |
+| Solemn Valkan | 1804160 | Ambiguous boss attribution. |
+| Duanka, Kwapo, Berk | 1604500, 1607010, 1800041 | Shared/repeated dialogue and uncertain cast variants; other verified actions for these bosses remain active. |
+
+Validation: static resolver executed against pinned reference data, 125 output rows, zero prefixed dialogue, 62 original dialogue records with at least one resolved map. The build includes assertions for the three new Fire Temple triggers and existing Temple/Bingo regressions. Full runtime and live Global packet validation remain pending for the follow-up commit.
