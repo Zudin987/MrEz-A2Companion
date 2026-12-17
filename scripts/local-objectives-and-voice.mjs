@@ -133,7 +133,7 @@ s=rep(s,'waiting = { text, clip, prio, valid };','waiting = { text, clip, prio, 
 s=rep(s,'const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, until: Date.now() + 5000 };','const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, test: next.test, until: Date.now() + 5000 };');
 s=rep(s,'  playing = slot;\n  scheduleTick();','  playing = slot;\n  if(slot.test)engine.testLease(slot.until+650);\n  scheduleTick();');
 s=rep(s,'  slot.until = Date.now() + 15_000;','  slot.until = Date.now() + 15_000;\n  if(slot.test)engine.testLease(slot.until+650);');
-s=rep(s,'    slot.until = Date.now() + buffer.duration * 1000 + 1000;','    slot.until = Date.now() + buffer.duration * 1000 + 1000;\n    if(slot.test)engine.testLease(slot.until+650);');
+s=rep(s,'    slot.until = Date.now() + buffer.duration * 1000 + 1000;','    // Watchdog must cover slow playback as well as decode/scheduling jitter.\n    slot.until = Date.now() + buffer.duration * 1000 / Math.max(0.5, Math.min(2, Number(prefs.rate)||1)) + 2000;\n    if(slot.test)engine.testLease(slot.until+650);');
 s=rep(s,'  detachPlayback(slot);\n  playNext();','  detachPlayback(slot);\n  if(slot.test&&!waiting?.test)engine.testLease(Date.now()+650);\n  playNext();');
 s=rep(s,'resetOverlayRetries();engine.test();scheduleTick();',`const status = $(".testStatus");
   if (!engine.canPreview()) {

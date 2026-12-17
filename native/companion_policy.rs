@@ -10,6 +10,9 @@ pub fn map_event(event: &str) -> bool {
     matches!(event, "decoded:raid-map-loaded" | "decoded:shop-map-loaded" |
         "decoded:map-loaded" | "decoded:map" | "decoded:map-position" | "decoded:party-invite" | "blackMarket")
 }
+pub fn raid_mechanic_event(event:&str)->bool {
+    matches!(event,"decoded:boss-cast"|"decoded:boss-skill"|"decoded:boss-buff-added"|"decoded:raid-npc-spawn"|"decoded:raid-entity-gone"|"decoded:raid-bingo-tile-spawn")
+}
 fn raid(map: i32) -> bool {
     matches!(map, 600081..=600083 | 620011 | 620021..=620022 |
         600053 | 600055 | 600058 | 610052 | 600063 | 600065 | 600068 |

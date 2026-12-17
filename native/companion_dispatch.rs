@@ -17,13 +17,13 @@ impl PendingQueue {
 
     pub(super) fn enqueue(&mut self, item: Pending) {
         if item.wire_bytes <= companion_policy::MAX_EVENT_BYTES {
-            if companion_policy::map_event(&item.event) {
+            if companion_policy::map_event(&item.event) || companion_policy::raid_mechanic_event(&item.event) {
                 while !self.is_empty() && !companion_policy::fits(self.len(), self.bytes, item.wire_bytes) {
                     let index = self.entries.iter()
-                        .position(|entry| !companion_policy::map_event(&entry.event))
-                        .unwrap_or(0);
+                        .position(|entry| !companion_policy::map_event(&entry.event) && !companion_policy::raid_mechanic_event(&entry.event));
+                    let Some(index)=index.or_else(|| if companion_policy::map_event(&item.event){self.entries.iter().position(|entry|!companion_policy::map_event(&entry.event)).or(Some(0))}else{None}) else {break};
                     self.bytes -= self.entries.remove(index).wire_bytes;
-                    note_drop("map priority");
+                    note_drop("map or raid mechanic priority");
                 }
             }
             if companion_policy::fits(self.len(), self.bytes, item.wire_bytes) {
@@ -97,6 +97,20 @@ mod tests {
         queue.remove_plugin("cube");
         assert!(queue.is_empty());
         assert_eq!(queue.bytes(),0);
+    }
+
+    #[test]
+    fn raid_mechanic_displaces_ordinary_traffic_but_not_map_or_other_mechanics() {
+        let now=Instant::now();
+        let entry=|event:&str| Pending {at:now,settle:false,read_ms:0,plugin:"raid".into(),event:event.into(),data:serde_json::Value::Null,wire_bytes:4};
+        let mut queue=PendingQueue::default();
+        queue.enqueue(entry("decoded:raid-map-loaded"));
+        for _ in 1..companion_policy::MAX_PENDING {queue.enqueue(entry("decoded:cube-spawn"));}
+        queue.enqueue(entry("decoded:boss-cast"));
+        assert_eq!(queue.len(),companion_policy::MAX_PENDING);
+        assert!(queue.entries.iter().any(|e|e.event=="decoded:boss-cast"));
+        assert!(queue.entries.iter().any(|e|e.event=="decoded:raid-map-loaded"));
+        assert_eq!(queue.bytes(),companion_policy::MAX_PENDING*4);
     }
 
     #[test]
