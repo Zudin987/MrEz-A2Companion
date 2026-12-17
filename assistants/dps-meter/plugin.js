@@ -38,7 +38,7 @@ let reportBoss=false;
 a2.on("companionReportBoss",value=>{reportBoss=value===true;if(ready)paint(true)});
 let nextStandbyEvent=null;
 let character=null, standbyTelemetry=null, gameRunning=false, wallpaper=null, wallpaperRevision=0, savingWallpaper=false,appearanceSig="",customPresets=[],contentThemes={},contentThemeFull={};
-let savedRetention=defaults.retention,previousPrefs={};
+let savedRetention=defaults.retention,previousPrefs={},pruneInFlight=false,pruneRetryAt=0;
 const PVP_KEY="meter-pvp-v1";
 let pvp=null,pvpTimer=null,pvpDirty=false,pvpWriting=false,pvpSaveError="",pvpSelected=null,pvpHistorySig="",pvpLoading=true,pvpPending=[],pvpCollapsed=false;
 function pvpStatus(){const node=$("pvp-save-status");node.textContent=pvpSaveError||(pvpDirty||pvpWriting?"Saving PvP history…":"PvP history saved locally.");$("pvp-retry").hidden=!pvpSaveError||!pvp;}
@@ -127,7 +127,8 @@ function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.i
 const archive=CompanionHistory.open(a2.storage,summarize);
 function showCommittedHistory(next){
  if(next===history)return;
- history=next;historyDirty=true;if(visible&&activeMeterTab==="history")void showCapacity();
+ const oldLength=history.length;history=next;historyDirty=true;
+ if(oldLength<225&&history.length>=225)feedback("History: "+history.length+"/250 encounters. Free space before recording stops; no saved fights are deleted automatically.");if(visible&&activeMeterTab==="history")void showCapacity();
  if(visible&&activeMeterTab==="history")showHistory();
 }
 function queueHistory(task){
@@ -144,6 +145,7 @@ async function removeHistory(entries){
  if(!entries.length)return;
  saves.forget(entries.map(e=>e.id));for(const e of entries)historyMetadataCache.delete(e.id);if(comparisonBase&&entries.some(e=>e.id===comparisonBase.id))comparisonBase=null;
  showCommittedHistory(await archive.remove(entries));
+ saves.retry();
  if(quickFight&&entries.some(x=>x.id===quickFight.id)){quickFight=null;quickToken++;detached.clear();paint(true);}
 }
 async function loadHistory(){
@@ -164,10 +166,12 @@ const overlay=Companion.overlay("meter",{width:398,height:115},feedback),detailO
 async function showCapacity(){
  const node=$("history-capacity");
  node.textContent=history.length+" / 250 encounters";
+ const warning=history.length>=250?" · Full: new fights cannot be saved":history.length>=225?" · Nearly full":"";
  try{
   const c=await a2.storage.get("meter-capacity");
   if(c?.max>0)node.textContent=history.length+" / 250 encounters · "+(c.bytes/1048576).toFixed(1)+" / "+(c.max/1048576).toFixed(0)+" MB · "+Math.max(0,Math.min(250-history.length,c.limit-c.keys-1))+" record slots before byte limit";
  }catch{node.textContent+=" · Storage size unavailable";}
+ node.textContent+=warning;
 }
 const saves=CompanionHistory.writer((view,current)=>queueHistory(async()=>{
  if(!current()||(view.last||view.start||0)<MeterLogic.retentionStart(prefs.retention))return;
@@ -191,7 +195,18 @@ function remember(view,force=false){
  if(saves.add(view,force)){lastSaved=sig;lastArchive=Date.now();}
 }
 function details(r){const v=previewMode?MeterLogic.demo():live||retained;embedded.select(v,r);syncDetailWatch();$("detail").textContent="";MeterDetails.render($("skills"),r,v);}
-function prune(){if(prefs.retention!==savedRetention)return;const cutoff=MeterLogic.retentionStart(savedRetention);if(cutoff===pruneCutoff)return;pruneCutoff=cutoff;if(!cutoff)return;void queueHistory(async()=>{if(savedRetention!==prefs.retention||cutoff!==MeterLogic.retentionStart(savedRetention))return;const old=history.filter(f=>(f.last||f.start||0)<cutoff);if(selected&&old.some(f=>f.id===selected.id)){selected=null;historyDetailId=null;renderHistoryReport(true);}await removeHistory(old);}).catch(()=>{});}
+function prune(){
+ if(prefs.retention!==savedRetention||pruneInFlight||Date.now()<pruneRetryAt)return;
+ const cutoff=MeterLogic.retentionStart(savedRetention);if(cutoff===pruneCutoff||!cutoff)return;
+ pruneInFlight=true;
+ void queueHistory(async()=>{
+  if(savedRetention!==prefs.retention||cutoff!==MeterLogic.retentionStart(savedRetention))return;
+  const old=history.filter(f=>(f.last||f.start||0)<cutoff);
+  await removeHistory(old);
+  if(selected&&old.some(f=>f.id===selected.id)){selected=null;historyDetailId=null;renderHistoryReport(true);}
+  pruneCutoff=cutoff;pruneRetryAt=0;
+ }).catch(()=>{pruneRetryAt=Date.now()+5000;}).finally(()=>{pruneInFlight=false;});
+}
 const historyMetadataCache=new Map();let historyIndexBusy=false,comparisonBase=null;
 const historyFilterIds=["history-content","history-search","history-sort","history-outcome","history-period","history-from","history-to","history-player","history-class"];
 let historyQuick="recent";

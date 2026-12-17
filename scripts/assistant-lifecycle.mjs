@@ -64,10 +64,8 @@ const engine = BossLogic.create(DATA, {`],
    log.id="recent-raid-log";list.id="recent-raid-calls";title.textContent="Recent callouts";
    log.className="raid-activity";log.append(title,list);anchor.after(log);showCalls();
   }`],
-  ["const slot = { node: null,", "const slot = { valid:next.active, node: null,"],
-  ["if (!playing || Date.now() < playing.until) return;", "if (!playing || (Date.now() < playing.until && (!playing.valid || playing.valid()))) return;"],
-  ["waiting = { text, clip, prio, valid, test };", `const queuedAt=Date.now(),original=valid;
-  waiting = { text, clip, prio, active:original, valid:()=> (test||Date.now()-queuedAt<4000)&&(!original||original()), test };`],
+  // Queued validity is enforced by the voice scheduler before playback. Do not
+  // abort an already audible instruction when its visual mechanic expires.
   ["engine.clear(Date.now());","engine.clear(Date.now());recentCalls.length=0;showCalls();"]
  ]);
 }

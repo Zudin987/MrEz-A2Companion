@@ -7,10 +7,15 @@ import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 const dir=path.join(path.resolve(process.argv[2]),'boss-telegraph');
 const input=path.resolve(process.argv[3]);
-const packs={'yandere':'Yandere','demon-lord':'Demon Lord'};
+const policy=JSON.parse(fs.readFileSync(new URL('./raid-voice-manifest.json',import.meta.url),'utf8'));
+assert.equal(policy.schema,1);const packs=policy.packs;
+assert.deepEqual(Object.keys(packs),['yandere','demon-lord']);
+const retain=new Set(policy.retainLegacy),retire=new Set(policy.retireLegacy);
+assert.equal(retain.size,policy.retainLegacy.length);assert.equal(retire.size,policy.retireLegacy.length);
+assert([...retain].every(text=>!retire.has(text)&&typeof text==='string'&&!/^boss(?:\s+says)?\s*:/i.test(text)));
 const raw=fs.readFileSync(path.join(input,'voice-lines.json'));
 const rows=JSON.parse(raw);
-assert.equal(rows.length,274);
+assert(Array.isArray(rows)&&rows.length>0&&rows.length<=999,'Invalid voice catalogue size');
 const clips=Object.create(null),ids=new Set();
 for(const row of rows){
  assert.match(row.id,/^\d{3}$/);assert(!ids.has(row.id));ids.add(row.id);
@@ -35,15 +40,22 @@ const legacyContext=vm.createContext({});legacyContext.window=legacyContext;
 vm.runInContext(fs.readFileSync(path.join(dir,'voice-packs.js'),'utf8'),legacyContext);
 const oldPacks=legacyContext.BOSS_VOICE_PACKS;
 const oldMissing=Object.keys(oldPacks.yandere.clips).filter(text=>!Object.hasOwn(clips,text));
-assert.deepEqual(oldMissing,['Lasers up. Watch the floor.']);
-const retained=new Map();
-for(const key of Object.keys(packs)){
- const id=oldPacks[key].clips[oldMissing[0]];
- const code=fs.readFileSync(path.join(dir,'clips',key,id+'.js'),'utf8');
- const ctx=vm.createContext({});ctx.window=ctx;let base64=null;
- ctx.BossVoice={accept:(name,data)=>{assert.equal(name,key+'/'+id);base64=data;}};
- vm.runInContext(code,ctx);assert(typeof base64==='string');
- retained.set(key,base64);
+const unclassified=oldMissing.filter(text=>!retain.has(text)&&!retire.has(text));
+assert.deepEqual(unclassified,[],'Classify omitted legacy phrases as retained or intentionally retired before staging');
+const retained=new Map(),legacyIds=new Map();
+let next=Math.max(...[...ids].map(Number))+1;
+for(const phrase of oldMissing.filter(text=>retain.has(text))){
+ while(ids.has(String(next).padStart(3,'0')))next++;
+ assert(next<=999,'Voice clip ID space exhausted');
+ const newId=String(next++).padStart(3,'0');legacyIds.set(phrase,newId);
+ for(const key of Object.keys(packs)){
+  const id=oldPacks[key].clips[phrase];assert.match(id||'',/^\d{3}$/);
+  const code=fs.readFileSync(path.join(dir,'clips',key,id+'.js'),'utf8');
+  const ctx=vm.createContext({});ctx.window=ctx;let base64=null;
+  ctx.BossVoice={accept:(name,data)=>{assert.equal(name,key+'/'+id);base64=data;}};
+  vm.runInContext(code,ctx);assert(typeof base64==='string'&&base64.length>100);
+  retained.set(key+'/'+newId,base64);
+ }
 }
 fs.rmSync(path.join(dir,'clips'),{recursive:true,force:true});
 for(const key of Object.keys(packs)){
@@ -55,9 +67,16 @@ for(const key of Object.keys(packs)){
  }
 }
 for(const key of Object.keys(packs)){
- fs.writeFileSync(path.join(dir,'clips',key,'275.js'),'window.BossVoice.accept('+JSON.stringify(key+'/275')+','+JSON.stringify(retained.get(key))+');\n');
- output[key]={...output[key],clips:{...clips,[oldMissing[0]]:'275'}};
+ for(const [phrase,id] of legacyIds){
+  fs.writeFileSync(path.join(dir,'clips',key,id+'.js'),'window.BossVoice.accept('+JSON.stringify(key+'/'+id)+','+JSON.stringify(retained.get(key+'/'+id))+');\n');
+ }
+ output[key]={...output[key],clips:{...clips,...Object.fromEntries(legacyIds)}};
 }
+const total=rows.length+legacyIds.size;
+fs.writeFileSync(path.join(dir,'voice-manifest.json'),JSON.stringify({schema:1,packs:Object.keys(packs),catalogSha256:catalogHash,generated:rows.length,retained:[...legacyIds].map(([text,id])=>({text,id})),retired:oldMissing.filter(text=>retire.has(text)),count:total},null,2)+'\n');
+const indexFile=path.join(dir,'index.html'),index=fs.readFileSync(indexFile,'utf8');
+assert(index.includes('data-voice-recordings'));
+fs.writeFileSync(indexFile,index.replaceAll('data-voice-recordings>Recording count pending','data-voice-recordings>'+total+' recordings'));
 fs.writeFileSync(path.join(dir,'voice-packs.js'),'window.BOSS_VOICE_PACKS = '+JSON.stringify(output)+';\n');
 const file=path.join(dir,'voice-loader.js');let loader=fs.readFileSync(file,'utf8');
 assert(loader.includes('yandere|tsundere|demon-lord|anime-butler'));
@@ -71,4 +90,4 @@ rep('const previous=String(stored.voiceName||"");','const prior=String(stored.vo
 plugin=plugin.replaceAll('||"david"','||"yandere"');
 new vm.Script(plugin);new vm.Script(loader);
 fs.writeFileSync(pluginFile,plugin);
-console.log('PASS two voice packs, 548 new Opus recordings plus 2 exact legacy clips (550 total).');
+console.log('PASS '+Object.keys(packs).length+' voice packs, '+rows.length+' generated and '+legacyIds.size+' retained recordings per pack ('+total+' each).');

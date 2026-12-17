@@ -49,16 +49,41 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  const id='boss-telegraph',dir=path.join(bundle,id);
  const voice=vm.createContext({});voice.window=voice;vm.runInContext(read(id,'voice-packs.js'),voice);
  const packs=voice.BOSS_VOICE_PACKS;
- assert.deepEqual(Object.keys(packs),['yandere','demon-lord']);
+ const voiceManifest=JSON.parse(read(id,'voice-manifest.json'));
+ assert.equal(voiceManifest.schema,1);assert.equal(voiceManifest.count,voiceManifest.generated+voiceManifest.retained.length);assert.match(voiceManifest.catalogSha256,/^[a-f0-9]{64}$/);
+ assert.deepEqual(Object.keys(packs),voiceManifest.packs);
  assert.deepEqual(fs.readdirSync(path.join(dir,'clips')).sort(),['demon-lord','yandere']);
  for(const [key,pack] of Object.entries(packs)){
-  assert.equal(Object.keys(pack.clips).length,275);
-  assert.equal(pack.clips['Lasers up. Watch the floor.'],'275');
-  assert.equal(fs.readdirSync(path.join(dir,'clips',key)).length,275);
+  assert.equal(Object.keys(pack.clips).length,voiceManifest.count);
+  assert.equal(new Set(Object.values(pack.clips)).size,voiceManifest.count);
+  for(const {text,id} of voiceManifest.retained)assert.equal(pack.clips[text],id);
+  assert.equal(fs.readdirSync(path.join(dir,'clips',key)).length,voiceManifest.count);
   for(const clip of Object.values(pack.clips))assert(fs.existsSync(path.join(dir,'clips',key,clip+'.js')));
  }
  assert(!/tsundere|anime-butler/.test(read(id,'voice-loader.js')));
- console.log('PASS final packaged 550 offline clips in two packs.');
+ console.log('PASS final packaged '+(voiceManifest.count*voiceManifest.packs.length)+' offline clips in two packs.');
+ // Exercise the actual packaged speech admission logic, independently of OS audio.
+ const speech=read(id,'plugin.js');
+ const begin=speech.indexOf('const priorities ='),end=speech.indexOf('// The built-in voice',begin);
+ assert(begin>=0&&end>begin);
+ let now=10000,stops=0;
+ const voiceQueue=vm.runInNewContext(speech.slice(begin,end)+`
+  function stopPlaying(){stops();playing=null;}
+  function playNext(){const cue=takeVoice();if(cue)playing={...cue,until:Date.now()+3000};}
+  returnValue={say,active:()=>playing?.text,finish:()=>{playing=null;playNext();},queued:()=>[waiting,...voiceBacklog].filter(Boolean).map(c=>c.text)};
+ `,{Date:{now:()=>now},prefs:{tts:true,volume:1},engine:{currentMap:()=>1},BossLogic:{contentMode:()=>"both"},builtIn:()=>true,clipId:x=>x,canUseSystemVoice:()=>true,stops:()=>stops++,returnValue:null});
+ // vm returns the assignment expression; active equal-priority warning must finish.
+ voiceQueue.say('First urgent','urgent');voiceQueue.say('Second urgent','urgent');
+ assert.equal(voiceQueue.active(),'First urgent');assert.equal(stops,0);
+ voiceQueue.say('Second urgent','urgent');assert.equal(voiceQueue.queued().length,1);
+ voiceQueue.finish();assert.equal(voiceQueue.active(),'Second urgent');
+ voiceQueue.say('Expired','high',()=>now<12000);now=15000;voiceQueue.finish();assert.equal(voiceQueue.active(),undefined);
+ voiceQueue.say('Preview','low',undefined,true);voiceQueue.say('Live urgent','urgent');assert.equal(voiceQueue.active(),'Live urgent');assert.equal(stops,1);
+ for(let i=0;i<10;i++)voiceQueue.say('Burst '+i,'high');assert(voiceQueue.queued().length<=3);
+ assert(speech.includes('buffer.duration * 1000 + 2000'),'Watchdog follows the already time-stretched buffer');
+ assert(speech.includes('if (!playing || Date.now() < playing.until) return;'),'Once audible, a cue must not be cut off by visual mechanic expiry');
+ assert(!speech.includes('playing.valid()'),'Queued validity must not cancel active voice playback');
+ console.log('PASS raid speech: equal priorities finish, duplicate suppression, stale cue rejection, urgent preview preemption and bounded queue.');
  const manifest=JSON.parse(read(id,'manifest.json'));
  const required=['raid-map-loaded','raid-npc-spawn','raid-bingo-tile-spawn','boss-cast','boss-skill','raid-entity-gone'];
  for(const name of required){

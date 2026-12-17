@@ -154,7 +154,7 @@ change('boss-telegraph','plugin.js',s=>{
   '  $(".raidModes").textContent=reason+" · "+modes.map(([name,on])=>name+(prefs.enabled&&on?" on":" off")).join(" · ");',
   '  $(".mapStatus").textContent ='
  ].join('\n'));
- s=once(s,'if (key === "rate") say(MC.preview);','if (key === "rate") say(MC.preview);\n    if (["enabled","widget","tts","volume","bingoGrid"].includes(key)) showMapStatus();');
+ s=once(s,'if (key === "rate" && engine.canPreview()) say(MC.preview,"low",()=>engine.canPreview(),true);','if (key === "rate" && engine.canPreview()) say(MC.preview,"low",()=>engine.canPreview(),true);\n    if (["enabled","widget","tts","volume","bingoGrid"].includes(key)) showMapStatus();');
  return s;
 });
 change('hidden-cube-radar','panel.js',s=>once(s,'    setText("status", status);',[
