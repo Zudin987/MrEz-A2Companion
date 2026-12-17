@@ -127,8 +127,8 @@ function timer(item, now) {
   const side = String(server)[0] === "2" ? "asmodian" : String(server)[0] === "1" ? "elyos" : null;
   if (item.side && item.side !== side) return null;
   if(item.id.startsWith("invasion"))return TimerLogic.invasionState(item,TimerLogic.timezone(server),now,game?invasion:null);
-  if(item.id==="artifact")return TimerLogic.siegeState(item,TimerLogic.timezone(server),now);
-  const next = TimerLogic.nextOf(item, TimerLogic.timezone(server), now);
+  if(item.id==="artifact")return TimerLogic.siegeState(item,TimerLogic.timezone(server),now,server);
+  const next = TimerLogic.nextOf(item, TimerLogic.timezone(server), now, server);
   if (!next) return null;
   if(scheduledSpawns[item.id]){
     const ids=scheduledSpawns[item.id],reports=ids.map(id=>{const key="field:"+id,a=local.get(key),b=prefs.community?shared.get(key):null;return {id,info:!a?b:!b||a.seen>=b.seen?a:b};});
@@ -141,7 +141,7 @@ function timer(item, now) {
       const dead=needed.every(id=>recent.some(r=>r.id===id&&r.info.state==="dead"));
       if(!dead){scheduledActive.set(item.id,at);return {at,active:true,label:"Alive / due",source:alive.length?"Boss report":"Schedule · awaiting confirmation"};}
       scheduledActive.delete(item.id);seenUp.delete(item.id);
-      if(next.at<=now){const later=TimerLogic.nextOf(item,TimerLogic.timezone(server),next.end+1);return later?{at:later.at,end:later.end,source:"Boss defeated",dead:true}:null;}
+      if(next.at<=now){const later=TimerLogic.nextOf(item,TimerLogic.timezone(server),next.end+1,server);return later?{at:later.at,end:later.end,source:"Boss defeated",dead:true}:null;}
     }
     return {at:next.at,end:next.end,source:"Server schedule"};
   }
