@@ -242,7 +242,9 @@ const CompanionHistory = (() => {
           pending.delete(expendable.view.id);
         }
         const retry=old?.tries&&(!final||old.final);
-        pending.set(view.id,{view,final,after:retry?old.after:0,tries:retry?old.tries:0,blocked:old?.blocked||false,error:old?.error});
+        // A final uses the independent disk backlog, not the live archive write.
+        // Do not inherit a live checkpoint's permanent error or retry delay.
+        pending.set(view.id,{view,final,after:retry?old.after:0,tries:retry?old.tries:0,blocked:retry?old.blocked:false,error:retry?old.error:undefined});
         void drain();return true;
       },
       retry(){for(const job of pending.values()){job.after=0;job.blocked=false;}void drain();},

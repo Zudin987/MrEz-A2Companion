@@ -388,3 +388,17 @@ await journal.stage({id:"expired",last:1,rows:[]});
 await journal.replayOne(async()=>{throw Error("expired final must not replay");},2);
 assert.equal(journal.size(),0);
 console.log("PASS 32 durable final slots, restart, blocked archive, deduplication, cleanup failure, explicit deletion and retention");
+
+// Final promotion must escape an archive-capacity block on its live checkpoint.
+// The final uses a different (independent) persistence path.
+for(const code of ["HISTORY_CAPACITY","HISTORY_KEY_COLLISION"]){
+ const disk=new Map(),backlog=History.finalBacklog({get:async k=>disk.get(k)??null,set:async(k,v)=>{if(v===null)disk.delete(k);else disk.set(k,structuredClone(v));}});
+ let attempts=[],status;
+ const writer=History.writer(async(view,current,final)=>{attempts.push(final);if(!final)throw Object.assign(Error("Archive blocked"),{code});await backlog.stage(view);},v=>status=v,()=>1000,()=>1,()=>{});
+ const settle=async()=>{for(let i=0;i<100;i++)await Promise.resolve();};
+ writer.add({id:"promoted-final",last:1000,rows:[]},false);await settle();assert.equal(status.blocked,1);
+ writer.add({id:"promoted-final",last:1001,rows:[]},true);await settle();
+ assert.deepEqual(attempts,[false,true]);assert.equal(writer.size(),0);assert.equal(backlog.size(),1);assert.equal(disk.get("meter-final-0").last,1001);
+ const restarted=History.finalBacklog({get:async k=>disk.get(k)??null,set:async(k,v)=>{if(v===null)disk.delete(k);else disk.set(k,v);}});await restarted.load();assert.equal(restarted.size(),1);
+}
+console.log("PASS blocked live checkpoint promotes to durable final without manual retry");
