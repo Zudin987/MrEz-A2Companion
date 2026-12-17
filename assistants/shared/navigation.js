@@ -49,6 +49,9 @@ function controller(a2,name="navigation"){
   do{queued=false;const p=latest&&latest.until>Date.now()?latest:null;
    if(!p){if(opened){await a2.widgets.send(name,{navigation:null}).catch(()=>{});await a2.widgets.close(name);opened=ready=false;last="";}continue;}
    if(!opened){await a2.widgets.open(name,{width:190,height:142});opened=true;last="";}
+   // Opening can overlap a teleport, collection or game shutdown. Never
+   // publish the captured pre-open position after a newer update arrives.
+   if(latest!==p||p.until<=Date.now()){queued=true;continue;}
    const signature=JSON.stringify(p);if(ready&&signature!==last){const token=revision;await a2.widgets.send(name,{navigation:p});if(token===revision)last=signature;}
   }while(queued);
  }catch{last="";}finally{busy=false;}}
