@@ -1,10 +1,12 @@
 // Each data file and its index is atomically replaced by the native store.
 // The single intent key lets an interrupted pair finish on the next read.
 const CompanionHistory = (() => {
+  // Bounded on-disk archive; only summaries remain resident in the renderer.
+  const capacity = 1000;
   const indexKey = "meter-history-index-v2";
   const intentKey = "meter-history-intent-v1";
   const fightKey = id => "fight-" + String(id).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 55);
-  const validKeys = keys => Array.isArray(keys) && keys.length <= 250
+  const validKeys = keys => Array.isArray(keys) && keys.length <= capacity + 1
     && keys.every(key => typeof key === "string" && /^fight-[a-zA-Z0-9_-]{1,55}$/.test(key));
   const durableSave = intent => intent?.version === 2 && intent.action === "save"
     && typeof intent.id === "string" && intent.id.length > 0 && intent.key === fightKey(intent.id)
@@ -65,7 +67,7 @@ const CompanionHistory = (() => {
       if (intent.action === "save" && intent.id && intent.key === fightKey(intent.id)) {
         const record = await storage.get(intent.key);
         if (record?.id === intent.id && Array.isArray(record.rows)) await publishRecord(record);
-      } else if (intent.action === "remove" && Array.isArray(intent.keys) && intent.keys.length <= 250
+      } else if (intent.action === "remove" && Array.isArray(intent.keys) && intent.keys.length <= capacity
         && intent.keys.every(key => typeof key === "string" && /^fight-[a-zA-Z0-9_-]{1,55}$/.test(key))) {
         await deleteRecords(new Set(intent.keys));
       } else {
@@ -92,8 +94,8 @@ const CompanionHistory = (() => {
             })};
           }
         }
-        if (!index.some(entry => entry.id === record.id) && index.length >= 250) {
-          throw Object.assign(Error("250 saved fights reached. Clear history or choose a shorter retention period. Unsaved fights are held in a bounded queue."),{code:"HISTORY_CAPACITY"});
+        if (!index.some(entry => entry.id === record.id) && index.length >= capacity) {
+          throw Object.assign(Error(capacity+" saved fights reached. Clear history or choose a shorter retention period. Unsaved fights are held in a bounded queue."),{code:"HISTORY_CAPACITY"});
         }
         if (index.some(entry => entry.key === key && entry.id !== record.id)) {
           throw Object.assign(Error("An encounter already uses this archive key."),{code:"HISTORY_KEY_COLLISION"});
@@ -199,7 +201,7 @@ const CompanionHistory = (() => {
     if(!original)return record;
     let hash=2166136261;for(const ch of JSON.stringify([origin,identity]))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
     const prefix="import-"+(hash>>>0).toString(16)+"-"+String(origin).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,26);
-    for(let i=0;i<=250;i++){const id=prefix+(i?"-"+i:"");if(!existing.some(e=>fightKey(e.id)===fightKey(id)))return {...record,id,importOrigin:origin};}
+    for(let i=0;i<=capacity;i++){const id=prefix+(i?"-"+i:"");if(!existing.some(e=>fightKey(e.id)===fightKey(id)))return {...record,id,importOrigin:origin};}
     throw Error("Could not allocate a distinct encounter ID.");
   }
   function parseBackup(text){
@@ -230,5 +232,5 @@ const CompanionHistory = (() => {
     }
     return data.records;
   }
-  return {open,fightKey,writer,parseBackup,importCandidate};
+  return {open,fightKey,writer,parseBackup,importCandidate,capacity};
 })();

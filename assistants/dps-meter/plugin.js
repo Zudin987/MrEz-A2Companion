@@ -122,13 +122,13 @@ async function applyTracking(){
 }
 $("capture-preset").onchange=()=>selectTrackingPreset($("capture-preset").value);
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();syncTrackingPreset();void applyTracking();});
-const historyKey=CompanionHistory.fightKey;
+const historyKey=CompanionHistory.fightKey,historyLimit=CompanionHistory.capacity;
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
 function showCommittedHistory(next){
  if(next===history)return;
  const oldLength=history.length;history=next;historyDirty=true;
- if(oldLength<225&&history.length>=225)feedback("History: "+history.length+"/250 encounters. Free space before recording stops; no saved fights are deleted automatically.");if(visible&&activeMeterTab==="history")void showCapacity();
+ if(oldLength<Math.floor(historyLimit*.9)&&history.length>=Math.floor(historyLimit*.9))feedback("History: "+history.length+"/"+historyLimit+" encounters. Free space before recording stops; no saved fights are deleted automatically.");if(visible&&activeMeterTab==="history")void showCapacity();
  if(visible&&activeMeterTab==="history")showHistory();
 }
 function queueHistory(task){
@@ -165,11 +165,16 @@ $("detail-lock").onchange=async()=>{const node=$("detail-lock"),value=node.check
 const overlay=Companion.overlay("meter",{width:398,height:115},feedback),detailOverlay=Companion.overlay("player-details",()=>detailSize||{width:500,height:760},feedback);
 async function showCapacity(){
  const node=$("history-capacity");
- node.textContent=history.length+" / 250 encounters";
- const warning=history.length>=250?" · Full: new fights cannot be saved":history.length>=225?" · Nearly full":"";
+ const count=history.length;
+ node.textContent=count+" / "+historyLimit+" encounters";
+ let warning=count>=historyLimit?" · Full: new fights cannot be saved":count>=Math.floor(historyLimit*.9)?" · Nearly full":"";
  try{
   const c=await a2.storage.get("meter-capacity");
-  if(c?.max>0)node.textContent=history.length+" / 250 encounters · "+(c.bytes/1048576).toFixed(1)+" / "+(c.max/1048576).toFixed(0)+" MB · "+Math.max(0,Math.min(250-history.length,c.limit-c.keys-1))+" record slots before byte limit";
+  if(c?.max>0){
+   node.textContent=history.length+" / "+historyLimit+" encounters · "+(c.bytes/1048576).toFixed(1)+" / "+(c.max/1048576).toFixed(0)+" MB normal storage budget";
+   if(c.bytes>=c.max||c.keys>=c.limit)warning=" · Storage budget reached; free space to record new fights";
+   else if(c.bytes>=c.max*.9||c.keys>=c.limit*.9)warning=" · Nearly full";
+  }
  }catch{node.textContent+=" · Storage size unavailable";}
  node.textContent+=warning;
 }
@@ -563,7 +568,7 @@ $("history-reset").onclick=()=>{for(const id of historyFilterIds){const e=$(id);
 $("history-compare-select").onchange=async()=>{const token=++compareRequest,selectedId=selected?.id,id=$("history-compare-select").value;if(!id){comparisonBase=null;renderHistoryReport(true);return;}const meta=history.find(f=>String(f.id)===id&&f.id!==selectedId&&f.id!==live?.id);if(!meta)return;try{const fight=await a2.storage.get(meta.key);if(token!==compareRequest||selected?.id!==selectedId)return;if(!fight||fight.id!==meta.id||!history.some(f=>f.id===meta.id)||!Array.isArray(fight.rows))throw Error("Saved comparison details are unavailable.");comparisonBase=fight;renderHistoryReport(true);}catch(e){if(token===compareRequest&&selected?.id===selectedId){comparisonBase=null;drawComparison();Companion.put($("history-comparison"),String(e.message||e));}}};
 $("history-pin").onclick=()=>{compareRequest++;if(selected){comparisonBase=selected;renderHistoryReport(true);}};
 $("history-unpin").onclick=()=>{compareRequest++;comparisonBase=null;renderHistoryReport(true);};
-$("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,250)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
+$("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,historyLimit)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
 $("appearance-preview").onclick=()=>{previewMode=!previewMode;embedded.clear();$("skills").replaceChildren();$("appearance-preview").textContent=previewMode?"Return to live data":"Preview appearance";paint(true);};
 a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="details-save-size"){detailSize=detailSizeValue(data.size);void saveDetailSize(detailSize);}else if(data?.action==="detail-lock-state")$("detail-lock").checked=data.locked===true;return;}if(name!=="meter")return;
  if(data?.action==="quick-tracking"&&!prefs.lock&&prefs.quickTracking!==false){if(practiceState.active||practiceBusy||!appliedPolicy||quickFight)return;const key=data.value?.key,value=data.value?.value;if(key==="preset"&&["party","all","abyss","custom"].includes(value)){selectTrackingPreset(value);return;}const valid=key==="scope"?["self","party","nearby"].includes(value):key==="targets"?["boss","current","all"].includes(value):["dungeon","dummy","world","abyss","protect"].includes(key)&&typeof value==="boolean";if(valid){const field=$("capture-"+key);if(typeof value==="boolean")field.checked=value;else field.value=value;captureWarning();syncTrackingPreset();void applyTracking();}return;}
