@@ -81,6 +81,8 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  voiceQueue.say('Preview','low',undefined,true);voiceQueue.say('Live urgent','urgent');assert.equal(voiceQueue.active(),'Live urgent');assert.equal(stops,1);
  for(let i=0;i<10;i++)voiceQueue.say('Burst '+i,'high');assert(voiceQueue.queued().length<=3);
  assert(speech.includes('buffer.duration * 1000 + 2000'),'Watchdog follows the already time-stretched buffer');
+ assert(speech.includes('if (!playing || Date.now() < playing.until) return;'),'Once audible, a cue must not be cut off by visual mechanic expiry');
+ assert(!speech.includes('playing.valid()'),'Queued validity must not cancel active voice playback');
  console.log('PASS raid speech: equal priorities finish, duplicate suppression, stale cue rejection, urgent preview preemption and bounded queue.');
  const manifest=JSON.parse(read(id,'manifest.json'));
  const required=['raid-map-loaded','raid-npc-spawn','raid-bingo-tile-spawn','boss-cast','boss-skill','raid-entity-gone'];
