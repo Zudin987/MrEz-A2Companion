@@ -145,3 +145,19 @@ for(let i=0;i<10;i++){assert(Math.abs(matched.points[i].x-expectedPoints[i][0]-5
 assert.equal(grid.detectAnchors(expectedPoints.map((p,i)=>anchorPatch(p,i<5)),anchorModel),null);
 assert.equal(grid.detectAnchors(expectedPoints.map((p,i)=>anchorPatch(p,i<8)),anchorModel).count,8);
 console.log("PASS decorative card anchor consensus and fallback");
+const cachedWindow={CompanionShopVision:vision,CompanionShopGrid:grid};
+new Function("window","setTimeout","clearTimeout","Date",fs.readFileSync(new URL("../assistants/black-cloud-cards/shop-visibility.js",import.meta.url),"utf8"))(cachedWindow,(fn,ms)=>{const id=++nextId;timers.set(id,{fn,ms});return id;},id=>timers.delete(id),{now:()=>clock});
+let detailed=0;
+const cachedController=cachedWindow.createShopVisibility({get,sample:async anchors=>{
+ const frame=shopFrame("grid",area);
+ if(anchors){detailed++;frame.card_samples=anchors.map(p=>anchorPatch(p));}
+ return frame;
+},eligible:()=>true,change:()=>{},expired:()=>{}});
+cachedController.watch(true);await tick();await tick();
+assert(cachedController.allowed());assert(cachedController.cardLayout());assert.equal(detailed,1);
+cachedController.invalidate();await tick();assert(!cachedController.allowed());await tick();
+assert(cachedController.allowed());assert(cachedController.cardLayout());assert.equal(detailed,1);
+cachedController.watch(false);cachedController.watch(true);await tick();await tick();assert.equal(detailed,2);
+cachedController.watch(false);
+console.log("PASS cached alignment reuses verified geometry only within the active shop session");
+
