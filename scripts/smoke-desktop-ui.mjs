@@ -551,7 +551,12 @@ try{
   game:true,day:'2026-12-11',ping:76,fps:60,fpsState:'ok',captureFps:true,jitter:2,
   today:{day:'2026-12-11',ping:{average:82,min:70,max:96,count:3},fps:{average:59,min:57,max:60,count:120}}
  }}));
- await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();await perf.locator('#performance-pages-recording-tab').click();
+ await perf.locator('#fps').filter({hasText:'60 FPS'}).waitFor();
+ await shell.evaluate(()=>testPluginEvent({plugin:'performance-monitor',event:'companionPerformance',data:{game:true,day:'2026-12-11',transition:true,ping:76,pingAt:Date.now(),fps:60,fpsState:'ok',captureFps:true,jitter:2,today:{day:'2026-12-11',ping:{average:82,min:70,max:96,count:3},fps:{average:59,min:57,max:60,count:120}}}}));
+ await perf.locator('#ping[title*="Measured"]').filter({hasText:'76 ms'}).waitFor();
+ await shell.evaluate(()=>testPluginEvent({plugin:'performance-monitor',event:'companionPerformance',data:{game:true,day:'2026-12-11',transition:false,ping:null,pingAt:null,fps:60,fpsState:'ok',captureFps:true,jitter:null,today:{day:'2026-12-11',ping:{average:82,min:70,max:96,count:3},fps:{average:59,min:57,max:60,count:120}}}}));
+ await perf.locator('#ping').getByText('—',{exact:true}).waitFor();
+ await perf.locator('#performance-pages-recording-tab').click();
  assert(await perf.locator('#record-daily').isVisible(),'Daily recording must be directly available');
  await perf.locator('#record-daily').uncheck();
  await shell.waitForFunction(()=>window.testDaily===false);
@@ -731,13 +736,14 @@ try{
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:null});
   testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{
    outside:true,ping:160,fps:144,
-   rollingPerformance:{ping:91,fps:132,windows:{30:{ping:75,fps:138},60:{ping:82,fps:136},300:{ping:86,fps:134}}}
+   rollingPerformance:{ping:91,fps:132,pingAt:Date.now(),windows:{30:{ping:75,fps:138},60:{ping:82,fps:136},300:{ping:86,fps:134}}}
   }});
  });
  // The last encounter may arrive one bridge message before outside-map telemetry.
  await shell.waitForFunction(()=>window.testMeterPayload?.view?.retained===true&&window.testMeterPayload?.view?.id==='test:1'&&window.testMeterPayload?.prefs?.canShowStandby===true);
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'standby'}}}));
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
+ assert.equal(await shell.evaluate(()=>Number.isFinite(window.testMeterPayload?.standby?.pingAt)),true);
  await shell.evaluate(()=>{
   // No map ID is available yet: KDA must still activate.
   const at=Date.now();testPluginEvent({plugin:'dps-meter',event:'kda',data:{kind:'kill',seq:1,at}});
