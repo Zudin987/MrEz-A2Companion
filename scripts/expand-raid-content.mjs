@@ -25,6 +25,388 @@ const explicitHints=new Map([
  ['divine-auldor|cast|1601035','Stack on the marked player'],
 ]);
 const identity=e=>[e.boss,e.call.t,e.call.id].join('|');
+// Follow-up review: Global November client effects/hints paired with pinned
+// exact cast/use IDs. Future-dungeon rows are preparatory, not live-verified.
+// Secondary reference footage: Aion2 Codex Citadel/Azure guides; Aion2Base Hall.
+// No guessed NPC or Nightmare map ownership is introduced.
+const reviewSources={
+ "citadel": "https://aion2data.com/dungeons/citadel-of-the-fallen-daeva/guide",
+ "vakron": "https://aion2data.com/dungeons/vakron-sky-island/guide",
+ "azure": "https://aion2data.com/dungeons/azure-breath-island/guide",
+ "draupnir": "https://aion2data.com/dungeons/draupnir/guide",
+ "horn": "https://aion2data.com/dungeons/ferocious-horn-den/guide",
+ "krao": "https://aion2data.com/dungeons/krao-cave/guide",
+ "hall": "https://aion2data.com/dungeons/hall-of-illusion/guide",
+ "urugugu": "https://aion2data.com/dungeons/urugugu-canyon/guide",
+ "fire": "https://aion2.gg/guides/fire-temple-guide"
+};
+const reviewedRows=[
+ [
+  "basilus-the-false",
+  "cast",
+  1808880,
+  [
+   600144,
+   600145,
+   600146
+  ],
+  "Corruption aura attack — check your aura",
+  "citadel"
+ ],
+ [
+  "basilus-the-false",
+  "cast",
+  1808885,
+  [
+   600144,
+   600145,
+   600146
+  ],
+  "Judgment aura attack — check your aura",
+  "citadel"
+ ],
+ [
+  "basilus-the-false",
+  "cast",
+  1808890,
+  [
+   600144,
+   600145,
+   600146
+  ],
+  "Move onto the floor sector matching your color",
+  "citadel"
+ ],
+ [
+  "basilus-the-false",
+  "cast",
+  1808900,
+  [
+   600144,
+   600145,
+   600146
+  ],
+  "Occupy separate marked circles; clear remaining swords",
+  "citadel"
+ ],
+ [
+  "basilus-the-false",
+  "cast",
+  1808920,
+  [
+   600144,
+   600145,
+   600146
+  ],
+  "Match the orb color to the shield",
+  "citadel"
+ ],
+ [
+  "basilus-the-false",
+  "use",
+  1808950,
+  [
+   600145,
+   600146
+  ],
+  "Judgment aura changed — check your color",
+  "citadel"
+ ],
+ [
+  "forbidden-hexbeast-griosa",
+  "cast",
+  1609030,
+  [
+   600146
+  ],
+  "Drop personal circles away; aim the cone over them",
+  "citadel"
+ ],
+ [
+  "willful-turgen",
+  "cast",
+  1806360,
+  [
+   600146
+  ],
+  "Aim targeted line through a planted sword",
+  "citadel"
+ ],
+ [
+  "thamon",
+  "cast",
+  1604660,
+  [
+   600071
+  ],
+  "Stop physical damage — it heals Thamon",
+  "vakron"
+ ],
+ [
+  "thamon",
+  "cast",
+  1604670,
+  [
+   600071
+  ],
+  "Stop magic damage — it heals Thamon",
+  "vakron"
+ ],
+ [
+  "tiere",
+  "cast",
+  1604500,
+  [
+   600073
+  ],
+  "Kill the flower; use its antidote zone",
+  "vakron"
+ ],
+ [
+  "vakron",
+  "cast",
+  1604380,
+  [
+   600071,
+   600073
+  ],
+  "Marked: separate; allies free trapped players",
+  "vakron"
+ ],
+ [
+  "awakened-alturadon",
+  "cast",
+  1806180,
+  [
+   600141,
+   600142,
+   600143
+  ],
+  "Full-power lightning wave — use defensive skills",
+  "azure"
+ ],
+ [
+  "wise-baumnute",
+  "cast",
+  1805880,
+  [
+   600141,
+   600142,
+   600143
+  ],
+  "Move off the ore before chain lightning",
+  "azure"
+ ],
+ [
+  "wise-baumnute",
+  "cast",
+  1805940,
+  [
+   600141,
+   600142,
+   600143
+  ],
+  "Get behind the boss and stagger",
+  "azure"
+ ],
+ [
+  "phantasmal-lakshmi",
+  "cast",
+  1605910,
+  [
+   600031
+  ],
+  "Stop attacking while reflection is active",
+  "draupnir"
+ ],
+ [
+  "phantasmal-lakshmi",
+  "cast",
+  1605970,
+  [
+   600031
+  ],
+  "Kill the healing Handmaiden first",
+  "draupnir"
+ ],
+ [
+  "transcendent-bakarma",
+  "cast",
+  1800655,
+  [
+   600031
+  ],
+  "Jump incoming waves, then stagger the boss",
+  "draupnir"
+ ],
+ [
+  "ferocious-horn-nuakum",
+  "use",
+  1802020,
+  [
+   600091,
+   600093
+  ],
+  "Block the clone; small circle stack, large circle spread",
+  "horn"
+ ],
+ [
+  "ferocious-horn-nuakum",
+  "cast",
+  1802150,
+  [
+   600091,
+   600093
+  ],
+  "Bait the boss attack through Fafnite energy",
+  "horn"
+ ],
+ [
+  "ferocious-horn-nuakum",
+  "cast",
+  1802154,
+  [
+   600093
+  ],
+  "Bait the boss attack through Fafnite energy",
+  "horn"
+ ],
+ [
+  "ferocious-horn-nuakum",
+  "cast",
+  1802162,
+  [
+   600091,
+   600093
+  ],
+  "Alternate players to block the two hits",
+  "horn"
+ ],
+ [
+  "necromancer-duanka",
+  "use",
+  1607010,
+  [
+   600091,
+   600093
+  ],
+  "Collect altar orbs and kill the Mau souls",
+  "horn"
+ ],
+ [
+  "necromancer-duanka",
+  "cast",
+  1607050,
+  [
+   600093
+  ],
+  "Move away and dodge lightning souls",
+  "horn"
+ ],
+ [
+  "watchdog-kwapo",
+  "use",
+  1606930,
+  [
+   600091,
+   600093
+  ],
+  "Destroy lightning orbs before the howl",
+  "horn"
+ ],
+ [
+  "ultimate-berk",
+  "cast",
+  1800053,
+  [
+   600002
+  ],
+  "Stay behind the rock",
+  "krao"
+ ],
+ [
+  "ultimate-berk",
+  "cast",
+  1800141,
+  [
+   600002
+  ],
+  "Use stagger skills now",
+  "krao"
+ ],
+ [
+  "glassvein",
+  "use",
+  1805250,
+  [
+   600131,
+   600132,
+   600133
+  ],
+  "Illusion barrage incoming — avoid the attack patterns",
+  "hall"
+ ],
+ [
+  "glassvein",
+  "cast",
+  1805350,
+  [
+   600132,
+   600133
+  ],
+  "Escape the pull and avoid ground effects",
+  "hall"
+ ],
+ [
+  "nathara",
+  "cast",
+  1805490,
+  [
+   600131,
+   600132,
+   600133
+  ],
+  "Use crystal fragments to stop the boss absorbing light",
+  "hall"
+ ],
+ [
+  "nathara",
+  "cast",
+  1805530,
+  [
+   600131,
+   600132,
+   600133
+  ],
+  "Bring both illusions low; defeat them together",
+  "hall"
+ ],
+ [
+  "nazarak",
+  "cast",
+  1805680,
+  [
+   600131,
+   600132,
+   600133
+  ],
+  "Lead chasing shadows into the light circles",
+  "hall"
+ ],
+ [
+  "guardian-captain-raur",
+  "cast",
+  1504450,
+  [
+   600011,
+   600012,
+   600013
+  ],
+  "Stop attacking — damage reflection",
+  "urugugu"
+ ]
+];
+const reviewedActions=new Map(reviewedRows.map(([boss,event,id,maps,action,evidence])=>[[boss,event,id].join('|'),{maps,action,evidence:reviewSources[evidence]}]));
 const dialogueText=s=>typeof s==='string'&&/^\s*boss(?:\s+says)?\s*:/i.test(s);
 const mapDifficulty=new Map();
 // Only learn a difficulty from an approved single-difficulty map.
@@ -56,16 +438,32 @@ function actionableEntries(){
   const explicit=explicitHints.get(identity(e));
   const byAction=new Map();
   for(const map of e.call.allowedMaps||[]){
-   const action=explicit||globalAction(e,map);
+   const reviewed=reviewedActions.get(identity(e));
+   const action=(reviewed?.maps.includes(map)?reviewed.action:null)||explicit||globalAction(e,map);
    if(!action||dialogueText(action))continue;
    if(!byAction.has(action))byAction.set(action,[]);
    byAction.get(action).push(map);
   }
   // Unmatched maps remain reference-only, not speculative instructions.
-  if(byAction.size===1){
-   const [action,maps]=[...byAction][0];
-   entries.push({...e,action,call:{...e.call,allowedMaps:maps}});
+  for(const [action,maps] of byAction){
+   const key=byAction.size===1?e.call.k:e.call.k+':maps-'+maps.join('-');
+   entries.push({...e,action,call:{...e.call,k:key,allowedMaps:maps}});
   }
+ }
+ // New Fire Temple warnings, exact boss owner and skill ID corroborated by
+ // Global client geometry and archived audit. No HP triggers or guessed timer.
+ const group='d:STR_Map_Fire_Temple',maps=[600021,600022,600023];
+ for(const [boss,name,id,action] of [
+  ['black-smoke-murute','Black Smoke Murute',1600720,'Move outside the expanding earthquake circles'],
+  ['red-spark-ignus','Red Spark Ignus',1600850,'Move close to the boss, inside the fire ring'],
+  ['red-spark-ignus','Red Spark Ignus',1600840,'If marked, drop the fire bomb away from allies'],
+ ]){
+  if(!source.bosses[boss]){
+   const n=source.texts.length;source.texts.push({en:name});
+   source.bosses[boss]={n,g:group,s:[]};
+  }
+  const b=source.bosses[boss];if(!b.s.includes(id))b.s.push(id);
+  entries.push({boss,group,action,verification:'global-client-skill-geometry',evidence:reviewSources.fire,call:{k:'cast:'+id+':'+boss,t:'cast',id,b:boss,allowedMaps:maps}});
  }
  return entries;
 }
@@ -117,6 +515,7 @@ export function expandRaidContent(bundle){
  }
  for(const id of templeFamily)d.contentKinds[id]='transcendence';
  const activeEntries=actionableEntries();
+ const newFireEntries=activeEntries.filter(e=>e.verification==='global-client-skill-geometry');
  const candidates=activeEntries.filter(season2Temple);
  function scopeTempleCall(call,e){
   call.allowedMaps=[...templeFamily];
@@ -134,7 +533,10 @@ export function expandRaidContent(bundle){
   const c=e.call,b=source.bosses[e.boss],g=source.groups[e.group],temple=season2Temple(e);
   if(retiredBosses.has(e.boss)||isRetired(c)||!g||!b)continue;
   // Only the explicit Temple update may reconcile an existing boss/group.
-  if(!temple&&(oldBosses.has(e.boss)||oldGroups.has(e.group)||used.has(c.k+'|'+c.id)))continue;
+  const newFire=e.verification==='global-client-skill-geometry';
+  if(!temple&&!newFire&&(oldBosses.has(e.boss)||oldGroups.has(e.group)||used.has(c.k+'|'+c.id)))continue;
+  if(newFire&&(oldBosses.has(e.boss)||used.has(c.k+'|'+c.id)||d.calls.some(x=>x.b===e.boss&&x.t===c.t&&Number(x.id)===Number(c.id))))continue;
+  if(newFire&&oldGroups.has(e.group)&&!c.allowedMaps.every(id=>d.groups[e.group].maps?.includes(id)))continue;
   if(!Array.isArray(c.allowedMaps)||!c.allowedMaps.length||c.allowedMaps.some(id=>!g.maps.includes(id)||!source.mapKinds[id]))continue;
   if(!d.groups[e.group])d.groups[e.group]={n:g.n==null?addText({en:e.group==='c:Other'?'Nightmare':'Additional expedition'}):remap(g.n),kind:'expanded',maps:g.maps};
   if(!d.bosses[e.boss])d.bosses[e.boss]={...b,n:remap(b.n)};
@@ -275,6 +677,13 @@ export function expandRaidContent(bundle){
   prefs.contentModes={[kind]:'off'};assert.equal(engine.acceptsCombat(),false);prefs.contentModes={};
  }
  // Require all newly scoped Temple warnings to be present in the prepared bundle.
+ // Check each new Fire Temple trigger survived catalog generation or is
+ // already represented by an exact baseline trigger. No duplicate boss/id/event.
+ for(const e of newFireEntries){
+  const matching=d.calls.filter(c=>c.b===e.boss&&c.t===e.call.t&&Number(c.id)===e.call.id);
+  assert(matching.length===1,'Missing/duplicate Fire Temple warning '+e.call.id);
+  assert(d.texts[matching[0].act]?.en,'Missing Fire Temple action '+e.call.id);
+ }
  const templeCalls=source.entries.filter(season2Temple);
  assert.equal(templeCalls.length,15);
  for(const e of templeCalls){
