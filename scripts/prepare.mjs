@@ -1718,6 +1718,15 @@ let pulseWidgets=prepared.get(profilePath);
 pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"))','floater recovery');
 prepared.set(profilePath,pulseWidgets);
 
+ // A live Black Cloud grid is a single transparent, non-interactive widget.
+ // Permit only this specific widget to exceed the SDK's 800 logical px limit.
+ let cloudWidgets=prepared.get(profilePath);
+ cloudWidgets=replaceOnce(cloudWidgets,'let size = |v: f64| if v.is_finite() { v.clamp(24.0, 800.0) } else { 64.0 };','let limit=if id=="black-cloud-cards"&&name=="cloud-shop-grid"{4096.0}else{800.0};\n    let size = |v: f64| if v.is_finite() { v.clamp(24.0, limit) } else { 64.0 };','Black Cloud grid size');
+ cloudWidgets=replaceOnce(cloudWidgets,'fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {','fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {\n    if parse_label(window.label()).is_some_and(|(id,name)|id=="black-cloud-cards"&&name=="cloud-shop-grid"){\n        if !crate::platform::window::widget_click_through(window,true,None)&&!cfg!(target_os="linux"){let _=window.set_ignore_cursor_events(true);}\n        return;\n    }','Black Cloud grid always click-through');
+ cloudWidgets=replaceOnce(cloudWidgets,'    crate::platform::window::never_activate(&widget, front);','    crate::platform::window::never_activate(&widget, front);\n    if id=="black-cloud-cards"&&name=="cloud-shop-grid"{apply_lock(&widget,true);}','Black Cloud initial click-through');
+ prepared.set(profilePath,cloudWidgets);
+
+
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

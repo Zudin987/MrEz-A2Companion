@@ -1,7 +1,7 @@
 // Automatic, fail-closed shop visibility. No scans outside a live stock session.
 window.createShopVisibility=({get,sample,eligible,change,expired})=>{
  const model=window.CompanionShopVision;
- const ACTIVE=100, IDLE=400, BURST=600;
+ const ACTIVE=85, IDLE=400, BURST=600;
  let live=false,visible=false,state="unknown",streak=0,rect=null,timer=null,epoch=0,pending=null,pendingEpoch=0,anchor=null,cached=null,unknownSince=null,confirmedSession=false,startedAt=0;
  const enabled=()=>true,allowed=()=>!live||visible;
  const status=(id,text)=>{const node=get(id);if(node&&node.textContent!==text)node.textContent=text;};
@@ -59,5 +59,5 @@ window.createShopVisibility=({get,sample,eligible,change,expired})=>{
   status("shop-vision-status","Visual detection active. No pixel calibration needed.");
   const fallback=get("shop-fallback");if(fallback)fallback.hidden=true;
  }
- return {allowed,enabled,invalidate,load,watch};
+ return {allowed,enabled,invalidate,load,watch,anchor:()=>visible&&anchor?{...anchor}:null};
 };
