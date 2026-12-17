@@ -185,6 +185,7 @@ const EVENTS = [
       1260
     ],
     "regionalStartOffsetMinutes": {"Asia/Seoul": 5},
+    "serverStartOffsetMinutes": {"1506": 10},
     "preparationMinutes": 10,
     "scheduledWindowMinutes": 30,
     "minutes": 15
@@ -229,9 +230,9 @@ const EVENTS = [
     ],
     "minutes": 15
   },
-  {"id":"boss-executor-tamasa","kind":"boss","name":"Executor Tamasa","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"minutes":15},
-  {"id":"boss-executor-argo","kind":"boss","name":"Executor Argo","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"minutes":15},
-  {"id":"boss-executor-kaira","kind":"boss","name":"Executor Kaira","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"minutes":15},
+  {"id":"boss-executor-tamasa","kind":"boss","name":"Executor Tamasa","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
+  {"id":"boss-executor-argo","kind":"boss","name":"Executor Argo","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
+  {"id":"boss-executor-kaira","kind":"boss","name":"Executor Kaira","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
   {
     "id": "rift",
     "kind": "event",
