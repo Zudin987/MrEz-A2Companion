@@ -1617,9 +1617,15 @@ detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(
         if id=="dps-meter"&&name=="player-details"{
             let generation=DETAIL_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed)+1;
             let app=app.clone();let key=widget.label().to_string();
-            let delay=if super::companion_memory::pressured(){2}else{45};
             tauri::async_runtime::spawn(async move{
-                tokio::time::sleep(Duration::from_secs(delay)).await;
+                // Re-evaluate pressure while closed, not only at close time.
+                // A reopen invalidates the generation before touching the renderer.
+                let started=std::time::Instant::now();
+                loop {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    if DETAIL_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
+                    if started.elapsed()>=Duration::from_secs(45)||super::companion_memory::pressured(){break}
+                }
                 let _opening=Opening::claim(key.clone()).await;
                 if DETAIL_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
                 if let Some(w)=app.get_webview_window(&key){
