@@ -1,21 +1,23 @@
 //! Public release updater. No GitHub credentials required.
-//! GitHub HTTPS release metadata is the trust root for asset digests.
+//! Signed release manifest is the trust root for asset digests. Older builds retain the legacy API path.
 use std::{path::PathBuf,sync::{Mutex,OnceLock},time::{Duration,Instant}};
 use serde::{Deserialize,Serialize};
 use sha2::{Digest,Sha256};
 use tauri::{Manager,Emitter};
 use crate::app::AppState;
 
-const API:&str="https://api.github.com/repos/Zudin987/MrEz-A2Companion";
+const MANIFEST_URL:&str="https://zudin987.github.io/MrEz-A2Companion/latest-v1.json";
+const UPDATE_PUBLIC_KEY_HEX:&str="0c4d4a418ba5fd6d9813959f3e2f7acdf267198042315afa151e174fe1edbe09";
+const UPDATE_REPOSITORY:&str="Zudin987/MrEz-A2Companion";
 const ASSET:&str="MrEz-A2Companion-x64-setup.exe";
 const MANUAL_ASSET:&str="MrEz-A2Companion-x64-unsigned-manual-setup.exe";
 const UNSIGNED_ASSET:&str="MrEz-A2Companion-x64-unsigned-opt-in-setup.exe";
 const UNSIGNED_OPT_IN:&str="companion.update.unsignedOptIn.v1";
 const MAX:u64=128*1024*1024;
 const AUTO:&str="companion.update.auto";
-const CACHE:&str="companion.update.cache.v2";
-const LAST_ATTEMPT:&str="companion.update.lastCheckAttempt.v2";
-const RATE_LIMIT:&str="companion.update.rateLimitUntil.v2";
+const CACHE:&str="companion.update.cache.signed.v1";
+const LAST_ATTEMPT:&str="companion.update.lastCheckAttempt.signed.v1";
+const RATE_LIMIT:&str="companion.update.rateLimitUntil.signed.v1";
 const ATTEMPT:&str="companion.update.attempt";
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
@@ -24,7 +26,9 @@ impl Default for Status {
     fn default()->Self {Self{phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:false,game_open:false,unsigned_installation:false,unsigned_opt_in:false,unsigned_update:false,installable:false}}
 }
 #[derive(Deserialize)]
-struct Release {tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
+struct Release {repository:String,tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
+#[derive(Deserialize)]
+struct SignedEnvelope {schema:u32,payload:String,signature:String}
 #[derive(Deserialize)]
 struct Asset {id:u64,name:String,size:u64,digest:Option<String>,state:String}
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
@@ -195,9 +199,6 @@ fn client()->Result<reqwest::Client,String>{
  .redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(12))
  .timeout(Duration::from_secs(600)).build().map_err(|_|"Could not initialize update connection.".into())
 }
-fn request(client:&reqwest::Client,url:String,accept:&str)->reqwest::RequestBuilder{
- client.get(url).header("Accept",accept).header("X-GitHub-Api-Version","2022-11-28")
-}
 async fn limited(mut r:reqwest::Response,cap:usize)->Result<Vec<u8>,String>{
  let mut out=Vec::new();
  while let Some(chunk)=r.chunk().await.map_err(|_|"Release response interrupted.")?{
@@ -206,18 +207,42 @@ async fn limited(mut r:reqwest::Response,cap:usize)->Result<Vec<u8>,String>{
  }
  Ok(out)
 }
-async fn latest(app:&tauri::AppHandle)->Result<Latest,String>{
- if rate_limited(app){return Err("GitHub update checks are temporarily rate-limited. The next check is scheduled automatically.".into())}
+fn decode_hex(value:&str,max:usize)->Result<Vec<u8>,String>{
+ if value.len()%2!=0||value.len()/2>max||!value.bytes().all(|b|b.is_ascii_hexdigit()){return Err("UPD-MANIFEST: Invalid hexadecimal data.".into())}
+ (0..value.len()).step_by(2).map(|i|u8::from_str_radix(&value[i..i+2],16).map_err(|_|"UPD-MANIFEST: Invalid hexadecimal data.".into())).collect()
+}
+fn verified_release(raw:&[u8],key_hex:&str)->Result<Release,String>{
+ use ed25519_dalek::{Signature,VerifyingKey};
+ let e:SignedEnvelope=serde_json::from_slice(raw).map_err(|_|"UPD-MANIFEST: Invalid update envelope.")?;
+ if e.schema!=1{return Err("UPD-MANIFEST: Unsupported manifest format.".into())}
+ let body=decode_hex(&e.payload,8192)?;
+ let public:[u8;32]=decode_hex(key_hex,32)?.try_into().map_err(|_|"UPD-KEY: Invalid pinned update key.")?;
+ let signature:[u8;64]=decode_hex(&e.signature,64)?.try_into().map_err(|_|"UPD-SIGNATURE: Invalid manifest signature.")?;
+ let key=VerifyingKey::from_bytes(&public).map_err(|_|"UPD-KEY: Invalid pinned update key.")?;
+ key.verify_strict(&body,&Signature::from_bytes(&signature)).map_err(|_|"UPD-SIGNATURE: The update manifest signature does not match. No installer will run.")?;
+ let rel:Release=serde_json::from_slice(&body).map_err(|_|"UPD-MANIFEST: Invalid signed release data.")?;
+ if rel.repository!=UPDATE_REPOSITORY||rel.draft||rel.prerelease||rel.assets.len()!=1{return Err("UPD-MANIFEST: Release is not an authorized stable Companion release.".into())}
+ Ok(rel)
+}
+async fn fetch_release(app:&tauri::AppHandle)->Result<Release,String>{
+ if rate_limited(app){return Err("Update checks are temporarily rate-limited. The next check is scheduled automatically.".into())}
  let http=client()?;
- let res=request(&http,format!("{API}/releases/latest"),"application/vnd.github+json").send().await.map_err(|_|"Could not contact GitHub releases.")?;
- match res.status().as_u16(){
-  200=>{},
-  403|429=>{record_rate_limit(app,res.headers());return Err("GitHub update check rate-limited. The next check is scheduled automatically.".into())},
-  404=>return Ok(Latest::Unpublished),
-  _=>return Err("GitHub releases temporarily unavailable.".into())
+ let mut last="Could not contact the signed update feed.".to_string();
+ for attempt in 0..3{
+  if attempt>0{tokio::time::sleep(Duration::from_secs(if attempt==1{1}else{3})).await;}
+  let res=match http.get(MANIFEST_URL).header("Accept","application/json").timeout(Duration::from_secs(15)).send().await{Ok(r)=>r,Err(_)=>continue};
+  match res.status().as_u16(){
+   200=>match limited(res,32768).await{Ok(raw)=>return verified_release(&raw,UPDATE_PUBLIC_KEY_HEX),Err(e)=>last=e},
+   403|429=>{record_rate_limit(app,res.headers());return Err("Update feed is temporarily rate-limited.".into())},
+   404=>return Err("Signed update feed is not published yet. You may download the official release manually.".into()),
+   408|500..=599=>last="Update feed temporarily unavailable.".into(),
+   _=>return Err("Update feed returned an unexpected response.".into())
+  }
  }
- let rel:Release=serde_json::from_slice(&limited(res,1024*1024).await?).map_err(|_|"Invalid release metadata.")?;
- if rel.draft||rel.prerelease{return Ok(Latest::Unpublished)}
+ Err(last)
+}
+async fn latest(app:&tauri::AppHandle)->Result<Latest,String>{
+ let rel=fetch_release(app).await?;
  let current=app.package_info().version.to_string();
  let next=release_version(&rel.tag_name).ok_or("Release tag must use vMAJOR.MINOR.PATCH.")?;
  let installed=version(&current).ok_or("Invalid installed version.")?;
@@ -240,16 +265,16 @@ fn select_candidate(assets:Vec<Asset>,next:[u32;3],publisher:&Publisher)->Result
   if !matches!(publisher,Publisher::Signed(_)){return Ok(Latest::ManualOnly(v))}
   UpdateKind::Signed
  };
- let digest=a.digest.as_deref().and_then(|d|d.strip_prefix("sha256:")).filter(|d|d.len()==64&&d.bytes().all(|b|b.is_ascii_hexdigit())).ok_or("Release installer has no GitHub SHA-256 digest.")?.to_ascii_lowercase();
+ let digest=a.digest.as_deref().and_then(|d|d.strip_prefix("sha256:")).filter(|d|d.len()==64&&d.bytes().all(|b|b.is_ascii_hexdigit())).ok_or("Release installer has no signed SHA-256 digest.")?.to_ascii_lowercase();
  if a.size<1024*1024||a.size>MAX{return Err("Release installer size is outside the allowed range.".into())}
  Ok(Latest::Available(Candidate{version:v,id:a.id,size:a.size,digest,kind}))
 }
 async fn check(app:&tauri::AppHandle)->Result<(),String>{
- if rate_limited(app){return Err("GitHub update checks are temporarily rate-limited. The next check is scheduled automatically.".into())}
+ if rate_limited(app){return Err("Update checks are temporarily rate-limited. The next check is scheduled automatically.".into())}
  let _busy=Busy::claim()?;
  {let mut s=lock();if s.last_check.is_some_and(|t|t.elapsed()<Duration::from_secs(300)){return Ok(())}s.last_check=Some(Instant::now());}
  if let Some(state)=app.try_state::<AppState>(){state.settings.set(LAST_ATTEMPT,&unix_now().to_string());let _=state.settings.flush();}
- message("checking","Checking public GitHub releases…");
+ message("checking","Checking signed update feed…");
  let result=match latest(app).await{
   Ok(Latest::Available(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
   Ok(Latest::ManualOnly(v))=>{let mut s=lock();s.candidate=None;s.status.available=Some(v.clone());s.status.phase="manual".into();s.status.message=format!("Version {v} requires a manual download from GitHub Releases.");Ok(())},
@@ -473,6 +498,22 @@ pub fn start(app:tauri::AppHandle){
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]
+ fn companion_updater_signed_manifest_rejects_tampering(){
+  use ed25519_dalek::{Signer,SigningKey};
+  let key=SigningKey::from_bytes(&[7u8;32]);
+  let hex=|bytes:&[u8]|bytes.iter().map(|b|format!("{b:02x}")).collect::<String>();
+  let public=hex(&key.verifying_key().to_bytes());
+  let body=br#"{"repository":"Zudin987/MrEz-A2Companion","tag_name":"v1.12.1","draft":false,"prerelease":false,"assets":[{"id":123,"name":"MrEz-A2Companion-x64-unsigned-opt-in-setup.exe","size":2097152,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","state":"uploaded"}]}"#;
+  let signature=hex(&key.sign(body).to_bytes());
+  let mut e=serde_json::json!({"schema":1,"payload":hex(body),"signature":signature});
+  assert!(verified_release(&serde_json::to_vec(&e).unwrap(),&public).is_ok());
+  assert!(verified_release(&serde_json::to_vec(&e).unwrap(),UPDATE_PUBLIC_KEY_HEX).is_err());
+  e["payload"]=serde_json::json!(hex(b"{}"));
+  assert!(verified_release(&serde_json::to_vec(&e).unwrap(),&public).is_err());
+  assert!(decode_hex("é",8).is_err());
+  assert!(ed25519_dalek::VerifyingKey::from_bytes(&decode_hex(UPDATE_PUBLIC_KEY_HEX,32).unwrap().try_into().unwrap()).is_ok());
+ }
  #[test]
  fn companion_updater_resume_range(){assert!(valid_range("bytes 10-99/100",10,100));assert!(!valid_range("bytes 9-99/100",10,100));assert!(!valid_range("bytes 10-98/100",10,100));assert!(!valid_range("bytes 10-99/101",10,100));}
  #[test]

@@ -34,6 +34,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check scripts/ux-settings-index.mjs
+      - run: node scripts/update-signing.mjs self-test
       - run: node scripts/prune-reconciled-branches.mjs --self-test
       - run: node scripts/test-pve-stat-check.mjs
       - run: node scripts/test-dps-meter.mjs
@@ -245,10 +246,19 @@ jobs:
           path: release-source
           run-id: ${{ env.RELEASE_ARTIFACT_RUN }}
           github-token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate updater signing secret
+        shell: powershell
+        env:
+          COMPANION_UPDATE_SIGNING_KEY: ${{ secrets.COMPANION_UPDATE_SIGNING_KEY }}
+        run: node scripts/update-signing.mjs check-key
       - name: Publish verified complete installer
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
+          COMPANION_UPDATE_SIGNING_KEY: ${{ secrets.COMPANION_UPDATE_SIGNING_KEY }}
         run: |
           $version=(Get-Content -LiteralPath VERSION -Raw).Trim()
           if($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$'){throw 'Invalid release version'}
@@ -594,9 +604,23 @@ jobs:
             Start-Sleep -Seconds 3
           }
           if(!$verified){throw 'Release asset digest not confirmed. Draft remains unpublished.'}
+          if($a[0].state -cne 'uploaded' -or [long]$a[0].size -ne (Get-Item -LiteralPath $stable).Length){throw 'Uploaded installer is not ready or its size differs'}
+          # Sign a single atomic envelope before publishing; clients never read separate mutable signature files.
+          $manifest=[ordered]@{repository=$env:GITHUB_REPOSITORY;tag_name=$tag;draft=$false;prerelease=$false;assets=@([ordered]@{id=[long]$a[0].id;name=$assetName;size=[long]$a[0].size;digest="sha256:$actual";state='uploaded'})}
+          $payload=Join-Path $env:RUNNER_TEMP 'companion-update-payload.json'
+          [IO.File]::WriteAllText($payload,($manifest | ConvertTo-Json -Depth 6 -Compress))
+          New-Item -ItemType Directory -Path 'update-pages' -Force | Out-Null
+          node scripts/update-signing.mjs sign $payload 'update-pages/latest-v1.json'
+          if($LASTEXITCODE -ne 0){throw 'Manifest signing failed; draft remains unpublished'}
           & gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
           if($LASTEXITCODE -ne 0){throw 'Release publication failed'}
           Write-Host "Published verified public release $tag"
+      - name: Upload signed update feed for Pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-update-feed
+          path: update-pages/
+          if-no-files-found: error
 
       - name: Clean up explicitly reviewed obsolete branches
         if: ${{ success() && github.event_name == 'push' && github.event.head_commit.message == 'Publish release v1.10.0' }}
@@ -605,3 +629,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/prune-reconciled-branches.mjs
+
+  deploy-update-feed:
+    needs: release
+    if: ${{ needs.release.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-update-feed
+          path: update-pages
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: update-pages
+      - name: Deploy signed update feed
+        id: deployment
+        uses: actions/deploy-pages@v4
