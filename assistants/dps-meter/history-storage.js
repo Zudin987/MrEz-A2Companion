@@ -4,6 +4,13 @@ const CompanionHistory = (() => {
   const indexKey = "meter-history-index-v2";
   const intentKey = "meter-history-intent-v1";
   const fightKey = id => "fight-" + String(id).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 55);
+  const validKeys = keys => Array.isArray(keys) && keys.length <= 250
+    && keys.every(key => typeof key === "string" && /^fight-[a-zA-Z0-9_-]{1,55}$/.test(key));
+  const durableSave = intent => intent?.version === 2 && intent.action === "save"
+    && typeof intent.id === "string" && intent.id.length > 0 && intent.key === fightKey(intent.id)
+    && intent.record?.id === intent.id && Array.isArray(intent.record.rows)
+    && (intent.removeKeys === undefined || validKeys(intent.removeKeys))
+    && (intent.cancelSave === undefined || typeof intent.cancelSave === "boolean");
 
   function open(storage, summarize) {
     let index = [];
@@ -40,6 +47,20 @@ const CompanionHistory = (() => {
       if (!loaded) await loadIndex();
       const intent = await storage.get(intentKey);
       if (intent === null) return index;
+      // A finalized snapshot is itself journaled before the record/index pair.
+      // A successful journal write survives a renderer restart even when the
+      // record write never started. Replay is idempotent.
+      if (durableSave(intent)) {
+        if (intent.removeKeys?.length) await deleteRecords(new Set(intent.removeKeys));
+        if (!intent.cancelSave) {
+          if (index.some(entry => entry.key === intent.key && entry.id !== intent.id))
+            throw Object.assign(Error("An encounter already uses this archive key."),{code:"HISTORY_KEY_COLLISION"});
+          await storage.set(intent.key, intent.record);
+          await publishRecord(intent.record);
+        }
+        await storage.set(intentKey, null);
+        return index;
+      }
       if (intent.version !== 1) throw Error("Unknown encounter recovery format.");
       if (intent.action === "save" && intent.id && intent.key === fightKey(intent.id)) {
         const record = await storage.get(intent.key);
@@ -57,7 +78,7 @@ const CompanionHistory = (() => {
     return {
       fightKey,
       recover,
-      async save(record) {
+      async save(record, {durable=false}={}) {
         await recover();
         const key = fightKey(record.id);
         // Never replace a usable skill breakdown with a dropped delta.
@@ -77,15 +98,31 @@ const CompanionHistory = (() => {
         if (index.some(entry => entry.key === key && entry.id !== record.id)) {
           throw Object.assign(Error("An encounter already uses this archive key."),{code:"HISTORY_KEY_COLLISION"});
         }
-        await storage.set(intentKey, {version:1, action:"save", id:record.id, key});
+        await storage.set(intentKey, durable
+          ? {version:2, action:"save", id:record.id, key, record}
+          : {version:1, action:"save", id:record.id, key});
         await storage.set(key, record);
         await publishRecord(record);
         await storage.set(intentKey, null);
         return index;
       },
       async remove(entries) {
-        await recover();
         const selected = new Set(entries.map(entry => entry.id));
+        if (!loaded) await loadIndex();
+        const pendingIntent = await storage.get(intentKey);
+        // A journaled final can be blocked by a full disk/byte quota. Let an
+        // explicit user deletion free space before replaying it, without
+        // discarding the journal or resurrecting an explicitly deleted fight.
+        if (durableSave(pendingIntent)) {
+          const keys = index.filter(entry => selected.has(entry.id)).map(entry => entry.key);
+          const cancelSave = pendingIntent.cancelSave === true || selected.has(pendingIntent.id);
+          if (cancelSave && !keys.includes(pendingIntent.key)) keys.push(pendingIntent.key);
+          const removeKeys = [...new Set([...(pendingIntent.removeKeys || []), ...keys])];
+          if (!validKeys(removeKeys)) throw Error("Too many pending encounter deletions.");
+          await storage.set(intentKey, {...pendingIntent, removeKeys, cancelSave});
+          return recover();
+        }
+        await recover();
         const keys = index.filter(entry => selected.has(entry.id)).map(entry => entry.key);
         if (keys.length) {
           await storage.set(intentKey, {version:1, action:"remove", keys});
@@ -119,7 +156,7 @@ const CompanionHistory = (() => {
       }
       busy=true;
       try{
-        await save(job.view,()=>pending.get(job.view.id)===job);
+        await save(job.view,()=>pending.get(job.view.id)===job,job.final);
         if(pending.get(job.view.id)===job)pending.delete(job.view.id);
         status();
       }catch(error){

@@ -136,10 +136,10 @@ function queueHistory(task){
  historyQueue=run.catch(e=>{showCommittedHistory(archive.current());feedback("History: "+String(e.message||e));});
  return run;
 }
-async function persistFight(view){
+async function persistFight(view,durable=false){
  const {rollingPerformance,partyFrames,...saved}=view;
  if(saved.review){const {buffPrevious,buffLastIdentity,buffLastAt,...review}=saved.review;saved.review=review;}
- showCommittedHistory(await archive.save(saved));
+ showCommittedHistory(await archive.save(saved,{durable}));
 }
 async function removeHistory(entries){
  if(!entries.length)return;
@@ -173,9 +173,9 @@ async function showCapacity(){
  }catch{node.textContent+=" · Storage size unavailable";}
  node.textContent+=warning;
 }
-const saves=CompanionHistory.writer((view,current)=>queueHistory(async()=>{
+const saves=CompanionHistory.writer((view,current,final)=>queueHistory(async()=>{
  if(!current()||(view.last||view.start||0)<MeterLogic.retentionStart(prefs.retention))return;
- await persistFight(view);
+ await persistFight(view,final);
 }),({message,count,failed})=>{
  $("history-retry").hidden=!failed;
  $("history-save-status").textContent=message||(failed?count+" pending · retrying automatically":"");
