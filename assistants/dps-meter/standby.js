@@ -86,7 +86,7 @@ const StandbyCard = (() => {
       name, job:classLabel(character?.classId, character?.class), power:character?.combatPower ?? null,
       basic:energy?.basic ?? null, charged:energy?.charged ?? null,
       cap:Number.isFinite(membership) && membership >= 0 ? (membership > now ? 840 : 560) : null,
-      transition:telemetry?.rollingPerformance?.transition===true,ping:sample(telemetry?.ping),averagePing:sample(averages.ping??(period===600?telemetry?.averagePing:null)),
+      transition:telemetry?.rollingPerformance?.transition===true,pingAt:sample(telemetry?.rollingPerformance?.pingAt),ping:sample(telemetry?.ping),averagePing:sample(averages.ping??(period===600?telemetry?.averagePing:null)),
       fps:sample(telemetry?.fps),averageFps:sample(averages.fps),jitter:sample(telemetry?.rollingPerformance?.jitter??telemetry?.jitter),
       nextEvent:telemetry?.nextEvent&&Number.isFinite(telemetry.nextEvent.at)&&telemetry.nextEvent.at>now&&now-telemetry.nextEvent.seen<6000?{name:telemetry.nextEvent.name,remaining:Math.max(0,telemetry.nextEvent.at-now)}:null,
       performanceWindow:period,
@@ -157,13 +157,14 @@ const StandbyCard = (() => {
     nodes.fill.style.width = hasCap ? Math.min(100, data.basic * 100 / data.cap) + "%" : "0%";
     put(nodes.averageLabel, MeterLogic.performanceLabel(data.performanceWindow)+" avg ping");
     MeterRender.updateTelemetry(nodes.ping,"ping",data.ping," ms");
-    if(data.transition)put(nodes.ping,"Loading…");
+    if(data.transition&&!Number.isFinite(data.ping))put(nodes.ping,"Loading…");
+    if(Number.isFinite(data.ping)&&Number.isFinite(data.pingAt))nodes.ping.title+=" · Measured "+new Date(data.pingAt).toLocaleTimeString()+" · "+Math.max(0,Math.floor((Date.now()-data.pingAt)/1000))+"s ago";
     MeterRender.updateTelemetry(nodes.averagePing,"ping",data.averagePing," ms");
     put(nodes.averageFpsLabel,MeterLogic.performanceLabel(data.performanceWindow)+" avg FPS");
     MeterRender.updateTelemetry(nodes.fps,"fps",data.fps," FPS");
     MeterRender.updateTelemetry(nodes.averageFps,"fps",data.averageFps," FPS");
     MeterRender.updateTelemetry(nodes.jitter,"jitter",data.jitter," ms");
-    if(data.transition){put(nodes.fps,"Loading…");put(nodes.jitter,"Loading…");}
+    if(data.transition){put(nodes.fps,"Loading…");if(!Number.isFinite(data.jitter))put(nodes.jitter,"Loading…");}
     put(nodes.eventLabel,data.nextEvent?.name||"Next event");
     nodes.eventLabel.title=data.nextEvent?.name||"Pin an upcoming event in Event Timers";
     const remaining=data.nextEvent?.remaining;

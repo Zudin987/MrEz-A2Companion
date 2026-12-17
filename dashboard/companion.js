@@ -678,12 +678,14 @@ async function refresh(){
    const m=locked&&capture.companionMap>0?capture.companionMap:null;if(m!==currentMap){assistantReports.clear();assistantReportTimes.clear();if(wantsMeterProof)void verifyMeter(null);}currentMap=m;setText("map",m==null?"—":"Map "+m);
    setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":[600081,600082,600083].includes(m)?"Ludra":[620021,620022].includes(m)?"Sanctuary":m>=600000?"Instance":"Field / town");
    setText("ping",locked&&Number.isFinite(debug.ping)&&debug.ping>=0?debug.ping+" ms":"—");
+   $("ping").title=locked&&Number.isFinite(debug.ping)&&Number.isFinite(debug.pingAt)?"Measured "+new Date(debug.pingAt).toLocaleTimeString()+" · "+Math.max(0,Math.floor((Date.now()-debug.pingAt)/1000))+"s ago":"Waiting for a fresh game ping response";
    setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game closed");setText("diag-location",(m??"—")+" / "+(locked&&capture.serverId>0?capture.serverId:"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
    setText("details",JSON.stringify({captureLocked:locked,gameDetected:!!debug.aion2Window,map:m,server:locked&&capture.serverId>0?capture.serverId:null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
   }catch(e){
    if(closed||workspaceHidden||document.hidden)return;
    const enteringError=gameState!=="error";gameState="error";currentMap=null;assistantReports.clear();assistantReportTimes.clear();if(wantsMeterProof)void verifyMeter(null);const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
    for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
+   $("ping").title="Connection unavailable";
    setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Troubleshooting to reconnect.",true);
   }
   updateConnectionGuide();renderOverlayCheck();

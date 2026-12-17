@@ -833,7 +833,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                             METER_POLICY_INIT.call_once(||{if let Ok(file)=data_file(&app,"dps-meter","meter-capture-policy"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_policy(&v);}}}if let Ok(file)=data_file(&app,"dps-meter","meter-prefs"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_record(true);}}}});
                             state.data_storage.set_companion_meter(enabled);
                             if enabled {
-                                let performance=companion_performance::meter_reading();
+                                let performance=companion_performance::meter_reading(&state,game);
                                 let outside=state.data_storage.companion_meter_standby_area();
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
                                     "outside":outside,\n                                    "mapId":state.data_storage.companion_map_id(),
@@ -1735,6 +1735,25 @@ prepared.set(profilePath,pulseWidgets);
  cloudWidgets=replaceOnce(cloudWidgets,'    crate::platform::window::never_activate(&widget, front);','    crate::platform::window::never_activate(&widget, front);\n    if id=="black-cloud-cards"&&name=="cloud-shop-grid"{apply_lock(&widget,true);}','Black Cloud initial click-through');
  prepared.set(profilePath,cloudWidgets);
 
+
+// Preserve the pinned ping detector; reset only connection-specific pairing.
+const pingDispatchPath='src-tauri/src/combat/capture_dispatcher.rs';
+let pingDispatch=prepared.get(pingDispatchPath);
+const pingReset='self.ping_tracker.reset();';
+if(pingDispatch.split(pingReset).length!==3)throw Error('Unexpected existing ping resets');
+pingDispatch=pingDispatch.replaceAll(pingReset,pingReset+'\n                    crate::plugins::companion_performance::mark_connection_transition(crate::clock::now_ms());');
+for(const [anchor,count] of [['self.port_detector.move_port(cap.src_port);',2],['self.port_detector.move_port(new_port);',1],['self.port_detector.move_device(other);',1]]){
+ if(pingDispatch.split(anchor).length!==count+1)throw Error('Unexpected connection-switch anchor: '+anchor);
+ pingDispatch=pingDispatch.replaceAll(anchor,anchor+'\n                        self.ping_tracker.reset();\n                        crate::plugins::companion_performance::mark_connection_transition(crate::clock::now_ms());');
+}
+pingDispatch=replaceOnce(pingDispatch,'let had_ping_before = self.ping_tracker.current_ping_ms();','let had_ping_before = self.ping_tracker.last_reading_at();','count equal-valued ping responses as activity');
+pingDispatch=replaceOnce(pingDispatch,'let has_ping_now = self.ping_tracker.current_ping_ms();','let has_ping_now = self.ping_tracker.last_reading_at();','count new ping timestamp');
+prepared.set(pingDispatchPath,pingDispatch);
+let pingApp=prepared.get(appKey);
+pingApp=replaceOnce(pingApp,'    let ping = state.ping_tracker.current_ping_ms();','    let ping_reading = crate::plugins::companion_performance::fresh_game_ping(&state,crate::clock::now_ms());\n    let ping=ping_reading.map(|(value,_)|value);\n    let ping_at=ping_reading.map(|(_,at)|at);','fresh diagnostics ping');
+pingApp=replaceOnce(pingApp,'        "ping": ping,','        "ping": ping,\n        "pingAt":ping_at,','diagnostics ping sample time');
+pingApp=replaceOnce(pingApp,'    state.ping_tracker.reset();','    state.ping_tracker.reset();\n    crate::plugins::companion_performance::mark_connection_transition(crate::clock::now_ms());','manual capture reset invalidates ping');
+prepared.set(appKey,pingApp);
 
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);

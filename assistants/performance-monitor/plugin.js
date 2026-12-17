@@ -80,7 +80,8 @@ function renderHistory() {
 
 function render() {
   if (visible) {
-    Companion.put($("ping"), live.transition?"Loading…":label(live.ping, "ms"));
+    Companion.put($("ping"), live.transition&&!Number.isFinite(live.ping)?"Loading…":label(live.ping, "ms"));
+    $("ping").title=Number.isFinite(live.ping)&&Number.isFinite(live.pingAt)?"Measured "+new Date(live.pingAt).toLocaleTimeString()+" · "+Math.max(0,Math.floor((Date.now()-live.pingAt)/1000))+"s ago":"Waiting for a fresh game ping response";
     Companion.put($("fps"), label(live.fps, "FPS"));
     Companion.put($("jitter"), label(live.jitter, "ms"));$("jitter").title="Variation in ping, measured in milliseconds. Lower variation generally means a more stable connection.";
     const note = {
@@ -90,12 +91,12 @@ function render() {
       waiting: "Waiting for game frames.",
       off: "FPS sampling is off. Enable Sample game FPS for this panel and the DPS Meter."
     }[live.fpsState] || "";
-    Companion.put($("fps-note"), note);Companion.put($("performance-summary"),!live.game?"Start AION 2 to see live readings.":live.transition?"Loading after map change.":[Number.isFinite(live.ping)?"Ping "+Math.round(live.ping)+" ms":"Waiting for ping",Number.isFinite(live.fps)?Math.round(live.fps)+" FPS":"FPS unavailable",Number.isFinite(live.jitter)?"Ping variation "+Math.round(live.jitter)+" ms":"Ping variation unavailable"].join(" · "));
+    Companion.put($("fps-note"), note);Companion.put($("performance-summary"),!live.game?"Start AION 2 to see live readings.":live.transition&&!Number.isFinite(live.ping)?"Loading after map change.":[Number.isFinite(live.ping)?"Ping "+Math.round(live.ping)+" ms":"Waiting for ping",Number.isFinite(live.fps)?Math.round(live.fps)+" FPS":"FPS unavailable",Number.isFinite(live.jitter)?"Ping variation "+Math.round(live.jitter)+" ms":"Ping variation unavailable"].join(" · "));
     $("admin").hidden = live.fpsState !== "needsAdmin";
     if (!configBusy) { $("record-fps").checked = captureFps; $("record-daily").checked = recordDaily; }
     renderHistory();
   }
-  if (ready) void overlay(prefs.overlay && live.game ? {ping: live.transition?"Loading…":label(live.ping, "ms"), fps: label(live.fps, "FPS"), captureFps} : null);
+  if (ready) void overlay(prefs.overlay && live.game ? {ping: live.transition&&!Number.isFinite(live.ping)?"Loading…":label(live.ping, "ms"), fps: label(live.fps, "FPS"), captureFps} : null);
 }
 
 function sample(data) {

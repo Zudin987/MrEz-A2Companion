@@ -368,7 +368,9 @@ const MeterRender=(()=>{
   const avg=historical?view?.performance:MeterLogic.rollingPerformance(view,prefs.performanceWindow);
   const ping=historical?null:view?.ping,fps=historical?null:view?.fps;
   updateTelemetry(state.ping,"ping",ping,Number.isFinite(avg?.ping)?"":" ms");
-  if(!historical&&view?.rollingPerformance?.transition===true)put(state.ping,"Loading…");
+  if(!historical&&!Number.isFinite(ping)&&view?.rollingPerformance?.transition===true)put(state.ping,"Loading…");
+  const pingAt=view?.rollingPerformance?.pingAt;
+  if(!historical&&Number.isFinite(ping)&&Number.isFinite(pingAt))state.ping.title+=" · Measured "+new Date(pingAt).toLocaleTimeString()+" · "+Math.max(0,Math.floor((Date.now()-pingAt)/1000))+"s ago";
   updateTelemetry(state.avgPing,"ping",avg?.ping," ms");
   updateTelemetry(state.fps,"fps",fps);
   if(!historical&&view?.rollingPerformance?.transition===true)put(state.fps,"—");
