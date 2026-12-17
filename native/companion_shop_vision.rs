@@ -117,7 +117,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>) -> Option<Sample> {
         }
         let target = CreateCompatibleDC(Some(source));
         let result = (!target.0.is_null()).then(|| {
-            let read_scaled = |dst_width: i32, dst_height: i32, x: i32, y: i32, w: i32, h: i32| -> Option<Vec<u8>> {
+            let read_scaled = |dst_width: i32, dst_height: i32, x: i32, y: i32, w: i32, h: i32, pixels: &mut Vec<u8>| -> Option<()> {
                 let bitmap = CreateCompatibleBitmap(source, dst_width, dst_height);
                 if bitmap.0.is_null() { return None; }
                 let selected = SelectObject(target, bitmap.into());
@@ -133,17 +133,25 @@ fn capture(anchors: Option<Vec<[i32; 2]>>) -> Option<Sample> {
                 info.bmiHeader.biPlanes = 1;
                 info.bmiHeader.biBitCount = 32;
                 info.bmiHeader.biCompression = BI_RGB.0;
-                let mut pixels = vec![0u8; (dst_width * dst_height * 4) as usize];
+                pixels.resize((dst_width * dst_height * 4) as usize, 0);
                 let complete = copied && GetDIBits(target, bitmap, 0, dst_height as u32,
                     Some(pixels.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS) == dst_height;
                 let _ = DeleteObject(bitmap.into());
-                complete.then_some(pixels)
+                complete.then_some(())
             };
-            let pixels = read_scaled(COLUMNS, ROWS, roi_x, roi_y, roi_width, roi_height)?;
+            // Reuse only the small frequent timer crop. The much larger card
+            // calibration image is intentionally not retained across sessions.
+            thread_local! { static TIMER_PIXELS: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) }; }
+            let colors = TIMER_PIXELS.with(|scratch| {
+                let mut pixels = scratch.borrow_mut();
+                read_scaled(COLUMNS, ROWS, roi_x, roi_y, roi_width, roi_height, &mut pixels)?;
+                Some(pixels.chunks_exact(4).map(|pixel| u32::from_le_bytes([pixel[0],pixel[1],pixel[2],0])).collect::<Vec<_>>())
+            })?;
             let card_samples = anchors.as_ref().and_then(|points| {
                 let viewport_x = origin.x + (width - sample_width) / 2;
                 let viewport_y = origin.y + (height - sample_height) / 2;
-                let image = read_scaled(800, 450, viewport_x, viewport_y, sample_width, sample_height)?;
+                let mut image = Vec::new();
+                read_scaled(800, 450, viewport_x, viewport_y, sample_width, sample_height, &mut image)?;
                 const HEX: &[u8; 16] = b"0123456789abcdef";
                 Some(points.iter().map(|[cx, cy]| {
                     let x0 = (*cx - 65).max(0);
@@ -162,9 +170,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>) -> Option<Sample> {
             });
             Some(Sample {
                 rect: Rect { x: origin.x, y: origin.y, width, height },
-                colors: pixels.chunks_exact(4)
-                    .map(|pixel| u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0]))
-                    .collect(),
+                colors,
                 card_samples,
             })
         }).flatten();
