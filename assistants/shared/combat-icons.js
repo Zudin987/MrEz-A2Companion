@@ -10,7 +10,7 @@ const CombatIcons=(()=>{
  const byClass=local?.byClassName||{};
  const ambiguous=new Set(local?.ambiguousNames||[]);
  const knownClassNames=new Set(Object.values(byClass).flatMap(map=>Object.keys(map)));
- function resolve(id,kind="skill",name="",job=""){
+ function lookup(id,kind="skill",name="",job=""){
   if(kind==="skill"&&local){
    const code=String(id??"");
    const exact=/^\d{1,10}$/.test(code)&&Object.hasOwn(local.byId,code)?local.byId[code]:null;
@@ -31,17 +31,25 @@ const CombatIcons=(()=>{
   const file=key!==null&&Object.hasOwn(map,key)?map[key]:null;
   return typeof file==="string"&&valid.test(file)?"assets/combat-icons/"+file:null;
  }
- const states=new WeakMap();
+ // The catalog is immutable for this renderer. Cache successful AND absent
+ // mappings by full identity, not guessed skill families.
+ const resolved=new Map(),failed=new Set(),states=new WeakMap();
+ function resolve(id,kind="skill",name="",job=""){
+  const key=JSON.stringify([id,kind,name,job]);if(resolved.has(key))return resolved.get(key);
+  const url=lookup(id,kind,name,job);if(resolved.size>=1024)resolved.delete(resolved.keys().next().value);resolved.set(key,url);return url;
+ }
  function paint(el,id,kind="skill",fallback="",name="",job=""){
-  const url=resolve(id,kind,name,job),previous=states.get(el);
-  if(previous&&previous.url===url&&previous.fallback===fallback)return;
-  const state={url,fallback};states.set(el,state);
+  const previous=states.get(el);
+  if(previous&&previous.id===id&&previous.kind===kind&&previous.name===name&&previous.job===job&&previous.fallback===fallback)return;
+  const mapped=resolve(id,kind,name,job),url=mapped&&!failed.has(mapped)?mapped:null;
+  if(previous&&previous.url===url&&previous.fallback===fallback){Object.assign(previous,{id,kind,name,job});return;}
+  const state={id,kind,name,job,url,fallback};states.set(el,state);
   delete el.dataset.combatIcon;el.textContent=fallback;
   if(!url)return;
   const img=document.createElement("img");
-  img.alt="";img.className="combat-icon-img";img.loading="lazy";img.decoding="async";
+  img.alt="";img.className="combat-icon-img";img.loading=el.classList?.contains("skill-symbol")?"eager":"lazy";img.decoding="async";
   img.onload=()=>{if(states.get(el)!==state)return;el.dataset.combatIcon="true";};
-  img.onerror=()=>{if(states.get(el)!==state)return;delete el.dataset.combatIcon;el.textContent=fallback;};
+  img.onerror=()=>{if(failed.size>=256)failed.delete(failed.values().next().value);failed.add(url);if(states.get(el)!==state)return;delete el.dataset.combatIcon;el.textContent=fallback;};
   // Reserve a visible box before lazy loading; a display:none ancestor may never load.
   el.dataset.combatIcon="true";el.replaceChildren(img);img.src=url;
  }
