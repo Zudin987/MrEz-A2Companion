@@ -10,6 +10,8 @@ const {chromium}=require('playwright');
 const names=['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse'];
 const sdk=path.join(upstream,'src-tauri/src/plugins/a2.js');
 const output=path.resolve(process.argv[3]||'ui-preview');fs.mkdirSync(output,{recursive:true});
+const savePreviews=process.env.COMPANION_UI_PREVIEWS!=='false';
+const preview=(target,options)=>savePreviews?target.screenshot(options):Promise.resolve();
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
 const parent=(name)=>'<!doctype html><html><head><style>html,body{margin:0;background:#11151c;color-scheme:dark}iframe{width:100%;height:1500px;border:0}</style></head><body><iframe sandbox="allow-scripts" src="/'+name+'/index.html"></iframe><script>window.ready=false;window.writes=[];window.reported=[];window.bingoCalls=[];const iframe=document.querySelector("iframe");window.emitAssistant=(event,data,at=Date.now())=>iframe.contentWindow.postMessage({a2:1,event,data,at},"*");const store=new Map();addEventListener("message",e=>{if(e.source!==iframe.contentWindow||e.data?.a2!==1)return;const m=e.data;if(m.companionHeight){iframe.style.height=Math.max(120,Math.min(16000,m.companionHeight))+"px";return;}if(!m.id)return;if(m.call.startsWith("widgets.")&&m.args?.[0]==="bingo")window.bingoCalls.push({call:m.call,args:m.args});let r=true;if(m.call==="storage.get")r=store.get(m.args[0])??null;else if(m.call==="storage.set"){store.set(m.args[0],m.args[1]);writes.push(m.args[0]);}else if(m.call==="log"&&String(m.args[0]).includes("page error:"))reported.push(m.args[0]);else if(m.call==="widgets.locked")r=false;else if(m.call==="widgets.where")r=null;else if(["bossTimers","abyssSiege"].includes(m.call))r=null;e.source.postMessage({a2:1,id:m.id,result:r},"*");if(m.call==="ready"){window.ready=true;for(const [event,data] of [["theme",{bg:"#11151c",panel:"#1b2029",accent:"#dec18a"}],["language","en"],["game",{running:false}],["visible",true],["compact",false]])e.source.postMessage({a2:1,event,data},"*");}});</script></body></html>';
 const server=http.createServer((req,res)=>{
@@ -328,7 +330,7 @@ try{
    fs.writeFileSync(path.join(output,'workspace-control-counts.json'),JSON.stringify(workspaceCounts,null,2));
    if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab))assert(await shell.locator('#'+tab+' .assistant-back').isVisible(),'Missing return navigation: '+tab);
    if(tab==='overview')assert(body.buttons<=6,'Home exceeds six actions at '+width);
-   if(width===1107)await shell.screenshot({path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
+   if(width===1107)await preview(shell,{path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
  }
  // PvE planner: real DOM + native mock, no dependency on damage events.
@@ -369,7 +371,7 @@ try{
  await shell.evaluate(()=>{window.pveArmoryFail=false;});
  await shell.locator('#pve-armory-refresh').click();
  await shell.waitForFunction(()=>document.querySelector('#pve-armory-state').textContent.includes('1/2 equipment details'));
- await shell.screenshot({path:path.join(output,'workspace-pve-stat.png'),fullPage:true});
+ await preview(shell,{path:path.join(output,'workspace-pve-stat.png'),fullPage:true});
  for(const width of [920,620,420]){
   await shell.setViewportSize({width,height:999});
   const overflow=await shell.locator('main').evaluate(e=>e.scrollWidth-e.clientWidth);
@@ -787,7 +789,7 @@ try{
  await appearancePage('motion');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
  assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0,'Appearance must have no accordion interaction');
  assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),10);
- await shell.screenshot({path:path.join(output,'dps-appearance-presets.png')});
+ await preview(shell,{path:path.join(output,'dps-appearance-presets.png')});
  const commitLook=async (full=false)=>{await meter.locator(full?'#draft-full':'#draft-style').check();await meter.locator('#apply-look').click()};
  const chooseLook=async (key,full=false)=>{
   const tile=meter.locator('[data-theme-key="'+key+'"]');
@@ -797,7 +799,7 @@ try{
  for(const [key,fill,edge] of [['ember-atelier','brush-stroke','fire'],['tideglass','cut-crystal','water']]){
   await chooseLook(key);assert.equal(await liveSample.getAttribute('data-bar-fill'),fill);assert.equal(await liveSample.getAttribute('data-bar-edge'),edge);
   const tip=liveSample.locator('.meter-row:not(.dead) .meter-elemental-edge:not([hidden])').first();await tip.waitFor({state:'visible'});assert(await tip.evaluate(e=>{const css=getComputedStyle(e),bar=e.parentElement.getBoundingClientRect(),r=e.getBoundingClientRect();return css.backgroundImage.includes('data:image/svg+xml')&&css.animationName==='none'&&r.width<=bar.width+1&&Math.abs(r.right-bar.right)<1;}));
-  await shell.screenshot({path:path.join(output,'dps-'+key+'.png')});
+  await preview(shell,{path:path.join(output,'dps-'+key+'.png')});
  }
  await chooseLook('competitive');
  assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(255, 229, 102)');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'16px');
@@ -912,7 +914,7 @@ try{
  assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1,'Only one appearance category should be visible');
  assert(await meter.locator('#appearance-live-preview').isVisible(),'Preview remains visible during editing');
  await meter.locator('#appearance-pages-bars-tab').press('ArrowRight');assert.equal(await meter.locator('#appearance-pages-fonts-tab').getAttribute('aria-selected'),'true');await appearancePage('bars');
- await shell.screenshot({path:path.join(output,'dps-appearance-bars.png')});await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
+ await preview(shell,{path:path.join(output,'dps-appearance-bars.png')});await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
  await chooseLook('combat',true);
  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Aether');
@@ -1087,7 +1089,7 @@ try{
    await frame.locator('#preview .pulse-fx').first().waitFor({state:'attached'});
    await frame.locator('#preview .pulse-fx').first().evaluate(img=>img.decode());
    await page.waitForTimeout(190);
-   await frame.locator('.pulse-preview-card').screenshot({path:path.join(output,'combat-pulse-impact-art.png')});
+   await preview(frame.locator('.pulse-preview-card'),{path:path.join(output,'combat-pulse-impact-art.png')});
    const motionSafety=await frame.locator('#preview').evaluate(async ()=>{
     const P=globalThis.CombatPulse,stage=document.createElement('div');stage.className='pulse-stage';stage.style.cssText='position:fixed;left:0;top:0;width:520px;height:270px;visibility:hidden;pointer-events:none';document.body.append(stage);
     const renderer=P.renderer(stage,()=>null);let peak=0,overlaps=0;
@@ -1216,7 +1218,7 @@ try{
   counts[name]={visible:count,limit:budget[name],fixture:'isolated assistant (not whole workspace)',decisionCount:null,controls};
   fs.writeFileSync(path.join(output,'control-counts.json'),JSON.stringify(counts,null,2));
   assert(count>0&&count<=budget[name],name+' has '+count+' primary controls. Document the use case before raising its budget.');
-  await page.screenshot({path:path.join(output,name+'.png'),fullPage:true});
+  await preview(page,{path:path.join(output,name+'.png'),fullPage:true});
   await page.setViewportSize({width:680,height:950});await page.waitForTimeout(250);await check();
   const grid=frame.locator('.layout-grid').first();
   if(await grid.count()&&await grid.isVisible()){
@@ -1290,7 +1292,7 @@ try{
   await toggle.press('Space');assert.equal(await toggle.isChecked(),before,name+' toggle restore');
   await page.waitForFunction(n=>window.writes.length>n,writesAfter,{timeout:8000});
   }await check();
-  const tabs=frame.locator('nav.tabs button:visible, nav.ux-page-tabs button:visible');for(let i=0;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await check();await page.screenshot({path:path.join(output,name+'-tab'+i+'.png'),fullPage:true})}
+  const tabs=frame.locator('nav.tabs button:visible, nav.ux-page-tabs button:visible');for(let i=0;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await check();await preview(page,{path:path.join(output,name+'-tab'+i+'.png'),fullPage:true})}
   await page.setViewportSize({width:620,height:850});await page.waitForTimeout(300);await check();
   console.log('PASS '+name+' real runtime, tabs, dark background and responsive width');
   }catch(error){recordFailure("assistant:"+name,error);await page.screenshot({path:path.join(output,name+'-failure.png'),fullPage:true}).catch(()=>{});}
@@ -1315,7 +1317,7 @@ try{
   try{await page.waitForFunction(()=>window.testEvents.some(e=>e.ready===true||e.type==='ready'),{},{timeout:10000});}catch(e){throw Error(name+' widget not ready: '+errors.join('; ')+' '+e.message);}
   await run(page);
   assert.deepEqual(errors,[],name+' widget runtime errors');
-  await page.screenshot({path:path.join(output,'overlay-'+tag+'.png')});
+  await preview(page,{path:path.join(output,'overlay-'+tag+'.png')});
   }catch(error){recordFailure("widget:"+name+":"+tag,error);await page.screenshot({path:path.join(output,'overlay-'+tag+'-failure.png')}).catch(()=>{});}
   finally{await page.close();}
  }
@@ -1420,7 +1422,7 @@ try{
   for(const [name,tab] of [["damage","Damage"],["crit","Crit impact"],["accuracy","Accuracy"]]){
    await page.getByRole("button",{name:tab,exact:true}).click();
    await fits(page.locator(".hud"),page,"Player details "+name);
-   await page.screenshot({path:path.join(output,"player-details-"+name+".png"),omitBackground:true});
+   await preview(page,{path:path.join(output,"player-details-"+name+".png"),omitBackground:true});
   }
  });
  await widget('dps-meter','player-details',500,800,async page=>{
@@ -1453,7 +1455,7 @@ try{
   assert(await chart.evaluate(e=>e===window.stableTimelineSvg&&document.querySelector('.timeline-readout').getBoundingClientRect().height===window.stableTimelineHeight));
   await page.evaluate(()=>{document.querySelector('.timeline-tools [aria-label="Timeline metric"]').value='dps';document.querySelector('.timeline-tools [aria-label="Timeline metric"]').dispatchEvent(new Event('change'));});
   assert(await chart.evaluate(e=>e===window.stableTimelineSvg));
-  await rangePanel.screenshot({path:path.join(output,'timeline-combined.png')});
+  await preview(rangePanel,{path:path.join(output,'timeline-combined.png')});
   await rangePanel.locator('summary').click();
   const survivalPanel=page.locator('details').filter({has:page.locator('summary',{hasText:'Deaths & survival (observed damage)'})});
   await survivalPanel.locator('summary').click();
@@ -1540,16 +1542,16 @@ try{
   assert.equal(await page.locator('.meter-actions').evaluate(e=>getComputedStyle(e).pointerEvents),'auto');
   await page.locator('.meter-actions button:focus-visible').blur();
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'],d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);await page.waitForTimeout(450);
-  await page.screenshot({path:path.join(output,'overlay-meter-minimal-8.png'),omitBackground:true});
+  await preview(page,{path:path.join(output,'overlay-meter-minimal-8.png'),omitBackground:true});
   await page.setViewportSize({width:630,height:800});
   const fixture=(count,reverse,scale,opacity,motion,metric)=>({view:{targetName:'Ancient Abyss encounter with a very long title',duration:378000,partySize:count,total:9.5e14,peak:4.4e12,ping:84,fps:72,rows:Array.from({length:count},(_,i)=>({id:i,name:i===0?'APlayerWithAnExceptionallyLongCharacterName':('Player '+(i+1)),job:['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'][i%8],own:i===3,cp:323000+i*1000,dps:(reverse?i+1:count-i)*1e10,damage:(reverse?i+1:count-i)*1e13,share:100/count}))},prefs:{scale,opacity,overall:100,compact:false,motion,metric}});
   await page.evaluate(v=>emitWidget(v),fixture(16,false,120,20,false,'damage'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===16);await fits(page.locator('.hud'),page,'16 players at 120% scale');
   assert.equal(await page.locator('.meter-bar').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
-  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#c9d3ca,#e7d3a0,#86a7a0)');await page.screenshot({path:path.join(output,'overlay-meter-minimal-bright-16.png')});
+  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#c9d3ca,#e7d3a0,#86a7a0)');await preview(page,{path:path.join(output,'overlay-meter-minimal-bright-16.png')});
   await page.evaluate(v=>emitWidget(v),fixture(16,true,100,70,true,'dps'));await page.waitForFunction(()=>document.querySelector('.meter-row .name').textContent==='Player 16');await page.waitForTimeout(450);await fits(page.locator('.hud'),page,'reordered raid');
-  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#121e2a,#242b40,#0b151d)');await page.screenshot({path:path.join(output,'overlay-meter-minimal-dark-16.png')});
+  await page.evaluate(()=>document.body.style.background='linear-gradient(125deg,#121e2a,#242b40,#0b151d)');await preview(page,{path:path.join(output,'overlay-meter-minimal-dark-16.png')});
   await page.evaluate(v=>emitWidget(v),fixture(1,false,75,50,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);await fits(page.locator('.hud'),page,'solo at 75%');
-  await page.screenshot({path:path.join(output,'overlay-meter-minimal-solo.png')});
+  await preview(page,{path:path.join(output,'overlay-meter-minimal-solo.png')});
   await page.evaluate(()=>document.body.style.background='transparent');await page.setViewportSize({width:520,height:560});await page.evaluate(v=>emitWidget(v),fixture(8,false,100,72,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===8);await fits(page.locator('.hud'),page,'standard eight players');
   const compact=fixture(10,false,100,80,false,'dps');compact.prefs={...compact.prefs,compact:true,width:520,playerFilter:'top5',showNow:true,showDamage:true,quickHistory:[{id:'saved:1',targetName:'Old boss',ownDps:30000}],enrageDurations:{'600002:7':300}};compact.view.mapId=600002;compact.view.npc=7;compact.view.duration=83000;compact.view.killEta=60000;compact.view.hpPercent=50;compact.view.hpCurrent=3400000;compact.view.hpMax=6800000;compact.view.attempt=2;compact.view.partyCurrentDps=123000;compact.view.partyAverageDps=110000;compact.view.rows.forEach((r,i)=>{r.own=i===9;r.currentDps=10000-i*100;r.deaths=0;});
   await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===5);assert.equal(await page.locator('.meter-row.own').count(),1);assert.equal(await page.locator('.player-deaths').first().textContent(),'');await page.getByText('HP 3.40M / 6.80M',{exact:true}).waitFor();await page.getByText('Try 2',{exact:true}).waitFor();await page.getByText('ETA 01:00',{exact:true}).waitFor();await page.getByText('Enrage 03:37',{exact:true}).waitFor();assert.equal(await page.locator('.meter-head .damage-col').isVisible(),true);await page.getByRole('combobox',{name:'Quick encounter history'}).selectOption('saved:1');await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='history'&&e.value==='saved:1'));
@@ -1578,7 +1580,7 @@ try{
   assert.equal(await page.locator('.group-pace-status').textContent(),'Partial capture');
   assert.equal(await page.locator('.group-pace-required').textContent(),'—');
   await fits(page.locator('.group-pace'),page,'partial group header');
-  await page.screenshot({path:path.join(output,'overlay-meter-partial.png')});
+  await preview(page,{path:path.join(output,'overlay-meter-partial.png')});
   await page.evaluate(v=>emitWidget(v),{...group,view:{...group.view,mapId:20}});await page.locator('.group-pace').waitFor({state:'hidden'});
   await page.evaluate(v=>emitWidget(v),{...compact,view:{...compact.view,retained:true,idle:true},prefs:{...compact.prefs,canShowStandby:true}});
   await page.getByRole('button',{name:'Show standby'}).click();
@@ -1617,7 +1619,7 @@ try{
   const activeBar=page.locator('.meter-row .meter-bar').first();
   assert.equal(await activeBar.evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
   await fits(roundedRoot,page,'Rounded Combat overlay');
-  await roundedRoot.screenshot({path:path.join(output,'rounded-combat-preview.png'),omitBackground:true});
+  await preview(roundedRoot,{path:path.join(output,'rounded-combat-preview.png'),omitBackground:true});
   await page.evaluate(v=>emitWidget(v),{...rounded,prefs:{...rounded.prefs,metric:'damage',width:320}});
   assert.equal(await roundedRoot.getAttribute('data-metric'),'damage');
   assert(await page.locator('.meter-row .metric').first().evaluate(e=>getComputedStyle(e,'::after').content==='none'));
@@ -1714,7 +1716,7 @@ try{
     assert.equal(await page.locator('.hp-track').evaluate(e=>getComputedStyle(e).height),'6px');
     assert(await page.locator('.hp-track').evaluate(e=>['::before','::after'].every(p=>getComputedStyle(e,p).content!=='none')));
     assert.equal(await page.locator('.hp-labels .kill-eta').textContent(),'ETA 01:03');
-    await page.screenshot({path:path.join(output,'overlay-meter-guide-'+width+'.png'),omitBackground:true});
+    await preview(page,{path:path.join(output,'overlay-meter-guide-'+width+'.png'),omitBackground:true});
     data.view.hpStale=true;await page.evaluate(v=>emitWidget(v),data);await page.getByText('Last seen · 64.2%',{exact:true}).waitFor();assert.equal(await page.locator('.hp-labels .kill-eta').isVisible(),false);
     data.view.hpStale=false;data.view.hpPercent=0;await page.evaluate(v=>emitWidget(v),data);await page.getByText('0.0%',{exact:true}).waitFor();
     data.view.id+='-next';delete data.view.hpPercent;await page.evaluate(v=>emitWidget(v),data);await page.locator('.target-hp').waitFor({state:'hidden'});

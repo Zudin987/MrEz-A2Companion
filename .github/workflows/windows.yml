@@ -18,6 +18,10 @@ on:
       - 'native/**'
       - 'Build-Windows.ps1'
       - 'Measure-Companion-Memory.ps1'
+      - 'README.md'
+      - 'README-skill-assets.md'
+      - 'LICENSE'
+      - 'THIRD-PARTY-NOTICES.md'
       - '.github/workflows/windows.yml'
 concurrency:
   group: companion-windows-${{ github.ref }}
@@ -35,7 +39,6 @@ jobs:
           node-version: '22'
       - run: node --check scripts/ux-settings-index.mjs
       - run: node scripts/update-signing.mjs self-test
-      - run: node scripts/prune-reconciled-branches.mjs --self-test
       - run: node scripts/test-pve-stat-check.mjs
       - run: node scripts/test-dps-meter.mjs
       - run: node scripts/test-combat-pulse.mjs
@@ -57,11 +60,6 @@ jobs:
           COMPANION_UPDATE_SIGNING_KEY: ${{ secrets.COMPANION_UPDATE_SIGNING_KEY }}
         run: node scripts/update-signing.mjs check-key
   build:
-    needs: fast-checks
-    if: >-
-      ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-       github.event.before == '37510ccd211a9800b70c2ee70a15a41cb18a56a2' &&
-       startsWith(github.event.head_commit.message, 'Publish verified v1.0.0 artifacts')) }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -109,9 +107,30 @@ jobs:
           } finally {
             if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
           }
+      - name: Prepare pinned source and verify staged assistants
+        shell: powershell
+        run: .\Build-Windows.ps1 -PrepareOnly -SkipSourceChecks
+      - name: Restore Rust dependencies and compiled dependency cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .upstream/src-tauri -> target
+          shared-key: companion-windows-native-v1
+          cache-workspace-crates: false
+          cache-on-failure: false
+      - name: Locate npm download cache
+        id: npm-cache
+        shell: powershell
+        run: |
+          "path=$(npm.cmd config get cache)" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.npm-cache.outputs.path }}
+          key: companion-npm-${{ runner.os }}-${{ hashFiles('.upstream/package-lock.json') }}
+          restore-keys: |
+            companion-npm-${{ runner.os }}-
       - name: Build and native tests
         shell: powershell
-        run: .\Build-Windows.ps1 -SkipBrowserCheck
+        run: .\Build-Windows.ps1 -UsePrepared -SkipBrowserCheck -SkipSourceChecks
       - name: Verify installer and write checksums
         shell: powershell
         run: |
@@ -187,9 +206,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Locate browser dependency cache
+        id: ui-npm-cache
+        shell: powershell
+        run: |
+          "path=$(npm.cmd config get cache)" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.ui-npm-cache.outputs.path }}
+          key: companion-ui-npm-${{ runner.os }}-playwright-1.56.1
       - name: Render and test desktop UI
         shell: powershell
-        run: .\Build-Windows.ps1 -BrowserOnly
+        env:
+          COMPANION_UI_PREVIEWS: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        run: .\Build-Windows.ps1 -BrowserOnly -SkipSourceChecks
       - name: Upload desktop UI previews and failure trace
         if: always()
         uses: actions/upload-artifact@v4
@@ -200,22 +230,28 @@ jobs:
 
   installed:
     name: Windows ${{ matrix.scenario }} installation
-    needs: build
+    needs: [build, fast-checks]
     runs-on: windows-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        scenario: [clean, upgrade, upgrade-1.4.1, upgrade-1.6.0, upgrade-1.7.0, upgrade-current]
+        scenario: [clean, upgrade, upgrade-1.4.1, upgrade-1.6.0, upgrade-1.7.0, upgrade-1.7.1, upgrade-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: MrEz-A2Companion-complete-windows
           path: smoke-installer
+      - uses: actions/cache@v4
+        if: matrix.scenario != 'clean' && matrix.scenario != 'upgrade-latest'
+        with:
+          path: ${{ runner.temp }}/companion-baseline-cache
+          key: companion-baseline-v1-${{ matrix.scenario }}-${{ hashFiles('scripts/Test-InstalledCompanion.ps1') }}
       - name: Launch the installed application and check saved data
         shell: powershell
         env:
+          GH_TOKEN: ${{ github.token }}
           INSTALL_SCENARIO: ${{ matrix.scenario }}
         run: |
           $setup=@(Get-ChildItem -LiteralPath smoke-installer -File -Filter '*-setup.exe')
@@ -230,12 +266,12 @@ jobs:
 
   release:
     if: >-
-      ${{ needs.build.result == 'success' && needs.ui.result == 'success' && needs.installed.result == 'success' &&
+      ${{ needs.fast-checks.result == 'success' && needs.build.result == 'success' && needs.ui.result == 'success' && needs.installed.result == 'success' && needs.update-key-check.result == 'success' &&
           github.ref == 'refs/heads/main' &&
           ((github.event_name == 'workflow_dispatch' && inputs.publish_release) ||
            (github.event_name == 'push' &&
             startsWith(github.event.head_commit.message, 'Publish release v'))) }}
-    needs: [build, ui, installed]
+    needs: [fast-checks, build, ui, installed, update-key-check]
     runs-on: windows-latest
     permissions:
       actions: read
@@ -641,14 +677,6 @@ jobs:
           & gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
           if($LASTEXITCODE -ne 0){throw 'Release publication failed'}
           Write-Host "Published verified public release $tag"
-
-      - name: Clean up explicitly reviewed obsolete branches
-        if: ${{ success() && github.event_name == 'push' && github.event.head_commit.message == 'Publish release v1.10.0' }}
-        continue-on-error: true
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/prune-reconciled-branches.mjs
 
   deploy-update-feed:
     needs: release
