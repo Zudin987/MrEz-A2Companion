@@ -120,6 +120,25 @@ assert.equal(grid.recommended({pvpTier:"S+",maxed:true}),false);
 assert.equal(grid.recommended({pveTier:"S",owned:true}),false);
 assert.equal(grid.recommended({pveTier:"A",pvpTier:"B",discount:50}),false);
 assert.equal(grid.recommended({pvpTier:"S",status:"unknown"}),false);
+for(const tier of ["S","S+"])for(const note of ["Owned","Not owned","Collection not synced"]){
+ const item=grid.presentation({kind:"Theostone",name:"Theostone: Test",pveTier:tier,note,owned:true,stoneFiltered:true,discount:50});
+ assert.equal(item.dim,false);assert.equal(item.hideLabel,false);assert.equal(item.card.note,undefined);assert.equal(item.card.owned,undefined);assert.equal(item.sale.featured,true);
+}
+for(const tier of ["A","B",undefined]){
+ const item=grid.presentation({name:"Theostone: Test",pvpTier:tier,note:"Not owned",discount:50});
+ assert.equal(item.dim,true);assert.equal(item.hideLabel,true);assert.equal(item.sale,null);
+}
+assert.equal(grid.presentation({kind:"Theostone",pveTier:"S",soldOut:true}).dim,true);
+assert.equal(grid.recommended({kind:"Skin",name:"Shadow Whisper",note:"Not owned"}),true);
+assert.equal(grid.recommended({kind:"Skin",note:"Owned"}),false);
+assert.equal(grid.recommended({kind:"Skin",status:"unknown"}),false);
+assert.equal(grid.recommended({kind:"Pet",name:"Pet: Test",owned:true,note:"1/3"}),true);
+assert.equal(grid.recommended({kind:"Pet",note:"Maxed"}),false);
+const regression=grid.compose(model,[{slot:0,card:{kind:"Theostone",pveTier:"S",note:"Collection not synced"}},{slot:1,card:{kind:"Skin",note:"Not owned"}},{slot:2,card:{kind:"Theostone",pveTier:"A",discount:50}}]);
+assert.equal(regression.cards.map(c=>c.dim).join(","),"false,false,true");
+assert.equal(regression.cards[0].card.note,undefined);
+assert.equal(regression.cards[2].hideLabel,true);
+assert.equal(regression.cards[2].sale,null);
 assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1},{stone:19940002,count:0}]}).has(19940001),true);
 assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1},{stone:19940002,count:0}]}).size,1);
 assert.equal(grid.stoneSnapshot({stones:[]}).size,0);
