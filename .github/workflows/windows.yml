@@ -348,6 +348,12 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notes='Fixes and improvements. See the commit history for details.'
+          if($version -ceq '1.12.1'){$notes=@'
+          - Improved updater with DPS Meter and Standby Card notifications, confirmation, cached checks and resumable downloads.
+          - Signed update metadata distributed through GitHub Pages, with existing installer integrity and publisher checks preserved.
+          - Simplified assistant settings and automatically fitted training dummy player details.
+          - Optimized CI build pipeline, expanded latest-release upgrade testing and repository cleanup.
+          '@}
           if($version -ceq '1.12.0'){$notes=@'
           - Cross-assistant performance and reliability improvements, including reduced Combat Pulse placement work and cached combat icon lookups.
           - Fixed missing combat power in compact DPS Meter layouts and protected final encounter records from delayed live updates.
