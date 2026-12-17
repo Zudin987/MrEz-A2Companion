@@ -1428,11 +1428,15 @@ try{
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='details-size'&&e.automatic===true&&e.height>300));
   // A lost pointer capture cannot continue a resize or write a second drag.
   const resizeHandle=page.locator('.detail-resize');const handleBox=await resizeHandle.boundingBox();
+  await resizeHandle.evaluate(e=>e.addEventListener('pointerdown',event=>e.dataset.testPointer=String(event.pointerId),{once:true}));
   await page.mouse.move(handleBox.x+handleBox.width/2,handleBox.y+handleBox.height/2);await page.mouse.down();
   await page.mouse.move(handleBox.x+handleBox.width/2-12,handleBox.y+handleBox.height/2-12);
-  await resizeHandle.evaluate(e=>e.dispatchEvent(new PointerEvent('lostpointercapture',{pointerId:1,bubbles:true})));
-  await page.mouse.up();
-  await resizeHandle.dblclick();
+  await resizeHandle.evaluate(e=>e.dispatchEvent(new PointerEvent('lostpointercapture',{pointerId:Number(e.dataset.testPointer),bubbles:true})));
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='details-save-size'&&e.size));
+  const savedSizes=await page.evaluate(()=>window.testEvents.filter(e=>e.action==='details-save-size').length);
+  await page.mouse.move(handleBox.x+handleBox.width/2-28,handleBox.y+handleBox.height/2-28);await page.mouse.up();
+  assert.equal(await page.evaluate(()=>window.testEvents.filter(e=>e.action==='details-save-size').length),savedSizes,'Lost capture must finish a drag only once');
+  await resizeHandle.dispatchEvent('dblclick');
   await page.getByRole('button',{name:'Advanced',exact:true}).click();await page.getByText('42 ms',{exact:true}).waitFor();await page.getByRole('button',{name:'Skills',exact:true}).click();await page.getByText('Sample Skill 1',{exact:true}).waitFor();assert.equal(await page.locator('.meter-row').count(),0);assert.equal(await page.locator('.analysis-skill').count(),18);await fits(page.locator('.hud'),page,'standalone player details');await page.locator('.skill-row').first().click();assert.equal(await page.locator('.skill-row').first().getAttribute('aria-expanded'),'true');await page.locator('.skill-expanded .analysis-effect').first().getByText('Double / Smite',{exact:true}).waitFor();assert.equal(await page.locator('.skill-expanded .analysis-effect .effect-cell').nth(1).locator('strong').textContent(),'20.0%');await page.locator('.skill-row').first().click();await page.getByRole('button',{name:'Hide chart'}).click();assert.equal(await page.locator('.analysis-distribution').isVisible(),false);await page.getByRole('button',{name:'Show chart'}).click();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));await page.locator('.skill-search').fill('Sample Skill 12');await page.getByText('Sample Skill 12',{exact:true}).waitFor();assert.equal(await page.locator('.analysis-skill').count(),1);await page.locator('.skill-row').first().click();
   await page.getByRole('button',{name:'Crit impact',exact:true}).click();
   await page.evaluate(()=>emitWidget({view:{id:'next',detailStatus:'Live',start:1000,duration:30000,targetName:'Another target',rows:[{id:99,own:true,damage:600000}],castOrder:[[1100,12],[2100,13]],ownCasts:[{code:12,name:'Rotation sample'}],timeline:[[5000,1000],[10000,2000]],ownTimeline:[[5000,400,2,1],[10000,600,3,2]],deathRecaps:[[15000,false,[[14000,7,1000,42]]]],deathSkillNames:{42:'Observed attack'}},

@@ -7,7 +7,7 @@ if(detailWindow){
  let drag=null,locked=false,manual=false,session=null,width=500,height=760,frame=0,sending=false,pending=null,fitFrame=0,lastRevision=null,disposed=false,lastSize=null,fitFingerprint=null;
  const grip=document.createElement("span");grip.className="detail-resize";grip.setAttribute("role","button");grip.tabIndex=0;grip.setAttribute("aria-label","Resize player details");grip.title="Drag in either direction · double-click for automatic size";
  const clamp=(v,min)=>Math.max(min,Math.min(4000,Math.round(Number(v)||min)));
- function drain(){if(disposed||sending||!pending)return;sending=true;const size=pending;pending=null;void a2.widget.post({action:"details-size",width:size.width,height:size.height,automatic:size.automatic}).catch(()=>{if(lastSize===size.key)lastSize=null;}).finally(()=>{sending=false;drain();});}
+ function drain(){if(disposed||sending||!pending)return;sending=true;const size=pending;pending=null;void a2.widget.post({action:"details-size",width:size.width,height:size.height,automatic:size.automatic}).catch(()=>{if(lastSize===size.key){lastSize=null;fitFingerprint=null;}}).finally(()=>{sending=false;drain();});}
  function size(w,h,automatic=false){if(disposed)return;width=clamp(w,380);height=clamp(h,260);
   const cssWidth=width+"px",cssHeight=height+"px";if(root.style.getPropertyValue("--detail-width")!==cssWidth)root.style.setProperty("--detail-width",cssWidth);if(root.style.getPropertyValue("--detail-height")!==cssHeight)root.style.setProperty("--detail-height",cssHeight);
   const key=[session,width,height,automatic].join(":");if(key===lastSize)return;lastSize=key;pending={width,height,automatic,key};if(!frame)frame=requestAnimationFrame(()=>{frame=0;drain();});
