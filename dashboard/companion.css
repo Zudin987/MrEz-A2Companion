@@ -500,3 +500,13 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 :is(#notice-dismiss,#quick-close,#setup-close) svg{width:16px;height:16px;display:block;pointer-events:none}
 :is(#notice-dismiss,#quick-close,#setup-close):hover{background:#562c36;border-color:#b96d7c;color:#fff}
 :is(#notice-dismiss,#quick-close,#setup-close):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Only the Raid Assistant uses a denser status/actions header. */
+.raid-compact-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:10px 14px!important}
+.raid-compact-header>.modulehead{grid-column:1/-1;margin:0;padding:0;min-height:32px}
+.raid-compact-header>button{justify-self:start;margin:0;min-height:32px;font-size:12px}
+.raid-compact-header>.overlay-help{grid-column:1/-1;margin-top:0}
+.raid-compact-header>.assistant-direct-actions{grid-column:2;grid-row:2;margin:0;padding:0;justify-content:flex-end;gap:6px}
+.raid-compact-header:has(.overlay-help:not([hidden]))>.assistant-direct-actions{grid-row:auto}
+.raid-compact-header>.statusbad{grid-column:1/-1}
+@media(max-width:560px){.raid-compact-header{grid-template-columns:1fr}.raid-compact-header>.assistant-direct-actions{grid-column:1;grid-row:auto;justify-content:flex-start}}

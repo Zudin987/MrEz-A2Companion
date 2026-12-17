@@ -44,7 +44,7 @@ function rememberCalls(items){
  for(const item of items){
   if(item.preview||!item.text||recentCalls.some(call=>call.id===item.id))continue;
   recentCalls.unshift({id:item.id,text:String(item.text).slice(0,90),at:Date.now()});
-  if(recentCalls.length>20)recentCalls.pop();
+  if(recentCalls.length>5)recentCalls.pop();
  }
 }
 function showCalls(){
@@ -56,13 +56,13 @@ function showCalls(){
  if(!recentCalls.length)list.textContent="No recent callouts.";
 }
 const engine = BossLogic.create(DATA, {`],
-  ["shown = items;",'shown = items;rememberCalls(items);if(document.getElementById("recent-raid-log")?.open)showCalls();'],
+  ["shown = items;",'shown = items;rememberCalls(items);if(document.getElementById("recent-raid-log"))showCalls();'],
   ["function showMapStatus() {",`function showMapStatus() {
   const anchor=$(".mapStatus");
   if(anchor&&!document.getElementById("recent-raid-log")){
-   const log=document.createElement("details"),title=document.createElement("summary"),list=document.createElement("ol");
+   const log=document.createElement("section"),title=document.createElement("h3"),list=document.createElement("ol");
    log.id="recent-raid-log";list.id="recent-raid-calls";title.textContent="Recent callouts";
-   log.append(title,list);log.ontoggle=showCalls;(anchor.closest(".callout-options")||anchor).after(log);
+   log.className="raid-activity";log.append(title,list);anchor.after(log);showCalls();
   }`],
   ["const slot = { node: null,", "const slot = { valid:next.active, node: null,"],
   ["if (!playing || Date.now() < playing.until) return;", "if (!playing || (Date.now() < playing.until && (!playing.valid || playing.valid()))) return;"],

@@ -1028,7 +1028,7 @@ try{
  // Primary decisions only. Opening a disclosure is one decision.
  // Raid: 11 controls intentionally allow direct Overview, Mechanics, Overlay and Voice tabs.
  // The content-preferences disclosure counts as one primary decision; its eight activity selectors are on demand.
- const budget={'boss-telegraph':11,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16,'combat-pulse':22};
+ const budget={'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16,'combat-pulse':22};
  const counts={},regressionFailures=[];
  function recordFailure(scope,error){
   const detail={scope,error:String(error?.stack||error)};
@@ -1141,26 +1141,27 @@ try{
   }
   if(name==='boss-telegraph'){
    assert(await frame.locator('.tts').isChecked());assert(await frame.locator('.widget').isChecked());assert.equal(await frame.locator('.volume').inputValue(),'65');
-   const content=frame.locator('#raid-content-modes'), summary=content.locator(':scope > summary'), selectors=content.locator('select[data-content-kind]');
-   assert.equal(await content.evaluate(node=>node.open),false,'Content preferences must start collapsed');
-   assert.equal(await selectors.count(),8,'Each supported activity category has exactly one selector');
-   assert.equal(await content.locator('select:visible').count(),0,'Activity selectors must not crowd the overview');
-   await summary.click();
-   assert.equal(await content.locator('select:visible').count(),8);
-   const expedition=content.locator('[data-content-kind="exploration"]'),sanctuary=content.locator('[data-content-kind="sanctuary"]');
-   assert.deepEqual(await expedition.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value)),['off','text']);
-   assert.deepEqual(await sanctuary.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value)),['off','text','both']);
-   assert.equal(await expedition.inputValue(),'text');assert.equal(await sanctuary.inputValue(),'both');
+   const content=frame.locator('#raid-content-modes'),cards=content.locator('[data-content-kind]');
+   assert(await content.isVisible(),'Content preferences always visible');
+   assert.equal(await content.locator('summary,select').count(),0,'No collapses or dropdowns');
+   assert.equal(await cards.count(),8);
+   for(const card of await cards.all()){
+    assert.deepEqual(await card.locator('button[data-mode]').evaluateAll(nodes=>nodes.map(n=>n.dataset.mode)),['off','text','both']);
+    assert.equal(await card.locator('[aria-pressed="true"]').getAttribute('data-mode'),'both');
+   }
+   const expedition=content.locator('[data-content-kind="exploration"]');
    const beforeChange=await page.evaluate(()=>window.writes.length);
-   await expedition.selectOption('off');
+   await expedition.locator('[data-mode="off"]').click();
    await page.waitForFunction(n=>window.writes.length>n,beforeChange,{timeout:8000});
-   assert.equal(await expedition.inputValue(),'off');
-   assert.equal(await content.evaluate(node=>node.open),true,'Changing activity mode must not collapse the disclosure');
+   assert.equal(await expedition.locator('[aria-pressed="true"]').getAttribute('data-mode'),'off');
    const beforeRestore=await page.evaluate(()=>window.writes.length);
-   await expedition.selectOption('text');
+   await expedition.locator('[data-mode="both"]').click();
    await page.waitForFunction(n=>window.writes.length>n,beforeRestore,{timeout:8000});
-   await summary.focus();await summary.press('Enter');
-   assert.equal(await content.evaluate(node=>node.open),false,'Content preferences must close by keyboard');
+   assert(await frame.locator('#recent-raid-log').isVisible());
+   assert.equal(await frame.locator('#recent-raid-log summary').count(),0);
+   await frame.getByRole('tab',{name:'Voice & audio',exact:true}).click();
+   assert.deepEqual(await frame.locator('.voiceName optgroup[label="OFFLINE"] option').evaluateAll(nodes=>nodes.map(n=>n.value)),['yandere','demon-lord']);
+   await frame.locator('#tab-raid-overview').click();
    // Hotfix: navigation is independent of the raid panel; the original Bingo grid remains.
    assert.equal(await frame.locator('#safe-tile-navigation').count(),0,'Experimental navigation must not be initialized in Raid Assistant');
    await frame.getByRole('tab',{name:'Overlay',exact:true}).click();
@@ -1259,8 +1260,8 @@ try{
    await mechanics.press('ArrowRight');
    assert.equal(await tabs.getByRole('tab',{name:'Overlay'}).getAttribute('aria-selected'),'true');
    await tabs.getByRole('tab',{name:'Overlay'}).press('Home');
-   await frame.locator('#tab-raid-overview').click();await frame.locator('.callout-options').evaluate(node=>node.open=true);
-   await frame.locator('#recent-raid-log > summary').waitFor({state:'attached'});
+   await frame.locator('#tab-raid-overview').click();
+   await frame.locator('#recent-raid-log > h3').waitFor({state:'attached'});
    // Drive the actual plugin through the SDK and inspect widget IPC, rather
    // than injecting an already solved preview into the renderer.
    assert(await frame.locator('.bingoGrid').isChecked(),'Default Bingo grid preference');

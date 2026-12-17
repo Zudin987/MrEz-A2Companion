@@ -592,7 +592,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   page.append(back,heading);
   if(s.tab==="meter"){const navRow=make("div","pve-nav"),check=make("button","","PvE Stat Check →");check.type="button";check.onclick=()=>nav("pve-stat");navRow.append(make("span","","DPS Meter"),check);page.append(navRow);}
   if(!enabled(s.id))page.append(make("p","page-description",s.desc));
-  const panel=make("div","panel compact-panel"),toggle=make("label","modulehead"),info=make("span");
+  const panel=make("div","panel compact-panel"+(s.id==="boss-telegraph"?" raid-compact-header":"")),toggle=make("label","modulehead"),info=make("span");
   const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
   info.append(make("b","",enabled(s.id)?"Assistant on":"Assistant off"),state);
   toggle.append(info,switchFor(s));panel.append(toggle);
@@ -702,7 +702,7 @@ const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical 
  {tab:"timers",name:"Test event reminder",desc:"preview timer sound",task:"preview"},
  {"tab":"meter","name":"DPS display columns and averaging","desc":"CP party damage current DPS percent ping FPS","task":"meter-combat"},
  {"tab":"meter","name":"DPS saved appearance presets","desc":"custom profiles import export JSON themes","task":"saved-looks"},
- {"tab":"raid","name":"Raid voice, volume and speed","desc":"audio offline yandere tsundere demon butler","task":"focus:raid-voice"},
+ {"tab":"raid","name":"Raid voice, volume and speed","desc":"audio offline yandere demon lord","task":"focus:raid-voice"},
  {"tab":"raid","name":"Raid overlay appearance","desc":"callout size color text lock contrast","task":"focus:raid-look"},
  {"tab":"combat","name":"Cooldown alert configuration","desc":"skill cooldown timer list tiles popup sound","task":"focus:cooldown"},
  {"tab":"combat","name":"Buff alert configuration","desc":"buff expiry selection tracked effect voice early","task":"focus:buffs"},
