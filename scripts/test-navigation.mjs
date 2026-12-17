@@ -33,3 +33,15 @@ assert.equal(W.project(cube,camera,{width:0,height:0},now),null);
 console.log('Camera-relative waypoint projection tests passed');
 
 assert.equal(N.delta(1081,-719),0);assert.equal(N.delta(-1081,719),0);assert.equal(N.delta(1,359),-2);console.log("PASS navigation angle wrap across repeated rotations");
+
+{
+ let finishOpen,opening=0;const calls=[];
+ const a2={widgets:{open:()=>{opening++;return new Promise(resolve=>finishOpen=resolve);},send:async(_name,data)=>calls.push(data),close:async()=>calls.push("close")}};
+ const controller=N.controller(a2),target={east:10,north:20,height:0,until:Date.now()+60000};
+ controller.ready();controller.update(target);assert.equal(opening,1);
+ controller.update(null);finishOpen();
+ for(let i=0;i<20;i++)await Promise.resolve();
+ assert.equal(calls.length,2);assert.equal(calls[0].navigation,null);assert.equal(calls[1],"close");
+ assert.equal(controller.active(),false);
+}
+console.log("PASS navigation: collection during asynchronous opening never sends stale waypoint");
