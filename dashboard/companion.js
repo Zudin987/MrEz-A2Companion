@@ -985,11 +985,11 @@ $("copy-details").addEventListener("click",()=>{let summary;try{summary=JSON.par
 setText("installed-version",document.querySelector(".version").textContent.trim());
 let updateBusy=false,updateReading=false,updateEpoch=0;
 async function readUpdate(){
- if(!invoke||updateBusy||updateReading)return;
+ if(!invoke||updateReading)return;
  updateReading=true;const revision=updateEpoch;
  try{
   const u=await readNative("companion_update_status");
-  if(updateBusy||revision!==updateEpoch)return;
+  if(revision!==updateEpoch)return;
   setText("update-status",u.message);
   $("update-status").dataset.phase=u.phase;
   $("update-check").textContent=u.phase==="checking"?"Checking…":"Check for updates";
@@ -1000,9 +1000,9 @@ async function readUpdate(){
   $("update-unsigned-row").hidden=u.unsignedInstallation!==true;
   $("update-unsigned").checked=u.unsignedOptIn===true;
   $("update-unsigned").disabled=u.phase==="installing"||u.unsignedInstallation!==true;
-  const running=["checking","downloading","installing"].includes(u.phase);
+  const running=updateBusy||["checking","downloading","installing"].includes(u.phase);
   $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running||(u.unsignedUpdate===true&&u.unsignedOptIn!==true);
-  $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available;
+  $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available||u.installable===false;
  }catch(e){if(revision===updateEpoch&&!updateBusy){setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;$("update-check").disabled=false}}
  finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy&&activeTab==="preferences")readUpdate()}
 }
@@ -1016,7 +1016,20 @@ async function updateAction(command,args={}){
  finally{updateBusy=false;updateEpoch++;await readUpdate()}
 }
 $("update-check").addEventListener("click",()=>updateAction("companion_update_check"));
-$("update-install").addEventListener("click",()=>updateAction("companion_update_install"));
+function confirmSoftwareUpdate(){
+ const dialog=document.createElement("dialog");dialog.className="panel";dialog.id="software-update-dialog";dialog.setAttribute("aria-labelledby","software-update-title");
+ const title=document.createElement("h2");title.id="software-update-title";title.textContent="Companion update";
+ const detail=document.createElement("p");detail.textContent=$("update-version").textContent||$("update-status").textContent;
+ const note=document.createElement("p");note.textContent="AION 2 can stay open. Companion will restart and briefly interrupt tracking.";
+ const actions=document.createElement("div");actions.className="update-actions";
+ const later=document.createElement("button");later.type="button";later.textContent="Later";later.onclick=()=>dialog.close();
+ const install=document.createElement("button");install.type="button";install.className="primary";install.id="software-update-confirm";install.textContent="Download & update";install.disabled=$("update-install").hidden||$("update-install").disabled;install.onclick=()=>{dialog.close();void updateAction("companion_update_install");};
+ actions.append(later,install);dialog.append(title,detail,note,actions);document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+}
+async function openSoftwareUpdate(){
+ nav("preferences");await readUpdate();$("settings-updates").scrollIntoView({block:"start"});if(!document.querySelector("dialog[open]"))confirmSoftwareUpdate();
+}
+$("update-install").addEventListener("click",confirmSoftwareUpdate);
 $("update-auto").addEventListener("change",()=>updateAction("companion_update_auto",{enabled:$("update-auto").checked}));
 $("update-unsigned").addEventListener("change",()=>updateAction("companion_update_unsigned",{enabled:$("update-unsigned").checked}));
 $("reconnect").addEventListener("click",()=>action(()=>invoke("reset_auto_detection"),"Connection detection reset."));
@@ -1051,7 +1064,7 @@ async function start(){
   subscribe(listenOwn,"plugin-event",e=>receive(e.payload)),
   subscribe(listenOwn,"plugin-events",e=>{if(Array.isArray(e.payload))for(const p of e.payload)receive(p)}),
   subscribe(listenOwn,"plugins-changed",()=>{lastList=0;refresh()}),
-  subscribe(listenOwn,"companion-assistant",e=>{if(e.payload==="dps-meter-settings"){nav("meter");const entry=frames.get("dps-meter");if(entry&&!entry.failed)entry.frame.deliver("companionOpenSettings",true);else meterSettingsPending=true;return}const s=specs.find(x=>x.id===e.payload);if(s)nav(s.tab)}),
+  subscribe(listenOwn,"companion-assistant",e=>{if(e.payload==="software-update"){void openSoftwareUpdate();return}if(e.payload==="dps-meter-settings"){nav("meter");const entry=frames.get("dps-meter");if(entry&&!entry.failed)entry.frame.deliver("companionOpenSettings",true);else meterSettingsPending=true;return}const s=specs.find(x=>x.id===e.payload);if(s)nav(s.tab)}),
   subscribe(listenOwn,"companion-request-quit",async()=>{
    if(!sessionLive&&(!enabled("dps-meter")||Date.now()-sessionAt<12000||gameState==="offline")){try{await invoke("quit_app")}catch(e){say(String(e),true)}return}
    try{await window.__TAURI__?.webviewWindow?.getCurrentWebviewWindow()?.show()}catch{}

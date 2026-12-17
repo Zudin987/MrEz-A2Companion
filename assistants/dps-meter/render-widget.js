@@ -26,6 +26,26 @@ if(detailWindow){
 }
 else {
 let trackingOpen=false,trackingButton=null,trackingPanel=null,trackingFields=null;
+let updateState=null,updateButton=null,updateRequested=false;
+function syncUpdate(){
+ if(!current)return;
+ const host=current.standby?root.querySelector(".standby-portrait"):root.querySelector(".meter-header");
+ const visible=!!updateState?.available&&!current.prefs?.historyView&&!!host;
+ if(!updateButton&&visible){
+  updateButton=document.createElement("button");updateButton.type="button";updateButton.className="meter-update-indicator";
+  updateButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v9m-4-4 4 4 4-4"/></svg>';
+  for(const ev of ["pointerdown","dblclick"])updateButton.addEventListener(ev,e=>e.stopPropagation());
+  updateButton.onclick=()=>{if(!meterLocked&&!current?.prefs?.lock)void a2.widget.post({action:"update-open"}).catch(()=>{});};
+ }
+ if(!updateButton)return;
+ if(host&&updateButton.parentNode!==host)host.append(updateButton);
+ updateButton.hidden=!visible;
+ updateButton.disabled=meterLocked||!!current.prefs?.lock;
+ updateButton.dataset.phase=updateState?.phase||"";
+ updateButton.title=updateState?.phase==="downloading"?"Downloading Companion update":updateState?.phase==="error"?"Companion update needs attention":"Companion update available · v"+(updateState?.available||"");
+ updateButton.setAttribute("aria-label",updateButton.title);
+}
+
 function closeTracking(){trackingOpen=false;root.classList.remove("tracking-open");if(trackingPanel)trackingPanel.hidden=true;trackingButton?.setAttribute("aria-expanded","false");const active=document.activeElement;if(active===trackingButton||trackingPanel?.contains(active))active.blur();}
 function buildTracking(){
  trackingButton=MeterRender.action("tracking","Quick tracking",()=>{});trackingButton.className="quick-tracking-button";trackingButton.setAttribute("aria-expanded","false");
@@ -95,7 +115,8 @@ function paint(){if(!current)return;root.hidden=false;
   }
  }
  StandbyCard.setWallpaper(root,wallpaperValue);
- syncTracking(prefs,standby);
+ syncTracking(prefs,standby);syncUpdate();
+ if(!updateRequested){updateRequested=true;void a2.widget.post({action:"update-status"}).catch(()=>{updateRequested=false;});}
  if(!grip){grip=document.createElement("span");grip.className="meter-resize";grip.title="Drag to resize overlay";root.append(grip);
   grip.addEventListener("pointerdown",e=>{if(e.button!==0||meterLocked||current.prefs?.lock)return;e.stopPropagation();e.preventDefault();const width=Math.max(320,Math.min(640,Number(current.prefs?.width)||398));drag={x:e.screenX,start:width,width,id:e.pointerId};grip.setPointerCapture(e.pointerId);});
   grip.addEventListener("pointermove",e=>{if(!drag||e.pointerId!==drag.id)return;e.stopPropagation();const scale=parseFloat(root.style.getPropertyValue("--scale"))||1;drag.width=Math.max(320,Math.min(640,Math.round(drag.start+(e.screenX-drag.x)/scale)));MeterRender.resize(root,drag.width);});
@@ -120,7 +141,7 @@ document.addEventListener("keydown",e=>{
  }else return;
  e.preventDefault();
 });
-a2.on("locked",v=>{meterLocked=v===true;if(meterLocked){drag=null;closeTracking();}if(current)syncTracking(current.prefs||{},current.standby);});
+a2.on("locked",v=>{meterLocked=v===true;if(meterLocked){drag=null;closeTracking();}if(current){syncTracking(current.prefs||{},current.standby);syncUpdate();}});
 let lastProof="",proofAt=0;
 function reportBoss(){
  const v=current?.view,p=current?.prefs;
@@ -135,6 +156,7 @@ function reportBoss(){
 document.addEventListener("visibilitychange",reportBoss);
 a2.on("widget",data=>{
  if(!data)return;
+ if(Object.hasOwn(data,"companionUpdate")){updateState=data.companionUpdate;syncUpdate();return;}
  if(Object.hasOwn(data,"standbyWallpaper")){
   if(data.revision===wallpaperRequest&&data.revision===current?.wallpaperRevision){wallpaperValue=StandbyCard.validWallpaper(data.standbyWallpaper)?data.standbyWallpaper:null;StandbyCard.setWallpaper(root,wallpaperValue);}
   return;

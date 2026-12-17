@@ -1474,3 +1474,15 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter:is([data-bar-edge=fire],[data-bar-edge=water])[data-bar-shape=original] .meter-row .meter-bar{inset:0 auto 0 0;width:calc(100% * var(--fill));transform:none;transition-property:width}
 .meter:is([data-bar-edge=fire],[data-bar-edge=water])[data-bar-shape=original][data-bar-direction=right] .meter-row .meter-bar{inset:0 0 0 auto}
 .theme-gallery [data-theme-preview=ember-atelier] .theme-thumb{background:#241d1b}.theme-gallery [data-theme-preview=ember-atelier] .theme-thumb span{background:repeating-linear-gradient(175deg,#ffffff12 0 1px,transparent 2px 4px),linear-gradient(90deg,var(--thumb-a),var(--thumb-b));border-radius:2px}.theme-gallery [data-theme-preview=tideglass] .theme-thumb{background:#15242e}.theme-gallery [data-theme-preview=tideglass] .theme-thumb span{background:linear-gradient(125deg,var(--thumb-a) 0 30%,#d0e4ec88 30% 43%,var(--thumb-b) 43% 65%,#80c6d5 65% 72%,var(--thumb-a) 72%);border-radius:3px}
+
+/* The status indicator is independent of hover-only controls and meter rendering. */
+.meter .meter-update-indicator{position:absolute;top:2px;right:2px;width:22px;height:22px;display:grid;place-items:center;padding:0;border:1px solid #70d9a34a;border-radius:7px;background:#13251ee8;color:#87e1ae;z-index:5;cursor:pointer}
+.meter .meter-update-indicator svg{width:15px;height:15px}
+.meter .meter-update-indicator[hidden]{display:none!important}
+.meter .meter-update-indicator:disabled{cursor:default;opacity:.75}
+.meter .meter-update-indicator[data-phase="error"],.meter .meter-update-indicator[data-phase="manual"]{color:#f1c47d;border-color:#c69e5555;background:#302718e8}
+.meter .meter-update-indicator[data-phase="downloading"]{color:#8bcafa}
+.meter .meter-update-indicator:hover,.meter .meter-update-indicator:focus-visible{outline:1px solid currentColor}
+.meter .meter-header:has(.meter-update-indicator:not([hidden])) .meter-summary{padding-right:25px}
+.meter .meter-header:has(.meter-update-indicator:not([hidden])) .meter-actions{right:25px}
+.meter.is-standby .meter-update-indicator{top:7px;right:70px;width:25px;height:25px}
