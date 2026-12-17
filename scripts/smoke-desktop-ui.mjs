@@ -342,6 +342,8 @@ try{
  assert.equal(await shell.locator('#pve-class').inputValue(),'Ranger');
  assert.equal(await shell.locator('#pve-class').isDisabled(),true);
  assert.equal(await shell.locator('#pve-baseline').isEnabled(),true);
+ assert(await shell.locator('#pve-overview-page').isVisible());assert(await shell.locator('#pve-simulator-page').isHidden());
+ await shell.locator('#pve-simulator-tab').click();assert(await shell.locator('#pve-overview-page').isHidden());
  await shell.locator('#pve-baseline').click();
  await shell.locator('#pve-aura').selectOption('mantra10');
  await shell.locator('#pve-food').selectOption('crit');
@@ -349,6 +351,7 @@ try{
  await shell.locator('#pve-position').selectOption('back');
  await shell.locator('#pve-doom').check();
  assert.match(await shell.locator('#pve-scenario-body tr').last().textContent(),/1,195.*2,094/);
+ await shell.locator('#pve-breakdown-tab').click();assert(await shell.locator('#pve-simulator-page').isHidden());
  assert.match(await shell.locator('#pve-sources').textContent(),/Genus Insight.*100/);
  assert.equal(await shell.evaluate(()=>window.pveArmoryReads||0),0,'Armory must not be fetched automatically');
  await shell.locator('#pve-armory-refresh').click();
@@ -1192,7 +1195,9 @@ try{
    assert(await preview.isHidden(),'Experimental preview must not add a primary control');
    await fineSummary.click();
    assert(await frame.locator('#opacity').isVisible());assert(await frame.locator('#size').isVisible());
-   await preview.locator('summary').click();
+   assert(await preview.isHidden(),'Experimental preview remains hidden in normal settings');
+   // Developer-only harness: expose the retained preview to test its model.
+   await preview.evaluate(node=>{node.hidden=false;});await preview.locator('summary').click();
    const yaw=preview.locator('[data-yaw]');
    assert(await yaw.isVisible());
    await yaw.fill('0');
@@ -1201,7 +1206,7 @@ try{
    // Preview input is coalesced to the next animation frame; verify the actual rendered result.
    await preview.locator('[data-status]').filter({hasText:'Off-screen arrow · Simulated camera'}).waitFor();
    assert.equal(await preview.locator('[data-status]').textContent(),'Off-screen arrow · Simulated camera');
-   await preview.locator('summary').click();
+   await preview.locator('summary').click();await preview.evaluate(node=>{node.hidden=true;});
    await fineSummary.click();
   }
   const primary=frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible');
