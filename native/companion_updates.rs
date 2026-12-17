@@ -3,7 +3,7 @@
 use std::{path::PathBuf,sync::{Mutex,OnceLock},time::{Duration,Instant}};
 use serde::{Deserialize,Serialize};
 use sha2::{Digest,Sha256};
-use tauri::Manager;
+use tauri::{Manager,Emitter};
 use crate::app::AppState;
 
 const API:&str="https://api.github.com/repos/Zudin987/MrEz-A2Companion";
@@ -13,6 +13,8 @@ const UNSIGNED_ASSET:&str="MrEz-A2Companion-x64-unsigned-opt-in-setup.exe";
 const UNSIGNED_OPT_IN:&str="companion.update.unsignedOptIn.v1";
 const MAX:u64=128*1024*1024;
 const AUTO:&str="companion.update.auto";
+const CACHE:&str="companion.update.cache.v2";
+const RATE_LIMIT:&str="companion.update.rateLimitUntil.v2";
 const ATTEMPT:&str="companion.update.attempt";
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
@@ -24,10 +26,10 @@ impl Default for Status {
 struct Release {tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
 #[derive(Deserialize)]
 struct Asset {id:u64,name:String,size:u64,digest:Option<String>,state:String}
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
 enum UpdateKind { Signed, Unsigned }
 impl UpdateKind {fn asset(self)->&'static str{match self{Self::Signed=>ASSET,Self::Unsigned=>UNSIGNED_ASSET}}}
-#[derive(Clone,Debug,PartialEq,Eq)]
+#[derive(Clone,Debug,PartialEq,Eq,Serialize,Deserialize)]
 struct Candidate {version:String,id:u64,size:u64,digest:String,kind:UpdateKind}
 #[derive(Clone,Debug,PartialEq,Eq)]
 enum Publisher { Signed(String), Unsigned, Invalid }
@@ -90,6 +92,40 @@ struct State {status:Status, candidate:Option<Candidate>, last_check:Option<Inst
 static STATE:OnceLock<Mutex<State>>=OnceLock::new();
 fn state()->&'static Mutex<State>{STATE.get_or_init(||Mutex::new(State{status:Status::default(),candidate:None,last_check:None,busy:false}))}
 fn lock()->std::sync::MutexGuard<'static,State>{state().lock().unwrap_or_else(|p|p.into_inner())}
+
+fn unix_now()->u64 {std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()}
+#[derive(Serialize,Deserialize)]
+struct UpdateCache { checked:u64, installed:String, available:Option<String>, candidate:Option<Candidate>, phase:String, message:String }
+fn save_cache(app:&tauri::AppHandle){
+ let cache={let s=lock();UpdateCache{checked:unix_now(),installed:app.package_info().version.to_string(),available:s.status.available.clone(),candidate:s.candidate.clone(),phase:s.status.phase.clone(),message:s.status.message.clone()}};
+ if let Some(state)=app.try_state::<AppState>(){if let Ok(raw)=serde_json::to_string(&cache){state.settings.set(CACHE,&raw);let _=state.settings.flush();}}
+}
+fn restore_cache(app:&tauri::AppHandle){
+ let Some(state)=app.try_state::<AppState>() else{return};
+ let Some(raw)=state.settings.get(CACHE) else{return};
+ let Ok(c)=serde_json::from_str::<UpdateCache>(&raw) else{return};
+ let now=unix_now();
+ if c.installed!=app.package_info().version.to_string()||c.checked>now||now-c.checked>24*3600||!matches!(c.phase.as_str(),"available"|"manual"|"current"|"unpublished"){return}
+ let mut s=lock();
+ s.last_check=Instant::now().checked_sub(Duration::from_secs(now-c.checked));
+ s.status.available=c.available;s.candidate=c.candidate;s.status.phase=c.phase;s.status.message=c.message;
+}
+fn rate_until(app:&tauri::AppHandle)->u64{
+ app.try_state::<AppState>().and_then(|s|s.settings.get(RATE_LIMIT)).and_then(|v|v.parse::<u64>().ok()).unwrap_or(0)
+}
+fn rate_limited(app:&tauri::AppHandle)->bool{rate_until(app)>unix_now()}
+fn record_rate_limit(app:&tauri::AppHandle,headers:&reqwest::header::HeaderMap){
+ let now=unix_now();
+ let retry=headers.get("retry-after").and_then(|v|v.to_str().ok()).and_then(|v|v.parse::<u64>().ok()).map(|s|now.saturating_add(s)).unwrap_or(0);
+ let reset=headers.get("x-ratelimit-reset").and_then(|v|v.to_str().ok()).and_then(|v|v.parse::<u64>().ok()).unwrap_or(0);
+ let until=retry.max(reset).max(now+900);
+ if let Some(s)=app.try_state::<AppState>(){s.settings.set(RATE_LIMIT,&until.to_string());let _=s.settings.flush();}
+}
+pub fn notify_meter(app:&tauri::AppHandle){
+ let data={let s=lock();serde_json::json!({"phase":s.status.phase,"available":s.status.available})};
+ let _=app.emit_to("pw_dps-meter_meter","plugin-event",serde_json::json!({"plugin":"dps-meter","event":"widget","data":{"companionUpdate":data}}));
+}
+
 struct Busy;
 impl Busy {
  fn claim()->Result<Self,String>{let mut s=lock();if s.busy{return Err("An update operation is already running.".into())}s.busy=true;Ok(Self)}
@@ -148,7 +184,7 @@ fn settings_only(window:&tauri::WebviewWindow)->Result<(),String>{
 fn client()->Result<reqwest::Client,String>{
  reqwest::Client::builder().user_agent("MrEz-A2Companion-Updater")
  .redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(12))
- .timeout(Duration::from_secs(180)).build().map_err(|_|"Could not initialize update connection.".into())
+ .timeout(Duration::from_secs(600)).build().map_err(|_|"Could not initialize update connection.".into())
 }
 fn request(client:&reqwest::Client,url:String,accept:&str)->reqwest::RequestBuilder{
  client.get(url).header("Accept",accept).header("X-GitHub-Api-Version","2022-11-28")
@@ -162,11 +198,12 @@ async fn limited(mut r:reqwest::Response,cap:usize)->Result<Vec<u8>,String>{
  Ok(out)
 }
 async fn latest(app:&tauri::AppHandle)->Result<Latest,String>{
+ if rate_limited(app){return Err("GitHub update checks are temporarily rate-limited. The next check is scheduled automatically.".into())}
  let http=client()?;
  let res=request(&http,format!("{API}/releases/latest"),"application/vnd.github+json").send().await.map_err(|_|"Could not contact GitHub releases.")?;
  match res.status().as_u16(){
   200=>{},
-  403|429=>return Err("GitHub update check rate-limited. Try again later.".into()),
+  403|429=>{record_rate_limit(app,res.headers());return Err("GitHub update check rate-limited. The next check is scheduled automatically.".into())},
   404=>return Ok(Latest::Unpublished),
   _=>return Err("GitHub releases temporarily unavailable.".into())
  }
@@ -199,34 +236,44 @@ fn select_candidate(assets:Vec<Asset>,next:[u32;3],publisher:&Publisher)->Result
  Ok(Latest::Available(Candidate{version:v,id:a.id,size:a.size,digest,kind}))
 }
 async fn check(app:&tauri::AppHandle)->Result<(),String>{
+ if rate_limited(app){return Ok(())}
  let _busy=Busy::claim()?;
- {let mut s=lock();s.last_check=Some(Instant::now());s.candidate=None;s.status.available=None;}
+ {let mut s=lock();if s.last_check.is_some_and(|t|t.elapsed()<Duration::from_secs(300)){return Ok(())}s.last_check=Some(Instant::now());}
  message("checking","Checking public GitHub releases…");
- match latest(app).await{
+ let result=match latest(app).await{
   Ok(Latest::Available(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
-  Ok(Latest::ManualOnly(v))=>{message("manual",format!("Version {v} requires a manual download from GitHub Releases. This installation cannot use its automatic update format."));Ok(())},
-  Ok(Latest::Current)=>{message("current","You are running the latest published version.");Ok(())},
-  Ok(Latest::NewerInstalled)=>{message("current","This development build is newer than the latest published release.");Ok(())},
-  Ok(Latest::Unpublished)=>{message("unpublished","No public release has been published yet. Automatic updates will be available after publication.");Ok(())},
+  Ok(Latest::ManualOnly(v))=>{let mut s=lock();s.candidate=None;s.status.available=Some(v.clone());s.status.phase="manual".into();s.status.message=format!("Version {v} requires a manual download from GitHub Releases.");Ok(())},
+  Ok(other)=>{let mut s=lock();s.candidate=None;s.status.available=None;let (phase,text)=match other{Latest::Current=>("current","You are running the latest published version."),Latest::NewerInstalled=>("current","This development build is newer than the latest published release."),_=>("unpublished","No public release has been published yet.")};s.status.phase=phase.into();s.status.message=text.into();Ok(())},
   Err(e)=>{message("error",&e);Err(e)}
- }
+ };
+ if result.is_ok(){save_cache(app);}
+ notify_meter(app);result
 }
 fn asset_host(url:&reqwest::Url)->bool{
  url.scheme()=="https"&&url.username().is_empty()&&url.password().is_none()&&url.port_or_known_default()==Some(443)&&matches!(url.host_str(),Some("release-assets.githubusercontent.com"|"objects.githubusercontent.com"))
 }
-async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
- let http=client()?;
- let mut r=http.get(format!("https://github.com/Zudin987/MrEz-A2Companion/releases/download/v{}/{}",c.version,c.kind.asset())).send().await.map_err(|e|format!("Installer request failed: {e}"))?;
- for _ in 0..3 {
-  if !r.status().is_redirection(){break;}
+async fn open_download(http:&reqwest::Client,c:&Candidate,offset:u64)->Result<reqwest::Response,String>{
+ let url=format!("https://github.com/Zudin987/MrEz-A2Companion/releases/download/v{}/{}",c.version,c.kind.asset());
+ let get=|url:String|{let req=http.get(url).header(reqwest::header::ACCEPT_ENCODING,"identity");if offset>0{req.header(reqwest::header::RANGE,format!("bytes={offset}-"))}else{req}};
+ let mut r=get(url).send().await.map_err(|e|format!("Installer request failed: {e}"))?;
+ for _ in 0..3{
+  if !r.status().is_redirection(){break}
   let raw=r.headers().get(reqwest::header::LOCATION).and_then(|v|v.to_str().ok()).ok_or("Invalid installer redirect.")?;
   let url=reqwest::Url::parse(raw).map_err(|_|"Invalid installer download URL.")?;
   if !asset_host(&url){return Err("Unexpected installer download host.".into())}
-  // Only GitHub's HTTPS release CDN is an allowed redirect target.
-  r=http.get(url).send().await.map_err(|e|format!("Installer download failed: {e}"))?;
+  r=get(url.to_string()).send().await.map_err(|e|format!("Installer download failed: {e}"))?;
  }
- if !r.status().is_success(){return Err(format!("GitHub installer download returned HTTP {}.",r.status().as_u16()))}
- if r.content_length().is_some_and(|n|n!=c.size){return Err("Installer length mismatch.".into())}
+ Ok(r)
+}
+fn valid_range(raw:&str,offset:u64,size:u64)->bool{
+ let Some(rest)=raw.strip_prefix("bytes ") else{return false};
+ let Some((span,total))=rest.split_once('/') else{return false};
+ let Some((start,end))=span.split_once('-') else{return false};
+ start.parse::<u64>().ok()==Some(offset)&&end.parse::<u64>().ok()==size.checked_sub(1)&&total.parse::<u64>().ok()==Some(size)&&offset<size
+}
+async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
+ use tokio::io::{AsyncWriteExt,AsyncSeekExt};
+ let http=client()?;
  let dir=app.try_state::<AppState>().ok_or("Application is not ready.")?.app_data_dir.join("updates");
  std::fs::create_dir_all(&dir).map_err(|_|"Cannot create local update directory.")?;
  let mut rand=[0u8;16];getrandom::fill(&mut rand).map_err(|_|"Cannot create secure temporary name.")?;
@@ -234,17 +281,35 @@ async fn download(app:&tauri::AppHandle,c:&Candidate)->Result<PathBuf,String>{
  let path=dir.join(format!("companion-update-{nonce}.exe"));
  let mut file=tokio::fs::OpenOptions::new().write(true).create_new(true).open(&path).await.map_err(|_|"Cannot create installer file.")?;
  let result=async{
-   use tokio::io::AsyncWriteExt;
-   let mut hash=Sha256::new();let mut count=0u64;
-   while let Some(chunk)=r.chunk().await.map_err(|_|"Installer download interrupted.")?{
-     count=count.saturating_add(chunk.len() as u64);
-     if count>c.size||count>MAX{return Err("Installer exceeded expected size.".to_string())}
-     hash.update(&chunk);file.write_all(&chunk).await.map_err(|_|"Could not write installer.")?;
+  let mut hash=Sha256::new();let mut count=0u64;let mut last_pct=0;
+  for attempt in 0..=4{
+   if attempt>0{tokio::time::sleep(Duration::from_secs(1u64<<attempt.min(3))).await;}
+   let mut r=match open_download(&http,c,count).await{Ok(r)=>r,Err(e)=>{if attempt==4{return Err(e)}continue}};
+   let code=r.status().as_u16();
+   if code==429||code==403{return Err(format!("Installer download refused (HTTP {code}). Try again later."))}
+   if code==200{
+    if count>0{file.set_len(0).await.map_err(|_|"Could not reset installer.")?;file.seek(std::io::SeekFrom::Start(0)).await.map_err(|_|"Could not seek installer.")?;count=0;hash=Sha256::new();last_pct=0;}
+   }else if code==206&&count>0{
+    let range=r.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v|v.to_str().ok()).unwrap_or("");
+    if !valid_range(range,count,c.size){return Err("UPD-RANGE: Invalid installer resume range.".into())}
+   }else if attempt<4&&(code==408||code>=500){continue}
+   else{return Err(format!("GitHub installer download returned HTTP {code}."))}
+   if r.content_length().is_some_and(|n|n!=c.size-count){return Err("UPD-SIZE: Installer length mismatch.".into())}
+   loop{
+    let chunk=match r.chunk().await{Ok(Some(c))=>c,Ok(None)=>break,Err(_)=>break};
+    if count.saturating_add(chunk.len() as u64)>c.size||count.saturating_add(chunk.len() as u64)>MAX{return Err("Installer exceeded expected size.".into())}
+    file.write_all(&chunk).await.map_err(|_|"Could not write installer.")?;hash.update(&chunk);count+=chunk.len() as u64;
+    let pct=count*100/c.size;
+    if pct>=last_pct+5||pct==100{last_pct=pct;message("downloading",format!("Downloading version {}… {pct}%",c.version));}
    }
-   file.sync_all().await.map_err(|_|"Could not save installer.")?;
-   let actual:String=hash.finalize().iter().map(|b|format!("{b:02x}")).collect();
-   if count!=c.size||actual!=c.digest{return Err("Installer verification failed.".into())}
-   Ok::<(),String>(())
+   if count==c.size{
+    file.sync_all().await.map_err(|_|"Could not save installer.")?;
+    let actual:String=hash.finalize().iter().map(|b|format!("{b:02x}")).collect();
+    if actual!=c.digest{return Err("UPD-HASH: Installer checksum mismatch. The file has been discarded; retry or download manually.".into())}
+    return Ok(())
+   }
+  }
+  Err("UPD-NET: Download interrupted after four resume attempts.".into())
  }.await;
  drop(file);
  if let Err(e)=result{let _=tokio::fs::remove_file(&path).await;return Err(e)}
@@ -311,8 +376,8 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
   let Latest::Available(c)=latest(app).await? else{return Err("The available release has changed.".into())};
   if c!=candidate{return Err("Release changed. Check again before installing.".into())}
   if !can_launch() { deferred(); return Ok(()); }
-  message("downloading",format!("Downloading version {}…",candidate.version));
-  let path=download(app,&c).await?;
+  message("downloading",format!("Downloading version {}…",candidate.version));notify_meter(app);
+  let path=match download(app,&c).await{Err(e) if e.starts_with("UPD-HASH")||e.starts_with("UPD-SIZE")||e.starts_with("UPD-RANGE")=>{message("downloading","Retrying with a fresh installer download…");download(app,&c).await?},other=>other?};
   if !can_launch() {
    let _=tokio::fs::remove_file(&path).await;
    deferred();
@@ -343,7 +408,7 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
   Ok::<(),String>(())
  }.await;
  if let Err(e)=&result{message("error",e);}
- result
+ notify_meter(app);result
 }
 #[tauri::command]
 pub fn companion_update_status(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<serde_json::Value,String>{
@@ -373,6 +438,7 @@ pub async fn companion_update_check(app:tauri::AppHandle,window:tauri::WebviewWi
 pub async fn companion_update_install(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{settings_only(&window)?;install(&app,false).await}
 
 pub fn start(app:tauri::AppHandle){
+ restore_cache(&app);
  // Retire the former updater-only credential; public releases need no secret.
  if let Ok(path)=credential(&app){let _=std::fs::remove_file(path);}
 
@@ -385,7 +451,7 @@ pub fn start(app:tauri::AppHandle){
   tokio::time::sleep(Duration::from_secs(12)).await;
   loop{
    {
-    let due={let s=lock();let interval=if s.status.phase=="error"{15*60}else{6*3600};!s.busy&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(interval))};
+    let due={let s=lock();let interval=if s.status.phase=="error"{15*60}else{3600};!s.busy&&!rate_limited(&app)&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(interval))};
     if due{let _=check(&app).await;}
     let ready={let s=lock();!s.busy&&s.status.phase=="available"&&s.candidate.as_ref().is_some_and(|c|consent_allowed(c.kind,unsigned_opt_in(&app)))};
     if ready&&auto(&app)&&!game_open(){let _=install(&app,true).await;}
@@ -397,6 +463,8 @@ pub fn start(app:tauri::AppHandle){
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]
+ fn companion_updater_resume_range(){assert!(valid_range("bytes 10-99/100",10,100));assert!(!valid_range("bytes 9-99/100",10,100));assert!(!valid_range("bytes 10-98/100",10,100));assert!(!valid_range("bytes 10-99/101",10,100));}
  #[test]
  fn companion_updater_manual_allowed_with_game_open_and_auto_waits() {
   assert!(!Status::default().auto);

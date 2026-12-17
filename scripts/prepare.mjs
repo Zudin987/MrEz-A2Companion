@@ -889,7 +889,21 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  // Widget gear button: open only the trusted bundled meter's settings.
  const meterWidgetsPath='src-tauri/src/plugins/widgets.rs';
  let meterWidgets=prepared.get(meterWidgetsPath)||fs.readFileSync(path.join(upstream,meterWidgetsPath),'utf8').replace(/\r\n/g,'\n');
- meterWidgets=replaceOnce(meterWidgets,'    let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });',`    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings") && super::plugin_on(&app,&id){
+ meterWidgets=replaceOnce(meterWidgets,'    let event = serde_json::json!({ "plugin": id, "event": "widget-message", "data": { "name": name, "data": data } });',`    #[cfg(feature = "online")]
+    if id=="dps-meter" && name=="meter" && super::plugin_on(&app,&id){
+        if data.get("action").and_then(|v|v.as_str())==Some("update-status"){
+            crate::companion_updates::notify_meter(&app);return Ok(());
+        }
+        if data.get("action").and_then(|v|v.as_str())==Some("update-open"){
+            let handle=app.clone();
+            tauri::async_runtime::spawn(async move{
+                if crate::app::open_settings_window(handle.clone()).await.is_ok(){
+                    let _=handle.emit_to("settings","companion-assistant","software-update");
+                }
+            });return Ok(());
+        }
+    }
+    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings") && super::plugin_on(&app,&id){
         let handle=app.clone();
         tauri::async_runtime::spawn(async move {
             if crate::app::open_settings_window(handle.clone()).await.is_ok(){
