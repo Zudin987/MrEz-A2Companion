@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const defaults={...MeterLogic.appearanceDefaults,inkContrast:false,accessiblePace:false,meterKeys:"off",barBasis:"leader",percentBasis:"share",overlay:true,lock:false,visibilityMode:"30",preserveEncounter:true,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standbyInfo:"metrics:energy,ping,fps",pvpTimeout:5,scale:110,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all",quickTracking:true,customTrackingPolicy:null,performanceWindow:600};
-let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
+let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastFinalSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
 let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
 const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
@@ -136,10 +136,10 @@ function queueHistory(task){
  historyQueue=run.catch(e=>{showCommittedHistory(archive.current());feedback("History: "+String(e.message||e));});
  return run;
 }
-async function persistFight(view){
+async function persistFight(view,durable=false){
  const {rollingPerformance,partyFrames,...saved}=view;
  if(saved.review){const {buffPrevious,buffLastIdentity,buffLastAt,...review}=saved.review;saved.review=review;}
- showCommittedHistory(await archive.save(saved));
+ showCommittedHistory(await archive.save(saved,{durable}));
 }
 async function removeHistory(entries){
  if(!entries.length)return;
@@ -173,9 +173,9 @@ async function showCapacity(){
  }catch{node.textContent+=" · Storage size unavailable";}
  node.textContent+=warning;
 }
-const saves=CompanionHistory.writer((view,current)=>queueHistory(async()=>{
+const saves=CompanionHistory.writer((view,current,final)=>queueHistory(async()=>{
  if(!current()||(view.last||view.start||0)<MeterLogic.retentionStart(prefs.retention))return;
- await persistFight(view);
+ await persistFight(view,final);
 }),({message,count,failed})=>{
  $("history-retry").hidden=!failed;
  $("history-save-status").textContent=message||(failed?count+" pending · retrying automatically":"");
@@ -191,8 +191,9 @@ function remember(view,force=false){
  if(view.skillDetailsComplete===false&&!force)return;
  if(view.skillDetailsComplete===false)feedback("Saving partial details. A skill checkpoint was missed.");
  if(!force&&Date.now()-lastArchive<15000)return;
- const sig=saveSignature(view);if(sig===lastSaved)return;
- if(saves.add(view,force)){lastSaved=sig;lastArchive=Date.now();}
+ const sig=saveSignature(view);if(force?sig===lastFinalSaved:sig===lastSaved)return;
+ // A final must upgrade an identical live checkpoint to a durable write.
+ if(saves.add(view,force)){lastSaved=sig;if(force)lastFinalSaved=sig;lastArchive=Date.now();}
 }
 function details(r){const v=previewMode?MeterLogic.demo():live||retained;embedded.select(v,r);syncDetailWatch();$("detail").textContent="";MeterDetails.render($("skills"),r,v);}
 function prune(){
@@ -554,7 +555,7 @@ $("history-delete-accept").onclick=()=>{const entry=deleteEntry;if(!entry||delet
 function cancelClear(){clearEntries=null;$("clear-confirm").hidden=true;$("clear").hidden=false;}
  $("clear").onclick=()=>{if(!history.length){feedback("No saved encounters to clear.");return;}clearEntries=[...history];$("clear-question").textContent="Delete "+clearEntries.length+" saved encounter"+(clearEntries.length===1?"":"s")+"? This cannot be undone.";$("clear-confirm").hidden=false;$("clear").hidden=true;$("clear-cancel").focus();};
  $("clear-cancel").onclick=()=>{cancelClear();$("clear").focus();};
- $("clear-accept").onclick=()=>{if(!clearEntries)return;const entries=clearEntries;cancelClear();cancelSingleDelete();$("clear").focus();historyEpoch++;saves.forget(entries.map(e=>e.id));historyLoad++;quickToken++;if(quickFight)detached.clear();quickFight=null;selected=null;historyDetailId=null;renderHistoryReport(true);lastSaved=live?saveSignature(live):"";void queueHistory(async()=>{await removeHistory(entries);paint(true);}).catch(()=>{});};
+ $("clear-accept").onclick=()=>{if(!clearEntries)return;const entries=clearEntries;cancelClear();cancelSingleDelete();$("clear").focus();historyEpoch++;saves.forget(entries.map(e=>e.id));historyLoad++;quickToken++;if(quickFight)detached.clear();quickFight=null;selected=null;historyDetailId=null;renderHistoryReport(true);lastSaved=live?saveSignature(live):"";lastFinalSaved=lastSaved;void queueHistory(async()=>{await removeHistory(entries);paint(true);}).catch(()=>{});};
 $("live").onclick=()=>{historyLoad++;previewMode=false;selectMeterTab("live");$("meter-tab-live").focus({preventScroll:true});};
 for(const id of historyFilterIds){const el=$(id);el.addEventListener(el.tagName==="SELECT"?"change":"input",()=>{historyPage=0;showHistory();});}
 $("history-reset").addEventListener("click",()=>{historyQuick="recent";for(const b of document.querySelectorAll("[data-history-quick]"))b.setAttribute("aria-pressed",String(b.dataset.historyQuick==="recent"));});

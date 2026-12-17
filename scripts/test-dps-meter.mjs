@@ -95,6 +95,44 @@ blocked=null;
 assert.equal((await reopen().recover())[0].last,prior.last,"do not index a write that never committed");
 console.log("PASS fight history recovers interrupted saves and deletions");
 
+// Durable final intent: crash after intent, before record or index commit.
+const finalFight={...fight,last:456,ended:true};
+blocked=History.fightKey(fight.id);
+await assert.rejects(reopen().save(finalFight,{durable:true}),/failed write/);
+assert.equal(stored.get("meter-history-intent-v1").record.last,456);
+blocked=null;
+assert.equal((await reopen().recover())[0].last,456);
+assert.equal(stored.get(History.fightKey(fight.id)).ended,true);
+assert(!stored.has("meter-history-intent-v1"));
+blocked="meter-history-index-v2";
+await assert.rejects(reopen().save({...finalFight,last:789},{durable:true}),/failed write/);
+blocked=null;
+assert.equal((await reopen().recover())[0].last,789);
+// Explicitly deleting a pending final must not resurrect the record.
+blocked=History.fightKey(fight.id);
+await assert.rejects(reopen().save({...finalFight,last:900},{durable:true}),/failed write/);
+blocked=null;
+assert.deepEqual(await reopen().remove([fight]),[]);
+assert(!stored.has(History.fightKey(fight.id)));
+assert(!stored.has("meter-history-intent-v1"));
+// A user can remove a different saved record to free room for a blocked final.
+const other={id:"other",last:10,rows:[]};
+await reopen().save(other);
+blocked=History.fightKey(fight.id);
+await assert.rejects(reopen().save(finalFight,{durable:true}),/failed write/);
+await assert.rejects(reopen().remove([other]),/failed write/);
+assert(!stored.has(History.fightKey(other.id)));
+assert.equal(stored.get("meter-history-intent-v1").record.id,fight.id);
+blocked=null;
+assert.deepEqual((await reopen().recover()).map(f=>f.id),[fight.id]);
+assert(!stored.has("meter-history-intent-v1"));
+// A failed intent write must never claim the new final is durable.
+blocked="meter-history-intent-v1";
+await assert.rejects(reopen().save({...finalFight,last:999},{durable:true}),/failed write/);
+blocked=null;
+assert.equal((await reopen().recover())[0].last,456);
+console.log("PASS durable final intent replay, explicit deletion, space recovery and failed journal write");
+
 const historyFixtures=[{id:"a",targetName:"Boss A",last:1000,ownDps:100,ownDamage:500,total:1000,duration:5000,outcome:"kill",players:["Example"],ownClass:"cleric",dummy:false,partySize:4,performance:{ping:50}},{id:"b",targetName:"Boss B",last:2000,ownDps:200,duration:10000,outcome:"wipe",players:["Other"],ownClass:"ranger",dummy:true,partySize:1},{id:"legacy",targetName:"Boss A",last:3000}];
 assert.deepEqual(m.historyFilter(historyFixtures,{boss:"Boss A",sort:"recent"}).map(x=>x.id),["legacy","a"]);
 assert.deepEqual(m.historyFilter(historyFixtures,{player:"example",job:"cleric",outcome:"kill",party:"group",type:"boss"}).map(x=>x.id),["a"]);
