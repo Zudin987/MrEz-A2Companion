@@ -124,3 +124,17 @@ console.log("PASS major hit retention, bounded priority replacement and adaptive
 }
 const exclusion=P.normalize({exclude:"1, 12"});assert.equal(P.accepted(hit,exclusion),false);assert.equal(P.accepted({...hit,skill:2},exclusion),true);exclusion.exclude="2";assert.equal(P.accepted(hit,exclusion),true);assert.equal(P.accepted({...hit,skill:2},exclusion),false);
 console.log("PASS dense placement equivalence and changing exclusion preferences");
+
+// Preview timing is independent of capture; idle individual mode has only one wake per sample.
+const previewBuffer=new P.HitBuffer();
+assert.equal(P.previewWakeDelay(1420,previewBuffer,{groupMs:100},1000),420);
+previewBuffer.push({...hit,at:1000},{...prefs,group:"Combined",groupMs:100},1000);
+assert.equal(P.previewWakeDelay(1420,previewBuffer,{groupMs:100},1000),100);
+assert.equal(P.previewWakeDelay(1420,previewBuffer,{groupMs:100},1100),1);
+previewBuffer.flush({...prefs,groupMs:100},1100);
+assert.equal(P.previewWakeDelay(1420,previewBuffer,{groupMs:100},1100),320);
+console.log("PASS preview wake scheduling without idle polling");
+
+assert.deepEqual(P.visualCacheLimits(false),{images:96,measurements:512,pool:24});
+assert.deepEqual(P.visualCacheLimits(true),{images:24,measurements:128,pool:6});
+console.log("PASS bounded cosmetic cache pressure policy");

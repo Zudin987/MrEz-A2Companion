@@ -133,6 +133,34 @@ blocked=null;
 assert.equal((await reopen().recover())[0].last,456);
 console.log("PASS durable final intent replay, explicit deletion, space recovery and failed journal write");
 
+// Model the distinct normal and transaction budgets at a tiny scale. The
+// normal record quota can block a save while the intent still fits; deleting
+// a different record must recover the final, not silently discard it.
+const quotaFiles=new Map();
+const normalBudget=700,transactionBudget=1800;
+const bytes=v=>Buffer.byteLength(JSON.stringify(v));
+const quotaDisk={
+ get:async k=>structuredClone(quotaFiles.get(k)??null),
+ set:async(k,v)=>{
+  if(v===null){quotaFiles.delete(k);return;}
+  const metadata=k==="meter-history-index-v2"||k==="meter-history-intent-v1";
+  const used=[...quotaFiles].reduce((n,[key,value])=>n+(key===k?0:bytes(value)),0);
+  if(used+bytes(v)>(metadata?transactionBudget:normalBudget))throw Error("simulated storage full");
+  quotaFiles.set(k,structuredClone(v));
+ }
+};
+const quotaOpen=()=>History.open(quotaDisk,f=>({id:f.id,key:History.fightKey(f.id),last:f.last}));
+const q1={id:"quota-old",last:1,rows:[],payload:"x".repeat(450)};
+const q2={id:"quota-new",last:2,rows:[],payload:"y".repeat(230)};
+await quotaOpen().save(q1);
+await assert.rejects(quotaOpen().save(q2,{durable:true}),/storage full/);
+assert.equal(quotaFiles.get("meter-history-intent-v1").record.id,q2.id);
+assert.equal((await quotaOpen().remove([q1]))[0].id,q2.id);
+assert(!quotaFiles.has(History.fightKey(q1.id)));
+assert(!quotaFiles.has("meter-history-intent-v1"));
+console.log("PASS reserved transaction quota supports explicit cleanup and recovery");
+
+
 const historyFixtures=[{id:"a",targetName:"Boss A",last:1000,ownDps:100,ownDamage:500,total:1000,duration:5000,outcome:"kill",players:["Example"],ownClass:"cleric",dummy:false,partySize:4,performance:{ping:50}},{id:"b",targetName:"Boss B",last:2000,ownDps:200,duration:10000,outcome:"wipe",players:["Other"],ownClass:"ranger",dummy:true,partySize:1},{id:"legacy",targetName:"Boss A",last:3000}];
 assert.deepEqual(m.historyFilter(historyFixtures,{boss:"Boss A",sort:"recent"}).map(x=>x.id),["legacy","a"]);
 assert.deepEqual(m.historyFilter(historyFixtures,{player:"example",job:"cleric",outcome:"kill",party:"group",type:"boss"}).map(x=>x.id),["a"]);
@@ -327,3 +355,50 @@ const standbySource=fs.readFileSync(new URL("../assistants/dps-meter/standby.js"
 // A new character can emit KDA before its first location snapshot.
 const switchMap=PvP.create();switchMap.character({name:"First",serverId:1301});switchMap.area(20);assert(switchMap.add(ev("kill",1),t,5));switchMap.character({name:"Second",serverId:1301});assert(switchMap.add(ev("death",2,t+1),t+1,5));assert.equal(switchMap.view().location,"Unknown location");assert(switchMap.area(700001));assert.equal(switchMap.view().location,"Map 700001");assert.equal(switchMap.view().counts.death,1);assert.equal(switchMap.view().total.kill,0);
 console.log("PASS PvP character switch before new map telemetry");
+
+
+// Independent final slots remain writable while the archive is blocked.
+const pendingFiles=new Map();
+let pendingFault=null;
+const pendingDisk={get:async k=>structuredClone(pendingFiles.get(k)??null),set:async(k,v)=>{
+ if(k===pendingFault)throw Error("pending write fault");
+ if(v===null)pendingFiles.delete(k);else pendingFiles.set(k,structuredClone(v));
+}};
+const pendingOpen=()=>History.finalBacklog(pendingDisk);
+let journal=pendingOpen();
+for(let i=0;i<32;i++)await journal.stage({id:"final-"+i,last:i+1,rows:[]});
+assert.equal(journal.size(),32);
+await assert.rejects(journal.stage({id:"overflow",last:100,rows:[]}),e=>e.code==="HISTORY_BACKLOG_FULL");
+journal=pendingOpen();await journal.load();assert.equal(journal.size(),32);
+await assert.rejects(journal.replayOne(async()=>{throw Error("archive full")}),/archive full/);
+assert.equal(journal.size(),32);
+await journal.stage({id:"final-0",last:99,rows:[]});
+await journal.stage({id:"final-0",last:1,rows:[]});
+assert.equal(pendingFiles.get("meter-final-0").last,99);
+const replayed=[];
+while(await journal.replayOne(async v=>replayed.push(v.id))){} 
+assert.equal(replayed.length,32);assert.equal(new Set(replayed).size,32);
+assert.equal(replayed.at(-1),"final-0");assert.equal(pendingFiles.size,0);
+await journal.stage({id:"ack",last:100,rows:[]});
+pendingFault="meter-final-0";
+await assert.rejects(journal.replayOne(async()=>{}),/pending write fault/);
+pendingFault=null;journal=pendingOpen();await journal.load();assert.equal(journal.size(),1);
+await journal.forget(["ack"]);assert.equal(journal.size(),0);
+await journal.stage({id:"expired",last:1,rows:[]});
+await journal.replayOne(async()=>{throw Error("expired final must not replay");},2);
+assert.equal(journal.size(),0);
+console.log("PASS 32 durable final slots, restart, blocked archive, deduplication, cleanup failure, explicit deletion and retention");
+
+// Final promotion must escape an archive-capacity block on its live checkpoint.
+// The final uses a different (independent) persistence path.
+for(const code of ["HISTORY_CAPACITY","HISTORY_KEY_COLLISION"]){
+ const disk=new Map(),backlog=History.finalBacklog({get:async k=>disk.get(k)??null,set:async(k,v)=>{if(v===null)disk.delete(k);else disk.set(k,structuredClone(v));}});
+ let attempts=[],status;
+ const writer=History.writer(async(view,current,final)=>{attempts.push(final);if(!final)throw Object.assign(Error("Archive blocked"),{code});await backlog.stage(view);},v=>status=v,()=>1000,()=>1,()=>{});
+ const settle=async()=>{for(let i=0;i<100;i++)await Promise.resolve();};
+ writer.add({id:"promoted-final",last:1000,rows:[]},false);await settle();assert.equal(status.blocked,1);
+ writer.add({id:"promoted-final",last:1001,rows:[]},true);await settle();
+ assert.deepEqual(attempts,[false,true]);assert.equal(writer.size(),0);assert.equal(backlog.size(),1);assert.equal(disk.get("meter-final-0").last,1001);
+ const restarted=History.finalBacklog({get:async k=>disk.get(k)??null,set:async(k,v)=>{if(v===null)disk.delete(k);else disk.set(k,v);}});await restarted.load();assert.equal(restarted.size(),1);
+}
+console.log("PASS blocked live checkpoint promotes to durable final without manual retry");

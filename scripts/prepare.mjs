@@ -1215,7 +1215,7 @@ mod companion_premium_cache_tests {
 `;
 prepared.set(dataPath,premiumData);
 plugins=prepared.get(pluginPath);
-prepared.set(pluginPath,replaceOnce(plugins,'    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));','    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));\n    if let Some(state)=app.try_state::<crate::app::AppState>(){result["cacheCounts"]=state.data_storage.companion_cache_counts();let (cooldowns,buffs)=companion_cooldowns::resources();result["cacheCounts"]["cooldowns"]=serde_json::json!(cooldowns);result["cacheCounts"]["buffs"]=serde_json::json!(buffs);}','diagnostic cache sizes'));
+prepared.set(pluginPath,replaceOnce(plugins,'    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));','    result["queueDrops"]=serde_json::json!(DROPPED.load(Ordering::Relaxed));\n    result["criticalQueueDrops"]=serde_json::json!(CRITICAL_DROPPED.load(Ordering::Relaxed));\n    if let Some(state)=app.try_state::<crate::app::AppState>(){result["cacheCounts"]=state.data_storage.companion_cache_counts();let (cooldowns,buffs)=companion_cooldowns::resources();result["cacheCounts"]["cooldowns"]=serde_json::json!(cooldowns);result["cacheCounts"]["buffs"]=serde_json::json!(buffs);}','diagnostic cache sizes'));
 // Native position profiles, deliberately scoped to visible freely positioned widgets.
 const profilePath="src-tauri/src/plugins/widgets.rs";
 prepared.set(profilePath,prepared.get(profilePath)+"\n"+fs.readFileSync(path.join(root,"native/companion_layout_profiles.rs"),"utf8"));
@@ -1225,7 +1225,7 @@ prepared.set(appKey,replaceOnce(mainApp,'            crate::layout::layout_edit_
 prepared.set("src-tauri/src/plugins/companion_dispatch.rs",fs.readFileSync(path.join(root,"native/companion_dispatch.rs"),"utf8"));
 plugins=prepared.get(pluginPath);
 plugins=replaceFunction(plugins,"static DROPPED: std::sync::atomic::AtomicU64", "/// Decoded events reach",
- "mod companion_dispatch;\nuse companion_dispatch::{DROPPED, PendingQueue, wire_size};");
+ "mod companion_dispatch;\nuse companion_dispatch::{DROPPED, CRITICAL_DROPPED, PendingQueue, wire_size};");
 plugins=replaceOnce(plugins,"pending: Mutex<Vec<Pending>>","pending: Mutex<PendingQueue>","incremental queue accounting");
 plugins=plugins.replaceAll("take_ready(&mut pending, Instant::now())","pending.drain_ready(Instant::now())");
 plugins=replaceOnce(plugins,"take_ready(&mut host.pending.lock().unwrap_or_else(|p| p.into_inner()), Instant::now())","host.pending.lock().unwrap_or_else(|p| p.into_inner()).drain_ready(Instant::now())","drain accounted queue");
@@ -1506,9 +1506,21 @@ pub(crate) fn companion_meter_watch(app:tauri::AppHandle,window:tauri::WebviewWi
 }
 #[tauri::command]
 pub fn plugin_list(app: tauri::AppHandle, window: tauri::WebviewWindow)`,"bounded on-demand details command");
-plugins=replaceOnce(plugins,'        if !file.exists() && keys >= MAX_STORED_KEYS {',`        let key_limit=if id=="dps-meter"{272}else{MAX_STORED_KEYS};
-        if !file.exists() && keys >= key_limit {`,'reserve room for meter preferences and journal');
+// Extend only the meter's disk archive. Preserve upstream quotas for every other plugin.
+plugins=replaceOnce(plugins,'    if value.len() > MAX_STORED {\n        return Err("value larger than 1 MB".into());\n    }',`    let history_metadata=id=="dps-meter"&&(key=="meter-history-index-v2"||key=="meter-history-intent-v1");
+    let final_slot=id=="dps-meter"&&key.strip_prefix("meter-final-").and_then(|n|n.parse::<usize>().ok()).is_some_and(|n|n<32&&key==format!("meter-final-{n}"));
+    let value_limit=if id=="dps-meter"&&key=="meter-history-index-v2"{4*MAX_STORED}else if history_metadata{2*MAX_STORED}else{MAX_STORED};
+    if value.len() > value_limit {
+        return Err(format!("value larger than {} MB",value_limit/(1024*1024)));
+    }`,'meter index and intent size allowances');
+plugins=replaceOnce(plugins,'        if !file.exists() && keys >= MAX_STORED_KEYS {',`        let key_limit=if id=="dps-meter"{if history_metadata||final_slot{1064}else{1024}}else{MAX_STORED_KEYS};
+        if !file.exists() && keys >= key_limit {`,'reserve metadata key capacity');
 plugins=plugins.replace('at most {MAX_STORED_KEYS} storage keys','at most {key_limit} storage keys');
+plugins=replaceOnce(plugins,'        if others + value.len() as u64 > MAX_STORED_TOTAL {\n            return Err(format!("plugin storage full ({} MB at most)", MAX_STORED_TOTAL / (1024 * 1024)));\n        }',`        // Normal meter writes cannot consume the reserved transaction budget.
+        let byte_limit=if id=="dps-meter"{if history_metadata||final_slot{176*1024*1024}else{128*1024*1024}}else{MAX_STORED_TOTAL};
+        if others + value.len() as u64 > byte_limit {
+            return Err(format!("plugin storage full ({} MB at most)", byte_limit / (1024 * 1024)));
+        }`,'reserve metadata byte capacity');
 plugins=replaceOnce(plugins,'    let file=data_file(&app,&id,&key)?;\n    match std::fs::read_to_string(file) {',`    let file=data_file(&app,&id,&key)?;
     if id=="dps-meter"&&key=="meter-capacity"{
         let (mut keys,mut bytes)=(0usize,0u64);
@@ -1518,7 +1530,7 @@ plugins=replaceOnce(plugins,'    let file=data_file(&app,&id,&key)?;\n    match 
                 bytes+=entry.metadata().map_err(|e|e.to_string())?.len();keys+=1;
             }
         }
-        return Ok(Some(serde_json::json!({"keys":keys,"limit":272,"bytes":bytes,"max":MAX_STORED_TOTAL}).to_string()))
+        return Ok(Some(serde_json::json!({"keys":keys,"limit":1024,"bytes":bytes,"max":128*1024*1024,"transactionMax":176*1024*1024}).to_string()))
     }
     match std::fs::read_to_string(file) {`,'read actual meter storage capacity');
 prepared.set(pluginPath,plugins);
@@ -1702,7 +1714,7 @@ pulsePlugins=replaceOnce(pulsePlugins,'        if !self.flusher.swap(true, Order
                     for h in &mut hits {if let Some(skill)=h["skill"].as_i64(){h["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(skill as i32));}}
                 }
                 if companion_pulse::enabled() && generation==companion_pulse::generation() {
-                    emit_plugin(&pulse_app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"generation":generation,"hits":hits}}));
+                    emit_plugin(&pulse_app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"generation":generation,"hits":hits,"memoryPressure":companion_memory::pressured()}}));
                 }
             }) {
                 Ok(())=>true,
@@ -1720,8 +1732,8 @@ pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_conne
                             if !hits.is_empty(){if let Some(state)=app.try_state::<AppState>() {
                                 for h in &mut hits {if let Some(skill)=h["skill"].as_i64(){h["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(skill as i32));}}
                             }}
-                            if generation==companion_pulse::generation() && (!hits.is_empty()||second_due) {emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"generation":generation,"hits":hits}}));}
-                        } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"generation":companion_pulse::generation(),"hits":[]}}));}`,'bounded floater stream');
+                            if generation==companion_pulse::generation() && (!hits.is_empty()||second_due) {emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":true,"generation":generation,"hits":hits,"memoryPressure":companion_memory::pressured()}}));}
+                        } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"generation":companion_pulse::generation(),"hits":[],"memoryPressure":companion_memory::pressured()}}));}`,'bounded floater stream');
 prepared.set(pluginPath,pulsePlugins);
 let pulseWidgets=prepared.get(profilePath);
 pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"))','floater recovery');

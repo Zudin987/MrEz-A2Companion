@@ -3,6 +3,22 @@ use super::{Pending, companion_policy, take_ready};
 use std::{io, sync::atomic::{AtomicU64, Ordering}, time::Instant};
 
 pub(super) static DROPPED: AtomicU64 = AtomicU64::new(0);
+pub(super) static CRITICAL_DROPPED: AtomicU64 = AtomicU64::new(0);
+const RESERVED_EVENTS: usize = 32;
+const RESERVED_BYTES: usize = 512 * 1024;
+
+fn protected(event: &str) -> bool {
+    companion_policy::map_event(event) || companion_policy::raid_mechanic_event(event)
+}
+fn transition(event: &str) -> bool {
+    matches!(event, "decoded:raid-map-loaded" | "decoded:shop-map-loaded" |
+        "decoded:map-loaded" | "decoded:map" | "decoded:map-position")
+}
+fn fits_protected(count: usize, bytes: usize, next: usize) -> bool {
+    count < companion_policy::MAX_PENDING + RESERVED_EVENTS &&
+        next <= companion_policy::MAX_EVENT_BYTES &&
+        bytes.checked_add(next).is_some_and(|v| v <= companion_policy::MAX_PENDING_BYTES + RESERVED_BYTES)
+}
 
 #[derive(Default)]
 pub(super) struct PendingQueue {
@@ -16,23 +32,37 @@ impl PendingQueue {
     pub(super) fn bytes(&self) -> usize { self.bytes }
 
     pub(super) fn enqueue(&mut self, item: Pending) {
+        let important=protected(&item.event);
         if item.wire_bytes <= companion_policy::MAX_EVENT_BYTES {
-            if companion_policy::map_event(&item.event) || companion_policy::raid_mechanic_event(&item.event) {
+            if important {
+                // Preserve the existing eviction behavior for ordinary traffic,
+                // but do not evict another protected event just to stay at the
+                // ordinary limit. A bounded reserve absorbs critical bursts.
                 while !self.is_empty() && !companion_policy::fits(self.len(), self.bytes, item.wire_bytes) {
-                    let index = self.entries.iter()
-                        .position(|entry| !companion_policy::map_event(&entry.event) && !companion_policy::raid_mechanic_event(&entry.event));
-                    let Some(index)=index.or_else(|| if companion_policy::map_event(&item.event){self.entries.iter().position(|entry|!companion_policy::map_event(&entry.event)).or(Some(0))}else{None}) else {break};
-                    self.bytes -= self.entries.remove(index).wire_bytes;
-                    note_drop("map or raid mechanic priority");
+                    let Some(index)=self.entries.iter().position(|entry| !protected(&entry.event)) else {break};
+                    let removed=self.entries.remove(index);
+                    self.bytes -= removed.wire_bytes;
+                    note_drop(false,"protected event priority");
+                }
+                // A real map transition still takes precedence at the hard
+                // ceiling. Shop/invite events must not displace raid mechanics.
+                if transition(&item.event) {
+                    while !self.is_empty() && !fits_protected(self.len(), self.bytes, item.wire_bytes) {
+                        let index=self.entries.iter().position(|entry|!transition(&entry.event)).unwrap_or(0);
+                        let removed=self.entries.remove(index);
+                        self.bytes -= removed.wire_bytes;
+                        note_drop(protected(&removed.event),"transition at critical reserve limit");
+                    }
                 }
             }
-            if companion_policy::fits(self.len(), self.bytes, item.wire_bytes) {
+            let fits=if important{fits_protected(self.len(),self.bytes,item.wire_bytes)}else{companion_policy::fits(self.len(),self.bytes,item.wire_bytes)};
+            if fits {
                 self.bytes += item.wire_bytes;
                 self.entries.push(item);
                 return;
             }
         }
-        note_drop("bounded queue");
+        note_drop(important,"bounded queue");
     }
 
     pub(super) fn drain_ready(&mut self, now: Instant) -> Vec<Pending> {
@@ -50,7 +80,11 @@ impl PendingQueue {
     }
 }
 
-fn note_drop(reason: &str) {
+fn note_drop(critical: bool, reason: &str) {
+    if critical {
+        let n=CRITICAL_DROPPED.fetch_add(1, Ordering::Relaxed)+1;
+        if n.is_power_of_two(){tracing::warn!("Companion: protected decoder queue dropped {n} events ({reason})");}
+    }
     let n = DROPPED.fetch_add(1, Ordering::Relaxed) + 1;
     if n.is_power_of_two() {
         tracing::warn!("Companion: decoder queue dropped {n} events ({reason})");
@@ -111,6 +145,32 @@ mod tests {
         assert!(queue.entries.iter().any(|e|e.event=="decoded:boss-cast"));
         assert!(queue.entries.iter().any(|e|e.event=="decoded:raid-map-loaded"));
         assert_eq!(queue.bytes(),companion_policy::MAX_PENDING*4);
+    }
+
+    #[test]
+    fn protected_burst_has_bounded_reserve_without_ordinary_consumption() {
+        let now=Instant::now();
+        let entry=|event:&str,wire_bytes:usize| Pending {at:now,settle:false,read_ms:0,plugin:"raid".into(),event:event.into(),data:serde_json::Value::Null,wire_bytes};
+        let mut queue=PendingQueue::default();
+        for _ in 0..companion_policy::MAX_PENDING {queue.enqueue(entry("decoded:boss-cast",4));}
+        queue.enqueue(entry("decoded:cube-spawn",4));
+        assert_eq!(queue.len(),companion_policy::MAX_PENDING);
+        for _ in 0..RESERVED_EVENTS {queue.enqueue(entry("decoded:boss-skill",4));}
+        assert_eq!(queue.len(),companion_policy::MAX_PENDING+RESERVED_EVENTS);
+        queue.enqueue(entry("blackMarket",4));
+        assert!(!queue.entries.iter().any(|e|e.event=="blackMarket"));
+        assert_eq!(queue.entries.iter().filter(|e|e.event=="decoded:boss-cast").count(),companion_policy::MAX_PENDING);
+        queue.enqueue(entry("decoded:raid-map-loaded",4));
+        assert_eq!(queue.len(),companion_policy::MAX_PENDING+RESERVED_EVENTS);
+        assert!(queue.entries.iter().any(|e|e.event=="decoded:raid-map-loaded"));
+        queue.drain_ready(now);
+        assert!(queue.is_empty());assert_eq!(queue.bytes(),0);
+        let mut queue=PendingQueue::default();
+        let max=companion_policy::MAX_EVENT_BYTES;
+        for _ in 0..(companion_policy::MAX_PENDING_BYTES+RESERVED_BYTES)/max {queue.enqueue(entry("decoded:boss-cast",max));}
+        assert_eq!(queue.bytes(),companion_policy::MAX_PENDING_BYTES+RESERVED_BYTES);
+        queue.enqueue(entry("decoded:boss-skill",1));
+        assert_eq!(queue.bytes(),companion_policy::MAX_PENDING_BYTES+RESERVED_BYTES);
     }
 
     #[test]

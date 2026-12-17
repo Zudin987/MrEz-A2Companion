@@ -24,6 +24,7 @@ function schedule(){
 a2.on("widget",view=>{
  if(!view||typeof view!=="object")return;
  if(view.epoch!==epoch){clearTimeout(ackTimer);ackTimer=0;epoch=view.epoch;last=0;clear();engine.reset();latencySum=latencyCount=stale=diagAt=0;}
+ engine.setMemoryPressure(view.memoryPressure===true);
  const next=JSON.stringify(view.prefs);if(next!==signature){signature=next;prefs=CombatPulse.normalize(view.prefs);clear();}
  if(view.clear){clear();return;}
  const hits=(Array.isArray(view.hits)?view.hits:[]).slice(-128).filter(h=>h&&Number.isSafeInteger(h.seq)&&h.seq>last);engine.prewarm(hits.filter(h=>CombatPulse.freshHit(h)));

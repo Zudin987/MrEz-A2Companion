@@ -122,13 +122,36 @@ async function applyTracking(){
 }
 $("capture-preset").onchange=()=>selectTrackingPreset($("capture-preset").value);
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();syncTrackingPreset();void applyTracking();});
-const historyKey=CompanionHistory.fightKey;
+const historyKey=CompanionHistory.fightKey,historyLimit=CompanionHistory.capacity;
 function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
+const finalBacklog=CompanionHistory.finalBacklog(a2.storage);
+let backlogTimer=null,backlogBusy=false,backlogError="",backlogDelay=2000,writerStatus={message:"",count:0,failed:false};
+function historyStatus(){
+ const durable=finalBacklog.size(),failed=writerStatus.failed||!!backlogError;
+ $("history-retry").hidden=!failed;
+ $("history-save-status").textContent=[writerStatus.message||(writerStatus.count?writerStatus.count+" awaiting save":""),durable?durable+" pending on disk":"",backlogError].filter(Boolean).join(" · ");
+}
+function scheduleBacklog(delay=0){
+ if(backlogTimer!==null||backlogBusy)return;
+ backlogTimer=setTimeout(()=>{
+  backlogTimer=null;backlogBusy=true;
+  void queueHistory(async()=>{
+   await finalBacklog.load();
+   if(finalBacklog.size())await finalBacklog.replayOne(record=>persistFight(record),MeterLogic.retentionStart(savedRetention));
+   backlogError="";backlogDelay=2000;
+  }).catch(e=>{backlogError=String(e.message||e);backlogDelay=Math.min(120000,backlogDelay*2);})
+    .finally(()=>{backlogBusy=false;historyStatus();if(backlogError||finalBacklog.size())scheduleBacklog(backlogError?backlogDelay:0);});
+ },delay);
+}
+function retryBacklog(){
+ if(backlogTimer!==null){clearTimeout(backlogTimer);backlogTimer=null;}
+ backlogDelay=2000;scheduleBacklog();
+}
 function showCommittedHistory(next){
  if(next===history)return;
  const oldLength=history.length;history=next;historyDirty=true;
- if(oldLength<225&&history.length>=225)feedback("History: "+history.length+"/250 encounters. Free space before recording stops; no saved fights are deleted automatically.");if(visible&&activeMeterTab==="history")void showCapacity();
+ if(oldLength<Math.floor(historyLimit*.9)&&history.length>=Math.floor(historyLimit*.9))feedback("History: "+history.length+"/"+historyLimit+" encounters. Free space before recording stops; no saved fights are deleted automatically.");if(visible&&activeMeterTab==="history")void showCapacity();
  if(visible&&activeMeterTab==="history")showHistory();
 }
 function queueHistory(task){
@@ -136,16 +159,20 @@ function queueHistory(task){
  historyQueue=run.catch(e=>{showCommittedHistory(archive.current());feedback("History: "+String(e.message||e));});
  return run;
 }
-async function persistFight(view,durable=false){
+function archiveSnapshot(view){
  const {rollingPerformance,partyFrames,...saved}=view;
  if(saved.review){const {buffPrevious,buffLastIdentity,buffLastAt,...review}=saved.review;saved.review=review;}
- showCommittedHistory(await archive.save(saved,{durable}));
+ return saved;
+}
+async function persistFight(view,durable=false){
+ showCommittedHistory(await archive.save(archiveSnapshot(view),{durable}));
 }
 async function removeHistory(entries){
  if(!entries.length)return;
  saves.forget(entries.map(e=>e.id));for(const e of entries)historyMetadataCache.delete(e.id);if(comparisonBase&&entries.some(e=>e.id===comparisonBase.id))comparisonBase=null;
+ await finalBacklog.forget(entries.map(e=>e.id));
  showCommittedHistory(await archive.remove(entries));
- saves.retry();
+ saves.retry();retryBacklog();
  if(quickFight&&entries.some(x=>x.id===quickFight.id)){quickFight=null;quickToken++;detached.clear();paint(true);}
 }
 async function loadHistory(){
@@ -165,23 +192,33 @@ $("detail-lock").onchange=async()=>{const node=$("detail-lock"),value=node.check
 const overlay=Companion.overlay("meter",{width:398,height:115},feedback),detailOverlay=Companion.overlay("player-details",()=>detailSize||{width:500,height:760},feedback);
 async function showCapacity(){
  const node=$("history-capacity");
- node.textContent=history.length+" / 250 encounters";
- const warning=history.length>=250?" · Full: new fights cannot be saved":history.length>=225?" · Nearly full":"";
+ const count=history.length;
+ node.textContent=count+" / "+historyLimit+" encounters";
+ let warning=count>=historyLimit?" · Full: new fights cannot be saved":count>=Math.floor(historyLimit*.9)?" · Nearly full":"";
  try{
   const c=await a2.storage.get("meter-capacity");
-  if(c?.max>0)node.textContent=history.length+" / 250 encounters · "+(c.bytes/1048576).toFixed(1)+" / "+(c.max/1048576).toFixed(0)+" MB · "+Math.max(0,Math.min(250-history.length,c.limit-c.keys-1))+" record slots before byte limit";
+  if(c?.max>0){
+   node.textContent=history.length+" / "+historyLimit+" encounters · "+(c.bytes/1048576).toFixed(1)+" / "+(c.max/1048576).toFixed(0)+" MB normal storage budget";
+   if(c.bytes>=c.max||c.keys>=c.limit)warning=" · Storage budget reached; free space to record new fights";
+   else if(c.bytes>=c.max*.9||c.keys>=c.limit*.9)warning=" · Nearly full";
+  }
  }catch{node.textContent+=" · Storage size unavailable";}
  node.textContent+=warning;
 }
 const saves=CompanionHistory.writer((view,current,final)=>queueHistory(async()=>{
  if(!current()||(view.last||view.start||0)<MeterLogic.retentionStart(prefs.retention))return;
- await persistFight(view,final);
-}),({message,count,failed})=>{
- $("history-retry").hidden=!failed;
- $("history-save-status").textContent=message||(failed?count+" pending · retrying automatically":"");
- if(message)feedback(message);
+ if(final){
+  // Stage independently of archive capacity, then release the RAM job.
+  await finalBacklog.stage(archiveSnapshot(view));historyStatus();scheduleBacklog();
+ }else{
+  await finalBacklog.load();
+  if(current()&&!finalBacklog.has(view.id))await persistFight(view);
+ }
+}),state=>{
+ writerStatus=state;historyStatus();
+ if(state.message)feedback(state.message);
 });
-$("history-retry").onclick=()=>saves.retry();
+$("history-retry").onclick=()=>{saves.retry();retryBacklog();};
 function saveSignature(view){
  return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.attempt,view.skillDetailsComplete,
   MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms,view.review?.buffMarkers?.at(-1)?.ms]);
@@ -563,7 +600,7 @@ $("history-reset").onclick=()=>{for(const id of historyFilterIds){const e=$(id);
 $("history-compare-select").onchange=async()=>{const token=++compareRequest,selectedId=selected?.id,id=$("history-compare-select").value;if(!id){comparisonBase=null;renderHistoryReport(true);return;}const meta=history.find(f=>String(f.id)===id&&f.id!==selectedId&&f.id!==live?.id);if(!meta)return;try{const fight=await a2.storage.get(meta.key);if(token!==compareRequest||selected?.id!==selectedId)return;if(!fight||fight.id!==meta.id||!history.some(f=>f.id===meta.id)||!Array.isArray(fight.rows))throw Error("Saved comparison details are unavailable.");comparisonBase=fight;renderHistoryReport(true);}catch(e){if(token===compareRequest&&selected?.id===selectedId){comparisonBase=null;drawComparison();Companion.put($("history-comparison"),String(e.message||e));}}};
 $("history-pin").onclick=()=>{compareRequest++;if(selected){comparisonBase=selected;renderHistoryReport(true);}};
 $("history-unpin").onclick=()=>{compareRequest++;comparisonBase=null;renderHistoryReport(true);};
-$("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,250)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
+$("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,historyLimit)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
 $("appearance-preview").onclick=()=>{previewMode=!previewMode;embedded.clear();$("skills").replaceChildren();$("appearance-preview").textContent=previewMode?"Return to live data":"Preview appearance";paint(true);};
 a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="details-save-size"){detailSize=detailSizeValue(data.size);void saveDetailSize(detailSize);}else if(data?.action==="detail-lock-state")$("detail-lock").checked=data.locked===true;return;}if(name!=="meter")return;
  if(data?.action==="quick-tracking"&&!prefs.lock&&prefs.quickTracking!==false){if(practiceState.active||practiceBusy||!appliedPolicy||quickFight)return;const key=data.value?.key,value=data.value?.value;if(key==="preset"&&["party","all","abyss","custom"].includes(value)){selectTrackingPreset(value);return;}const valid=key==="scope"?["self","party","nearby"].includes(value):key==="targets"?["boss","current","all"].includes(value):["dungeon","dummy","world","abyss","protect"].includes(key)&&typeof value==="boolean";if(valid){const field=$("capture-"+key);if(typeof value==="boolean")field.checked=value;else field.value=value;captureWarning();syncTrackingPreset();void applyTracking();}return;}
@@ -989,7 +1026,7 @@ async function start(){await a2.ready();detailSize=detailSizeValue(await a2.stor
  const saved=await a2.storage.get("meter-appearance-presets");if(saved!=null&&!Array.isArray(saved))throw Error("Saved looks could not be read safely; restart or restore before editing.");
  if(Array.isArray(saved))customPresets=saved.filter(x=>x&&typeof x.name==="string"&&x.name.length<=40&&x.values&&typeof x.values==="object").slice(0,12).map(x=>({name:x.name,values:MeterLogic.completeLook(x.values)})).filter(x=>x.values&&x.name.trim());
  syncPresetList();syncControls();
- prune();ready=true;document.body.dataset.meterReady="true";if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
+ prune();ready=true;scheduleBacklog();document.body.dataset.meterReady="true";if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
 start().catch(e=>{document.body.dataset.meterReady="false";feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
 a2.on("companionTask",id=>{
  if(id==="changes"){

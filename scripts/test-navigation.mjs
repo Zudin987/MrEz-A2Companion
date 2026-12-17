@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
-const N=vm.runInNewContext(fs.readFileSync(new URL('../assistants/shared/navigation.js',import.meta.url),'utf8')+'\nDirectionNavigation');
+const N=vm.runInNewContext(fs.readFileSync(new URL('../assistants/shared/navigation.js',import.meta.url),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout});
 const now=10000,target={east:10,north:0,height:3,until:now+100};
 assert.equal(N.guidance(target,{},now).angle,90);
 assert.equal(N.guidance(target,{travel:{degrees:90,until:now+10}},now).angle,0);
@@ -45,3 +45,23 @@ assert.equal(N.delta(1081,-719),0);assert.equal(N.delta(-1081,719),0);assert.equ
  assert.equal(controller.active(),false);
 }
 console.log("PASS navigation: collection during asynchronous opening never sends stale waypoint");
+
+{
+ let now=1000,seq=0;const timers=new Map(),calls=[];
+ const schedule=(fn,ms)=>{const id=++seq;timers.set(id,{fn,at:now+ms});return id;};
+ const cancel=id=>timers.delete(id);
+ const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
+ async function advance(ms){now+=ms;const due=[...timers].filter(([,t])=>t.at<=now);for(const [id,t] of due){if(timers.delete(id))t.fn();}await settle();}
+ let opens=0,sends=0,closes=0;
+ const a2={widgets:{open:async()=>{if(++opens===1)throw Error("open transient");},send:async(_n,d)=>{if(d.navigation&&++sends===1)throw Error("send transient");calls.push(d.navigation);},close:async()=>{if(++closes===1)throw Error("close transient");}}};
+ const c=N.controller(a2,"navigation",{clock:()=>now,schedule,cancel});
+ c.ready();const target={east:10,north:20,height:0,until:now+3000};
+ c.update(target);await settle();assert.equal(opens,1);
+ await advance(250);assert.equal(opens,2);assert.equal(sends,1);
+ await advance(500);assert.equal(sends,2);assert.equal(calls.at(-1),target);
+ await advance(2501);assert.equal(closes,1);
+ await advance(250);assert.equal(closes,2);assert.equal(c.active(),false);assert.equal(timers.size,0);
+ // A failed open must not resurrect a target collected during backoff.
+ opens=0;const fresh={...target,until:now+1000};c.update(fresh);await settle();c.update(null);await settle();await advance(1000);assert.equal(opens,1);assert.equal(c.active(),false);assert.equal(timers.size,0);
+}
+console.log("PASS navigation: transient open/send/close recovery, automatic expiry and no resurrection");

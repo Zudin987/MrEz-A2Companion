@@ -90,9 +90,10 @@ assert.equal(recovered.rows[0].partialSkills,true);
 assert.equal(recovered.rows[0].skills[0].damage,9000);
 assert.equal(m.compareFights(fight,recovered).comparable,false);
 await archive.save(fight);
-for(let i=1;i<250;i++)await archive.save({...fight,id:"limit:"+i});
-assert.equal(archive.current().length,250);
-await assert.rejects(archive.save({...fight,id:"over-limit"}),/250/);
+for(let i=1;i<history.capacity;i++)await archive.save({...fight,id:"limit:"+i});
+assert.equal(history.capacity,1000);
+assert.equal(archive.current().length,1000);
+await assert.rejects(archive.save({...fight,id:"over-limit"}),/1000/);
 assert.equal(storage.get(history.fightKey(fight.id)).rows[0].skills.length,1);
 let capacityAttempts=0,capacityStatus,scheduled=0;
 const capacityQueue=history.writer(async view=>{capacityAttempts++;await archive.save(view);},s=>capacityStatus=s,Date.now,()=>{scheduled++;return 1;},()=>{});
@@ -122,7 +123,12 @@ const pr=m.personalRange({...fight,timeline:[[0,100],[5000,100]],ownTimeline:[[0
 assert.equal(pr.damage,125);assert.equal(pr.dps,12.5);assert.equal(pr.crit,60);assert.equal(m.personalRange({...fight,timeline:[[0,100]],ownTimelinePartial:true,ownTimeline:[]},0,5000),null);
 console.log("PASS personal range: aligned damage, observed hits and all-hit crit");
 console.log("PASS roadmap foundations: selected buckets, ordered casts, anonymous report fields, cast retention validation");
-console.log("PASS archive recovery: preserved prior skill checkpoint and 250 records at count limit");
+assert.equal(archive.current().length,history.capacity);
+const bulk=archive.current().slice();
+await archive.remove(bulk);
+assert.equal(archive.current().length,0);
+assert.equal([...storage.keys()].filter(k=>k.startsWith("fight-")).length,0);
+console.log("PASS archive recovery: preserved prior skill checkpoint, 1000-record limit and bulk deletion");
 
 assert.equal(m.appearance({barBrightness:900}).barBrightness,180);assert.equal(m.appearance({barFill:"metal",fontFamily:"bahnschrift"}).barFill,"metal");assert.equal(m.appearance({accentColor:"url(bad)"}).accentColor,undefined);assert.equal(m.appearance({accentColor:"#AABBCC"}).accentColor,"#aabbcc");assert.equal(m.appearance({barFill:"bad"}).barFill,undefined);assert.match(m.visualColor("cleric",{...m.appearanceDefaults,barBrightness:145}),/^#[0-9a-f]{6}$/);assert.equal(m.appearance({animation:"gentle"}).animation,"gentle");console.log("PASS visual token validation and palette");
 

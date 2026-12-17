@@ -165,26 +165,38 @@ $("reset-display").onclick=async()=>{
   }catch(error){feedback("Could not unlock the overlay. "+String(error.message||error));}
   finally{$("overlay").disabled=$("lock").disabled=$("reset-display").disabled=false;}
 };
+async function readAppearance(storage,lock) {
+  const saved=await storage.get("appearance");
+  if(saved!=null&&(typeof saved!=="object"||Array.isArray(saved)))throw Error("Invalid saved appearance");
+  const next={overlay:saved?.overlay===true,lock:saved?.lock===true};
+  // Do not expose an unlocked overlay when the stored lock could not be applied.
+  if(next.overlay)await lock(next.lock);
+  return next;
+}
+let appearanceTimer=null,appearanceClosed=false,appearanceAttempts=0;
+async function loadAppearance(){
+  if(appearanceClosed)return;
+  try{
+    const next=await readAppearance(a2.storage,value=>a2.widgets.lock(value));
+    if(appearanceClosed)return;
+    prefs=next;$("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;
+    ready=true;$("overlay").disabled=$("lock").disabled=$("reset-display").disabled=false;
+    if(appearanceAttempts)feedback("");
+    render();
+  }catch(error){
+    if(appearanceClosed)return;
+    const delays=[1000,3000,8000],delay=delays[appearanceAttempts++];
+    feedback("Appearance unavailable. Saved preferences are protected. "+(delay?"Retrying automatically. ":"Restart Companion to retry. ")+String(error.message||error));
+    if(delay)appearanceTimer=setTimeout(()=>{appearanceTimer=null;void loadAppearance();},delay);
+  }
+}
 async function start() {
-  // Protect saved appearance when storage is temporarily unreadable.
+  // Live readings and daily history remain independent from appearance loading.
   $("overlay").disabled=$("lock").disabled=$("reset-display").disabled=true;
   await a2.ready();
-  let saved;
-  try {
-    saved=await a2.storage.get("appearance");
-    if(saved!=null&&(typeof saved!=="object"||Array.isArray(saved)))throw Error("Invalid saved appearance");
-  } catch(error) {
-    feedback("Appearance could not be read. Saved preferences are protected; restart Companion to retry. "+String(error.message||error));
-    return;
-  }
-  prefs = {overlay: saved?.overlay === true, lock: saved?.lock === true};
-  $("overlay").checked = prefs.overlay;
-  $("lock").checked = prefs.lock;
-  if (prefs.overlay) await a2.widgets.lock(prefs.lock).catch(() => {});
-  ready = true;
-  $("overlay").disabled=$("lock").disabled=$("reset-display").disabled=false;
-  render();
+  await loadAppearance();
 }
+window.addEventListener("pagehide",()=>{appearanceClosed=true;clearTimeout(appearanceTimer);},{once:true});
 start().catch(error => feedback(String(error.message || error)));
 $("copy-csv").onclick=async()=>{
  const out=$("csv-output");

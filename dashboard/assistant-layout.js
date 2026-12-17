@@ -291,6 +291,11 @@
    const parent=find(id);
    if(parent){target=parent;message=why;}
   }
+  if(target.closest(".pulse-panel")&&target.closest(".pulse-control")?.hidden){
+   const dependency={"pulse-anchorX":"pulse-displayMode","pulse-anchorY":"pulse-displayMode","pulse-layout":"pulse-displayMode","pulse-overlapMode":"pulse-displayMode","pulse-separateRegions":"pulse-displayMode","pulse-motion":"pulse-displayMode","pulse-heavyMotion":"pulse-displayMode","pulse-distance":"pulse-displayMode","pulse-effectIntensity":"pulse-effect","pulse-effectTier":"pulse-effect","pulse-impactShake":"pulse-reducedMotion"};
+   const key=dependency[target.id];
+   if(key&&find(key))guide(key,"This control depends on the highlighted option. Your settings are unchanged.");
+  }
   if(target.id==="view"&&!target.getClientRects().length){
    target=root.querySelector(".event-tabs:not([hidden]) [aria-pressed=true]")||root.querySelector("#event-browse")||target;
   }

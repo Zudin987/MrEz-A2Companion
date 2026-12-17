@@ -1,10 +1,12 @@
 // Each data file and its index is atomically replaced by the native store.
 // The single intent key lets an interrupted pair finish on the next read.
 const CompanionHistory = (() => {
+  // Bounded on-disk archive; only summaries remain resident in the renderer.
+  const capacity = 1000;
   const indexKey = "meter-history-index-v2";
   const intentKey = "meter-history-intent-v1";
   const fightKey = id => "fight-" + String(id).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 55);
-  const validKeys = keys => Array.isArray(keys) && keys.length <= 250
+  const validKeys = keys => Array.isArray(keys) && keys.length <= capacity + 1
     && keys.every(key => typeof key === "string" && /^fight-[a-zA-Z0-9_-]{1,55}$/.test(key));
   const durableSave = intent => intent?.version === 2 && intent.action === "save"
     && typeof intent.id === "string" && intent.id.length > 0 && intent.key === fightKey(intent.id)
@@ -65,7 +67,7 @@ const CompanionHistory = (() => {
       if (intent.action === "save" && intent.id && intent.key === fightKey(intent.id)) {
         const record = await storage.get(intent.key);
         if (record?.id === intent.id && Array.isArray(record.rows)) await publishRecord(record);
-      } else if (intent.action === "remove" && Array.isArray(intent.keys) && intent.keys.length <= 250
+      } else if (intent.action === "remove" && Array.isArray(intent.keys) && intent.keys.length <= capacity
         && intent.keys.every(key => typeof key === "string" && /^fight-[a-zA-Z0-9_-]{1,55}$/.test(key))) {
         await deleteRecords(new Set(intent.keys));
       } else {
@@ -92,8 +94,8 @@ const CompanionHistory = (() => {
             })};
           }
         }
-        if (!index.some(entry => entry.id === record.id) && index.length >= 250) {
-          throw Object.assign(Error("250 saved fights reached. Clear history or choose a shorter retention period. Unsaved fights are held in a bounded queue."),{code:"HISTORY_CAPACITY"});
+        if (!index.some(entry => entry.id === record.id) && index.length >= capacity) {
+          throw Object.assign(Error(capacity+" saved fights reached. Clear history or choose a shorter retention period. Unsaved fights are held in a bounded queue."),{code:"HISTORY_CAPACITY"});
         }
         if (index.some(entry => entry.key === key && entry.id !== record.id)) {
           throw Object.assign(Error("An encounter already uses this archive key."),{code:"HISTORY_KEY_COLLISION"});
@@ -133,6 +135,66 @@ const CompanionHistory = (() => {
       },
       current() { return index; },
     };
+  }
+
+  // Fixed, independently discoverable files: no manifest can become detached
+  // from its record on a crash. Callers serialize operations with archive writes.
+  // Keep only IDs/slots in memory; load one payload at a time for replay.
+  function finalBacklog(storage) {
+    const limit=32, key=slot=>"meter-final-"+slot;
+    let slots=null;
+    async function load(){
+      if(slots)return;
+      const found=new Map();
+      for(let slot=0;slot<limit;slot++){
+        const record=await storage.get(key(slot));
+        if(record===null)continue;
+        if(!record||typeof record.id!=="string"||!record.id||!Array.isArray(record.rows)||found.has(record.id))
+          throw Error("Pending encounter journal needs recovery; slot "+slot+" is invalid or duplicated.");
+        found.set(record.id,{slot,last:record.last||record.start||0});
+      }
+      slots=found;
+    }
+    async function stage(record){
+      await load();
+      if(typeof record?.id!=="string"||!record.id||!Array.isArray(record.rows))throw Error("Invalid finalized encounter.");
+      const prior=slots.get(record.id);
+      let slot=prior?.slot;
+      if(prior&&prior.last>(record.last||record.start||0))return;
+      if(slot===undefined){
+        const used=new Set([...slots.values()].map(x=>x.slot));
+        for(let i=0;i<limit;i++)if(!used.has(i)){slot=i;break;}
+        if(slot===undefined)throw Object.assign(Error("32 pending encounters on disk. Free history space or retry recovery."),{code:"HISTORY_BACKLOG_FULL"});
+      }else if(record.skillDetailsComplete===false){
+        const old=await storage.get(key(slot));
+        if(old?.id===record.id)record={...record,rows:record.rows.map(row=>{
+          if(row.skillDetailsIncluded)return row;
+          const previous=old.rows.find(r=>r.id===row.id&&r.name===row.name);
+          return previous?.skills?.length?{...row,skills:previous.skills,partialSkills:true}:row;
+        })};
+      }
+      await storage.set(key(slot),record);
+      slots.set(record.id,{slot,last:record.last||record.start||0});
+    }
+    async function forget(ids){
+      await load();
+      for(const id of ids){
+        const item=slots.get(id);
+        if(item){await storage.set(key(item.slot),null);slots.delete(id);}
+      }
+    }
+    async function replayOne(save,cutoff=0){
+      await load();
+      const first=[...slots].sort((a,b)=>a[1].last-b[1].last)[0];
+      if(!first)return false;
+      const [id,item]=first,record=await storage.get(key(item.slot));
+      if(record?.id!==id||!Array.isArray(record.rows))throw Error("Pending encounter journal changed unexpectedly.");
+      if(item.last>=cutoff)await save(record);
+      // Acknowledged archive write (or explicit retention expiry) precedes cleanup.
+      await forget([id]);
+      return true;
+    }
+    return {load,stage,forget,replayOne,has:id=>slots?.has(id)===true,size:()=>slots?.size||0,limit};
   }
 
   // Keep at most one pending snapshot per fight. A failed final cannot hold
@@ -180,7 +242,9 @@ const CompanionHistory = (() => {
           pending.delete(expendable.view.id);
         }
         const retry=old?.tries&&(!final||old.final);
-        pending.set(view.id,{view,final,after:retry?old.after:0,tries:retry?old.tries:0,blocked:old?.blocked||false,error:old?.error});
+        // A final uses the independent disk backlog, not the live archive write.
+        // Do not inherit a live checkpoint's permanent error or retry delay.
+        pending.set(view.id,{view,final,after:retry?old.after:0,tries:retry?old.tries:0,blocked:retry?old.blocked:false,error:retry?old.error:undefined});
         void drain();return true;
       },
       retry(){for(const job of pending.values()){job.after=0;job.blocked=false;}void drain();},
@@ -199,7 +263,7 @@ const CompanionHistory = (() => {
     if(!original)return record;
     let hash=2166136261;for(const ch of JSON.stringify([origin,identity]))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
     const prefix="import-"+(hash>>>0).toString(16)+"-"+String(origin).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,26);
-    for(let i=0;i<=250;i++){const id=prefix+(i?"-"+i:"");if(!existing.some(e=>fightKey(e.id)===fightKey(id)))return {...record,id,importOrigin:origin};}
+    for(let i=0;i<=capacity;i++){const id=prefix+(i?"-"+i:"");if(!existing.some(e=>fightKey(e.id)===fightKey(id)))return {...record,id,importOrigin:origin};}
     throw Error("Could not allocate a distinct encounter ID.");
   }
   function parseBackup(text){
@@ -230,5 +294,5 @@ const CompanionHistory = (() => {
     }
     return data.records;
   }
-  return {open,fightKey,writer,parseBackup,importCandidate};
+  return {open,fightKey,writer,finalBacklog,parseBackup,importCandidate,capacity};
 })();

@@ -70,6 +70,12 @@ const beforeInvalidate=changes;c.invalidate();assert(!c.allowed());assert(change
 mode="purchase";await tick();assert(!c.allowed());mode="grid";await tick();assert(!c.allowed());await tick();assert(c.allowed());
 area={x:130,y:80,width:2560,height:1440};await tick();assert(!c.allowed());await tick();assert(c.allowed());
 mode="generic";await tick();assert(!c.allowed());assert.equal([...timers.values()][0].ms,85);clock+=6500;await tick();assert.equal(expirations,0);mode="grid";await tick();await tick();assert(c.allowed());mode="generic";await tick();clock+=13000;await tick();assert.equal(expirations,1);c.watch(false);assert.equal(timers.size,0);
+// A long temporary capture interruption must recover without another stock event.
+mode="grid";c.watch(true);await tick();await tick();assert(c.allowed());
+mode="unfocused";await tick();assert(!c.allowed());
+clock+=21000;await tick();assert.equal(expirations,1);assert.equal([...timers.values()][0].ms,1000);
+mode="grid";await tick();assert(!c.allowed());await tick();assert(c.allowed());
+mode="unfocused";await tick();clock+=61000;await tick();assert.equal(expirations,2);c.watch(false);assert.equal(timers.size,0);
 const idleReads=reads;assert.equal(c.invalidate(),false);assert.equal(reads,idleReads);assert.equal(timers.size,0);
 mode="grid";c.watch(true);await tick();await tick();assert(c.allowed());c.watch(false);assert.equal(timers.size,0);
 // An in-flight capture from a previous session must not confirm a reopened shop.
