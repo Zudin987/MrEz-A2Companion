@@ -253,18 +253,18 @@ const restoreTimers=new Function("CHIMES","byId","items",
  timerSource.slice(timerSource.indexOf("function restore(raw)"),timerSource.indexOf("function rememberCache()"))+
  timerSource.slice(timerSource.indexOf("function validServer"),timerSource.indexOf("function switchServer"))+
  "\nreturn restore")({},new Map(),[]);
-assert.equal(restoreTimers(null).community,false);
+assert.equal(restoreTimers(null).community,true);
 assert.deepEqual(restoreTimers(null).pins,["festival-elyos","invasion-elyos"]);
 assert.equal(restoreTimers(null).autoFactionPins,true);
 assert.equal(restoreTimers({pins:[]}).autoFactionPins,false);
 assert.equal(new Set(restoreTimers(null).pins).size,2);
 assert.equal(restoreTimers({pins:[]}).pins.length,0);
-assert.equal(restoreTimers({visualVersion:1}).community,false);
+assert.equal(restoreTimers({visualVersion:1}).community,true);
 assert.equal(restoreTimers({visualVersion:1,community:true}).community,true);
-assert.equal(restoreTimers({communityVersion:1}).community,false);
+assert.equal(restoreTimers({communityVersion:1}).community,true);
 assert.equal(restoreTimers({communityVersion:1,community:true}).community,true);
-assert.equal(restoreTimers({community:false}).community,false);
-console.log("PASS community reports are opt-in for new users and existing choices are preserved");
+assert.equal(restoreTimers({community:false}).community,true);
+console.log("PASS community reports remain enabled for new and legacy preferences");
 
 const perfSource=read("performance-monitor","plugin.js");
 const dailyCsv=new Function(perfSource.slice(perfSource.indexOf("function dailyCsv"),perfSource.indexOf('$("export-csv").onclick'))+"\nreturn dailyCsv")();

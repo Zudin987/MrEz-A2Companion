@@ -155,7 +155,7 @@ async function loadHistory(){
  await a2.storage.set("meter-history",null);
 }
 
-let detailSize=null,detailSession=0,autoDummyDetailId=null;
+let detailSize=null,detailSession=0,autoDummyDetailId=null,detailAutoFit=false;
 const detailSizeValue=v=>v&&Number.isFinite(v.width)&&Number.isFinite(v.height)?{width:Math.max(380,Math.min(4000,Math.round(v.width))),height:Math.max(260,Math.min(4000,Math.round(v.height)))}:null;
 const saveDetailSize=Companion.latest(v=>a2.storage.set("meter-detail-size",v),feedback);
 $("detail-lock").onchange=async()=>{const node=$("detail-lock"),value=node.checked;node.disabled=true;try{await a2.widgets.send("player-details",{detailControl:"lock",locked:value});}catch(e){node.checked=!value;feedback(String(e));}finally{node.disabled=false;}};
@@ -220,7 +220,7 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
  if(visible&&activeMeterTab==="live")trackingEvidence();
  const shown=currentDisplay(),v=previewMode?MeterLogic.demo():live||retained;
  if(!prefs.overlay)detached.clear();
- if(prefs.overlay&&!quickFight&&live?.dummy===true&&!live.idle&&!live.ended&&live.id!=null&&autoDummyDetailId!==live.id){const own=MeterLogic.rows(live).find(r=>r.own&&Number(r.damage)>0);if(own){autoDummyDetailId=live.id;detailSession++;detached.select(live,own);}}
+ if(prefs.overlay&&!quickFight&&live?.dummy===true&&!live.idle&&!live.ended&&live.id!=null&&autoDummyDetailId!==live.id){const own=MeterLogic.rows(live).find(r=>r.own&&Number(r.damage)>0);if(own){autoDummyDetailId=live.id;detailAutoFit=true;detailSession++;detached.select(live,own);}}
  const windowData=detached.update(quickFight||(manualLast?lastEncounter:null)||live||retained,!!quickFight);
  const practiceView=v?.dummy===true?v:null;const panelData=visible&&activeMeterTab==="live"?embedded.update(practiceView):null;
  syncDetailWatch();
@@ -259,7 +259,7 @@ function paintDetails(current){
  const {row:detail,view:v,status:detailStatus}=current;
  const {id,start,targetName,duration,performance,truncated,captureScope,observedOnly,timeline}=v;
  const rows=MeterLogic.rows(v).map(({id,damage})=>({id,damage}));
- void detailOverlay({detail,detailSize,detailSession,view:{id,start,targetName,duration,performance:detail.own?performance:null,
+ void detailOverlay({detail,detailSize,detailSession,autoFit:detailAutoFit,view:{id,start,targetName,duration,performance:detail.own?performance:null,
   truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],deathSkillNames:detail.own?v.deathSkillNames:null,ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,review:{markers:v.review?.markers,buffMarkers:detail.own?v.review?.buffMarkers:[]},rows:rows.map(r=>({...r,own:detail.own&&r.id===detail.id})),detailStatus}});
 }
 let buffSample=null;
@@ -553,7 +553,7 @@ a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?
  if(data?.action==="pvp-collapse"&&!prefs.lock){pvpCollapsed=true;paint(true);return;}
  if(data?.action==="last-encounter"&&!prefs.lock&&!quickFight&&lastEncounter&&(!live||live.idle)){manualLast=true;standbyForIdle=false;paint(true);return;}
  if(data?.action==="standby"&&!prefs.lock&&!quickFight&&(!live||live.idle)&&gameRunning){manualLast=false;standbyForIdle=true;paint(true);return;}
- if(data?.action==="history"){const token=++quickToken;if(!data.value){quickFight=null;paint(true);return;}const entry=history.find(f=>f.id===data.value);if(entry){const saved=await a2.storage.get(entry.key).catch(()=>null);if(token===quickToken&&currentDisplay()&&saved&&Array.isArray(saved.rows)){quickFight=saved;paint(true);}}return;}if(data?.action==="details"){const source=quickFight||currentDisplay(),row=MeterLogic.rows(source).find(r=>r.id===data.id);if(row){detailSession++;detached.select(source,row);}paint(true);}else if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="resize"&&!prefs.lock){const width=Math.max(320,Math.min(640,Math.round(Number(data.width)||398)));prefs={...prefs,width};storePrefs();paint(true);}else if(data?.action==="metric"){prefs={...prefs,metric:prefs.metric==="dps"?"damage":"dps"};$("metric").value=prefs.metric;storePrefs();paint(true);}else if(data?.action==="hide"){paint(true);}else if(data?.action==="lock"){try{await a2.widgets.lock(!prefs.lock);prefs={...prefs,lock:!prefs.lock};$("lock").checked=prefs.lock;storePrefs();paint(true);}catch(e){feedback(String(e));}}});
+ if(data?.action==="history"){const token=++quickToken;if(!data.value){quickFight=null;paint(true);return;}const entry=history.find(f=>f.id===data.value);if(entry){const saved=await a2.storage.get(entry.key).catch(()=>null);if(token===quickToken&&currentDisplay()&&saved&&Array.isArray(saved.rows)){quickFight=saved;paint(true);}}return;}if(data?.action==="details"){const source=quickFight||currentDisplay(),row=MeterLogic.rows(source).find(r=>r.id===data.id);if(row){detailAutoFit=false;detailSession++;detached.select(source,row);}paint(true);}else if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="resize"&&!prefs.lock){const width=Math.max(320,Math.min(640,Math.round(Number(data.width)||398)));prefs={...prefs,width};storePrefs();paint(true);}else if(data?.action==="metric"){prefs={...prefs,metric:prefs.metric==="dps"?"damage":"dps"};$("metric").value=prefs.metric;storePrefs();paint(true);}else if(data?.action==="hide"){paint(true);}else if(data?.action==="lock"){try{await a2.widgets.lock(!prefs.lock);prefs={...prefs,lock:!prefs.lock};$("lock").checked=prefs.lock;storePrefs();paint(true);}catch(e){feedback(String(e));}}});
 $("save-enrage").onclick=async()=>{if(!live||live.dummy||live.npc==null||live.mapId==null){feedback("Engage a dungeon boss first to configure its verified enrage duration.");return;}const seconds=Number($("enrage-seconds").value);if(!Number.isInteger(seconds)||seconds<0||seconds>3600){feedback("Enter a duration from 0 to 3600 seconds.");return;}const key=live.mapId+":"+live.npc;const next={...enrageDurations};if(seconds===0)delete next[key];else next[key]=seconds;if(Object.keys(next).length>128){feedback("Enrage configuration limit reached.");return;}try{await a2.storage.set("meter-enrage",next);enrageDurations=next;feedback("Enrage duration saved for "+live.targetName);paint(true);}catch(e){feedback(String(e));}};
 const originalLook={...MeterLogic.appearanceDefaults,opacity:64,overall:100,scale:110};
 const builtins=Object.fromEntries(Object.entries({
