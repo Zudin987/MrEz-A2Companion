@@ -119,7 +119,13 @@ assert.equal(grid.recommended({pveTier:"S",note:"Not owned"}),true);
 assert.equal(grid.recommended({pvpTier:"S+",maxed:true}),false);
 assert.equal(grid.recommended({pveTier:"S",owned:true}),false);
 assert.equal(grid.recommended({pveTier:"A",pvpTier:"B",discount:50}),false);
-console.log("PASS unified market geometry and discount priority");
+assert.equal(grid.recommended({pvpTier:"S",status:"unknown"}),false);
+assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1},{stone:19940002,count:0}]}).has(19940001),true);
+assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1},{stone:19940002,count:0}]}).size,1);
+assert.equal(grid.stoneSnapshot({stones:[]}).size,0);
+assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1},{stone:0,count:1}]}),null);
+assert.equal(grid.stoneSnapshot({stones:[{stone:19940001,count:1}]},0),null);
+console.log("PASS unified market geometry, strict tier priority and validated Theostone snapshots");
 
 
 const anchorModel={x:118,y:35,w:182,h:16};
