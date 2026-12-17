@@ -323,21 +323,22 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
 }
 
 // Reuse the current reading without loading history or starting a sampler.
-pub(super) fn meter_reading()->Option<(Value,Value,Value)> {
+pub(super) fn meter_reading(state:&AppState,game:bool)->Option<(Value,Value,Value)> {
  let lock=JOURNAL.get()?;
- let j=lock.lock().unwrap_or_else(|p|p.into_inner());
  let now=crate::clock::now_ms();
- let ping=j.rolling_ping.short_averages(now);
+ let live=game.then(||fresh_game_ping(state,now)).flatten();
+ let mut j=lock.lock().unwrap_or_else(|p|p.into_inner());
+ j.rolling_ping.expire(now);j.rolling_fps.expire(now);
+ let same_connection=game&&j.connection_at==connection_transition();
+ let ping=if same_connection{j.rolling_ping.short_averages(now)}else{[None;3]};
  let fps=j.rolling_fps.short_averages(now);
- let live_at=j.live["pingAt"].as_i64();
- let live_ping=live_at.filter(|at|*at>=transition_at()&&(0..=PING_FRESH_MS).contains(&now.saturating_sub(*at))).is_some();
- let current_ping=if live_ping{j.live["ping"].clone()}else{Value::Null};
- let ping_at=if live_ping{j.live["pingAt"].clone()}else{Value::Null};
- let jitter=if live_ping{j.live["jitter"].clone()}else{Value::Null};
+ let current_ping=json!(live.map(|(value,_)|value));
+ let ping_at=json!(live.map(|(_,at)|at));
+ let jitter=if live.is_some()&&same_connection&&j.live["pingAt"].as_i64().is_some_and(|at|at>=transition_at()){j.live["jitter"].clone()}else{Value::Null};
  let windows=SHORT_WINDOWS.into_iter().enumerate().map(|(i,seconds)| {
      (seconds.to_string(),json!({"ping":ping[i],"fps":fps[i]}))
  }).collect::<serde_json::Map<String,Value>>();
- Some((current_ping,j.live["fps"].clone(),json!({"ping":j.rolling_ping.average(),"fps":j.rolling_fps.average(),"windows":windows,"transition":j.live["transition"].clone(),"jitter":jitter,"pingAt":ping_at})))
+ Some((current_ping,j.live["fps"].clone(),json!({"ping":if same_connection{j.rolling_ping.average()}else{None},"fps":j.rolling_fps.average(),"windows":windows,"transition":j.live["transition"].clone(),"jitter":jitter,"pingAt":ping_at})))
 }
 pub(super) fn snapshot(app: &tauri::AppHandle) -> Option<Value> {
     let state = app.try_state::<AppState>()?;
