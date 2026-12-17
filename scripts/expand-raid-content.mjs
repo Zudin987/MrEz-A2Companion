@@ -927,15 +927,12 @@ export function expandRaidContent(bundle){
  let logic=read('logic.js');
  logic=replace(logic,'return mapGroups.get(map)?.kind ||','return root.BOSS_CALLOUTS?.contentKinds?.[map] || mapGroups.get(map)?.kind ||');
  logic=replace(logic,'  function mapKind(map) {',`  const CONTENT_LABELS={sanctuary:'Sanctuary / Raid','event-raid':'Event Raid',transcendence:'Transcendence',exploration:'Expedition / Exploration',conquest:'Conquest',nightmare:'Nightmare',field:'Open-world bosses',abyss:'Abyss bosses'};
-  const voiceKinds=new Set(['sanctuary','event-raid','transcendence']);
   function contentMode(map,p){
     const k=map>=20&&map<=23?'abyss':mapKind(map);
     const v=p?.contentModes?.[k];
     if(v==='off')return 'off';
-    // New Season 2 Temple warnings are text-only until Global mechanic validation.
-    if((map>=610010&&map<=610023)||map===620021||map===620022)return 'text';
-    if(voiceKinds.has(k))return v==='text'?'text':'both';
-    return Object.hasOwn(CONTENT_LABELS,k)?'text':'off';
+    if(!Object.hasOwn(CONTENT_LABELS,k))return 'off';
+    return v==='text'?'text':'both';
   }
   function mapKind(map) {`);
  logic=replace(logic,'return prefs().enabled !== false && mapGroups.has(sceneMap);','return prefs().enabled !== false && mapGroups.has(sceneMap) && contentMode(sceneMap,prefs()) !== "off";');
@@ -985,27 +982,31 @@ export function expandRaidContent(bundle){
    const anchor=$(".mapStatus");if(!anchor)return;
    let section=document.getElementById("raid-content-modes");
    if(!section){
-    section=document.createElement("details");section.id="raid-content-modes";
-    const heading=document.createElement("summary");heading.textContent="Content preferences";section.append(heading);
-    const hint=document.createElement("p");hint.textContent="Choose which activities show warnings. Only supported raids have voice options. Unsupported maps stay silent.";section.append(hint);
-    const grid=document.createElement("div");grid.className="compact-settings";section.append(grid);
+    section=document.createElement("section");section.id="raid-content-modes";
+    const heading=document.createElement("h3");heading.textContent="Content preferences";section.append(heading);
+    const hint=document.createElement("p");hint.textContent="Choose how each activity warns you. Only catalogued mechanics trigger alerts.";section.append(hint);
+    const grid=document.createElement("div");grid.className="raid-content-grid";section.append(grid);
     for(const [key,label] of Object.entries(BossLogic.CONTENT_LABELS)){
-     const row=document.createElement("label"),caption=document.createElement("span"),select=document.createElement("select");
-     row.className="field";caption.textContent=label;select.dataset.contentKind=key;select.setAttribute("aria-label",label);
-     const voice=["sanctuary","event-raid","transcendence"].includes(key);
-     for(const [value,text] of [["off","Off"],["text","Text only"],...(voice?[["both","Text + voice"]]:[])]){
-      const option=document.createElement("option");option.value=value;option.textContent=text;select.append(option);
+     const row=document.createElement("div"),caption=document.createElement("div"),segments=document.createElement("div");
+     row.className="raid-content-card";row.dataset.contentKind=key;caption.className="raid-content-label";caption.textContent=label;
+     segments.className="raid-mode-segments";segments.setAttribute("role","group");segments.setAttribute("aria-label",label);
+     for(const [value,text] of [["off","Off"],["text","Text"],["both","Text + voice"]]){
+      const button=document.createElement("button");button.type="button";button.dataset.mode=value;button.textContent=text;
+      button.setAttribute("aria-pressed","false");button.addEventListener("click",()=>{
+       if(!prefs.enabled||button.getAttribute("aria-pressed")==="true")return;
+       prefs.contentModes={...(prefs.contentModes||{}),[key]:value};
+       stopVoice();engine.clear(Date.now(),{preserveMap:true});engine.settingsChanged();save();showMapStatus();void placeWidget();void syncBingoWidget();scheduleTick();
+      });segments.append(button);
      }
-     select.addEventListener("change",()=>{
-      prefs.contentModes={...(prefs.contentModes||{}),[key]:select.value};
-      stopVoice();engine.clear(Date.now(),{preserveMap:true});engine.settingsChanged();save();showMapStatus();void placeWidget();void syncBingoWidget();scheduleTick();
-     });row.append(caption,select);grid.append(row);
+     row.append(caption,segments);grid.append(row);
     }
     anchor.before(section);
    }
-   for(const select of section.querySelectorAll("select[data-content-kind]")){
-    const key=select.dataset.contentKind,voice=["sanctuary","event-raid","transcendence"].includes(key);
-    const v=prefs.contentModes?.[key];select.value=v==="off"?"off":voice&&v!=="text"?"both":"text";select.disabled=!prefs.enabled;
+   for(const row of section.querySelectorAll("[data-content-kind]")){
+    const key=row.dataset.contentKind,v=prefs.contentModes?.[key],mode=v==="off"?"off":v==="text"?"text":"both";
+    for(const button of row.querySelectorAll("button[data-mode]")){
+     button.setAttribute("aria-pressed",String(button.dataset.mode===mode));button.disabled=!prefs.enabled;
+    }
    }
  }
  `;
@@ -1019,7 +1020,8 @@ export function expandRaidContent(bundle){
  const engine=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>now,prefs:()=>prefs,lang:()=>'en',show:()=>{},say:()=>{},beep:()=>{}});
  for(const [id,kind] of Object.entries(d.contentKinds)){
   engine.mapLoaded({map:Number(id)},++now);assert.equal(ctx.BossLogic.mapKind(Number(id)),kind);
-  assert.equal(ctx.BossLogic.contentMode(Number(id),prefs),'text');assert.equal(engine.acceptsCombat(),true);
+  assert.equal(ctx.BossLogic.contentMode(Number(id),prefs),'both');assert.equal(engine.acceptsCombat(),true);
+  assert.equal(ctx.BossLogic.contentMode(Number(id),{contentModes:{[kind]:'text'}}),'text');
   prefs.contentModes={[kind]:'off'};assert.equal(engine.acceptsCombat(),false);prefs.contentModes={};
  }
  // Require all newly scoped Temple warnings to be present in the prepared bundle.
@@ -1066,7 +1068,8 @@ export function expandRaidContent(bundle){
  // These test the entire known map family but do not assert live Global event IDs.
  for(const map of templeFamily){
   assert.equal(ctx.BossLogic.mapKind(map),'transcendence');
-  assert.equal(ctx.BossLogic.contentMode(map,{contentModes:{transcendence:'both'}}),'text');
+  assert.equal(ctx.BossLogic.contentMode(map,{contentModes:{transcendence:'both'}}),'both');
+  assert.equal(ctx.BossLogic.contentMode(map,{contentModes:{transcendence:'text'}}),'text');
   assert.equal(ctx.BossLogic.contentMode(map,{contentModes:{transcendence:'off'}}),'off');
   for(const e of templeCalls){
    let clock=300000,settings={enabled:true,contentModes:{},fixedCalls:{},offBoss:{},offCall:{},waves:{}},shown=[];

@@ -47,6 +47,17 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
 // Validate the final packaged raid runtime, not the earlier pre-expansion stage.
 {
  const id='boss-telegraph',dir=path.join(bundle,id);
+ const voice=vm.createContext({});voice.window=voice;vm.runInContext(read(id,'voice-packs.js'),voice);
+ const packs=voice.BOSS_VOICE_PACKS;
+ assert.deepEqual(Object.keys(packs),['yandere','demon-lord']);
+ assert.deepEqual(fs.readdirSync(path.join(dir,'clips')).sort(),['demon-lord','yandere']);
+ for(const [key,pack] of Object.entries(packs)){
+  assert.equal(Object.keys(pack.clips).length,274);
+  assert.equal(fs.readdirSync(path.join(dir,'clips',key)).length,274);
+  for(const clip of Object.values(pack.clips))assert(fs.existsSync(path.join(dir,'clips',key,clip+'.js')));
+ }
+ assert(!/tsundere|anime-butler/.test(read(id,'voice-loader.js')));
+ console.log('PASS final packaged 548 offline clips in two packs.');
  const manifest=JSON.parse(read(id,'manifest.json'));
  const required=['raid-map-loaded','raid-npc-spawn','raid-bingo-tile-spawn','boss-cast','boss-skill','raid-entity-gone'];
  for(const name of required){

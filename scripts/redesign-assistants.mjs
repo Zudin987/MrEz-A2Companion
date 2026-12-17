@@ -31,9 +31,9 @@ const supported=Object.values(calls.groups).map(group=>{
  return '<li><b>'+esc(calls.texts[group.n].en)+'</b> · '+esc([...new Set(labels)].join(', '))+'</li>';
 }).join('');
 const raid=shell(
- '<details class="callout-options" open><summary>Live callout settings</summary><div class="compact-settings">'+
+ '<section class="callout-options"><h2 class="raid-section-title">Live callouts</h2><div class="compact-settings raid-quick-toggles">'+
  check('enabled','Live mechanic detection','Controls live alerts and callout tests.').replace('class="setting"','class="setting" hidden')+check('widget','On-screen mechanic text')+check('tts','Spoken callouts')+check('bingoGrid','Ludra Bingo grid')+
- '</div><p class="mapStatus status-line" role="status"></p></details>' +
+ '</div><p class="mapStatus status-line" role="status"></p></section>' +
  '<div class="raid-quick"><div><strong>Test raid alerts</strong><p><span class="testStatus" role="status">Preview alerts with your current settings.</span></p></div>'+tools(btn('test','Test callout',false,true)+btn('bingoPreview','Test Bingo grid'))+'</div>'+
  tabs([['bosses','Mechanics'],['look','Overlay'],['voice','Voice & audio']],true)+
  pane('bosses',section('Mechanic library','Search for an encounter or mechanic. Advanced users can also search by skill ID. Expand an encounter below to inspect available mechanics.',
@@ -47,7 +47,7 @@ const raid=shell(
  field('Voice', '<select class="voiceName"></select>')+field('Volume',percent('volume'))+field('Playback speed',select('rate',[['0.8','0.8×'],['1','1×'],['1.2','1.2×'],['1.5','1.5×'],['1.8','1.8×']]))+
  '<p class="voiceNote status-line"></p><p class="catalogState status-line"></p>'+tools(btn('previewVoice','Play selected voice',false,true)))+
  section('Offline voice packs','Available without an internet connection.',
- '<div class="voice-list">'+[['Yandere','Female voice'],['Tsundere','Female voice'],['Demon Lord','Male voice'],['Anime Butler','Male voice']].map(([n,d])=>'<div><span class="voice-icon">♪</span><span><b>'+n+'</b><small>'+d+' · 137 recordings</small></span></div>').join('')+'</div>')+'</div>',true)+'<p class="saveState status-line" role="status"></p>',
+ '<div class="voice-list">'+[['Yandere','Female voice'],['Demon Lord','Male voice']].map(([n,d])=>'<div><span class="voice-icon">♪</span><span><b>'+n+'</b><small>'+d+' · 274 recordings</small></span></div>').join('')+'</div>')+'</div>',true)+'<p class="saveState status-line" role="status"></p>',
  scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','bosses.js','actions.js','i18n.js','bingo-board.js','mechanic-catalog.js','logic.js','voice-packs.js','voice-loader.js','plugin.js'])
 );
 const smart=module('smart',
