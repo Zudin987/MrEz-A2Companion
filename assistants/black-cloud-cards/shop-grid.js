@@ -90,10 +90,13 @@ window.CompanionShopGrid=(()=>{
   const top=[card.pveTier,card.pvpTier,card.tier].some(t=>t==='S'||t==='S+');
   if(isTheostone(card))return top;
   const status=[card.status,card.note].filter(v=>typeof v==='string').join(' ');
-  if(card.owned===true&& !(/\bpet\b/i.test(card.kind||'')||/^pet\s*:/i.test(card.name||'')))return false;
-  if(card.maxed===true||/\b(?:maxed|sold out|collection not synced|not synced|unverified)\b/i.test(status)||card.status==='unknown')return false;
-  const pet=/\bpet\b/i.test(card.kind||card.type||'')||/^pet\s*:/i.test(card.name||'')||Array.isArray(card.petTags)&&card.petTags.length>0;
-  const skin=/\bskin\b/i.test(card.kind||card.type||'')||/\(skin\b/i.test(card.name||'');
+  // Normalize the family before applying ownership/progression rules.
+  const family=[card.kind,card.type,card.category].filter(v=>typeof v==='string').join(' ');
+  const pet=/\bpet\b/i.test(family)||/^pet\s*:/i.test(card.name||'')||Array.isArray(card.petTags)&&card.petTags.length>0;
+  const skin=/\bskin\b/i.test(family)||/\(skin\b/i.test(card.name||'');
+  if(card.owned===true&&!pet)return false;
+  const progressionStatus=status.replace(/\b(?:not[\s-]+maxed|non[\s-]*maxed)\b/gi,'');
+  if(card.maxed===true||/\b(?:sold out|collection not synced|not synced|unverified)\b/i.test(status)||card.status==='unknown'||/\bmaxed\b/i.test(progressionStatus))return false;
   if(pet)return true;
   if(skin||/\bnot owned\b/i.test(status))return card.owned===false||/\bnot owned\b/i.test(status)||card.status==='not-owned'||card.status==='unowned';
   if(/\bowned\b/i.test(status)||/\bchest only\b/i.test(status))return false;

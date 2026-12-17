@@ -134,6 +134,18 @@ assert.equal(grid.recommended({kind:"Skin",note:"Owned"}),false);
 assert.equal(grid.recommended({kind:"Skin",status:"unknown"}),false);
 assert.equal(grid.recommended({kind:"Pet",name:"Pet: Test",owned:true,note:"1/3"}),true);
 assert.equal(grid.recommended({kind:"Pet",note:"Maxed"}),false);
+for(const family of [{kind:"Pet"},{type:"pet"},{category:"Pet"},{petTags:["PvE"]},{name:"Pet: Test"}]){
+ assert.equal(grid.recommended({...family,owned:true,maxed:false}),true,"owned non-maxed pet family");
+ assert.equal(grid.recommended({...family,owned:true,maxed:true}),false,"maxed pet family");
+ assert.equal(grid.recommended({...family,owned:true,maxed:false,soldOut:true}),false,"sold-out pet family");
+ assert.equal(grid.recommended({...family,owned:true,maxed:false,status:"unknown"}),false,"unknown pet family");
+}
+assert.equal(grid.recommended({kind:"Pet",owned:true,note:"Not maxed"}),true);
+assert.equal(grid.recommended({kind:"Pet",owned:true,note:"Non-maxed"}),true);
+assert.equal(grid.recommended({kind:"Pet",owned:true,maxed:true,note:"Not maxed"}),false);
+assert.equal(grid.recommended({kind:"Pet",owned:true,note:"Not maxed; collection not synced"}),false);
+assert.equal(grid.recommended({category:"Skin",owned:false}),true);
+assert.equal(grid.recommended({category:"Skin",owned:true}),false);
 const regression=grid.compose(model,[{slot:0,card:{kind:"Theostone",pveTier:"S",note:"Collection not synced"}},{slot:1,card:{kind:"Skin",note:"Not owned"}},{slot:2,card:{kind:"Theostone",pveTier:"A",discount:50}}]);
 assert.equal(regression.cards.map(c=>c.dim).join(","),"false,false,true");
 assert.equal(regression.cards[0].card.note,undefined);

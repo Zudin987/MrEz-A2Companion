@@ -166,14 +166,23 @@ $("reset-display").onclick=async()=>{
   finally{$("overlay").disabled=$("lock").disabled=$("reset-display").disabled=false;}
 };
 async function start() {
+  // Protect saved appearance when storage is temporarily unreadable.
+  $("overlay").disabled=$("lock").disabled=$("reset-display").disabled=true;
   await a2.ready();
-  const saved = await a2.storage.get("appearance").catch(() => null);
+  let saved;
+  try {
+    saved=await a2.storage.get("appearance");
+    if(saved!=null&&(typeof saved!=="object"||Array.isArray(saved)))throw Error("Invalid saved appearance");
+  } catch(error) {
+    feedback("Appearance could not be read. Saved preferences are protected; restart Companion to retry. "+String(error.message||error));
+    return;
+  }
   prefs = {overlay: saved?.overlay === true, lock: saved?.lock === true};
   $("overlay").checked = prefs.overlay;
   $("lock").checked = prefs.lock;
   if (prefs.overlay) await a2.widgets.lock(prefs.lock).catch(() => {});
   ready = true;
-  $("reset-display").disabled=false;
+  $("overlay").disabled=$("lock").disabled=$("reset-display").disabled=false;
   render();
 }
 start().catch(error => feedback(String(error.message || error)));
