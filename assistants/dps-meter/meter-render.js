@@ -607,7 +607,11 @@ const MeterDetails=(()=>{
  for(const mark of (Array.isArray(v.review?.markers)?v.review.markers.slice(0,4):[])){if(Number.isFinite(mark?.ms)&&Number.isFinite(mark.threshold))marks.push({at:start+mark.ms,label:"Boss HP crossed "+mark.threshold+"%",kind:"hp"});}
  for(const mark of (Array.isArray(v.review?.buffMarkers)?v.review.buffMarkers.slice(-24):[])){if(Number.isFinite(mark?.ms)&&typeof mark.label==="string")marks.push({at:start+mark.ms,label:mark.label.slice(0,90),kind:"buff"});}
  const markers=marks.filter(x=>x.at>=from&&x.at<to).sort((a,b)=>a.at-b.at);
- const sig=JSON.stringify([v.id,mode,metric,series,markers,start]);if(sig===st.chartSig)return;const inspectAt=st.chartInspectId===String(v.id)?st.chartInspectAt:null;st.chartSig=sig;if(st.chartMoveFrame){cancelAnimationFrame(st.chartMoveFrame);st.chartMoveFrame=0;}
+ const sig=JSON.stringify([v.id,mode,metric,series,markers,start]);if(sig===st.chartSig)return;
+ // Keep the live graph stable while inspecting it; apply the newest snapshot
+ // when the pointer leaves. Selection already has its own capture guard.
+ if(st.chartHover&&st.chartEncounter===String(v.id)&&st.chartModeKey===mode+":"+metric&&st.chartRangeKey===from+":"+to)return;
+ st.chartEncounter=String(v.id);st.chartModeKey=mode+":"+metric;st.chartRangeKey=from+":"+to;const inspectAt=st.chartInspectId===String(v.id)?st.chartInspectAt:null;st.chartSig=sig;if(st.chartMoveFrame){cancelAnimationFrame(st.chartMoveFrame);st.chartMoveFrame=0;}
  st.timelineChart.hidden=st.chartHint.hidden=st.chartStats.hidden=st.chartReadout.hidden=!series;if(!series){put(st.chartReadout,"");return;}
  const ns="http://www.w3.org/2000/svg",make=(tag,attrs={},text)=>{const e=document.createElementNS(ns,tag);for(const [k,val] of Object.entries(attrs))e.setAttribute(k,String(val));if(text!==undefined)e.textContent=text;return e;};
  const W=440,H=180,L=60,R=15,T=14,B=31,plotW=W-L-R,plotH=H-T-B,span=Math.max(5000,series.to-series.from),X=at=>L+(at-series.from)/span*plotW,Y=n=>T+plotH*(1-n/series.axis);
@@ -647,8 +651,9 @@ const MeterDetails=(()=>{
   selection.setAttribute("width",X(Math.max(a,b)+5000)-X(Math.min(a,b)));
   selection.setAttribute("visibility","visible");
  };
- svg.onpointermove=e=>{st.chartPointer=e;if(!st.chartMoveFrame)st.chartMoveFrame=requestAnimationFrame(()=>{st.chartMoveFrame=0;move(st.chartPointer);});};
- svg.onpointerleave=()=>{if(st.chartMoveFrame){cancelAnimationFrame(st.chartMoveFrame);st.chartMoveFrame=0;}if(!st.selecting&&document.activeElement!==svg)clearCursor();};
+ svg.onpointerenter=()=>{st.chartHover=true;};
+ svg.onpointermove=e=>{st.chartHover=true;st.chartPointer=e;if(!st.chartMoveFrame)st.chartMoveFrame=requestAnimationFrame(()=>{st.chartMoveFrame=0;move(st.chartPointer);});};
+ svg.onpointerleave=()=>{st.chartHover=false;if(st.chartMoveFrame){cancelAnimationFrame(st.chartMoveFrame);st.chartMoveFrame=0;}if(!st.selecting&&document.activeElement!==svg)clearCursor();if(!st.selecting)renderRoadmap(st);};
  svg.onfocus=()=>inspect(index<0?0:index);
  svg.onkeydown=e=>{
   if(["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){
@@ -687,8 +692,15 @@ const MeterDetails=(()=>{
   const stats=st.analysis.data;
   const score=s=>sort==="impact"?Math.abs(stats.get(s)?.impact??0):sort==="lost"?(s.misses||0)+(s.resists||0):["double","multi","back"].includes(sort)?stats.get(s)?.e?.[sort]??-1:sort==="crit"?stats.get(s)?.rate??-1:sort==="hit"?hit(s)??-1:sort==="average"?s.hits>0?s.damage/s.hits:-1:s[sort]??-1;
   const ranked=skills.slice().sort((a,b)=>(b.damage||0)-(a.damage||0)||key(a).localeCompare(key(b))),palette=new Map(ranked.slice(0,5).map((s,i)=>[key(s),colors[i]])),filtered=skills.filter(s=>String(s.name||s.code).toLowerCase().includes(q)).sort((a,b)=>sort==="name"?String(a.name||a.code).localeCompare(String(b.name||b.code)):score(b)-score(a)||(b.damage||0)-(a.damage||0)||key(a).localeCompare(key(b)));
-  const needed=new Set(filtered.map(key)),available=new Set(skills.map(key));for(const [k,node] of st.rows)if(!needed.has(k)){node.item.remove();if(!available.has(k))st.rows.delete(k);}
-  for(let i=0;i<filtered.length;i++){const s=filtered[i],k=key(s);let n=st.rows.get(k);if(!n){n=createSkill(st,k);st.rows.set(k,n);}
+  const needed=new Set(filtered.map(key)),available=new Set(skills.map(key));
+  // FLIP existing visible rows only when live ranking actually changes. Do not
+  // move a hovered/focused control under the pointer or animate history/search.
+  const oldOrder=Array.from(st.list.children),nextOrder=filtered.map(s=>st.rows.get(key(s))?.item);
+  const reorder=nextOrder.some((item,i)=>item&&item!==oldOrder[i]);
+  const animate=reorder&&st.standalone&&st.v?.detailStatus==="Live"&&st.list.isConnected&&!st.list.matches(":hover")&&!st.list.contains(document.activeElement)&&!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const before=new Map();if(animate){for(const item of oldOrder){if(!needed.has(item.dataset.skillKey))continue;const rect=item.getBoundingClientRect();if(rect.bottom>0&&rect.top<innerHeight)before.set(item,rect.top);}}
+  for(const [k,node] of st.rows)if(!needed.has(k)){node.item.remove();if(!available.has(k))st.rows.delete(k);}
+  for(let i=0;i<filtered.length;i++){const s=filtered[i],k=key(s);let n=st.rows.get(k);if(!n){n=createSkill(st,k);n.item.dataset.skillKey=k;st.rows.set(k,n);}
    const accent=palette.get(k)||colors[5],percent=share(s,r),open=st.expanded.has(k);n.item.style.setProperty("--skill-accent",accent);if(typeof CombatIcons!=="undefined")CombatIcons.paint(n.icon,s.code,"skill",s.dot?"◈":"✦",s.name,r.job);else put(n.icon,s.dot?"◈":"✦");n.icon.title=s.dot?"Damage over time":"Damage skill";put(n.name,(s.name||String(s.code))+(s.dot?" · DoT":""));n.name.title=n.name.textContent;const x=stats.get(s);
    const values=st.mode==="crit"?[x.rate==null?"—":num(x.k)+"/"+num(x.n),rate(x.rate),delta(x.impact)]:
     st.mode==="hit"?[s.dot?"DoT":rate(hit(s)),num(s.misses),num(s.resists)]:[rate(x.rate),fmt(s.damage),rate(percent)];
@@ -698,6 +710,7 @@ const MeterDetails=(()=>{
    n.b.title=label(s)+" · "+(st.analysis.flags?"Direct":"All-hit")+" crit "+rate(x.rate)+" · "+num(s.hits)+" damage events";
    n.fill.style.width=Math.max(0,Math.min(100,percent||0))+"%";n.expanded.hidden=!open;n.b.setAttribute("aria-expanded",String(open));put(n.arrow,open?"⌄":"›");if(open)[num(s.hits),rate(crit(s)),rate(hit(s)),s.hits>0?fmt(s.damage/s.hits):"—",fmt(s.max),num(s.misses),num(s.resists),num(s.multiHits),rate(x.without)].forEach((v,j)=>put(n.values[j],v));if(open&&x.e){if(!n.effect)n.effect=effectPanel(n.expanded,true);updateEffects(n.effect,s);}else if(n.effect)n.effect.box.hidden=true;if(st.list.children[i]!==n.item)st.list.insertBefore(n.item,st.list.children[i]||null);
   }
+  if(before.size){for(const [item,top] of before){if(!item.isConnected)continue;item._rankMotion?.cancel();const delta=top-item.getBoundingClientRect().top;if(Math.abs(delta)>1&&Math.abs(delta)<160){const motion=item.animate([{transform:`translateY(${delta}px)`},{transform:"translateY(0)"}],{duration:180,easing:"cubic-bezier(.2,.65,.3,1)"});item._rankMotion=motion;motion.onfinish=()=>{if(item._rankMotion===motion)item._rankMotion=null;};}}}
   if(filtered.length)st.empty.remove();else{put(st.empty,r.skillDetailsIncluded===false?"Waiting for selected skill details…":"No matching skill data.");if(!st.empty.isConnected)st.list.append(st.empty);}
   const known=ranked.reduce((a,s)=>a+Math.max(0,s.damage||0),0),denom=Math.max(known,Number(r.damage)||0),top=ranked.slice(0,5),rest=Math.max(0,denom-top.reduce((a,s)=>a+Math.max(0,s.damage||0),0));
   const segments=top.map(s=>({key:key(s),name:s.name||String(s.code),damage:Math.max(0,s.damage||0),color:palette.get(key(s))}));if(rest>0)segments.push({key:"other",name:"Other / unlisted",damage:rest,color:colors[5]});
