@@ -246,7 +246,7 @@ try{
  await route('preferences');
  await shell.locator('#update-unsigned').waitFor({state:'visible'});assert.equal(await shell.locator('#update-unsigned').isChecked(),false);assert.equal(await shell.locator('#update-install').isDisabled(),true);
  await shell.locator('#update-unsigned').check();await shell.waitForFunction(()=>document.querySelector('#update-unsigned').checked&&!document.querySelector('#update-install').disabled);
- await shell.locator('#update-install').click();await shell.waitForFunction(()=>window.testUpdateInstallCalls===1&&!document.querySelector('#update-install').disabled);
+ await shell.locator('#update-install').click();await shell.locator('#software-update-dialog').waitFor();assert.equal(await shell.evaluate(()=>window.testUpdateInstallCalls||0),0);await shell.locator('#software-update-dialog').getByRole('button',{name:'Later'}).click();assert.equal(await shell.evaluate(()=>window.testUpdateInstallCalls||0),0);await shell.locator('#update-install').click();await shell.locator('#software-update-confirm').click();await shell.waitForFunction(()=>window.testUpdateInstallCalls===1&&!document.querySelector('#update-install').disabled);
  assert.equal(await shell.locator('#update-install').getAttribute('title'),'Only Companion restarts; AION 2 can stay open.');
  await shell.locator('#update-unsigned').uncheck();await shell.waitForFunction(()=>!document.querySelector('#update-unsigned').checked&&document.querySelector('#update-install').disabled);
  await shell.evaluate(()=>window.testUpdateStatus={phase:'current',message:'Signed installation',auto:false,unsignedInstallation:false,unsignedOptIn:false,unsignedUpdate:false});await shell.locator('#update-unsigned-row').waitFor({state:'hidden',timeout:15000});

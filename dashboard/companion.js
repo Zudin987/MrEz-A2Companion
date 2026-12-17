@@ -1002,7 +1002,7 @@ async function readUpdate(){
   $("update-unsigned").disabled=u.phase==="installing"||u.unsignedInstallation!==true;
   const running=updateBusy||["checking","downloading","installing"].includes(u.phase);
   $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running||(u.unsignedUpdate===true&&u.unsignedOptIn!==true);
-  $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available;
+  $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available||u.installable===false;
  }catch(e){if(revision===updateEpoch&&!updateBusy){setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;$("update-check").disabled=false}}
  finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy&&activeTab==="preferences")readUpdate()}
 }
@@ -1017,13 +1017,13 @@ async function updateAction(command,args={}){
 }
 $("update-check").addEventListener("click",()=>updateAction("companion_update_check"));
 function confirmSoftwareUpdate(){
- const dialog=document.createElement("dialog");dialog.className="panel";
- const title=document.createElement("h2");title.textContent="Companion update";
+ const dialog=document.createElement("dialog");dialog.className="panel";dialog.id="software-update-dialog";dialog.setAttribute("aria-labelledby","software-update-title");
+ const title=document.createElement("h2");title.id="software-update-title";title.textContent="Companion update";
  const detail=document.createElement("p");detail.textContent=$("update-version").textContent||$("update-status").textContent;
  const note=document.createElement("p");note.textContent="AION 2 can stay open. Companion will restart and briefly interrupt tracking.";
  const actions=document.createElement("div");actions.className="update-actions";
  const later=document.createElement("button");later.type="button";later.textContent="Later";later.onclick=()=>dialog.close();
- const install=document.createElement("button");install.type="button";install.className="primary";install.textContent="Download & update";install.disabled=$("update-install").hidden||$("update-install").disabled;install.onclick=()=>{dialog.close();void updateAction("companion_update_install");};
+ const install=document.createElement("button");install.type="button";install.className="primary";install.id="software-update-confirm";install.textContent="Download & update";install.disabled=$("update-install").hidden||$("update-install").disabled;install.onclick=()=>{dialog.close();void updateAction("companion_update_install");};
  actions.append(later,install);dialog.append(title,detail,note,actions);document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
 }
 async function openSoftwareUpdate(){

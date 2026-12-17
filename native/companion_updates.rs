@@ -14,13 +14,14 @@ const UNSIGNED_OPT_IN:&str="companion.update.unsignedOptIn.v1";
 const MAX:u64=128*1024*1024;
 const AUTO:&str="companion.update.auto";
 const CACHE:&str="companion.update.cache.v2";
+const LAST_ATTEMPT:&str="companion.update.lastCheckAttempt.v2";
 const RATE_LIMIT:&str="companion.update.rateLimitUntil.v2";
 const ATTEMPT:&str="companion.update.attempt";
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-struct Status { phase:String, message:String, available:Option<String>, connected:bool, auto:bool, game_open:bool, unsigned_installation:bool, unsigned_opt_in:bool, unsigned_update:bool }
+struct Status { phase:String, message:String, available:Option<String>, connected:bool, auto:bool, game_open:bool, unsigned_installation:bool, unsigned_opt_in:bool, unsigned_update:bool, installable:bool }
 impl Default for Status {
-    fn default()->Self {Self{phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:false,game_open:false,unsigned_installation:false,unsigned_opt_in:false,unsigned_update:false}}
+    fn default()->Self {Self{phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:false,game_open:false,unsigned_installation:false,unsigned_opt_in:false,unsigned_update:false,installable:false}}
 }
 #[derive(Deserialize)]
 struct Release {tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
@@ -110,6 +111,13 @@ fn restore_cache(app:&tauri::AppHandle){
  s.last_check=Instant::now().checked_sub(Duration::from_secs(now-c.checked));
  s.status.available=c.available;s.candidate=c.candidate;s.status.phase=c.phase;s.status.message=c.message;
 }
+fn restore_attempt(app:&tauri::AppHandle){
+ let Some(last)=app.try_state::<AppState>().and_then(|s|s.settings.get(LAST_ATTEMPT)).and_then(|v|v.parse::<u64>().ok()) else{return};
+ let now=unix_now();if last>now||now-last>=900{return}
+ let Some(at)=Instant::now().checked_sub(Duration::from_secs(now-last)) else{return};
+ let mut s=lock();
+ if s.last_check.is_none_or(|old|old<at){s.last_check=Some(at);s.status.phase="error".into();s.status.message="Waiting before the next update check.".into();}
+}
 fn rate_until(app:&tauri::AppHandle)->u64{
  app.try_state::<AppState>().and_then(|s|s.settings.get(RATE_LIMIT)).and_then(|v|v.parse::<u64>().ok()).unwrap_or(0)
 }
@@ -169,7 +177,8 @@ fn message(phase:&str,text:impl Into<String>){
  let mut s=lock();s.status.phase=phase.into();s.status.message=text;
 }
 fn snapshot(app:&tauri::AppHandle)->Status{
- let (mut s,unsigned_update)={let state=lock();(state.status.clone(),state.candidate.as_ref().is_some_and(|c|c.kind==UpdateKind::Unsigned))};
+ let (mut s,unsigned_update,installable)={let state=lock();(state.status.clone(),state.candidate.as_ref().is_some_and(|c|c.kind==UpdateKind::Unsigned),state.candidate.is_some())};
+ s.installable=installable;
  s.auto=auto(app);
  s.game_open=s.available.is_some() && game_open();
  s.unsigned_installation=matches!(installed_publisher(),Publisher::Unsigned);
@@ -236,9 +245,10 @@ fn select_candidate(assets:Vec<Asset>,next:[u32;3],publisher:&Publisher)->Result
  Ok(Latest::Available(Candidate{version:v,id:a.id,size:a.size,digest,kind}))
 }
 async fn check(app:&tauri::AppHandle)->Result<(),String>{
- if rate_limited(app){return Ok(())}
+ if rate_limited(app){return Err("GitHub update checks are temporarily rate-limited. The next check is scheduled automatically.".into())}
  let _busy=Busy::claim()?;
  {let mut s=lock();if s.last_check.is_some_and(|t|t.elapsed()<Duration::from_secs(300)){return Ok(())}s.last_check=Some(Instant::now());}
+ if let Some(state)=app.try_state::<AppState>(){state.settings.set(LAST_ATTEMPT,&unix_now().to_string());let _=state.settings.flush();}
  message("checking","Checking public GitHub releases…");
  let result=match latest(app).await{
   Ok(Latest::Available(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
@@ -438,7 +448,7 @@ pub async fn companion_update_check(app:tauri::AppHandle,window:tauri::WebviewWi
 pub async fn companion_update_install(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{settings_only(&window)?;install(&app,false).await}
 
 pub fn start(app:tauri::AppHandle){
- restore_cache(&app);
+ restore_cache(&app);restore_attempt(&app);
  // Retire the former updater-only credential; public releases need no secret.
  if let Ok(path)=credential(&app){let _=std::fs::remove_file(path);}
 
