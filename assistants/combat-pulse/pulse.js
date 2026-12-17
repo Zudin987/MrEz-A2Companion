@@ -95,6 +95,7 @@ class HitBuffer{
  clear(){this.pending.clear();}
 }
 // Settings preview wakes at the next sample or pending group deadline, not on a fixed polling loop.
+function visualCacheLimits(pressured){return pressured?{images:24,measurements:128,pool:6}:{images:96,measurements:512,pool:24};}
 function previewWakeDelay(nextSample,buffer,prefs,now){
  let next=nextSample;
  for(const item of buffer.pending.values())next=Math.min(next,item.opened+prefs.groupMs);
@@ -232,21 +233,28 @@ function choosePlacement({w,h,width,height,x,y,motion,dir,travel,distance,peak,g
  return null;
 }
 function renderer(stage,resolveIcon){
- const active=[],pool=[],measureCache=new Map(),imageCache=new Map(),failedImages=new Set();let seq=0,minorSeq=0,shown=0,suppressed=0,evicted=0;const impact=new Impact();
+ const active=[],pool=[],measureCache=new Map(),imageCache=new Map(),failedImages=new Set();let memoryPressure=false,limits=visualCacheLimits(false);let seq=0,minorSeq=0,shown=0,suppressed=0,evicted=0;const impact=new Impact();
  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
  let dimensions={w:stage.clientWidth,h:stage.clientHeight};const observer=typeof ResizeObserver==="function"?new ResizeObserver(()=>{const next={w:stage.clientWidth,h:stage.clientHeight};if(next.w!==dimensions.w||next.h!==dimensions.h){dimensions=next;clear();}}):null;observer?.observe(stage);
  const dim=()=>dimensions.w&&dimensions.h?dimensions:(dimensions={w:stage.clientWidth,h:stage.clientHeight});
  function failedImage(url){if(!url)return;if(failedImages.size>=128)failedImages.delete(failedImages.values().next().value);failedImages.add(url);imageCache.delete(url);}
- function warmImage(url){if(!url||failedImages.has(url))return null;let img=imageCache.get(url);if(img)return img;img=new Image();img.onerror=()=>failedImage(url);img.src=url;img.decode?.().catch(()=>{});if(imageCache.size>=96)imageCache.delete(imageCache.keys().next().value);imageCache.set(url,img);return img;}
+ function warmImage(url){if(!url||failedImages.has(url))return null;let img=imageCache.get(url);if(img)return img;img=new Image();img.onerror=()=>failedImage(url);img.src=url;img.decode?.().catch(()=>{});if(imageCache.size>=limits.images)imageCache.delete(imageCache.keys().next().value);imageCache.set(url,img);return img;}
  for(const name of Object.values(effectAssets))warmImage("assets/impact/"+name);
- function prewarm(hits){for(const h of hits.slice(0,24))warmImage(resolveIcon?.(h.skill,h.name));}
+ function prewarm(hits){if(memoryPressure)return;for(const h of hits.slice(0,24))warmImage(resolveIcon?.(h.skill,h.name));}
+ function setMemoryPressure(value){
+  const next=value===true;if(next===memoryPressure)return;
+  memoryPressure=next;limits=visualCacheLimits(next);
+  while(imageCache.size>limits.images)imageCache.delete(imageCache.keys().next().value);
+  while(measureCache.size>limits.measurements)measureCache.delete(measureCache.keys().next().value);
+  if(pool.length>limits.pool)pool.length=limits.pool;
+ }
  function imageFor(url){const img=warmImage(url);return img?img.cloneNode(false):null;}
  function take(){return pool.pop()||{el:document.createElement("div"),icon:document.createElement("span"),num:document.createElement("span"),suffix:document.createElement("span"),counter:document.createElement("span"),cluster:document.createElement("span")};}
  function destroy(){clear();observer?.disconnect();pool.length=0;measureCache.clear();imageCache.clear();failedImages.clear();}
  const EASE_IN="cubic-bezier(.16,1,.3,1)",EASE_OUT="cubic-bezier(.4,0,.75,1)";
  function clear(){for(const h of [...active])remove(h);}
  function reset(){clear();impact.samples=[];impact.thresholds=null;impact.last=0;seq=minorSeq=shown=suppressed=evicted=0;}
- function remove(entry){const i=active.indexOf(entry);if(i<0)return;active.splice(i,1);for(const a of [...(entry.anims||[]),entry.slide,entry.pulse].filter(Boolean)){a.onfinish=null;a.oncancel=null;a.cancel();}entry.el.remove();entry.el.replaceChildren();entry.nodes.icon.replaceChildren();entry.nodes.cluster.replaceChildren();if(pool.length<24)pool.push(entry.nodes);}
+ function remove(entry){const i=active.indexOf(entry);if(i<0)return;active.splice(i,1);for(const a of [...(entry.anims||[]),entry.slide,entry.pulse].filter(Boolean)){a.onfinish=null;a.oncancel=null;a.cancel();}entry.el.remove();entry.el.replaceChildren();entry.nodes.icon.replaceChildren();entry.nodes.cluster.replaceChildren();if(pool.length<limits.pool)pool.push(entry.nodes);}
  // Retire in place only when a new label has independent space. Otherwise
  // remove synchronously; never crossfade overlapping collision envelopes.
  function retire(entry,p){
@@ -270,7 +278,7 @@ function renderer(stage,resolveIcon){
   const text=number+mark+(count?" "+count:"");
   const {w, h:hh}=dim();if(w<40||hh<35){suppressed++;return false;}
   const weight=Math.min(900,(h.crit?p.criticalWeight:p.weight)+(tier>=3?50:0)),font=fonts[h.crit&&p.criticalFont!=="Same"?p.criticalFont:p.font];
-  function measure(s,size){if(!ctx)return s.length*size*.68;const f=(p.italic?"italic ":"")+weight+" "+size+"px "+font,key=f+"|"+s+"|"+p.spacing;if(measureCache.has(key))return measureCache.get(key);ctx.font=f;const width=ctx.measureText(s).width+Math.max(0,p.spacing)*s.length;if(measureCache.size>=512)measureCache.delete(measureCache.keys().next().value);measureCache.set(key,width);return width;}
+  function measure(s,size){if(!ctx)return s.length*size*.68;const f=(p.italic?"italic ":"")+weight+" "+size+"px "+font,key=f+"|"+s+"|"+p.spacing;if(measureCache.has(key))return measureCache.get(key);ctx.font=f;const width=ctx.measureText(s).width+Math.max(0,p.spacing)*s.length;if(measureCache.size>=limits.measurements)measureCache.delete(measureCache.keys().next().value);measureCache.set(key,width);return width;}
   const desiredSize=24*p.scale/100*p.tierScale[tier]/100*(h.crit?p.criticalScale/100:1),desiredIcon=iconSize(p,tier,!!h.crit);
   const reservedText=p.group==="Accumulating"?number+"88":number;
   const desiredWidth=measure(reservedText,desiredSize)+measure(mark,desiredSize*.68)+measure(count|| (p.group==="Accumulating"?"×88":""),desiredSize*.5)+desiredIcon+p.iconGap+16;
@@ -282,7 +290,7 @@ function renderer(stage,resolveIcon){
   let labelWidth=Math.min(w-16,desiredWidth*fit+5),labelHeight=Math.max(size*1.18,ic)+8+(details?15:0);
   let glow=glowGeometry(size,ic,tier,p.glow);
   const busy=pressure>=24||active.length>=Math.min(8,p.maxVisible),extreme=pressure>=64||active.length>=12;
-  const artUrl=p.tierEffect[tier]&&!p.reducedMotion&&p.effectIntensity>0&&(!busy||tier>=3)&&(!extreme||tier>=4)?effectUrl(p.effect):null;
+  const artUrl=p.tierEffect[tier]&&!p.reducedMotion&&p.effectIntensity>0&&(!busy||tier>=3)&&(!extreme||tier>=4)&&(!memoryPressure||tier>=4)?effectUrl(p.effect):null;
   const art=artUrl?effectGeometry(labelWidth,labelHeight,tier,(anchor?Math.max(0,2*Math.min(anchor.x,w-anchor.x)-12):w-14)/peak,(anchor?Math.max(0,2*Math.min(anchor.y,hh-anchor.y)-12):hh-14)/peak):null;
   const width=Math.max(labelWidth,art?.width||0),height=Math.max(labelHeight,art?.height||0);
   const existing=p.group==="Accumulating"&&h.accKey&&active.find(a=>a.accKey===h.accKey&&!a.retiring);
@@ -366,7 +374,7 @@ function renderer(stage,resolveIcon){
    else remove(replacement);
   }
   if(placement.compactScale){const k=placement.compactScale;size*=k;ic*=k;labelWidth=labelWidth*k+16;labelHeight=labelHeight*k+12;glow=glowGeometry(size,ic,tier,p.glow);}
-  const shake=shakeProfile(p,tier,h,pressure,active.length,globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches===true);
+  const shake=shakeProfile(p,tier,h,pressure,active.length,memoryPressure||globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches===true);
   const room=shakeRoom(placement.rect,fixed(p)?[]:active.map(a=>a.rect),w,gap,p.overlapMode,placement.compactScale?0:shake.amplitude);
   placement.rect=room.rect;
   const nodes=take(),{el,icon,num,suffix,counter,cluster}=nodes;
@@ -396,8 +404,8 @@ function renderer(stage,resolveIcon){
   if(fx){const strength=p.effectIntensity/100*(tier>=4?.94:tier===3?.62:.40);item.anims.push(fx.animate([{opacity:0,transform:"translate(-50%,-50%) scale(.88)"},{offset:.14,opacity:strength,transform:"translate(-50%,-50%) scale(1)"},{offset:.50,opacity:strength*.72,transform:"translate(-50%,-50%) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) scale(.99)"}],{delay:stackDelay,duration:Math.min(life,tier>=4?1250:980),easing:"ease-out",fill:"both"}));}
   return true;
  }
- return {hit,prewarm,clear,reset,destroy,active:()=>active.length,stats:()=>({shown,suppressed,evicted,active:active.length,pooled:pool.length,measurements:measureCache.size,images:imageCache.size})};
+ return {hit,prewarm,setMemoryPressure,clear,reset,destroy,active:()=>active.length,stats:()=>({shown,suppressed,evicted,active:active.length,pooled:pool.length,measurements:measureCache.size,images:imageCache.size})};
 }
-const api={previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);

@@ -105,7 +105,7 @@ assert.throws(()=>backup.backupPlan(JSON.stringify({...config,assistants:[config
 assert.throws(()=>backup.backupPlan(JSON.stringify({...config,assistants:[{...config.assistants[1],hideMenus:true}]}),registry,backupIds));
 console.log("PASS workspace backup validation and scoped restore plan");
 
-const profilesApi=new Function(section("const layoutProfileKey=","let profiles=[];")+"\nreturn {validPositions,safeProfiles}")();
+const profilesApi=new Function(section("const layoutProfileKey=","let profiles=[];")+"\nreturn {validPositions,safeProfiles,remainingPositionUndo}")();
 const layoutPosition={label:"pw_dps-meter_meter",x:-1920,y:25};
 assert(profilesApi.validPositions([layoutPosition]));
 assert(profilesApi.validPositions([{...layoutPosition,label:"pw_hidden-cube-radar_navigation"}]));
@@ -141,3 +141,9 @@ assert.ok(recent.length<=4);assert(recent.some(x=>x.raw===fullRaw));
 assert.throws(()=>backup.backupPlan(fullRaw,partialState,backupIds),/Assistant unavailable/);
 assert.doesNotThrow(()=>backup.backupPlan(partialRaw,partialState,backupIds));
 console.log("PASS partial workspace snapshots preserve the last complete recovery point; restore still validates availability");
+
+const undoRows=[layoutPosition,{...layoutPosition,label:"pw_hidden-cube-radar_navigation"}];
+assert.deepEqual(profilesApi.remainingPositionUndo(undoRows,{moved:1,skipped:1,failed:0,skippedLabels:[undoRows[1].label],failedLabels:[]}),[undoRows[1]]);
+assert.deepEqual(profilesApi.remainingPositionUndo(undoRows,{moved:2,skipped:0,failed:0,skippedLabels:[],failedLabels:[]}),[]);
+assert.deepEqual(profilesApi.remainingPositionUndo(undoRows,{moved:1,skipped:1,failed:0}),undoRows);
+console.log("PASS layout undo preserves unresolved positions and incomplete results");

@@ -134,3 +134,7 @@ assert.equal(P.previewWakeDelay(1420,previewBuffer,{groupMs:100},1100),1);
 previewBuffer.flush({...prefs,groupMs:100},1100);
 assert.equal(P.previewWakeDelay(1420,previewBuffer,{groupMs:100},1100),320);
 console.log("PASS preview wake scheduling without idle polling");
+
+assert.deepEqual(P.visualCacheLimits(false),{images:96,measurements:512,pool:24});
+assert.deepEqual(P.visualCacheLimits(true),{images:24,measurements:128,pool:6});
+console.log("PASS bounded cosmetic cache pressure policy");

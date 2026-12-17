@@ -323,3 +323,12 @@ assert.equal(exactPriority.resolve(1234,"skill","Bolt","Cleric"),"assets/skills/
 assert.equal(exactPriority.resolve(1235,"skill","Bolt","Cleric"),null);
 assert.equal(exactPriority.resolve(1236,"skill","Bolt","Cleric"),"assets/skills/cleric.webp");
 assert.equal(exactPriority.resolve(1236,"skill","Bolt","Ranger"),null);
+
+const readAppearance=new Function(perfSource.slice(perfSource.indexOf("async function readAppearance("),perfSource.indexOf("let appearanceTimer="))+"\nreturn readAppearance")();
+let lockCalls=0;
+await assert.rejects(readAppearance({get:async()=>{throw Error("disk failure");}},async()=>{lockCalls++;}),/disk failure/);
+assert.equal(lockCalls,0);
+await assert.rejects(readAppearance({get:async()=>({overlay:true,lock:true})},async()=>{throw Error("lock failure");}),/lock failure/);
+assert.deepEqual(await readAppearance({get:async()=>({overlay:true,lock:true})},async value=>{assert.equal(value,true);lockCalls++;}),{overlay:true,lock:true});
+assert.deepEqual(await readAppearance({get:async()=>null},async()=>{throw Error("no lock expected");}),{overlay:false,lock:false});
+console.log("PASS appearance read failures and lock failures do not apply default preferences");

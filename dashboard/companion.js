@@ -909,6 +909,14 @@ function validPositions(rows){
   [r.anchor.x,r.anchor.y].every(value=>Number.isInteger(value)&&value>=0&&value<=10000)
  ));
 }
+function remainingPositionUndo(before,result){
+ const missing=[...(result?.skippedLabels||[]),...(result?.failedLabels||[])];
+ const labels=new Set(missing),known=new Set(before.map(p=>p.label));
+ // An incomplete or inconsistent response must not discard the recovery point.
+ if(!Number.isInteger(result?.moved)||!Number.isInteger(result?.skipped)||!Number.isInteger(result?.failed)||result.moved<0||result.skipped<0||result.failed<0||
+    missing.length!==labels.size||missing.length!==result.skipped+result.failed||result.moved+missing.length!==before.length||missing.some(id=>!known.has(id)))return before;
+ return before.filter(p=>labels.has(p.label));
+}
 function safeProfiles(raw){
  try{const data=JSON.parse(raw||"[]");if(!Array.isArray(data))return [];const names=new Set();return data.filter(p=>{if(typeof p?.name!=="string"||!p.name.trim()||p.name.length>32||names.has(p.name)||!validPositions(p.positions))return false;names.add(p.name);return true;}).slice(0,8);}catch{return [];}
 }
@@ -975,7 +983,7 @@ $("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayou
 $("profile-recover").onclick=()=>void layoutAction(async()=>{cancelRecovery();const rows=await visiblePositions();pendingRecovery=rows;setText("recover-preview","Check "+rows.map(r=>labelNames.get(r.label)||r.label).join(", ")+". Only these eligible visible windows can be moved. Shop calibration and saved profiles stay unchanged.");$("recover-review").hidden=false;$("recover-confirm").focus();});
 $("recover-cancel").onclick=()=>{cancelRecovery();profileMessage("Recovery cancelled. No windows moved.");$("profile-recover").focus();};
 $("recover-confirm").onclick=()=>void layoutAction(async()=>{const before=pendingRecovery;if(!before)return;cancelRecovery();const current=await visiblePositions();if(JSON.stringify(before)!==JSON.stringify(current))throw Error("Visible windows or positions changed. Review recovery again.");const r=await invoke("companion_layout_recover",{reviewed:before});if(r.moved>0)positionUndo=before;profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened. Undo restores previous positions within available displays.");});
-$("profile-undo").onclick=()=>void layoutAction(async()=>{if(!positionUndo)return;const before=positionUndo;const r=await invoke("companion_layout_apply",{positions:before});positionUndo=null;profileMessage("Restored "+r.moved+" positions within available displays · not visible "+r.skipped+" · failed "+r.failed+".");});
+$("profile-undo").onclick=()=>void layoutAction(async()=>{if(!positionUndo)return;const before=positionUndo;const r=await invoke("companion_layout_apply",{positions:before});const remaining=remainingPositionUndo(before,r);positionUndo=remaining.length?remaining:null;profileMessage("Restored "+r.moved+" positions within available displays · not visible "+r.skipped+" · failed "+r.failed+"."+(remaining.length?" Undo remains available for "+remaining.length+" unresolved windows.":""));});
 for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{const panel=$(b.dataset.settingsJump);revealWorkspacePage("preferences",panel);if(panel.tagName==="DETAILS")panel.open=true;const heading=panel.querySelector("h2,summary");heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:"start"});};
 $("profiles-shortcut").onclick=()=>{nav("overlay-visibility");$("overlay-arrange").focus();};
 profileControls();

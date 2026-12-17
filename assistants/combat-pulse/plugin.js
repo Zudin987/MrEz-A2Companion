@@ -103,13 +103,13 @@ function syncPreview(){
  if(paused||mode==="Manual"){clearPreviewQueue();return;}
  previewTick();
 }
-let lastSentSeq=0,epochSerial=0,lastReported="",acknowledged=0;function report(message){if(message!==lastReported){lastReported=message;window.reportAssistant?.(message);}}function send(){if(!ready)return;if(!prefs.overlay||!game){history=[];void overlay(null);return;}const now=Date.now();history=history.filter(h=>h.seq>acknowledged&&P.freshHit(h,now)).slice(-128);void overlay({epoch,prefs,hits:history,clear:false});lastDelivery=now;lastSentSeq=seq;}
+let memoryPressure=false,lastSentPressure=false,lastSentSeq=0,epochSerial=0,lastReported="",acknowledged=0;function report(message){if(message!==lastReported){lastReported=message;window.reportAssistant?.(message);}}function send(){if(!ready)return;if(!prefs.overlay||!game){history=[];void overlay(null);return;}const now=Date.now();history=history.filter(h=>h.seq>acknowledged&&P.freshHit(h,now)).slice(-128);void overlay({epoch,prefs,hits:history,clear:false,memoryPressure});lastDelivery=now;lastSentSeq=seq;lastSentPressure=memoryPressure;}
 a2.on("companionPulse",data=>{
  if(!ready)return;
  const nextGeneration=data?.generation;
  // Ignore an older worker/heartbeat already in transit after a login or map change.
  if(Number.isSafeInteger(nextGeneration)&&Number.isSafeInteger(generation)&&nextGeneration<generation)return;
- const was=game;game=data?.game===true;
+ const was=game;game=data?.game===true;memoryPressure=data?.memoryPressure===true;engine.setMemoryPressure(memoryPressure);
  if(!game){receivedAt=0;if(Number.isSafeInteger(nextGeneration))generation=nextGeneration;if(was)send();report(!prefs.overlay?"Overlay off":"Waiting for supported PvE area and character");return;}
  if(!was||nextGeneration!==generation){generation=nextGeneration;epoch=Date.now().toString(36)+":"+String(generation)+":"+ ++epochSerial;history=[];acknowledged=seq;receivedAt=0;lastDelivery=0;}
  const now=Date.now();
@@ -119,7 +119,7 @@ a2.on("companionPulse",data=>{
   }
   history=history.filter(h=>P.freshHit(h,now)).slice(-128);
  }
- if(prefs.overlay&&(seq!==lastSentSeq||!was||!lastDelivery||now-lastDelivery>5000))send();else if(!prefs.overlay)history=[];
+ if(prefs.overlay&&(seq!==lastSentSeq||memoryPressure!==lastSentPressure||!was||!lastDelivery||now-lastDelivery>5000))send();else if(!prefs.overlay)history=[];
  if(data.hits?.length)receivedAt=now;
  report(!prefs.overlay?"Overlay off":now-receivedAt<5000?"Receiving personal damage":"Waiting for personal damage");
 });
