@@ -11,6 +11,9 @@ on:
     tags: ['v*']
     paths:
       - 'VERSION'
+      - 'docs/releases/**'
+      - 'docs/release-notes-history.json'
+      - 'CHANGELOG.md'
       - 'Companion-Plugin-Assets.zip'
       - 'dashboard/**'
       - 'assistants/**'
@@ -347,302 +350,18 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Could not check for an existing release'}
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
-          $notes='Fixes and improvements. See the commit history for details.'
-          if($version -ceq '1.12.1'){$notes=@'
-          - Improved updater with DPS Meter and Standby Card notifications, confirmation, cached checks and resumable downloads.
-          - Signed update metadata distributed through GitHub Pages, with existing installer integrity and publisher checks preserved.
-          - Simplified assistant settings and automatically fitted training dummy player details.
-          - Optimized CI build pipeline, expanded latest-release upgrade testing and repository cleanup.
-          '@}
-          if($version -ceq '1.12.0'){$notes=@'
-          - Cross-assistant performance and reliability improvements, including reduced Combat Pulse placement work and cached combat icon lookups.
-          - Fixed missing combat power in compact DPS Meter layouts and protected final encounter records from delayed live updates.
-          - Improved Black Cloud detection recovery, overlay lifecycle cleanup, PvP character-switch isolation and Hidden Cube compass layout recovery.
-          - Expanded runtime, navigation, history and memory measurement regressions. Actual gameplay performance varies by PC and workload.
-          - Existing preferences and manual updates while AION 2 is open remain supported.
-          '@
-          }
-          if($version -ceq '1.10.8'){$notes=@'
-          - Personal PvP KDA sessions activate automatically on observed kills, deaths or assists in any map.
-          - Standby Card shows session KDA and lifetime totals, with a manual collapse button and configurable inactivity timeout.
-          - New PvP History tab with local per-character records; PvE tracking settings remain independent.
-          - Standby is always available when the enabled meter is idle. Live PvP event coverage varies by content.
-          - Existing update-while-playing workflow remains supported.
-          '@
-          }
-          if($version -ceq '1.10.7'){$notes=@'
-          - Keep public gear imports locally across menus and restarts with last-import date and manual refresh.
-          - Show independent pet genus progress and owned-stat contributions; skip Special pets.
-          - Add explicit maxed-collection fallback and retain manual totals where coverage is incomplete.
-          - Existing update-while-playing workflow remains supported.
-          '@
-          }
-          if($version -ceq '1.10.6'){$notes=@'
-          - Improved Black Cloud timer recognition using a real timer screenshot and smoother high-resolution capture.
-          - Added screenshot-derived regression cases and separate capture-unavailable diagnostics.
-          - Unrecognized screens and purchase prompts continue to hide badges.
-          - Manual updating while AION 2 stays open remains supported.
-          '@
-          }
-          if($version -ceq '1.10.5'){$notes=@'
-          - Standby card is available in dungeons, Abyss and open world by default, with optional area exclusions.
-          - New settings retain final DPS results for 30 seconds before returning to standby.
-          - Switch between standby and last encounter; new combat always takes priority.
-          - Simplified standby photo and information settings; retained existing saved timeout and visibility preferences.
-          - Manual updating while AION 2 stays open remains supported.
-          '@
-          }
-          if($version -ceq '1.10.4'){$notes=@'
-          - Replaced generic Black Cloud pixel calibration with automatic refresh-timer matching.
-          - Badges hide on purchase prompts and unrecognized screens; detection adapts to game-window size and UI scale.
-          - Existing badge alignment and other settings are preserved.
-          - Manual updating while AION 2 stays open remains supported.
-          '@
-          }
-          if($version -ceq '1.10.3'){$notes=@'
-          - PvE Stat Check: automatic pet and mount direct rating attribution from synced collection data, with a manual fallback.
-          - Equipped title and wing effects, comparison references, and per-character saved collection totals.
-          - Unknown collection effects stay unattributed; live ratings remain unchanged.
-          - Manual updating while AION 2 stays open remains supported.
-          '@
-          }
-          if($version -ceq '1.10.2'){$notes=@'
-          - Redesigned DPS Meter settings and appearance with direct category pages and live previews.
-          - Added Back to Assistants navigation and reorganized every assistant, Overlays and Settings.
-          - Simplified Black Cloud calibration, radar preview and modified-settings reports.
-          - Improved narrow-window layout and keyboard navigation while preserving existing preferences.
-          - Manual updates while AION 2 stays open remain supported.
-          '@
-          }
-          if($version -ceq '1.10.1'){$notes=@'
-          - Refined desktop colors, spacing and assistant identity accents.
-          - Replaced many expandable settings with focused configuration views and action menus.
-          - Organized DPS appearance into one category at a time and simplified Black Cloud calibration access.
-          - Improved narrow-window layout and keyboard dismissal without changing game tracking or saved settings.
-          - Manual updating while AION 2 stays open remains supported.
-          '@
-          }
-          if($version -ceq '1.10.0'){$notes=@'
-          - Start with the meter or pick assistants. Existing profiles keep their choices.
-          - Five main sections, simpler controls and a shared overlay workspace.
-          - Preview meter styles before applying, with separate standby and display settings.
-          - Temporary dummy-only practice, safer settings recovery, and reviewed overlay position recovery with Undo.
-          - PvE Stat Check validation preview: local ratings, hypothetical buffs, and partial source attribution. Community estimates are not verified server caps; official armory import is optional.
-          - Manual updating while AION 2 stays open remains supported.
-          '@
-          }
-          if($version -ceq '1.9.6'){$notes=@'
-          - Simplified Black Cloud pixel setup with a visible capture countdown.
-          - Generic menu openings no longer replay stale stock events in calibrated mode.
-          - Unrecognized screens hide badges quietly without asking to recapture.
-          '@
-          }
-          if($version -ceq '1.9.5'){$notes=@'
-          - Removed the Experimental automation feature, including profiles and keyboard/mouse input.
-          - Normal cooldown and buff alerts, DPS Meter and other assistants remain unchanged.
-          - Manual updates still work while AION 2 is open.
-          '@
-          }
-          if($version -ceq '1.9.4'){$notes=@'
-          - Added a selectable comparison of standard Windows keyboard input APIs.
-          - Legacy input is reported separately as unconfirmed.
-          - No game input restrictions are bypassed; skill activation remains unverified.
-          '@
-          }
-          if($version -ceq '1.9.3'){$notes=@'
-          - Improved standard Windows keyboard compatibility for Experimental rules.
-          - Retained opt-in warnings, focus guards and default-disabled behavior.
-          - In-game skill activation is not yet verified; game input restrictions remain unchanged.
-          '@
-          }
-          if($version -ceq '1.9.2'){$notes=@'
-          - Redesigned Experimental profiles, rules, controls and live diagnostics.
-          - Changed Windows input to a normal short press and clarified that accepted input is not confirmed game action.
-          - Edit existing rules without recreating them. Live game verification pending.
-          '@
-          }
-          if($version -ceq '1.9.1'){$notes=@'
-          - Manually update Companion without closing AION 2.
-          - Automatic installation still waits until the game closes to avoid interrupting combat.
-          - Older installed versions may require one final manual installer or game-closed update.
-          '@
-          }
-          if($version -ceq '1.9.0'){$notes=@'
-          - Added Experimental skill cooldown and buff input rules, with up to five simultaneous events per profile.
-          - Save and switch named profiles; automation is off at launch and requires a fresh risk confirmation.
-          - Automatic game input may violate AION 2 rules. Live-game input verification pending.
-          '@
-          }
-          if($version -ceq '1.8.0'){$notes=@'
-          - Choose a quick setup, find settings with Ctrl+K and troubleshoot missing overlays.
-          - Preview meter styles, compare saved fights and see what combat statistics mean.
-          - Customize cooldown alerts, check boss HP freshness and back up workspace settings to Downloads.
-          '@
-          }
-          if($version -ceq '1.7.2'){$notes=@'
-          - Timed dummy trials show time remaining and ignore misses and deaths after the cutoff.
-          - Improved capture warnings, history indicators and party pace when damage stops.
-          - Separated periodic ticks from accuracy sorting and clarified pending tracking settings.
-          '@
-          }
-          if($version -ceq '1.7.1'){$notes=@'
-          - Improved live DPS timing, direct hit accuracy and enrage predictions.
-          - Added coverage warnings, stricter fight comparisons and more detailed healing and training reviews.
-          - Added tracking diagnostics, readability controls and optional meter shortcuts.
-          '@
-          }
-          if($version -ceq '1.7.0'){$notes=@'
-          - Customize combat and standby in Visuals with seven presets and automatic profiles.
-          - Inspect personal and group damage over a selected timeline range.
-          - Track confirmed party members and identified nearby players on training dummies according to the selected scope.
-          '@
-          }
-          if($version -ceq '1.6.0'){$notes=@'
-          - Added private rotation and encounter comparisons, timeline ranges and observed death recaps.
-          - Added optional dungeon party HP frames and compact cooldown/buff layouts.
-          - Added local dungeon run grouping, anonymous PNG/HTML reports and safer imports.
-          - Improved sampled buff analysis and bounded recording. No public rankings or combat-log uploads.
-          '@
-          }
-          if($version -ceq '1.5.3'){$notes=@'
-          - Updated default DPS Meter and Event Timer settings.
-          - Corrected Asia siege and boss timers.
-          - Added dedicated overlay visibility settings with reset and undo.
-          '@
-          }
-          if($version -ceq '1.5.2'){$notes=@'
-          - Player details stay open across pulls and standby.
-          - Added direct crit, miss, resist and skill impact analysis.
-          '@
-          }
-          if($version -ceq '1.5.1'){$notes=@'
-          - Added combat analysis, training sessions, build notes and encounter comparisons.
-          - Improved backups, shop profiles and overlay recovery.
-          '@
-          }
-          if($version -ceq '1.4.3'){$notes=@'
-          - Added DPS retention, hide delays and standby controls.
-          - Added dungeon and raid group DPS versus enrage pace.
-          - Fixed Ludra retry tracking and improved navigation.
-          '@
-          }
-          if($version -ceq '1.4.2'){$notes=@'
-          - Fixed duplicate Ludra objectives after a wipe and respawn.
-          '@
-          }
-          if($version -ceq '1.4.1'){$notes=@'
-          - Added crit, Double, Perfect, positional and other observed combat statistics.
-          - Improved per-skill analysis and training comparisons.
-          '@
-          }
-          if($version -ceq '1.4.0'){$notes=@'
-          - Added optional open-world and Abyss PvE tracking.
-          - Added target selection, training, personal bests and bounded capture.
-          '@
-          }
-          if($version -ceq '1.3.4'){$notes=@'
-          - Corrected Asia Artifact Siege and Executor start times by five minutes.
-          '@
-          }
-          if($version -ceq '1.3.3'){$notes=@'
-          - Added opt-in unsigned updates for compatible installations.
-          - Includes v1.3.2 combat and overlay improvements.
-          - Install this version manually once, then enable unsigned updates in Preferences.
-          '@
-          }
-          if($version -ceq '1.3.2'){$notes=@'
-          - Improved player and skill analysis, encounter comparisons and raid callouts.
-          - Improved buff and charge overlays and settings layout.
-          '@
-          }
-          if($version -ceq '1.3.1'){$notes=@'
-          - Added workspace backups and layout profiles.
-          - Improved settings recovery, history and Abyss memory limits.
-          '@
-          }
-          if($version -ceq '1.3.0'){$notes=@'
-          - Redesigned navigation, quick setup and overlay arrangement.
-          - Added appearance undo and seven-day performance summaries.
-          '@
-          }
-          if($version -ceq '1.2.18'){$notes=@'
-          - Updated app branding and exit dialog.
-          - Preserved saved settings and existing assistant compatibility.
-          '@
-          }
-          if($version -ceq '1.2.17'){$notes=@'
-          - Improved timer caching, idle performance and encounter filters.
-          - Added individual history deletion and optional Abyss standby hiding.
-          '@
-          }
-          if($version -ceq '1.2.16'){$notes=@'
-          - Simplified settings and navigation.
-          - Fixed tracker alerts, checkbox selection and appearance resets.
-          '@
-          }
-          if($version -ceq '1.2.15'){$notes=@'
-          - Added Black Cloud Shop pixel detection to hide badges during purchases.
-          - Calibrate the shop grid and purchase panel in Black Cloud Shop settings.
-          '@
-          }
-          if($version -ceq '1.2.14'){$notes=@'
-          - Added the optional Rounded Combat DPS Meter preset.
-          '@
-          }
-          if($version -ceq '1.2.13'){$notes=@'
-          - Fixed skill charge tracking and standby photo selection.
-          - Improved standby ping readability.
-          '@
-          }
-          if($version -ceq '1.2.12'){$notes=@'
-          - Replaced invitations with the Cooldown & Buff Tracker.
-          - Added shared ping/FPS averaging options and fixed DPS Meter layouts and photo cropping.
-          '@
-          }
-          if($version -ceq '1.2.11'){$notes=@'
-          - Added standby image cropping and customizable DPS bars.
-          - Added appearance presets, import/export and reset.
-          '@
-          }
-          if($version -ceq '1.2.10'){$notes=@'
-          - Improved standby artwork, class icons and hover behavior.
-          - Simplified DPS Meter settings and overlay visibility.
-          '@
-          }
-          if($version -ceq '1.2.9'){$notes=@'
-          - Added compact DPS Meter, standby character card and custom wallpaper.
-          - Reordered event timers by nearest countdown.
-          '@
-          }
-          if($version -ceq '1.2.8'){$notes=@'
-          - Added color-coded performance readings and dedicated DPS Meter tabs.
-          - Improved encounter browsing and responsive layout.
-          '@
-          }
-          if($version -ceq '1.2.7'){$notes=@'
-          - Added boss-only PvE DPS Meter, fight history and skill analysis.
-          - Improved event timers and performance readings.
-          '@
-          }
-          if($version -ceq '1.1.3'){$notes=@'
-          - Enabled Companion updates while AION 2 is running.
-          - Older updaters may require closing the game or manual installation.
-          '@
-          }
-          if($version -ceq '1.1.2'){$notes=@'
-          - Fixed updater installation, elevation and error handling.
-          - Install manually over the existing app if the old updater fails.
-          '@
-          }
-          if($version -ceq '1.1.1'){$notes=@'
-          - Added regional event and boss timers.
-          - Added ping, jitter and FPS histories.
-          '@
-          }
-          if($version -ceq '1.0.0'){$notes=@'
-          - First public Windows release.
-          - Includes Raid Assistant, Ludra Bingo, offline voices, Objective Overlay, Black Cloud Shop, Hidden Cube and preview invitation alerts.
-          '@
+          $notesPath="docs/releases/$version.md"
+          $history=Get-Content -LiteralPath 'docs/release-notes-history.json' -Raw | ConvertFrom-Json
+          $oldNote=$history.PSObject.Properties[$version]
+          if(Test-Path -LiteralPath $notesPath){
+            $notes=(Get-Content -LiteralPath $notesPath -Raw).Trim()
+            if(!$notes){throw 'Release notes file is empty'}
+          }elseif($oldNote){
+            $notes=[string]$oldNote.Value
+          }else{
+            $previous=(& gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if($LASTEXITCODE -ne 0 -or !$previous){throw 'Provide version-specific release notes for the first release'}
+            $notes="## Changes in $tag`n`nReview the [complete change history](https://github.com/$env:GITHUB_REPOSITORY/compare/$previous...$tag)."
           }
           if($signature.Status -eq 'NotSigned'){
             if($optInUnsigned){$notes += "`n`nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."}
@@ -704,6 +423,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/download-artifact@v4
         with:
           name: signed-update-feed
@@ -715,3 +438,20 @@ jobs:
       - name: Deploy signed update feed
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify deployed signed feed matches release
+        shell: bash
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          tag="v$(tr -d '\r\n' < VERSION)"
+          for attempt in 1 2 3 4 5 6; do
+            if curl --fail --silent --show-error --max-time 20 "${PAGE_URL%/}/latest-v1.json?run=${GITHUB_RUN_ID}-${attempt}" -o "$RUNNER_TEMP/deployed-feed.json" &&
+               cmp -s update-pages/latest-v1.json "$RUNNER_TEMP/deployed-feed.json" &&
+               node scripts/update-signing.mjs verify "$RUNNER_TEMP/deployed-feed.json" "$tag"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo '::error::Published feed did not match the signed release. Re-run this failed deployment job.'
+          exit 1

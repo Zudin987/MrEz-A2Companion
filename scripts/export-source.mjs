@@ -22,7 +22,13 @@ function collect(dir){
   else if(entry.isFile())files.push(path.relative(src,file));
  }
 }
-if(fs.existsSync(bundle))collect(bundle);
+if(fs.existsSync(bundle)){
+ const expected=['black-cloud-cards','boss-telegraph','combat-pulse','dps-meter','event-timers','heal-alert','hidden-cube-radar','objective-tracker','performance-monitor'];
+ const entries=fs.readdirSync(bundle,{withFileTypes:true});
+ const actual=entries.map(e=>e.name).sort();
+ if(entries.some(e=>!e.isDirectory()||e.isSymbolicLink())||JSON.stringify(actual)!==JSON.stringify(expected))throw Error('Unexpected public assistant bundle entries: '+actual.join(', '));
+ collect(bundle);
+}
 for(const f of new Set(files)){
  const from=path.resolve(src,f),to=path.resolve(out,f);
  if(!from.startsWith(src+path.sep)||!to.startsWith(out+path.sep))throw new Error('Unexpected source path');
