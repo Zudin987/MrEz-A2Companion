@@ -19,6 +19,26 @@ function pinnedPublic(){
  if(!match)throw Error('Missing native pinned update public key');
  return match[1];
 }
+function verifyEnvelope(raw,keyHex,expectedTag){
+ const value=JSON.parse(raw);
+ assert.equal(value.schema,1);
+ assert.match(value.payload,/^(?:[a-f0-9]{2}){1,8192}$/i);
+ assert.match(value.signature,/^[a-f0-9]{128}$/i);
+ const key=createPublicKey({key:{kty:'OKP',crv:'Ed25519',x:Buffer.from(keyHex,'hex').toString('base64url')},format:'jwk'});
+ const payload=Buffer.from(value.payload,'hex');
+ assert(verify(null,payload,key,Buffer.from(value.signature,'hex')),'Invalid update signature');
+ const manifest=JSON.parse(payload.toString('utf8'));
+ assert.equal(manifest.repository,'Zudin987/MrEz-A2Companion');
+ assert.equal(manifest.tag_name,expectedTag);
+ assert.equal(manifest.draft,false);assert.equal(manifest.prerelease,false);
+ assert.equal(manifest.assets.length,1);
+ const asset=manifest.assets[0];
+ assert(Number.isSafeInteger(asset.id)&&asset.id>0);
+ assert(Number.isSafeInteger(asset.size)&&asset.size>0);
+ assert.match(asset.digest,/^sha256:[a-f0-9]{64}$/);
+ assert.equal(asset.state,'uploaded');
+ return manifest;
+}
 function configuredPrivate(){
  return createPrivateKey({key:Buffer.from(process.env.COMPANION_UPDATE_SIGNING_KEY||'','base64'),format:'der',type:'pkcs8'});
 }
@@ -42,6 +62,10 @@ if(command==='init'){
  const payload=readFileSync(args[0]);if(payload.length>8192)throw Error('Manifest too large');
  JSON.parse(payload.toString('utf8'));
  writeFileSync(args[1],envelope(payload,privateKey,pinnedPublic()),{flag:'wx'});
+}else if(command==='verify'){
+ if(args.length!==2)throw Error('Usage: node scripts/update-signing.mjs verify <signed-envelope.json> <expected-tag>');
+ verifyEnvelope(readFileSync(args[0],'utf8'),pinnedPublic(),args[1]);
+ console.log('PASS deployed signed update manifest for '+args[1]);
 }else if(command==='self-test'){
  const {privateKey,publicKey}=generateKeyPairSync('ed25519'),body=Buffer.from('{"version":"1.12.1"}');
  const value=JSON.parse(envelope(body,privateKey,publicHex(privateKey)));
@@ -49,6 +73,12 @@ if(command==='init'){
  assert(verify(null,Buffer.from(value.payload,'hex'),publicKey,sig));
  assert(!verify(null,Buffer.from('{"version":"9.9.9"}'),publicKey,sig));
  assert.throws(()=>envelope(body,privateKey,'00'.repeat(32)));
+ const manifest={repository:'Zudin987/MrEz-A2Companion',tag_name:'v1.2.3',draft:false,prerelease:false,assets:[{id:1,size:100,digest:'sha256:'+'a'.repeat(64),state:'uploaded'}]};
+ const signed=envelope(Buffer.from(JSON.stringify(manifest)),privateKey,publicHex(privateKey));
+ verifyEnvelope(signed,publicHex(privateKey),'v1.2.3');
+ assert.throws(()=>verifyEnvelope(signed,publicHex(privateKey),'v1.2.4'));
+ const bad=JSON.parse(signed);bad.signature='00'.repeat(64);
+ assert.throws(()=>verifyEnvelope(JSON.stringify(bad),publicHex(privateKey),'v1.2.3'));
  assert.match(pinnedPublic(),/^[a-f0-9]{64}$/);
  console.log('PASS signed update envelope, tamper rejection and key matching');
-}else throw Error('Usage: node scripts/update-signing.mjs init|check-key|sign|self-test');
+}else throw Error('Usage: node scripts/update-signing.mjs init|check-key|sign|verify|self-test');

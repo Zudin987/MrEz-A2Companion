@@ -1,0 +1,7 @@
+# Stabilization verification
+
+- History: map transitions and explicit reset enqueue final snapshots. The bounded in-memory retry queue is not crash-durable; orderly shutdown still requires an acknowledged flush across the native/renderer boundary. Do not claim crash recovery until that path has been fault-tested.
+- Public release: the public source export now validates the expected nine assistant directories. This is not a byte-level audit of an installed binary; inspect the installer contents independently before certifying isolation.
+- Branch cleanup: run `node scripts/prune-merged-branches.mjs` for a fresh ancestry/PR dry run, then `--apply` only after review. Divergent commits are retained. No automatic deletion during builds.
+- Signed feed: a failed post-deploy check means the published feed differs from the signed artifact or its signature/version failed verification. Re-run the failed deployment job rather than republishing the installer. The release and Pages deployment remain separate operations.
+- Live acceptance: replay new Season 2 mechanics; test simultaneous equal-priority callouts, urgent preemption, repeated events, map changes/reconnect and character switches. Record actual audio completion and memory/CPU during simultaneous assistants and crowded Abyss. Require peak working set below 500 MB on the target configuration. Run clean-install and signed-feed upgrade/recovery on Windows. CI synthetic checks are not live game measurements.
