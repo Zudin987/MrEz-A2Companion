@@ -9,6 +9,8 @@ let recordDaily = true;
 let ready = false;
 let rows = new Map();
 let lastVisible = [];
+const dirtyDays = new Set();
+function daySignature(day){return JSON.stringify([day?.ping,day?.fps].map(m=>m?[m.average,m.min,m.max,m.count]:null));}
 let configBusy = false;
 const feedback = message => Companion.put($("feedback"), message);
 const savePrefs = Companion.preference(value => a2.storage.set("appearance", value), $("save-state"));
@@ -17,9 +19,10 @@ const overlay = Companion.overlay("performance", {width: 215, height: 48}, feedb
 function setDay(day) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day?.day ?? "")) return;
   if (day.ping || day.fps) {
+    if(daySignature(days.get(day.day))!==daySignature(day))dirtyDays.add(day.day);
     days.set(day.day, day);
     // Bound the retained history even if the dashboard is never opened.
-    if(days.size>60){const oldest=[...days.keys()].sort().slice(0,days.size-60);for(const key of oldest)days.delete(key);}
+    if(days.size>60){const oldest=[...days.keys()].sort().slice(0,days.size-60);for(const key of oldest){days.delete(key);dirtyDays.delete(key);}}
   }
 }
 
@@ -43,7 +46,10 @@ function renderHistory() {
   keys.slice(60).forEach(key => days.delete(key));
   if (keys.slice(0, 60).join() !== lastVisible.join()) {
     lastVisible = keys.slice(0, 60);
+    const previousRows=rows;
     rows = new Map(lastVisible.map(day => {
+      if(previousRows.has(day))return [day,previousRows.get(day)];
+      dirtyDays.add(day);
       const row = document.createElement("tr");
       const date = document.createElement("th");
       date.scope = "row";
@@ -55,7 +61,8 @@ function renderHistory() {
     }));
     $("days").replaceChildren(...Array.from(rows.values(), entry => entry.row));
   }
-  for (const [day, row] of rows) {
+  for (const day of dirtyDays) {
+    const row=rows.get(day);if(!row)continue;
     const data = days.get(day);
     for (const [key, unit] of [["ping", "ms"], ["fps", "FPS"]]) {
       const metric = data[key];
@@ -65,6 +72,7 @@ function renderHistory() {
       row[key].td.title=detail;
     }
   }
+  dirtyDays.clear();
   $("empty").hidden = days.size > 0;
   $("history").hidden = days.size === 0;$("export-csv").disabled=days.size===0;
   renderTrend();

@@ -18,7 +18,7 @@ fn update(s:&mut State, sample:Option<Sample>){
   if m.private>=470*MIB{s.pressure=true;s.low_samples=0;}
   else if m.missing==0&&m.private<420*MIB{s.low_samples=s.low_samples.saturating_add(1);if s.low_samples>=2{s.pressure=false;}}
   else{s.low_samples=0;}
- }
+ }else{s.low_samples=0;}
 }
 pub(super) fn tick(){
  #[cfg(windows)] {
@@ -72,6 +72,8 @@ mod tests{
   let mut s=State::default();let sample=|m,missing|Some(Sample{private:m*MIB,missing,processes:3,working:0});
   update(&mut s,sample(471,0));assert!(s.pressure);
   update(&mut s,sample(300,1));assert!(s.pressure);
+  update(&mut s,sample(419,0));assert!(s.pressure);
+  update(&mut s,None);assert!(s.pressure);
   update(&mut s,sample(419,0));assert!(s.pressure);
   update(&mut s,sample(419,0));assert!(!s.pressure);
   assert_eq!(s.peak,471*MIB);
