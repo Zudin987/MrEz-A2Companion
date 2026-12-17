@@ -27,7 +27,7 @@ This is an asset pack, not a patch to the Companion renderer.
 ## Validation and limitations
 
 Four known IDs are left unmapped: two conflicting assignments, one missing
-icon and one invalid source image. See `validation-report.json` for details.
+icon and one invalid source image. See `docs/skill-icon-import-validation.json` for details.
 The index reflects only the supplied archive and is not guaranteed to cover the
 current Global client or every combat event. Image artwork remains the property
 of its rights holder. Review redistribution permissions before public release.

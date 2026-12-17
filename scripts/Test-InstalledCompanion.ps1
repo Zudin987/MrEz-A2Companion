@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$Installer,
-    [Parameter(Mandatory=$true)][ValidateSet('clean','upgrade','upgrade-1.4.1','upgrade-1.6.0','upgrade-1.7.0','upgrade-current')][string]$Scenario
+    [Parameter(Mandatory=$true)][ValidateSet('clean','upgrade','upgrade-1.4.1','upgrade-1.6.0','upgrade-1.7.0','upgrade-current','upgrade-1.7.1','upgrade-latest')][string]$Scenario
 )
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) {
@@ -107,7 +107,19 @@ function Start-CheckedApp([string]$binary, [string]$stage) {
 
 try {
     if ($Scenario -ne 'clean') {
-        if ($Scenario -eq 'upgrade-current') {
+        if ($Scenario -eq 'upgrade-latest') {
+            $response=& gh api "repos/$env:GITHUB_REPOSITORY/releases/latest"
+            if($LASTEXITCODE -ne 0){throw 'Could not resolve latest public upgrade baseline'}
+            $release=($response -join [Environment]::NewLine) | ConvertFrom-Json
+            if($release.draft -or $release.prerelease -or $release.tag_name -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$'){throw 'Invalid latest release baseline'}
+            $oldVersion=$release.tag_name.Substring(1)
+            if([version]$oldVersion -gt [version]$version){throw 'Upgrade candidate is older than public release'}
+            $assets=@($release.assets | Where-Object {$_.state -ceq 'uploaded' -and $_.name -cin @('MrEz-A2Companion-x64-setup.exe','MrEz-A2Companion-x64-unsigned-opt-in-setup.exe','MrEz-A2Companion-x64-unsigned-manual-setup.exe')})
+            if($assets.Count -ne 1 -or $assets[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$'){throw 'Latest release has no unique digest-verified installer'}
+            $asset=$assets[0].name
+            $digest=$assets[0].digest.Substring(7)
+            $stageName='current-baseline'
+        } elseif ($Scenario -in @('upgrade-current','upgrade-1.7.1')) {
             $oldVersion='1.7.1'
             $asset='MrEz-A2Companion-x64-unsigned-opt-in-setup.exe'
             $digest='d1ef194246bf8ee0c01713b77dd07d403f1e60d571090285afccf90d06aea355'
@@ -133,9 +145,12 @@ try {
             $digest='16dcf09eacae1d123491520a94cf9da06a603cebfa7a51a378eaf9cc748d50ef'
             $stageName='baseline'
         }
-        $baseline=Join-Path $root "baseline-v$oldVersion.exe"
-        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Zudin987/MrEz-A2Companion/releases/download/v$oldVersion/$asset" -OutFile $baseline
-        if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ine $digest) { throw 'Upgrade baseline checksum mismatch.' }
+        $cache=Join-Path $env:RUNNER_TEMP 'companion-baseline-cache'
+        New-Item -Path $cache -ItemType Directory -Force | Out-Null
+        $baseline=Join-Path $cache "baseline-v$oldVersion-$digest.exe"
+        if((Test-Path -LiteralPath $baseline) -and (Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ine $digest){Remove-Item -LiteralPath $baseline -Force}
+        if(!(Test-Path -LiteralPath $baseline)){Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Zudin987/MrEz-A2Companion/releases/download/v$oldVersion/$asset" -OutFile $baseline}
+        if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ine $digest) { Remove-Item -LiteralPath $baseline -Force; throw 'Upgrade baseline checksum mismatch.' }
         Install-Companion $baseline
         Start-CheckedApp (Get-InstalledApp $oldVersion) $stageName
         $fixtureDir=Join-Path $appData 'plugin-data\dps-meter'
@@ -149,7 +164,7 @@ try {
     Install-Companion $Installer
     Start-CheckedApp (Get-InstalledApp $version) $Scenario
     if ($Scenario -ne 'clean') {
-        if ($Scenario -in @('upgrade-current','upgrade-1.4.1','upgrade-1.6.0','upgrade-1.7.0')) {
+        if ($Scenario -in @('upgrade-current','upgrade-1.4.1','upgrade-1.6.0','upgrade-1.7.0','upgrade-1.7.1','upgrade-latest')) {
             Start-CheckedApp (Get-InstalledApp $version) 'restart'
         }
         foreach ($snapshot in $checks) {

@@ -11,3 +11,12 @@ node_modules/
 # Personal-use downloaded combat artwork (never publish).
 .private-combat-icons/
 ui-preview/
+
+# Generated CI artifacts and diagnostics
+installer-artifact/
+release-package/
+release-source/
+source-export/
+installed-*/
+smoke-installer/
+update-pages/
