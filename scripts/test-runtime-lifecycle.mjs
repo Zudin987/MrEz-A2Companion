@@ -36,3 +36,17 @@ function fixture(overrides={}){
  f.windowEvents.get("pagehide")();assert.equal(f.timers.size,0);const count=f.calls.length;await overlay({value:2});assert.equal(f.calls.length,count,"destroyed iframe cannot restart overlays");
 }
 console.log("PASS shared runtime: acknowledgement, deduplication, off-during-open, failed recovery retry and teardown");
+
+{
+ const widgetSource=fs.readFileSync(new URL("../assistants/shared/widget.js",import.meta.url),"utf8");
+ let width=100,resolveFirst,calls=[],observerCallback,events=new Map(),timers=new Map(),id=0;
+ const box={getBoundingClientRect:()=>({width,height:40}),addEventListener:()=>{}};
+ const env={document:{querySelector:()=>box},window:{addEventListener:(n,fn)=>events.set(n,fn)},ResizeObserver:class{constructor(fn){observerCallback=fn}observe(){}disconnect(){}},a2:{widget:{area:rect=>{calls.push(rect.width);return calls.length===1?new Promise(r=>resolveFirst=r):Promise.resolve()},post:async()=>{}},on:()=>{},ready:async()=>{}},setTimeout:(fn,ms)=>{timers.set(++id,{fn,ms});return id},clearTimeout:id=>timers.delete(id),JSON,Math,Number,Promise};
+ vm.runInNewContext(widgetSource,env);
+ const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve()};
+ const resize=async w=>{width=w;observerCallback();for(const [id,t] of timers){if(t.ms===40){timers.delete(id);t.fn();break;}}await flush();};
+ await resize(100);await resize(110);await resize(120);assert.deepEqual(calls,[100]);
+ resolveFirst();await flush();assert.deepEqual(calls,[100,120],"resize IPC must send only newest pending size");
+ events.get("pagehide")();await resize(130);assert.deepEqual(calls,[100,120],"disposed widget must not send area");
+}
+console.log("PASS shared widget: coalesced resize IPC and disposal");

@@ -271,6 +271,14 @@ const dailyCsv=new Function(perfSource.slice(perfSource.indexOf("function dailyC
 assert.equal(dailyCsv([{day:"2026-12-12",ping:{average:80,min:60,max:100,count:4}}]).split("\r\n")[1],"2026-12-12,80,60,100,4,,,,");
 assert.equal(dailyCsv([{day:"=cmd",fps:{average:100}}]).split("\r\n").length,1);
 console.log("PASS performance export preserves missing samples and rejects invalid dates");
+const dailyModel=new Function("const days=new Map(),dirtyDays=new Set();"+perfSource.slice(perfSource.indexOf("function daySignature"),perfSource.indexOf("const feedback"))+perfSource.slice(perfSource.indexOf("function setDay"),perfSource.indexOf("let trendSignature"))+";return {days,dirtyDays,setDay}")();
+const day={day:"2026-12-12",ping:{average:80,min:60,max:100,count:4}};
+dailyModel.setDay(day);assert(dailyModel.dirtyDays.has(day.day));dailyModel.dirtyDays.clear();
+dailyModel.setDay({...day,ping:{...day.ping}});assert.equal(dailyModel.dirtyDays.size,0);
+dailyModel.setDay({...day,ping:{...day.ping,count:5}});assert(dailyModel.dirtyDays.has(day.day));
+for(let i=0;i<75;i++){const d=new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10);dailyModel.setDay({...day,day:d});}
+assert.equal(dailyModel.days.size,60);assert(dailyModel.dirtyDays.size<=60);
+console.log("PASS performance history dirty-row tracking and bounds");
 
 // Exact IDs must not fall through to potentially ambiguous class or name matches.
 const exactPriority=vm.runInNewContext(iconCode+"\nCombatIcons",{CompanionSkillIndex:{byId:{"1234":"valid.webp","1235":"../bad.webp"},byName:{bolt:"fallback.webp"},byClassName:{cleric:{bolt:"cleric.webp"}},ambiguousNames:["bolt"]}});
