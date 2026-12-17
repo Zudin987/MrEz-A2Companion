@@ -204,6 +204,12 @@ try{
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();
+ // Generated Pulse controls must resolve across tabs without changing preferences.
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('text & icon glow');await shell.locator('#quick-query').press('Enter');
+ const pulseSearch=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ await pulseSearch.locator('body[data-pulse-ready="true"]').waitFor();
+ await pulseSearch.locator('#pulse-glow:focus').waitFor({state:'visible'});
+ await route('performance');
  assert.equal(await shell.locator('#performance .assistant-tools').count(),0,'Overflow actions must be removed');await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();
  await shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('#performance-preview .ux-direct-title').waitFor();
  const performanceHelp=shell.locator('#performance .compact-panel > button');

@@ -16,7 +16,7 @@ const specs=[
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
 const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map(),assistantReportTimes=new Map();let meterSettingsPending=false;
-let gameState="checking",currentMap=null,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
+let gameState="checking",currentMap=null,sessionContext="",sessionRevision=0,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
  pulse:"Enable Combat Pulse and choose a preset. Unlock the overlay to position it, then lock it for click-through.",
  timers:"Pin an event and enable reminders in Timer settings. Automatic server selection follows your character.",
@@ -30,7 +30,11 @@ const guidance={
 };
 // Keep zone readiness distinct from the user's enable preference.
 // These are eligibility hints only, not claims of actual live event detection.
-const raidMaps=new Set([600081,600082,600083,620011,620021,620022,600053,600055,600058,610052,600063,600065,600068,610062,610010,610011,610012,610013,610020,610021,610022,610023,610070,610071,610072,610073]);
+// Presentation hint mirrors the native decoder eligibility, not a claim that every mechanic is verified.
+const raidMaps=new Set([200003,600001,600002,600004,600011,600012,600013,600021,600022,600023,600031,600032,600033,600041,600042,600053,600055,600058,600063,600065,600068,600071,600072,600073,600081,600082,600083,600091,600092,600093,600121,600122,600123,600131,600132,600133,600141,600142,600143,600144,600145,600146,610010,610011,610012,610013,610014,610015,610016,610017,610018,610019,610020,610021,610022,610023,610044,610052,610062,610070,610071,610072,610073,620011,620021,620022]);
+function connectionContext(state,map,server,name){
+ return JSON.stringify([state,map??null,state==="connected"&&Number.isSafeInteger(server)&&server>0?server:null,state==="connected"&&typeof name==="string"&&name.trim()?name.trim():null]);
+}
 const objectiveMaps=new Set([20,21,22,23,600081,600082,600083,620021,620022]);
 function readiness(id,map){
  if(id==="combat-pulse")return ["Waiting for personal PvE damage","neutral"];
@@ -516,7 +520,7 @@ function renderOverlayCheck(){const fresh=overlayCheck&&Date.now()-overlayCheck.
 }
 if(!fresh&&overlayCheck)setText("overlay-check-result","Visibility may have changed. Check again for current windows.");
 for(const node of document.querySelectorAll(".overlay-window-state")){const id=node.dataset.assistant,row=fresh?overlayCheck.rows.find(x=>x.id===id):null;const next=row?row.visible?("Visible at last check · "+row.visible+" window"+(row.visible===1?"":"s")):row.hidden?"Hidden at last check":"No open overlay at last check":"";if(node.textContent!==next)node.textContent=next;}}
-$("check-overlays").onclick=async()=>{const b=$("check-overlays");b.disabled=true;const map=currentMap,game=gameState,revision=epoch;try{const rows=await readNative("companion_overlay_status");if(map!==currentMap||game!==gameState||epoch!==revision)throw Error("Settings or connection changed. Check again.");if(!Array.isArray(rows)||rows.length!==specs.length||new Set(rows.map(r=>r.id)).size!==specs.length||!rows.every(row=>specs.some(s=>s.id===row.id)&&Number.isInteger(row.visible)&&Number.isInteger(row.hidden)&&row.visible>=0&&row.hidden>=0))throw Error("No complete visibility result.");overlayCheck={rows,at:Date.now(),map:currentMap,game:gameState};renderOverlayCheck();const names=rows.filter(row=>row.visible>0).map(row=>specs.find(s=>s.id===row.id).name);setText("overlay-check-result",names.length?"Visible at last check: "+names.join(", ")+". Recheck after changing game focus or settings.":"No overlay windows visible at last check. Enabled assistants may be waiting for data or hidden by rules.");}catch(e){overlayCheck=null;renderOverlayCheck();setText("overlay-check-result","Could not check visibility: "+String(e.message||e));}finally{b.disabled=false;}};
+$("check-overlays").onclick=async()=>{const b=$("check-overlays");b.disabled=true;const map=currentMap,game=gameState,revision=epoch,contextRevision=sessionRevision;try{const rows=await readNative("companion_overlay_status");if(map!==currentMap||game!==gameState||epoch!==revision||contextRevision!==sessionRevision)throw Error("Settings or connection changed. Check again.");if(!Array.isArray(rows)||rows.length!==specs.length||new Set(rows.map(r=>r.id)).size!==specs.length||!rows.every(row=>specs.some(s=>s.id===row.id)&&Number.isInteger(row.visible)&&Number.isInteger(row.hidden)&&row.visible>=0&&row.hidden>=0))throw Error("No complete visibility result.");overlayCheck={rows,at:Date.now(),map:currentMap,game:gameState};renderOverlayCheck();const names=rows.filter(row=>row.visible>0).map(row=>specs.find(s=>s.id===row.id).name);setText("overlay-check-result",names.length?"Visible at last check: "+names.join(", ")+". Recheck after changing game focus or settings.":"No overlay windows visible at last check. Enabled assistants may be waiting for data or hidden by rules.");}catch(e){overlayCheck=null;renderOverlayCheck();setText("overlay-check-result","Could not check visibility: "+String(e.message||e));}finally{b.disabled=false;}};
 // Opt-in only. Visibility must belong to the meter itself, not its details window.
 let wantsMeterProof=false,proofEpoch=0;
 function currentBossTarget(fight){if(!fight||fight.idle||fight.ended||fight.retained||fight.dummy||typeof fight.id!=="string"||![fight.target,fight.npc,fight.mapId].every(v=>Number.isSafeInteger(v)&&v>0))return null;return {encounter:fight.id,entity:fight.target,npc:fight.npc,map:fight.mapId};}
@@ -554,6 +558,16 @@ async function verifyMeter(proof){
  if(revision!==proofEpoch||frames.get("objective-tracker")!==entry)return;
  valid=valid&&sessionLive&&!busy&&gameState==="connected"&&meterProofMatches(proof,sessionTarget,currentMap,Date.now(),sessionAt)&&Date.now()<until;
  entry.frame.deliver("companionMeterProof",valid?{entity:proof.entity,npc:proof.npc,map:proof.map,until}:null);
+}
+function updateSessionContext(next){
+ if(next===sessionContext)return;
+ const previous=sessionContext;sessionContext=next;sessionRevision++;
+ assistantReports.clear();assistantReportTimes.clear();
+ overlayCheck=null;setText("overlay-check-result","");
+ sessionLive=false;sessionAt=0;sessionFight="";sessionTarget=null;
+ if(wantsMeterProof)void verifyMeter(null);
+ // Presentation reset only; never change the meter's recording policy or archive.
+ if(previous&&enabled("dps-meter"))setText("session-note","");
 }
 function receive(payload){
  if(payload?.plugin==="dps-meter"&&payload.event==="widget-message"&&payload.data?.name==="meter"&&payload.data?.data?.action==="boss-proof"){
@@ -692,7 +706,8 @@ async function refresh(){
    setText("character",locked?(capture.characterName||"Identifying…"):"—");
    if(gameState==="error"&&lastNotice==="trueConnection unavailable. Open Troubleshooting to reconnect.")dismissNotice();
    gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
-   const m=locked&&capture.companionMap>0?capture.companionMap:null;if(m!==currentMap){assistantReports.clear();assistantReportTimes.clear();if(wantsMeterProof)void verifyMeter(null);}currentMap=m;setText("map",m==null?"—":"Map "+m);
+   const m=locked&&capture.companionMap>0?capture.companionMap:null;
+   currentMap=m;updateSessionContext(connectionContext(gameState,m,capture.serverId,capture.characterName));setText("map",m==null?"—":"Map "+m);
    setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":[600081,600082,600083].includes(m)?"Ludra":[620021,620022].includes(m)?"Sanctuary":m>=600000?"Instance":"Field / town");
    setText("ping",locked&&Number.isFinite(debug.ping)&&debug.ping>=0?debug.ping+" ms":"—");
    $("ping").title=locked&&Number.isFinite(debug.ping)&&Number.isFinite(debug.pingAt)?"Measured "+new Date(debug.pingAt).toLocaleTimeString()+" · "+Math.max(0,Math.floor((Date.now()-debug.pingAt)/1000))+"s ago":"Waiting for a fresh game ping response";
@@ -700,7 +715,7 @@ async function refresh(){
    setText("details",JSON.stringify({captureLocked:locked,gameDetected:!!debug.aion2Window,map:m,server:locked&&capture.serverId>0?capture.serverId:null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
   }catch(e){
    if(closed||workspaceHidden||document.hidden)return;
-   const enteringError=gameState!=="error";gameState="error";currentMap=null;assistantReports.clear();assistantReportTimes.clear();if(wantsMeterProof)void verifyMeter(null);const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
+   const enteringError=gameState!=="error";gameState="error";currentMap=null;updateSessionContext(connectionContext(gameState,null));const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
    for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
    $("ping").title="Connection unavailable";
    setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Troubleshooting to reconnect.",true);
