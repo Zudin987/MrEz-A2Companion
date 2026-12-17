@@ -15,14 +15,14 @@ fn update(s:&mut State, sample:Option<Sample>){
  s.at=Some(Instant::now());s.sample=sample;
  if let Some(m)=sample{
   s.peak=s.peak.max(m.private);
-  if m.private>=470*MIB{s.pressure=true;s.low_samples=0;}
+  if m.private>=450*MIB{s.pressure=true;s.low_samples=0;}
   else if m.missing==0&&m.private<420*MIB{s.low_samples=s.low_samples.saturating_add(1);if s.low_samples>=2{s.pressure=false;}}
   else{s.low_samples=0;}
  }else{s.low_samples=0;}
 }
 pub(super) fn tick(){
  #[cfg(windows)] {
-  if state().lock().unwrap_or_else(|p|p.into_inner()).at.is_some_and(|at|at.elapsed()<Duration::from_secs(10)){return}
+  {let s=state().lock().unwrap_or_else(|p|p.into_inner());let seconds=if s.pressure{3}else{10};if s.at.is_some_and(|at|at.elapsed()<Duration::from_secs(seconds)){return}}
   if RUNNING.swap(true,Ordering::AcqRel){return}
   tauri::async_runtime::spawn_blocking(||{
    struct Reset;impl Drop for Reset{fn drop(&mut self){RUNNING.store(false,Ordering::Release);}}
