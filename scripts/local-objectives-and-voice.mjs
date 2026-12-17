@@ -120,8 +120,7 @@ s=rep(s,'    track(key, def, at, pinned = false) {','    findMatchingPin(def) {\
 s=rep(s,'if (local?.hpAt && !item.diedAt && (isLocalFresh(item, now) || !item.hpAt || local.hpAt >= item.hpAt)) return local;','if (isLocalFresh(item,now)) return local || item;\n    if (local?.hpAt && !item.diedAt && (!item.hpAt || local.hpAt >= item.hpAt)) return local;');
 s=rep(s,'    findMatchingPin(def) {',"    // Each catalogued Ludra boss is a single encounter slot per instance.\n    // Native snapshots may contain both the old and replacement entity for\n    // up to 15 seconds. Keep a bounded retirement barrier across snapshots.\n    ludraReplacement(npc,key,hp,at,max) {\n      const def=CATALOG[npc];\n      if(![600081,600082,600083].includes(this.map)||def?.map!==this.map||def.type!==\"dungeon\")return {accepted:true,previous:null};\n      if(!this.ludraSlots||this.ludraGeneration!==this.generation){\n        this.ludraSlots=new Map();this.ludraRetired=new Map();this.ludraGeneration=this.generation;\n      }\n      const active=this.ludraSlots.get(npc);\n      const retired=this.ludraRetired.get(key);\n      if(retired&&retired.npc===npc){\n        // An old cached sample cannot revive a retired card. A genuinely\n        // reused entity ID can begin a new full-HP attempt after the cache horizon.\n        if(at<=retired.at+15000||hp<=0||hp!==max)return {accepted:false,previous:null};\n        this.ludraRetired.delete(key);\n      }\n      if(!active){\n        if(hp>0)this.ludraSlots.set(npc,{key,at});\n        return {accepted:true,previous:null};\n      }\n      if(active.key===key){\n        if(at<active.at)return {accepted:false,previous:null};\n        active.at=at;return {accepted:true,previous:null};\n      }\n      if(hp<=0||at<active.at)return {accepted:false,previous:null};\n      if(this.ludraRetired.size>=64)this.ludraRetired.delete(this.ludraRetired.keys().next().value);\n      this.ludraRetired.set(active.key,{npc,at});\n      this.ludraSlots.set(npc,{key,at});\n      return {accepted:true,previous:active.key};\n    }\n\n    findMatchingPin(def) {");
 write(objective,'logic.js',s);
-// Lease the test text to actual audio playback. Live mechanic timings and
-// priority rules are intentionally unchanged.
+// Lease test text to actual playback; keep live visual timings independent of speech.
 s=read(raid,'logic.js');
 s=rep(s,'w.say.forEach(s => s && hooks.say(s, "low"));\n      show({ key: "test", kind: "call", text: w.big, sub: w.sub, end: at + 1800, until: at + 1800, preview: true });\n      if (c.phase) previewPhase(c, 1800);',
 'show({ key: "test", kind: "call", text: w.big, sub: w.sub, end: 0, until: at + 2500, preview: true });\n      w.say.forEach(s => s && hooks.say(s, "low", undefined, true));');
@@ -129,11 +128,61 @@ s=rep(s,'    return {\n      preview,','    function testLease(until) {\n      c
 write(raid,'logic.js',s);
 s=read(raid,'plugin.js');
 s=rep(s,'function say(text, prio = "high", valid) {','function say(text, prio = "high", valid, test = false) {');
-s=rep(s,'waiting = { text, clip, prio, valid };','waiting = { text, clip, prio, valid, test };');
-s=rep(s,'const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, until: Date.now() + 5000 };','const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, test: next.test, until: Date.now() + 5000 };');
+// Preserve active speech at equal priority. Only urgent live cues may
+// interrupt a lower-priority line when its remaining time is substantial.
+s=rep(s,'let waiting = null;',`let waiting = null;
+const voiceBacklog = [];
+const VOICE_WAIT_LIMIT = 3;
+function voiceFresh(cue) {
+  return cue && (!cue.valid || cue.valid()) && Date.now()-cue.queuedAt <= 4500;
+}
+function queueVoice(cue) {
+  const candidates=[waiting,...voiceBacklog,cue].filter(voiceFresh);
+  const distinct=[];
+  for(const item of candidates) {
+    if(distinct.some(other=>other.text===item.text && other.test===item.test))continue;
+    distinct.push(item);
+  }
+  distinct.sort((a,b)=>priorities[b.prio]-priorities[a.prio] || Number(a.test)-Number(b.test));
+  waiting=distinct.shift()||null;
+  voiceBacklog.splice(0,voiceBacklog.length,...distinct.slice(0,VOICE_WAIT_LIMIT-1));
+}
+function takeVoice() {
+  const next=[waiting,...voiceBacklog].find(voiceFresh)||null;
+  const rest=[waiting,...voiceBacklog].filter(cue=>cue!==next&&voiceFresh(cue));
+  waiting=rest.shift()||null;
+  voiceBacklog.splice(0,voiceBacklog.length,...rest);
+  return next;
+}`);
+const oldVoiceQueue=`  if (playing && Date.now() > playing.until) stopPlaying();
+  if (waiting?.valid && !waiting.valid()) waiting = null;
+  if (prio === "urgent" || (prio === "high" && playing?.prio === "low")) {
+    waiting = null;
+    stopPlaying();
+  }
+  if (waiting && (prio === "low" || priorities[prio] < priorities[waiting.prio])) {
+    if (!playing) playNext();
+    return;
+  }
+  waiting = { text, clip, prio, valid };
+  if (!playing) playNext();`;
+s=rep(s,oldVoiceQueue,`  if (playing && Date.now() > playing.until) stopPlaying();
+  if (playing?.text===text && playing.test===test) return;
+  if (test && (playing&&!playing.test || waiting&&!waiting.test)) return;
+  if (playing && !test && (playing.test || (prio==="urgent" && priorities[playing.prio]<priorities.urgent && playing.until-Date.now()>1800))) {
+    stopPlaying();
+  }
+  queueVoice({text,clip,prio,valid,test,queuedAt:Date.now()});
+  if (!playing) playNext();`);
+s=rep(s,'  waiting = null;\n  deferredClip = null;\n  stopPlaying();','  waiting = null;\n  voiceBacklog.length=0;\n  deferredClip = null;\n  stopPlaying();');
+s=rep(s,'  const next = waiting;\n  waiting = null;\n  if (!prefs.tts || !next || prefs.volume <= 0 || (next.valid && !next.valid())) return;','  if(playing)return;\n  const next = takeVoice();\n  if (!prefs.tts || !next || prefs.volume <= 0) return;');
+s=rep(s,'if (key === "rate") say(MC.preview);','if (key === "rate" && engine.canPreview()) say(MC.preview,"low",()=>engine.canPreview(),true);');
+s=rep(s,'els.volume.addEventListener("change", () => say(MC.preview));','els.volume.addEventListener("change", () => {if(engine.canPreview())say(MC.preview,"low",()=>engine.canPreview(),true);});');
+s=rep(s,'const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, until: Date.now() + 5000 };','const slot = { node: null, gain: null, webAudio: Boolean(next.clip), prio: next.prio, text: next.text, test: next.test, until: Date.now() + 5000 };');
 s=rep(s,'  playing = slot;\n  scheduleTick();','  playing = slot;\n  if(slot.test)engine.testLease(slot.until+650);\n  scheduleTick();');
+s=rep(s,'    if (next.valid && !next.valid()) return complete(slot);','    if (!voiceFresh(next)) return complete(slot);');
 s=rep(s,'  slot.until = Date.now() + 15_000;','  slot.until = Date.now() + 15_000;\n  if(slot.test)engine.testLease(slot.until+650);');
-s=rep(s,'    slot.until = Date.now() + buffer.duration * 1000 + 1000;','    slot.until = Date.now() + buffer.duration * 1000 + 1000;\n    if(slot.test)engine.testLease(slot.until+650);');
+s=rep(s,'    slot.until = Date.now() + buffer.duration * 1000 + 1000;','    // The WSOLA buffer already includes the selected playback rate. Use its actual duration, not a second rate adjustment.\n    slot.until = Date.now() + buffer.duration * 1000 + 2000;\n    if(slot.test)engine.testLease(slot.until+650);');
 s=rep(s,'  detachPlayback(slot);\n  playNext();','  detachPlayback(slot);\n  if(slot.test&&!waiting?.test)engine.testLease(Date.now()+650);\n  playNext();');
 s=rep(s,'resetOverlayRetries();engine.test();scheduleTick();',`const status = $(".testStatus");
   if (!engine.canPreview()) {

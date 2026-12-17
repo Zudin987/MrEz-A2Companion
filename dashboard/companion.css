@@ -510,3 +510,6 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 .raid-compact-header:has(.overlay-help:not([hidden]))>.assistant-direct-actions{grid-row:auto}
 .raid-compact-header>.statusbad{grid-column:1/-1}
 @media(max-width:560px){.raid-compact-header{grid-template-columns:1fr}.raid-compact-header>.assistant-direct-actions{grid-column:1;grid-row:auto;justify-content:flex-start}}
+
+/* Keep PvE controls mounted but show one coherent section at a time. */
+.pve-subpage{display:grid;gap:14px;min-width:0}.pve-subpage[hidden]{display:none}.pve-page #pve-tabs{margin:0}.pve-page #pve-tabs button{flex:1;min-width:0}

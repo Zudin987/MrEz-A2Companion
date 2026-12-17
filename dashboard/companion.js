@@ -50,7 +50,12 @@ function assistantState({on,failed,connection,eligibility,local,windowState,disa
  if(failed)return {text:"Controls failed to load",tone:"bad"};
  if(!on)return {text:disabledLabel,tone:"neutral"};
  if(connection!=="connected")return {text:connection==="offline"?"Enabled · game closed":connection==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection",tone:"neutral"};
+ if(windowState?.outside)return {text:"Off-screen · recover overlay",tone:"bad"};
  if(windowState?.visible&&local&&/paused|output off|overlay off|hidden|badges off/i.test(local))return {text:"Status changed · check overlay again",tone:"neutral"};
+ if(!windowState?.visible&&windowState?.closed)return {text:"Hidden · game closed",tone:"neutral"};
+ if(!windowState?.visible&&windowState?.menu)return {text:"Hidden · game menu",tone:"neutral"};
+ if(!windowState?.visible&&windowState?.focus)return {text:"Hidden · game unfocused",tone:"neutral"};
+ if(!windowState?.visible&&windowState?.minimized)return {text:"Hidden · minimized",tone:"neutral"};
  if(local)return {text:local,tone:"neutral"};
  if(windowState?.visible&&!windowState.outside)return {text:"Visible at last check",tone:"good"};
  return {text:eligibility[0]+" · window not verified",tone:"neutral"};
@@ -75,7 +80,7 @@ function updateConnectionGuide(){
   const next=assistantState({on,failed,connection:gameState,eligibility,local:localReason(id),windowState:overlayReading(id),disabledLabel:status(id)});
   if(node.textContent!==next.text)node.textContent=next.text;
   node.classList.toggle("statusgood",next.tone==="good");
-  node.classList.toggle("statusbad",!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
+  node.classList.toggle("statusbad",next.tone==="bad"||!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
  }
  for(const node of document.querySelectorAll(".assistant-report")){const id=node.dataset.assistant,report=assistantReports.get(id),age=Date.now()-(assistantReportTimes.get(id)||0);const next=report?"Last assistant report"+(age>=12000?" (not current)":"")+": "+report:"";if(node.textContent!==next)node.textContent=next;}
  setText("diag-suggestion",gameState==="offline"?"Start AION 2, sign in, then reopen Companion.":gameState==="waiting"?"Enter a map and perform an in-game action. If no data appears, reconnect.":gameState==="error"?"Use Reconnect to game. If it still fails, copy diagnostics for support.":gameState==="connected"?"Game data is connected. If an overlay is missing, check its assistant settings and visibility rules.":"Checking connection…");
@@ -179,7 +184,7 @@ $("quiet").title="Mute timer notifications and sounds, radar chimes, and cooldow
 $("browse").onclick=()=>nav("directory");
 $("help-page").onclick=()=>nav("diagnostics");
 $("support-tools").ontoggle=()=>$("diagnostics").classList.toggle("ux-show-technical",$("support-tools").open);
-$("backup-history").onclick=()=>openResult({tab:"meter",name:"History",task:"control-id:transfer-batch"});
+$("backup-history").onclick=()=>openResult({tab:"meter",name:"History",task:"meter-history"});
 $("backup-looks").onclick=()=>openResult({tab:"meter",name:"My looks",task:"saved-looks"});
 $("overlay-arrange").onclick=()=>void arrange();
 for(const s of specs){
@@ -210,6 +215,12 @@ $("first-meter").onclick=$("home-start").onclick=async()=>{
  else setText("first-error","Could not start the meter. Your other assistants are unchanged.");
 };
 
+// Keep all stat controls mounted: switching pages must not reset a scenario or import.
+{
+ const tabs=[...$("pve-tabs").querySelectorAll('[role="tab"]')];
+ const select=(button,focus=false)=>{for(const item of tabs){const active=item===button;item.setAttribute("aria-selected",String(active));item.tabIndex=active?0:-1;$(item.getAttribute("aria-controls")).hidden=!active;}if(focus)button.focus();};
+ tabs.forEach((button,index)=>{button.onclick=()=>select(button);button.onkeydown=e=>{let next;if(e.key==="ArrowRight")next=(index+1)%tabs.length;else if(e.key==="ArrowLeft")next=(index+tabs.length-1)%tabs.length;else if(e.key==="Home")next=0;else if(e.key==="End")next=tabs.length-1;else return;e.preventDefault();select(tabs[next],true);};});
+}
 function nav(tab){
  if(!$(tab)?.classList.contains("pane"))return;
  const target=document.querySelector(".rail [data-tab='" + pageOwner(tab) + "']");
@@ -389,6 +400,7 @@ function explainOverlay(spec){
  const id=spec.id,row=overlayReading(id);
  if(plugin(id)?.error||frames.get(id)?.failed)return "Controls failed to load. Retry loading this assistant.";
  if(!enabled(id))return "Turn on this assistant above to use its overlay.";
+ const state=assistantState({on:true,failed:false,connection:gameState,eligibility:readiness(id,currentMap),local:localReason(id),windowState:row,disabledLabel:status(id)});
  const hints=[];
  if(row?.outside)hints.push("A window has no display. Try Recover missing overlays.");
  if(row?.visible)hints.push("Visible at last check"+(row.locked?" · locked, so clicks go to the game.":"."));
@@ -403,7 +415,7 @@ function explainOverlay(spec){
   if(!row?.open)hints.push(guidance[spec.tab]);
   if(!row)hints.push("Window status unknown. Check visible overlays for actual window evidence.");
  }
- return hints[0]||localReason(id)||"Check overlay settings and try the preview.";
+ return hints[0]||state.text||"Check overlay settings and try the preview.";
 }
 document.addEventListener("pointerdown",event=>{
  for(const menu of document.querySelectorAll(".assistant-tools[open]"))if(!menu.contains(event.target))menu.open=false;
@@ -686,15 +698,15 @@ $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
 $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
-const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical hit boss food mantra Genus stat distribution simulator (validation preview)"},{tab:"directory",name:"Assistants",desc:"Manage tools, setup and switches"},{tab:"meter",name:"Visual Studio",desc:"Appearance presets",task:"meter-appearance"},{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed",task:"visibility"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
+const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical hit boss food mantra Genus stat distribution simulator (validation preview)"},{tab:"directory",name:"Assistants",desc:"Manage tools, setup and switches"},{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed",task:"visibility"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
  {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
  {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
  {tab:"meter",name:"Quick text size",desc:"DPS Meter font all sizes",task:"control-id:quick-text-size"},
  {tab:"meter",name:"Change DPS font color bar opacity",desc:"visual appearance brightness text size theme",task:"meter-appearance"},
  {tab:"raid",name:"Change raid voice and warnings",desc:"sound audio bingo mechanics callout",task:"focus:raid-voice"},
  {tab:"combat",name:"Add skill or buff",desc:"select skill cooldown timer popup voice alert early",task:"focus:cooldown"},
- {tab:"utility",name:"Black Cloud badge setup",desc:"calibrate shop purchase panel align",task:"focus:shop-align"},
- {tab:"meter",name:"DPS history and compare",desc:"saved encounters clears wipes dummy reports",task:"meter-history"},
+ 
+ {tab:"meter",name:"DPS History",desc:"saved encounters clears wipes dummy reports comparison",task:"meter-history"},
  {tab:"meter",name:"Training dummy",desc:"practice countdown timed trial damage and skills",task:"meter-live"},
  {tab:"raid",name:"Test raid warning",desc:"preview callout voice text",task:"preview"},
  {tab:"objective",name:"Test boss HP overlay",desc:"preview objective boss health",task:"preview"},
@@ -708,14 +720,14 @@ const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical 
  {"tab":"combat","name":"Buff alert configuration","desc":"buff expiry selection tracked effect voice early","task":"focus:buffs"},
  {"tab":"objective","name":"Automatic boss tracking","desc":"objective types scope auto nearby HP","task":"focus:boss-auto"},
  {"tab":"objective","name":"Boss HP overlay layout","desc":"opacity size compact detailed lock","task":"focus:boss-layout"},
- {"tab":"utility","name":"Align shop badges","desc":"card layout calibration purchase","task":"focus:shop-align"},
+ {"tab":"utility","name":"Black Cloud troubleshooting","desc":"card layout calibration purchase align automatic detection","task":"focus:shop-align"},
  {"tab":"utility","name":"Shop visibility and filter","desc":"owned skin dim recommendations automatic badges","task":"focus:shop-filter"},
  {"tab":"cube","name":"Radar detection and keys","desc":"cube keys inventory sound volume","task":"focus:cube-detect"},
  {"tab":"cube","name":"Radar appearance","desc":"compact radar size lock opacity","task":"focus:cube-look"},
  {"tab":"timers","name":"Event reminders and server settings","desc":"pin sound chime lead minutes community manual server","task":"focus:timer-options"},
  {"tab":"performance","name":"Performance recording and overlay","desc":"FPS sample daily stats ping lock administrator","task":"focus:perf-record"},
  {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
- {tab:"meter",name:"Appearance presets",desc:"meter bars",task:"meter-appearance"},
+ {tab:"meter",name:"Appearance presets",desc:"Visual Studio meter bars",task:"meter-appearance"},
  {tab:"performance",name:"Export daily CSV",desc:"ping FPS history",task:"csv"},
  {tab:"preferences",name:"Overlay recovery",desc:"missing off-screen windows",task:"recovery"},
  ...specs.map(s=>({tab:s.tab,name:s.name+" · Modified settings",desc:"Compare changed settings with defaults",task:"changes"}))
@@ -747,7 +759,7 @@ function openResult(s){
 const staticSettingsIndex=[];
 let quickIndex=0;
 function drawQuick(){
- const q=query.value.trim().toLowerCase(),matches=s=>q.split(/\s+/).every(word=>(s.name+" "+s.desc).toLowerCase().includes(word)),groups=quickPages.filter(matches),individual=q.length>=2?staticSettingsIndex.filter(matches):[],exact=s=>s.name.toLowerCase().endsWith(" · "+q),items=[...individual.filter(exact),...groups,...individual.filter(s=>!exact(s))].slice(0,60);
+ const q=query.value.trim().toLowerCase(),matches=s=>q.split(/\s+/).every(word=>(s.name+" "+s.desc).toLowerCase().includes(word)),groups=quickPages.filter(matches),individual=q.length>=2?staticSettingsIndex.filter(matches):[],exact=s=>s.name.toLowerCase().endsWith(" · "+q),candidates=[...individual.filter(exact),...groups,...individual.filter(s=>!exact(s))],seen=new Set(),items=candidates.filter(s=>{const key=s.tab+":"+(s.task||"page");if(seen.has(key))return false;seen.add(key);return true;}).slice(0,60);
  const results=$("quick-results");results.replaceChildren();results.scrollTop=0;quickIndex=Math.max(0,Math.min(quickIndex,items.length-1));
  for(const [i,s] of items.entries()){const b=make("button","quick-result");b.type="button";b.id="quick-option-"+i;b.tabIndex=-1;b.setAttribute("role","option");b.setAttribute("aria-selected",String(i===quickIndex));b.classList.toggle("selected",i===quickIndex);b.append(iconFor(s.tab),make("span","",s.name));if(s.desc)b.title=s.desc;b.onclick=()=>{quickDialog.close();openResult(s)};results.append(b);}
  setText("quick-count",items.length+" results"+(groups.length+individual.length>items.length?" · refine your search for more":""));

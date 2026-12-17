@@ -72,10 +72,10 @@ const CompanionHistory = (() => {
           }
         }
         if (!index.some(entry => entry.id === record.id) && index.length >= 250) {
-          throw Error("250 saved fights reached. Clear history or choose a shorter retention period.");
+          throw Object.assign(Error("250 saved fights reached. Clear history or choose a shorter retention period. Unsaved fights are held in a bounded queue."),{code:"HISTORY_CAPACITY"});
         }
         if (index.some(entry => entry.key === key && entry.id !== record.id)) {
-          throw Error("An encounter already uses this archive key.");
+          throw Object.assign(Error("An encounter already uses this archive key."),{code:"HISTORY_KEY_COLLISION"});
         }
         await storage.set(intentKey, {version:1, action:"save", id:record.id, key});
         await storage.set(key, record);
@@ -104,15 +104,17 @@ const CompanionHistory = (() => {
     const pending=new Map();
     let timer=null,busy=false;
     function status(message=""){
-      notify({message,count:pending.size,failed:[...pending.values()].some(job=>job.tries)});
+      const blocked=[...pending.values()].filter(job=>job.blocked);
+      notify({message:message||blocked[0]?.error||"",count:pending.size,failed:[...pending.values()].some(job=>job.tries),blocked:blocked.length});
     }
     async function drain(){
       if(busy)return;
       cancel(timer);timer=null;
       const jobs=[...pending.values()].sort((a,b)=>Number(b.final)-Number(a.final));
-      const job=jobs.find(item=>item.after<=clock());
+      const runnable=jobs.filter(item=>!item.blocked);
+      const job=runnable.find(item=>item.after<=clock());
       if(!job){
-        if(jobs.length)timer=schedule(drain,Math.max(10,Math.min(...jobs.map(item=>item.after))-clock()));
+        if(runnable.length)timer=schedule(drain,Math.max(10,Math.min(...runnable.map(item=>item.after))-clock()));
         return;
       }
       busy=true;
@@ -123,7 +125,9 @@ const CompanionHistory = (() => {
       }catch(error){
         if(pending.get(job.view.id)===job){
           job.tries++;
-          job.after=clock()+Math.min(120000,2000*2**Math.min(6,job.tries-1));
+          job.error=String(error.message||error);
+          job.blocked=["HISTORY_CAPACITY","HISTORY_KEY_COLLISION"].includes(error.code);
+          job.after=job.blocked?0:clock()+Math.min(120000,2000*2**Math.min(6,job.tries-1));
           status(String(error.message||error));
         }
       }finally{busy=false;void drain();}
@@ -139,10 +143,10 @@ const CompanionHistory = (() => {
           pending.delete(expendable.view.id);
         }
         const retry=old?.tries&&(!final||old.final);
-        pending.set(view.id,{view,final,after:retry?old.after:0,tries:retry?old.tries:0});
+        pending.set(view.id,{view,final,after:retry?old.after:0,tries:retry?old.tries:0,blocked:old?.blocked||false,error:old?.error});
         void drain();return true;
       },
-      retry(){for(const job of pending.values())job.after=0;void drain();},
+      retry(){for(const job of pending.values()){job.after=0;job.blocked=false;}void drain();},
       forget(ids){for(const id of ids)pending.delete(id);status();void drain();},
       size:()=>pending.size
     };

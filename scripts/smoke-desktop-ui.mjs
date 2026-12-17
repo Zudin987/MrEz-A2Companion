@@ -342,6 +342,8 @@ try{
  assert.equal(await shell.locator('#pve-class').inputValue(),'Ranger');
  assert.equal(await shell.locator('#pve-class').isDisabled(),true);
  assert.equal(await shell.locator('#pve-baseline').isEnabled(),true);
+ assert(await shell.locator('#pve-overview-page').isVisible());assert(await shell.locator('#pve-simulator-page').isHidden());
+ await shell.locator('#pve-simulator-tab').click();assert(await shell.locator('#pve-overview-page').isHidden());
  await shell.locator('#pve-baseline').click();
  await shell.locator('#pve-aura').selectOption('mantra10');
  await shell.locator('#pve-food').selectOption('crit');
@@ -349,6 +351,7 @@ try{
  await shell.locator('#pve-position').selectOption('back');
  await shell.locator('#pve-doom').check();
  assert.match(await shell.locator('#pve-scenario-body tr').last().textContent(),/1,195.*2,094/);
+ await shell.locator('#pve-breakdown-tab').click();assert(await shell.locator('#pve-simulator-page').isHidden());
  assert.match(await shell.locator('#pve-sources').textContent(),/Genus Insight.*100/);
  assert.equal(await shell.evaluate(()=>window.pveArmoryReads||0),0,'Armory must not be fetched automatically');
  await shell.locator('#pve-armory-refresh').click();
@@ -785,7 +788,7 @@ try{
  await meter.locator('#meter-tab-appearance').click();
  const appearancePage=async id=>{await meter.locator('#appearance-pages-'+id+'-tab').click();assert.equal(await meter.locator('#appearance-pages-'+id+'-tab').getAttribute('aria-selected'),'true');assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1);};
  const settingsPage=async id=>{await meter.locator('#settings-pages-'+id+'-tab').click();assert.equal(await meter.locator('#meter-panel-settings .editor-page:visible').count(),1);};
- await appearancePage('motion');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
+ await appearancePage('style');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
  assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0,'Appearance must have no accordion interaction');
  assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),10);
  await preview(shell,{path:path.join(output,'dps-appearance-presets.png')});
@@ -897,7 +900,7 @@ try{
   return label.bottom<=row.top&&Math.abs(label.right-row.right)<1;
  }), 'meter preview column header overlaps or misaligns with the first row');
  assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
- await appearancePage('fonts');await meter.locator('#quick-text-size').selectOption('115');assert.equal(await meter.locator('#nameSize').inputValue(),'115');await meter.locator('#appearance-undo').click();await appearancePage('layout');await meter.locator('#percentBasis').selectOption('leader');
+ await appearancePage('style');await meter.locator('#quick-text-size').selectOption('115');assert.equal(await meter.locator('#nameSize').inputValue(),'115');await meter.locator('#appearance-undo').click();await appearancePage('layout');await meter.locator('#percentBasis').selectOption('leader');
  assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Phantom Glass');
  await meter.locator('#barShape').selectOption('original');
@@ -909,10 +912,10 @@ try{
 
  const sampleTick=await appearance.getAttribute('data-preview-tick');await meter.locator('#appearance-replay').click();assert.notEqual(await appearance.getAttribute('data-preview-tick'),sampleTick);
  await chooseLook('aurora');assert.equal(await appearance.getAttribute('data-bar-fill'),'ink');assert.equal(await meter.locator('[data-theme-key=aurora]').getAttribute('aria-pressed'),'true');await meter.locator('#visual-preview-size').selectOption('3');assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),3);await meter.locator('#visual-preview-state').selectOption('dead');await appearance.locator('.meter-row.own.dead').waitFor();await meter.locator('#visual-preview-state').selectOption('normal');await meter.locator('#visual-preview-size').selectOption('8');
- await appearancePage('bars');
+ await appearancePage('style');
  assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1,'Only one appearance category should be visible');
  assert(await meter.locator('#appearance-live-preview').isVisible(),'Preview remains visible during editing');
- await meter.locator('#appearance-pages-bars-tab').press('ArrowRight');assert.equal(await meter.locator('#appearance-pages-fonts-tab').getAttribute('aria-selected'),'true');await appearancePage('bars');
+ await meter.locator('#appearance-pages-style-tab').press('ArrowRight');assert.equal(await meter.locator('#appearance-pages-standby-tab').getAttribute('aria-selected'),'true');await appearancePage('style');
  await preview(shell,{path:path.join(output,'dps-appearance-bars.png')});await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
  await chooseLook('combat',true);
  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
@@ -920,7 +923,7 @@ try{
  assert.equal(await appearance.locator('.meter-head').isVisible(),true);
  assert.match(await appearance.locator('.meter-row .share').first().textContent(),/^\d+\.\d%$/);
  assert.equal(await appearance.getAttribute('data-header-style'),'fantasy');
- await appearancePage('profiles');
+ await appearancePage('presets');
  await meter.locator('#preset-export').click();
  const exported=JSON.parse(await meter.locator('#preset-json').inputValue());
  assert.equal(exported.appearance.meterStyle,'standard');
@@ -943,7 +946,7 @@ try{
  assert.equal(await standby.locator('.standby-energy-value').isVisible(),false);
  assert.equal(await standby.locator('.reading-average').isVisible(),false);
  assert.equal(await standby.locator('.reading-now').isVisible(),true);
- await appearancePage('profiles');
+ await appearancePage('presets');
  await meter.locator('#visual-preview-state').selectOption('standby');
  await meter.locator('#visual-standby-preview .standby-name').waitFor();
  await meter.locator('#preset-name').fill('Practice');
@@ -958,7 +961,7 @@ try{
  for(const scope of ['dummy','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'custom:Renamed');
  await appearancePage('standby');await meter.locator('#standby-info-energy').check();await meter.locator('#standby-info-average').check();
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
- await appearancePage('profiles');assert.equal(await meter.locator('#theme-full-standby').count(),0);
+ await appearancePage('presets');assert.equal(await meter.locator('#theme-full-standby').count(),0);
  await meter.locator('#preset-delete').click();
  await meter.locator('#preset-keep').click();
  assert.equal(await meter.locator('#theme-dummy').inputValue(),'custom:Renamed');
@@ -984,7 +987,7 @@ try{
  for(const width of [1107,760,420]){
   await shell.setViewportSize({width,height:999});
   await meter.locator('#meter-tab-appearance').click();
-  for(const key of ['presets','layout','bars','fonts','rows','header','standby','profiles']){
+  for(const key of ['presets','layout','style','standby']){
    await appearancePage(key);
    assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0);
    assert(await meter.locator('.appearance-preview-panel').isVisible());
@@ -1192,7 +1195,9 @@ try{
    assert(await preview.isHidden(),'Experimental preview must not add a primary control');
    await fineSummary.click();
    assert(await frame.locator('#opacity').isVisible());assert(await frame.locator('#size').isVisible());
-   await preview.locator('summary').click();
+   assert(await preview.isHidden(),'Experimental preview remains hidden in normal settings');
+   // Developer-only harness: expose the retained preview to test its model.
+   await preview.evaluate(node=>{node.hidden=false;});await preview.locator('summary').click();
    const yaw=preview.locator('[data-yaw]');
    assert(await yaw.isVisible());
    await yaw.fill('0');
@@ -1201,7 +1206,7 @@ try{
    // Preview input is coalesced to the next animation frame; verify the actual rendered result.
    await preview.locator('[data-status]').filter({hasText:'Off-screen arrow · Simulated camera'}).waitFor();
    assert.equal(await preview.locator('[data-status]').textContent(),'Off-screen arrow · Simulated camera');
-   await preview.locator('summary').click();
+   await preview.locator('summary').click();await preview.evaluate(node=>{node.hidden=true;});
    await fineSummary.click();
   }
   const primary=frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible');

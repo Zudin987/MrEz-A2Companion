@@ -1,7 +1,7 @@
 // Automatic, fail-closed shop visibility. No scans outside a live stock session.
 window.createShopVisibility=({get,sample,eligible,change,expired})=>{
  const model=window.CompanionShopVision;
- const ACTIVE=85, IDLE=400, BURST=600;
+ const ACTIVE=85, IDLE=400, BURST=600, RECOVERY=12000, UNAVAILABLE=20000;
  let live=false,visible=false,state="unknown",streak=0,rect=null,timer=null,epoch=0,pending=null,pendingEpoch=0,anchor=null,cached=null,unknownSince=null,confirmedSession=false,startedAt=0,cardLayout=null,layoutCache=null;
  const enabled=()=>true,allowed=()=>!live||visible;
  const reusable=(r,a)=>Boolean(layoutCache&&a&&model.sameRect(r,layoutCache.rect)&&['x','y','w','h'].every(k=>a[k]===layoutCache.anchor[k]));
@@ -57,7 +57,7 @@ window.createShopVisibility=({get,sample,eligible,change,expired})=>{
    if(!available)status("shop-live-status","Game capture unavailable - badges hidden");
    if(result.state==="unknown"){
     unknownSince??=Date.now();
-    if(Date.now()-unknownSince>=(confirmedSession?6000:2500)){status("shop-live-status",available?"Detection idle - timer signature not recognized":"Detection idle - game capture unavailable");expired();return;}
+    if(Date.now()-unknownSince>=(available?RECOVERY:UNAVAILABLE)){status("shop-live-status",available?"Detection idle - timer signature not recognized":"Detection idle - game capture unavailable");expired();return;}
    }else unknownSince=null;
    timer=setTimeout(poll,result.state!=="unknown"||quick||Date.now()-startedAt<BURST?ACTIVE:IDLE);
   }
