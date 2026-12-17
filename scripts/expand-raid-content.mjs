@@ -433,7 +433,300 @@ function globalAction(e,map){
 }
 // Roadmap review: staged before Global release using exact archived skill IDs,
 // map database and regional walkthroughs. New maps intentionally remain text-only.
-const roadmapActions=[["mirror","rotar",1608080,"cast",[610023],"Find the floor symbol matching yours"],["mirror","rotar",1608110,"cast",[610023],"Break the pillar to release your trapped ally"],["mirror","rotar",1608130,"cast",[610023],"Destroy the pillar matching your own symbol"],["mirror","robstino",1806430,"cast",[610023],"Drop your circle on flowers, away from allies"],["mirror","robstino",1806450,"cast",[610023],"If targeted, bait the charge along the edge"],["mirror","kromede-s-desolation",1807056,"use",[610023],"Rotate pink-heart pickups; avoid blue hearts"],["mirror","kromede-s-desolation",1807061,"use",[610023],"Rotate pink-heart pickups; avoid blue hearts"],["mirror","kromede-s-desolation",1807062,"use",[610023],"Rotate pink-heart pickups; avoid blue hearts"],["mirror","kromede-s-desolation",1807100,"use",[610023],"Marked: place your zone away from allies"],["mirror","kromede-s-desolation",1807110,"cast",[610023],"Rotate farthest targets; join the final share"],["mirror","kromede-s-desolation",1807130,"cast",[610023],"Choose the mirror without a reflection"],["mirror","kromede-s-desolation",1807131,"cast",[610023],"Choose the mirror without a reflection"],["mirror","kromede-s-desolation",1807132,"cast",[610023],"Choose the mirror without a reflection"],["mirror","kromede-s-desolation",1807133,"cast",[610023],"Choose the mirror without a reflection"],["mirror","kromede-s-desolation",1807140,"cast",[610023],"Separate domes; regroup and rotate through them"],["mirror","kromede-s-desolation",1807150,"cast",[610023],"Match the mirror pose and player-count marker"],["mirror","kromede-s-desolation",1807162,"cast",[610023],"Match the mirror pose and player-count marker"],["muspel","iscariel",1808110,"cast",[620021],"Remember your color; separate matching bombs"],["muspel","iscariel",1808120,"cast",[620021],"Push matching bombs outward; enter matching safe circles"],["muspel","iscariel",1808140,"cast",[620021],"Push matching bombs into portals; dodge black holes"],["muspel","iscariel",1808143,"cast",[620021],"Push matching bombs into portals; dodge black holes"],["muspel","kaldrix",1806620,"cast",[620021],"Pass the fireball to a fresh receiver; never take it twice"],["muspel","kaldrix",1806621,"cast",[620021],"Pass the fireball to a fresh receiver; never take it twice"],["muspel","kaldrix",1806630,"cast",[620021,620022],"Rotate orb colors to match the outer ring"],["muspel","kaldrix",1806640,"cast",[620021,620022],"Stack behind the bound player; aim lines outward"],["muspel","kaldrix",1806690,"cast",[620021,620022],"Destroy every fire vein orb; dodge lava waves"]];
+const roadmapActions=[
+ [
+  "mirror",
+  "rotar",
+  1608080,
+  "cast",
+  [
+   610023
+  ],
+  "Find the floor symbol matching yours"
+ ],
+ [
+  "mirror",
+  "rotar",
+  1608110,
+  "cast",
+  [
+   610023
+  ],
+  "Break the pillar to release your trapped ally"
+ ],
+ [
+  "mirror",
+  "rotar",
+  1608130,
+  "cast",
+  [
+   610023
+  ],
+  "Destroy the pillar matching your own symbol"
+ ],
+ [
+  "mirror",
+  "robstino",
+  1806430,
+  "cast",
+  [
+   610023
+  ],
+  "Drop your circle on flowers, away from allies"
+ ],
+ [
+  "mirror",
+  "robstino",
+  1806450,
+  "cast",
+  [
+   610023
+  ],
+  "If targeted, bait the charge along the edge"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807056,
+  "use",
+  [
+   610023
+  ],
+  "Rotate pink-heart pickups; avoid blue hearts"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807061,
+  "use",
+  [
+   610023
+  ],
+  "Rotate pink-heart pickups; avoid blue hearts"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807062,
+  "use",
+  [
+   610023
+  ],
+  "Rotate pink-heart pickups; avoid blue hearts"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807100,
+  "use",
+  [
+   610023
+  ],
+  "Marked: place your zone away from allies"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807110,
+  "cast",
+  [
+   610023
+  ],
+  "Rotate farthest targets; join the final share"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807130,
+  "cast",
+  [
+   610020,
+   610021,
+   610022,
+   610023
+  ],
+  "Choose the mirror without a reflection"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807131,
+  "cast",
+  [
+   610020,
+   610021,
+   610022,
+   610023
+  ],
+  "Choose the mirror without a reflection"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807132,
+  "cast",
+  [
+   610020,
+   610021,
+   610022,
+   610023
+  ],
+  "Choose the mirror without a reflection"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807133,
+  "cast",
+  [
+   610020,
+   610021,
+   610022,
+   610023
+  ],
+  "Choose the mirror without a reflection"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807140,
+  "cast",
+  [
+   610023
+  ],
+  "Separate domes; regroup and rotate through them"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807150,
+  "cast",
+  [
+   610020,
+   610021,
+   610022,
+   610023
+  ],
+  "Complete the mirror puzzle before time expires"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807162,
+  "cast",
+  [
+   610020,
+   610021,
+   610022,
+   610023
+  ],
+  "Complete the mirror puzzle before time expires"
+ ],
+ [
+  "muspel",
+  "iscariel",
+  1808110,
+  "cast",
+  [
+   620021
+  ],
+  "Remember your color; separate matching bombs"
+ ],
+ [
+  "muspel",
+  "iscariel",
+  1808120,
+  "cast",
+  [
+   620021
+  ],
+  "Push matching bombs outward; enter matching safe circles"
+ ],
+ [
+  "muspel",
+  "iscariel",
+  1808140,
+  "cast",
+  [
+   620021
+  ],
+  "Push matching bombs into portals; dodge black holes"
+ ],
+ [
+  "muspel",
+  "iscariel",
+  1808143,
+  "cast",
+  [
+   620021
+  ],
+  "Push matching bombs into portals; dodge black holes"
+ ],
+ [
+  "muspel",
+  "kaldrix",
+  1806620,
+  "cast",
+  [
+   620021
+  ],
+  "Pass the fireball to a fresh receiver; never take it twice"
+ ],
+ [
+  "muspel",
+  "kaldrix",
+  1806621,
+  "cast",
+  [
+   620021
+  ],
+  "Pass the fireball to a fresh receiver; never take it twice"
+ ],
+ [
+  "muspel",
+  "kaldrix",
+  1806630,
+  "cast",
+  [
+   620021,
+   620022
+  ],
+  "Rotate orb colors to match the outer ring"
+ ],
+ [
+  "muspel",
+  "kaldrix",
+  1806640,
+  "cast",
+  [
+   620021,
+   620022
+  ],
+  "Stack behind the bound player; aim lines outward"
+ ],
+ [
+  "muspel",
+  "kaldrix",
+  1806690,
+  "cast",
+  [
+   620021,
+   620022
+  ],
+  "Destroy every fire vein orb; dodge lava waves"
+ ],
+ [
+  "mirror",
+  "kromede-s-desolation",
+  1807110,
+  "cast",
+  [
+   610020,
+   610022
+  ],
+  "Lovesick: rotate targets; avoid a second stack"
+ ]
+];
 const roadmapPolish={"afflicted-bakarma|cast|1804210":"Stack in the spear's rectangular share","afflicted-bakarma|cast|1804240":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804241":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804290":"Group inside the marked player's safe ring","afflicted-bakarma|cast|1804300":"Spread from the danger marker; stay in safe space","afflicted-bakarma|cast|1804350":"Move together to the green circle under Bakarma","multiverse-veltiras|cast|1802220":"Place your targeted circle on an energy orb; move away","multiverse-veltiras|cast|1802270":"Enter the dome matching your own mark","solemn-valkan|cast|1804100":"Marked: aim the charge through the called-color pillar","broodkeeper-nayatman|use|1605370":"Linked: separate to break tether, then reunite","manager-nasium|cast|1606200":"Hide behind a stone pillar to block the blade","decaying-durvati|cast|1604230":"Drop poison on small eggs; keep rocks clear; return close","decaying-durvati|cast|1604330":"Kill small hatchlings before they destroy shelter","decaying-durvati|cast|1805110":"Climb an intact outer rock","decaying-durvati|cast|1805120":"Climb to the top of a tall rock","nathara|cast|1805490":"Pick up a mirror fragment; guard toward incoming light","nathara|cast|1805530":"Split by number; bring both clones low and kill together","nazarak|cast|1805680":"Lead your ghost into a separate white circle; return close","wise-baumnute|cast|1805940":"Get behind the boss; use stagger skills","expanding-xyrepe|cast|1607970":"Pass through your spore color; dodge the other","awakened-alturadon|use|1806100":"Collect small energy orbs before the boss absorbs them","awakened-alturadon|cast|1806170":"Dodge alternating clone lanes inside the safe arena","awakened-alturadon|use|1806190":"Marked: bait the dash away from crystal pillars"};
 const stageThreeTempleActions={"1803570":"Use an outer updraft; glide toward the inner safe area","1803571":"Stay airborne; follow the moving boss","1803610":"Collect assigned souls while avoiding the rotating wall","1804640":"Jump into a teammate's bubble to free them","1804850":"Move sideways and jump each incoming ring","1804853":"Move sideways and jump each incoming ring","1804880":"Follow rotating wall gaps; reverse when the wall reverses","1804890":"Wait for rotation to stop; enter the blue safe cone","1804891":"Wait for rotation to stop; enter the blue safe cone","1804892":"Wait for rotation to stop; enter the blue safe cone","1804893":"Wait for rotation to stop; enter the blue safe cone"};
 function roadmapEntries(){
@@ -555,6 +848,7 @@ export function expandRaidContent(bundle){
  for(const id of templeFamily)d.contentKinds[id]='transcendence';
  const activeEntries=actionableEntries();
  const newFireEntries=activeEntries.filter(e=>e.verification==='global-client-skill-geometry');
+ const futureEntries=activeEntries.filter(e=>e.verification==='roadmap-reference');
  const candidates=activeEntries.filter(season2Temple);
  function scopeTempleCall(call,e){
   call.allowedMaps=[...templeFamily];
@@ -736,6 +1030,28 @@ export function expandRaidContent(bundle){
   assert(matching.length===1,'Missing/duplicate Fire Temple warning '+e.call.id);
   assert(d.texts[matching[0].act]?.en,'Missing Fire Temple action '+e.call.id);
  }
+ // Verify every proposed roadmap trigger is present on each explicitly scoped
+ // map, either through the existing exact trigger or a newly generated action.
+ for(const e of futureEntries){
+  for(const map of e.call.allowedMaps){
+   const matching=d.calls.filter(c=>c.b===e.boss&&c.t===e.call.t&&Number(c.id)===e.call.id&&(!c.allowedMaps||c.allowedMaps.includes(map)));
+   assert(matching.length>=1,'Missing roadmap trigger '+e.boss+'/'+e.call.id+' on '+map);
+   const added=matching.find(c=>c.k===e.call.k);
+   if(added){
+    let clock=400000,shown=[],spoken=0;
+    const settings={enabled:true,contentModes:{},fixedCalls:{},offBoss:{},offCall:{},waves:{}};
+    const replay=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>clock,prefs:()=>settings,lang:()=>'en',show:items=>{shown=items},say:()=>{spoken++},beep:()=>{}});
+    replay.mapLoaded({map},++clock);
+    assert(replay.acceptsCombat(),'Roadmap map rejected: '+map);
+    replay[added.t]({caster:101,skill:added.id},++clock);
+    assert(shown.some(item=>item.text===e.action),'Missing roadmap action '+e.boss+'/'+e.call.id+' on '+map);
+    replay.mapLoaded({map:600081},++clock);
+    replay[added.t]({caster:101,skill:added.id},++clock);
+    assert(!replay.items().some(item=>item.text===e.action),'Roadmap warning leaked to Ludra');
+   }
+  }
+ }
+ console.log('PASS roadmap cast/use map-scope replay for '+futureEntries.length+' candidate records.');
  const templeCalls=source.entries.filter(season2Temple);
  assert.equal(templeCalls.length,15);
  for(const e of templeCalls){
