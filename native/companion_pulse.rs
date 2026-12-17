@@ -15,7 +15,15 @@ pub(crate) fn push(mut value:Value){
  if !enabled(){return;}
  let mut q=queue().lock().unwrap_or_else(|p|p.into_inner());
  if !enabled(){return;}
- if q.len()>=LIMIT{q.pop_front();}
+ // The stream is display-only: on overflow keep the strongest observations.
+ // Never reorder retained hits or change the authoritative DPS aggregates.
+ if q.len()>=LIMIT{
+  let amount=|v:&Value|v["amount"].as_i64().unwrap_or(0);
+  if let Some((index,weakest))=q.iter().enumerate().min_by_key(|(_,v)|amount(v)){
+   if amount(&value)<=amount(weakest){return;}
+   q.remove(index);
+  }
+ }
  if let Some(object)=value.as_object_mut(){object.insert("capturedAt".into(),serde_json::json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64));}
  q.push_back(value);
  drop(q);
@@ -41,6 +49,10 @@ pub(crate) fn start(mut deliver:impl FnMut(u64,Vec<Value>)+Send+'static)->std::i
 #[test]
 fn pulse_queue_is_bounded_and_disable_clears(){
  set_enabled(true);for i in 0..1000{push(serde_json::json!({"amount":i}));}
- assert_eq!(drain().1.len(),LIMIT);push(serde_json::json!({"amount":1}));set_enabled(false);
+ let (_,hits)=drain();assert_eq!(hits.len(),LIMIT);assert_eq!(hits[0]["amount"],872);assert_eq!(hits.last().unwrap()["amount"],999);
+ for i in 0..LIMIT{push(serde_json::json!({"amount":if i==0{100000}else{100}}));}
+ push(serde_json::json!({"amount":50}));push(serde_json::json!({"amount":200}));
+ let (_,hits)=drain();assert_eq!(hits.len(),LIMIT);assert_eq!(hits[0]["amount"],100000);assert_eq!(hits.last().unwrap()["amount"],200);
+ push(serde_json::json!({"amount":1}));set_enabled(false);
  assert!(drain().1.is_empty());set_enabled(true);assert!(drain().1.is_empty());set_enabled(false);
 }

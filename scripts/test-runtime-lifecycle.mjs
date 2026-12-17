@@ -50,3 +50,35 @@ console.log("PASS shared runtime: acknowledgement, deduplication, off-during-ope
  events.get("pagehide")();await resize(130);assert.deepEqual(calls,[100,120],"disposed widget must not send area");
 }
 console.log("PASS shared widget: coalesced resize IPC and disposal");
+
+{
+ // Replay the live training-dummy geometry path from the reported glitch.
+ // A content update is not a native viewport resize acknowledgement.
+ const src=fs.readFileSync(new URL("../assistants/dps-meter/render-widget.js",import.meta.url),"utf8");
+ const events=new Map(),windowEvents=new Map(),rootEvents=new Map(),frames=new Map(),calls=[];
+ let natural=340,id=0;
+ const child={offsetHeight:natural,scrollHeight:natural,hidden:false};
+ const properties=new Map();
+ const style={maxHeight:"",getPropertyValue:k=>properties.get(k)||"",setProperty:(k,v)=>properties.set(k,v)};
+ const root={style,children:[child],hidden:false,scrollTop:0,setAttribute(){},classList:{toggle(){}},
+  append(e){this.children.push(e);e.isConnected=true;},addEventListener:(n,f)=>rootEvents.set(n,f),
+  getBoundingClientRect(){return {width:500,height:style.maxHeight==="none"?natural:Number.parseFloat(properties.get("--detail-height"))||760};}};
+ const env={document:{getElementById:()=>root,documentElement:{classList:{add(){}}},createElement:()=>({isConnected:false,setAttribute(){},addEventListener(){}})},
+  a2:{widget:{name:"player-details",post:async data=>{calls.push(data);}},on:(n,f)=>events.set(n,f)},
+  window:{addEventListener:(n,f)=>windowEvents.set(n,f)},innerWidth:500,innerHeight:340,
+  MeterDetails:{render(_root,detail){natural=detail.height;child.offsetHeight=child.scrollHeight=natural;}},
+  requestAnimationFrame:f=>{frames.set(++id,f);return id;},cancelAnimationFrame:n=>frames.delete(n),Math,Number,Array};
+ vm.runInNewContext(src,env);
+ const flush=async()=>{for(let guard=0;guard<12;guard++){const current=[...frames.values()];frames.clear();for(const f of current)f();for(let i=0;i<8;i++)await Promise.resolve();if(!frames.size)return;}throw Error("Resize feedback loop");};
+ const push=async height=>{events.get("widget")({autoFit:true,detailSession:1,detail:{height},view:{id:"dummy"}});await flush();};
+ const sizes=()=>calls.filter(e=>e.action==="details-size");
+ await push(340);assert.equal(sizes().at(-1).height,340);
+ await push(510);assert.equal(sizes().at(-1).height,528);
+ const count=sizes().length;
+ env.innerHeight=528;windowEvents.get("resize")();await flush();
+ await push(380);await push(510);assert.equal(sizes().length,count,"Live updates and native height acknowledgements must not shrink/reopen the window");
+ await push(380);rootEvents.get("click")({target:{closest:()=>true}});await flush();
+ assert.equal(sizes().at(-1).height,380,"Explicit section change may shrink");
+ windowEvents.get("pagehide")();await push(800);assert.equal(sizes().at(-1).height,380,"Disposed detail window must not resize");
+}
+console.log("PASS Player Details auto-fit: grow-only live geometry, no height acknowledgement loop, explicit shrink and teardown");

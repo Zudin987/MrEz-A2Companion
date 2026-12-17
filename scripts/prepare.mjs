@@ -757,15 +757,17 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
     fn companion_view(&self,stream:bool)->Option<serde_json::Value>{
         let inner=self.inner.read();
         let meter=inner.companion_meter.as_ref()?;
-        let mut view=if stream{meter.stream_snapshot(now_ms())?}else{meter.snapshot(now_ms())?};
+        let mut draft=meter.snapshot_draft(now_ms(),stream)?;
+        let view=&mut draft.report;
         view["mapId"]=serde_json::json!(inner.current_map_id);
-        companion_group(&inner,&mut view);
+        companion_group(&inner,view);
         let id=view["target"].as_i64()? as i32;
         view["boss"]=serde_json::json!(inner.boss_entity_ids.contains(&id));
         // Reuse the decoded upstream gauge, never derive stagger from damage.
         if inner.boss_entity_ids.contains(&id)&&!inner.dead_entity_ids.contains(&id)&&!inner.training_dummy_ids.contains(&id)&&!inner.hp_reset_dummy_ids.contains(&id){if let Some(percent)=self.stagger_pct(id){view["staggerPercent"]=serde_json::json!(percent);}}
         if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);view["hpStale"]=serde_json::json!(false);}
-        Some(view)
+        drop(inner);
+        Some(draft.finish())
     }
     pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
  data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            if let Some(m)=inner.companion_meter.as_mut(){m.clear();}','meter zone reset');
@@ -1615,9 +1617,15 @@ detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(
         if id=="dps-meter"&&name=="player-details"{
             let generation=DETAIL_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed)+1;
             let app=app.clone();let key=widget.label().to_string();
-            let delay=if super::companion_memory::pressured(){2}else{45};
             tauri::async_runtime::spawn(async move{
-                tokio::time::sleep(Duration::from_secs(delay)).await;
+                // Re-evaluate pressure while closed, not only at close time.
+                // A reopen invalidates the generation before touching the renderer.
+                let started=std::time::Instant::now();
+                loop {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    if DETAIL_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
+                    if started.elapsed()>=Duration::from_secs(45)||super::companion_memory::pressured(){break}
+                }
                 let _opening=Opening::claim(key.clone()).await;
                 if DETAIL_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
                 if let Some(w)=app.get_webview_window(&key){

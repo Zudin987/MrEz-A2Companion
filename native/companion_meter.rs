@@ -66,7 +66,7 @@ impl DecodedHit{
   Self{flags,extra:p.multi_hit_damage()}
  }
 }
-#[derive(Default)]
+#[derive(Clone,Copy,Default)]
 struct Effects([u64;17]);
 impl Effects{
  fn add(&mut self,amount:i32,dot:bool,multi:u32,decoded:Option<DecodedHit>){
@@ -86,8 +86,24 @@ impl Effects{
  }
  fn wire(&self)->Option<&[u64;17]>{(self.0[0]>0).then_some(&self.0)}
 }
-#[derive(Default)]
+#[derive(Clone,Copy,Default)]
 struct Skill { effects:Effects, multi_hits:u64, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, max:i32 }
+// Copy bounded primitive skill aggregates under the capture read guard; build
+// the expensive JSON objects after that guard has been released.
+pub(super) struct SnapshotDraft {
+ pub(super) report:Value,
+ skill_rows:Vec<(usize,Vec<((i32,bool),Skill)>)>,
+}
+impl SnapshotDraft {
+ pub(super) fn finish(mut self)->Value{
+  if let Some(rows)=self.report["rows"].as_array_mut(){
+   for (index,skills) in self.skill_rows {
+    rows[index]["skills"]=Value::Array(skills.into_iter().map(|((code,dot),s)|json!({"code":code,"dot":dot,"effectsV1":s.effects.wire(),"multiHits":s.multi_hits,"damage":s.damage,"hits":s.hits,"crits":s.crits,"misses":s.misses,"resists":s.resists,"max":s.max})).collect());
+   }
+  }
+  self.report
+ }
+}
 #[derive(Default)]
 struct Activity {
  buckets:[(i64,i64);30], peaks:[i64;3], active:u64, last:Option<i64>, gap:i64
@@ -337,9 +353,9 @@ impl Meter {
  pub fn target_dead_at(&mut self,id:i32,at:i64){self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if let Some(f)=self.fights.get_mut(&id){if !f.dummy&&!f.ended{
   if at>=f.last&&at.saturating_sub(f.last)<IDLE{f.finished=Some(at);}
   f.ended=true;f.outcome=Some("kill");f.hp=Some((0.0,f.last));if let Some((_,max))=f.hp_raw{f.hp_raw=Some((0,max));}}}}
- pub fn snapshot(&self,now:i64)->Option<Value>{self.build_snapshot(now,false)}
- pub fn stream_snapshot(&self,now:i64)->Option<Value>{self.build_snapshot(now,true)}
- fn build_snapshot(&self,now:i64,stream:bool)->Option<Value>{
+ pub fn snapshot(&self,now:i64)->Option<Value>{self.snapshot_draft(now,false).map(SnapshotDraft::finish)}
+ pub fn stream_snapshot(&self,now:i64)->Option<Value>{self.snapshot_draft(now,true).map(SnapshotDraft::finish)}
+ pub(super) fn snapshot_draft(&self,now:i64,stream:bool)->Option<SnapshotDraft>{
   use std::sync::atomic::Ordering::Relaxed;
   let id=self.focus?;let f=self.fights.get(&id)?;
   let timed=f.dummy&&self.policy.dummy_seconds>0&&now.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000;
@@ -357,12 +373,13 @@ impl Meter {
   let eta=if !idle&&!f.dummy&&f.last_hp_loss.is_some_and(|at|now.saturating_sub(at)<=5000)&&f.hp.is_some_and(|(_,at)|now.saturating_sub(at)<=5000){f.hp_samples.front().zip(f.hp_samples.back()).and_then(|(&(start,old),&(end,new))|{let dt=end-start;let lost=old-new;if dt>=5000&&lost>0&&now-end<=5000{Some((new as f64*dt as f64/lost as f64).clamp(0.0,3_600_000.0))}else{None}})}else{None};
   let total=f.actors.values().fold(0i64,|n,a|n.saturating_add(a.damage));
   let mut actors:Vec<_>=f.actors.iter().collect();actors.sort_by(|a,b|b.1.damage.cmp(&a.1.damage).then(a.0.cmp(b.0)));
-  let rows:Vec<_>=actors.into_iter().map(|(&id,a)|{
+  let mut skill_rows=Vec::new();
+  let rows:Vec<_>=actors.into_iter().enumerate().map(|(index,(&id,a))|{
    // The detailed report sorts on demand; retain a deterministic native order without a temporary sort buffer.
    let changed=stream&&!self.compact_only&&a.dirty.swap(false,Relaxed);
    let include_skills=(!self.compact_only&&(full||changed))||self.detail_ids.contains(&Some(id));
-   let skills:Vec<_>=a.skills.iter().take(if include_skills{usize::MAX}else{0}).map(|(&(code,dot),s)|json!({"code":code,"dot":dot,"effectsV1":s.effects.wire(),"multiHits":s.multi_hits,"damage":s.damage,"hits":s.hits,"crits":s.crits,"misses":s.misses,"resists":s.resists,"max":s.max})).collect();
-   let mut row=json!({"id":id,"name":a.name,"job":a.job,"cp":a.cp,"own":a.own,"dead":a.dead,"deaths":a.deaths,"healing":a.healing,"hps":a.healing as f64*1000.0/duration as f64,"damageTaken":a.damage_taken,"effectsV1":a.effects.wire(),"multiHits":a.multi_hits,"hits":a.hits,"crits":a.crits,"misses":a.misses,"resists":a.resists,"damage":a.damage,"dps":a.damage as f64*1000.0/duration as f64,"currentDps":if idle||a.dead{0.0}else{a.recent.dps(now,f.start)},"share":if total>0{a.damage as f64*100.0/total as f64}else{0.0},"skills":skills,"skillDetailsIncluded":include_skills,"omitted":a.omitted});
+   if include_skills&&!a.skills.is_empty(){skill_rows.push((index,a.skills.iter().map(|(&key,&skill)|(key,skill)).collect()));}
+   let mut row=json!({"id":id,"name":a.name,"job":a.job,"cp":a.cp,"own":a.own,"dead":a.dead,"deaths":a.deaths,"healing":a.healing,"hps":a.healing as f64*1000.0/duration as f64,"damageTaken":a.damage_taken,"effectsV1":a.effects.wire(),"multiHits":a.multi_hits,"hits":a.hits,"crits":a.crits,"misses":a.misses,"resists":a.resists,"damage":a.damage,"dps":a.damage as f64*1000.0/duration as f64,"currentDps":if idle||a.dead{0.0}else{a.recent.dps(now,f.start)},"share":if total>0{a.damage as f64*100.0/total as f64}else{0.0},"skills":[],"skillDetailsIncluded":include_skills,"omitted":a.omitted});
    if a.own&&!self.compact_only&&a.healing>0 {
     row["healSkills"]=json!(a.heals.iter().map(|(&(code,hot),&amount)|json!({"code":code,"hot":hot,"amount":amount})).collect::<Vec<_>>());
     row["healTargets"]=json!(a.recipients.iter().map(|(&id,&amount)|(id,amount)).collect::<Vec<_>>());
@@ -389,13 +406,21 @@ impl Meter {
   report["initialHpPercent"]=json!(f.initial_hp);
   report["hpAgeMs"]=json!(f.hp.map(|(_,t)|now.saturating_sub(t).max(0)));
   report["dummySeconds"]=json!(if f.dummy{Some(self.policy.dummy_seconds)}else{None});
-  Some(report)
+  Some(SnapshotDraft{report,skill_rows})
  }
 }
 #[cfg(test)]
 mod tests{
  use super::*;
  fn hit(i:i32,skill:i32,at:i64)->Hit{Hit{target:1,npc:7,actor:i,name:format!("P{i}"),job:"Cleric".into(),cp:Some(300000),own:i==1,at,skill,dot:false,amount:100,crit:true,dummy:false}}
+ #[test]
+ fn companion_meter_snapshot_draft_is_point_in_time(){
+  let mut m=Meter::default();m.note(hit(1,1,1000));m.note(hit(2,2,1100));
+  let draft=m.snapshot_draft(1200,false).unwrap();let expected=m.snapshot(1200).unwrap();
+  m.note(hit(1,1,1300));m.note(hit(1,3,1400));
+  assert_eq!(draft.finish(),expected);assert_eq!(expected["total"],200);
+  assert_eq!(m.snapshot(1500).unwrap()["total"],400);
+ }
  #[test]
  fn companion_meter_clock_and_identity(){
   let mut m=Meter::default();
