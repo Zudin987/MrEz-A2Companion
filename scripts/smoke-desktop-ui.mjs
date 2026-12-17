@@ -1374,11 +1374,17 @@ try{
   await page.locator('.market-label').filter({hasText:/Owned/i}).waitFor();
   const shade=await page.locator('.market-shade').first().evaluate(node=>getComputedStyle(node).backgroundColor);
   assert.match(shade,/rgba\(0, 0, 0, 0\.65\)/);
-  await page.evaluate(()=>emitWidget({view:'grid',cards:[{x:4,y:4,w:90,h:120,badgeX:5,badgeY:40,badgeWidth:80,card:{name:'Test stone',pveTier:'S+',pvpTier:'S',stoneEffect:'50% Seal'},shadeOnly:true,dim:true},{x:100,y:4,w:90,h:120,badgeX:5,badgeY:40,badgeWidth:80,card:{name:'Chest item',note:'Chest Only'},shadeOnly:true,dim:true}]}));
+  await page.evaluate(()=>emitWidget({view:'grid',cards:[{x:4,y:4,w:90,h:120,badgeX:5,badgeY:40,badgeWidth:80,card:{name:'Theostone: Test',pveTier:'S+',pvpTier:'S',stoneEffect:'50% Seal'},dim:false},{x:100,y:4,w:90,h:120,badgeX:5,badgeY:40,badgeWidth:80,card:{name:'Chest item',note:'Chest Only'},shadeOnly:true,dim:true}]}));
   await page.locator('.market-label').filter({hasText:'PvP S · PvE S+'}).waitFor();
   await page.locator('.market-label').filter({hasText:'50% Seal'}).waitFor();
   assert.equal(await page.locator('.market-label').count(),2);
   await page.locator('.market-label').filter({hasText:/Chest Only/i}).waitFor();
+  await page.evaluate(()=>emitWidget({view:'grid',cards:[{x:4,y:4,w:60,h:120,badgeX:4,badgeY:40,badgeWidth:52,card:{kind:'Theostone',name:'Theostone: Low',pveTier:'A'},dim:true,hideLabel:true},{x:69,y:4,w:60,h:120,badgeX:4,badgeY:40,badgeWidth:52,card:{kind:'Skin',name:'Shadow Whisper',note:'Not owned',status:'not-owned'},dim:false},{x:134,y:4,w:60,h:120,badgeX:4,badgeY:40,badgeWidth:52,card:{kind:'Theostone',name:'Theostone: High',pveTier:'S',stoneEffect:'1% Fire'},dim:false}]}));
+  await page.locator('.market-label').filter({hasText:/Not owned/i}).waitFor();
+  assert.equal(await page.locator('.market-shade').count(),1);
+  assert.equal(await page.locator('.market-cell').first().locator('.market-label,.market-sale').count(),0);
+  assert.equal(await page.locator('.market-label').count(),2);
+  assert.equal(await page.locator('.market-collection-note').count(),0);
  });
  await widget('hidden-cube-radar','radar',230,312,async page=>{
   const send=async(compact,size,id)=>page.evaluate(({compact,size,id})=>emitWidget({id,state:{revision:id,preview:true,positioned:true,compact,size,opacity:95,spots:[],targets:[{cubeType:'large',east:40,north:30,height:6},{cubeType:'regular',east:-62,north:-34,height:0}],bagKeys:{regular:11,large:6}}}),{compact,size,id});

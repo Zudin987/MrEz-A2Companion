@@ -81,13 +81,31 @@ window.CompanionShopGrid=(()=>{
   const value=card?.discount;
   return !card?.soldOut&&Number.isFinite(value)&&value>0&&value<=100?{value,featured:value>=50}:null;
  }
- // A sale is price metadata, not purchase eligibility. Collection blocks win
- // even when a stale catalog rank or a 50% discount is present.
+ // Item families have independent eligibility rules.
+ function isTheostone(card){
+  return !!card&&(card.stoneFiltered===true||Boolean(card.stoneEffect)||/^(?:theostone|godstone)\b/i.test(card.name||'')||/^(?:theostone|godstone)$/i.test(card.kind||card.type||card.category||''));
+ }
  function recommended(card){
-  if(!card||card.soldOut||card.status==='unknown'||card.stoneFiltered)return false;
+  if(!card||card.soldOut)return false;
+  const top=[card.pveTier,card.pvpTier,card.tier].some(t=>t==='S'||t==='S+');
+  if(isTheostone(card))return top;
   const status=[card.status,card.note].filter(v=>typeof v==='string').join(' ');
-  if(card.owned===true||card.maxed===true||/\b(?:maxed|sold out|collection not synced|not synced|unverified|chest only)\b/i.test(status)||/\bowned\b/i.test(status.replace(/\bnot owned\b/gi,'')))return false;
-  return [card.pveTier,card.pvpTier,card.tier].some(t=>t==='S'||t==='S+');
+  if(card.owned===true&& !(/\bpet\b/i.test(card.kind||'')||/^pet\s*:/i.test(card.name||'')))return false;
+  if(card.maxed===true||/\b(?:maxed|sold out|collection not synced|not synced|unverified)\b/i.test(status)||card.status==='unknown')return false;
+  const pet=/\bpet\b/i.test(card.kind||card.type||'')||/^pet\s*:/i.test(card.name||'')||Array.isArray(card.petTags)&&card.petTags.length>0;
+  const skin=/\bskin\b/i.test(card.kind||card.type||'')||/\(skin\b/i.test(card.name||'');
+  if(pet)return true;
+  if(skin||/\bnot owned\b/i.test(status))return card.owned===false||/\bnot owned\b/i.test(status)||card.status==='not-owned'||card.status==='unowned';
+  if(/\bowned\b/i.test(status)||/\bchest only\b/i.test(status))return false;
+  return top;
+ }
+ function presentation(card){
+  const eligible=recommended(card),stone=isTheostone(card);
+  const hideLabel=stone&&!eligible;
+  const offer=hideLabel?null:discount(card);
+  // Collection fields must never leak into a Theostone badge.
+  const display=stone?{...card,note:undefined,status:undefined,owned:undefined,maxed:undefined,stoneFiltered:undefined}:card;
+  return {card:display,dim:!eligible,hideLabel,sale:offer?{...offer,featured:eligible&&offer.featured}:null};
  }
  // A malformed or truncated snapshot must not turn unknown into "not owned".
  function stoneSnapshot(data,limit=20000){
@@ -106,14 +124,11 @@ window.CompanionShopGrid=(()=>{
   if(!o||!Number.isFinite(dpi)||dpi<=0)return null;
   const cards=entries.map(({slot,card,shadeOnly})=>{
    if(!card)return null;
-   const eligible=recommended(card), offer=discount(card);
-   const sale=offer?{...offer,featured:eligible&&offer.featured}:null;
-   // Every mapped card has a visible state, including non-recommended stock.
-   // Never discard collection or category annotations because of the old filter.
+   const display=presentation(card);
    const p=layout.points[slot];if(!p)return null;
    return {x:p.x-o.offsetX,y:p.y-o.offsetY,w:o.shade.width,h:o.shade.height,
     badgeX:(o.shade.width-o.shade.badgeWidth)/2,badgeY:o.shade.badgeY,badgeWidth:o.shade.badgeWidth,
-    card,dim:!eligible,shadeOnly:!!shadeOnly,sale};
+    ...display,shadeOnly:!!shadeOnly};
   }).filter(Boolean);
   if(!cards.length)return null;
   const x=Math.floor(Math.min(...cards.map(c=>c.x)))-4,y=Math.floor(Math.min(...cards.map(c=>c.y)))-4;
@@ -122,5 +137,5 @@ window.CompanionShopGrid=(()=>{
   if(width>4096||height>4096)return null;
   return {frame:{x,y,width,height},cards:cards.map(c=>({...c,x:(c.x-x)/dpi,y:(c.y-y)/dpi}))};
  }
- return {calibration,discount,recommended,stoneSnapshot,compose,predictedAnchors,detectAnchors,refine};
+ return {calibration,discount,recommended,isTheostone,presentation,stoneSnapshot,compose,predictedAnchors,detectAnchors,refine};
 })();
