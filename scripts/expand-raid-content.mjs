@@ -24,11 +24,37 @@ export function expandRaidContent(bundle){
  const remap=i=>i==null?i:addText(source.texts[i]);
  const used=new Set(d.calls.map(c=>c.k+'|'+c.id));
  const templeGroup='d:STR_Map_SunkenTemple';
- const templeMaps=[610010,610011];
+ const templeMaps=[610010,610011]; // Existing provisional directional scope; not a verified stage-to-map mapping.
+ // Exact Temple family from the current dungeon catalog. Do not infer stage from the suffix.
+ const templeFamily=[610010,610011,610012,610013,610014,610015,610016,610017,610018,610019];
+ const templeLegacyMaps=[610010,610011,610012,610013];
  const season2Temple=e=>e.group===templeGroup&&e.call.allowedMaps?.length===2&&templeMaps.every(id=>e.call.allowedMaps.includes(id));
  const intentionallyScopedCalls=new Map();
  const intentionallyExtendedBosses=new Map();
+ const intentionallyExtendedGroups=new Map();
  d.contentKinds={};
+ // Keep legacy non-candidate calls inside their old map scope when extending the group.
+ const originalTempleGroup=d.groups[templeGroup];
+ if(originalTempleGroup){
+  assert(templeLegacyMaps.every(id=>originalTempleGroup.maps.includes(id)),'Unexpected original Temple maps');
+  for(const [key,group] of Object.entries(d.groups))if(key!==templeGroup)assert(!group.maps?.some(id=>templeFamily.includes(id)),'Temple map overlaps another group: '+key);
+  originalTempleGroup.maps=[...new Set([...originalTempleGroup.maps,...templeFamily])];
+  intentionallyExtendedGroups.set(templeGroup,JSON.stringify(originalTempleGroup));
+ }
+ for(const id of templeFamily)d.contentKinds[id]='transcendence';
+ const candidates=source.entries.filter(season2Temple);
+ function scopeTempleCall(call,e){
+  call.allowedMaps=[...templeFamily];
+  // The fixed mechanic renderer ignores dialogue-only entries, so supply a real display string.
+  if(!d.texts[call.act]?.en?.trim())call.act=addText({en:e.action});
+  const quote=source.texts[e.call.line]?.en?.trim();
+  assert(quote,'Missing Temple dialogue: '+e.call.id);
+  call.templeFallback=addText({en:'Boss says: '+quote});
+ }
+ for(const [index,call] of d.calls.entries())if(d.bosses[call.b]?.g===templeGroup&&!candidates.some(e=>e.boss===call.b&&e.call.t===call.t&&Number(e.call.id)===Number(call.id))){
+  call.allowedMaps=call.allowedMaps?call.allowedMaps.filter(id=>templeLegacyMaps.includes(id)):[...templeLegacyMaps];
+  intentionallyScopedCalls.set(index,JSON.stringify(call));
+ }
  for(const e of source.entries){
   const c=e.call,b=source.bosses[e.boss],g=source.groups[e.group],temple=season2Temple(e);
   if(retiredBosses.has(e.boss)||isRetired(c)||!g||!b)continue;
@@ -39,10 +65,12 @@ export function expandRaidContent(bundle){
   if(!d.bosses[e.boss])d.bosses[e.boss]={...b,n:remap(b.n)};
   if(temple){
    // Existing archive entries can already contain the same boss or trigger.
-   // Preserve their keys, metadata and instructions, but explicitly scope
-   // matching triggers to the two currently supported Temple stages.
+   // Preserve their keys and existing instructions. Extend exact known trigger
+   // coverage to the named map family; other variants use neutral dialogue only.
    const existingBoss=d.bosses[e.boss],actualGroup=d.groups[existingBoss.g];
-   assert(actualGroup&&templeMaps.every(id=>actualGroup.maps.includes(id)), 'Temple boss group does not cover supported stages: '+e.boss);
+   assert(existingBoss.g===templeGroup&&actualGroup,'Unexpected Temple boss group: '+e.boss);
+   actualGroup.maps=[...new Set([...actualGroup.maps,...templeFamily])];
+   if(oldGroups.has(templeGroup))intentionallyExtendedGroups.set(templeGroup,JSON.stringify(actualGroup));
    if(!Array.isArray(existingBoss.s)||!existingBoss.s.includes(c.id)){
     existingBoss.s=[...new Set([...(existingBoss.s||[]),c.id])];
     if(oldBosses.has(e.boss))intentionallyExtendedBosses.set(e.boss,JSON.stringify(existingBoss));
@@ -50,8 +78,7 @@ export function expandRaidContent(bundle){
    const matching=d.calls.map((call,index)=>({call,index})).filter(({call})=>call.b===e.boss&&call.t===c.t&&Number(call.id)===Number(c.id));
    if(matching.length){
     for(const {call,index} of matching){
-     // Scope only exact matching Temple events; leave other legacy triggers untouched.
-     call.allowedMaps=[...templeMaps];
+     scopeTempleCall(call,e);
      if(index<initial)intentionallyScopedCalls.set(index,JSON.stringify(call));
     }
     for(const id of templeMaps)d.contentKinds[id]='transcendence';
@@ -61,6 +88,7 @@ export function expandRaidContent(bundle){
   const copy={...c,act:addText({en:e.action})};
   for(const k of ['line','n'])if(c[k]!=null)copy[k]=remap(c[k]);
   if(c.phase)copy.phase={...c.phase,label:remap(c.phase.label),n:remap(c.phase.n)};
+  if(temple)scopeTempleCall(copy,e);
   d.calls.push(copy);used.add(c.k+'|'+c.id);
   for(const id of c.allowedMaps)d.contentKinds[id]=source.mapKinds[id];
  }
@@ -69,7 +97,7 @@ export function expandRaidContent(bundle){
  assert([...retiredBosses].every(k=>!Object.hasOwn(d.bosses,k)),'Retired reactor boss restored');
  assert.deepEqual(d.calls.slice(0,initial).map(c=>JSON.stringify(c)),baselineCalls.map((c,i)=>intentionallyScopedCalls.get(i)??c),'Unrelated existing release callouts changed');
  for(const [k,v] of baselineBosses)assert.equal(JSON.stringify(d.bosses[k]),intentionallyExtendedBosses.get(k)??v,'Existing boss changed: '+k);
- for(const [k,v] of baselineGroups)assert.equal(JSON.stringify(d.groups[k]),v,'Existing content group changed: '+k);
+ for(const [k,v] of baselineGroups)assert.equal(JSON.stringify(d.groups[k]),intentionallyExtendedGroups.get(k)??v,'Existing content group changed: '+k);
  write('bosses.js',file.split(prefix)[0]+prefix+JSON.stringify(d)+';\n');
  let logic=read('logic.js');
  logic=replace(logic,'return mapGroups.get(map)?.kind ||','return root.BOSS_CALLOUTS?.contentKinds?.[map] || mapGroups.get(map)?.kind ||');
@@ -80,7 +108,7 @@ export function expandRaidContent(bundle){
     const v=p?.contentModes?.[k];
     if(v==='off')return 'off';
     // New Season 2 Temple warnings are text-only until Global mechanic validation.
-    if(map===610010||map===610011)return 'text';
+    if(map>=610010&&map<=610019)return 'text';
     if(voiceKinds.has(k))return v==='text'?'text':'both';
     return Object.hasOwn(CONTENT_LABELS,k)?'text':'off';
   }
@@ -88,6 +116,15 @@ export function expandRaidContent(bundle){
  logic=replace(logic,'return prefs().enabled !== false && mapGroups.has(sceneMap);','return prefs().enabled !== false && mapGroups.has(sceneMap) && contentMode(sceneMap,prefs()) !== "off";');
  logic=replace(logic,'return acceptsCombat() && bossInMap(c.b) &&','return acceptsCombat() && bossInMap(c.b) && (!c.allowedMaps || c.allowedMaps.includes(sceneMap)) &&');
  logic=logic.replaceAll('filter(c => bossInMap(c.b))','filter(c => bossInMap(c.b) && (!c.allowedMaps || c.allowedMaps.includes(sceneMap)))');
+ // Neutral dialogue, not regional directional advice or an inferred cast countdown,
+ // for the additional exact Temple variants. Preserve explicit custom text.
+ logic=replace(logic,'    function words(c, variant = c) {',`    function templeDialogueOnly(c){return c.templeFallback!=null && sceneMap>=610012 && sceneMap<=610019;}
+    function words(c, variant = c) {
+      if(templeDialogueOnly(c)){
+        const big=own(c)||T(c.templeFallback);
+        return {big,sub:"",say:big?[big]:[]};
+      }`);
+ logic=replace(logic,'      const preview = entity < 0;\n      if (!preview && (!acceptsCombat() || !bossInMap(c.b))) return;','      const preview = entity < 0;\n      if (!preview && (!acceptsCombat() || !bossInMap(c.b))) return;\n      if (!preview && templeDialogueOnly(c)) lead=0;');
  // The standalone Bingo grid preference controls the tile overlay. Do not
  // require the individual spoken/text mechanic to be enabled as well.
  // Explicitly disabled content and the master switch still suppress it.
@@ -152,19 +189,42 @@ export function expandRaidContent(bundle){
   prefs.contentModes={[kind]:'off'};assert.equal(engine.acceptsCombat(),false);prefs.contentModes={};
  }
  // Require all newly scoped Temple warnings to be present in the prepared bundle.
- const templeCalls=source.entries.filter(e=>e.group==='d:STR_Map_SunkenTemple');
+ const templeCalls=source.entries.filter(season2Temple);
  assert.equal(templeCalls.length,15);
  for(const e of templeCalls){
-  assert.deepEqual(e.call.allowedMaps,[610010,610011]);
-  assert(d.calls.some(c=>c.b===e.boss&&c.id===e.call.id&&c.t===e.call.t&&c.allowedMaps?.includes(610010)&&c.allowedMaps?.includes(610011)), 'Missing staged Temple warning: '+e.call.id);
+  assert.deepEqual(e.call.allowedMaps,templeMaps);
+  const matching=d.calls.filter(c=>c.b===e.boss&&c.id===e.call.id&&c.t===e.call.t);
+  assert.equal(matching.length,1,'Duplicate or missing Temple mechanic: '+e.call.id);
+  assert.deepEqual(matching[0].allowedMaps,templeFamily);
+  assert(d.texts[matching[0].act]?.en,'Missing displayable Temple action: '+e.call.id);
+  assert(d.texts[matching[0].templeFallback]?.en.startsWith('Boss says: '));
  }
- for(const map of [610010,610011]){
-  engine.mapLoaded({map},++now);assert.equal(ctx.BossLogic.mapKind(map),'transcendence');
+ // Synthetic decoded-event replays, through the real trigger engine, not a preview.
+ // These test the entire known map family but do not assert live Global event IDs.
+ for(const map of templeFamily){
+  assert.equal(ctx.BossLogic.mapKind(map),'transcendence');
   assert.equal(ctx.BossLogic.contentMode(map,{contentModes:{transcendence:'both'}}),'text');
   assert.equal(ctx.BossLogic.contentMode(map,{contentModes:{transcendence:'off'}}),'off');
-  assert(engine.acceptsCombat());
+  for(const e of templeCalls){
+   let clock=300000,settings={enabled:true,contentModes:{},fixedCalls:{},offBoss:{},offCall:{},waves:{}},shown=[];
+   const replay=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>clock,prefs:()=>settings,lang:()=>'en',show:items=>{shown=items},say:()=>{},beep:()=>{}});
+   const call=d.calls.find(c=>c.b===e.boss&&c.id===e.call.id&&c.t===e.call.t);
+   const event={caster:101,skill:call.id};
+   replay.mapLoaded({map},++clock);
+   assert(replay.acceptsCombat(),'Temple map rejected: '+map);
+   replay[call.t](event,++clock);
+   const expected=d.texts[templeMaps.includes(map)?call.act:call.templeFallback].en;
+   assert(shown.some(item=>item.text===expected),'No visible Temple warning: '+map+'/'+call.id);
+   if(!templeMaps.includes(map))assert(shown.some(item=>item.text===expected&&!item.end),'Unverified countdown shown: '+map+'/'+call.id);
+   settings.contentModes={transcendence:'off'};
+   replay.clear(++clock,{preserveMap:true});replay[call.t](event,++clock);
+   assert.equal(replay.items().length,0,'Disabled Temple category emitted a warning');
+   settings.contentModes={};
+   replay.mapLoaded({map:600081},++clock);replay[call.t](event,++clock);
+   assert(!replay.items().some(item=>item.text===expected),'Temple warning leaked to Ludra');
+  }
  }
- assert(templeCalls.every(e=>!e.call.allowedMaps.includes(610012)&&!e.call.allowedMaps.includes(610013)));
+ console.log('PASS 150 synthetic Temple cast/use replays across 10 exact maps, including display text, category disable and isolation.');
  engine.mapLoaded({map:600081},++now);assert.equal(engine.acceptsCombat(),true);assert.equal(ctx.BossLogic.contentMode(600081,prefs),'both');
  engine.mapLoaded({map:20},++now);assert.equal(engine.acceptsCombat(),false);
  // Replay decoded events against the final engine (not an injected board).
