@@ -2,16 +2,17 @@ const $=id=>document.getElementById(id);
 const defaults={...MeterLogic.appearanceDefaults,inkContrast:false,accessiblePace:false,meterKeys:"off",barBasis:"leader",percentBasis:"share",overlay:true,lock:false,visibilityMode:"30",preserveEncounter:true,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standbyInfo:"metrics:energy,ping,fps",pvpTimeout:5,scale:110,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all",quickTracking:true,customTrackingPolicy:null,performanceWindow:600};
 let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
-let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null;
+let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
 const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
 function scheduleIdlePaint(){
- clearTimeout(idleTimer);idleTimer=null;
  const mode=MeterLogic.visibilityMode(prefs.visibilityMode);
- if((live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate")return;
- const remaining=Number(mode)*1000-(Date.now()-idleSince);
- if(remaining>0)idleTimer=setTimeout(()=>paint(true),remaining+5);
+ const deadline=(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;
+ if(idleDeadline===deadline&&idleTimer!==null)return;
+ clearTimeout(idleTimer);idleTimer=null;idleDeadline=deadline;
+ const remaining=deadline===null?0:deadline-Date.now();
+ if(remaining>0)idleTimer=setTimeout(()=>{idleTimer=null;paint(true);},remaining+5);
 }
-function forgetEncounter(keepWatch=false){standbyForIdle=false;manualLast=false;lastEncounter=null;clearTimeout(idleTimer);idleTimer=null;if(live)remember(live,true);if(!keepWatch){autoDummyDetailId=null;detached.clear();embedded.clear();$("skills").replaceChildren();}retained=null;idleSince=null;live=null;quickFight=null;quickToken++;acc=null;peak=0;}
+function forgetEncounter(keepWatch=false){standbyForIdle=false;manualLast=false;lastEncounter=null;clearTimeout(idleTimer);idleTimer=null;idleDeadline=null;if(live)remember(live,true);if(!keepWatch){autoDummyDetailId=null;detached.clear();embedded.clear();$("skills").replaceChildren();}retained=null;idleSince=null;live=null;quickFight=null;quickToken++;acc=null;peak=0;}
 const feedback=m=>Companion.put($("feedback"),m);
 const appearanceFeedback=m=>Companion.put($("appearance-feedback"),m);
 let previewFrame=0,appearanceBase="",previewTimer=null,previewPaused=false,previewOverrides={};
@@ -20,9 +21,9 @@ function previewCanAnimate(){return ready&&visible&&activeMeterTab==="appearance
 function syncPreviewLoop(){
  const running=previewCanAnimate(),button=$("appearance-auto");
  button.disabled=$("visual-preview-state").value==="standby";
- button.textContent=previewPaused?"Resume preview":"Pause preview";
+ Companion.put(button,previewPaused?"Resume preview":"Pause preview");
  button.setAttribute("aria-pressed",String(previewPaused));
- $("appearance-preview-status").textContent=running?"● Simulated combat · live":previewPaused?"Preview paused":"Static preview";
+ Companion.put($("appearance-preview-status"),running?"● Simulated combat · live":previewPaused?"Preview paused":"Static preview");
  if(!running){clearTimeout(previewTimer);previewTimer=null;return;}
  if(previewTimer===null)previewTimer=setTimeout(()=>{previewTimer=null;if(!previewCanAnimate())return;previewFrame++;paintAppearance();syncPreviewLoop();},PREVIEW_INTERVAL);
 }
