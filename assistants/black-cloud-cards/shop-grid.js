@@ -87,7 +87,9 @@ window.CompanionShopGrid=(()=>{
   if(!o||!Number.isFinite(dpi)||dpi<=0)return null;
   const cards=entries.map(({slot,card,dim,shadeOnly,skip})=>{
    const sale=discount(card);
-   if(!card||skip&&!sale)return null;
+   // Keep known category annotations even when the collection filter would hide a badge.
+   const categorized=card&&!card.soldOut&&(card.pveTier||card.pvpTier||card.stoneEffect||card.petTags?.length||/chest\s+only/i.test(card.note||''));
+   if(!card||skip&&!sale&&!categorized)return null;
    const p=layout.points[slot];if(!p)return null;
    return {x:p.x-o.offsetX,y:p.y-o.offsetY,w:o.shade.width,h:o.shade.height,
     badgeX:(o.shade.width-o.shade.badgeWidth)/2,badgeY:o.shade.badgeY,badgeWidth:o.shade.badgeWidth,
