@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:true, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos"]};
+const presetNames={minimal:"Minimal",elyos:"Recommended · Elyos",asmodian:"Recommended · Asmo",all:"Enable All"};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -8,7 +9,6 @@ const reportIds=new Set([...mapBosses,...Object.values(scheduledSpawns).flat().m
 const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
 let prefs = {...defaults,preset:"minimal",pins:[...defaults.pins]};
 let pinCache=null;
-const presetNames={minimal:"Minimal",elyos:"Recommended · Elyos",asmodian:"Recommended · Asmo",all:"Enable All"};
 function presetPins(mode){
  const side=mode==="asmodian"?"asmodian":"elyos";
  if(mode==="all")return items.map(i=>i.id);
@@ -149,7 +149,7 @@ function timer(item, now) {
       const later=next.at<=now?TimerLogic.nextOf(item,TimerLogic.timezone(server),next.end+1,server):next;
       return later?{at:later.at,end:later.end,source:"Assumed defeated · 3 min after spawn",dead:true}:null;
     }
-    if(at===undefined&&reports.some(r=>r.info?.state==="up"&&now-r.info.seen<180000))return {active:true,label:"Last seen alive",source:"Boss report"};
+    
     if(at!==undefined){
       const recent=reports.filter(r=>r.info&&r.info.seen>=at);
       const alive=recent.filter(r=>r.info.state==="up");if(alive.length){const previous=seenUp.get(item.id);seenUp.set(item.id,{at,ids:[...new Set([...(previous?.at===at?previous.ids:[]),...alive.map(r=>r.id)])]});}
