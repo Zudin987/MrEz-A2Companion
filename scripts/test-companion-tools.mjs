@@ -314,6 +314,10 @@ const restoreTimers=new Function("CHIMES","byId","items",
  timerSource.slice(timerSource.indexOf("function restore(raw)"),timerSource.indexOf("function rememberCache()"))+
  timerSource.slice(timerSource.indexOf("function validServer"),timerSource.indexOf("function switchServer"))+
  "\nreturn restore")({},new Map(),[]);
+assert.equal(restoreTimers(null).preset,"minimal");
+assert.equal(restoreTimers({pins:[]}).preset,"custom");
+for(const preset of ["minimal","elyos","asmodian","all"])assert.equal(restoreTimers({preset}).preset,preset);
+assert.equal(restoreTimers({preset:"invalid"}).preset,"custom");
 assert.equal(restoreTimers(null).community,true);
 assert.deepEqual(restoreTimers(null).pins,["festival-elyos","invasion-elyos"]);
 assert.equal(restoreTimers(null).autoFactionPins,true);

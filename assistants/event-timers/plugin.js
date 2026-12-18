@@ -1,13 +1,24 @@
 const $ = id => document.getElementById(id);
 const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:true, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos"]};
+const presetNames={minimal:"Minimal",elyos:"Recommended · Elyos",asmodian:"Recommended · Asmo",all:"Enable All"};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
 const scheduledSpawns={"field:2001":["2001"],"boss-kaira":["2002"],"boss-nahma":["2003","2004","2005"],"boss-executor-tamasa":["2006"],"boss-executor-argo":["2007"],"boss-executor-kaira":["2008"]};
 const reportIds=new Set([...mapBosses,...Object.values(scheduledSpawns).flat().map(id=>"field:"+id)]),scheduledActive=new Map(),seenUp=new Map();
 const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
-let prefs = {...defaults,pins:[...defaults.pins]};
+let prefs = {...defaults,preset:"minimal",pins:[...defaults.pins]};
 let pinCache=null;
+function presetPins(mode){
+ const side=mode==="asmodian"?"asmodian":"elyos";
+ if(mode==="all")return items.map(i=>i.id);
+ const base=["festival-"+side,"invasion-"+side];
+ if(mode==="minimal")return base;
+ return [...base,...items.filter(i=>EventArt.category(i)==="abyss"||i.id==="artifact"||i.kind==="siege"||i.side===side&&/^field:(101|111)02[1-4]$/.test(i.id)).map(i=>i.id)];
+}
+function renderPreset(){for(const b of document.querySelectorAll("[data-timer-preset]"))b.setAttribute("aria-pressed",String(prefs.preset===b.dataset.timerPreset));Companion.put($("timer-preset-state"),presetNames[prefs.preset]||"Custom");}
+function applyPreset(mode){prefs.preset=mode;prefs.autoFactionPins=mode!=="all";prefs.pins=presetPins(mode);void savePrefs(prefs);renderPreset();tick();}
+
 function effectivePins(){
  const side=String(server)[0]==="2"?"asmodian":"elyos";
  if(pinCache?.pins===prefs.pins&&pinCache.side===side&&pinCache.auto===prefs.autoFactionPins)return pinCache.ids;
@@ -37,9 +48,9 @@ const overlay = Companion.overlay("event-timers", {width: 440, height: 156}, fee
 const when = new Intl.DateTimeFormat(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
 
 function restore(raw) {
-  if (!raw || typeof raw !== "object") return {...defaults,pins:[...defaults.pins]};
+  if (!raw || typeof raw !== "object") return {...defaults,preset:"minimal",pins:[...defaults.pins]};
   return {
-    ...raw,overlay:raw.visualVersion===1?raw.overlay!==false:true, visualVersion:1, lock:raw.lock === true, alerts:raw.alerts !== false,
+    ...raw,preset:Object.hasOwn(presetNames,raw.preset)?raw.preset:"custom",overlay:raw.visualVersion===1?raw.overlay!==false:true, visualVersion:1, lock:raw.lock === true, alerts:raw.alerts !== false,
     sound:raw.sound === true, chime:Object.hasOwn(CHIMES,raw.chime)?raw.chime:"chime",volume:Number.isFinite(raw.volume)?Math.max(0,Math.min(100,raw.volume)):65, community:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false, size:["small","normal","large"].includes(raw.size)?raw.size:"normal",
     leadMinutes:[1,3,5,10,15].includes(Number(raw.leadMinutes))?Number(raw.leadMinutes):5,
     autoFactionPins:raw.autoFactionPins===true,
@@ -133,7 +144,12 @@ function timer(item, now) {
   if(scheduledSpawns[item.id]){
     const ids=scheduledSpawns[item.id],reports=ids.map(id=>{const key="field:"+id,a=local.get(key),b=prefs.community?shared.get(key):null;return {id,info:!a?b:!b||a.seen>=b.seen?a:b};});
     const old=scheduledActive.get(item.id);const at=next.at<=now?next.at:old;
-    if(at===undefined&&reports.some(r=>r.info?.state==="up"&&now-r.info.seen<=7*86400000))return {active:true,label:"Last seen alive",source:"Boss report"};
+    if(at!==undefined&&now>=at+180000){
+      scheduledActive.delete(item.id);seenUp.delete(item.id);notices.delete(item.id);
+      const later=next.at<=now?TimerLogic.nextOf(item,TimerLogic.timezone(server),next.end+1,server):next;
+      return later?{at:later.at,end:later.end,source:"Assumed defeated · 3 min after spawn",dead:true}:null;
+    }
+    
     if(at!==undefined){
       const recent=reports.filter(r=>r.info&&r.info.seen>=at);
       const alive=recent.filter(r=>r.info.state==="up");if(alive.length){const previous=seenUp.get(item.id);seenUp.set(item.id,{at,ids:[...new Set([...(previous?.at===at?previous.ids:[]),...alive.map(r=>r.id)])]});}
@@ -169,6 +185,7 @@ function star(item) {
   pin.addEventListener("click", () => {
     const active = isPinned(item.id);
     prefs.pins = active ? prefs.pins.filter(id => id !== item.id && !(prefs.autoFactionPins&&/^(festival|invasion)-/.test(item.id)&&id.split("-")[0]===item.id.split("-")[0])) : [...prefs.pins, item.id];
+    prefs.preset="custom";renderPreset();
     void savePrefs(prefs);
     feedback("");
     tick();
@@ -330,6 +347,7 @@ a2.on("decoded:timed-event", raw => {
   }
   tick();
 });
+for(const b of document.querySelectorAll("[data-timer-preset]"))b.addEventListener("click",()=>applyPreset(b.dataset.timerPreset));
 $("search").addEventListener("input", tick);
 $("view").value="pinned";
 const tabs=document.querySelector(".event-tabs");
@@ -389,6 +407,8 @@ async function start() {
   await a2.ready();
   const [settings, remembered] = await Promise.all(["preferences","maps"].map(key => a2.storage.get(key)));
   prefs = restore(settings);
+  if(Object.hasOwn(presetNames,prefs.preset)){prefs.pins=presetPins(prefs.preset);prefs.autoFactionPins=prefs.preset!=="all";}
+  renderPreset();
   if(settings?.communityVersion!==1||settings?.visualVersion!==1||settings?.pins?.includes("boss-tamasa-argo-kaira"))void savePrefs(prefs);
   if(prefs.manualServer)switchServer(prefs.manualServer);
   else if(detectedServer)switchServer(detectedServer);
