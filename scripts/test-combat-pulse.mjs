@@ -210,3 +210,19 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
  assert.equal(P.selectLook(previous,"invalid").effect,"Wing");assert.equal(P.cleanCustom([{name:"Old Seraph",prefs:previous}])[0].prefs.effect,"Wing");
  console.log("PASS three distinct looks, existing custom preservation, independent party settings and safety");
 }
+
+// Streamlined settings: mode compatibility, independent resets, palette and safe auto-clutter.
+{
+ const legacy=P.simplifyLook({partySide:"Left",partyY:80,impactShake:"Cinematic",overlapMode:"Allow full overlap",effectTier:"All hits",critOnly:true,heavyOnly:true,iconSide:"Right",hitBreakdown:true});
+ assert.equal(legacy.partySide,undefined);assert.equal(legacy.partyY,undefined);assert.equal(legacy.impactShake,"Adaptive");assert.equal(legacy.shakeStrength,130);assert.equal(legacy.overlapMode,"Prevent overlap");assert.equal(legacy.effectTier,"Heavy & exceptional");assert.equal(legacy.iconSide,"Left");assert.equal(legacy.hitBreakdown,false);assert.equal(P.filterMode(legacy),"Critical & heavy");
+ for(const mode of P.hitFilters)assert.equal(P.filterMode(P.setFilterMode(legacy,mode)),mode);
+ const filter=P.setFilterMode(P.normalize({minDamage:100000,healing:true,incoming:true}),"Critical hits");assert.equal(P.accepted({...hit,amount:100,crit:false},filter),false);assert.equal(P.accepted({...hit,amount:100,crit:false,kind:"heal"},filter),true);assert.equal(P.accepted({...hit,amount:100,crit:false,kind:"incoming"},filter),true);
+ const current=P.simplifyLook({...P.preset("Aether Impact"),partyMode:"Frequent",partyShake:170,partySource:"Selected teammate",partyName:"Friend",partyWidth:590,partyLock:false,scale:155,overlay:false,personalWidth:630,lock:false,anchorX:31});
+ const self=P.resetChannel(current,"personal");for(const k of Object.keys(current).filter(k=>k.startsWith("party")))assert.deepEqual(self[k],current[k]);assert.equal(self.scale,P.preset("Clean Combat").scale);for(const k of ["overlay","personalWidth","lock","anchorX"])assert.equal(self[k],current[k]);
+ const other=P.resetChannel(current,"party");for(const k of Object.keys(current).filter(k=>!k.startsWith("party")))assert.deepEqual(other[k],current[k],k);assert.equal(other.partyShake,P.base.partyShake);assert.equal(other.partySource,"All party");assert.equal(other.partyMode,"Frequent");assert.equal(other.partyWidth,590);assert.equal(other.partyLock,false);
+ const palette=P.simplifyLook(P.setColorTheme(current,"High contrast"));assert.equal(palette.normalColor,"#ffffff");assert.equal(palette.colorTheme,"High contrast");assert.equal(P.simplifyLook(P.setColorTheme(palette,"Custom")).colorTheme,"Custom");assert.equal(P.preset("Battle Flow").colorTheme,"Cool cyan");
+ const large=P.normalize({maxVisible:24,scale:100});assert(P.visibleCapacity(large,180,90)<P.visibleCapacity(large,800,800));assert(P.visibleCapacity(large,800,800)<=12);assert(P.visibleCapacity({...large,scale:200},520,340)<P.visibleCapacity(large,520,340));assert(P.emphasisCriticalSize(95)>P.emphasisCriticalSize(20));
+ console.log("PASS independent channel resets, unified filter, custom colors, migrated preferences and adaptive capacity");
+}
+
+{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-damageFilter","pulse-colorTheme","pulse-partyMode","pulse-glow","pulse-shakeStrength"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-partyY","pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale"])assert(!ids.has("control-id:"+key),key);assert(P.fontWeightFor("Action")>P.fontWeightFor("Elegant"));console.log("PASS simplified settings search and font weight automation");}
