@@ -2,6 +2,7 @@
 use serde_json::Value;
 use std::{collections::VecDeque,sync::{Condvar,Mutex,OnceLock,atomic::{AtomicBool,AtomicU64,Ordering}}};
 const LIMIT:usize=128;
+const PARTY_LIMIT:usize=32;
 static GENERATION:AtomicU64=AtomicU64::new(1);
 pub(crate) fn generation()->u64{GENERATION.load(Ordering::Acquire)}
 static PARTY:AtomicBool=AtomicBool::new(false);
@@ -23,7 +24,7 @@ pub(crate) fn push(mut value:Value){
  // The stream is display-only: on overflow keep the strongest observations.
  // Never reorder retained hits or change the authoritative DPS aggregates.
  let party=is_party(&value);
- if party&&q.iter().filter(|v|is_party(v)).count()>=16{
+ if party&&q.iter().filter(|v|is_party(v)).count()>=PARTY_LIMIT{
   let amount=|v:&Value|v["amount"].as_i64().unwrap_or(0);
   if let Some((index,weakest))=q.iter().enumerate().filter(|(_,v)|is_party(v)).min_by_key(|(_,v)|amount(v)){
    if amount(&value)<=amount(weakest){return;}q.remove(index);
@@ -70,7 +71,7 @@ fn pulse_queue_is_bounded_and_disable_clears(){
  push(serde_json::json!({"amount":50}));push(serde_json::json!({"amount":200}));
  let (_,hits)=drain();assert_eq!(hits.len(),LIMIT);assert_eq!(hits[0]["amount"],100000);assert_eq!(hits.last().unwrap()["amount"],200);
  set_party(true);for i in 0..100{push(serde_json::json!({"amount":i,"party":true}));}
- assert_eq!(drain().1.len(),16);
+ assert_eq!(drain().1.len(),PARTY_LIMIT);
  for i in 0..LIMIT{push(serde_json::json!({"amount":1}));}
  push(serde_json::json!({"amount":999999,"party":true}));
  assert!(drain().1.iter().all(|v|!is_party(v)));
@@ -78,4 +79,5 @@ fn pulse_queue_is_bounded_and_disable_clears(){
  push(serde_json::json!({"amount":1}));set_enabled(false);
  assert!(drain().1.is_empty());set_enabled(true);assert!(drain().1.is_empty());set_enabled(false);
 }
+
 

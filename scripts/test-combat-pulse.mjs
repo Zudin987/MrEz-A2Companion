@@ -157,7 +157,7 @@ const ph=(actor,amount,at=1000,extra={})=>({party:true,actor,actorName:"Player"+
 assert.equal(P.accepted(ph(1,100000),P.normalize()),false);
 let pm=new P.PartyHighlights();
 assert.equal(pm.offer(ph(1,200000),P.normalize(),1000),null);
-for(let i=0;i<8;i++)assert.equal(pm.offer(ph(1,10000+i*1000),pp,1000+i*100),null);
+for(let i=0;i<8;i++)assert.equal(pm.offer(ph(1,10000+i*1000,1000+i*100,{target:10+i}),pp,1000+i*100),null);
 assert.equal(pm.offer(ph(1,1000),pp,1900),null);
 assert(pm.offer(ph(1,50000),pp,2000));
 assert.equal(pm.offer(ph(1,20000),pp,2100),null);
@@ -167,7 +167,7 @@ for(let i=0;i<8;i++)pm.offer(ph(2,1000+i*100),pp,2300+i*100);
 assert(pm.offer(ph(2,38000),pp,3100),"Independent player thresholds with an absolute floor");
 assert(pm.active.length<=2);
 assert.equal(pm.offer(ph(3,999999,3200,{abyss:true}),pp,3200),null);
-assert.equal(pm.offer(ph(3,999999,3200,{dot:true}),pp,3200),null);
+assert.equal(pm.offer(ph(3,15000,3200,{dot:true}),pp,3200),null);
 assert.equal(pm.offer(ph(3,999999,3200,{capturedAt:1000}),pp,3200),null);
 assert.equal(pm.offer(ph(2,999999),{...pp,partySource:"Selected teammate",partyName:"Player1"},3200),null);
 pm.clear();
@@ -185,7 +185,7 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
 // Balanced and Frequent keep Tier 2 available even with an active party.
 {
  const live=new P.PartyHighlights();let now=10000;
- for(let i=0;i<20;i++){now+=20;live.offer(ph(1,8000,now),pp,now);}
+ for(let i=0;i<20;i++){now+=20;live.offer(ph(1,8000,now,{target:10+i}),pp,now);}
  const tier2=live.offer(ph(1,45000,now+20),pp,now+20);assert.equal(tier2.tier,2);
  const big=live.offer(ph(2,1200000,now+40),pp,now+40);assert.equal(big.tier,4);
  assert.equal(live.offer(ph(3,60000,now+60),pp,now+60)?.tier,2);assert(live.active.some(x=>x.tier===4));assert(live.active.length<=2);
@@ -226,3 +226,55 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
 }
 
 {const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-damageFilter","pulse-colorTheme","pulse-partyMode","pulse-glow","pulse-shakeStrength"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-partyY","pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale"])assert(!ids.has("control-id:"+key),key);assert(P.fontWeightFor("Action")>P.fontWeightFor("Elegant"));console.log("PASS simplified settings search and font weight automation");}
+
+
+// Sustained skill totals: exact observations, bounded windows and class fairness.
+{
+ const b=new P.SkillTotals(),h=ph(1,20000,1000);
+ assert.equal(b.observe(h,1000,60000),null);
+ assert.equal(b.observe({...h,target:99},1100,60000),null);
+ assert.equal(b.observe({...h,actor:3},1100,60000),null);
+ assert.equal(b.observe({...h,skill:99},1100,60000),null);
+ assert.equal(b.observe({...h,summon:true},1100,60000),null);
+ assert.equal(b.observe({...h,dot:true},1100,60000),null);
+ assert.equal(b.observe({...h,multi:2},1200,60000),null);
+ const sum=b.observe(h,1400,60000);assert.equal(sum.amount,60000);assert.equal(sum.count,5);assert.equal(sum.total,true);assert.equal(sum.totalMs,400);assert.equal(sum.crit,false);
+ b.discard(h);assert.equal(b.observe(h,1450,60000),null);
+ assert.equal(b.observe(h,3000,60000),null,"Expired observations cannot leak into the next total");
+ b.clear();for(let i=0;i<1000;i++)b.observe({...h,skill:i},1000+i,60000);assert(b.buckets.size<=64);
+ const dot=new P.SkillTotals(),tick={...h,dot:true,amount:35000};assert.equal(dot.observe(tick,1000,60000),null);assert.equal(dot.observe(tick,3000,60000)?.amount,70000);
+ const resetDot=new P.SkillTotals();resetDot.observe(tick,1000,60000);assert.equal(resetDot.observe(tick,4500,60000),null);
+}
+{
+ const party=new P.PartyHighlights(),balanced=P.normalize({partyMode:"Balanced"});
+ const ticks=[ph(7,22000,1000,{dot:true,summon:true}),ph(7,22000,2000,{dot:true,summon:true}),ph(7,22000,3000,{dot:true,summon:true})];
+ assert.equal(party.offer(ticks[0],balanced,1000),null);assert.equal(party.offer(ticks[1],balanced,2000),null);
+ const total=party.offer(ticks[2],balanced,3000);assert.equal(total.amount,66000);assert.equal(total.count,3);assert.equal(total.total,true);assert.equal(total.tier,2);
+ assert.equal(party.offer(ticks[2],balanced,3100),null,"Consumed total cannot be immediately redisplayed");
+ party.clear();
+ assert.equal(party.offer(ph(7,800000,1000,{dot:true}),balanced,1000)?.amount,800000,"A huge periodic hit still shows immediately");party.clear();
+ const direct=ph(1,100000,1000);assert.equal(party.offer(direct,balanced,1000).amount,100000);
+ // A displayed direct hit must not be included in subsequent amounts.
+ for(let i=0;i<2;i++)assert.equal(party.offer(ph(1,20000,1100+i*100),balanced,1100+i*100),null);
+ const low=party.offer(ph(1,20000,2000),balanced,2000);assert.equal(low,null,"A lower total cannot evict the still-visible stronger hit");
+ assert.equal(party.totals.buckets.get(party.totals.key(direct))?.amount,60000);
+ party.clear();
+ const burst=party.offer(ph(9,1200000),balanced,1000);assert.equal(burst.tier,4);
+ for(let i=0;i<3;i++)party.offer(ph(8,22000,1100+i*100,{skill:77}),balanced,1100+i*100);
+ assert(party.active.some(v=>v.actor===9&&v.tier===4));assert(party.active.some(v=>v.actor===8&&v.total));
+ assert(party.active.length<=2);
+ for(let i=0;i<100;i++)party.offer(ph(1,1000,3000+i,{skill:i}),balanced,3000+i);assert(party.players.get("1:Player1").skills.size<=24);
+ party.clear();assert.equal(party.totals.buckets.size,0);
+}
+{
+ const p=P.normalize(),buffer=new P.HitBuffer(),h={amount:10000,skill:33,target:2,at:1000,kind:"damage"};
+ assert.equal(buffer.push(h,p,1000)[0].total,undefined);assert.equal(buffer.push(h,p,1100)[0].total,undefined);
+ const total=buffer.push(h,p,1200)[0];assert.equal(total.amount,30000);assert.equal(total.count,3);assert.equal(total.total,true);
+ buffer.clear();assert.equal(buffer.push(h,p,1300)[0].total,undefined);
+ // Big single hits remain immediate, and an explicit critical-only filter is respected.
+ assert.equal(buffer.push({...h,amount:1000000},p,1400)[0].amount,1000000);
+ const critical={...p,critOnly:true};for(let i=0;i<5;i++)assert.equal(buffer.push({...h,crit:true},critical,1500+i*100)[0].total,undefined);
+ const combined=new P.HitBuffer(),cp={...p,group:"Combined"};combined.push({...h,multi:2},cp,1000);combined.push({...h,multi:1},cp,1040);
+ const out=combined.flush(cp,1200)[0];assert.equal(out.amount,20000);assert.equal(out.hitCount,5);assert.equal(out.total,true);
+}
+console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive party fairness and personal grouping");

@@ -1097,6 +1097,23 @@ try{
    assert.equal(await frame.locator('#party-preview .party-pulse-hit strong').first().textContent(),'1,286,420');
    assert(await frame.locator('#party-preview .party-skill').first().isVisible());
    const partyIdentity=await frame.locator('#party-preview .party-pulse-hit').first().evaluate(e=>({player:parseFloat(getComputedStyle(e.querySelector('.party-player')).fontSize),skill:parseFloat(getComputedStyle(e.querySelector('.party-skill')).fontSize),icon:!!e.querySelector('.party-icon')}));assert(partyIdentity.player>partyIdentity.skill&&partyIdentity.icon,'Teammate name is prominent and icon slot is stable');
+
+   const sustained=await frame.locator('#preview').evaluate(()=>{
+    const P=globalThis.CombatPulse,p=P.normalize({partyMode:'Balanced',adaptive:false,reducedMotion:true,displayMode:'Fixed — Replace',effect:'Clean'});
+    const partyStage=document.createElement('div'),personalStage=document.createElement('div');
+    partyStage.className='party-lane party-independent';partyStage.style.cssText='position:fixed;width:340px;height:180px;visibility:hidden';
+    personalStage.className='pulse-stage';personalStage.style.cssText='position:fixed;width:520px;height:340px;visibility:hidden';document.body.append(partyStage,personalStage);
+    const party=P.partyRenderer(partyStage,()=>null),personal=P.renderer(personalStage,()=>null),buffer=new P.HitBuffer();
+    try{
+     const hit={party:true,actor:3,actorName:'Sustained test',job:'Ranger',name:'Periodic skill',skill:42,target:7,kind:'damage',dot:true,amount:22000,at:Date.now()};
+     for(let i=0;i<3;i++)party.hit(hit,p);
+     const row=partyStage.querySelector('.party-pulse-hit[data-total=true]');
+     const own={...hit,party:false,amount:10000,dot:false};
+     for(let i=0;i<3;i++)for(const event of buffer.push(own,p,1000+i*100))personal.hit(event,p);
+     return {partyAmount:row?.querySelector('strong')?.textContent,partyCount:row?.querySelector('.party-hit-count')?.textContent,partySkill:row?.querySelector('.party-skill')?.textContent,personalCount:personalStage.querySelector('.pulse-hit[data-total=true] .pulse-count')?.textContent};
+    }finally{party.clear();personal.destroy();partyStage.remove();personalStage.remove();}
+   });
+   assert.deepEqual(sustained,{partyAmount:'66,000',partyCount:'×3 TOTAL',partySkill:'Periodic skill',personalCount:'×3 TOTAL'});
    const oldPersonalShake=await frame.locator('#pulse-shakeStrength').inputValue();
    await frame.locator('#pulse-partyShake').fill('200');await frame.locator('#pulse-partyShake').dispatchEvent('change');
    assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'200');
@@ -1853,4 +1870,5 @@ try{
  }
  throw error;
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
+
 
