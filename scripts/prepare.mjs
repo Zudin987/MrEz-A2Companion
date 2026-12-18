@@ -1687,6 +1687,17 @@ pulseData=replaceOnce(pulseData,'        if companion_skip_abyss_damage{return;}
             let attack=[Back,Frontal,ShieldBlock,Parry,PerfectBlock].iter().any(|flag|pdp.specials().contains(flag));
             let pvp_out=own&&!on_me&&inner.known_player_ids.contains(&target)&&inner.authoritative_name_ids.contains(&target)&&!in_party(&inner,target)&&attack;
             let pvp_in=on_me&&!own&&inner.known_player_ids.contains(&actor)&&inner.authoritative_name_ids.contains(&actor)&&!in_party(&inner,actor)&&attack;
+            // Confirm party identity independently of the DPS recording policy.
+            // Restrict party pulses to instanced PvE; never collect them in Abyss.
+            if npc&&!own&&actor_id==actor&&!pdp.is_dot()&&crate::plugins::companion_pulse::party_enabled()
+                && inner.self_in_roster && inner.party_members.len()<=8
+                && inner.current_map_id.is_some_and(|map|(600_000..700_000).contains(&map))
+                && inner.known_player_ids.contains(&actor)&&inner.authoritative_name_ids.contains(&actor) {
+                if let Some(name)=companion_member(&inner,actor) {
+                    let job=inner.party_members.get(name).and_then(|m|m.job).or_else(||inner.actor_jobs.get(&actor).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
+                    crate::plugins::companion_pulse::push(serde_json::json!({"party":true,"actor":actor,"actorName":name,"job":job,"skill":skill_code,"target":target_id,"amount":pdp.total_damage(),"at":pdp.timestamp(),"crit":pdp.is_crit(),"dot":false,"kind":"damage","multi":pdp.multi_hit_count().max(0)}));
+                }
+            }
             if own&&npc||pvp_out||pvp_in {
                 let total=pdp.total_damage();let extra=pdp.multi_hit_damage();
                 crate::plugins::companion_pulse::push(serde_json::json!({"skill":skill_code,"target":target_id,"amount":total,"at":pdp.timestamp(),"crit":pdp.is_crit(),"dot":pdp.is_dot(),"summon":actor_id!=actor,"kind":if pvp_in{"incoming"}else{"damage"},"back":pdp.specials().contains(&Back),"multi":pdp.multi_hit_count().max(0),"parts":if extra>0&&extra<total{vec![total-extra,extra]}else{vec![total]},"abyss":matches!(inner.current_map_id,Some(20..=23)),"pvp":pvp_out||pvp_in}));
@@ -1708,6 +1719,8 @@ pulseData=replaceOnce(pulseData,'        let from = inner.current_map_id.replace
 pulseData=replaceOnce(pulseData,'        crate::plugins::companion_pet_collection::begin_login();','        crate::plugins::companion_pet_collection::begin_login();\n        crate::plugins::companion_pulse::clear();','clear floater on login');
 prepared.set(dataPath,pulseData);
 let pulsePlugins=prepared.get(pluginPath);
+pulsePlugins=replaceOnce(pulsePlugins,'    if id=="heal-alert" && key=="tracking-modes"', '    if id=="combat-pulse" && key=="pulse-prefs" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_pulse::set_party_prefs(&v);}}\n    if id=="heal-alert" && key=="tracking-modes"','party pulse persisted opt-in');
+
 pulsePlugins=replaceOnce(pulsePlugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_pulse;','floater native module');
 pulsePlugins=pulsePlugins.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"');
 pulsePlugins=replaceOnce(pulsePlugins,'            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter"]','            "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse"]','startup floater registration proof');
@@ -1728,6 +1741,8 @@ pulsePlugins=replaceOnce(pulsePlugins,'        if !self.flusher.swap(true, Order
 pulsePlugins=replaceOnce(pulsePlugins,'    if !enabled {\n        widgets::close_all(app,id);','    if id=="combat-pulse" && !enabled {companion_pulse::set_enabled(false);}\n    if !enabled {\n        widgets::close_all(app,id);','immediate floater disable');
 pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());',`                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());
                         let pulse_on=tracker_connected&&plugin_on(&app,"combat-pulse")&&app.try_state::<AppState>().is_some_and(|state|state.data_storage.companion_pet_identity_ready()&&state.data_storage.companion_map_id().is_some_and(|map|map>0));
+                        static PULSE_PREFS_INIT:std::sync::Once=std::sync::Once::new();
+                        PULSE_PREFS_INIT.call_once(||{if let Ok(file)=data_file(&app,"combat-pulse","pulse-prefs"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){companion_pulse::set_party_prefs(&v);}}}});
                         companion_pulse::set_enabled(pulse_on);
                         if pulse_on {
                             // The worker owns the queue; the shared loop provides state/heartbeat only.

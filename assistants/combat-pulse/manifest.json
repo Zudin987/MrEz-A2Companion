@@ -4,7 +4,7 @@
   "apiVersion": 2,
   "author": "MrEz Companion",
   "name": "Combat Pulse (Floater)",
-  "description": "Personal skill damage with adaptive impact and customizable motion.",
+  "description": "Personal combat feedback and optional, clutter-controlled party highlights.",
   "permissions": [
     "storage",
     "widgets"
@@ -17,3 +17,4 @@
     }
   }
 }
+

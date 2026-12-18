@@ -1075,6 +1075,33 @@ try{
    assert(size&&size.width>=35&&size.height>=20,'Floater switch must not collapse');
    assert.equal(await toggle.getAttribute('role'),'switch');
    assert.equal(await frame.locator('.pulse-tabs [role=tab]').count(),4);
+   // Opt-in teammate lane: a fresh user gets personal-only feedback, and
+   // changing the selected player updates the simulated preview independently.
+   assert.equal(await frame.locator('#pulse-partyMode').inputValue(),'Off');
+   assert(await frame.locator('#pulse-partySource').isHidden());
+   await frame.locator('#pulse-partyMode').selectOption('Smart highlights');
+   await frame.locator('#preview-mode').selectOption('Manual');
+   await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
+   await frame.locator('#party-preview .party-pulse-hit').first().waitFor();
+   assert(await frame.locator('#party-preview .party-pulse-hit').count()<=2);
+   const lanes=await frame.locator('#preview').evaluate(stage=>{
+    const a=stage.querySelector('.personal-lane').getBoundingClientRect();
+    const b=stage.querySelector('.party-lane').getBoundingClientRect();
+    return a.right<=b.left+1||b.right<=a.left+1;
+   });
+   assert(lanes,'Party lane must not overlap personal damage region');
+   await frame.locator('#pulse-partySource').selectOption('Selected teammate');
+   await frame.locator('#pulse-partyName').fill('Preview Friend');
+   await frame.locator('#pulse-partyName').press('Tab');
+   await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
+   await frame.locator('#party-preview .party-pulse-hit').filter({hasText:'Preview Friend'}).first().waitFor();
+   await frame.locator('#pulse-partySource').selectOption('All party');
+   await frame.locator('#pulse-partyMode').selectOption('Off');
+   assert(await frame.locator('#party-preview').isHidden());
+   await frame.locator('#preview-mode').selectOption('Normal combat');
+   await frame.locator('[data-quick-look="Clean Combat"]').click();
+   assert.equal(await frame.locator('[data-quick-look="Clean Combat"]').getAttribute('aria-pressed'),'true');
+
    await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
    assert.equal(await frame.locator('.pulse-preset').count(),8);
    await frame.locator('[data-preset="Clean Combat"]').click();
