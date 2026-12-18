@@ -139,3 +139,37 @@ console.log("PASS preview wake scheduling without idle polling");
 assert.deepEqual(P.visualCacheLimits(false),{images:96,measurements:512,pool:24});
 assert.deepEqual(P.visualCacheLimits(true),{images:24,measurements:128,pool:6});
 console.log("PASS bounded cosmetic cache pressure policy");
+
+
+// Party Pulse is opt-in, separate from personal grouping, and adaptive per actor.
+const pp=P.normalize({partyMode:"Smart highlights"});
+assert.equal(P.normalize().partyMode,"Off");
+assert.equal(P.normalize({partyMode:"invalid",partyY:500}).partyMode,"Off");
+assert.equal(P.normalize({partyY:500}).partyY,85);
+const ph=(actor,amount,at=1000,extra={})=>({party:true,actor,actorName:"Player"+actor,job:"Cleric",amount,at,skill:1,target:2,kind:"damage",...extra});
+assert.equal(P.accepted(ph(1,100000),P.normalize()),false);
+let pm=new P.PartyHighlights();
+assert.equal(pm.offer(ph(1,200000),P.normalize(),1000),null);
+for(let i=0;i<8;i++)assert.equal(pm.offer(ph(1,10000+i*1000),pp,1000+i*100),null);
+assert.equal(pm.offer(ph(1,1000),pp,1900),null);
+assert(pm.offer(ph(1,50000),pp,2000));
+assert.equal(pm.offer(ph(1,20000),pp,2100),null);
+assert(pm.offer(ph(1,90000),pp,2200));
+assert.equal(pm.active.length,1);
+for(let i=0;i<8;i++)pm.offer(ph(2,1000+i*100),pp,2300+i*100);
+assert(pm.offer(ph(2,8000),pp,3100),"Low-damage class is independently calibrated");
+assert(pm.active.length<=2);
+assert.equal(pm.offer(ph(3,999999,3200,{abyss:true}),pp,3200),null);
+assert.equal(pm.offer(ph(3,999999,3200,{dot:true}),pp,3200),null);
+assert.equal(pm.offer(ph(3,999999,3200,{capturedAt:1000}),pp,3200),null);
+assert.equal(pm.offer(ph(2,999999),{...pp,partySource:"Selected teammate",partyName:"Player1"},3200),null);
+pm.clear();
+for(let actor=0;actor<100;actor++)for(let i=0;i<60;i++)pm.offer(ph(actor,1000+i*500),pp,4000+actor*100+i,true);
+assert(pm.players.size<=8);assert([...pm.players.values()].every(v=>v.samples.length<=48));assert(pm.recent.length<=64);assert(pm.active.length<=1);
+pm.clear();assert.equal(pm.players.size,0);assert.equal(pm.active.length,0);
+const record=P.normalize({partyMode:"Encounter records"});
+for(let i=0;i<8;i++)pm.offer(ph(1,1000+i*100),record,1000+i*100);
+assert(pm.offer(ph(1,2500),record,2000)?.record);
+assert.equal(pm.offer(ph(1,2600),record,2100),null);
+assert.equal(pm.offer(ph(1,9000),record,15000),null,"Idle resets calibration");
+console.log("PASS party opt-in, per-player calibration, priorities, records, stale-hit and bounded pressure policies");

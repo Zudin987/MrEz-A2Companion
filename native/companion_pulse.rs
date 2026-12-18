@@ -1,9 +1,14 @@
-//! Bounded display-only stream from already decoded, confirmed personal hits.
+//! Bounded display-only stream from already decoded, confirmed personal and opt-in party hits.
 use serde_json::Value;
 use std::{collections::VecDeque,sync::{Condvar,Mutex,OnceLock,atomic::{AtomicBool,AtomicU64,Ordering}}};
 const LIMIT:usize=128;
 static GENERATION:AtomicU64=AtomicU64::new(1);
 pub(crate) fn generation()->u64{GENERATION.load(Ordering::Acquire)}
+static PARTY:AtomicBool=AtomicBool::new(false);
+pub(crate) fn set_party_prefs(v:&Value){set_party(v["overlay"].as_bool().unwrap_or(true)&&matches!(v["partyMode"].as_str(),Some("Smart highlights"|"Encounter records"|"Detailed")));}
+pub(crate) fn party_enabled()->bool{enabled()&&PARTY.load(Ordering::Relaxed)}
+pub(crate) fn set_party(on:bool){PARTY.store(on,Ordering::Release);if !on{if let Some(q)=QUEUE.get(){q.lock().unwrap_or_else(|p|p.into_inner()).retain(|v|!is_party(v));}}}
+fn is_party(v:&Value)->bool{v["party"].as_bool()==Some(true)}
 static ENABLED:AtomicBool=AtomicBool::new(false);
 static QUEUE:OnceLock<Mutex<VecDeque<Value>>>=OnceLock::new();
 static READY:Condvar=Condvar::new();
@@ -14,14 +19,25 @@ pub(crate) fn clear(){if let Some(q)=QUEUE.get(){let mut q=q.lock().unwrap_or_el
 pub(crate) fn push(mut value:Value){
  if !enabled(){return;}
  let mut q=queue().lock().unwrap_or_else(|p|p.into_inner());
- if !enabled(){return;}
+ if !enabled()||(is_party(&value)&&!party_enabled()){return;}
  // The stream is display-only: on overflow keep the strongest observations.
  // Never reorder retained hits or change the authoritative DPS aggregates.
+ let party=is_party(&value);
+ if party&&q.iter().filter(|v|is_party(v)).count()>=16{
+  let amount=|v:&Value|v["amount"].as_i64().unwrap_or(0);
+  if let Some((index,weakest))=q.iter().enumerate().filter(|(_,v)|is_party(v)).min_by_key(|(_,v)|amount(v)){
+   if amount(&value)<=amount(weakest){return;}q.remove(index);
+  }
+ }
  if q.len()>=LIMIT{
+  if party{return;}
+  else if let Some(index)=q.iter().position(is_party){q.remove(index);}
+  else{
   let amount=|v:&Value|v["amount"].as_i64().unwrap_or(0);
   if let Some((index,weakest))=q.iter().enumerate().min_by_key(|(_,v)|amount(v)){
    if amount(&value)<=amount(weakest){return;}
    q.remove(index);
+  }
   }
  }
  if let Some(object)=value.as_object_mut(){object.insert("capturedAt".into(),serde_json::json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64));}
@@ -53,6 +69,13 @@ fn pulse_queue_is_bounded_and_disable_clears(){
  for i in 0..LIMIT{push(serde_json::json!({"amount":if i==0{100000}else{100}}));}
  push(serde_json::json!({"amount":50}));push(serde_json::json!({"amount":200}));
  let (_,hits)=drain();assert_eq!(hits.len(),LIMIT);assert_eq!(hits[0]["amount"],100000);assert_eq!(hits.last().unwrap()["amount"],200);
+ set_party(true);for i in 0..100{push(serde_json::json!({"amount":i,"party":true}));}
+ assert_eq!(drain().1.len(),16);
+ for i in 0..LIMIT{push(serde_json::json!({"amount":1}));}
+ push(serde_json::json!({"amount":999999,"party":true}));
+ assert!(drain().1.iter().all(|v|!is_party(v)));
+ set_party(false);push(serde_json::json!({"amount":1,"party":true}));assert!(drain().1.is_empty());
  push(serde_json::json!({"amount":1}));set_enabled(false);
  assert!(drain().1.is_empty());set_enabled(true);assert!(drain().1.is_empty());set_enabled(false);
 }
+
