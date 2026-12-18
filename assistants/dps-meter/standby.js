@@ -172,7 +172,36 @@ const StandbyCard = (() => {
   }
 
   function validWallpaper(value) {
-    return typeof value === "string" && value.length <= maxWallpaperLength && /^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+    return typeof value === "string" && value.length <= maxWallpaperLength && /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+  }
+
+  // A widget can be recreated during an update or receive its first state
+  // before the settings frame can answer. Retry until a valid response arrives.
+  function wallpaperDelivery(post, apply, schedule=setTimeout, cancel=clearTimeout) {
+    let revision=0, value=null, timer=null, attempts=0, needed=false, disposed=false;
+    const stop=()=>{if(timer!==null)cancel(timer);timer=null;};
+    function request(){
+      if(disposed||!needed||!revision||value||timer!==null||attempts>=6)return;
+      const requested=revision;
+      const delay=[750,1250,2000,4000,8000,12000][attempts++];
+      timer=schedule(()=>{timer=null;request();},delay);
+      try{Promise.resolve(post(requested)).catch(()=>{});}catch{}
+    }
+    return {
+      sync(next,visible){
+        if(disposed)return;
+        next=Number.isSafeInteger(next)&&next>0?next:0;
+        if(next!==revision){stop();revision=next;value=null;attempts=0;}
+        needed=!!visible;
+        if(!needed){stop();attempts=0;}else request();
+        apply(value);
+      },
+      receive(next,photo){
+        if(disposed||!revision||next!==revision||!validWallpaper(photo))return false;
+        value=photo;stop();apply(value);return true;
+      },
+      dispose(){disposed=true;stop();value=null;}
+    };
   }
 
   function setWallpaper(root, value) {
@@ -250,5 +279,5 @@ const StandbyCard = (() => {
     }finally{image.removeAttribute("src");}
   }
 
-  return { profile, render, validWallpaper, setWallpaper, readWallpaper };
+  return { profile, render, validWallpaper, setWallpaper, readWallpaper, wallpaperDelivery };
 })();

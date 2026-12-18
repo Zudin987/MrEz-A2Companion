@@ -6,6 +6,7 @@ const CombatIcons=(()=>{
  const normalized=name=>typeof name==="string"?name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g," "):"";
  const canonical=name=>normalized(name).replace(/[‘’]/g,"'");
  const aliases={fighter:"brawler",elementalist:"spiritmaster",guardian:"templar",warrior:"gladiator",swordman:"gladiator",swordsman:"gladiator",mage:"sorcerer",healer:"cleric",scout:"assassin"};
+ const classFromCode={11:"gladiator",12:"templar",13:"assassin",14:"ranger",15:"sorcerer",16:"spiritmaster",17:"cleric",18:"chanter",19:"brawler"};
  const classKey=job=>{const key=String(job||"").toLowerCase().replace(/[^a-z]/g,"");return Object.hasOwn(aliases,key)?aliases[key]:key;};
  const byClass=local?.byClassName||{};
  const ambiguous=new Set(local?.ambiguousNames||[]);
@@ -16,7 +17,7 @@ const CombatIcons=(()=>{
    const exact=/^\d{1,10}$/.test(code)&&Object.hasOwn(local.byId,code)?local.byId[code]:null;
    // No speculative family truncation: exact IDs come from the pinned catalogue.
    if(exact)return typeof exact==="string"&&/^[A-Za-z0-9_]+\.webp$/.test(exact)?"assets/skills/"+exact:null;
-   const raw=normalized(name),key=canonical(raw),c=classKey(job);
+   const raw=normalized(name),key=canonical(raw),reported=classKey(job),c=Object.hasOwn(byClass,reported)?reported:(/^\d{8}$/.test(code)?classFromCode[code.slice(0,2)]||reported:reported);
    const classMap=Object.hasOwn(byClass,c)?byClass[c]:null;
    const classFile=classMap&&Object.hasOwn(classMap,key)?classMap[key]:null;
    const blocked=ambiguous.has(key)||(classMap&&knownClassNames.has(key)&&!classFile);

@@ -245,7 +245,7 @@ function renderer(stage,resolveIcon){
  function failedImage(url){if(!url)return;if(failedImages.size>=128)failedImages.delete(failedImages.values().next().value);failedImages.add(url);imageCache.delete(url);}
  function warmImage(url){if(!url||failedImages.has(url))return null;let img=imageCache.get(url);if(img)return img;img=new Image();img.onerror=()=>failedImage(url);img.src=url;img.decode?.().catch(()=>{});if(imageCache.size>=limits.images)imageCache.delete(imageCache.keys().next().value);imageCache.set(url,img);return img;}
  for(const name of Object.values(effectAssets))warmImage("assets/impact/"+name);
- function prewarm(hits){if(memoryPressure)return;for(const h of hits.slice(0,24))warmImage(resolveIcon?.(h.skill,h.name));}
+ function prewarm(hits){if(memoryPressure)return;for(const h of hits.slice(0,24))warmImage(resolveIcon?.(h.skill,h.name,h.job));}
  function setMemoryPressure(value){
   const next=value===true;if(next===memoryPressure)return;
   memoryPressure=next;limits=visualCacheLimits(next);
@@ -386,7 +386,7 @@ function renderer(stage,resolveIcon){
   el.className="pulse-hit";el.dataset.tier=String(tier);icon.className="pulse-icon";num.className="pulse-number";suffix.className="pulse-critical";counter.className="pulse-count";cluster.className="pulse-text";
   el.style.cssText="left:"+placement.x+"px;top:"+placement.y+"px;font-size:"+size+"px;color:"+color+";font-family:"+font+";font-weight:"+weight+";font-style:"+(p.italic?"italic":"normal")+";letter-spacing:"+p.spacing+"px;gap:"+p.iconGap+"px;--ic:"+ic+"px;--outline:"+p.outline+"px;--shadow:"+p.shadow+"px;--glow-text:"+(glow.text*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-icon:"+(glow.icon*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-alpha:"+glow.alpha.toFixed(3)+";--effect:"+p.effectIntensity/100+";z-index:"+(tier+1);
   icon.style.cssText="opacity:"+p.iconOpacity/100+";border-radius:"+(p.iconShape==="Circle"?"50%":p.iconShape==="Rounded"?"5px":"0")+";border:"+(p.iconBorder?"1px solid currentColor":"none");
-  const url=resolveIcon?.(h.skill,h.name),img=imageFor(url);if(img){img.alt="";img.onerror=()=>{failedImage(url);if(img.parentNode===icon){img.remove();icon.textContent="·";}};icon.append(img);}else icon.textContent="·";
+  const url=resolveIcon?.(h.skill,h.name,h.job),img=imageFor(url);if(img){img.alt="";img.onerror=()=>{failedImage(url);if(img.parentNode===icon){img.remove();icon.textContent="·";}};icon.append(img);}else icon.textContent="·";
   num.textContent=number;suffix.textContent=mark;counter.textContent=count;cluster.append(num,suffix,counter);
   let fx=null;
   if(artUrl&&art&&!placement.noArt&&(fx=imageFor(artUrl))){fx.className="pulse-fx";fx.alt="";fx.setAttribute("aria-hidden","true");fx.style.width=art.width+"px";fx.style.height=art.height+"px";fx.onerror=()=>{failedImage(artUrl);fx.remove();};el.append(fx);}
@@ -427,19 +427,21 @@ class PartyHighlights{
   const sorted=state.samples.slice().sort((a,b)=>a-b);
   state.samples.push(h.amount);if(state.samples.length>48)state.samples.shift();
   const busy=pressure||this.recent.length>=18;
-  const q=busy?.98:p.partyMode==="Frequent"?.77:p.partyMode==="Balanced"?.90:.96;
+  const q=p.partyMode==="Rare"?(busy?.98:.96):p.partyMode==="Frequent"?(busy?.76:.65):(busy?.85:.76);
   const threshold=sorted[Math.floor((sorted.length-1)*q)]||Infinity;
   const relative=h.amount/Math.max(1,threshold),absolute=h.amount;
   // A relative outlier must also be meaningful in absolute terms. Cold starts
   // permit genuinely huge observed hits without inventing an encounter record.
-  const floor=p.partyMode==="Frequent"?15000:p.partyMode==="Balanced"?35000:75000;
-  if(absolute<floor||((sorted.length<8||relative<1)&&absolute<500000))return null;
+  const floor=p.partyMode==="Frequent"?12000:p.partyMode==="Balanced"?25000:75000;
+  const coldFloor=p.partyMode==="Frequent"?30000:p.partyMode==="Balanced"?60000:500000;
+  if(absolute<floor||(sorted.length<4?absolute<coldFloor:relative<1&&absolute<500000))return null;
   const tier=absolute>=1000000?4:absolute>=350000||absolute>=150000&&relative>=2?3:2;
-  if(busy&&tier<3)return null;
-  const rank=absolute, cooldown=busy?1800:p.partyMode==="Frequent"?650:p.partyMode==="Balanced"?1250:2200;
+  // Real memory pressure may suppress smaller hits; ordinary raid traffic must not.
+  if(pressure&&tier<3)return null;
+  const rank=absolute, cooldown=pressure?1800:p.partyMode==="Frequent"?(busy?650:450):p.partyMode==="Balanced"?(busy?1000:750):2200;
   const existing=this.active.find(x=>x.key===key);
   if(now-state.last<cooldown&&(!existing||absolute<=existing.amount*1.25))return null;
-  const cap=busy||p.partyMode==="Rare"?1:2;
+  const cap=pressure||p.partyMode==="Rare"?1:2;
   if(existing&&absolute<=existing.amount)return null;
   const candidates=this.active.filter(x=>x!==existing).sort((a,b)=>b.amount-a.amount);
   if(candidates.length>=cap&&absolute<=candidates[cap-1].amount)return null;
@@ -459,9 +461,9 @@ function partyRenderer(container,resolveIcon){
   for(const key of nodes.keys())if(!model.active.some(x=>x.key===key)||key===row.key)remove(key);
   const el=document.createElement("div"),data=document.createElement("div"),label=document.createElement("small"),number=document.createElement("strong");
   el.className="party-pulse-hit";el.style.color=Object.hasOwn(partyColors,row.job)?partyColors[row.job]:"#d9e3f4";
-  const url=resolveIcon?.(row.skill,row.name);if(url){const icon=document.createElement("img");icon.src=url;icon.alt="";icon.onerror=()=>icon.remove();el.append(icon);}
-  label.textContent=row.actorName+(row.job?" · "+row.job:"");number.textContent=amountText(row.amount,{...p,format:"Full"});
-  const skill=document.createElement("small");skill.className="party-skill";skill.textContent=typeof row.name==="string"&&row.name.trim()?row.name:"Skill "+row.skill;data.append(label,number,skill);el.dataset.tier=String(row.tier);
+  const url=resolveIcon?.(row.skill,row.name,row.job);const slot=document.createElement("span");slot.className="party-icon";slot.textContent="?";slot.title="Skill icon unavailable";if(url){const icon=document.createElement("img");icon.alt="";icon.onerror=()=>{slot.replaceChildren();slot.textContent="?";slot.title="Skill icon unavailable";};slot.replaceChildren(icon);slot.title="";icon.src=url;}el.append(slot);
+  label.className="party-player";label.textContent=row.actorName;label.title=row.actorName+(row.job?" · "+row.job:"");number.textContent=amountText(row.amount,{...p,format:"Full"});
+  const skill=document.createElement("small");skill.className="party-skill";skill.textContent=typeof row.name==="string"&&row.name.trim()?row.name:"Skill "+row.skill;skill.title=skill.textContent;data.append(label,number,skill);el.dataset.tier=String(row.tier);
   if(row.multi>0){const count=document.createElement("small");count.textContent="Multi-hit";data.append(count);}
   el.append(data);container.append(el);nodes.set(row.key,el);
   const reduced=p.reducedMotion||globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;const alpha=p.partyOpacity/100;

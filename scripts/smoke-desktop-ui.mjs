@@ -1086,6 +1086,7 @@ try{
    assert(await frame.locator('#party-preview .party-pulse-hit').count()<=2);
    assert.equal(await frame.locator('#party-preview .party-pulse-hit strong').first().textContent(),'1,286,420');
    assert(await frame.locator('#party-preview .party-skill').first().isVisible());
+   const partyIdentity=await frame.locator('#party-preview .party-pulse-hit').first().evaluate(e=>({player:parseFloat(getComputedStyle(e.querySelector('.party-player')).fontSize),skill:parseFloat(getComputedStyle(e.querySelector('.party-skill')).fontSize),icon:!!e.querySelector('.party-icon')}));assert(partyIdentity.player>partyIdentity.skill&&partyIdentity.icon,'Teammate name is prominent and icon slot is stable');
    const oldPersonalShake=await frame.locator('#pulse-shakeStrength').inputValue();
    await frame.locator('#pulse-partyShake').fill('200');await frame.locator('#pulse-partyShake').dispatchEvent('change');
    assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'200');
@@ -1589,12 +1590,14 @@ try{
   assert.equal(await card.locator('.standby-energy-value').textContent(),'420 / 560');
   await fits(page.locator('.hud'),page,'standby overlay at 320px');
   const sharedPhoto=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=24;canvas.height=12;const ctx=canvas.getContext('2d');ctx.fillStyle='#9d5276';ctx.fillRect(0,0,24,12);return canvas.toDataURL('image/webp');});
+  await page.waitForFunction(()=>window.testEvents.filter(e=>e.action==='standby-wallpaper'&&e.revision===3).length>=2);
   await page.evaluate(src=>emitWidget({standbyWallpaper:src,revision:3}),sharedPhoto);
   assert.equal(await card.locator('.standby-wallpaper').getAttribute('src'),sharedPhoto);
+  const photoRequests=await page.evaluate(()=>window.testEvents.filter(e=>e.action==='standby-wallpaper'&&e.revision===3).length);
   const portraitFight={view:{targetName:'Portrait test',duration:1000,total:1000,rows:[{id:1,name:'Photo test',job:'cleric',dps:1000,damage:1000}]},wallpaperRevision:3,prefs:{width:320,opacity:80,headerStyle:'portrait',motion:false}};
   await page.evaluate(v=>emitWidget(v),portraitFight);
   assert(await page.locator('.meter-header').evaluate((e,src)=>getComputedStyle(e,'::before').backgroundImage.includes(src),sharedPhoto));
-  assert.equal(await page.evaluate(()=>window.testEvents.filter(e=>e.action==='standby-wallpaper'&&e.revision===3).length),1,'Photo should be reused across view changes');
+  assert.equal(await page.evaluate(()=>window.testEvents.filter(e=>e.action==='standby-wallpaper'&&e.revision===3).length),photoRequests,'Photo should be reused across view changes');
   await page.evaluate(v=>emitWidget({...v,wallpaperRevision:4}),portraitFight);
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='standby-wallpaper'&&e.revision===4));
   await page.evaluate(src=>emitWidget({standbyWallpaper:src,revision:3}),sharedPhoto);

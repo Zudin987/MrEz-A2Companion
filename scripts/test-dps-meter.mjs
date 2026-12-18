@@ -350,7 +350,7 @@ for(const id of [910010,910018,910070,200004,20,100001,null])assert.equal(m.dung
 assert.equal(m.historyContent({mapId:200003,dummy:true}),"dummy");assert.equal(m.historyFilter([{mapId:200003},{mapId:910011},{mapId:600081}],{content:"nightmare"}).length,1);assert.equal(m.historyFilter([{mapId:200003},{mapId:910011}],{content:"ascension"}).length,1);
 
 assert.equal(m.job("Brawler"),"fighter");assert.equal(m.displayJob("Fighter"),"Brawler");assert.equal(m.displayJob("Brawler"),"Brawler");assert.equal(m.color("Brawler"),m.color("Fighter"));
-const standbySource=fs.readFileSync(new URL("../assistants/dps-meter/standby.js",import.meta.url),"utf8");const standbyTest=vm.runInNewContext(standbySource.replace("return { profile, render, validWallpaper, setWallpaper, readWallpaper };","return { classLabel };")+"\nStandbyCard",{MeterLogic:m,MeterRender:{el:()=>{}}});assert.equal(standbyTest.classLabel(19,""),"Brawler");assert.equal(standbyTest.classLabel(null,"Fighter"),"Brawler");assert.equal(standbyTest.classLabel(null,"Brawler"),"Brawler");assert.equal(standbyTest.classLabel(null,"권성"),"Brawler");console.log("Brawler display aliases passed");
+const standbySource=fs.readFileSync(new URL("../assistants/dps-meter/standby.js",import.meta.url),"utf8");const standbyTest=vm.runInNewContext(standbySource.replace("return { profile, render, validWallpaper, setWallpaper, readWallpaper, wallpaperDelivery };","return { classLabel, wallpaperDelivery };")+"\nStandbyCard",{MeterLogic:m,MeterRender:{el:()=>{}}});assert.equal(standbyTest.classLabel(19,""),"Brawler");assert.equal(standbyTest.classLabel(null,"Fighter"),"Brawler");assert.equal(standbyTest.classLabel(null,"Brawler"),"Brawler");assert.equal(standbyTest.classLabel(null,"권성"),"Brawler");console.log("Brawler display aliases passed");
 
 // A new character can emit KDA before its first location snapshot.
 const switchMap=PvP.create();switchMap.character({name:"First",serverId:1301});switchMap.area(20);assert(switchMap.add(ev("kill",1),t,5));switchMap.character({name:"Second",serverId:1301});assert(switchMap.add(ev("death",2,t+1),t+1,5));assert.equal(switchMap.view().location,"Unknown location");assert(switchMap.area(700001));assert.equal(switchMap.view().location,"Map 700001");assert.equal(switchMap.view().counts.death,1);assert.equal(switchMap.view().total.kill,0);
@@ -402,3 +402,16 @@ for(const code of ["HISTORY_CAPACITY","HISTORY_KEY_COLLISION"]){
  const restarted=History.finalBacklog({get:async k=>disk.get(k)??null,set:async(k,v)=>{if(v===null)disk.delete(k);else disk.set(k,v);}});await restarted.load();assert.equal(restarted.size(),1);
 }
 console.log("PASS blocked live checkpoint promotes to durable final without manual retry");
+
+// A lost response on reload must not permanently hide a saved photo.
+{
+ let next=0;const timers=new Map(),requests=[],applied=[];
+ const delivery=standbyTest.wallpaperDelivery(r=>requests.push(r),v=>applied.push(v),(f)=>{timers.set(++next,f);return next;},id=>timers.delete(id));
+ const tick=()=>{const [id,fn]=timers.entries().next().value;timers.delete(id);fn();};
+ const photo="data:image/webp;base64,AAAA";delivery.sync(1,true);assert.deepEqual(requests,[1]);tick();assert.deepEqual(requests,[1,1]);
+ assert.equal(delivery.receive(0,photo),false);assert.equal(delivery.receive(1,photo),true);assert.equal(applied.at(-1),photo);assert.equal(timers.size,0);
+ delivery.sync(1,false);delivery.sync(1,true);assert.equal(requests.length,2);assert.equal(applied.at(-1),photo);
+ delivery.sync(2,false);assert.equal(applied.at(-1),null);delivery.sync(2,true);assert.equal(requests.at(-1),2);assert.equal(delivery.receive(1,photo),false);assert.equal(delivery.receive(2,"data:image/png;base64,AAAA"),true);
+ delivery.sync(0,true);assert.equal(timers.size,0);assert.equal(applied.at(-1),null);delivery.dispose();
+ console.log("PASS standby photo retry, revision isolation, cached image and default restore");
+}

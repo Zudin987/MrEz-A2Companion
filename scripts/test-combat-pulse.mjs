@@ -181,3 +181,18 @@ assert.equal(pm.offer(ph(2,550000),rare,1200),null,"A smaller hit cannot replace
 assert(pm.offer(ph(2,1500000),rare,1300));assert.equal(pm.active.length,1);
 pm.clear();assert.equal(pm.players.size,0);assert.equal(pm.active.length,0);
 console.log("PASS spotlight tiers, migrated modes, independent shake, absolute damage floor and bounded pressure");
+
+// Balanced and Frequent keep Tier 2 available even with an active party.
+{
+ const live=new P.PartyHighlights();let now=10000;
+ for(let i=0;i<20;i++){now+=20;live.offer(ph(1,8000,now),pp,now);}
+ const tier2=live.offer(ph(1,45000,now+20),pp,now+20);assert.equal(tier2.tier,2);
+ const big=live.offer(ph(2,1200000,now+40),pp,now+40);assert.equal(big.tier,4);
+ assert.equal(live.offer(ph(3,60000,now+60),pp,now+60)?.tier,2);assert(live.active.some(x=>x.tier===4));assert(live.active.length<=2);
+ assert.equal(live.offer(ph(4,90000,now+80),pp,now+80,true),null);
+ const frequent=P.normalize({partyMode:"Frequent"}),cold=new P.PartyHighlights();assert.equal(cold.offer(ph(5,35000,now),frequent,now)?.tier,2);
+ const fs=await import("node:fs"),vm=await import("node:vm");const resolver=fs.readFileSync(new URL("../assistants/shared/combat-icons.js",import.meta.url),"utf8");
+ const icons=vm.runInNewContext(resolver+"\nCombatIcons",{CompanionSkillIndex:{byId:{"17010000":"bolt.webp"},byName:{},byClassName:{cleric:{"shared skill":"cleric.webp"},ranger:{"shared skill":"ranger.webp"}},ambiguousNames:["shared skill"]}});
+ assert.equal(icons.resolve(17010000,"skill","Bolt","Cleric"),"assets/skills/bolt.webp");assert.equal(icons.resolve(999,"skill","Shared skill","Ranger"),"assets/skills/ranger.webp");assert.equal(icons.resolve(17020000,"skill","Shared skill",""),"assets/skills/cleric.webp");assert.equal(icons.resolve(999,"skill","Shared skill",""),null);
+ console.log("PASS party Tier 2 busy combat, big-hit protection, and class-aware skill icons");
+}
