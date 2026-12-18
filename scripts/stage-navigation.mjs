@@ -45,6 +45,7 @@ edit(cube,'panel.js',s=>{
  s=once(s,'return { running, paused, targets, travelHeading, projection, keys, blocked,','return { running, paused, targets, travelHeading, projection, keys, blocked, positionUntil:localPosition?position.at+POSITION_AGE:null, headingUntil:travelHeading!==null?position.at+TRAVEL_HEADING_AGE:null,');
  s=once(s,'const widgetName = "radar";',`const widgetName = "radar";
   const navigation=DirectionNavigation.controller(a2);
+  const navSelector=DirectionNavigation.targetSelector();
   let navEnabled=false;
   const navToggle=document.getElementById("directional-navigation");
   navToggle.disabled=true;
@@ -52,7 +53,9 @@ edit(cube,'panel.js',s=>{
   navToggle.addEventListener("change",()=>{navEnabled=navToggle.checked;void a2.storage.set("directional-navigation",navEnabled).catch(()=>{});update();});
   void a2.storage.get("directional-navigation").catch(()=>false).then(v=>{navEnabled=v===true;navToggle.checked=navEnabled;navToggle.disabled=false;update();});`);
  s=once(s,'      render(state);\n      try {',`      render(state);
-      const navTarget=state.targets.find(t=>Number.isFinite(t.distance));
+      const navActive=navEnabled&&preferences.enabled&&state.running&&!state.paused&&state.positionUntil;
+      if(!navActive)navSelector.reset();
+      const navTarget=navActive?navSelector.choose(state.targets):null;
       navigation.update(navEnabled&&preferences.enabled&&state.running&&!state.paused&&navTarget&&state.positionUntil?{east:navTarget.east,north:navTarget.north,height:navTarget.height,until:state.positionUntil,projection:state.projection,heading:{travel:state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
