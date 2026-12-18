@@ -356,3 +356,41 @@ await assert.rejects(readAppearance({get:async()=>({overlay:true,lock:true})},as
 assert.deepEqual(await readAppearance({get:async()=>({overlay:true,lock:true})},async value=>{assert.equal(value,true);lockCalls++;}),{overlay:true,lock:true});
 assert.deepEqual(await readAppearance({get:async()=>null},async()=>{throw Error("no lock expected");}),{overlay:false,lock:false});
 console.log("PASS appearance read failures and lock failures do not apply default preferences");
+
+
+// Exercise the actual packaged catalog/card factory, not mock presentation data.
+{
+ const panel=read('black-cloud-cards','panel.js');
+ const begin=panel.indexOf('const marketCatalog = {');
+ const end=panel.indexOf('function previewMarket()',begin);
+ assert(begin>=0&&end>begin,'shop catalog/card factory missing');
+ const context=vm.createContext({window:{}});
+ vm.runInContext(read('black-cloud-cards','shop-grid.js'),context);
+ const {catalog,makeCard}=vm.runInContext(panel.slice(begin,end)+'\n;({catalog:marketCatalog,makeCard:makeMarketCard})',context);
+ const present=context.window.CompanionShopGrid.presentation;
+ const pairs=[[535711131,10001109,535710001],[535711132,10002109,535710009],[535711133,10006109,535710041],[535711134,10007109,535710049],[535711135,10008109,535710057],[535711137,10010109,535710073],[535711138,10011109,535710081],[535711139,10012109,535710089],[535711140,10013109,535710097],[535711141,10014109,535710105],[535711142,10015109,535710113],[535711143,10016109,535710121],[535711144,10017109,535710129],[535711145,10018109,535710137],[535711146,10019109,535710145],[535711148,10022109,535710169],[535711149,10024109,535710185],[535711150,10025109,535710193],[535711151,10026109,535710201],[535711155,10033109,535710257],[535711159,10039109,535710305],[535711162,10043109,535710337],[535711163,10047109,535710369],[535711164,10048109,535710377],[535711165,10049109,535710385],[535711166,10051109,535710401],[535711167,10052109,535710409],[535711169,10055109,535710433],[535711172,10059109,535710465],[535711173,10060109,535710473],[535711174,10064109,535710505],[535711176,10066109,535710521],[535711177,10067109,535710529],[535711180,10079109,535710625],[535711181,10081109,535710641],[535711182,10084109,535710665],[535711184,10097109,535710769]];
+ for(const [voucher,skin,original] of pairs){
+  const item=catalog[voucher],base=catalog[original];
+  assert.equal(item.kind,'skin');
+  assert.equal(item.id,skin);
+  assert.equal(item.grade,base.grade);
+  assert.equal(item.name,base.name.replace('Greatsword','Fist'));
+  const row={itemId:voucher,price:50,originalPrice:100};
+  const owned=makeCard(row,0,catalog,{skin:new Set([skin])});
+  assert.equal(owned.kind,'Skin');
+  assert.equal(owned.note,'Owned');
+  assert.equal(present(owned).dim,true);
+  const unowned=makeCard(row,0,catalog,{skin:new Set([base.id])});
+  assert.equal(unowned.note,'Not owned','owning another weapon does not grant the Fist design');
+  assert.equal(present(unowned).dim,false);
+  assert.equal(present(unowned).sale.featured,true);
+  const unknown=makeCard(row,0,catalog,{});
+  assert.equal(unknown.note,'Collection not synced');
+  assert.equal(present(unknown).dim,true);
+  const old=makeCard({itemId:original},0,catalog,{skin:new Set([base.id])});
+  assert.equal(old.note,'Owned');
+  assert.equal(present(old).dim,true);
+ }
+ assert.equal(makeCard({itemId:535711999},0,catalog,{}).kind,'Item');
+ console.log('PASS 37 Brawler skin vouchers, Closet ownership, unknown state and existing weapon regression');
+}

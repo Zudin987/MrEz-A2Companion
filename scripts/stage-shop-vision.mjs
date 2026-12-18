@@ -1,6 +1,59 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Season 2 Global (2026-12-16): Brawler's Fist/Gauntlet skin vouchers use
+// their own appended item IDs, not the original eight-weapon shop IDs.
+// Item IDs checked against https://dbaion2.ru/en/items/<itemId>/; the
+// collection IDs follow the existing design's weapon slots 01–08 (+09
+// for Fist). Keep the voucher ID distinct from its Closet collection ID.
+export function stageBrawlerSkinCatalog(source){
+ const anchor='const marketCatalog = {';
+ if(source.split(anchor).length!==2)throw Error('Black Cloud market catalog anchor missing or repeated');
+ const rows=`  535711131: {"kind":"skin","grade":0,"id":10001109,"name":"Nameless Master (Skin: Fist)"},
+  535711132: {"kind":"skin","grade":1,"id":10002109,"name":"Battlefield Debris (Skin: Fist)"},
+  535711133: {"kind":"skin","grade":0,"id":10006109,"name":"Abandoned Legacy (Skin: Fist)"},
+  535711134: {"kind":"skin","grade":0,"id":10007109,"name":"Golden Legacy (Skin: Fist)"},
+  535711135: {"kind":"skin","grade":1,"id":10008109,"name":"Blue Dawn (Skin: Fist)"},
+  535711137: {"kind":"skin","grade":1,"id":10010109,"name":"Master's Legacy (Skin: Fist)"},
+  535711138: {"kind":"skin","grade":2,"id":10011109,"name":"Legacy of the Forest (Skin: Fist)"},
+  535711139: {"kind":"skin","grade":1,"id":10012109,"name":"Glacier's Judgment (Skin: Fist)"},
+  535711140: {"kind":"skin","grade":2,"id":10013109,"name":"Heart of Royalty (Skin: Fist)"},
+  535711141: {"kind":"skin","grade":1,"id":10014109,"name":"Black Moonlight (Skin: Fist)"},
+  535711142: {"kind":"skin","grade":2,"id":10015109,"name":"Shadow Whisper (Skin: Fist)"},
+  535711143: {"kind":"skin","grade":1,"id":10016109,"name":"Midnight Veil (Skin: Fist)"},
+  535711144: {"kind":"skin","grade":2,"id":10017109,"name":"Eternal Crest (Skin: Fist)"},
+  535711145: {"kind":"skin","grade":2,"id":10018109,"name":"Starless Night (Skin: Fist)"},
+  535711146: {"kind":"skin","grade":1,"id":10019109,"name":"Ancient Remnant (Skin: Fist)"},
+  535711148: {"kind":"skin","grade":2,"id":10022109,"name":"Dark Whisper (Skin: Fist)"},
+  535711149: {"kind":"skin","grade":1,"id":10024109,"name":"Divine Light (Skin: Fist)"},
+  535711150: {"kind":"skin","grade":2,"id":10025109,"name":"Dragonscale (Skin: Fist)"},
+  535711151: {"kind":"skin","grade":2,"id":10026109,"name":"Frozen Time (Skin: Fist)"},
+  535711155: {"kind":"skin","grade":2,"id":10033109,"name":"Endsong (Skin: Fist)"},
+  535711159: {"kind":"skin","grade":2,"id":10039109,"name":"Endless Veil (Skin: Fist)"},
+  535711162: {"kind":"skin","grade":1,"id":10043109,"name":"Heritage Arbiter (Skin: Fist)"},
+  535711163: {"kind":"skin","grade":2,"id":10047109,"name":"Verdant Melody (Skin: Fist)"},
+  535711164: {"kind":"skin","grade":2,"id":10048109,"name":"Crimson Eclipse (Skin: Fist)"},
+  535711165: {"kind":"skin","grade":2,"id":10049109,"name":"Abyssal Fragment (Skin: Fist)"},
+  535711166: {"kind":"skin","grade":0,"id":10051109,"name":"Forbidden Ritual (Skin: Fist)"},
+  535711167: {"kind":"skin","grade":0,"id":10052109,"name":"Judicator of Truth (Skin: Fist)"},
+  535711169: {"kind":"skin","grade":1,"id":10055109,"name":"Shaman's Prayer (Skin: Fist)"},
+  535711172: {"kind":"skin","grade":2,"id":10059109,"name":"Royal Crest (Skin: Fist)"},
+  535711173: {"kind":"skin","grade":2,"id":10060109,"name":"Dusk Ritual (Skin: Fist)"},
+  535711174: {"kind":"skin","grade":2,"id":10064109,"name":"Strange Rift (Skin: Fist)"},
+  535711176: {"kind":"skin","grade":1,"id":10066109,"name":"Veiled Blessing (Skin: Fist)"},
+  535711177: {"kind":"skin","grade":2,"id":10067109,"name":"Sleeping Token (Skin: Fist)"},
+  535711180: {"kind":"skin","grade":2,"id":10079109,"name":"Fate Daeva (Skin: Fist)"},
+  535711181: {"kind":"skin","grade":2,"id":10081109,"name":"Ring of Light (Skin: Fist)"},
+  535711182: {"kind":"skin","grade":2,"id":10084109,"name":"Vitalis Root (Skin: Fist)"},
+  535711184: {"kind":"skin","grade":2,"id":10097109,"name":"Wind Feather (Skin: Fist)"},`;
+ // Keep the pinned original archive immutable and reject conflicting data.
+ for(const row of rows.split('\n')){
+  const id=row.trim().split(':')[0];
+  if(source.split('\n').some(line=>line.trimStart().startsWith(id+':')))throw Error('Brawler catalog ID already exists: '+id);
+ }
+ return source.replace(anchor,anchor+'\n'+rows);
+}
+
 export function stageShopVision(bundle){
  const dir=path.join(bundle,'black-cloud-cards');
  const html=path.join(dir,'index.html'),panel=path.join(dir,'panel.js');
@@ -21,7 +74,7 @@ export function stageShopVision(bundle){
  page=replace(page,preview,'');
  page=replace(page,'<details><summary>Live badge controls</summary>',controls+'<h3>3. Check the result</h3><p>Open Black Cloud: badges should appear. Click an item: badges should disappear. No purchase needed.</p><p id="shop-verify-grid" role="status">Grid: not yet verified</p><p id="shop-verify-purchase" role="status">Purchase: not yet verified</p><div class="toolbar">'+preview+'</div><details><summary>Live badge controls</summary>');
  fs.writeFileSync(html,page);
- let source=fs.readFileSync(panel,'utf8');
+ let source=stageBrawlerSkinCatalog(fs.readFileSync(panel,'utf8'));
  // Theostone login snapshots can precede the first character event. Unlike
  // the skin cache, keep these session-local and never claim ownership from stale data.
  page=replace(page,'<p id="closet-status" class="status-line">Skin collection: waiting to sync</p>','<p id="closet-status" class="status-line">Skin collection: waiting to sync</p><p id="stone-status" class="status-line">Theostone collection: waiting to sync</p>');
