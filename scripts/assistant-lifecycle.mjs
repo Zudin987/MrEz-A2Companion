@@ -25,6 +25,19 @@ export function hardenAssistants(bundle){
  ]);
  edit("hidden-cube-radar/panel.js",[
   ["let keyStacks = null;","let keyStacks = null, inventoryAt = 0;"],
+  // Position freshness and cube existence are intentionally independent.
+  ["const POSITION_AGE = 6000;", `const POSITION_AGE = 6000;
+  const STATIONARY_POSITION_AGE = 30000;`],
+  ["function estimate(fix, at) {\n    if (!fix || at - fix.at > POSITION_AGE) return null;",`function positionDeadline(fix) {
+    return fix ? fix.at + (fix.motion ? POSITION_AGE : STATIONARY_POSITION_AGE) : 0;
+  }
+
+  function estimate(fix, at) {
+    if (!fix || at > positionDeadline(fix)) return null;`],
+  ["const same = next === null ? keyStacks === null",`// A partial snapshot for the same character is not an empty bag.
+      if (!identityChanged && nextCharacter && next === null) return false;
+      const same = next === null ? keyStacks === null`],
+
   ["if (!identityChanged && same) return false;",`
       const expired=now()-inventoryAt>120000;
       if(next!==null)inventoryAt=now();
@@ -33,9 +46,42 @@ export function hardenAssistants(bundle){
   ['else if (!keys.regular) status =', 'else if (state.inventoryOld) status = "Last known key count · waiting for a bag update";\n    else if (!keys.regular) status ='],
   ["const localPosition = canProject() ? estimate(position, at) : position;",`
       // Keep the cube and bag count while waiting for a reliable new fix.
-      const localPosition = position && at-position.at>POSITION_AGE ? null : canProject() ? estimate(position, at) : position;`],
+      const localPosition = position && at>positionDeadline(position) ? null : canProject() ? estimate(position, at) : position;`],
   ["if (position && (at < position.at || (!warp && at - position.at < SAMPLE_GAP))) return false;",
-   'if (position && (at < position.at || (!warp && type !== "own-cast-position" && at - position.at < SAMPLE_GAP))) return false;']
+   'if (position && (at < position.at || (!warp && type !== "own-cast-position" && at - position.at < SAMPLE_GAP))) return false;'],
+  ["position.at+POSITION_AGE:null", "positionDeadline(position):null, positionOld:Boolean(localPosition && at-position.at>POSITION_AGE)"],
+  ["const point = world(data);\n      if (!point && !mapUpdate) return false;",`const point = world(data);
+      if (!point && (!mapUpdate || map === data.map)) return false;`],
+  ['positioned: markers.length > 0,', 'positioned: markers.length > 0, positionOld:state.positionOld,'],
+  ['else if(!targets.length && !blocked && keys?.regular)', 'else if(state.positionOld && targets.length)status+=" · last known position";\n      else if(!targets.length && !blocked && keys?.regular)'],
+  ['const ackFailure = "Radar stopped responding. Use Restart radar to retry without a test alert.";', 'const ackFailure = "Radar stopped responding. Recovering automatically.";' ],
+  ['if (ackPaused) return;', 'ackPaused=false;'],
+  ['ackPaused=true; note=ackFailure; render(state);\n      return;',`note=ackFailure; render(state);
+      throw Error("Radar acknowledgment timeout");`],
+  ['let widgetErrors=0, widgetRetryAt=0;', 'let widgetErrors=0, widgetRetryAt=0, widgetWanted=false;'],
+  ['if (widgetErrors >= 3 || Date.now() < widgetRetryAt) return;', `const wanted=Boolean(widgetPayload(state));
+        // A collection or map change cancels an outstanding reopen delay.
+        // Subsequent failed closes still respect the same bounded backoff.
+        if (!wanted && widgetWanted) widgetRetryAt=0;
+        widgetWanted=wanted;
+        if (Date.now() < widgetRetryAt) return;`],
+  ['widgetErrors=0; widgetRetryAt=0;\n        if (note === widgetFailure) {',`widgetRetryAt=0;
+        if (!widgetPayload(state)) widgetErrors=0;
+        if (!widgetErrors && (note === widgetFailure || note === ackFailure)) {`],
+  ['widgetErrors++; widgetRetryAt=Date.now()+500*2**widgetErrors;\n        if(widgetErrors>=3)window.MrEzDiag?.("radar-overlay-retry-exhausted");\n        note = widgetErrors>=3 ? "Radar overlay paused after repeated failures. Use Restart radar to retry." : widgetFailure;',`widgetErrors=Math.min(5,widgetErrors+1); widgetRetryAt=Date.now()+Math.min(8000,500*2**widgetErrors);
+        if(widgetErrors===3)window.MrEzDiag?.("radar-overlay-recovery");
+        note = note === ackFailure ? ackFailure : widgetFailure;`],
+  ['if (data?.ready && !widgetReady) {', 'if (data?.ready) {'],
+  ['widgetReady = true;\n      pendingDelivery = null;', 'widgetReady = true;\n      missedAckRetry=false; pendingDelivery = null;'],
+  ['lastPayload = pendingDelivery.serialized;\n      missedAckRetry = false;',`lastPayload = pendingDelivery.serialized;
+      widgetErrors=0;widgetRetryAt=0;
+      if(note===widgetFailure||note===ackFailure)note="";
+      missedAckRetry = false;`],
+  ['(widgetOpen && widgetErrors < 3) || (!([20, 21, 22, 23].includes(model.currentMap())) && note === widgetFailure && widgetErrors<3)', '(widgetOpen || widgetRetryAt > 0)'],
+
+ ]);
+ edit("hidden-cube-radar/widget.js",[
+  ['setText("distance", `~${distance} m`);', 'setText("distance", current.positionOld ? `Last ~${distance} m` : `~${distance} m`);'],
  ]);
  edit("boss-telegraph/plugin.js",[
   ["const engine = BossLogic.create(DATA, {",`
@@ -69,3 +115,4 @@ const engine = BossLogic.create(DATA, {`],
   ["engine.clear(Date.now());","engine.clear(Date.now());recentCalls.length=0;showCalls();"]
  ]);
 }
+

@@ -43,7 +43,7 @@ function cameraTracker(){
  let heading=null,missSince=null,count=0,accepted=0,rejected=0;
  return {reset(){heading=null;missSince=null;count=0;},sample(h,at,manual=false){
  if(h&&finite(h.degrees)&&h.confidence>=.25){missSince=null;count++;accepted++;
- if(manual||count>=3||heading){const d=heading&&heading.until>at?delta(heading.degrees,h.degrees):0;heading={degrees:heading&&heading.until>at?norm(heading.degrees+d*(Math.abs(d)>35?.85:.45)):norm(h.degrees),until:at+1500};}
+ if(manual||count>=3||(heading&&heading.until>at)){const d=heading&&heading.until>at?delta(heading.degrees,h.degrees):0;heading={degrees:heading&&heading.until>at?norm(heading.degrees+d*(Math.abs(d)>35?.85:.45)):norm(h.degrees),until:at+1500};}
  }else{rejected++;count=0;missSince??=at;}
  return heading&&heading.until>at?heading:null;
  },rediscover(at){return missSince!==null&&at-missSince>=2500;},diagnostics(){return {accepted,rejected,missSince};}};
@@ -148,7 +148,7 @@ function mount(a2){
  angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>45?22:55)));arrow.style.transform="rotate("+angle+"deg)";
  const here=g.distance<2;arrow.style.opacity=here?".35":"1";
  const m=(p.preview?"TEST · ":"")+g.mode+(g.mode==="North up"?" · N ↑":"");if(mode.textContent!==m)mode.textContent=m;
- const l=(here?"Nearby · ":"")+Math.round(g.distance)+" m";if(label.textContent!==l)label.textContent=l;
+ const l=(p.positionOld?"Last known · ":here?"Nearby · ":"")+Math.round(g.distance)+" m";if(label.textContent!==l)label.textContent=l;
  const z=finite(g.height)&&Math.abs(g.height)>=3?(g.height>0?"Above ":"Below ")+Math.round(Math.abs(g.height))+" m":"Level";if(height.textContent!==z)height.textContent=z;
  // No redraw loop once interpolation settles; wake for expiry or heading changes.
  if(Math.abs(delta(norm(angle),g.angle))>.2||(q&&now<q.until))frame=requestAnimationFrame(paint);
@@ -162,3 +162,4 @@ function mount(a2){
 }
 root.DirectionNavigation={guidance,pose,controller,mount,norm,delta,targetSelector,coneHeading,locateMinimap,cameraTracker};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
+

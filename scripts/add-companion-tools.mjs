@@ -46,6 +46,8 @@ stageShopVision(bundle);
 simplifyAssistants(bundle);
 import {hardenAssistants} from './assistant-lifecycle.mjs';
 hardenAssistants(bundle);
+import {testCubeRadar} from './test-cube-radar.mjs';
+await testCubeRadar(bundle);
 import {expandRaidContent} from './expand-raid-content.mjs';
 expandRaidContent(bundle);
 for(const name of ['panel.js','widget.js']){
@@ -95,3 +97,4 @@ function fingerprint(dir){
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse']){
  const dir=path.join(bundle,id);fs.writeFileSync(path.join(dir,'companion-build.sha256'),fingerprint(dir)+'\n');
 }
+
