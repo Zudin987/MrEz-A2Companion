@@ -415,3 +415,11 @@ console.log("PASS blocked live checkpoint promotes to durable final without manu
  delivery.sync(0,true);assert.equal(timers.size,0);assert.equal(applied.at(-1),null);delivery.dispose();
  console.log("PASS standby photo retry, revision isolation, cached image and default restore");
 }
+
+
+// Relay visual layout participates in custom looks and scoped appearance only.
+assert.equal(m.appearance({rowStyle:"relay",headerStyle:"relay"}).rowStyle,"relay");
+assert.deepEqual(JSON.parse(JSON.stringify(m.cosmeticPatch({rowStyle:"relay",headerStyle:"relay",barBasis:"leader",scope:"nearby",motionSpeed:120}))),{rowStyle:"relay",headerStyle:"relay",motionSpeed:120});
+assert.equal(m.activityLook({rowStyle:"flat",headerStyle:"original"},{rowStyle:"relay",headerStyle:"relay"},"dungeon").headerStyle,"relay");
+assert.equal(m.appearanceDefaults.rowStyle,"original");
+console.log("PASS Relay layout validation, scoped appearance and backwards compatibility");
