@@ -65,7 +65,7 @@ pub async fn plugin_companion_shop_sample(
             }
             *last = Some(now);
         }
-        return tauri::async_runtime::spawn_blocking(move || capture(anchors))
+        return tauri::async_runtime::spawn_blocking(move || capture(anchors, None))
             .await.map_err(|_| "Could not sample the AION 2 window.".into());
     }
     #[cfg(not(target_os = "windows"))]
@@ -73,7 +73,7 @@ pub async fn plugin_companion_shop_sample(
 }
 
 #[cfg(target_os = "windows")]
-fn capture(anchors: Option<Vec<[i32; 2]>>) -> Option<Sample> {
+fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option<Sample> {
     use windows::Win32::Foundation::{POINT, RECT};
     use windows::Win32::Graphics::Gdi::{
         ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
@@ -111,6 +111,9 @@ fn capture(anchors: Option<Vec<[i32; 2]>>) -> Option<Sample> {
         let roi_height = sample_height / 5;
         // Read the foreground game's visible client area through the same
         // screen DC used by Companion's screenshot code, with no layered capture flag.
+        let (roi_x,roi_y,roi_width,roi_height,columns,rows)=if let Some([x,y,w,h])=cube_roi {
+            (origin.x+width*x/1000,origin.y+height*y/1000,(width*w/1000).max(1),(height*h/1000).max(1),if w==1000 {480}else{192},if h==1000 {270}else{192})
+        } else {(roi_x,roi_y,roi_width,roi_height,COLUMNS,ROWS)};
         let source = GetDC(None);
         if source.0.is_null() {
             return None;
@@ -144,7 +147,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>) -> Option<Sample> {
             thread_local! { static TIMER_PIXELS: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) }; }
             let colors = TIMER_PIXELS.with(|scratch| {
                 let mut pixels = scratch.borrow_mut();
-                read_scaled(COLUMNS, ROWS, roi_x, roi_y, roi_width, roi_height, &mut pixels)?;
+                read_scaled(columns, rows, roi_x, roi_y, roi_width, roi_height, &mut pixels)?;
                 Some(pixels.chunks_exact(4).map(|pixel| u32::from_le_bytes([pixel[0],pixel[1],pixel[2],0])).collect::<Vec<_>>())
             })?;
             let card_samples = anchors.as_ref().and_then(|points| {
@@ -181,4 +184,23 @@ fn capture(anchors: Option<Vec<[i32; 2]>>) -> Option<Sample> {
         if hwnd != GetForegroundWindow() { return None; }
         result
     }
+}
+
+#[tauri::command]
+pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: String, roi: [i32;4]) -> Result<Option<Sample>, String> {
+    if window.label()!="settings" || plugin!="hidden-cube-radar" || !super::plugin_on(window.app_handle(), &plugin) {
+        return Err("Cube sampling unavailable".into());
+    }
+    let [x,y,w,h]=roi;
+    if roi != [0,0,1000,1000] && (x<0 || y<0 || !(40..=500).contains(&w) || !(40..=500).contains(&h) || x>1000-w || y>1000-h) {return Err("Invalid minimap region".into());}
+    #[cfg(target_os="windows")]
+    {
+        use std::sync::Mutex;
+        use std::time::{Instant,Duration};
+        static LAST:Mutex<Option<Instant>>=Mutex::new(None);
+        {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();if last.is_some_and(|t|now.duration_since(t)<Duration::from_millis(33)){return Ok(None);}*last=Some(now);}
+        return tauri::async_runtime::spawn_blocking(move || capture(None,Some(roi))).await.map_err(|_|"Cube capture failed".into());
+    }
+    #[cfg(not(target_os="windows"))]
+    Ok(None)
 }

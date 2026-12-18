@@ -34,7 +34,7 @@ for(const id of [cube]){
  edit(id,'widget.html',s=>insertScript(s,'widget.js'));
  edit(id,'widget.js',s=>'if(window.a2?.widget?.name==="navigation" || new URLSearchParams(location.search).get("name")==="navigation"){DirectionNavigation.mount(window.a2);}else{\n'+s+'\n}\n');
 }
-edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Legacy direction compass','Movement-relative or north-up; not camera-relative.'));
+edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Direction compass','Camera-relative when calibrated; otherwise movement-relative or north-up.')+'<label>Minimap region (optional override; leave blank for automatic search)<input id="cube-minimap-region" placeholder="800,70,190,260"></label><label><input type="checkbox" id="cube-north-up"> Confirm minimap is north-up</label>');
  // Keep the independent overlay switch visible; group the two cosmetic sliders.
  const appearance=/<label class="field"><span><b>Background opacity<\/b>[\s\S]*?<\/label><label class="field"><span><b>Radar size<\/b>[\s\S]*?<\/label>/;
  if(!appearance.test(s))throw Error('Missing radar appearance fields');
@@ -45,15 +45,44 @@ edit(cube,'panel.js',s=>{
  s=once(s,'return { running, paused, targets, travelHeading, projection, keys, blocked,','return { running, paused, targets, travelHeading, projection, keys, blocked, positionUntil:localPosition?position.at+POSITION_AGE:null, headingUntil:travelHeading!==null?position.at+TRAVEL_HEADING_AGE:null,');
  s=once(s,'const widgetName = "radar";',`const widgetName = "radar";
   const navigation=DirectionNavigation.controller(a2);
-  let navEnabled=false;
+  const navSelector=DirectionNavigation.targetSelector();
+  let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0;
+  const regionInput=document.getElementById("cube-minimap-region"),northInput=document.getElementById("cube-north-up");
+  let region=null, autoRegion=null, misses=0, nextSearch=0, confirmations=0;
+  function configure(){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;autoRegion=null;misses=0;confirmations=0;nextSearch=0;navEpoch++;void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
+  regionInput.addEventListener("change",configure);northInput.addEventListener("change",configure);
+  void a2.storage.get("cube-minimap-config").then(v=>{if(v){regionInput.value=v.region||"";northInput.checked=v.north===true;configure();}}).catch(()=>{});
+  function sampleCamera(active){
+   if(!active||!northInput.checked){camera=null;navEpoch++;clearTimeout(navTimer);navTimer=null;return;}
+   if(navSampling||navTimer!==null)return;
+   navTimer=setTimeout(async()=>{navTimer=null;navSampling=true;const epoch=navEpoch;
+    try{
+     const roi=region||autoRegion;
+     if(!roi){
+      if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){autoRegion=DirectionNavigation.locateMinimap(full.colors,full.rect.width/full.rect.height);confirmations=0;misses=0;}}
+     }else{
+      const sample=await a2.sampleCubeMinimap(roi);
+      if(epoch===navEpoch){const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const h=sample&&DirectionNavigation.coneHeading(sample.colors,192,192,aspect);
+       if(h){misses=0;confirmations++;camera=(region||confirmations>=3)?{degrees:h.degrees,until:Date.now()+180}:null;}
+       else{camera=null;confirmations=0;if(++misses>=4&&!region){autoRegion=null;misses=0;}}
+      }
+     }
+    }
+    catch{camera=null;}finally{navSampling=false;if(epoch===navEpoch)update();}
+   },region||autoRegion?34:250);
+  }
+  window.addEventListener("pagehide",()=>{navEpoch++;clearTimeout(navTimer);},{once:true});
   const navToggle=document.getElementById("directional-navigation");
   navToggle.disabled=true;
   CubeWaypoint.mountPreview(document.getElementById("cube-waypoint-preview"));
   navToggle.addEventListener("change",()=>{navEnabled=navToggle.checked;void a2.storage.set("directional-navigation",navEnabled).catch(()=>{});update();});
   void a2.storage.get("directional-navigation").catch(()=>false).then(v=>{navEnabled=v===true;navToggle.checked=navEnabled;navToggle.disabled=false;update();});`);
  s=once(s,'      render(state);\n      try {',`      render(state);
-      const navTarget=state.targets.find(t=>Number.isFinite(t.distance));
-      navigation.update(navEnabled&&preferences.enabled&&state.running&&!state.paused&&navTarget&&state.positionUntil?{east:navTarget.east,north:navTarget.north,height:navTarget.height,until:state.positionUntil,projection:state.projection,heading:{travel:state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
+      const navActive=navEnabled&&preferences.enabled&&state.running&&!state.paused&&state.positionUntil;
+      if(!navActive)navSelector.reset();
+      sampleCamera(!!navActive);
+      const navTarget=navActive?navSelector.choose(state.targets):null;
+      navigation.update(navEnabled&&preferences.enabled&&state.running&&!state.paused&&navTarget&&state.positionUntil?{east:navTarget.east,north:navTarget.north,height:navTarget.height,until:state.positionUntil,projection:state.projection,heading:{camera,travel:state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');

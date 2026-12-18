@@ -1143,15 +1143,19 @@ prepared.set('src-tauri/src/plugins/companion_shop_vision.rs',fs.readFileSync(pa
 plugins=prepared.get(pluginPath);
 prepared.set(pluginPath,replaceOnce(plugins,'pub(crate) mod companion_standby_photo;','pub(crate) mod companion_standby_photo;\npub(crate) mod companion_shop_vision;','shop visibility module'));
 mainApp=prepared.get(appKey);
-prepared.set(appKey,replaceOnce(mainApp,'            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,','            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,\n            crate::plugins::companion_shop_vision::plugin_companion_shop_sample,','register shop visibility sampler'));
+prepared.set(appKey,replaceOnce(mainApp,'            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,','            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,\n            crate::plugins::companion_shop_vision::plugin_companion_shop_sample,\n            crate::plugins::companion_shop_vision::plugin_companion_cube_sample,','register shop visibility sampler'));
 frame=prepared.get(framePath);
-prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`      "shop.sample": ([anchors]) => {
+prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`      "cube.sample": ([roi]) => {
+        if(id!=="hidden-cube-radar" || !docked) throw Error("Cube sampling unavailable");
+        return call("plugin_companion_cube_sample",{roi});
+      },
+      "shop.sample": ([anchors]) => {
         if (id !== "black-cloud-cards" || !docked || !allowed("events:black-market")) throw Error("Shop sampling is unavailable");
         if(anchors!=null&&(!Array.isArray(anchors)||anchors.length!==10||anchors.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isInteger)||p[0]<30||p[0]>769||p[1]<45||p[1]>405)))throw Error("Invalid shop anchor request");
         return call("plugin_companion_shop_sample",{anchors:anchors??null});
       },
       "standby.photo": () => {`,'shop visibility bridge'));
-prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: anchors => call("shop.sample", [anchors??null]),','shop visibility SDK'));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: anchors => call("shop.sample", [anchors??null]),\n    sampleCubeMinimap: roi => call("cube.sample", [roi]),','shop visibility SDK'));
 
 // Build decoder indices with the loaded manifest and retain the existing permission/map checks.
 plugins=prepared.get(pluginPath);
