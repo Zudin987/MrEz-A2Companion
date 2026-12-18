@@ -49,11 +49,12 @@ edit(cube,'panel.js',s=>{
   let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0;
   const regionInput=document.getElementById("cube-minimap-region"),northInput=document.getElementById("cube-north-up");
   let region=null, autoRegion=null, misses=0, nextSearch=0, confirmations=0;
-  function configure(){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;autoRegion=null;misses=0;confirmations=0;nextSearch=0;navEpoch++;void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
+  const cameraTracker=DirectionNavigation.cameraTracker();
+  function configure(){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;cameraTracker.reset();autoRegion=null;misses=0;confirmations=0;nextSearch=0;navEpoch++;void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
   regionInput.addEventListener("change",configure);northInput.addEventListener("change",configure);
   void a2.storage.get("cube-minimap-config").then(v=>{if(v){regionInput.value=v.region||"";northInput.checked=v.north===true;configure();}}).catch(()=>{});
   function sampleCamera(active){
-   if(!active||!northInput.checked){camera=null;navEpoch++;clearTimeout(navTimer);navTimer=null;return;}
+   if(!active||!northInput.checked){camera=null;cameraTracker.reset();navEpoch++;clearTimeout(navTimer);navTimer=null;return;}
    if(navSampling||navTimer!==null)return;
    navTimer=setTimeout(async()=>{navTimer=null;navSampling=true;const epoch=navEpoch;
     try{
@@ -63,12 +64,12 @@ edit(cube,'panel.js',s=>{
      }else{
       const sample=await a2.sampleCubeMinimap(roi);
       if(epoch===navEpoch){const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const h=sample&&DirectionNavigation.coneHeading(sample.colors,192,192,aspect);
-       if(h){misses=0;confirmations++;camera=(region||confirmations>=3)?{degrees:h.degrees,until:Date.now()+180}:null;}
-       else{camera=null;confirmations=0;if(++misses>=4&&!region){autoRegion=null;misses=0;}}
+       camera=cameraTracker.sample(h,Date.now(),!!region);
+       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;cameraTracker.reset();nextSearch=Date.now()+500;}
       }
      }
     }
-    catch{camera=null;}finally{navSampling=false;if(epoch===navEpoch)update();}
+    catch{if(epoch===navEpoch)camera=cameraTracker.sample(null,Date.now(),!!region);}finally{navSampling=false;if(epoch===navEpoch)update();}
    },region||autoRegion?34:250);
   }
   window.addEventListener("pagehide",()=>{navEpoch++;clearTimeout(navTimer);},{once:true});
@@ -80,8 +81,8 @@ edit(cube,'panel.js',s=>{
  s=once(s,'      render(state);\n      try {',`      render(state);
       const navActive=navEnabled&&preferences.enabled&&state.running&&!state.paused&&state.positionUntil;
       if(!navActive)navSelector.reset();
-      sampleCamera(!!navActive);
       const navTarget=navActive?navSelector.choose(state.targets):null;
+      sampleCamera(!!navTarget);
       navigation.update(navEnabled&&preferences.enabled&&state.running&&!state.paused&&navTarget&&state.positionUntil?{east:navTarget.east,north:navTarget.north,height:navTarget.height,until:state.positionUntil,projection:state.projection,heading:{camera,travel:state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
