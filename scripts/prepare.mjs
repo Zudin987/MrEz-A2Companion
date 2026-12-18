@@ -1719,7 +1719,7 @@ pulseData=replaceOnce(pulseData,'        let from = inner.current_map_id.replace
 pulseData=replaceOnce(pulseData,'        crate::plugins::companion_pet_collection::begin_login();','        crate::plugins::companion_pet_collection::begin_login();\n        crate::plugins::companion_pulse::clear();','clear floater on login');
 prepared.set(dataPath,pulseData);
 let pulsePlugins=prepared.get(pluginPath);
-pulsePlugins=replaceOnce(pulsePlugins,'    if id=="heal-alert" && key=="tracking-modes"', '    if id=="combat-pulse" && key=="pulse-prefs" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_pulse::set_party_prefs(&v);}}\n    if id=="heal-alert" && key=="tracking-modes"','party pulse persisted opt-in');
+pulsePlugins=replaceOnce(pulsePlugins,'    if id=="heal-alert" && key=="tracking-modes"', '    if id=="combat-pulse" && key=="pulse-prefs" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_pulse::set_party_prefs(&v);widgets::set_party_pulse_lock(&app,v["partyLock"].as_bool().unwrap_or(true));}}\n    if id=="heal-alert" && key=="tracking-modes"','party pulse persisted opt-in');
 
 pulsePlugins=replaceOnce(pulsePlugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_pulse;','floater native module');
 pulsePlugins=pulsePlugins.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"');
@@ -1755,7 +1755,34 @@ pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_conne
                         } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"generation":companion_pulse::generation(),"hits":[],"memoryPressure":companion_memory::pressured()}}));}`,'bounded floater stream');
 prepared.set(pluginPath,pulsePlugins);
 let pulseWidgets=prepared.get(profilePath);
-pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"))','floater recovery');
+pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"|"party-pulse"))','floater recovery');
+
+pulseWidgets=replaceOnce(pulseWidgets,'fn widget_locked(app:&tauri::AppHandle,id:&str,name:&str)->bool{',`fn party_pulse_locked(app:&tauri::AppHandle)->bool {
+    app.try_state::<AppState>().and_then(|s|s.settings.get("companion.party-pulse.lock.v1")).as_deref()!=Some("false")
+}
+pub(crate) fn set_party_pulse_lock(app:&tauri::AppHandle,locked:bool){
+    if party_pulse_locked(app)==locked{return;}
+    if let Some(s)=app.try_state::<AppState>(){s.settings.set("companion.party-pulse.lock.v1",if locked{"true"}else{"false"});}
+    if let Some(widget)=app.get_webview_window(&label("combat-pulse","party-pulse")){
+        apply_lock(&widget,locked);
+        let _=app.emit_to(widget.label(),"plugin-event",serde_json::json!({"plugin":"combat-pulse","event":"locked","data":locked}));
+    }
+    super::emit_plugin(app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"widget-message","data":{"name":"party-pulse","data":{"action":"party-lock-state","locked":locked}}}));
+}
+fn widget_locked(app:&tauri::AppHandle,id:&str,name:&str)->bool{
+    if id=="combat-pulse"&&name=="party-pulse"{return party_pulse_locked(app);}`,'independent party pulse lock');
+pulseWidgets=replaceOnce(pulseWidgets,'        if id=="dps-meter"&&parse_label(widget.label()).is_some_and(|(_,name)|name=="player-details"){continue;}','        if id=="combat-pulse"&&parse_label(widget.label()).is_some_and(|(_,name)|name=="party-pulse"){continue;}\n        if id=="dps-meter"&&parse_label(widget.label()).is_some_and(|(_,name)|name=="player-details"){continue;}','preserve party lock when personal lock changes');
+pulseWidgets=replaceOnce(pulseWidgets,'    if id=="dps-meter"&&name=="player-details"{let locked=!detail_locked(&app);','    if id=="combat-pulse"&&name=="party-pulse"{let locked=!party_pulse_locked(&app);set_party_pulse_lock(&app,locked);return Ok(locked);}\n    if id=="dps-meter"&&name=="player-details"{let locked=!detail_locked(&app);','party layout lock toggle');
+pulseWidgets=replaceOnce(pulseWidgets,'     if id=="dps-meter"&&name=="player-details"&&data.get("action").and_then(Value::as_str)==Some("details-size")',`     if id=="combat-pulse"&&matches!(name.as_str(),"floater"|"party-pulse")&&data.get("action").and_then(Value::as_str)==Some("pulse-size"){
+         if widget_locked(&app,&id,&name){return Ok(());}
+         let w=data.get("width").and_then(Value::as_f64).filter(|v|v.is_finite()).ok_or("Invalid pulse width")?.clamp(180.0,800.0);
+         let h=data.get("height").and_then(Value::as_f64).filter(|v|v.is_finite()).ok_or("Invalid pulse height")?.clamp(90.0,800.0);
+         crate::platform::window::set_size(&window,tauri::LogicalSize::new(w,h).into());
+         if let Ok(at)=window.outer_position(){let (x,y)=keep_on_screen(&app,&window,(at.x,at.y));if (x,y)!=(at.x,at.y){let _=window.set_position(tauri::PhysicalPosition::new(x,y));}}
+         super::emit_plugin(&app,&id,serde_json::json!({"plugin":id,"event":"widget-message","data":{"name":name,"data":{"action":"pulse-size","width":w,"height":h}}}));
+         return Ok(());
+     }
+     if id=="dps-meter"&&name=="player-details"&&data.get("action").and_then(Value::as_str)==Some("details-size")`,'scoped pulse window resize');
 prepared.set(profilePath,pulseWidgets);
 
  // A live Black Cloud grid is a single transparent, non-interactive widget.

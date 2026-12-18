@@ -1079,11 +1079,17 @@ try{
    // changing the selected player updates the simulated preview independently.
    assert.equal(await frame.locator('#pulse-partyMode').inputValue(),'Off');
    assert(await frame.locator('#pulse-partySource').isHidden());
-   await frame.locator('#pulse-partyMode').selectOption('Smart highlights');
+   await frame.locator('#pulse-partyMode').selectOption('Balanced');
    await frame.locator('#preview-mode').selectOption('Manual');
    await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
    await frame.locator('#party-preview .party-pulse-hit').first().waitFor();
    assert(await frame.locator('#party-preview .party-pulse-hit').count()<=2);
+   assert.equal(await frame.locator('#party-preview .party-pulse-hit strong').first().textContent(),'1,286,420');
+   assert(await frame.locator('#party-preview .party-skill').first().isVisible());
+   const oldPersonalShake=await frame.locator('#pulse-shakeStrength').inputValue();
+   await frame.locator('#pulse-partyShake').fill('200');await frame.locator('#pulse-partyShake').dispatchEvent('change');
+   assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'200');
+   assert.equal(await frame.locator('#pulse-shakeStrength').inputValue(),oldPersonalShake,'Teammate shake must not change personal shake');
    const lanes=await frame.locator('#preview').evaluate(stage=>{
     const a=stage.querySelector('.personal-lane').getBoundingClientRect();
     const b=stage.querySelector('.party-lane').getBoundingClientRect();
@@ -1105,11 +1111,11 @@ try{
    await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
    assert.equal(await frame.locator('.pulse-preset').count(),8);
    await frame.locator('[data-preset="Clean Combat"]').click();
-   await frame.getByRole('tab',{name:'Layout & Position',exact:true}).click();
+   await frame.getByRole('tab',{name:'General',exact:true}).click();
    assert.equal(await frame.locator('#pulse-displayMode').inputValue(),'Fixed — Replace');
    await frame.locator('#pulse-displayMode').selectOption('Dynamic');
-   await frame.getByRole('tab',{name:'Motions & Effects',exact:true}).click();
-   await frame.locator('#pulse-impactShake').selectOption('Adaptive');
+   await frame.locator('#pulse-shakeStrength').fill('100');
+   await frame.locator('#pulse-shakeStrength').dispatchEvent('change');
    await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
    await frame.locator('[data-preset="Signature"]').click();
    assert.equal(await frame.locator('#pulse-iconMode').inputValue(),'Match damage number size');
@@ -1179,8 +1185,11 @@ try{
    assert.equal(await frame.locator('#pulse-overlapMode').inputValue(),'Prevent overlap');
    await frame.locator('#pulse-overlapMode').selectOption('Allow full overlap');
    await frame.locator('#pulse-overlapMode').selectOption('Prevent overlap');
-   await frame.locator("#pulse-displayMode").selectOption("Fixed — Stack");assert(await frame.locator("#pulse-overlapMode").isHidden());
-   await frame.locator("#pulse-displayMode").selectOption("Dynamic");assert(await frame.locator("#pulse-overlapMode").isVisible());
+   await frame.getByRole('tab',{name:'General',exact:true}).click();
+   await frame.locator("#pulse-displayMode").selectOption("Fixed — Stack");
+   await frame.getByRole('tab',{name:'Layout & Position',exact:true}).click();assert(await frame.locator("#pulse-overlapMode").isHidden());
+   await frame.getByRole('tab',{name:'General',exact:true}).click();await frame.locator("#pulse-displayMode").selectOption("Dynamic");
+   await frame.getByRole('tab',{name:'Layout & Position',exact:true}).click();assert(await frame.locator("#pulse-overlapMode").isVisible());
    await frame.locator('#preview-mode').selectOption('Normal combat');
    await frame.getByRole('tab',{name:'Motions & Effects',exact:true}).click();
    assert.equal(await frame.locator('.pulse-advanced[open]').count(),0);

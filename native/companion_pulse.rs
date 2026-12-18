@@ -5,7 +5,7 @@ const LIMIT:usize=128;
 static GENERATION:AtomicU64=AtomicU64::new(1);
 pub(crate) fn generation()->u64{GENERATION.load(Ordering::Acquire)}
 static PARTY:AtomicBool=AtomicBool::new(false);
-pub(crate) fn set_party_prefs(v:&Value){set_party(v["overlay"].as_bool().unwrap_or(true)&&matches!(v["partyMode"].as_str(),Some("Smart highlights"|"Encounter records"|"Detailed")));}
+pub(crate) fn set_party_prefs(v:&Value){set_party(matches!(v["partyMode"].as_str(),Some("Rare"|"Balanced"|"Frequent"|"Smart highlights"|"Encounter records"|"Detailed")));}
 pub(crate) fn party_enabled()->bool{enabled()&&PARTY.load(Ordering::Relaxed)}
 pub(crate) fn set_party(on:bool){PARTY.store(on,Ordering::Release);if !on{if let Some(q)=QUEUE.get(){q.lock().unwrap_or_else(|p|p.into_inner()).retain(|v|!is_party(v));}}}
 fn is_party(v:&Value)->bool{v["party"].as_bool()==Some(true)}

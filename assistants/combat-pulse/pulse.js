@@ -14,9 +14,9 @@ const tiers=["Minor","Normal","Strong","Heavy","Exceptional"];
 const iconModes=["Match damage number size","Fixed icon size","Independent scaling"];
 const durationModes=["Short","Normal","Long"],effectModes=["All hits","Heavy & exceptional","Exceptional only"];
 const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overlap"];
-const base={partyMode:"Off",partySource:"All party",partyName:"",partySide:"Right",partyY:55,preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
+const base={partyMode:"Off",partyMotion:"Spotlight",partyScale:100,partyOpacity:90,partyShake:25,partyLock:true,partyWidth:340,partyHeight:180,personalWidth:520,personalHeight:340,shakeStrength:100,partySource:"All party",partyName:"",partySide:"Right",partyY:55,preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
-Signature:{},"Clean Combat":{displayMode:"Fixed — Replace",motion:"Still",heavyMotion:"Still",effect:"Clean",impactShake:"Off",glow:15,scale:85,iconMode:"Fixed icon size",iconScale:85,weight:700,emphasis:35,criticalScale:110,normalColor:"#eeeeee",strongColor:"#eeeeee",criticalColor:"#ffcf87",heavyColor:"#ffe0a6",criticalMark:false,backMark:false,skillName:false,group:"Individual"},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
+Signature:{},"Clean Combat":{displayMode:"Fixed — Replace",motion:"Still",heavyMotion:"Still",effect:"Clean",impactShake:"Off",shakeStrength:0,glow:15,scale:85,iconMode:"Fixed icon size",iconScale:85,weight:700,emphasis:35,criticalScale:110,normalColor:"#eeeeee",strongColor:"#eeeeee",criticalColor:"#ffcf87",heavyColor:"#ffe0a6",criticalMark:false,backMark:false,skillName:false,group:"Individual"},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
 Overdrive:{motion:"Scatter",heavyMotion:"Impact",group:"Accumulating",effect:"Lightning",effectIntensity:72,weight:700,heavyColor:"#d3c5ff",criticalColor:"#eee5ff"},
 Seraph:{font:"Elegant",weight:650,italic:true,motion:"Drift",heavyMotion:"Impact",effect:"Wing",effectIntensity:68,heavyColor:"#f2dfbe",criticalColor:"#fff0d2"},
@@ -35,12 +35,16 @@ function normalize(value={}){
   else if(typeof d==="string"&&typeof v==="string")out[k]=v.slice(0,300);
   else if(Array.isArray(d)&&Array.isArray(v)&&v.length===d.length&&v.every((n,i)=>typeof n===typeof d[i]&&(typeof n!=="number"||Number.isFinite(n))))out[k]=v.slice();
  }
+ if(value?.partyMode==="Encounter records")out.partyMode="Rare";
+ if(value?.partyMode==="Smart highlights")out.partyMode="Balanced";
+ if(value?.partyMode==="Detailed")out.partyMode="Frequent";
+ if(!Number.isFinite(value?.shakeStrength))out.shakeStrength=({Off:0,Subtle:50,Adaptive:100,Cinematic:130})[out.impactShake]??100;
  if(Object.hasOwn(legacyEffects,out.effect))out.effect=legacyEffects[out.effect];
  if(out.preset==="Inkblade")out.preset="Seraph";
  if(Object.hasOwn(motionAliases,out.motion))out.motion=motionAliases[out.motion];if(Object.hasOwn(motionAliases,out.heavyMotion))out.heavyMotion=motionAliases[out.heavyMotion];if(Object.hasOwn(layoutAliases,out.layout))out.layout=layoutAliases[out.layout];
- const limits={partyY:[15,85],emphasis:[0,100],glow:[0,100],anchorX:[5,95],anchorY:[5,95],criticalScale:[75,160],criticalWeight:[400,900],criticalLife:[75,160],scale:[50,200],iconScale:[60,140],iconOpacity:[20,100],iconGap:[0,20],weight:[400,900],spacing:[-1,4],outline:[0,4],shadow:[0,5],opacity:[20,100],precision:[0,3],effectIntensity:[0,100],speed:[50,180],distance:[25,180],fadeIn:[0,30],fadeOut:[10,70],hold:[0,60],regionWidth:[30,100],regionHeight:[30,100],gap:[0,30],maxVisible:[3,24],groupMs:[30,300],minDamage:[1,1e9]};
+ const limits={partyScale:[50,200],partyOpacity:[20,100],partyShake:[0,200],shakeStrength:[0,200],partyWidth:[180,800],partyHeight:[90,800],personalWidth:[180,800],personalHeight:[90,800],partyY:[15,85],emphasis:[0,100],glow:[0,100],anchorX:[5,95],anchorY:[5,95],criticalScale:[75,160],criticalWeight:[400,900],criticalLife:[75,160],scale:[50,200],iconScale:[60,140],iconOpacity:[20,100],iconGap:[0,20],weight:[400,900],spacing:[-1,4],outline:[0,4],shadow:[0,5],opacity:[20,100],precision:[0,3],effectIntensity:[0,100],speed:[50,180],distance:[25,180],fadeIn:[0,30],fadeOut:[10,70],hold:[0,60],regionWidth:[30,100],regionHeight:[30,100],gap:[0,30],maxVisible:[3,24],groupMs:[30,300],minDamage:[1,1e9]};
  for(const [k,[a,b]] of Object.entries(limits))out[k]=clamp(out[k],a,b);
- for(const [k,opts] of Object.entries({partyMode:["Off","Smart highlights","Encounter records","Detailed"],partySource:["All party","Selected teammate"],partySide:["Left","Right"],impactShake:shakeModes,overlapMode:overlapModes,duration:durationModes,effectTier:effectModes,iconMode:iconModes,displayMode:displayModes,criticalFont:["Same",...Object.keys(fonts)],motion:motions,heavyMotion:motions,effect:effects,layout:layouts,font:Object.keys(fonts),iconSide:["Left","Right"],iconShape:["Rounded","Square","Circle"],format:["Full","Compact","Precise"],group:["Individual","Combined","Accumulating","Largest hit"]}))if(!opts.includes(out[k]))out[k]=base[k];
+ for(const [k,opts] of Object.entries({partyMode:["Off","Rare","Balanced","Frequent"],partyMotion:["Fade","Rise","Impact","Spotlight"],partySource:["All party","Selected teammate"],partySide:["Left","Right"],impactShake:shakeModes,overlapMode:overlapModes,duration:durationModes,effectTier:effectModes,iconMode:iconModes,displayMode:displayModes,criticalFont:["Same",...Object.keys(fonts)],motion:motions,heavyMotion:motions,effect:effects,layout:layouts,font:Object.keys(fonts),iconSide:["Left","Right"],iconShape:["Rounded","Square","Circle"],format:["Full","Compact","Precise"],group:["Individual","Combined","Accumulating","Largest hit"]}))if(!opts.includes(out[k]))out[k]=base[k];
  for(const k of ["normalColor","criticalColor","strongColor","heavyColor"])if(!/^#[0-9a-f]{6}$/i.test(out[k]))out[k]=base[k];
  out.thresholds=out.thresholds.map(n=>Math.round(clamp(n,1,1e12-4))).sort((a,b)=>a-b);for(let i=1;i<4;i++)out.thresholds[i]=Math.max(out.thresholds[i],out.thresholds[i-1]+1);for(const k of ["precision","maxVisible","groupMs","minDamage"])out[k]=Math.round(out[k]);
  out.spacing=0;out.iconOpacity=100;out.iconGap=6;out.iconBorder=true;out.separator=true;out.precision=1;if(out.format==="Precise")out.format="Compact";
@@ -140,8 +144,9 @@ function shakeProfile(p,tier,hit,pressure=0,active=0,systemReduced=false){
  if(mode==="Off"||p.reducedMotion||systemReduced||hit.dot||hit.kind==="heal"||hit.kind==="incoming"||(hit.count||1)>1||hit.multi>0||(!hit.crit&&tier<3))return {amplitude:0,duration:0};
  const crowded=pressure>=8||active>=Math.max(3,Math.ceil(p.maxVisible*.6)),extreme=pressure>=24||active>=Math.min(8,p.maxVisible);
  if(extreme&&tier<4)return {amplitude:0,duration:0};
- const strength=mode==="Subtle"?.5:mode==="Cinematic"?1.3:1;
- const amplitude=Math.min(6,(tier>=4?5:tier===3?3.5:1.5)*strength*(extreme?.25:crowded?.45:1));
+ const strength=mode==="Subtle"?.5:mode==="Cinematic"?1.3:Number.isFinite(p.shakeStrength)?p.shakeStrength/100:1;
+ const amplitude=Math.min(16,(tier>=4?8:tier===3?4:2)*strength*(extreme?.25:crowded?.45:1));
+ if(!amplitude)return {amplitude:0,duration:0};
  return {amplitude,duration:tier>=4?160:tier===3?120:80};
 }
 function shakeRoom(rect,occupied,w,gap,mode,amplitude){
@@ -418,24 +423,29 @@ class PartyHighlights{
   this.active=this.active.filter(x=>x.until>now);
   this.recent=this.recent.filter(t=>now-t<1000);if(this.recent.length<64)this.recent.push(now);
   const key=h.actor+":"+h.actorName;let state=this.players.get(key);
-  if(!state){if(this.players.size>=8)this.players.delete(this.players.keys().next().value);state={samples:[],best:0,last:-Infinity};this.players.set(key,state);}
-  const sorted=state.samples.slice().sort((a,b)=>a-b),best=state.best;
-  state.best=Math.max(best,h.amount);state.samples.push(h.amount);if(state.samples.length>48)state.samples.shift();
+  if(!state){if(this.players.size>=8)this.players.delete(this.players.keys().next().value);state={samples:[],last:-Infinity};this.players.set(key,state);}
+  const sorted=state.samples.slice().sort((a,b)=>a-b);
+  state.samples.push(h.amount);if(state.samples.length>48)state.samples.shift();
   const busy=pressure||this.recent.length>=18;
-  const record=sorted.length>=8&&h.amount>best*1.04;
-  const q=p.partyMode==="Detailed"?.65:busy?.97:.88;
+  const q=busy?.98:p.partyMode==="Frequent"?.77:p.partyMode==="Balanced"?.90:.96;
   const threshold=sorted[Math.floor((sorted.length-1)*q)]||Infinity;
-  if(sorted.length<8||(p.partyMode==="Encounter records"?!record:h.amount<threshold))return null;
-  const rank=h.amount/Math.max(1,threshold),cooldown=busy?1100:p.partyMode==="Detailed"?350:p.partyMode==="Encounter records"?2500:750;
+  const relative=h.amount/Math.max(1,threshold),absolute=h.amount;
+  // A relative outlier must also be meaningful in absolute terms. Cold starts
+  // permit genuinely huge observed hits without inventing an encounter record.
+  const floor=p.partyMode==="Frequent"?15000:p.partyMode==="Balanced"?35000:75000;
+  if(absolute<floor||((sorted.length<8||relative<1)&&absolute<500000))return null;
+  const tier=absolute>=1000000?4:absolute>=350000||absolute>=150000&&relative>=2?3:2;
+  if(busy&&tier<3)return null;
+  const rank=absolute, cooldown=busy?1800:p.partyMode==="Frequent"?650:p.partyMode==="Balanced"?1250:2200;
   const existing=this.active.find(x=>x.key===key);
-  if(now-state.last<cooldown&&(!existing||h.amount<=existing.amount*1.25))return null;
-  const cap=busy?1:2;
-  if(existing){if(h.amount<=existing.amount)return null;this.active=this.active.filter(x=>x!==existing);}
-  if(this.active.length>=cap){
-   const weakest=this.active.slice().sort((a,b)=>a.rank-b.rank)[0];if(rank<=weakest.rank)return null;this.active=this.active.filter(x=>x!==weakest);
-  }
-  if(busy&&this.active.length)this.active=[];
-  const row={...h,key,rank,record:p.partyMode==="Encounter records",until:now+(record?1600:1100)};state.last=now;this.active.push(row);return row;
+  if(now-state.last<cooldown&&(!existing||absolute<=existing.amount*1.25))return null;
+  const cap=busy||p.partyMode==="Rare"?1:2;
+  if(existing&&absolute<=existing.amount)return null;
+  const candidates=this.active.filter(x=>x!==existing).sort((a,b)=>b.amount-a.amount);
+  if(candidates.length>=cap&&absolute<=candidates[cap-1].amount)return null;
+  this.active=candidates.slice(0,cap-1);
+  const row={...h,key,rank,tier,until:now+(tier===4?2800:tier===3?2100:1250)};
+  state.last=now;this.active.push(row);return row;
  }
 }
 function partyRenderer(container,resolveIcon){
@@ -443,17 +453,23 @@ function partyRenderer(container,resolveIcon){
  function remove(key){const node=nodes.get(key);node?.remove();nodes.delete(key);}
  function clear(){clearTimeout(timer);timer=0;for(const key of nodes.keys())remove(key);model.clear();}
  function schedule(){clearTimeout(timer);if(!model.active.length)return;timer=setTimeout(()=>{const now=Date.now();model.active=model.active.filter(x=>x.until>now);for(const key of nodes.keys())if(!model.active.some(x=>x.key===key))remove(key);schedule();},Math.max(1,Math.min(...model.active.map(x=>x.until))-Date.now()));}
- function configure(p){container.hidden=p.partyMode==="Off";container.parentElement.dataset.party=p.partyMode==="Off"?"off":p.partySide.toLowerCase();container.style.setProperty("--party-y",p.partyY+"%");}
+ function configure(p){container.hidden=p.partyMode==="Off";if(!container.classList.contains("party-independent"))container.parentElement.dataset.party=p.partyMode==="Off"?"off":"right";container.style.setProperty("--party-scale",p.partyScale/100);container.style.setProperty("--party-opacity",p.partyOpacity/100);}
  function hit(h,p,pressure=false){
   const row=model.offer(h,p,Date.now(),pressure);if(!row)return false;
   for(const key of nodes.keys())if(!model.active.some(x=>x.key===key)||key===row.key)remove(key);
   const el=document.createElement("div"),data=document.createElement("div"),label=document.createElement("small"),number=document.createElement("strong");
   el.className="party-pulse-hit";el.style.color=Object.hasOwn(partyColors,row.job)?partyColors[row.job]:"#d9e3f4";
   const url=resolveIcon?.(row.skill,row.name);if(url){const icon=document.createElement("img");icon.src=url;icon.alt="";icon.onerror=()=>icon.remove();el.append(icon);}
-  label.textContent=row.actorName+(row.record?" · Best":"");number.textContent=amountText(row.amount,{...p,format:"Compact"});data.append(label,number);
+  label.textContent=row.actorName+(row.job?" · "+row.job:"");number.textContent=amountText(row.amount,{...p,format:"Full"});
+  const skill=document.createElement("small");skill.className="party-skill";skill.textContent=typeof row.name==="string"&&row.name.trim()?row.name:"Skill "+row.skill;data.append(label,number,skill);el.dataset.tier=String(row.tier);
   if(row.multi>0){const count=document.createElement("small");count.textContent="Multi-hit";data.append(count);}
   el.append(data);container.append(el);nodes.set(row.key,el);
-  if(!p.reducedMotion&&typeof el.animate==="function")el.animate([{opacity:0,transform:"translateY(3px)"},{opacity:.86,transform:"translateY(0)"}],{duration:100,fill:"both"});else el.style.opacity=".86";
+  const reduced=p.reducedMotion||globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;const alpha=p.partyOpacity/100;
+  if(!reduced&&typeof el.animate==="function"){
+   const motion=pressure?"Fade":p.partyMotion, start=motion==="Rise"?"translateY(12px)":motion==="Impact"?"scale(.8)":motion==="Spotlight"?"scale(.92)":"none";
+   const duration=row.until-Date.now();el.animate([{opacity:0,transform:start},{offset:.1,opacity:alpha,transform:"none"},{offset:.85,opacity:alpha,transform:"none"},{opacity:0,transform:"none"}],{duration:Math.max(200,duration),fill:"both",easing:"ease-out"});
+   const strength=Math.min(16,(row.tier===4?8:row.tier===3?4:2)*p.partyShake/100);if(strength&&!pressure){el.animate([0,1,-.7,.45,-.2,0].map(x=>({translate:(x*strength)+"px 0"})),{duration:row.tier===4?180:110});}
+  }else el.style.opacity=String(alpha);
   schedule();return true;
  }
  return {hit,clear,configure,model};

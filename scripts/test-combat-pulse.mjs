@@ -73,7 +73,7 @@ console.log("Combat Pulse live scripts parse successfully");
 
 // Impact shake: defaults, suppression, adaptive damping and swept bounds.
 const shakePrefs=P.normalize();const crit={kind:"damage",crit:true};const normal={kind:"damage",crit:false};
-assert.equal(shakePrefs.impactShake,"Adaptive");assert.equal(P.normalize({impactShake:"bad"}).impactShake,"Adaptive");assert.equal(P.shakeProfile(shakePrefs,1,normal).amplitude,0);assert.equal(P.shakeProfile(shakePrefs,1,crit).duration,80);assert.equal(P.shakeProfile(shakePrefs,3,normal).duration,120);assert.equal(P.shakeProfile(shakePrefs,4,normal).duration,160);assert.ok(P.shakeProfile(shakePrefs,4,normal).amplitude>P.shakeProfile(shakePrefs,3,normal).amplitude);assert.ok(P.shakeProfile(shakePrefs,4,normal,12,0).amplitude<P.shakeProfile(shakePrefs,4,normal).amplitude);assert.equal(P.shakeProfile(shakePrefs,3,normal,24,0).amplitude,0);for(const h of [{...crit,dot:true},{...crit,kind:"heal"},{...crit,kind:"incoming"},{...crit,count:2},{...crit,multi:1}])assert.equal(P.shakeProfile(shakePrefs,4,h).amplitude,0);assert.equal(P.shakeProfile({...shakePrefs,reducedMotion:true},4,crit).amplitude,0);assert.equal(P.shakeProfile(shakePrefs,4,crit,0,0,true).amplitude,0);assert.equal(P.shakeProfile({...shakePrefs,impactShake:"Off"},4,crit).amplitude,0);assert.ok(P.shakeProfile({...shakePrefs,impactShake:"Cinematic"},4,crit).amplitude<=6);assert.ok(P.shakeProfile({...shakePrefs,impactShake:"Subtle"},4,crit).amplitude<P.shakeProfile(shakePrefs,4,crit).amplitude);
+assert.equal(shakePrefs.impactShake,"Adaptive");assert.equal(P.normalize({impactShake:"bad"}).impactShake,"Adaptive");assert.equal(P.shakeProfile(shakePrefs,1,normal).amplitude,0);assert.equal(P.shakeProfile(shakePrefs,1,crit).duration,80);assert.equal(P.shakeProfile(shakePrefs,3,normal).duration,120);assert.equal(P.shakeProfile(shakePrefs,4,normal).duration,160);assert.ok(P.shakeProfile(shakePrefs,4,normal).amplitude>P.shakeProfile(shakePrefs,3,normal).amplitude);assert.ok(P.shakeProfile(shakePrefs,4,normal,12,0).amplitude<P.shakeProfile(shakePrefs,4,normal).amplitude);assert.equal(P.shakeProfile(shakePrefs,3,normal,24,0).amplitude,0);for(const h of [{...crit,dot:true},{...crit,kind:"heal"},{...crit,kind:"incoming"},{...crit,count:2},{...crit,multi:1}])assert.equal(P.shakeProfile(shakePrefs,4,h).amplitude,0);assert.equal(P.shakeProfile({...shakePrefs,reducedMotion:true},4,crit).amplitude,0);assert.equal(P.shakeProfile(shakePrefs,4,crit,0,0,true).amplitude,0);assert.equal(P.shakeProfile({...shakePrefs,impactShake:"Off"},4,crit).amplitude,0);assert.ok(P.shakeProfile({...shakePrefs,impactShake:"Cinematic"},4,crit).amplitude<=16);assert.ok(P.shakeProfile({...shakePrefs,impactShake:"Subtle"},4,crit).amplitude<P.shakeProfile(shakePrefs,4,crit).amplitude);
 const shakeRect={left:10,right:90,top:10,bottom:30};assert.equal(P.shakeRoom(shakeRect,[],100,5,P.overlapModes[0],6).amplitude,5);assert.equal(P.shakeRoom(shakeRect,[{left:95,right:110,top:10,bottom:30}],120,5,P.overlapModes[0],6).amplitude,0);console.log("Adaptive shake and safe footprint tests passed");
 
 // Priority is visual only. Protect large hits against lower tiers and weaker
@@ -141,11 +141,18 @@ assert.deepEqual(P.visualCacheLimits(true),{images:24,measurements:128,pool:6});
 console.log("PASS bounded cosmetic cache pressure policy");
 
 
-// Party Pulse is opt-in, separate from personal grouping, and adaptive per actor.
-const pp=P.normalize({partyMode:"Smart highlights"});
+// Party Pulse uses real damage highlights rather than encounter records.
+const pp=P.normalize({partyMode:"Balanced"});
 assert.equal(P.normalize().partyMode,"Off");
-assert.equal(P.normalize({partyMode:"invalid",partyY:500}).partyMode,"Off");
-assert.equal(P.normalize({partyY:500}).partyY,85);
+assert.equal(P.normalize({partyMode:"Encounter records"}).partyMode,"Rare");
+assert.equal(P.normalize({partyMode:"Smart highlights"}).partyMode,"Balanced");
+assert.equal(P.normalize({partyMode:"Detailed"}).partyMode,"Frequent");
+assert.equal(P.normalize({partyScale:500,partyShake:999}).partyScale,200);
+assert.equal(P.normalize({partyShake:999}).partyShake,200);
+assert.equal(P.normalize({shakeStrength:999}).shakeStrength,200);
+assert.equal(P.normalize({impactShake:"Off"}).shakeStrength,0);
+assert.equal(P.shakeProfile({...P.normalize(),shakeStrength:200},4,{kind:"damage",crit:true}).amplitude,16);
+assert.equal(P.shakeProfile({...P.normalize(),shakeStrength:0},4,{kind:"damage",crit:true}).amplitude,0);
 const ph=(actor,amount,at=1000,extra={})=>({party:true,actor,actorName:"Player"+actor,job:"Cleric",amount,at,skill:1,target:2,kind:"damage",...extra});
 assert.equal(P.accepted(ph(1,100000),P.normalize()),false);
 let pm=new P.PartyHighlights();
@@ -157,7 +164,7 @@ assert.equal(pm.offer(ph(1,20000),pp,2100),null);
 assert(pm.offer(ph(1,90000),pp,2200));
 assert.equal(pm.active.length,1);
 for(let i=0;i<8;i++)pm.offer(ph(2,1000+i*100),pp,2300+i*100);
-assert(pm.offer(ph(2,8000),pp,3100),"Low-damage class is independently calibrated");
+assert(pm.offer(ph(2,38000),pp,3100),"Independent player thresholds with an absolute floor");
 assert(pm.active.length<=2);
 assert.equal(pm.offer(ph(3,999999,3200,{abyss:true}),pp,3200),null);
 assert.equal(pm.offer(ph(3,999999,3200,{dot:true}),pp,3200),null);
@@ -166,10 +173,11 @@ assert.equal(pm.offer(ph(2,999999),{...pp,partySource:"Selected teammate",partyN
 pm.clear();
 for(let actor=0;actor<100;actor++)for(let i=0;i<60;i++)pm.offer(ph(actor,1000+i*500),pp,4000+actor*100+i,true);
 assert(pm.players.size<=8);assert([...pm.players.values()].every(v=>v.samples.length<=48));assert(pm.recent.length<=64);assert(pm.active.length<=1);
+pm.clear();
+const rare=P.normalize({partyMode:"Rare"});
+const massive=pm.offer(ph(1,1200000),rare,1000);
+assert.equal(massive.tier,4);assert.equal(massive.until,3800);assert.equal(massive.record,undefined);
+assert.equal(pm.offer(ph(2,550000),rare,1200),null,"A smaller hit cannot replace a million hit");
+assert(pm.offer(ph(2,1500000),rare,1300));assert.equal(pm.active.length,1);
 pm.clear();assert.equal(pm.players.size,0);assert.equal(pm.active.length,0);
-const record=P.normalize({partyMode:"Encounter records"});
-for(let i=0;i<8;i++)pm.offer(ph(1,1000+i*100),record,1000+i*100);
-assert(pm.offer(ph(1,2500),record,2000)?.record);
-assert.equal(pm.offer(ph(1,2600),record,2100),null);
-assert.equal(pm.offer(ph(1,9000),record,15000),null,"Idle resets calibration");
-console.log("PASS party opt-in, per-player calibration, priorities, records, stale-hit and bounded pressure policies");
+console.log("PASS spotlight tiers, migrated modes, independent shake, absolute damage floor and bounded pressure");
