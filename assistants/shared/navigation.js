@@ -25,6 +25,18 @@ function targetSelector(){
   previous=key(selected);return selected;
  }};
 }
+// Estimate the bisector of a bright gold sector around the calibrated map center.
+// Reject weak or ambiguous sectors instead of publishing a guessed heading.
+function coneHeading(colors,w=192,h=192,aspect=1){
+ if(!colors||colors.length!==w*h||!finite(aspect)||aspect<=0)return null;
+ const bins=Array(72).fill(0),cx=(w-1)/2,cy=(h-1)/2;
+ const gold=(x,y)=>{const c=colors[Math.round(y)*w+Math.round(x)]||0,r=c>>16&255,g=c>>8&255,b=c&255;return Math.max(0,Math.min(r-150,g-125,r-b-22,g-b-12));};
+ for(let i=0;i<72;i++){const a=i*Math.PI/36;for(let k=18;k<=76;k+=3){const x=cx+Math.sin(a)*k/aspect,y=cy-Math.cos(a)*k;if(x>=1&&x<w-2&&y>=1&&y<h-2)bins[i]+=gold(x,y);}}
+ const scores=bins.map((_,i)=>{let v=0;for(let j=-9;j<=9;j++)v+=bins[(i+j+72)%72];return v;});
+ const best=scores.indexOf(Math.max(...scores)),peak=scores[best],other=Math.max(...scores.filter((_,i)=>Math.abs(delta(best*5,i*5))>=70));
+ if(peak<350||peak<other*1.35)return null;
+ return {degrees:best*5,confidence:1-other/peak};
+}
 function coordinate(word){if(!Number.isInteger(word)||word<0||word>0xffffffff)return NaN;bits.setUint32(0,word,true);return bits.getFloat32(0,true);}
 function pose(){
  let current=null,map=null,anchor=null,heading=null,lastAt=-Infinity;
@@ -119,5 +131,5 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={guidance,pose,controller,mount,norm,delta,targetSelector};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={guidance,pose,controller,mount,norm,delta,targetSelector,coneHeading};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
