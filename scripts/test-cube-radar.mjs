@@ -1,0 +1,85 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+
+export async function testCubeRadar(bundle) {
+ const panel=fs.readFileSync(path.join(bundle,'hidden-cube-radar/panel.js'),'utf8');
+ const widget=fs.readFileSync(path.join(bundle,'hidden-cube-radar/widget.js'),'utf8');
+ new vm.Script(widget);
+ const modelEnd=panel.indexOf('// hidden-cube-radar/panel.js');
+ assert.ok(modelEnd>0);
+ const create=vm.runInNewContext(panel.slice(0,modelEnd)+'return HiddenCubeRadar.create;}\ncube_panel(null,null)',{window:{}});
+ let now=10000;
+ const bits=new DataView(new ArrayBuffer(4));
+ const word=v=>{bits.setFloat32(0,v,true);return bits.getUint32(0,true);};
+ const point=(x=10000,y=10000,z=0)=>({x:word(x),y:word(y),z:word(z)});
+ const bag={name:'Test',serverId:1,inventory:[{place:'bag',item:610900001,count:10}]};
+ const spawn=(id=1,x=11000)=>({kind:4,template:1200039,object:id,...point(x)});
+ const m=create(()=>now,()=>now);
+ const record=(name,value,at=now)=>m.record(name,value,{at});
+ m.game(true);m.inventory(bag);record('map-position',{map:7,...point()});
+ record('cube-spawn',spawn());assert.equal(m.snapshot().targets[0].distance,10);
+ now+=7000;assert.equal(m.snapshot().targets[0].distance,10);assert.equal(m.snapshot().positionOld,true);
+ m.inventory({name:'Test',serverId:1});assert.equal(m.snapshot().targets.length,1);
+ record('map-position',{map:7});assert.equal(m.snapshot().targets[0].distance,10);
+ now+=24000;assert.equal(m.snapshot().targets.length,1);assert.equal(m.snapshot().targets[0].distance,undefined);
+ record('own-cast-position',{kind:2,actor:1,target:1,...point()});assert.equal(m.snapshot().targets[0].distance,10);
+ now+=200;record('own-cast-position',{kind:2,actor:1,target:1,...point(10150)});
+ now+=6001;assert.equal(m.snapshot().targets[0].distance,undefined);
+ record('cube-remove',{object:1,reason:4});assert.equal(m.snapshot().targets.length,0);
+ record('cube-spawn',spawn(),now-1);assert.equal(m.snapshot().targets.length,0);
+ now+=1;record('cube-spawn',spawn());assert.equal(m.snapshot().targets.length,1);
+ record('map-position',{map:20,...point()});assert.equal(m.snapshot().targets.length,0);assert.equal(m.snapshot().paused,true);
+ now+=1;record('map-position',{map:7,...point()});record('cube-spawn',spawn());assert.equal(m.snapshot().targets.length,1);
+ m.inventory({...bag,inventory:[]});assert.equal(m.snapshot().targets.length,0);
+ m.inventory(bag);assert.equal(m.snapshot().targets.length,1);
+ m.inventory({...bag,name:'Other'});assert.equal(m.snapshot().targets.length,0);
+ m.game(false);assert.equal(m.snapshot().positionUntil,null);
+
+ // Drive the real staged panel with a bounded fake host and deterministic timer.
+ now=10000;let seq=0;const timers=new Map(),listeners=new Map(),nodes=new Map();
+ const schedule=(fn,ms,repeat=0)=>{const id=++seq;timers.set(id,{fn,at:now+ms,repeat});return id;};
+ const cancel=id=>timers.delete(id);
+ const settle=async()=>{for(let i=0;i<40;i++)await Promise.resolve();};
+ async function advance(ms){
+  const end=now+ms;
+  while(true){
+   const due=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];
+   if(!due)break;
+   const [id,t]=due;now=t.at;timers.delete(id);
+   if(t.repeat)timers.set(id,{...t,at:now+t.repeat});
+   t.fn();await settle();
+  }
+  now=end;await settle();
+ }
+ const node=()=>({value:'',checked:false,valueAsNumber:100,textContent:'',style:{},classList:{toggle(){}},dataset:{},addEventListener(){},setAttribute(){},closest(){return null;}});
+ const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
+ let opens=0,closes=0,sends=0,ack=false,failOpen=4;
+ const event=(name,...args)=>{for(const fn of listeners.get(name)||[])fn(...args);};
+ const a2={
+  on(name,fn){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn);},
+  storage:{get:async()=>null,set:async()=>{}},now:()=>now,ready:async()=>{},
+  widgets:{locked:async()=>false,lock:async()=>{},open:async()=>{opens++;if(failOpen-->0)throw Error('transient open');},
+   close:async()=>{closes++;},send:async(name,data)=>{sends++;if(ack)event('widget-message',{name,data:{ack:data.id}});}}
+ };
+ const win={addEventListener(){},companionQuiet:true};
+ const context={window:win,document,a2,Date:class extends Date{static now(){return now;}},setTimeout:schedule,clearTimeout:cancel,
+  setInterval:(fn,ms)=>schedule(fn,ms,ms),clearInterval:cancel,
+  DirectionNavigation:{controller:()=>({update(){},active:()=>false,ready(){}}),targetSelector:()=>({reset(){},choose:()=>null}),cameraTracker:()=>({reset(){}})},
+  CubeWaypoint:{mountPreview(){}},console};
+ vm.runInNewContext(panel.slice(0,panel.indexOf('const real=window.a2;'))+'\ncube_panel(document,a2);',context);
+ await settle();
+ event('game',{running:true});event('character',bag);
+ event('decoded:map-position',{map:7,...point()},{at:now});
+ event('decoded:cube-spawn',spawn(),{at:now});
+ await advance(16000);assert.ok(opens>=5,'repeated transient opens recover beyond former retry limit');
+ await advance(4000);assert.ok(closes>=1,'lost acknowledgments recreate the widget');
+ ack=true;await advance(10000);assert.ok(opens>=6,'automatic reopen without manual action');assert.ok(sends>=3);
+ const before=opens;
+ event('decoded:cube-remove',{object:1,reason:4},{at:now});
+ await advance(10000);assert.equal(opens,before,'collected cube must not reopen during retry');
+ console.log('PASS staged Hidden Cube: pose expiry, partial bag, map/collection lifecycle and automatic overlay recovery');
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)await testCubeRadar(process.argv[2]);

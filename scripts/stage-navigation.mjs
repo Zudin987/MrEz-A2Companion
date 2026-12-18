@@ -46,47 +46,57 @@ edit(cube,'panel.js',s=>{
  s=once(s,'const widgetName = "radar";',`const widgetName = "radar";
   const navigation=DirectionNavigation.controller(a2);
   const navSelector=DirectionNavigation.targetSelector();
-  let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0;
+  let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0, navDisposed=false;
   const regionInput=document.getElementById("cube-minimap-region"),northInput=document.getElementById("cube-north-up");
-  let region=null, autoRegion=null, misses=0, nextSearch=0, confirmations=0;
-  function configure(){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;autoRegion=null;misses=0;confirmations=0;nextSearch=0;navEpoch++;void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
+  let region=null, autoRegion=null, nextSearch=0;
+  const cameraTracker=DirectionNavigation.cameraTracker();
+  function configure(){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;cameraTracker.reset();autoRegion=null;nextSearch=0;navEpoch++;void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
   regionInput.addEventListener("change",configure);northInput.addEventListener("change",configure);
   void a2.storage.get("cube-minimap-config").then(v=>{if(v){regionInput.value=v.region||"";northInput.checked=v.north===true;configure();}}).catch(()=>{});
   function sampleCamera(active){
-   if(!active||!northInput.checked){camera=null;navEpoch++;clearTimeout(navTimer);navTimer=null;return;}
+   if(navDisposed||!active||!northInput.checked){camera=null;cameraTracker.reset();navEpoch++;clearTimeout(navTimer);navTimer=null;return;}
    if(navSampling||navTimer!==null)return;
    navTimer=setTimeout(async()=>{navTimer=null;navSampling=true;const epoch=navEpoch;
     try{
      const roi=region||autoRegion;
      if(!roi){
-      if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){autoRegion=DirectionNavigation.locateMinimap(full.colors,full.rect.width/full.rect.height);confirmations=0;misses=0;}}
+      if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){autoRegion=DirectionNavigation.locateMinimap(full.colors,full.rect.width/full.rect.height);}}
      }else{
       const sample=await a2.sampleCubeMinimap(roi);
       if(epoch===navEpoch){const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const h=sample&&DirectionNavigation.coneHeading(sample.colors,192,192,aspect);
-       if(h){misses=0;confirmations++;camera=(region||confirmations>=3)?{degrees:h.degrees,until:Date.now()+180}:null;}
-       else{camera=null;confirmations=0;if(++misses>=4&&!region){autoRegion=null;misses=0;}}
+       camera=cameraTracker.sample(h,Date.now(),!!region);
+       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;cameraTracker.reset();nextSearch=Date.now()+500;}
       }
      }
     }
-    catch{camera=null;}finally{navSampling=false;if(epoch===navEpoch)update();}
+    catch{if(epoch===navEpoch){camera=cameraTracker.sample(null,Date.now(),!!region);if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;cameraTracker.reset();nextSearch=Date.now()+500;}}}
+    finally{navSampling=false;if(!navDisposed)refreshNavigation();}
    },region||autoRegion?34:250);
   }
-  window.addEventListener("pagehide",()=>{navEpoch++;clearTimeout(navTimer);},{once:true});
+  function refreshNavigation(state=model.snapshot()){
+    if(navDisposed)return;
+    const navActive=navEnabled&&preferences.enabled&&state.running&&!state.paused&&state.positionUntil>Date.now();
+    if(!navActive)navSelector.reset();
+    const target=navActive?navSelector.choose(state.targets):null;
+    sampleCamera(!!target);
+    navigation.update(target?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,positionOld:state.positionOld,projection:state.projection,heading:{camera,travel:state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
+  }
+  window.addEventListener("pagehide",()=>{navDisposed=true;navEpoch++;clearTimeout(navTimer);},{once:true});
   const navToggle=document.getElementById("directional-navigation");
   navToggle.disabled=true;
   CubeWaypoint.mountPreview(document.getElementById("cube-waypoint-preview"));
   navToggle.addEventListener("change",()=>{navEnabled=navToggle.checked;void a2.storage.set("directional-navigation",navEnabled).catch(()=>{});update();});
   void a2.storage.get("directional-navigation").catch(()=>false).then(v=>{navEnabled=v===true;navToggle.checked=navEnabled;navToggle.disabled=false;update();});`);
  s=once(s,'      render(state);\n      try {',`      render(state);
-      const navActive=navEnabled&&preferences.enabled&&state.running&&!state.paused&&state.positionUntil;
-      if(!navActive)navSelector.reset();
-      sampleCamera(!!navActive);
-      const navTarget=navActive?navSelector.choose(state.targets):null;
-      navigation.update(navEnabled&&preferences.enabled&&state.running&&!state.paused&&navTarget&&state.positionUntil?{east:navTarget.east,north:navTarget.north,height:navTarget.height,until:state.positionUntil,projection:state.projection,heading:{camera,travel:state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
+      refreshNavigation(state);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
+ s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
+ s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
+ s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();navSelector.reset();navEpoch++; }');
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');
  return s;
 });
 assert.equal(raidSnapshot(),raidBefore,'Navigation must not modify any Boss Telegraph asset or decoder');
 console.log('Staged Hidden Cube navigation; Boss Telegraph bundle unchanged');
+

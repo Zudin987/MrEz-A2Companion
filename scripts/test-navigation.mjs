@@ -77,3 +77,14 @@ console.log("PASS navigation: transient open/send/close recovery, automatic expi
  select.reset();assert.equal(select.choose([cube('a',11),cube('b',10)]).id,'b');
 }
 console.log('PASS cube target hysteresis and collection fallback');
+
+{
+ const c=N.cameraTracker();const h={degrees:359,confidence:.8};
+ assert.equal(c.sample(h,1000),null);assert.equal(c.sample(h,1034),null);
+ assert.equal(c.sample(h,1068).degrees,359);
+ assert.equal(c.sample(null,1100).degrees,359);
+ assert.ok(Math.abs(N.delta(359,c.sample({...h,degrees:1},1200).degrees))<2);
+ assert.equal(c.sample(null,2800),null);assert.equal(c.rediscover(3000),false);assert.equal(c.rediscover(5300),true);
+ c.reset();assert.equal(c.sample(h,5400),null);assert.equal(c.sample(h,5434,true).degrees,359);
+}
+console.log('PASS camera dropout retention, wrap smoothing and rediscovery hysteresis');
