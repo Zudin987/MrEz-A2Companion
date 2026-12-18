@@ -54,8 +54,9 @@ assert.equal(framePacing.take(16,1000).hits.length,1);
 assert.equal(framePacing.take(32,1000).hits.length,1);
 
 // Simplified settings migrate without losing grouping, placement or colors.
+const clean=P.simplifyLook(P.preset("Clean Combat"));assert.equal(clean.preset,"Clean Combat");assert.equal(clean.displayMode,"Fixed — Replace");assert.equal(clean.motion,"Still");assert.equal(clean.effect,"Clean");assert.equal(clean.impactShake,"Off");assert.equal(clean.iconMode,"Fixed icon size");assert.deepEqual(P.normalize(clean).tierLife,clean.tierLife);
 const oldLook=P.simplifyLook({preset:"Phantom",group:"Combined",groupMs:300,iconMode:"Independent scaling",fadeIn:30,normalColor:"#123456",anchorX:20,adaptive:false});
-assert.equal(P.featuredPresets.length,7);assert.equal(oldLook.preset,"Custom");assert.equal(oldLook.group,"Combined");assert.equal(oldLook.groupMs,100);assert.equal(oldLook.normalColor,"#123456");assert.equal(oldLook.anchorX,20);assert.equal(oldLook.iconMode,P.iconModes[0]);assert.equal(oldLook.adaptive,true);
+assert.equal(P.featuredPresets.length,8);assert.equal(oldLook.preset,"Custom");assert.equal(oldLook.group,"Combined");assert.equal(oldLook.groupMs,100);assert.equal(oldLook.normalColor,"#123456");assert.equal(oldLook.anchorX,20);assert.equal(oldLook.iconMode,P.iconModes[0]);assert.equal(oldLook.adaptive,true);
 const look=P.simplifyLook();const idle=P.animationProfile(look,1,false,0,0),busy=P.animationProfile(look,1,false,25,8);assert.ok(busy.life<idle.life);assert.ok(idle.enter*idle.life<=35.001);assert.ok(idle.opacityStart>=.7);assert.equal(P.animationProfile(look,4,true,50,10).life,P.animationProfile(look,4,true,0,0).life);
 // A low hit must not evict a stronger hit just because it arrived earlier.
 const priorityStream=new P.StreamQueue();priorityStream.push(event(1000,100000),0);priorityStream.push(event(1001,500),0);for(let i=2;i<128;i++)priorityStream.push(event(1000+i,1000),0);
@@ -79,7 +80,7 @@ const shakeRect={left:10,right:90,top:10,bottom:30};assert.equal(P.shakeRoom(sha
 // same-tier hits, preserve the duration setting and bound the maximum hold.
 const priority=P.normalize({adaptive:false});
 const life=t=>P.animationProfile(priority,t,false,0,0).life;
-assert.deepEqual([0,1,2,3,4].map(life),[650,950,1350,2200,3000]);
+assert.deepEqual([0,1,2,3,4].map(life),[455,665,945,1540,2100]);
 assert(P.animationProfile(P.normalize({duration:"Long"}),4,false,0,0).life>life(4));
 assert(P.animationProfile(P.normalize({duration:"Long",speed:50,criticalLife:160}),4,true,0,0).life<=4500);
 const oldMajor={tier:3,amount:100000,born:1000};
