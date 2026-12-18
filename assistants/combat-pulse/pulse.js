@@ -50,7 +50,7 @@ function normalize(value={}){
  if(!effectModes.includes(value?.effectTier)&&Array.isArray(value?.tierEffect)&&value.tierEffect.length===5){if(value.tierEffect.slice(0,3).some(Boolean))out.effectTier="All hits";else if(!value.tierEffect[3]&&value.tierEffect[4])out.effectTier="Exceptional only";else if(!value.tierEffect.some(Boolean))out.effect="Clean";}
  out.tierScale=[-22,0,18,38,58].map(delta=>Math.round(100+delta*out.emphasis/65));
  out.tierIcon=out.tierIcon.map(n=>clamp(n,50,180));
- const durationFactor=out.duration==="Short"?.72:out.duration==="Long"?1.35:1;out.tierLife=[650,950,1350,2200,3000].map(n=>Math.round(n*durationFactor*.7));
+ const durationFactor=out.duration==="Short"?.72:out.duration==="Long"?1.35:1;out.tierLife=[650,950,1350,2200,3000].map(n=>Math.round(n*durationFactor*.35));
  out.tierEffect=tiers.map((_,i)=>out.effectTier==="All hits"||i>=(out.effectTier==="Exceptional only"?4:3));
  return out;
 }

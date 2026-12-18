@@ -80,7 +80,7 @@ const shakeRect={left:10,right:90,top:10,bottom:30};assert.equal(P.shakeRoom(sha
 // same-tier hits, preserve the duration setting and bound the maximum hold.
 const priority=P.normalize({adaptive:false});
 const life=t=>P.animationProfile(priority,t,false,0,0).life;
-assert.deepEqual([0,1,2,3,4].map(life),[455,665,945,1540,2100]);
+assert.deepEqual([0,1,2,3,4].map(life),[228,333,473,770,1050]);
 assert(P.animationProfile(P.normalize({duration:"Long"}),4,false,0,0).life>life(4));
 assert(P.animationProfile(P.normalize({duration:"Long",speed:50,criticalLife:160}),4,true,0,0).life<=4500);
 const oldMajor={tier:3,amount:100000,born:1000};
