@@ -114,3 +114,10 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 #pulse-resize{display:none;position:absolute;right:2px;bottom:2px;z-index:20;border:0;border-radius:5px;background:#263248;color:#e0c48e;width:24px;height:24px;cursor:nwse-resize;touch-action:none}
 [data-unlocked=true] #pulse-resize{display:block}
 .pulse-widget [data-channel=party][data-unlocked=true]::after{content:"Drag Party Pulse"}
+
+/* Clear teammate identity and stable icon placement, including unavailable art. */
+.party-pulse-hit .party-player{font-size:calc(14px * var(--party-scale,1));font-weight:800;letter-spacing:.15px;color:inherit;text-shadow:0 1px 3px #000,0 0 5px #000}
+.party-pulse-hit .party-skill{font-size:calc(11.5px * var(--party-scale,1));color:#e8edf7;font-weight:600}
+.party-pulse-hit .party-icon{width:calc(30px * var(--party-scale,1));height:calc(30px * var(--party-scale,1));flex:none;display:grid;place-items:center;border-radius:5px;overflow:hidden;background:#182333b3;color:#dbe5f5;font-size:calc(16px * var(--party-scale,1));border:1px solid #a6b9d249;box-sizing:border-box}
+.party-pulse-hit[data-tier="4"] .party-icon{width:calc(42px * var(--party-scale,1));height:calc(42px * var(--party-scale,1))}
+.party-pulse-hit .party-icon img{width:100%;height:100%;object-fit:cover;border-radius:0}

@@ -1,4 +1,4 @@
-let previous="",collapsed=false,current=null,lastMode=null,modeEffect=null,grip=null,drag=null,meterLocked=false,wallpaperRequest=null,wallpaperValue=null;
+let previous="",collapsed=false,current=null,lastMode=null,modeEffect=null,grip=null,drag=null,meterLocked=false;
 const root=document.getElementById("meter");
 document.documentElement.classList.add("meter-overlay-document");
 const detailWindow=a2.widget.name==="player-details";
@@ -114,6 +114,8 @@ function syncTracking(prefs,standby){
  trackingFields.warning.hidden=!(t.abyss||t.scope==="nearby");trackingFields.warning.textContent=t.abyss?"Abyss may increase CPU/RAM usage.":"Nearby damage depends on data received by your client.";
  trackingPanel.hidden=!trackingOpen;
 }
+const wallpaperDelivery=StandbyCard.wallpaperDelivery(revision=>a2.widget.post({action:"standby-wallpaper",revision}),value=>StandbyCard.setWallpaper(root,value));
+window.addEventListener("pagehide",()=>wallpaperDelivery.dispose(),{once:true});
 function paint(){if(!current)return;root.hidden=false;
  const standby=current.standby;
  root.classList.toggle("is-standby",!!standby);
@@ -128,17 +130,7 @@ function paint(){if(!current)return;root.hidden=false;
  });
  // One cached photo, one request per revision. Combat can be the first
  // visible mode after startup; artwork-free styles never need a new fetch.
- const revision=current.wallpaperRevision||0;
- const needsWallpaper=!!standby||prefs.headerStyle==="portrait";
- if(revision!==wallpaperRequest){
-  wallpaperValue=null;
-  wallpaperRequest=null;
-  if(!revision||needsWallpaper){
-   wallpaperRequest=revision;
-   if(revision)void a2.widget.post({action:"standby-wallpaper",revision}).catch(()=>{if(wallpaperRequest===revision)wallpaperRequest=null;});
-  }
- }
- StandbyCard.setWallpaper(root,wallpaperValue);
+ wallpaperDelivery.sync(current.wallpaperRevision,!!standby||prefs.headerStyle==="portrait");
  syncTracking(prefs,standby);syncUpdate();
  if(!updateRequested){updateRequested=true;void a2.widget.post({action:"update-status"}).catch(()=>{updateRequested=false;});}
  if(!grip){grip=document.createElement("span");grip.className="meter-resize";grip.title="Drag to resize overlay";root.append(grip);
@@ -182,11 +174,11 @@ a2.on("widget",data=>{
  if(!data)return;
  if(Object.hasOwn(data,"companionUpdate")){updateState=data.companionUpdate;syncUpdate();return;}
  if(Object.hasOwn(data,"standbyWallpaper")){
-  if(data.revision===wallpaperRequest&&data.revision===current?.wallpaperRevision){wallpaperValue=StandbyCard.validWallpaper(data.standbyWallpaper)?data.standbyWallpaper:null;StandbyCard.setWallpaper(root,wallpaperValue);}
+  wallpaperDelivery.receive(data.revision,data.standbyWallpaper);
   return;
  }
  const sig=data.companionRevision||JSON.stringify(data);
- if(sig===previous&&!((data.standby||data.prefs?.headerStyle==="portrait")&&wallpaperRequest===null)){reportBoss();return;}
+ if(sig===previous){reportBoss();return;}
  previous=sig;current=data;paint();reportBoss();
 });
 

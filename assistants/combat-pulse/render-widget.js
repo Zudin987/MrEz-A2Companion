@@ -1,6 +1,6 @@
 "use strict";
 const stage=document.getElementById("stage");let engine=null,channel="personal";
-const party=CombatPulse.partyRenderer(document.getElementById("party-stage"),(id,name)=>CombatIcons.resolve(id,"skill",name));
+const party=CombatPulse.partyRenderer(document.getElementById("party-stage"),(id,name,job)=>CombatIcons.resolve(id,"skill",name,job));
 let memoryPressure=false;
 let prefs=CombatPulse.normalize(),last=0,epoch="",signature="",flushTimer=0,frame=0;
 const buffer=new CombatPulse.HitBuffer(),queue=new CombatPulse.StreamQueue();
@@ -26,7 +26,7 @@ function schedule(){
 a2.on("widget",view=>{
  if(!view||typeof view!=="object")return;
  channel=view.channel==="party"?"party":"personal";stage.dataset.channel=channel;
- if(channel==="personal"&&!engine)engine=CombatPulse.renderer(document.getElementById("personal-stage"),(id,name)=>CombatIcons.resolve(id,"skill",name));
+ if(channel==="personal"&&!engine)engine=CombatPulse.renderer(document.getElementById("personal-stage"),(id,name,job)=>CombatIcons.resolve(id,"skill",name,job));
  if(view.epoch!==epoch){clearTimeout(ackTimer);ackTimer=0;epoch=view.epoch;last=0;clear();engine?.reset();latencySum=latencyCount=stale=diagAt=0;}
  memoryPressure=view.memoryPressure===true;engine?.setMemoryPressure(memoryPressure);
  const relevant=Object.fromEntries(Object.entries(view.prefs||{}).filter(([k])=>channel==="party"?k.startsWith("party")||k==="reducedMotion":!k.startsWith("party")));const next=JSON.stringify(relevant);if(next!==signature){signature=next;prefs=CombatPulse.normalize(view.prefs);clear();party.configure(prefs);}
