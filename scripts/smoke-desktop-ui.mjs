@@ -1076,7 +1076,15 @@ try{
    assert.equal(await toggle.getAttribute('role'),'switch');
    assert.equal(await frame.locator('.pulse-tabs [role=tab]').count(),4);
    await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
-   assert.equal(await frame.locator('.pulse-preset').count(),7);
+   assert.equal(await frame.locator('.pulse-preset').count(),8);
+   await frame.locator('[data-preset="Clean Combat"]').click();
+   await frame.getByRole('tab',{name:'Layout & Position',exact:true}).click();
+   assert.equal(await frame.locator('#pulse-displayMode').inputValue(),'Fixed — Replace');
+   await frame.locator('#pulse-displayMode').selectOption('Dynamic');
+   await frame.getByRole('tab',{name:'Motions & Effects',exact:true}).click();
+   await frame.locator('#pulse-impactShake').selectOption('Adaptive');
+   await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
+   await frame.locator('[data-preset="Signature"]').click();
    assert.equal(await frame.locator('#pulse-iconMode').inputValue(),'Match damage number size');
    for(const removed of ['spacing','precision','separator','iconOpacity','iconGap','iconBorder'])assert.equal(await frame.locator('#pulse-'+removed).count(),0);
    assert.deepEqual(await frame.locator('#pulse-iconMode option').evaluateAll(nodes=>nodes.map(n=>n.value)),['Match damage number size','Fixed icon size']);
