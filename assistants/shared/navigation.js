@@ -37,6 +37,26 @@ function coneHeading(colors,w=192,h=192,aspect=1){
  if(peak<350||peak<other*1.35)return null;
  return {degrees:best*5,confidence:1-other/peak};
 }
+// Search a downscaled client frame for a compact gold sector with a pale
+// center marker. Return no candidate when competing regions score similarly.
+function locateMinimap(colors,aspect){
+ const w=480,h=270;if(!colors||colors.length!==w*h||!finite(aspect)||aspect<=0)return null;
+ const candidates=[],pixel=(x,y)=>colors[y*w+x]||0;
+ for(let y=20;y<h-20;y+=3)for(let x=20;x<w-20;x+=3){
+  let white=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const c=pixel(x+dx,y+dy),r=c>>16&255,g=c>>8&255,b=c&255;if(Math.min(r,g,b)>185&&Math.max(r,g,b)-Math.min(r,g,b)<55)white++;}
+  if(white<3||white>20)continue;
+  for(const radius of [20,28,38,50,65]){
+   const rx=Math.round(radius*w/(h*aspect));if(x-rx<0||x+rx>=w||y-radius<0||y+radius>=h)continue;
+   const n=48,patch=new Uint32Array(n*n);
+   for(let j=0;j<n;j++)for(let i=0;i<n;i++)patch[j*n+i]=pixel(Math.round(x+(i/(n-1)*2-1)*rx),Math.round(y+(j/(n-1)*2-1)*radius));
+   const scaled=new Uint32Array(192*192);for(let j=0;j<192;j++)for(let i=0;i<192;i++)scaled[j*192+i]=patch[(j>>2)*48+(i>>2)];
+   const heading=coneHeading(scaled);if(heading&&heading.confidence>.42)candidates.push({x,y,rx,radius,score:heading.confidence});
+  }
+ }
+ candidates.sort((a,b)=>b.score-a.score);const best=candidates[0];if(!best)return null;
+ if(candidates.some(c=>Math.hypot(c.x-best.x,c.y-best.y)>20&&c.score>best.score-.12))return null;
+ return [Math.round((best.x-best.rx)*1000/w),Math.round((best.y-best.radius)*1000/h),Math.round(best.rx*2000/w),Math.round(best.radius*2000/h)];
+}
 function coordinate(word){if(!Number.isInteger(word)||word<0||word>0xffffffff)return NaN;bits.setUint32(0,word,true);return bits.getFloat32(0,true);}
 function pose(){
  let current=null,map=null,anchor=null,heading=null,lastAt=-Infinity;
@@ -131,5 +151,5 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={guidance,pose,controller,mount,norm,delta,targetSelector,coneHeading};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={guidance,pose,controller,mount,norm,delta,targetSelector,coneHeading,locateMinimap};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
