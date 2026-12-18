@@ -65,3 +65,15 @@ console.log("PASS navigation: collection during asynchronous opening never sends
  opens=0;const fresh={...target,until:now+1000};c.update(fresh);await settle();c.update(null);await settle();await advance(1000);assert.equal(opens,1);assert.equal(c.active(),false);assert.equal(timers.size,0);
 }
 console.log("PASS navigation: transient open/send/close recovery, automatic expiry and no resurrection");
+
+{
+ const select=N.targetSelector(),cube=(id,distance)=>({id,distance,east:distance,north:0,height:0});
+ assert.equal(select.choose([cube('a',10),cube('b',12)]).id,'a');
+ assert.equal(select.choose([cube('a',11),cube('b',10)]).id,'a');
+ assert.equal(select.choose([cube('a',20),cube('b',10)]).id,'b');
+ assert.equal(select.choose([cube('a',20)]).id,'a');
+ assert.equal(select.choose([]),null);
+ assert.equal(select.choose([cube('a',NaN)]),null);
+ select.reset();assert.equal(select.choose([cube('a',11),cube('b',10)]).id,'b');
+}
+console.log('PASS cube target hysteresis and collection fallback');
