@@ -112,7 +112,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option
         // Read the foreground game's visible client area through the same
         // screen DC used by Companion's screenshot code, with no layered capture flag.
         let (roi_x,roi_y,roi_width,roi_height,columns,rows)=if let Some([x,y,w,h])=cube_roi {
-            (origin.x+width*x/1000,origin.y+height*y/1000,(width*w/1000).max(1),(height*h/1000).max(1),192,192)
+            (origin.x+width*x/1000,origin.y+height*y/1000,(width*w/1000).max(1),(height*h/1000).max(1),if w==1000 {480}else{192},if h==1000 {270}else{192})
         } else {(roi_x,roi_y,roi_width,roi_height,COLUMNS,ROWS)};
         let source = GetDC(None);
         if source.0.is_null() {
@@ -192,7 +192,7 @@ pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: 
         return Err("Cube sampling unavailable".into());
     }
     let [x,y,w,h]=roi;
-    if x<0 || y<0 || !(40..=500).contains(&w) || !(40..=500).contains(&h) || x>1000-w || y>1000-h {return Err("Invalid minimap region".into());}
+    if roi != [0,0,1000,1000] && (x<0 || y<0 || !(40..=500).contains(&w) || !(40..=500).contains(&h) || x>1000-w || y>1000-h) {return Err("Invalid minimap region".into());}
     #[cfg(target_os="windows")]
     {
         use std::sync::Mutex;
