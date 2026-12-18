@@ -423,3 +423,17 @@ assert.deepEqual(JSON.parse(JSON.stringify(m.cosmeticPatch({rowStyle:"relay",hea
 assert.equal(m.activityLook({rowStyle:"flat",headerStyle:"original"},{rowStyle:"relay",headerStyle:"relay"},"dungeon").headerStyle,"relay");
 assert.equal(m.appearanceDefaults.rowStyle,"original");
 console.log("PASS Relay layout validation, scoped appearance and backwards compatibility");
+
+// Refined Relay look is cosmetic only and remains compatible with legacy profiles.
+assert.deepEqual(JSON.parse(JSON.stringify(m.cosmeticPatch({panelSurfaceOpacity:-8,relayHeaderOpacity:120,columnSpacing:12,cpPresentation:"badge",rateSuffix:true,opacity:35,metric:"damage"}))),{panelSurfaceOpacity:-1,relayHeaderOpacity:100,columnSpacing:10,cpPresentation:"badge",rateSuffix:true});
+assert.equal(m.appearance({cpPresentation:"unknown"}).cpPresentation,undefined);
+assert.equal(m.appearanceDefaults.panelSurfaceOpacity,-1);
+assert.equal(m.appearanceDefaults.rateSuffix,false);
+assert.equal(m.numberLabel(591924,"full",true),"591,924/s");
+assert.equal(m.numberLabel(591924,"full",false),"591,924");
+assert.equal(m.numberLabel(NaN,"full",true),"—");
+assert.equal(m.numberLabel(9580000,"original",true),"9.58M/s");
+assert.equal(m.compactPower(634400),"634.4K");
+assert.equal(m.compactPower(1320000),"1.3M");
+assert.equal(m.compactPower(undefined),"");
+console.log("PASS independent panel and column controls, CP formatting and DPS rate units");

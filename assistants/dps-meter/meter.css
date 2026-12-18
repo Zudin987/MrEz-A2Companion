@@ -1582,3 +1582,63 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
   .meter[data-row-style=relay]:not(.wide-type) :is(.meter-head,.meter-row){--rank-w:21px;--dps-w:58px}
   .meter[data-row-style=relay]:not(.wide-type,.hide-share) :is(.meter-head,.meter-row){--share-w:46px}
 }
+
+/* Independent panel opacity preserves the foreground and standby photograph.
+   Auto continues to follow the established transparency slider. */
+.meter:not(.is-standby)::before{opacity:var(--v-panel-surface,var(--alpha))}
+.meter[data-header-style=relay]:not(.is-standby) .meter-summary{
+  background:rgba(15,23,31,var(--v-relay-header,calc(var(--alpha)*.85)));
+}
+.meter[data-header-style=relay]:not(.is-standby) :is(.group-pace,.party-summary){
+  background:rgba(15,28,36,var(--v-relay-header,calc(var(--alpha)*.8)));
+}
+.meter[data-header-style=relay]:not(.is-standby) .meter-summary .clock{
+  font-size:calc(14px * var(--v-header-size,1));font-weight:750;font-variant-numeric:tabular-nums;
+}
+.meter[data-header-style=relay]:not(.is-standby) .hp-numbers{font-weight:700;color:#f1f4f8}
+.meter[data-header-style=relay]:not(.is-standby) .target-hp-label{font-size:14px}
+.meter[data-header-style=relay]:not(.is-standby) .boss-stagger{font-weight:650;color:#bce4df}
+.meter[data-header-style=relay]:not(.is-standby) .stagger-track{height:5px}
+.meter[data-header-style=relay]:not(.is-standby) .stagger-fill{background:linear-gradient(90deg,#287e79,#72cfc0)}
+.meter[data-header-style=relay]:not(.is-standby) .boss-stagger[data-full=true] .stagger-fill{background:var(--gold)}
+/* Space belongs inside visible columns, not between zero-width hidden columns. */
+.meter.v-column-spacing .meter-row .player{gap:var(--v-column-space)}
+.meter.v-column-spacing :is(.meter-row,.meter-head) :is(.metric,.now-dps,.damage-col){padding-right:var(--v-column-space)}
+.meter.v-column-spacing :is(.meter-row,.meter-head) .share{padding-right:var(--v-column-space)}
+.meter[data-cp-presentation=badge] .meter-row .power:not(:empty){
+  padding:1px 4px;border:1px solid currentColor;border-radius:4px;
+  background:#101c2366;line-height:1.15;font-variant-numeric:tabular-nums;
+}
+.meter[data-cp-presentation=labeled] .meter-row .power:not(:empty)::before{
+  content:"CP ";font-size:.77em;opacity:.8
+}
+/* Wider primary rate, with a compact fallback only when the cell cannot fit the
+   complete value. Distinct separated rank and tapered class gauge stay intact. */
+.meter[data-row-style=relay][data-number-format=full] :is(.meter-row,.meter-head){--dps-w:99px}
+.meter[data-row-style=relay][data-number-format=full]:not(.hide-share) :is(.meter-row,.meter-head){--share-w:53px}
+.meter[data-row-style=relay][data-number-format=full]:not(.hide-now) :is(.meter-row,.meter-head){--now-w:66px}
+.meter[data-row-style=relay][data-number-format=full]:not(.hide-damage) :is(.meter-row,.meter-head){--damage-w:69px}
+.meter[data-row-style=relay][data-number-format=full] .meter-row :is(.metric,.now-dps,.damage-col){container-type:inline-size}
+.meter[data-row-style=relay][data-number-format=full] .meter-row .long-number .number-full{display:none}
+.meter[data-row-style=relay][data-number-format=full] .meter-row .long-number .number-short{display:inline}
+@container(min-width:74px){
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .long-number:is([data-digits="8"],[data-digits="9"]) .number-full{display:inline}
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .long-number:is([data-digits="8"],[data-digits="9"]) .number-short{display:none}
+}
+@container(min-width:94px){
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .long-number:is([data-digits="10"],[data-digits="11"]) .number-full{display:inline}
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .long-number:is([data-digits="10"],[data-digits="11"]) .number-short{display:none}
+}
+@container(min-width:110px){
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .long-number[data-digits="12"] .number-full{display:inline}
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .long-number[data-digits="12"] .number-short{display:none}
+}
+@container(min-width:500px){
+ .meter[data-row-style=relay][data-number-format=full] :is(.meter-row,.meter-head){--dps-w:119px}
+}
+@container(max-width:360px){
+ .meter[data-row-style=relay][data-number-format=full] :is(.meter-row,.meter-head){--rank-w:21px;--dps-w:88px}
+ .meter[data-row-style=relay][data-number-format=full]:not(.hide-share) :is(.meter-row,.meter-head){--share-w:47px}
+ .meter[data-row-style=relay] .meter-row .player-deaths{display:none}
+ .meter[data-row-style=relay][data-cp-presentation=badge] .meter-row .power:not(:empty){padding-inline:2px}
+}

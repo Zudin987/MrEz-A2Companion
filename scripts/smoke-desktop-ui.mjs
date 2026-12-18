@@ -820,6 +820,15 @@ try{
 
  assert.equal(await liveSample.getAttribute('data-row-style'),'relay');
  assert.equal(await liveSample.getAttribute('data-header-style'),'relay');
+ assert.equal(await liveSample.getAttribute('data-number-format'),'full');
+ assert.equal(await liveSample.getAttribute('data-cp-presentation'),'badge');
+ assert.equal(await liveSample.evaluate(e=>getComputedStyle(e,'::before').opacity),'0.05');
+ assert.equal(await liveSample.locator('.meter-row:not(.dead) .power').first().evaluate(e=>getComputedStyle(e).borderTopStyle),'solid');
+ const relayMetric=liveSample.locator('.meter-row:not(.dead) .metric').first();
+ assert.match(await relayMetric.getAttribute('aria-label'),/\/s$/);
+ assert.match(await relayMetric.getAttribute('aria-label'),/,/);
+ assert(await relayMetric.evaluate(e=>{const row=e.closest('.meter-row');return e.getBoundingClientRect().right<=row.getBoundingClientRect().right+1;}));
+
  assert(await liveSample.locator('.meter-row:not(.dead):not(.is-exiting)').first().evaluate(e=>{
   const rank=e.querySelector('.rank').getBoundingClientRect(),track=e.querySelector('.meter-track').getBoundingClientRect(),name=e.querySelector('.name').getBoundingClientRect();
   return rank.right<=track.left+1&&name.width>20&&track.width>0;
