@@ -412,11 +412,15 @@ jobs:
           Write-Host "Published verified public release $tag"
 
   deploy-update-feed:
+    concurrency:
+      group: companion-signed-feed-deploy
+      cancel-in-progress: false
     needs: release
     if: ${{ needs.release.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -434,10 +438,28 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: update-pages
+      - name: Wait for unique Pages artifact metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            if count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --paginate | jq -s --arg name "$ARTIFACT_NAME" '[.[].artifacts[] | select(.name==$name and .expired==false)] | length'); then
+              if [ "$count" = 1 ]; then exit 0; fi
+            fi
+            sleep 5
+          done
+          echo '::error::Pages artifact metadata not ready'
+          exit 1
       - name: Deploy signed update feed
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Verify deployed signed feed matches release
         shell: bash
         env:

@@ -1,0 +1,102 @@
+name: Recover published signed update feed
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/recover-update-feed.yml']
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful release run containing signed-update-feed
+        required: true
+        type: string
+jobs:
+  recover:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: companion-signed-feed-deploy
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Select published release
+        id: published
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run_id || '50324456768' }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "run_id=$SOURCE_RUN" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-update-feed
+          path: update-pages
+          run-id: ${{ steps.published.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify signed feed matches current public release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.published.outputs.tag }}
+        run: |
+          set -euo pipefail
+          node scripts/update-signing.mjs verify update-pages/latest-v1.json "$TAG"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/release.json"
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const e=JSON.parse(fs.readFileSync("update-pages/latest-v1.json","utf8"));const m=JSON.parse(Buffer.from(e.payload,"hex").toString("utf8"));const r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/release.json","utf8"));assert.equal(r.tag_name,m.tag_name);assert.equal(r.draft,false);assert.equal(r.prerelease,false);for(const a of m.assets){const b=r.assets.find(x=>x.id===a.id);assert(b);for(const key of ["name","size","digest","state"])assert.equal(b[key],a[key]);}'
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: update-pages
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Wait for unique Pages artifact metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            if count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --paginate | jq -s --arg name "$ARTIFACT_NAME" '[.[].artifacts[] | select(.name==$name and .expired==false)] | length'); then
+              if [ "$count" = 1 ]; then exit 0; fi
+            fi
+            sleep 5
+          done
+          echo '::error::Pages artifact metadata not ready'
+          exit 1
+      - name: Deploy signed update feed
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Verify published feed
+        shell: bash
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          TAG: ${{ steps.published.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error --max-time 20 "${PAGE_URL%/}/latest-v1.json?run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}" -o "$RUNNER_TEMP/deployed-feed.json" &&
+               cmp -s update-pages/latest-v1.json "$RUNNER_TEMP/deployed-feed.json" &&
+               node scripts/update-signing.mjs verify "$RUNNER_TEMP/deployed-feed.json" "$TAG"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo '::error::Published signed feed not verified'
+          exit 1
