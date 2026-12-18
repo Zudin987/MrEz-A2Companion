@@ -58,7 +58,6 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .pulse-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px;margin-top:12px}
 .pulse-page .pulse-preset{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;min-width:0;background:#222a36;border:1px solid #394453;padding:11px 12px;min-height:82px;border-radius:9px}
 .pulse-page .pulse-preset[aria-pressed=true]{border-color:#90a8ff;background:#29354c;box-shadow:inset 0 0 0 1px #90a8ff35}
-.pulse-preset .pulse-swatch{font-size:20px;line-height:1.1;font-weight:750;font-variant-numeric:tabular-nums;color:var(--sample)}
 .pulse-preset b{font-size:12px}.pulse-preset small{font-size:10px;line-height:1.35;color:#aab6c9}
 .pulse-tier-grid{display:grid;gap:10px}.pulse-tier-grid .pulse-group{margin:0}
 .pulse-page details.pulse-advanced{padding:12px 14px;background:#181e27;border-color:var(--pulse-line);border-radius:10px;margin:0 0 12px}
@@ -72,7 +71,6 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 @media(max-width:440px){.pulse-heading{flex-wrap:wrap}.pulse-preview-actions{margin-left:0}.pulse-preview-tools{gap:8px}.pulse-preview-tools label{flex:1 1 110px}.pulse-preview-tools select{min-width:0}.pulse-page .pulse-tabs button{flex:1 1 42%}.pulse-preview{height:190px}.pulse-control .pulse-range{flex-basis:45%}}
 @media(forced-colors:active){.pulse-page .pulse-control input[role=switch]{appearance:auto!important}.pulse-page .pulse-control input[role=switch]::after{display:none}}
 
-.pulse-preset .pulse-swatch{position:relative;display:flex;align-items:center;min-height:30px;isolation:isolate;font-size:20px;line-height:1.15}.pulse-preset .pulse-swatch>span{position:relative;z-index:1}.pulse-preset .pulse-swatch img{position:absolute;z-index:0;pointer-events:none;left:50%;top:50%;width:124%;height:auto;aspect-ratio:3/1;transform:translate(-50%,-50%);opacity:.72;object-fit:contain}
 
 .pulse-custom-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:9px}.pulse-custom-row input,.pulse-custom-row select{min-width:120px;flex:1 1 170px}.pulse-custom-row button{flex:none}
 
@@ -121,3 +119,16 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .party-pulse-hit .party-icon{width:calc(30px * var(--party-scale,1));height:calc(30px * var(--party-scale,1));flex:none;display:grid;place-items:center;border-radius:5px;overflow:hidden;background:#182333b3;color:#dbe5f5;font-size:calc(16px * var(--party-scale,1));border:1px solid #a6b9d249;box-sizing:border-box}
 .party-pulse-hit[data-tier="4"] .party-icon{width:calc(42px * var(--party-scale,1));height:calc(42px * var(--party-scale,1))}
 .party-pulse-hit .party-icon img{width:100%;height:100%;object-fit:cover;border-radius:0}
+
+/* Three purposeful, original style previews; the same palette and number format
+   used by the live renderer, with no extra animation or image for quiet styles. */
+.pulse-look-sample{position:relative;isolation:isolate;display:grid;align-content:center;justify-items:start;gap:4px;min-height:54px;max-width:100%;width:100%;overflow:hidden;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.35px;text-shadow:0 1px 3px #000}
+.pulse-look-sample>span{position:relative;z-index:1;white-space:nowrap;max-width:100%}
+.pulse-look-minor{font-size:12px;color:var(--sample-normal);opacity:.84}
+.pulse-look-major{font-size:clamp(16px,2.5vw,22px);color:var(--sample-critical)}
+.pulse-look-sample img{position:absolute;pointer-events:none;z-index:0;inset:auto 0 0;width:100%;height:44px;object-fit:contain;opacity:.72}
+[data-preset="Battle Flow"] .pulse-look-sample,[data-quick-look="Battle Flow"] .pulse-look-sample{border-left:2px solid #a9e0e46b;padding-left:8px;box-sizing:border-box}
+[data-preset="Aether Impact"] .pulse-look-major,[data-quick-look="Aether Impact"] .pulse-look-major{font-size:clamp(20px,3vw,26px);text-shadow:0 1px 3px #000,0 0 7px #c68a44a8}
+.pulse-page .pulse-quick-choices button{min-width:0;padding:10px;align-content:start}
+.pulse-custom-active{margin:8px 0 0;color:#b4c2d7;font-size:11px;line-height:1.4}
+@media(max-width:400px){.pulse-look-sample{min-height:42px}.pulse-look-major{font-size:21px}}

@@ -16,7 +16,10 @@ const durationModes=["Short","Normal","Long"],effectModes=["All hits","Heavy & e
 const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overlap"];
 const base={partyMode:"Off",partyMotion:"Spotlight",partyScale:100,partyOpacity:90,partyShake:25,partyLock:true,partyWidth:340,partyHeight:180,personalWidth:520,personalHeight:340,shakeStrength:100,partySource:"All party",partyName:"",partySide:"Right",partyY:55,preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
-Signature:{},"Clean Combat":{displayMode:"Fixed — Replace",motion:"Still",heavyMotion:"Still",effect:"Clean",impactShake:"Off",shakeStrength:0,glow:15,scale:85,iconMode:"Fixed icon size",iconScale:85,weight:700,emphasis:35,criticalScale:110,normalColor:"#eeeeee",strongColor:"#eeeeee",criticalColor:"#ffcf87",heavyColor:"#ffe0a6",criticalMark:false,backMark:false,skillName:false,group:"Individual"},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
+Signature:{},"Clean Combat":{displayMode:"Fixed — Replace",motion:"Still",heavyMotion:"Still",effect:"Clean",impactShake:"Off",shakeStrength:0,glow:10,scale:95,iconMode:"Fixed icon size",iconScale:90,weight:700,emphasis:40,criticalScale:110,normalColor:"#f0f3f8",strongColor:"#f0f3f8",criticalColor:"#ffc98a",heavyColor:"#ffe1ac",criticalMark:false,backMark:false,skillName:false,maxVisible:4,group:"Individual"},
+// Original curated styles: stationary precision, orderly scrolling, and a major-hit spectacle.
+"Battle Flow":{displayMode:"Dynamic",layout:"Vertical Lane",motion:"Rise",heavyMotion:"Still",effect:"Clean",impactShake:"Adaptive",shakeStrength:35,glow:20,scale:95,font:"Modern",weight:750,emphasis:55,criticalScale:120,iconMode:"Fixed icon size",iconScale:85,normalColor:"#e9f0f8",strongColor:"#a9e0e4",criticalColor:"#ffe1a6",heavyColor:"#ffdb8d",format:"Compact",criticalMark:true,backMark:false,skillName:false,duration:"Normal",speed:105,distance:75,maxVisible:6},
+"Aether Impact":{displayMode:"Dynamic",layout:"Central",motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectTier:"Heavy & exceptional",effectIntensity:82,impactShake:"Adaptive",shakeStrength:125,glow:75,scale:100,font:"Action",weight:800,emphasis:95,criticalScale:125,normalColor:"#e7edf7",strongColor:"#c5d9ee",criticalColor:"#ffda8b",heavyColor:"#ffe4ad",format:"Full",criticalMark:true,backMark:false,skillName:false,duration:"Long",speed:100,distance:85,maxVisible:6},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
 Overdrive:{motion:"Scatter",heavyMotion:"Impact",group:"Accumulating",effect:"Lightning",effectIntensity:72,weight:700,heavyColor:"#d3c5ff",criticalColor:"#eee5ff"},
 Seraph:{font:"Elegant",weight:650,italic:true,motion:"Drift",heavyMotion:"Impact",effect:"Wing",effectIntensity:68,heavyColor:"#f2dfbe",criticalColor:"#fff0d2"},
@@ -108,7 +111,17 @@ function previewWakeDelay(nextSample,buffer,prefs,now){
 // Keep the first hit immediate. Preserve short capture-time gaps in a delivered
 // burst, compress long gaps rather than replaying old combat, and bound pressure.
 const STREAM_MAX_AGE=750, STREAM_MAX_DELAY=48;
-const featuredPresets=["Signature","Clean Combat","Precision","Classic RPG","Overdrive","Seraph","Ember","Tempest"];
+const featuredPresets=["Clean Combat","Battle Flow","Aether Impact"];
+// These settings are independent of visual style. Choosing a look never changes
+// scope, filtering, grouping, positioning, party preferences or privacy.
+const preserveAcrossLook=["partyMotion","partyScale","partyOpacity","partyShake","partyLock","partyWidth","partyHeight","personalWidth","personalHeight","partyMode","partySource","partyName","partySide","partyY","reducedMotion","abyss","pvp","anchorX","anchorY","separateRegions","overlay","lock","group","groupMs","minDamage","critOnly","heavyOnly","dot","summon","exclude","adaptive","thresholds","healing","incoming"];
+function selectLook(current,name,custom=null){
+ const before=normalize(current);
+ if(custom===null&&!featuredPresets.includes(name))return simplifyLook(before);
+ const look=custom===null?preset(name):normalize(custom);
+ const keep=Object.fromEntries(preserveAcrossLook.map(k=>[k,before[k]]));
+ return simplifyLook({...look,...keep,preset:custom===null?name:"Custom"});
+}
 function simplifyLook(value={}){
  const out=normalize(value);
  Object.assign(out,{criticalFont:"Same",criticalWeight:Math.min(900,out.weight+50),criticalLife:110,fadeIn:6,fadeOut:30,hold:35,adaptive:true,groupMs:100,iconShape:"Rounded",gap:8,regionWidth:100,regionHeight:100,outline:1,shadow:2});
@@ -477,6 +490,6 @@ function partyRenderer(container,resolveIcon){
  return {hit,clear,configure,model};
 }
 
-const api={PartyHighlights,partyRenderer,visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={PartyHighlights,partyRenderer,visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,selectLook,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);

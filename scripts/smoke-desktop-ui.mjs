@@ -1110,7 +1110,8 @@ try{
    assert.equal(await frame.locator('[data-quick-look="Clean Combat"]').getAttribute('aria-pressed'),'true');
 
    await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
-   assert.equal(await frame.locator('.pulse-preset').count(),8);
+   assert.equal(await frame.locator('.pulse-preset').count(),3);
+   assert.deepEqual(await frame.locator('.pulse-preset').evaluateAll(nodes=>nodes.map(n=>n.dataset.preset)),['Clean Combat','Battle Flow','Aether Impact']);
    await frame.locator('[data-preset="Clean Combat"]').click();
    await frame.getByRole('tab',{name:'General',exact:true}).click();
    assert.equal(await frame.locator('#pulse-displayMode').inputValue(),'Fixed — Replace');
@@ -1118,8 +1119,9 @@ try{
    await frame.locator('#pulse-shakeStrength').fill('100');
    await frame.locator('#pulse-shakeStrength').dispatchEvent('change');
    await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
-   await frame.locator('[data-preset="Signature"]').click();
-   assert.equal(await frame.locator('#pulse-iconMode').inputValue(),'Match damage number size');
+   await frame.locator('[data-preset="Battle Flow"]').click();
+   assert.equal(await frame.locator('#pulse-iconMode').inputValue(),'Fixed icon size');
+   assert.equal(await frame.locator('#pulse-format').inputValue(),'Compact');
    for(const removed of ['spacing','precision','separator','iconOpacity','iconGap','iconBorder'])assert.equal(await frame.locator('#pulse-'+removed).count(),0);
    assert.deepEqual(await frame.locator('#pulse-iconMode option').evaluateAll(nodes=>nodes.map(n=>n.value)),['Match damage number size','Fixed icon size']);
    await frame.locator('#pulse-iconMode').selectOption('Fixed icon size');
@@ -1128,7 +1130,7 @@ try{
    await frame.locator('#pulse-group').selectOption('Individual');
    assert.equal(await frame.locator('#pulse-groupMs').count(),0);
    await frame.getByRole('tab',{name:'Appearance',exact:true}).click();
-   await frame.locator('[data-preset="Ember"]').click();
+   await frame.locator('[data-preset="Aether Impact"]').click();
    await frame.getByRole('tab',{name:'General',exact:true}).click();
    assert.equal(await frame.locator('#pulse-group').inputValue(),'Individual','Appearance presets must not reset grouping');
    await frame.locator('#pulse-group').selectOption('Combined');
