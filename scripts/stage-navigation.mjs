@@ -34,7 +34,7 @@ for(const id of [cube]){
  edit(id,'widget.html',s=>insertScript(s,'widget.js'));
  edit(id,'widget.js',s=>'if(window.a2?.widget?.name==="navigation" || new URLSearchParams(location.search).get("name")==="navigation"){DirectionNavigation.mount(window.a2);}else{\n'+s+'\n}\n');
 }
-edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Direction compass','Camera-relative when calibrated; otherwise movement-relative or north-up.')+'<label>Minimap region (x,y,width,height in thousandths of game window)<input id="cube-minimap-region" placeholder="800,70,190,260"></label><label><input type="checkbox" id="cube-north-up"> Confirm minimap is north-up</label>');
+edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Direction compass','Camera-relative when calibrated; otherwise movement-relative or north-up.')+'<label>Minimap region (optional override; leave blank for automatic search)<input id="cube-minimap-region" placeholder="800,70,190,260"></label><label><input type="checkbox" id="cube-north-up"> Confirm minimap is north-up</label>');
  // Keep the independent overlay switch visible; group the two cosmetic sliders.
  const appearance=/<label class="field"><span><b>Background opacity<\/b>[\s\S]*?<\/label><label class="field"><span><b>Radar size<\/b>[\s\S]*?<\/label>/;
  if(!appearance.test(s))throw Error('Missing radar appearance fields');
@@ -48,17 +48,28 @@ edit(cube,'panel.js',s=>{
   const navSelector=DirectionNavigation.targetSelector();
   let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0;
   const regionInput=document.getElementById("cube-minimap-region"),northInput=document.getElementById("cube-north-up");
-  let region=null;
-  function configure(){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;navEpoch++;void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
+  let region=null, autoRegion=null, misses=0, nextSearch=0, confirmations=0;
+  function configure(){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;autoRegion=null;misses=0;confirmations=0;nextSearch=0;navEpoch++;void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
   regionInput.addEventListener("change",configure);northInput.addEventListener("change",configure);
   void a2.storage.get("cube-minimap-config").then(v=>{if(v){regionInput.value=v.region||"";northInput.checked=v.north===true;configure();}}).catch(()=>{});
   function sampleCamera(active){
-   if(!active||!region||!northInput.checked){camera=null;navEpoch++;clearTimeout(navTimer);navTimer=null;return;}
+   if(!active||!northInput.checked){camera=null;navEpoch++;clearTimeout(navTimer);navTimer=null;return;}
    if(navSampling||navTimer!==null)return;
    navTimer=setTimeout(async()=>{navTimer=null;navSampling=true;const epoch=navEpoch;
-    try{const sample=await a2.sampleCubeMinimap(region);if(epoch===navEpoch){const aspect=sample?sample.rect.width*region[2]/(sample.rect.height*region[3]):1;const h=sample&&DirectionNavigation.coneHeading(sample.colors,192,192,aspect);camera=h?{degrees:h.degrees,until:Date.now()+180}:null;}}
+    try{
+     const roi=region||autoRegion;
+     if(!roi){
+      if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){autoRegion=DirectionNavigation.locateMinimap(full.colors,full.rect.width/full.rect.height);confirmations=0;misses=0;}}
+     }else{
+      const sample=await a2.sampleCubeMinimap(roi);
+      if(epoch===navEpoch){const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const h=sample&&DirectionNavigation.coneHeading(sample.colors,192,192,aspect);
+       if(h){misses=0;confirmations++;camera=(region||confirmations>=3)?{degrees:h.degrees,until:Date.now()+180}:null;}
+       else{camera=null;confirmations=0;if(++misses>=4&&!region){autoRegion=null;misses=0;}}
+      }
+     }
+    }
     catch{camera=null;}finally{navSampling=false;if(epoch===navEpoch)update();}
-   },34);
+   },region||autoRegion?34:250);
   }
   window.addEventListener("pagehide",()=>{navEpoch++;clearTimeout(navTimer);},{once:true});
   const navToggle=document.getElementById("directional-navigation");
