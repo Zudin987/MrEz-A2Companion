@@ -817,6 +817,14 @@ try{
  }
  await chooseLook('competitive');
  assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(255, 229, 102)');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'16px');
+
+ assert.equal(await liveSample.getAttribute('data-row-style'),'relay');
+ assert.equal(await liveSample.getAttribute('data-header-style'),'relay');
+ assert(await liveSample.locator('.meter-row:not(.dead):not(.is-exiting)').first().evaluate(e=>{
+  const rank=e.querySelector('.rank').getBoundingClientRect(),track=e.querySelector('.meter-track').getBoundingClientRect(),name=e.querySelector('.name').getBoundingClientRect();
+  return rank.right<=track.left+1&&name.width>20&&track.width>0;
+ }));
+ await preview(shell,{path:path.join(output,'dps-relay.png')});
  await meter.locator('#visual-preview-size').selectOption('16');assert.equal(await liveSample.locator('.meter-row:not(.is-exiting)').count(),16);assert(await meter.locator('.appearance-preview-panel').evaluate(e=>e.scrollHeight<=e.clientHeight+2&&getComputedStyle(e).overflowY==='visible'));await meter.locator('#visual-preview-size').selectOption('8');
  await chooseLook('standby-silk');
  await meter.getByText('Standby Silk applied.',{exact:true}).waitFor();
@@ -1845,3 +1853,4 @@ try{
  }
  throw error;
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
+
