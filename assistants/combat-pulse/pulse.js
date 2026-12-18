@@ -16,7 +16,7 @@ const durationModes=["Short","Normal","Long"],effectModes=["All hits","Heavy & e
 const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overlap"];
 const base={preset:"Signature",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,separateRegions:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
-Signature:{},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
+Signature:{},"Clean Combat":{displayMode:"Fixed — Replace",motion:"Still",heavyMotion:"Still",effect:"Clean",impactShake:"Off",glow:15,scale:85,iconMode:"Fixed icon size",iconScale:85,weight:700,emphasis:35,criticalScale:110,normalColor:"#eeeeee",strongColor:"#eeeeee",criticalColor:"#ffcf87",heavyColor:"#ffe0a6",criticalMark:false,backMark:false,skillName:false,group:"Individual"},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
 Overdrive:{motion:"Scatter",heavyMotion:"Impact",group:"Accumulating",effect:"Lightning",effectIntensity:72,weight:700,heavyColor:"#d3c5ff",criticalColor:"#eee5ff"},
 Seraph:{font:"Elegant",weight:650,italic:true,motion:"Drift",heavyMotion:"Impact",effect:"Wing",effectIntensity:68,heavyColor:"#f2dfbe",criticalColor:"#fff0d2"},
@@ -50,7 +50,7 @@ function normalize(value={}){
  if(!effectModes.includes(value?.effectTier)&&Array.isArray(value?.tierEffect)&&value.tierEffect.length===5){if(value.tierEffect.slice(0,3).some(Boolean))out.effectTier="All hits";else if(!value.tierEffect[3]&&value.tierEffect[4])out.effectTier="Exceptional only";else if(!value.tierEffect.some(Boolean))out.effect="Clean";}
  out.tierScale=[-22,0,18,38,58].map(delta=>Math.round(100+delta*out.emphasis/65));
  out.tierIcon=out.tierIcon.map(n=>clamp(n,50,180));
- const durationFactor=out.duration==="Short"?.72:out.duration==="Long"?1.35:1;out.tierLife=[650,950,1350,2200,3000].map(n=>Math.round(n*durationFactor));
+ const durationFactor=out.duration==="Short"?.72:out.duration==="Long"?1.35:1;out.tierLife=[650,950,1350,2200,3000].map(n=>Math.round(n*durationFactor*.7));
  out.tierEffect=tiers.map((_,i)=>out.effectTier==="All hits"||i>=(out.effectTier==="Exceptional only"?4:3));
  return out;
 }
@@ -104,7 +104,7 @@ function previewWakeDelay(nextSample,buffer,prefs,now){
 // Keep the first hit immediate. Preserve short capture-time gaps in a delivered
 // burst, compress long gaps rather than replaying old combat, and bound pressure.
 const STREAM_MAX_AGE=750, STREAM_MAX_DELAY=48;
-const featuredPresets=["Signature","Precision","Classic RPG","Overdrive","Seraph","Ember","Tempest"];
+const featuredPresets=["Signature","Clean Combat","Precision","Classic RPG","Overdrive","Seraph","Ember","Tempest"];
 function simplifyLook(value={}){
  const out=normalize(value);
  Object.assign(out,{criticalFont:"Same",criticalWeight:Math.min(900,out.weight+50),criticalLife:110,fadeIn:6,fadeOut:30,hold:35,adaptive:true,groupMs:100,iconShape:"Rounded",gap:8,regionWidth:100,regionHeight:100,outline:1,shadow:2});
