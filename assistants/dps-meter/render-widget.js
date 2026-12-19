@@ -85,8 +85,8 @@ function buildTracking(){
  trackingPanel.append(make("div","tracking-section","Players & targets"));
  addSelect("scope","Track players",[["self","Self only"],["party","Self and party"],["nearby","Observed nearby players"]]);
  addSelect("targets","Track targets",[["boss","Bosses only"],["current","Current target"],["all","All PvE targets"]]);
- trackingPanel.append(make("div","tracking-section","Areas & protection"));
- for(const [key,label] of [["dungeon","Dungeons, raids & solo trials"],["dummy","Training dummies"],["world","Open world"],["abyss","Abyss"],["protect","Abyss performance protection"]]){
+ trackingPanel.append(make("div","tracking-section","Areas"));
+ for(const [key,label] of [["dungeon","Dungeons, raids & solo trials"],["dummy","Training dummies"],["world","Open world"],["abyss","Abyss"]]){
   const row=make("label","tracking-toggle"),name=make("span","",label),input=make("input"),switchUI=make("span","tracking-switch");input.type="checkbox";input.setAttribute("aria-label",label);switchUI.setAttribute("aria-hidden","true");row.append(name,input,switchUI);trackingPanel.append(row);trackingFields[key]=input;input.onchange=()=>send(key,input.checked);
  }
  const footer=make("footer","tracking-footer"),status=make("p","tracking-status");status.setAttribute("role","status");trackingFields.status=status;
@@ -107,8 +107,8 @@ function syncTracking(prefs,standby){
  trackingButton.hidden=!enabled||!host;if(!enabled||!host){closeTracking();return;}
  trackingFields.preset.value=t.mode;trackingFields.scope.value=t.scope||"party";trackingFields.targets.value=t.targets||"boss";
  trackingFields.preset.querySelector('option[value="custom"]').disabled=!t.custom&&t.mode!=="custom";
- for(const key of ["dungeon","dummy","world","abyss","protect"])trackingFields[key].checked=t[key]===true;
- for(const key of ["preset","scope","targets","dungeon","dummy","world","abyss","protect"])trackingFields[key].disabled=!!(t.practice||t.busy);
+ for(const key of ["dungeon","dummy","world","abyss"])trackingFields[key].checked=t[key]===true;
+ for(const key of ["preset","scope","targets","dungeon","dummy","world","abyss"])trackingFields[key].disabled=!!(t.practice||t.busy);
  trackingFields.status.textContent=t.practice?"Practice active · saved tracking paused":t.busy?"Saving tracking…":t.message||"Tracking saved.";
  trackingFields.status.dataset.state=t.practice||t.busy?"pending":/not saved|could not/i.test(t.message||"")?"error":"ready";
  trackingFields.warning.hidden=!(t.abyss||t.scope==="nearby");trackingFields.warning.textContent=t.abyss?"Abyss may increase CPU/RAM usage.":"Nearby damage depends on data received by your client.";

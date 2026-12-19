@@ -404,7 +404,8 @@ try{
  await cloud.getByText('Automatic detection ready',{exact:true}).waitFor({state:'visible'});
  assert.equal(await cloud.getByRole('button',{name:'Capture shop grid'}).count(),0);
  await cloud.getByRole('button',{name:'Test badge layout'}).waitFor({state:'visible'});
- await cloud.locator('#shop-adjust > summary').click();await cloud.locator('#auto').waitFor({state:'visible'});
+ await cloud.locator('#shop-adjust > summary').click();await cloud.locator('#status').waitFor({state:'visible'});
+ assert(await cloud.locator('#auto').isHidden()&&await cloud.locator('#auto').isDisabled()&&await cloud.locator('#auto').isChecked(),'Automatic shop detection is managed');
  const shopIdle=await shell.evaluate(()=>window.shopCaptures);
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'gameMenu',data:{open:true}}));
  await shell.waitForTimeout(350);
@@ -646,6 +647,10 @@ try{
  await buffRow.getByText('Inactive',{exact:true}).waitFor();
  assert.deepEqual(await shell.evaluate(()=>window.buffNotices),[]);
  await shell.evaluate(buffState,{buffs:[{id:2,name:'Sample buff',remaining:6500},{id:3,name:'Second buff',remaining:9000}]});
+ const moreBuffs=tracker.locator('#buffs > details');
+ await moreBuffs.locator(':scope > summary').waitFor({state:'visible'});
+ assert(!(await moreBuffs.evaluate(node=>node.open)),'Unselected discoveries should start collapsed');
+ await moreBuffs.locator(':scope > summary').click();
  const secondBuff=tracker.locator('#buffs section').filter({hasText:'Second buff'});
  await secondBuff.locator('input[type=checkbox]').first().check();
  await secondBuff.getByRole('combobox',{name:'Alert output for Second buff'}).selectOption('timer,popup');
@@ -723,7 +728,7 @@ try{
  await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
  assert.equal(await meter.locator('#capture-preset').inputValue(),'party');
  await meter.locator('#capture-warning').waitFor({state:'hidden'});
- for(const [key,value] of [['scope','self'],['targets','current'],['world',true],['abyss',true],['protect',false],['dungeon',false],['dummy',false]]){
+ for(const [key,value] of [['scope','self'],['targets','current'],['world',true],['abyss',true],['dungeon',false],['dummy',false]]){
   const writes=await shell.evaluate(()=>window.capturePolicyWrites||0);
   await shell.evaluate(({key,value})=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'quick-tracking',value:{key,value}}}}),{key,value});
   await shell.waitForFunction(n=>(window.capturePolicyWrites||0)>n,writes);
@@ -731,6 +736,10 @@ try{
   const field=meter.locator('#capture-'+key);
   assert.equal(typeof value==='boolean'?await field.isChecked():await field.inputValue(),value);
  }
+ const protectionWrites=await shell.evaluate(()=>window.capturePolicyWrites||0);
+ await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'quick-tracking',value:{key:'protect',value:false}}}}));
+ assert(await meter.locator('#capture-protect').isChecked()&&await meter.locator('#capture-protect').isHidden()&&await meter.locator('#capture-protect').isDisabled());
+ assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),protectionWrites,'Legacy quick tracking cannot disable protection');
  assert.equal(await meter.locator('#capture-preset').inputValue(),'custom');
  await meter.locator('#capture-preset').selectOption('party');
  await meter.locator('#capture-status').getByText('Tracking saved.',{exact:true}).waitFor();
@@ -1353,7 +1362,8 @@ try{
     assert.equal(await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(/\s+/).length),1,'Focused calibration should use the full width');
     assert(!await frame.locator('#auto').isVisible(),'Calibration must not show competing overview controls');
     await frame.locator('#shop-adjust > summary').click();
-    await frame.locator('#auto').waitFor({state:'visible'});
+    await frame.locator('#status').waitFor({state:'visible'});
+    assert(await frame.locator('#auto').isHidden()&&await frame.locator('#auto').isDisabled()&&await frame.locator('#auto').isChecked());
     await check();
    }
    const columns=await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(/\s+/).length);
@@ -1409,7 +1419,7 @@ try{
    await check();
   }
   // Stabilize layout after disclosure/viewport changes; the shell separately tests pointer interaction.
-  if(name!=='boss-telegraph'&&name!=='dps-meter'){
+  if(name!=='boss-telegraph'&&name!=='dps-meter'&&name!=='black-cloud-cards'){
   await toggle.scrollIntoViewIfNeeded();await toggle.focus();await toggle.evaluate(e=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   const before=await toggle.isChecked(),writesBefore=await page.evaluate(()=>window.writes.length);
   await toggle.press('Space');assert.equal(await toggle.isChecked(),!before,name+' keyboard toggle');
@@ -1817,7 +1827,8 @@ try{
   const tracking=page.locator('.quick-tracking-panel');
   for(const name of ['Quick tracking','Close combat tracking'])assert(await page.getByRole('button',{name,exact:true}).evaluate(e=>{const svg=e.querySelector('svg'),r=e.getBoundingClientRect(),v=svg?.getBoundingClientRect();return !!v&&Math.abs(r.x+r.width/2-v.x-v.width/2)<=1&&Math.abs(r.y+r.height/2-v.y-v.height/2)<=1;}),'Centered tracking glyph: '+name);
   assert.equal(await tracking.locator('select').count(),3);
-  assert.equal(await tracking.locator('input[type=checkbox]').count(),5);
+  assert.equal(await tracking.locator('input[type=checkbox]').count(),4);
+  assert.equal(await tracking.getByRole('checkbox',{name:'Abyss performance protection',exact:true}).count(),0);
   assert.equal(await tracking.getByRole('combobox',{name:'Track players',exact:true}).inputValue(),'party');
   await tracking.getByRole('combobox',{name:'Track players',exact:true}).selectOption('self');
   await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='quick-tracking'&&e.value.key==='scope'&&e.value.value==='self'));
