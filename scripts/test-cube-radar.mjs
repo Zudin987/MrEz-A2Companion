@@ -21,6 +21,21 @@ export async function testCubeRadar(bundle) {
  const record=(name,value,at=now)=>m.record(name,value,{at});
  m.game(true);m.inventory(bag);record('map-position',{map:7,...point()});
  record('cube-spawn',spawn());assert.equal(m.snapshot().targets[0].distance,10);
+ assert.equal(m.snapshot().discoveries.length,1);
+ m.acknowledge([1]);now+=100;
+ record('cube-remove',{object:1,reason:1});
+ assert.equal(m.snapshot().targets[0].uncertain,true,'short range loss retains a visibly uncertain target');
+ now+=100;record('cube-spawn',spawn());
+ assert.equal(m.snapshot().targets[0].announced,true,'rediscovery within grace does not repeat alert');
+ assert.equal(m.snapshot().discoveries.length,1);
+ now+=100;record('cube-remove',{object:1,reason:1});now+=100;
+ record('cube-remove',{object:1,reason:4});
+ assert.equal(m.snapshot().targets.length,0,'confirmed opening clears an uncertain target immediately');
+ now+=100;record('cube-spawn',spawn());
+ now+=100;record('cube-remove',{object:1,reason:1});now+=1501;
+ assert.equal(m.snapshot().targets.length,0,'range-loss grace is bounded');
+ record('cube-spawn',spawn());
+
  now+=7000;assert.equal(m.snapshot().targets[0].distance,10);assert.equal(m.snapshot().positionOld,true);
  m.inventory({name:'Test',serverId:1});assert.equal(m.snapshot().targets.length,1);
  record('map-position',{map:7});assert.equal(m.snapshot().targets[0].distance,10);
@@ -83,3 +98,4 @@ export async function testCubeRadar(bundle) {
  console.log('PASS staged Hidden Cube: pose expiry, partial bag, map/collection lifecycle and automatic overlay recovery');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)await testCubeRadar(process.argv[2]);
+

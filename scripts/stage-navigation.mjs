@@ -34,7 +34,7 @@ for(const id of [cube]){
  edit(id,'widget.html',s=>insertScript(s,'widget.js'));
  edit(id,'widget.js',s=>'if(window.a2?.widget?.name==="navigation" || new URLSearchParams(location.search).get("name")==="navigation"){DirectionNavigation.mount(window.a2);}else{\n'+s+'\n}\n');
 }
-edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Direction compass','Camera-relative when calibrated; otherwise movement-relative or north-up.')+'<label>Minimap region (optional override; leave blank for automatic search)<input id="cube-minimap-region" placeholder="800,70,190,260"></label><label><input type="checkbox" id="cube-north-up"> Confirm minimap is north-up</label>');
+edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Direction compass','Camera-relative when calibrated; otherwise movement-relative or north-up.')+'<details><summary>Camera calibration</summary><label><input type="checkbox" id="cube-north-up"> Confirm minimap is north-up</label><label>Minimap region (optional override; leave blank for automatic search)<input id="cube-minimap-region" placeholder="800,70,190,260"></label></details>'+checkbox('cube-proximity-voice','Proximity voice','Announce the selected cube at distance milestones.')+'<details><summary>Recent discoveries (this session)</summary><p id="cube-discoveries">No confirmed discoveries yet.</p></details>');
  // Keep the independent overlay switch visible; group the two cosmetic sliders.
  const appearance=/<label class="field"><span><b>Background opacity<\/b>[\s\S]*?<\/label><label class="field"><span><b>Radar size<\/b>[\s\S]*?<\/label>/;
  if(!appearance.test(s))throw Error('Missing radar appearance fields');
@@ -46,7 +46,7 @@ edit(cube,'panel.js',s=>{
  s=once(s,'const widgetName = "radar";',`const widgetName = "radar";
   const navigation=DirectionNavigation.controller(a2);
   const navSelector=DirectionNavigation.targetSelector();
-  let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0, navDisposed=false;
+  let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0, navDisposed=false, cameraWanted=false;
   const regionInput=document.getElementById("cube-minimap-region"),northInput=document.getElementById("cube-north-up");
   let region=null, autoRegion=null, nextSearch=0;
   const cameraTracker=DirectionNavigation.cameraTracker();
@@ -54,7 +54,8 @@ edit(cube,'panel.js',s=>{
   regionInput.addEventListener("change",configure);northInput.addEventListener("change",configure);
   void a2.storage.get("cube-minimap-config").then(v=>{if(v){regionInput.value=v.region||"";northInput.checked=v.north===true;configure();}}).catch(()=>{});
   function sampleCamera(active){
-   if(navDisposed||!active||!northInput.checked){camera=null;cameraTracker.reset();navEpoch++;clearTimeout(navTimer);navTimer=null;return;}
+   if(navDisposed||!active||!northInput.checked){if(cameraWanted){cameraWanted=false;camera=null;cameraTracker.reset();navEpoch++;clearTimeout(navTimer);navTimer=null;}return;}
+   cameraWanted=true;
    if(navSampling||navTimer!==null)return;
    navTimer=setTimeout(async()=>{navTimer=null;navSampling=true;const epoch=navEpoch;
     try{
@@ -75,28 +76,48 @@ edit(cube,'panel.js',s=>{
   }
   function refreshNavigation(state=model.snapshot()){
     if(navDisposed)return;
-    const navActive=navEnabled&&preferences.enabled&&state.running&&!state.paused&&state.positionUntil>Date.now();
+    const navActive=preferences.enabled&&state.running&&!state.paused;
     if(!navActive)navSelector.reset();
     const target=navActive?navSelector.choose(state.targets):null;
-    sampleCamera(!!target);
-    navigation.update(target?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,positionOld:state.positionOld,projection:state.projection,heading:{camera,travel:state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
+    announceProximity(target,state);
+    const positioned=navEnabled&&target&&!target.uncertain&&state.positionUntil>Date.now();
+    sampleCamera(!!positioned&&!state.positionOld);
+    navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,projection:state.positionOld?null:state.projection,heading:{camera,travel:northInput.checked||state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
   }
   window.addEventListener("pagehide",()=>{navDisposed=true;navEpoch++;clearTimeout(navTimer);},{once:true});
+  const proximityToggle=document.getElementById("cube-proximity-voice");
+  let proximityVoice=false,proximityEdited=false,voiceAt=-Infinity;
+  const spoken=new Map();
+  proximityToggle.addEventListener("change",()=>{proximityEdited=true;proximityVoice=proximityToggle.checked;void a2.storage.set("proximity-voice",proximityVoice).catch(()=>{});});
+  void a2.storage.get("proximity-voice").then(v=>{if(!proximityEdited){proximityVoice=v===true;proximityToggle.checked=proximityVoice;}}).catch(()=>{});
+  function announceProximity(target,state){
+    if(!preferences.enabled||!preferences.sound||!preferences.volume||!proximityVoice||window.companionQuiet||state.positionOld||target?.uncertain||!Number.isFinite(target?.distance)||state.inventoryOld)return;
+    const synth=window.speechSynthesis,Speech=window.SpeechSynthesisUtterance;
+    if(!synth||!Speech||synth.speaking||synth.pending||Date.now()-voiceAt<2000)return;
+    const milestone=[10,25,50,80].find(n=>target.distance<=n);
+    const spot=target.spot, key=spot?JSON.stringify([spot.map,spot.cubeType,Math.round(spot.x/200),Math.round(spot.y/200),Math.round(spot.z/200)]):target.id;
+    if(milestone===undefined||key==null||milestone>=(spoken.get(key)??Infinity))return;
+    try{const g=camera?.until>Date.now()?DirectionNavigation.guidance({...target,until:state.positionUntil},{camera},Date.now()):null;const direction=g?g.angle<45||g.angle>=315?", ahead":g.angle<135?", right":g.angle<225?", behind":", left":"";const utterance=new Speech((spot?.cubeType==="large"?"Large hidden cube":"Hidden cube")+", "+milestone+" metres"+direction);utterance.volume=preferences.volume/100;utterance.rate=1.1;synth.speak(utterance);spoken.set(key,milestone);voiceAt=Date.now();if(spoken.size>64)spoken.delete(spoken.keys().next().value);}catch{}
+  }
   const navToggle=document.getElementById("directional-navigation");
   navToggle.disabled=true;
   CubeWaypoint.mountPreview(document.getElementById("cube-waypoint-preview"));
   navToggle.addEventListener("change",()=>{navEnabled=navToggle.checked;void a2.storage.set("directional-navigation",navEnabled).catch(()=>{});update();});
   void a2.storage.get("directional-navigation").catch(()=>false).then(v=>{navEnabled=v===true;navToggle.checked=navEnabled;navToggle.disabled=false;update();});`);
+ s=once(s,'      const markers = state.targets.filter(target => Number.isFinite(target.distance)).slice(0, 8);',`      const primary=navSelector.choose(state.targets);
+      const markers = state.targets.filter(target => Number.isFinite(target.distance)).sort((a,b)=>Number(b.id===primary?.id)-Number(a.id===primary?.id)).slice(0,8);`);
+ s=once(s,'markers.map(({ spot, east, north, height }) => ({ cubeType: spot.cubeType, east, north, height }))','markers.map(({ id, spot, east, north, height, uncertain }) => ({ cubeType: spot.cubeType, east, north, height, uncertain, primary:id===primary?.id }))');
  s=once(s,'      render(state);\n      try {',`      render(state);
       refreshNavigation(state);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
- s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
- s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
- s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();navSelector.reset();navEpoch++; }');
+ s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
+ s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
+ s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++; }');
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');
  return s;
 });
 assert.equal(raidSnapshot(),raidBefore,'Navigation must not modify any Boss Telegraph asset or decoder');
 console.log('Staged Hidden Cube navigation; Boss Telegraph bundle unchanged');
+
 
