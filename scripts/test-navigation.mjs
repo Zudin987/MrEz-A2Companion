@@ -92,3 +92,37 @@ console.log('PASS cube target hysteresis and collection fallback');
  c.reset();assert.equal(c.sample(h,5400),null);assert.equal(c.sample(h,5434,true).degrees,359);
 }
 console.log('PASS camera dropout retention, wrap smoothing and rediscovery hysteresis');
+
+
+// Age is independent of target existence; stale position must not invent height or heading.
+{
+ const stale=N.guidance({...target,freshUntil:now-1},{camera:{degrees:90,until:now+50}},now);
+ assert.equal(stale.stale,true);assert.equal(stale.height,null);assert.equal(stale.mode,'North up');
+ assert.equal(N.guidance({...target,height:undefined},{},now).height,null);
+ const select=N.targetSelector(),t=(id,distance,extra={})=>({id,distance,east:distance,north:0,...extra});
+ assert.equal(select.choose([t('blocked',1,{accessible:false}),t('usable',20,{accessible:true})]).id,'usable');
+ assert.equal(select.choose([t('usable',1,{uncertain:true}),t('confirmed',20)]).id,'confirmed');
+ select.reset();assert.equal(select.choose([t('a',10),t('b',30)]).id,'a');
+ assert.equal(select.choose([{id:'a'}]),null);
+ assert.equal(select.choose([t('a',20),t('b',10)]).id,'a','temporary position loss preserves primary identity');
+}
+{
+ const c=N.cameraTracker();
+ for(const [at,degrees] of [[1000,0],[1034,120],[1068,240]])assert.equal(c.sample({degrees,confidence:.9},at),null);
+ assert.equal(c.sample({degrees:240,confidence:.9},1068),null,'duplicate sample cannot confirm a heading');
+ assert.equal(c.sample({degrees:240,confidence:.9},1102),null);
+ assert.equal(c.sample({degrees:240,confidence:.9},1136).degrees,240);
+}
+{
+ let at=1000,seq=0;const timers=new Map();let opens=0,closes=0,sends=0;
+ const schedule=(fn,ms)=>{const id=++seq;timers.set(id,{fn,at:at+ms});return id;};
+ const cancel=id=>timers.delete(id);
+ const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
+ const advance=async ms=>{at+=ms;for(const [id,t] of [...timers])if(t.at<=at&&timers.delete(id))t.fn();await settle();};
+ const c=N.controller({widgets:{open:async()=>{opens++;},close:async()=>{closes++;},send:async()=>{sends++;}}},'navigation',{clock:()=>at,schedule,cancel});
+ c.update({east:10,north:4,until:10000});await settle();assert.equal(opens,1);
+ await advance(2500);assert.equal(closes,1);assert.equal(opens,2);
+ c.ready();await settle();assert.equal(sends,1);
+ c.update(null);await settle();assert.equal(c.active(),false);assert.equal(timers.size,0);
+}
+console.log('PASS stale confidence, accessible target selection, heading coherence and missing-ready recovery');

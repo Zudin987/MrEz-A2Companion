@@ -25,6 +25,25 @@ export function hardenAssistants(bundle){
  ]);
  edit("hidden-cube-radar/panel.js",[
   ["let keyStacks = null;","let keyStacks = null, inventoryAt = 0;"],
+  ['const recentOpens = [];','const recentOpens = [], discoveryHistory=[];'],
+  ['      character = nextCharacter;','      if(identityChanged)discoveryHistory.length=0;\n      character = nextCharacter;'],
+  ['let announced = Boolean(previous?.announced && sameSpot(previous.spot, location));',`const departure=recentRemovals.get(data.object)?.departure;
+        let announced = Boolean(previous?.announced && sameSpot(previous.spot, location) ||
+          departure?.announced && at-departure.at<=EVENT_AGE && sameSpot(departure.spot,location));
+        if(!previous&&!Array.from(cubes.values()).some(cube=>sameSpot(cube.spot,location))&&!discoveryHistory.some(item=>sameSpot(item.spot,location)&&at-item.at<=EVENT_AGE)){
+          discoveryHistory.unshift({spot:location,at});
+          if(discoveryHistory.length>32)discoveryHistory.pop();
+        }`],
+  ['{ spot: removed.spot, at } : prior?.departure','{ spot: removed.spot, at, announced:removed.announced } : prior?.departure'],
+  ['        for (const [id, cube] of cubes) {\n          if (dismissed.some',`        const lingering=[...recentRemovals].filter(([id,entry])=>!cubes.has(id)&&entry.departure&&at-entry.at<1500&&!recentOpens.some(open=>open.at>=entry.at&&sameSpot(open.spot,entry.departure.spot)))
+          .map(([id,entry])=>[id,{spot:entry.departure.spot,at:entry.at,announced:true,uncertain:true}]);
+        for (const [id, cube] of [...cubes,...lingering]) {
+          if (dismissed.some`],
+  ['const target = { id, spot: cube.spot, observedAt: cube.at, announced: cube.announced };','const target = { id, spot: cube.spot, observedAt: cube.at, announced: cube.announced, accessible:true, uncertain:Boolean(cube.uncertain) };'],
+  ['dismissed: dismissed.length, canUndo: lastDismissal.length > 0','discoveries:discoveryHistory.map(item=>({type:item.spot.cubeType,at:item.at})), dismissed: dismissed.length, canUndo: lastDismissal.length > 0'],
+  ['    setText("status", status);',`    setText("status", status);
+    setText("cube-discoveries",state.discoveries.slice(0,5).map(item=>new Date(item.at).toLocaleTimeString()+" · "+(item.type==="large"?"Large Hidden Cube":"Hidden Cube")).join(" | ")||"No confirmed discoveries yet.");`],
+
   // Position freshness and cube existence are intentionally independent.
   ["const POSITION_AGE = 6000;", `const POSITION_AGE = 6000;
   const STATIONARY_POSITION_AGE = 30000;`],
@@ -49,7 +68,7 @@ export function hardenAssistants(bundle){
       const localPosition = position && at>positionDeadline(position) ? null : canProject() ? estimate(position, at) : position;`],
   ["if (position && (at < position.at || (!warp && at - position.at < SAMPLE_GAP))) return false;",
    'if (position && (at < position.at || (!warp && type !== "own-cast-position" && at - position.at < SAMPLE_GAP))) return false;'],
-  ["position.at+POSITION_AGE:null", "positionDeadline(position):null, positionOld:Boolean(localPosition && at-position.at>POSITION_AGE)"],
+  ["position.at+POSITION_AGE:null", "positionDeadline(position):null, positionFreshUntil:localPosition?position.at+5000:null, positionOld:Boolean(localPosition && at-position.at>=5000)"],
   ["const point = world(data);\n      if (!point && !mapUpdate) return false;",`const point = world(data);
       if (!point && (!mapUpdate || map === data.map)) return false;`],
   ['positioned: markers.length > 0,', 'positioned: markers.length > 0, positionOld:state.positionOld,'],
@@ -81,7 +100,21 @@ export function hardenAssistants(bundle){
 
  ]);
  edit("hidden-cube-radar/widget.js",[
-  ['setText("distance", `~${distance} m`);', 'setText("distance", current.positionOld ? `Last ~${distance} m` : `~${distance} m`);'],
+  ['const range = 115;', 'let range = 115;'],
+  ['for (const metres of [25, 50, 75, range]) {','for (const metres of [range/4,range/2,range*3/4,range]) {'],
+  ['return { cubeType: target.cubeType, east, north, height, distance: Math.hypot(east, north) };','return { cubeType: target.cubeType, east, north, height, distance: Math.hypot(east, north), primary:target.primary, uncertain:target.uncertain };'],
+  ['}).sort((a, b) => a.distance - b.distance);','}).sort((a, b) => Number(Boolean(b.primary))-Number(Boolean(a.primary)) || a.distance - b.distance);'],
+  ['const distance = Math.round(target.distance);',`const distance = Math.round(target.distance);
+    const stale=current.positionOld||target.uncertain;
+    if(!stale){
+      if(target.distance<=18)range=35;
+      else if(target.distance>53)range=115;
+      else if((range===35&&target.distance>27)||(range===115&&target.distance<=42))range=65;
+    }
+    canvas.style.opacity=stale?".45":"1";`],
+  ['setText("distance", `~${distance} m`);', 'setText("distance", stale ? `Last ~${distance} m` : `~${distance} m`);'],
+  ['setText("elevation", Math.abs(height) >= 3 ? `${height > 0 ? "↑" : "↓"} ${Math.abs(height)} m` : "Level");','setText("elevation", stale||!Number.isFinite(height) ? "" : Math.abs(height) >= 3 ? `${height > 0 ? "↑" : "↓"} ${Math.abs(height)} m` : "Level");'],
+  ['current.travelHeading, targets]','current.travelHeading, range, targets]'],
  ]);
  edit("boss-telegraph/plugin.js",[
   ["const engine = BossLogic.create(DATA, {",`
@@ -115,4 +148,5 @@ const engine = BossLogic.create(DATA, {`],
   ["engine.clear(Date.now());","engine.clear(Date.now());recentCalls.length=0;showCalls();"]
  ]);
 }
+
 
