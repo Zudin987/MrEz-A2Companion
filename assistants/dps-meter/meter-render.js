@@ -50,16 +50,19 @@ const MeterRender=(()=>{
   cell.append(el("span","number-full"),el("span","number-short"));
   return cell;
  }
- function updateNumber(cell,value,format){
-  if(cell.lastNumber===value&&cell.lastFormat===format)return;
-  cell.lastNumber=value;cell.lastFormat=format;
-  const label=MeterLogic.format(value,format);
+ function updateNumber(cell,value,format,rate=false){
+  if(cell.lastNumber===value&&cell.lastFormat===format&&cell.lastRate===rate)return;
+  cell.lastNumber=value;cell.lastFormat=format;cell.lastRate=rate;
+  const label=MeterLogic.numberLabel(value,format,rate);
   const long=format==="full"&&label.length>7;
   put(cell.firstChild,label);
-  put(cell.lastChild,long?MeterLogic.fmt(value):"");
+  put(cell.lastChild,long?MeterLogic.numberLabel(value,"original",rate):"");
+  cell.dataset.digits=String(label.length);
+  cell.style.setProperty("--number-length",String(Math.max(1,label.length)));
+  cell.classList.toggle("rate-number",rate);
   cell.classList.toggle("long-number",long);
   cell.classList.toggle("very-long-number",long&&label.length>12);
-  cell.title=Number.isFinite(value)?Math.round(value).toLocaleString("en-US"):"";
+  cell.title=Number.isFinite(value)?MeterLogic.numberLabel(value,"full",rate):"";
   cell.setAttribute("aria-label",label);
  }
  function updateTelemetry(node,metric,value,unit=""){
@@ -156,16 +159,16 @@ const MeterRender=(()=>{
   }
   if(entry.place!==i){entry.place=i;put(entry.rank,String(i+1));entry.rank.dataset.place=String(i+1);}
   entry.line.classList.toggle("long-name",(r.name||"").length>11);put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";
-  put(entry.power,r.cp?((r.cp>=1e6?(r.cp/1e6).toFixed(1)+"M":(r.cp/1000).toFixed(1)+"K")):"");
+  put(entry.power,MeterLogic.compactPower(r.cp));
   if(Number.isFinite(r.cp))entry.power.title=Math.round(r.cp).toLocaleString("en-US")+" combat power";
   else entry.power.removeAttribute("title");
   const deaths=Number.isFinite(r.deaths)?Math.max(0,Math.floor(r.deaths)):null;
   put(entry.death,deaths===null||deaths===0?"":"· D-"+deaths);
   entry.death.classList.toggle("has-deaths",deaths>0);
   entry.death.title=deaths===null?"":deaths+" recorded deaths";
-  updateNumber(entry.now,r.currentDps,prefs.numberFormat);
+  updateNumber(entry.now,r.currentDps,prefs.numberFormat,prefs.rateSuffix);
   updateNumber(entry.damage,r.damage,prefs.numberFormat);
-  updateNumber(entry.metric,r[metric],prefs.numberFormat);
+  updateNumber(entry.metric,r[metric],prefs.numberFormat,prefs.rateSuffix&&metric==="dps");
   put(entry.share,MeterLogic.percentage(r,metric,leader,prefs.percentBasis));
   entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Share of tracked damage";
   const fill=String(MeterLogic.ratio(r,metric,leader,prefs.barBasis));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);const edgeActive=Number(fill)>0&&!r.dead;if(entry.edgeActive!==edgeActive){entry.edgeActive=edgeActive;entry.edge.hidden=!edgeActive;}rowEffects(entry,r,i,metric,prefs,ctx,Number(fill));
@@ -201,17 +204,18 @@ const MeterRender=(()=>{
   if(!style||MeterLogic.appearanceKeys.some(k=>state.tokens[k]!==prefs[k])){
    state.tokens=Object.fromEntries(MeterLogic.appearanceKeys.map(k=>[k,prefs[k]]));
    style=state.style={...MeterLogic.appearanceDefaults,...MeterLogic.appearance(prefs),palette:Object.create(null)};
-  for(const k of ["meterStyle","barShape","barDirection","barFill","ownHighlight","numberFormat","animation","rowStyle","deadStyle","barEdge","headerStyle","footerStyle","iconStyle","textShadow","highlightAnimation","panelShadow","barColorMode"])if(root.dataset[k]!==style[k])root.dataset[k]=style[k];
+  for(const k of ["meterStyle","barShape","barDirection","barFill","ownHighlight","numberFormat","animation","rowStyle","deadStyle","barEdge","headerStyle","footerStyle","iconStyle","textShadow","highlightAnimation","panelShadow","barColorMode","cpPresentation"])if(root.dataset[k]!==style[k])root.dataset[k]=style[k];
 
 
  const rtl=style.barDirection==="right";
  const weights={normal:400,medium:500,semibold:600,bold:750},angles={horizontal:rtl?"270deg":"90deg",reverse:rtl?"90deg":"270deg",vertical:"180deg",diagonal:rtl?"225deg":"135deg"};
- const vars={"--v-edge-intensity":style.edgeIntensity/100,"--v-edge-opacity":style.edgeOpacity/100,"--v-gauge-end":style.gaugeFade/100,"--v-track-color":style.trackColor,"--v-track-opacity":style.trackOpacity+"%","--v-nameColor":style.nameColor,"--v-ownNameColor":style.ownNameColor,"--v-dpsColor":style.dpsColor,"--v-cpColor":style.cpColor,"--v-shareColor":style.shareColor,"--v-clockColor":style.clockColor,"--v-totalColor":style.totalColor, "--v-font":style.fontFamily==="default"?"":fonts[style.fontFamily],"--v-number-font":style.numberFont==="default"?"":fonts[style.numberFont],"--v-weight":weights[style.fontWeight]||"","--v-num-weight":weights[style.numberWeight]||"","--v-name-size":style.nameSize/100,"--v-number-size":style.numberSize/100,"--v-small-size":style.smallSize/100,"--v-header-size":style.headerSize/100,"--v-letter":style.letterSpacing/100+"em","--v-text":style.textContrast/100,"--v-angle":angles[style.gradientDirection],"--v-intensity":style.barIntensity/100,"--v-texture":style.barTexture/100,"--v-sheen":style.barSheen/100,"--v-border":style.barBorder+"px","--v-bar-radius":style.barRadius<0?"":style.barRadius+"px","--v-row-opacity":style.rowOpacity/100,"--v-row-gap":style.rowGap<0?"":style.rowGap+"px","--v-row-radius":style.rowRadius<0?"":style.rowRadius+"px","--v-row-border":style.rowBorder+"px","--v-hover":style.hoverBrightness/100,"--v-highlight":style.highlightColor,"--v-highlight-strength":style.highlightStrength+"%","--v-panel":style.panelColor,"--v-panel-tint":style.panelTint+"%","--v-panel-radius":style.panelRadius<0?"":style.panelRadius+"px","--v-panel-border":style.panelBorder<0?"":style.panelBorder+"px","--v-panel-edge":style.panelBorderColor,"--v-accent":style.accentColor,"--v-accent-strength":style.accentStrength+"%","--v-darkness":Math.abs(style.backgroundDarkness-100)*2+"%","--v-dark-target":style.backgroundDarkness>100?"black":"#d7e0e8","--v-icon":style.iconSize/100,"--v-gradient-start":MeterLogic.visualColor("",style,style.gradientStart),"--v-gradient-end":MeterLogic.visualColor("",style,style.gradientEnd)};
+ const vars={"--v-panel-surface":style.panelSurfaceOpacity<0?"":style.panelSurfaceOpacity/100,"--v-relay-header":style.relayHeaderOpacity<0?"":style.relayHeaderOpacity/100,"--v-relay-hp-height":style.relayHpHeight+"px","--v-relay-hp-opacity":style.relayHpOpacity/100,"--v-relay-hp-color":style.relayHpColor,"--v-column-space":style.columnSpacing<0?"":style.columnSpacing+"px","--v-edge-intensity":style.edgeIntensity/100,"--v-edge-opacity":style.edgeOpacity/100,"--v-gauge-end":style.gaugeFade/100,"--v-track-color":style.trackColor,"--v-track-opacity":style.trackOpacity+"%","--v-nameColor":style.nameColor,"--v-ownNameColor":style.ownNameColor,"--v-dpsColor":style.dpsColor,"--v-cpColor":style.cpColor,"--v-shareColor":style.shareColor,"--v-clockColor":style.clockColor,"--v-totalColor":style.totalColor, "--v-font":style.fontFamily==="default"?"":fonts[style.fontFamily],"--v-number-font":style.numberFont==="default"?"":fonts[style.numberFont],"--v-weight":weights[style.fontWeight]||"","--v-num-weight":weights[style.numberWeight]||"","--v-name-size":style.nameSize/100,"--v-number-size":style.numberSize/100,"--v-small-size":style.smallSize/100,"--v-header-size":style.headerSize/100,"--v-letter":style.letterSpacing/100+"em","--v-text":style.textContrast/100,"--v-angle":angles[style.gradientDirection],"--v-intensity":style.barIntensity/100,"--v-texture":style.barTexture/100,"--v-sheen":style.barSheen/100,"--v-border":style.barBorder+"px","--v-bar-radius":style.barRadius<0?"":style.barRadius+"px","--v-row-opacity":style.rowOpacity/100,"--v-row-gap":style.rowGap<0?"":style.rowGap+"px","--v-row-radius":style.rowRadius<0?"":style.rowRadius+"px","--v-row-border":style.rowBorder+"px","--v-hover":style.hoverBrightness/100,"--v-highlight":style.highlightColor,"--v-highlight-strength":style.highlightStrength+"%","--v-panel":style.panelColor,"--v-panel-tint":style.panelTint+"%","--v-panel-radius":style.panelRadius<0?"":style.panelRadius+"px","--v-panel-border":style.panelBorder<0?"":style.panelBorder+"px","--v-panel-edge":style.panelBorderColor,"--v-accent":style.accentColor,"--v-accent-strength":style.accentStrength+"%","--v-darkness":Math.abs(style.backgroundDarkness-100)*2+"%","--v-dark-target":style.backgroundDarkness>100?"black":"#d7e0e8","--v-icon":style.iconSize/100,"--v-gradient-start":MeterLogic.visualColor("",style,style.gradientStart),"--v-gradient-end":MeterLogic.visualColor("",style,style.gradientEnd)};
  for(const [key,value] of Object.entries(vars))root.style.setProperty(key,String(value));root.classList.toggle("v-panel-radius",style.panelRadius>=0);root.classList.toggle("v-panel-border",style.panelBorder>=0);root.classList.toggle("v-row-gap",style.rowGap>=0);root.classList.toggle("v-custom-gradient",style.customGradient);root.classList.toggle("v-panel-tinted",style.panelTint>0);root.classList.toggle("v-protect",style.lowOpacityProtection);root.classList.toggle("v-typography",style.fontFamily!=="default"||style.numberFont!=="default"||style.fontWeight!=="original"||style.numberWeight!=="original"||style.nameSize!==100||style.numberSize!==100||style.smallSize!==100||style.headerSize!==100||style.letterSpacing!==0);root.classList.toggle("v-custom-font",style.fontFamily!=="default");root.classList.toggle("v-custom-number",style.numberFont!=="default");root.classList.toggle("v-custom-accent",style.accentColor!=="#dcc896"||style.accentStrength!==100);root.classList.toggle("v-dark-panel",style.backgroundDarkness!==100);root.classList.toggle("v-adjusted-text",style.textContrast!==100);root.classList.toggle("v-bar-border",style.barBorder>0);root.classList.toggle("v-bar-radius",style.barRadius>=0&&!["angle","bevel"].includes(style.barShape));
   root.classList.toggle("v-gauge-fade",style.gaugeFade<100);root.classList.toggle("v-custom-track",style.customTrack);root.classList.toggle("v-text-palette",style.customTextColors);
   root.classList.toggle("custom-edge",style.panelBorderColor!=="#68778a");
   root.classList.toggle("custom-mark",style.highlightColor!=="#e5c48e"||style.highlightStrength!==65);
   root.classList.toggle("wide-type",style.numberSize>105||style.smallSize>105||style.letterSpacing>3||style.numberFont==="consolas");
+  root.classList.toggle("v-column-spacing",style.columnSpacing>=0);
   root.classList.toggle("v-row-border",style.rowBorder>0);
   root.classList.toggle("v-row-radius",style.rowRadius>=0);
   root.classList.toggle("v-row-opacity",style.rowOpacity!==100);
@@ -250,7 +254,7 @@ const MeterRender=(()=>{
    put(state.paceRequired,required?MeterLogic.fmt(group.required)+"/s":"—");
    put(state.paceStatus,status);
    put(state.paceNeed,required&&Number.isFinite(group.ratio)&&!pending?(group.ratio>=1?"+":"−")+Math.round(Math.abs(group.ratio-1)*100)+"% pace":"");
-   state.paceRequiredLabel.hidden=!group.active||!predictive;state.paceRequired.hidden=!group.active||!predictive;
+   state.paceRequiredLabel.hidden=!group.active||!predictive||(style.headerStyle==="relay"&&!required);state.paceRequired.hidden=state.paceRequiredLabel.hidden;
    state.paceStatus.hidden=!status;state.paceNeed.hidden=!group.active||!predictive;state.paceStatus.dataset.quality=pending?"unknown":tone;state.paceValue.dataset.quality=tone;
    state.pace.title=group.reason+" · Pace estimate "+MeterLogic.fmt(group.paceRate)+"/s · Average "+MeterLogic.fmt(group.average)+"/s";
   }else state.stablePace=null;
@@ -318,7 +322,7 @@ const MeterRender=(()=>{
   const validHp=Number.isFinite(view?.hpPercent)&&view.hpPercent>=0&&view.hpPercent<=100;
   if(validHp){
    const knownAmounts=Number.isFinite(view.hpCurrent)&&Number.isFinite(view.hpMax)&&view.hpMax>0&&view.hpCurrent>=0&&view.hpCurrent<=view.hpMax;
-   state.lastHp={percent:view.hpPercent,numbers:knownAmounts?"HP "+MeterLogic.fmt(view.hpCurrent)+" / "+MeterLogic.fmt(view.hpMax):"HP"};
+   state.lastHp={percent:view.hpPercent,current:knownAmounts?view.hpCurrent:null,max:knownAmounts?view.hpMax:null,numbers:knownAmounts?"HP "+MeterLogic.fmt(view.hpCurrent)+" / "+MeterLogic.fmt(view.hpMax):"HP"};
   }
   const hp=validHp||hpKey!==null?state.lastHp:null;
   const stale=hp!==null&&(!validHp||view?.hpStale===true);
@@ -338,7 +342,9 @@ const MeterRender=(()=>{
   if(indicators.pace!==null){state.paceMarker.style.setProperty("--pace-position",indicators.pace+"%");state.paceMarker.title="Target HP to finish before enrage: "+indicators.pace.toFixed(1)+"% · linear benchmark";}
   state.stagger.hidden=indicators.stagger===null;
   if(indicators.stagger!==null){state.staggerFill.style.transform="scaleX("+indicators.stagger/100+")";put(state.staggerValue,indicators.stagger.toFixed(1)+"%");state.stagger.dataset.full=String(indicators.stagger===100);state.stagger.setAttribute("aria-label","Last observed boss stagger progress "+indicators.stagger.toFixed(1)+"%");}
-  put(state.hpNumbers,hp?.numbers??"");
+  const hpFull=hp&&Number.isFinite(hp.current)&&Number.isFinite(hp.max)?"HP "+MeterLogic.format(hp.current,"full")+" / "+MeterLogic.format(hp.max,"full"):"";
+  const hpDisplay=style.headerStyle==="relay"&&hpFull&&width>=350&&hpFull.length<=35?hpFull:hp?.numbers??"";
+  put(state.hpNumbers,hpDisplay);state.hpNumbers.title=hpFull||hpDisplay;
   put(state.hpText,hp===null?"":(stale?"Last seen · ":"")+hp.percent.toFixed(1)+"%");
   state.eta.hidden=eta===null||raidTimers;
   put(state.eta,eta===null||raidTimers?"":"ETA "+MeterLogic.elapsed(eta));

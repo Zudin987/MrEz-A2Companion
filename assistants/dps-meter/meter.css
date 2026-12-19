@@ -1488,97 +1488,196 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter.is-standby .meter-update-indicator{top:7px;right:70px;width:25px;height:25px}
 
 
-/* Relay: compact competitive HUD. A distinct rank chip sits beside a continuous
-   class gauge; all existing columns, filters, and accessibility remain usable.
-   Motion uses the existing bounded, interruption-safe row renderer. */
+/* Relay: a continuous gauge with understated rank text and a squared leading
+   edge; the player name, class, CP and stats share the same visual surface. */
 .meter[data-row-style=relay]:not(.is-standby) :is(.meter-head,.meter-row){
-  --rank-w:24px;
-  --inset:6px;
+  --rank-w:16px;
+  --inset:5px;
 }
 .meter[data-row-style=relay]:not(.is-standby) .meter-list{
-  padding:3px 6px 4px;
+  padding:3px 4px 4px;
 }
-.meter[data-row-style=relay]:not(.is-standby) .meter-head{
-  margin-inline:6px;
-}
+.meter[data-row-style=relay]:not(.is-standby) .meter-head{margin-inline:4px}
 .meter[data-row-style=relay] .meter-row:not(.dead){
-  background:transparent;
-  border:0;
-  box-shadow:none;
+  background:transparent;border:0;box-shadow:none;
 }
-.meter[data-row-style=relay] .meter-row .meter-track {
-  inset:0 0 0 calc(var(--rank-w) + 1px);
+.meter[data-row-style=relay] .meter-row .meter-track,
+.meter[data-row-style=relay].v-row-radius .meter-row .meter-track{
+  inset:0;
+  box-shadow:inset 0 0 0 1px #a4b0b914;
+  border-radius:min(6px,var(--v-row-radius,12px)) var(--v-row-radius,12px) var(--v-row-radius,12px) min(6px,var(--v-row-radius,12px));
+}
+.meter[data-row-style=relay] .meter-row,
+.meter[data-row-style=relay].v-row-radius .meter-row{
+  border-radius:min(6px,var(--v-row-radius,12px)) var(--v-row-radius,12px) var(--v-row-radius,12px) min(6px,var(--v-row-radius,12px));
+}
+.meter[data-row-style=relay][data-bar-shape=rounded] .meter-row .meter-bar{
+  border-radius:min(6px,var(--v-bar-radius,12px)) var(--v-bar-radius,12px) var(--v-bar-radius,12px) min(6px,var(--v-bar-radius,12px));
+}
+.meter[data-row-style=relay][data-bar-direction=right][data-bar-shape=rounded] .meter-row .meter-bar{
+  border-radius:var(--v-bar-radius,12px) min(6px,var(--v-bar-radius,12px)) min(6px,var(--v-bar-radius,12px)) var(--v-bar-radius,12px);
 }
 .meter[data-row-style=relay] .meter-row .rank{
-  justify-self:center;
-  width:18px;
-  line-height:18px;
-  border-radius:5px;
-  background:color-mix(in srgb,var(--job) 15%,#15202b);
-  color:color-mix(in srgb,var(--job) 68%,white);
-  font-size:10px;
-  font-weight:700;
+  justify-self:center;width:auto;line-height:1.2;
+  background:transparent;color:#d0d9df;font-size:10px;font-weight:650;
+  border:0;outline:0;box-shadow:none;
 }
-.meter[data-row-style=relay] .meter-row .rank[data-place="1"]{
-  background:#cce6ed;
-  color:#18333e;
-}
-.meter[data-row-style=relay] .meter-row.dead .rank{
-  background:#343942;
-  color:#b9c2cd;
-}
-.meter[data-row-style=relay] .meter-row .player{padding-inline:5px 3px;gap:4px}
+.meter[data-row-style=relay] .meter-row .rank[data-place="1"]{color:#ecdbad;background:transparent}
+.meter[data-row-style=relay] .meter-row.dead .rank{color:#a5aab3;background:transparent}
+.meter[data-row-style=relay] .meter-row .player{padding-inline:1px 3px;gap:4px}
 .meter[data-row-style=relay] .meter-row .metric{padding-right:5px}
 .meter[data-row-style=relay][data-bar-fill=light-glass] .meter-row:not(.dead) .meter-bar{
-  background:linear-gradient(var(--bar-axis,90deg),color-mix(in srgb,var(--job) 32%,#13212c),color-mix(in srgb,var(--job) 70%,#202d39));
-  box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--job) 65%,transparent);
+  background:linear-gradient(var(--bar-axis,90deg),color-mix(in srgb,var(--job) 25%,#1b2229),color-mix(in srgb,var(--job) 66%,#20272d));
+  box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--job) 40%,transparent);
   transition-timing-function:cubic-bezier(.16,.8,.25,1);
+}
+.meter[data-row-style=relay][data-own-highlight=edge] .meter-row.own:not(.dead)::before{
+  box-shadow:none;border-radius:0;inset:4px auto 4px 0;width:2px;background:var(--mark);z-index:2;
 }
 .meter[data-row-style=relay] .meter-row:not(.dead):hover .meter-track{
   box-shadow:inset 0 0 0 1px #d7e8f044;
 }
-.meter[data-row-style=relay]:not([data-own-highlight=off]) .meter-row.own:not(.dead) .rank{
-  outline:1px solid var(--mark);
-  outline-offset:-1px;
-}
-.meter[data-header-style=relay]:not(.is-standby) .meter-header{
-  background:transparent;
-}
+.meter[data-header-style=relay]:not(.is-standby) .meter-header{background:transparent}
 .meter[data-header-style=relay]:not(.is-standby) .meter-summary{
-  margin:4px 6px 0;
-  padding:4px 6px;
-  min-height:23px;
-  gap:6px;
-  border-bottom:0;
-  border-radius:7px;
+  margin:3px 4px 0;padding:3px 6px;min-height:23px;gap:6px;border-bottom:0;border-radius:5px;
   background:rgba(17,27,38,calc(var(--alpha)*.85));
 }
+/* Compact raid pace: preserve every verified value without a second huge
+   headline. The two groups wrap independently at very narrow widths. */
 .meter[data-header-style=relay]:not(.is-standby) .group-pace{
-  margin:3px 6px 0;
-  padding:4px 6px;
-  gap:2px 8px;
-  border-bottom:0;
-  border-radius:7px;
-  background:rgba(20,35,46,calc(var(--alpha)*.8));
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  margin:2px 4px 0;padding:2px 6px;gap:2px 7px;border-bottom:0;border-radius:4px;
+  background:rgba(20,35,46,calc(var(--alpha)*.8));font-variant-numeric:tabular-nums;
 }
-.meter[data-header-style=relay]:not(.is-standby) .group-pace-value{
-  font-size:clamp(16px,calc(19px * var(--v-number-size,1)),23px);
+.meter[data-header-style=relay] :is(.group-pace-main,.group-pace-right){
+  flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 5px;
 }
-.meter[data-header-style=relay]:not(.is-standby) .group-pace-required{font-size:clamp(12px,calc(14px * var(--v-number-size,1)),17px)}
-.meter[data-header-style=relay]:not(.is-standby) .target-hp{padding:4px 12px 3px}
-.meter[data-header-style=relay]:not(.is-standby) .hp-track{height:5px;border-radius:3px}
+.meter[data-header-style=relay] .group-pace-right{justify-content:flex-end}
+.meter[data-header-style=relay] .group-pace :is(.group-pace-value,.group-pace-required){
+  font-size:calc(12px * var(--v-number-size,1));font-weight:750;letter-spacing:0;line-height:1.2;
+}
+.meter[data-header-style=relay] .group-pace :is(.group-pace-label,.group-pace-required-label,.group-pace-average,.group-pace-need,.group-pace-status){
+  font-size:10px;line-height:1.2;min-height:0;
+}
+.meter[data-header-style=relay]:not(.is-standby) .target-hp{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;
+  margin:3px 4px 2px;padding:0;border:0;gap:2px;background:transparent;
+}
+.meter[data-header-style=relay] .target-hp .hp-track{
+  grid-area:1/1;height:100%;min-height:var(--v-relay-hp-height,18px);border-radius:3px;background:#221d26b8;
+  box-shadow:inset 0 0 0 1px #b1838429;
+}
+.meter[data-header-style=relay] .target-hp:not([data-stale]) .target-hp-fill{
+  background:linear-gradient(90deg,color-mix(in srgb,var(--v-relay-hp-color,#a94e56) 64%,#211c24),var(--v-relay-hp-color,#a94e56));
+  opacity:var(--v-relay-hp-opacity,.7);
+}
+.meter[data-header-style=relay] .target-hp .hp-track::before,.meter[data-header-style=relay] .target-hp .hp-track::after{
+  inset-block:auto 0;height:4px;background:#dbc9c78c;box-shadow:none;
+}
+.meter[data-header-style=relay] .hp-pace-marker{width:1px}
+
+.meter[data-header-style=relay] .target-hp .hp-labels{
+  grid-area:1/1;position:relative;z-index:2;
+  min-height:var(--v-relay-hp-height,18px);padding:0 5px;gap:5px;align-items:center;box-sizing:border-box;line-height:1.1;
+  text-shadow:0 1px 3px #000,0 0 3px #000;
+}
+.meter[data-header-style=relay] .boss-stagger{grid-area:2/1;margin:0;padding:1px 5px;min-height:14px;gap:6px}
 .meter[data-header-style=relay]:not(.is-standby) .party-summary{
-  margin:2px 6px;
-  padding:2px 6px;
-  border:0;
-  border-radius:6px;
+  margin:2px 4px;padding:2px 6px;border:0;border-radius:4px;
   background:rgba(20,35,46,calc(var(--alpha)*.8));
 }
 .meter[data-header-style=relay]:not(.is-standby) .party-values .party-now{color:#a6e3e8}
-.meter[data-header-style=relay]:not(.is-standby) .meter-prediction{padding-inline:12px}
+.meter[data-header-style=relay]:not(.is-standby) .meter-prediction{padding-inline:8px}
 .meter[data-header-style=relay]:not(.is-standby) .meter-header:has(.meter-update-indicator:not([hidden])) .meter-summary{padding-right:25px}
-/* A wider gauge should not steal the name column when optional values are on. */
 @container(max-width:360px){
-  .meter[data-row-style=relay]:not(.wide-type) :is(.meter-head,.meter-row){--rank-w:21px;--dps-w:58px}
+  .meter[data-row-style=relay]:not(.wide-type) :is(.meter-head,.meter-row){--rank-w:18px;--dps-w:64px}
   .meter[data-row-style=relay]:not(.wide-type,.hide-share) :is(.meter-head,.meter-row){--share-w:46px}
 }
+/* Independent panel opacity preserves the foreground and standby photograph.
+   Auto continues to follow the established transparency slider. */
+.meter:not(.is-standby)::before{opacity:var(--v-panel-surface,var(--alpha))}
+.meter[data-header-style=relay]:not(.is-standby) .meter-summary{
+  background:rgba(15,23,31,var(--v-relay-header,calc(var(--alpha)*.85)));
+}
+.meter[data-header-style=relay]:not(.is-standby) :is(.group-pace,.party-summary){
+  background:rgba(15,28,36,var(--v-relay-header,calc(var(--alpha)*.8)));
+}
+.meter[data-header-style=relay]:not(.is-standby) .meter-summary .clock{
+  font-size:calc(14px * var(--v-header-size,1));font-weight:750;font-variant-numeric:tabular-nums;
+}
+.meter[data-header-style=relay]:not(.is-standby) .hp-numbers{font-weight:700;color:#f1f4f8}
+.meter[data-header-style=relay]:not(.is-standby) .target-hp-label{font-size:13px;line-height:1.1;color:#f6e6e7}
+.meter[data-header-style=relay] .target-hp[data-stale] .target-hp-label{color:#a4afbe}
+.meter[data-header-style=relay]:not(.is-standby) .boss-stagger{font-weight:650;color:#bce4df}
+.meter[data-header-style=relay]:not(.is-standby) .stagger-track{height:6px}
+.meter[data-header-style=relay] .boss-stagger .stagger-value{font-weight:700;color:#cdece9}
+.meter[data-header-style=relay]:not(.is-standby) .stagger-fill{background:linear-gradient(90deg,#287e79,#72cfc0)}
+.meter[data-header-style=relay]:not(.is-standby) .boss-stagger[data-full=true] .stagger-fill{background:var(--gold)}
+.meter[data-header-style=relay]:not(.is-standby) .meter-footer{min-height:19px;padding:1px 6px;font-size:10.5px;gap:5px}
+.meter[data-header-style=relay]:not(.is-standby) .meter-footer strong{font-weight:750;font-size:11px}
+.meter[data-header-style=relay]:not(.is-standby) .meter-footer .telemetry-heading{font-size:9px}
+/* Space belongs inside visible columns, not between zero-width hidden columns. */
+.meter.v-column-spacing .meter-row .player{gap:var(--v-column-space)}
+.meter.v-column-spacing :is(.meter-row,.meter-head) :is(.metric,.now-dps,.damage-col){padding-right:var(--v-column-space)}
+.meter.v-column-spacing :is(.meter-row,.meter-head) .share{padding-right:var(--v-column-space)}
+.meter[data-cp-presentation=badge] .meter-row .power:not(:empty){
+  padding:1px 4px;border:1px solid currentColor;border-radius:4px;
+  background:#101c2366;line-height:1.15;font-variant-numeric:tabular-nums;
+}
+.meter[data-cp-presentation=labeled] .meter-row .power:not(:empty)::before{
+  content:"CP ";font-size:.77em;opacity:.8
+}
+/* Full numbers should not alternate between abbreviations at the common
+   party DPS ranges. Reserve a wider primary column and fit long labels to it,
+   falling back only for exceptional magnitudes or tiny optional columns. */
+.meter[data-cp-presentation=marker] .meter-row .power:not(:empty)::before{
+  content:"";display:inline-block;width:5px;height:5px;
+  background:currentColor;transform:rotate(45deg);margin:0 4px 1px 1px;opacity:.85;
+}
+.meter[data-row-style=relay][data-number-format=full] :is(.meter-row,.meter-head){--dps-w:108px}
+.meter[data-row-style=relay][data-number-format=full]:not(.hide-share) :is(.meter-row,.meter-head){--share-w:49px}
+.meter[data-row-style=relay][data-number-format=full]:not(.hide-now) :is(.meter-row,.meter-head){--now-w:69px}
+.meter[data-row-style=relay][data-number-format=full]:not(.hide-damage) :is(.meter-row,.meter-head){--damage-w:72px}
+.meter[data-row-style=relay][data-number-format=full] .meter-row :is(.metric,.now-dps,.damage-col){container-type:inline-size}
+.meter[data-row-style=relay][data-number-format=full] .meter-row .long-number .number-full{display:none}
+.meter[data-row-style=relay][data-number-format=full] .meter-row .long-number .number-short{display:inline}
+@container(min-width:75px){
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .metric.long-number:not(.very-long-number) .number-full{
+   display:inline;font-size:min(1em,calc(100cqi / var(--number-length,1) / .65));
+ }
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .metric.long-number:not(.very-long-number) .number-short{display:none}
+}
+@container(min-width:120px){
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .metric.very-long-number .number-full{
+   display:inline;font-size:min(1em,calc(100cqi / var(--number-length,1) / .65));
+ }
+ .meter[data-row-style=relay][data-number-format=full] .meter-row .metric.very-long-number .number-short{display:none}
+}
+@container(min-width:500px){
+ .meter[data-row-style=relay][data-number-format=full] :is(.meter-row,.meter-head){--dps-w:129px}
+}
+@container(max-width:360px){
+ .meter[data-row-style=relay][data-number-format=full] :is(.meter-row,.meter-head){--rank-w:15px;--dps-w:96px}
+ .meter[data-row-style=relay][data-number-format=full]:not(.hide-share) :is(.meter-row,.meter-head){--share-w:45px}
+ .meter[data-row-style=relay] .meter-row .player-deaths{display:none}
+ .meter[data-row-style=relay][data-cp-presentation=marker] .meter-row .power:not(:empty)::before{margin-right:3px}
+}
+/* Preset swatches reflect the revised materials, rather than sharing a generic
+   gradient. They are static CSS and never create extra live meter instances. */
+.theme-gallery [data-theme-preview=original] .theme-thumb{background:#17212d}
+.theme-gallery [data-theme-preview=original] .theme-thumb span{border-radius:1px;background:linear-gradient(90deg,#3b5066,var(--thumb-a));box-shadow:inset 0 -1px #bd9a6566}
+.theme-gallery [data-theme-preview=original] .theme-thumb span:nth-child(2){background:linear-gradient(90deg,#564b3d,var(--thumb-b))}
+.theme-gallery [data-theme-preview=phantom] .theme-thumb{background:#102530}
+.theme-gallery [data-theme-preview=phantom] .theme-thumb span{border-radius:4px;height:5px;opacity:.9;background:linear-gradient(180deg,#d5e9f2aa,var(--thumb-a) 55%,#4b6c80);box-shadow:inset 0 1px #ffffff77}
+.theme-gallery [data-theme-preview=phantom] .theme-thumb span:nth-child(2){background:linear-gradient(180deg,#d9e7f3aa,var(--thumb-b) 55%,#596a85)}
+.theme-gallery [data-theme-preview=aether] .theme-thumb{background:#241e18}
+.theme-gallery [data-theme-preview=aether] .theme-thumb span{border-radius:1px;background:linear-gradient(120deg,#50402a,var(--thumb-a));box-shadow:inset 0 -1px #dfb576;opacity:1}
+.theme-gallery [data-theme-preview=aether] .theme-thumb span:nth-child(2){background:linear-gradient(120deg,#35433f,var(--thumb-b))}
+.theme-gallery [data-theme-preview=obsidian] .theme-thumb{background:#0f141a}
+.theme-gallery [data-theme-preview=obsidian] .theme-thumb span{height:3px;opacity:.85;background:linear-gradient(180deg,#252c34,#252c34 66%,var(--thumb-a) 66%)}
+.theme-gallery [data-theme-preview=monochrome] .theme-thumb{background:#111214}
+.theme-gallery [data-theme-preview=monochrome] .theme-thumb span{height:5px;border-radius:1px;background:#a8a9ab;outline:1px solid #e9e9e966;outline-offset:-1px}
+.theme-gallery [data-theme-preview=monochrome] .theme-thumb span:nth-child(2),.theme-gallery [data-theme-preview=monochrome] .theme-thumb span:nth-child(3){background:#a8a9ab}
+.theme-gallery [data-theme-preview=eclipse] .theme-thumb{background:#0c0918}
+.theme-gallery [data-theme-preview=eclipse] .theme-thumb span{height:4px;background:#26213a;box-shadow:inset -2px 0 #b8a5fa,inset 0 -1px #a99ddd}
+.theme-gallery [data-theme-preview=eclipse] .theme-thumb span:nth-child(2){background:#192b36;box-shadow:inset -2px 0 #90c7e0,inset 0 -1px #90c7e0}

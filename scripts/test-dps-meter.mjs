@@ -423,3 +423,63 @@ assert.deepEqual(JSON.parse(JSON.stringify(m.cosmeticPatch({rowStyle:"relay",hea
 assert.equal(m.activityLook({rowStyle:"flat",headerStyle:"original"},{rowStyle:"relay",headerStyle:"relay"},"dungeon").headerStyle,"relay");
 assert.equal(m.appearanceDefaults.rowStyle,"original");
 console.log("PASS Relay layout validation, scoped appearance and backwards compatibility");
+
+// Refined Relay look is cosmetic only and remains compatible with legacy profiles.
+assert.deepEqual(JSON.parse(JSON.stringify(m.cosmeticPatch({panelSurfaceOpacity:-8,relayHeaderOpacity:120,columnSpacing:12,cpPresentation:"badge",rateSuffix:true,opacity:35,metric:"damage"}))),{panelSurfaceOpacity:-1,relayHeaderOpacity:100,columnSpacing:10,cpPresentation:"badge",rateSuffix:true});
+assert.equal(m.appearance({cpPresentation:"unknown"}).cpPresentation,undefined);
+assert.equal(m.appearanceDefaults.panelSurfaceOpacity,-1);
+assert.equal(m.appearanceDefaults.rateSuffix,false);
+assert.equal(m.numberLabel(591924,"full",true),"591,924/s");
+assert.equal(m.numberLabel(591924,"full",false),"591,924");
+assert.equal(m.numberLabel(NaN,"full",true),"—");
+assert.equal(m.numberLabel(9580000,"original",true),"9.58M/s");
+assert.equal(m.compactPower(634400),"634.4K");
+assert.equal(m.compactPower(1320000),"1.3M");
+assert.equal(m.compactPower(undefined),"");
+console.log("PASS independent panel and column controls, CP formatting and DPS rate units");
+
+// Built-in themes opt into leader-length in both apply modes. Custom themes
+// retain the existing protected-setting contract, even with a saved bar basis.
+const presetText=fs.readFileSync(new URL("../assistants/dps-meter/plugin.js",import.meta.url),"utf8");
+const builtinsSource=presetText.slice(presetText.indexOf("const originalLook="),presetText.indexOf("const presetLabels="));
+const looks=vm.runInNewContext(builtinsSource+"\nbuiltins",{MeterLogic:m});
+assert.equal(Object.keys(looks).length,10);
+for(const [key,look] of Object.entries(looks)){
+ assert.equal(look.barBasis,"leader",key);
+ assert.deepEqual(JSON.parse(JSON.stringify(m.appearance(look))),JSON.parse(JSON.stringify(look)),key+" validates");
+ for(const scope of ["combat","dungeon","dummy","abyss","world"]){
+  const patch=m.builtinPatch(look,scope);
+  assert.equal(patch.barBasis,"leader",key+" "+scope);
+  assert.equal(patch.percentBasis,undefined);
+  assert.equal(patch.scale,undefined);
+  assert.equal(patch.opacity,undefined);
+  assert.equal(m.builtinPatch(look,scope,true).barBasis,"leader");
+ }
+}
+assert.equal(m.builtinPatch(looks.original,"standby").barBasis,undefined);
+assert.equal(m.activityPatch(looks.original,"dungeon").barBasis,undefined);
+assert.equal(m.ratio({dps:100,share:20},"dps",100,"leader"),1);
+assert.equal(m.ratio({dps:50,share:10},"dps",100,"leader"),.5);
+assert.equal(m.percentage({dps:100,share:20},"dps",100,"share"),"20.0%");
+assert.equal(looks["standby-silk"].headerStyle,"portrait");
+assert.equal(looks["standby-silk"].barFill,"satin");
+console.log("PASS all ten built-in looks validate, leader-relative bars preserve actual share and custom look policy");
+
+assert.equal(m.appearance({cpPresentation:"marker"}).cpPresentation,"marker");
+assert.equal(looks.competitive.ownHighlight,"name");
+assert.equal(looks.competitive.panelSurfaceOpacity,0);
+assert.equal(m.builtinPatch(looks.competitive,"combat").showColumnLabels,false);
+assert.equal(m.cosmeticPatch(looks.competitive).showColumnLabels,undefined);
+assert.equal(m.numberLabel(10380000,"full",true),"10,380,000/s");
+console.log("PASS Relay continuous gauge preferences and full-rate labels");
+
+assert.equal(m.appearance({relayHpHeight:10}).relayHpHeight,16);
+assert.equal(m.appearance({relayHpHeight:100}).relayHpHeight,28);
+assert.equal(m.appearance({relayHpOpacity:110}).relayHpOpacity,100);
+assert.equal(m.appearance({relayHpColor:"#A94E56"}).relayHpColor,"#a94e56");
+assert.deepEqual(JSON.parse(JSON.stringify(m.cosmeticPatch({relayHpHeight:19,relayHpOpacity:40,relayHpColor:"#aa5555",iconStyle:"clean"}))),{relayHpHeight:19,relayHpOpacity:40,relayHpColor:"#aa5555"});
+assert.equal(looks.competitive.relayHpHeight,16);
+assert.equal(looks.competitive.rowHeight,25);
+assert.equal(m.builtinPatch(looks.competitive,"combat").iconStyle,"clean");
+assert.equal(m.cosmeticPatch(looks.competitive).iconStyle,undefined);
+console.log("PASS slim Relay HP controls and clean class icon preset");
