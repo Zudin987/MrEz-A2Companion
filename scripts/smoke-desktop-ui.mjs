@@ -346,7 +346,7 @@ try{
  await shell.waitForFunction(()=>document.querySelector('#pve-acc-value').textContent==='1,195');
  assert.equal(await shell.locator('#pve-crit-value').textContent(),'1,430');
  assert.equal(await shell.locator('#pve-class').inputValue(),'Ranger');
- assert.equal(await shell.locator('#pve-class').isDisabled(),true);
+ assert.equal(await shell.locator('#pve-class').isDisabled(),false);
  assert.equal(await shell.locator('#pve-baseline').isEnabled(),true);
  assert(await shell.locator('#pve-overview-page').isVisible());assert(await shell.locator('#pve-simulator-page').isHidden());
  await shell.locator('#pve-simulator-tab').click();assert(await shell.locator('#pve-overview-page').isHidden());
