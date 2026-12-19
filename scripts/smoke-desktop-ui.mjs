@@ -834,6 +834,13 @@ try{
  assert.equal(await liveSample.getAttribute('data-header-style'),'relay');
  assert.equal(await liveSample.getAttribute('data-number-format'),'full');
  assert.equal(await liveSample.getAttribute('data-cp-presentation'),'marker');
+ assert.equal(await liveSample.getAttribute('data-icon-style'),'clean');
+ assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-relay-hp-height')),'16px');
+ assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-relay-hp-opacity')),'0.7');
+ assert(await liveSample.locator('.hp-track').evaluate(e=>e.offsetHeight>=16&&e.offsetHeight<=18),'Relay HP strip must stay slim');
+ assert(await liveSample.locator('.meter-row:not(.is-exiting)').first().evaluate(e=>e.offsetHeight===25),'Relay player rows should remain 25 logical pixels');
+ assert(await liveSample.locator('.meter-row:not(.dead) .class-icon').first().evaluate(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'),'class icon should not have a tile background');
+
  assert.equal(await liveSample.evaluate(e=>getComputedStyle(e,'::before').opacity),'0');
  assert.equal(await liveSample.locator('.meter-row:not(.dead) .power').first().evaluate(e=>getComputedStyle(e).borderTopStyle),'none');
  assert.equal(await liveSample.locator('.meter-head').isVisible(),false);

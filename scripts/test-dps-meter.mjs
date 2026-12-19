@@ -472,3 +472,14 @@ assert.equal(m.builtinPatch(looks.competitive,"combat").showColumnLabels,false);
 assert.equal(m.cosmeticPatch(looks.competitive).showColumnLabels,undefined);
 assert.equal(m.numberLabel(10380000,"full",true),"10,380,000/s");
 console.log("PASS Relay continuous gauge preferences and full-rate labels");
+
+assert.equal(m.appearance({relayHpHeight:10}).relayHpHeight,16);
+assert.equal(m.appearance({relayHpHeight:100}).relayHpHeight,28);
+assert.equal(m.appearance({relayHpOpacity:110}).relayHpOpacity,100);
+assert.equal(m.appearance({relayHpColor:"#A94E56"}).relayHpColor,"#a94e56");
+assert.deepEqual(JSON.parse(JSON.stringify(m.cosmeticPatch({relayHpHeight:19,relayHpOpacity:40,relayHpColor:"#aa5555",iconStyle:"clean"}))),{relayHpHeight:19,relayHpOpacity:40,relayHpColor:"#aa5555"});
+assert.equal(looks.competitive.relayHpHeight,16);
+assert.equal(looks.competitive.rowHeight,25);
+assert.equal(m.builtinPatch(looks.competitive,"combat").iconStyle,"clean");
+assert.equal(m.cosmeticPatch(looks.competitive).iconStyle,undefined);
+console.log("PASS slim Relay HP controls and clean class icon preset");
