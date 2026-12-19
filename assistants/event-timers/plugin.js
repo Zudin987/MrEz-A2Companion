@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:true, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos"]};
-const presetNames={minimal:"Minimal",elyos:"Recommended · Elyos",asmodian:"Recommended · Asmo",all:"Enable All"};
+const presetNames={minimal:"Minimal",elyos:"Recommended · Elyos",asmodian:"Recommended · Asmo","minmax-elyos":"Minmax Elyos","minmax-asmodian":"Minmax Asmo",all:"Enable All"};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
@@ -9,13 +9,7 @@ const reportIds=new Set([...mapBosses,...Object.values(scheduledSpawns).flat().m
 const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
 let prefs = {...defaults,preset:"minimal",pins:[...defaults.pins]};
 let pinCache=null;
-function presetPins(mode){
- const side=mode==="asmodian"?"asmodian":"elyos";
- if(mode==="all")return items.map(i=>i.id);
- const base=["festival-"+side,"invasion-"+side];
- if(mode==="minimal")return base;
- return [...base,...items.filter(i=>EventArt.category(i)==="abyss"||i.id==="artifact"||i.kind==="siege"||i.side===side&&/^field:(101|111)02[1-4]$/.test(i.id)).map(i=>i.id)];
-}
+function presetPins(mode){return TimerLogic.presetPins(mode,items,EventArt.category);}
 function renderPreset(){for(const b of document.querySelectorAll("[data-timer-preset]"))b.setAttribute("aria-pressed",String(prefs.preset===b.dataset.timerPreset));Companion.put($("timer-preset-state"),presetNames[prefs.preset]||"Custom");}
 function applyPreset(mode){prefs.preset=mode;prefs.autoFactionPins=mode!=="all";prefs.pins=presetPins(mode);void savePrefs(prefs);renderPreset();tick();}
 

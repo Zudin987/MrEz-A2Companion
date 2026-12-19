@@ -207,3 +207,27 @@ for(const [source,foregrounds,backgrounds] of [[css,["text","muted","accent","ok
  }
 }
 console.log("PASS desktop semantic palette contrast");
+
+// Minmax presets are faction-specific supersets of Recommended; countdowns remain live-report based.
+const timerSource=name=>fs.readFileSync(new URL("../assistants/event-timers/"+name+".js",import.meta.url),"utf8");
+const timerPresetData=vm.runInNewContext(["catalog","timer-logic","event-art"].map(timerSource).join("\n")+"\n({items:[...EVENTS,...BOSSES],pins:TimerLogic.presetPins,category:EventArt.category})");
+const pinsFor=mode=>Array.from(timerPresetData.pins(mode,timerPresetData.items,timerPresetData.category));
+for(const [side,prefix,three,six,extra] of [
+ ["elyos","101",[8,9,10,15],[12,14,20,22,23],[8,9,10,12,14,15,20]],
+ ["asmodian","111",[10,11,14,17],[16,19,20,23,24],[10,11,14,16,17,19,20]]
+]){
+ const ids=nums=>nums.map(n=>"field:"+prefix+String(n).padStart(3,"0"));
+ for(const [hours,expected] of [[3,three],[6,six]]){
+  assert.deepEqual(Array.from(timerPresetData.items.filter(i=>i.side===side&&i.respawnHours===hours),i=>i.id).sort(),ids(expected).sort());
+ }
+ const recommended=pinsFor(side),minmax=pinsFor("minmax-"+side);
+ assert.equal(recommended.length,13);
+ assert.equal(minmax.length,20);
+ assert.equal(new Set(minmax).size,minmax.length);
+ assert.deepEqual(minmax.filter(id=>!recommended.includes(id)).sort(),ids(extra).sort());
+ assert(recommended.every(id=>minmax.includes(id)));
+ assert(minmax.filter(id=>/^field:(101|111)/.test(id)).every(id=>id.startsWith("field:"+prefix)));
+}
+assert.deepEqual(pinsFor("minimal"),["festival-elyos","invasion-elyos"]);
+assert.deepEqual(pinsFor("all"),Array.from(timerPresetData.items,i=>i.id));
+console.log("PASS faction Minmax timer presets include exactly Recommended plus all 3h/6h bosses");
