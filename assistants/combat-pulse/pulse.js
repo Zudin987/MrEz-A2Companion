@@ -508,20 +508,24 @@ class PartyHighlights{
   state.samples.push(h.amount);if(state.samples.length>48)state.samples.shift();
   skill.push(h.amount);if(skill.length>16)skill.shift();
   const busy=pressure||this.recent.length>=18;
-  const q=p.partyMode==="Rare"?(busy?.98:.96):p.partyMode==="Frequent"?(busy?.76:.65):(busy?.85:.76);
+  const rare=p.partyMode==="Rare",frequent=p.partyMode==="Frequent";
+  const q=rare?(busy?.98:.96):frequent?(busy?.50:.40):(busy?.65:.55);
   const quantile=a=>a.length>=4?a[Math.floor((a.length-1)*q)]:Infinity;
   const threshold=Math.min(quantile(sorted),quantile(skillSorted));
   const relative=h.amount/Math.max(1,threshold),absolute=h.amount;
-  const floor=p.partyMode==="Frequent"?12000:p.partyMode==="Balanced"?25000:75000;
-  const coldFloor=p.partyMode==="Frequent"?30000:p.partyMode==="Balanced"?60000:500000;
+  const floor=frequent?5000:rare?75000:12000;
+  const coldFloor=frequent?12000:rare?500000:30000;
   const tier=absolute>=1000000?4:absolute>=350000||absolute>=150000&&relative>=2?3:2;
-  const direct=(!h.dot||absolute>=350000)&&absolute>=floor&&(Number.isFinite(threshold)?relative>=1||absolute>=500000:absolute>=coldFloor);
+  // A new skill has no history yet; don't let a teammate's previous large
+  // skill set an unreachable threshold for every other skill in their rotation.
+  const coldSkill=!rare&&skillSorted.length<4&&absolute>=coldFloor;
+  const direct=(!h.dot||absolute>=350000)&&absolute>=floor&&(coldSkill||(Number.isFinite(threshold)?relative>=1||absolute>=500000:absolute>=coldFloor));
   // Single hits remain immediate. Never also include a shown hit in a later total.
   if(direct){const row=this.show(h,key,state,p,now,pressure,busy,tier);if(row){this.totals.discard(h);return row;}}
   if(pressure){this.totals.clear();return null;}
-  // Give sustained skills their own highlight route, including periodic damage.
-  // Buckets contain only unshown observations rather than fabricated DPS estimates.
-  const totalFloor=p.partyMode==="Frequent"?clamp(threshold*3,12000,30000):p.partyMode==="Balanced"?clamp(threshold*3,25000,60000):clamp(threshold*4,75000,250000);
+  // Keep periodic/multi-event skills visible even when their individual hits
+  // are modest. Only unshown observations participate in these totals.
+  const totalFloor=frequent?clamp(threshold*2,8000,20000):rare?clamp(threshold*4,75000,250000):clamp(threshold*3,20000,45000);
   const total=this.totals.observe(h,now,totalFloor);
   if(!total)return null;
   const totalTier=total.amount>=1000000?4:total.amount>=350000?3:2;
@@ -531,20 +535,34 @@ class PartyHighlights{
  }
  show(h,key,state,p,now,pressure,busy,tier){
   if(pressure&&tier<3)return null;
-  const absolute=h.amount,cooldown=pressure?1800:p.partyMode==="Frequent"?(busy?650:450):p.partyMode==="Balanced"?(busy?1000:750):2200;
+  const absolute=h.amount,rare=p.partyMode==="Rare",frequent=p.partyMode==="Frequent";
+  const strict=pressure||rare,cooldown=pressure?1800:rare?2200:frequent?(busy?300:250):(busy?400:350);
+  const dwell=frequent?320:450;
   const existing=this.active.find(x=>x.key===key);
-  if(now-state.last<cooldown&&(!existing||absolute<=existing.amount*1.25))return null;
-  const cap=pressure||p.partyMode==="Rare"?1:2;
-  if(existing&&absolute<=existing.amount)return null;
-  const candidates=this.active.filter(x=>x!==existing).sort((a,b)=>b.tier-a.tier||b.amount-a.amount);
+  const cap=strict?1:2;
+  if(existing){
+   const age=now-existing.shownAt;
+   const rotate=!strict&&age>=dwell&&tier===2&&existing.tier===2;
+   // Ordinary highlights rotate between successive skills, even when their
+   // damage is smaller. Preserve major hits and avoid unreadable rapid churn.
+   if(tier<existing.tier||(!rotate&&tier===existing.tier&&absolute<=existing.amount))return null;
+   if(!rotate&&tier<=existing.tier&&now-state.last<cooldown&&absolute<=existing.amount*1.25)return null;
+  }else if(now-state.last<cooldown)return null;
+  let candidates=this.active.filter(x=>x!==existing);
   if(candidates.length>=cap){
-   const weakest=candidates[cap-1];
-   // Rotate ordinary highlights between players once readable; never evict a
-   // major highlight for a weaker tier. Rare retains strict amount priority.
-   const rotate=cap>1&&tier===2&&weakest.tier===2&&now-weakest.shownAt>=650;
-   if(tier<weakest.tier||tier===weakest.tier&&absolute<=weakest.amount&&!rotate)return null;
+   const ranked=candidates.slice().sort((a,b)=>a.tier-b.tier||a.amount-b.amount);
+   let victim;
+   // After the minimum reading time, rotate the oldest ordinary row. This
+   // avoids locking both slots to the two highest-DPS teammates.
+   if(!strict&&tier===2)victim=candidates.filter(x=>x.tier===2&&now-x.shownAt>=dwell).sort((a,b)=>a.shownAt-b.shownAt)[0];
+   if(!victim){
+    const weakest=ranked[0];
+    if(tier<weakest.tier||tier===weakest.tier&&(absolute<=weakest.amount||!strict&&tier===2&&now-weakest.shownAt<(frequent?180:250)))return null;
+    victim=weakest;
+   }
+   candidates=candidates.filter(x=>x!==victim);
   }
-  this.active=candidates.slice(0,cap-1);
+  this.active=candidates.sort((a,b)=>b.tier-a.tier||b.amount-a.amount).slice(0,cap-1);
   const row={...h,key,rank:absolute,tier,shownAt:now,until:now+(tier===4?2800:tier===3?2100:h.total?1700:1250)};
   state.last=now;this.active.push(row);return row;
  }
@@ -584,4 +602,5 @@ function partyRenderer(container,resolveIcon){
 const api={restorePreferences,colorThemes,hitFilters,setColorTheme,filterMode,setFilterMode,resetChannel,visibleCapacity,emphasisCriticalSize,fontWeightFor,SkillTotals,PartyHighlights,partyRenderer,visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,selectLook,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);
+
 
