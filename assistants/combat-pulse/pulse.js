@@ -112,11 +112,11 @@ class SkillTotals{
    if(!b&&this.buckets.size>=64)this.buckets.delete(this.buckets.keys().next().value);
    b={first:stamp,amount:0,events:0,hits:0,peak:0};this.buckets.set(key,b);
   }
-  b.amount+=h.amount;b.events++;b.hits+=1+Math.max(0,Number.isSafeInteger(h.multi)?h.multi:0);b.peak=Math.max(b.peak,h.amount);
+  b.crit=!!(b.crit||h.crit);b.amount+=h.amount;b.events++;b.hits+=1+Math.max(0,Number.isSafeInteger(h.multi)?h.multi:0);b.peak=Math.max(b.peak,h.amount);
   const minimum=h.dot?2:3;
   if(b.events<minimum&&!(b.events===2&&b.amount>=floor*2&&!h.dot))return null;
   if(b.amount<Math.max(floor,b.peak*1.65))return null;
-  return {...h,amount:b.amount,count:b.hits,multi:0,crit:false,back:false,total:true,totalMs:Math.max(0,stamp-b.first),parts:undefined};
+  return {...h,amount:b.amount,count:b.hits,multi:0,crit:!!b.crit,back:false,total:true,totalMs:Math.max(0,stamp-b.first),parts:undefined};
  }
 }
 // Individual mode keeps immediate ordinary hits, replacing the threshold-crossing
@@ -361,20 +361,20 @@ function renderer(stage,resolveIcon){
   if(!accumulating&&tier<2&&!fixed(p)&&skipMinor(tier,pressure,active.length,p.maxVisible,++minorSeq,!!h.crit)){suppressed++;return false;}
   if(!accumulating&&fixed(p)&&p.displayMode!=="Fixed — Stack"&&active.some(a=>a.tier>=3&&!canDisplace(tier,h.amount,a,now))){suppressed++;return false;}
   const number=(h.kind==="heal"?"+":h.kind==="incoming"?"−":"")+amountText(h.amount,p);
-  const mark=h.crit&&p.criticalMark?"!":"",count=h.total?"×"+(h.hitCount||h.count)+" TOTAL":h.count>1?(p.group==="Largest hit"?"PEAK":"×"+h.count):h.multi>0?"×"+(h.multi+1)+" TOTAL":"";
-  const details=[p.backMark&&h.back?"BACK":null,p.hitBreakdown&&Array.isArray(h.parts)&&h.parts.length>1?h.parts.slice(0,4).map(v=>amountText(v,p)).join(" + "):null,(p.skillName||h.total)?(h.name||(h.skill?"Skill "+h.skill:null)):null,h.total&&h.totalMs>=500?(h.totalMs/1000).toFixed(1)+"s total":null].filter(Boolean).join(" · ");
+  const mark=h.crit?"CRIT":"",hits=h.total?(h.hitCount||h.count||1):Math.max(h.count||1,(h.multi||0)+1),count=hits>1?(p.group==="Largest hit"?"PEAK":"×"+hits):"";
+  const details=[p.backMark&&h.back?"BACK":null,p.hitBreakdown&&Array.isArray(h.parts)&&h.parts.length>1?h.parts.slice(0,4).map(v=>amountText(v,p)).join(" + "):null,(p.skillName||h.total)?(h.name||(h.skill?"Skill "+h.skill:null)):null].filter(Boolean).join(" · ");
   const text=number+mark+(count?" "+count:"");
   const weight=Math.min(900,(h.crit?p.criticalWeight:p.weight)+(tier>=3?50:0)),font=fonts[h.crit&&p.criticalFont!=="Same"?p.criticalFont:p.font];
   function measure(s,size){if(!ctx)return s.length*size*.68;const f=(p.italic?"italic ":"")+weight+" "+size+"px "+font,key=f+"|"+s+"|"+p.spacing;if(measureCache.has(key))return measureCache.get(key);ctx.font=f;const width=ctx.measureText(s).width+Math.max(0,p.spacing)*s.length;if(measureCache.size>=limits.measurements)measureCache.delete(measureCache.keys().next().value);measureCache.set(key,width);return width;}
   const desiredSize=24*p.scale/100*p.tierScale[tier]/100*(h.crit?p.criticalScale/100:1),desiredIcon=iconSize(p,tier,!!h.crit);
   const reservedText=p.group==="Accumulating"?number+"88":number;
-  const desiredWidth=measure(reservedText,desiredSize)+measure(mark,desiredSize*.68)+measure(count|| (p.group==="Accumulating"?"×88 TOTAL":""),desiredSize*(h.total||h.multi>0||p.group==="Accumulating"?.60:.5))+desiredIcon+p.iconGap+16;
+  const desiredWidth=measure(reservedText,desiredSize)+Math.max(measure(mark||"CRIT",desiredSize*.25),measure(count||"×88",desiredSize*.38))*2+desiredSize*.24+desiredIcon+p.iconGap+16;
   const anchor=fixed(p)?fixedAnchor(p,w,hh):null;
   const fitW=anchor?Math.max(1,2*Math.min(anchor.x,w-anchor.x)-24):w-22,fitH=anchor?Math.max(1,2*Math.min(anchor.y,hh-anchor.y)-24):hh-24;
-  const fit=Math.min(1,fitW/Math.max(1,desiredWidth*1.35),fitH/(Math.max(desiredSize,desiredIcon)*1.35+(details?14:0)));
+  const fit=Math.min(1,fitW/Math.max(1,desiredWidth*1.35),fitH/(Math.max(desiredSize,desiredIcon)*1.35+(details?Math.max(14,desiredSize*.55):0)));
   if(fit<=0){suppressed++;return false;}
   let size=desiredSize*fit,ic=desiredIcon*fit;const peak=p.reducedMotion?1:tier>=3?1.08:1.025;
-  let labelWidth=Math.min(w-16,desiredWidth*fit+5),labelHeight=Math.max(size*1.18,ic)+8+(details?15:0);
+  let labelWidth=Math.min(w-16,desiredWidth*fit+5),labelHeight=Math.max(size*1.18,ic)+8+(details?Math.max(15,size*.55):0);
   let glow=glowGeometry(size,ic,tier,p.glow);
   const busy=pressure>=24||active.length>=Math.min(8,p.maxVisible),extreme=pressure>=64||active.length>=12;
   const artUrl=p.tierEffect[tier]&&!p.reducedMotion&&p.effectIntensity>0&&(!busy||tier>=3)&&(!extreme||tier>=4)&&(!memoryPressure||tier>=4)?effectUrl(p.effect):null;
@@ -466,10 +466,10 @@ function renderer(stage,resolveIcon){
   el.style.cssText="left:"+placement.x+"px;top:"+placement.y+"px;font-size:"+size+"px;color:"+color+";font-family:"+font+";font-weight:"+weight+";font-style:"+(p.italic?"italic":"normal")+";letter-spacing:"+p.spacing+"px;gap:"+p.iconGap+"px;--ic:"+ic+"px;--outline:"+p.outline+"px;--shadow:"+p.shadow+"px;--glow-text:"+(glow.text*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-icon:"+(glow.icon*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-alpha:"+glow.alpha.toFixed(3)+";--effect:"+p.effectIntensity/100+";z-index:"+(tier+1);
   icon.style.cssText="opacity:"+p.iconOpacity/100+";border-radius:"+(p.iconShape==="Circle"?"50%":p.iconShape==="Rounded"?"5px":"0")+";border:"+(p.iconBorder?"1px solid currentColor":"none");
   const url=resolveIcon?.(h.skill,h.name,h.job),img=imageFor(url);if(img){img.alt="";img.onerror=()=>{failedImage(url);if(img.parentNode===icon){img.remove();icon.textContent="·";}};icon.append(img);}else icon.textContent="·";
-  num.textContent=number;suffix.textContent=mark;counter.textContent=count;cluster.append(num,suffix,counter);
+  num.textContent=number;suffix.textContent=mark;counter.textContent=count;const badges=document.createElement("span");badges.className="pulse-badges";badges.append(counter,suffix);cluster.append(num,badges);
   let fx=null;
   if(artUrl&&art&&!placement.noArt&&(fx=imageFor(artUrl))){fx.className="pulse-fx";fx.alt="";fx.setAttribute("aria-hidden","true");fx.style.width=art.width+"px";fx.style.height=art.height+"px";fx.onerror=()=>{failedImage(artUrl);fx.remove();};el.append(fx);}
-  el.append(...(p.iconSide==="Left"?[icon,cluster]:[cluster,icon]));let label=null;if(details){label=document.createElement("small");label.textContent=details;el.append(label);}
+  el.append(...(p.iconSide==="Left"?[icon,cluster]:[cluster,icon]));let label=null;if(details){label=document.createElement("small");label.textContent=details;cluster.append(label);}
   stage.append(el);
   const item={el,nodes,num,mark:suffix,count:counter,label,born:now,tier,amount:h.amount,kind,crit:!!h.crit,accKey:h.accKey,width:placement.noArt?labelWidth:width,height:placement.noArt?labelHeight:height,peak,x:placement.x,y:placement.y,fit,rect:placement.rect,anims:[]};active.push(item);
   const profile=animationProfile(p,tier,!!h.crit,pressure,active.length),[,mid,last]=placement.points,life=profile.life,opacity=p.opacity/100,t=timing({...p,fadeIn:profile.enter*100});
@@ -562,12 +562,13 @@ function partyRenderer(container,resolveIcon){
   el.className="party-pulse-hit";el.style.color=Object.hasOwn(partyColors,row.job)?partyColors[row.job]:"#d9e3f4";
   const url=resolveIcon?.(row.skill,row.name,row.job);const slot=document.createElement("span");slot.className="party-icon";slot.textContent="?";slot.title="Skill icon unavailable";if(url){const icon=document.createElement("img");icon.alt="";icon.onerror=()=>{slot.replaceChildren();slot.textContent="?";slot.title="Skill icon unavailable";};slot.replaceChildren(icon);slot.title="";icon.src=url;}el.append(slot);
   label.className="party-player";label.textContent=row.actorName;label.title=row.actorName+(row.job?" · "+row.job:"");number.textContent=amountText(row.amount,{...p,format:"Full"});
-  const skill=document.createElement("small");skill.className="party-skill";skill.textContent=typeof row.name==="string"&&row.name.trim()?row.name:"Skill "+row.skill;skill.title=skill.textContent;const skillLine=document.createElement("div");skillLine.className="party-skill-line";skillLine.append(skill);data.append(label,number,skillLine);el.dataset.tier=String(row.tier);
-  if(row.total||row.multi>0){
+  const skill=document.createElement("small");skill.className="party-skill";skill.textContent=typeof row.name==="string"&&row.name.trim()?row.name:"Skill "+row.skill;skill.title=skill.textContent;const skillLine=document.createElement("div");skillLine.className="party-skill-line";skillLine.append(skill);const amountLine=document.createElement("div");amountLine.className="party-amount-line";const badges=document.createElement("span");badges.className="pulse-badges";amountLine.append(number,badges);data.append(label,amountLine,skillLine);el.dataset.tier=String(row.tier);
+  if((row.total?row.count:(row.multi||0)+1)>1){
    const count=document.createElement("small");count.className="party-hit-count";
-   count.textContent="×"+(row.total?row.count:row.multi+1)+" TOTAL"+(row.total&&row.totalMs>=500?" · "+(row.totalMs/1000).toFixed(1)+"s":"");
-   count.title="Combined observed damage, not a single hit";el.dataset.total="true";skillLine.append(count);
+   count.textContent="×"+(row.total?row.count:row.multi+1);
+   count.title="Combined observed damage, not a single hit";el.dataset.total="true";badges.append(count);
   }
+  if(row.crit){const crit=document.createElement("small");crit.className="party-crit";crit.textContent="CRIT";badges.append(crit);}
   el.append(data);container.append(el);nodes.set(row.key,el);
   const reduced=p.reducedMotion||globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;const alpha=p.partyOpacity/100;
   if(!reduced&&typeof el.animate==="function"){
