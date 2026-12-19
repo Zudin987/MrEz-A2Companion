@@ -54,9 +54,9 @@ assert.equal(framePacing.take(16,1000).hits.length,1);
 assert.equal(framePacing.take(32,1000).hits.length,1);
 
 // Simplified settings migrate without losing grouping, placement or colors.
-const clean=P.simplifyLook(P.preset("Clean Combat"));assert.equal(clean.preset,"Clean Combat");assert.equal(clean.displayMode,"Fixed — Replace");assert.equal(clean.motion,"Still");assert.equal(clean.effect,"Clean");assert.equal(clean.impactShake,"Off");assert.equal(clean.iconMode,"Fixed icon size");assert.deepEqual(P.normalize(clean).tierLife,clean.tierLife);
+const clean=P.simplifyLook(P.preset("Clean Combat"));assert.equal(clean.preset,"Clean Combat");assert.equal(clean.displayMode,"Fixed — Replace");assert.equal(clean.motion,"Still");assert.equal(clean.effect,"Clean");assert.equal(clean.impactShake,"Adaptive");assert.equal(clean.shakeStrength,200);assert.equal(clean.iconMode,P.iconModes[0]);assert.deepEqual(P.normalize(clean).tierLife,clean.tierLife);
 const oldLook=P.simplifyLook({preset:"Phantom",group:"Combined",groupMs:300,iconMode:"Independent scaling",fadeIn:30,normalColor:"#123456",anchorX:20,adaptive:false});
-assert.deepEqual(P.featuredPresets,["Clean Combat","Battle Flow","Aether Impact"]);assert.equal(oldLook.preset,"Custom");assert.equal(oldLook.group,"Combined");assert.equal(oldLook.groupMs,100);assert.equal(oldLook.normalColor,"#123456");assert.equal(oldLook.anchorX,20);assert.equal(oldLook.iconMode,P.iconModes[0]);assert.equal(oldLook.adaptive,true);
+assert.deepEqual(P.featuredPresets,["Clean Combat","Battle Flow","Aether Impact"]);assert.equal(oldLook.preset,"Custom");assert.equal(oldLook.group,"Individual");assert.equal(oldLook.groupMs,100);assert.equal(oldLook.normalColor,"#123456");assert.equal(oldLook.anchorX,20);assert.equal(oldLook.iconMode,P.iconModes[0]);assert.equal(oldLook.adaptive,true);
 const look=P.simplifyLook();const idle=P.animationProfile(look,1,false,0,0),busy=P.animationProfile(look,1,false,25,8);assert.ok(busy.life<idle.life);assert.ok(idle.enter*idle.life<=35.001);assert.ok(idle.opacityStart>=.7);assert.equal(P.animationProfile(look,4,true,50,10).life,P.animationProfile(look,4,true,0,0).life);
 // A low hit must not evict a stronger hit just because it arrived earlier.
 const priorityStream=new P.StreamQueue();priorityStream.push(event(1000,100000),0);priorityStream.push(event(1001,500),0);for(let i=2;i<128;i++)priorityStream.push(event(1000+i,1000),0);
@@ -169,7 +169,7 @@ assert(pm.active.length<=2);
 assert.equal(pm.offer(ph(3,999999,3200,{abyss:true}),pp,3200),null);
 assert.equal(pm.offer(ph(3,15000,3200,{dot:true}),pp,3200),null);
 assert.equal(pm.offer(ph(3,999999,3200,{capturedAt:1000}),pp,3200),null);
-assert.equal(pm.offer(ph(2,999999),{...pp,partySource:"Selected teammate",partyName:"Player1"},3200),null);
+assert(pm.offer(ph(2,999999),{...pp,partySource:"Selected teammate",partyName:"Player1"},3200),"Legacy selected player must not suppress other teammates");
 pm.clear();
 for(let actor=0;actor<100;actor++)for(let i=0;i<60;i++)pm.offer(ph(actor,1000+i*500),pp,4000+actor*100+i,true);
 assert(pm.players.size<=8);assert([...pm.players.values()].every(v=>v.samples.length<=48));assert(pm.recent.length<=64);assert(pm.active.length<=1);
@@ -203,9 +203,9 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
  assert.equal(previous.preset,"Custom");assert.equal(previous.effect,"Wing");assert.equal(previous.font,"Elegant");
  const focus=P.selectLook(previous,"Clean Combat"),flow=P.selectLook(previous,"Battle Flow"),impact=P.selectLook(previous,"Aether Impact");
  for(const look of [focus,flow,impact])for(const key of ["partyMode","partyMotion","partyScale","partyShake","partyWidth","partyHeight","anchorX","anchorY","personalWidth","group","minDamage","critOnly","healing","reducedMotion","lock"])assert.deepEqual(look[key],previous[key],key);
- assert.equal(focus.displayMode,"Fixed — Replace");assert.equal(focus.effect,"Clean");assert.equal(focus.shakeStrength,0);
+ assert.equal(focus.displayMode,"Fixed — Replace");assert.equal(focus.effect,"Clean");assert.equal(focus.shakeStrength,200);
  assert.equal(flow.displayMode,"Dynamic");assert.equal(flow.layout,"Vertical Lane");assert.equal(flow.format,"Compact");assert.equal(flow.motion,"Rise");assert.equal(flow.heavyMotion,"Still");assert.equal(flow.effect,"Clean");
- assert.equal(impact.heavyMotion,"Impact");assert.equal(impact.effect,"Divine");assert.deepEqual(impact.tierEffect,[false,false,false,true,true]);assert(impact.tierScale[4]>flow.tierScale[4]);assert(impact.tierLife[4]>flow.tierLife[4]);assert.equal(impact.shakeStrength,125);assert.equal(P.shakeProfile(impact,4,{kind:"damage",crit:true}).amplitude,0,"Respect reduced motion");
+ assert.equal(impact.heavyMotion,"Impact");assert.equal(impact.effect,"Divine");assert.deepEqual(impact.tierEffect,[false,false,false,true,true]);assert(impact.tierScale[4]>flow.tierScale[4]);assert(impact.tierLife[4]>flow.tierLife[4]);assert.equal(impact.shakeStrength,200);assert.equal(P.shakeProfile(impact,4,{kind:"damage",crit:true}).amplitude,0,"Respect reduced motion");
  assert.equal(P.selectLook(previous,"Custom",previous).effect,"Wing");assert.equal(P.selectLook(previous,"Custom",previous).font,"Elegant");assert.equal(P.selectLook(previous,"Custom",previous).preset,"Custom");
  assert.equal(P.selectLook(previous,"invalid").effect,"Wing");assert.equal(P.cleanCustom([{name:"Old Seraph",prefs:previous}])[0].prefs.effect,"Wing");
  console.log("PASS three distinct looks, existing custom preservation, independent party settings and safety");
@@ -214,7 +214,7 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
 // Streamlined settings: mode compatibility, independent resets, palette and safe auto-clutter.
 {
  const legacy=P.simplifyLook({partySide:"Left",partyY:80,impactShake:"Cinematic",overlapMode:"Allow full overlap",effectTier:"All hits",critOnly:true,heavyOnly:true,iconSide:"Right",hitBreakdown:true});
- assert.equal(legacy.partySide,undefined);assert.equal(legacy.partyY,undefined);assert.equal(legacy.impactShake,"Adaptive");assert.equal(legacy.shakeStrength,130);assert.equal(legacy.overlapMode,"Prevent overlap");assert.equal(legacy.effectTier,"Heavy & exceptional");assert.equal(legacy.iconSide,"Left");assert.equal(legacy.hitBreakdown,false);assert.equal(P.filterMode(legacy),"Critical & heavy");
+ assert.equal(legacy.partySide,undefined);assert.equal(legacy.partyY,undefined);assert.equal(legacy.impactShake,"Adaptive");assert.equal(legacy.shakeStrength,130);assert.equal(legacy.overlapMode,"Prevent overlap");assert.equal(legacy.effectTier,"Heavy & exceptional");assert.equal(legacy.iconSide,"Left");assert.equal(legacy.hitBreakdown,false);assert.equal(P.filterMode(legacy),"All damage");
  for(const mode of P.hitFilters)assert.equal(P.filterMode(P.setFilterMode(legacy,mode)),mode);
  const filter=P.setFilterMode(P.normalize({minDamage:100000,healing:true,incoming:true}),"Critical hits");assert.equal(P.accepted({...hit,amount:100,crit:false},filter),false);assert.equal(P.accepted({...hit,amount:100,crit:false,kind:"heal"},filter),true);assert.equal(P.accepted({...hit,amount:100,crit:false,kind:"incoming"},filter),true);
  const current=P.simplifyLook({...P.preset("Aether Impact"),partyMode:"Frequent",partyShake:170,partySource:"Selected teammate",partyName:"Friend",partyWidth:590,partyLock:false,scale:155,overlay:false,personalWidth:630,lock:false,anchorX:31});
@@ -225,7 +225,7 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
  console.log("PASS independent channel resets, unified filter, custom colors, migrated preferences and adaptive capacity");
 }
 
-{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-damageFilter","pulse-colorTheme","pulse-partyMode","pulse-glow","pulse-shakeStrength"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-partyY","pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale"])assert(!ids.has("control-id:"+key),key);assert(P.fontWeightFor("Action")>P.fontWeightFor("Elegant"));console.log("PASS simplified settings search and font weight automation");}
+{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-colorTheme","pulse-partyMode","pulse-shakeStrength","pulse-duration","pulse-partyShake","pulse-effect","pulse-reducedMotion"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-partyY","pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale","pulse-damageFilter","pulse-glow","pulse-group","pulse-partySource","pulse-partyName","pulse-minDamage","pulse-exclude","pulse-dot","pulse-summon","pulse-emphasis","pulse-healing","pulse-incoming","pulse-pvp","pulse-abyss","pulse-skillName","pulse-backMark","pulse-iconScale","pulse-effectIntensity","pulse-anchorX","pulse-anchorY"])assert(!ids.has("control-id:"+key),key);assert(P.fontWeightFor("Action")>P.fontWeightFor("Elegant"));console.log("PASS simplified settings search and font weight automation");}
 
 
 // Sustained skill totals: exact observations, bounded windows and class fairness.
@@ -278,3 +278,25 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
  const out=combined.flush(cp,1200)[0];assert.equal(out.amount,20000);assert.equal(out.hitCount,5);assert.equal(out.total,true);
 }
 console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive party fairness and personal grouping");
+
+
+// Defaults and policy survive legacy preferences, saved looks, resets and reapplying a preset.
+{
+ const obsolete={healing:true,incoming:true,abyss:true,pvp:true,dot:false,summon:false,exclude:"1",minDamage:999999,critOnly:true,heavyOnly:true,partySource:"Selected teammate",partyName:"Old friend",skillName:false,backMark:true,glow:0,effectIntensity:0,group:"Largest hit",iconScale:60};
+ const p=P.restorePreferences({...obsolete,preset:"Battle Flow",shakeStrength:35,partyShake:25,partyMode:"Balanced",anchorX:27,personalWidth:640,partyWidth:430});
+ assert.equal(p.settingsVersion,2);assert.equal(p.shakeStrength,200);assert.equal(p.partyShake,200);
+ for(const k of ["healing","incoming","abyss","pvp","critOnly","heavyOnly","backMark"])assert.equal(p[k],false,k);
+ for(const k of ["dot","summon","skillName","adaptive"])assert.equal(p[k],true,k);
+ for(const k of ["glow","effectIntensity","iconScale"])assert.equal(p[k],100,k);
+ assert.equal(p.minDamage,1);assert.equal(p.exclude,"");assert.equal(p.group,"Individual");assert.equal(p.partySource,"All party");assert.equal(p.partyName,"");
+ assert.equal(p.personalWidth,640);assert.equal(p.partyWidth,430);assert.equal(p.anchorX,27);
+ for(const hit of [{amount:10,skill:1,target:2,at:1,kind:"damage",dot:true},{amount:10,skill:1,target:2,at:1,kind:"damage",summon:true}])assert(P.accepted(hit,p));
+ for(const extra of [{kind:"heal"},{kind:"incoming"},{abyss:true},{pvp:true},{party:true}])assert.equal(P.accepted({...hit,...extra},p),false);
+ for(const name of Object.keys(P.presets)){const look=P.preset(name);assert.equal(look.glow,100);assert.equal(look.effectIntensity,100);assert.equal(look.shakeStrength,200);assert.equal(look.partyShake,200);assert.equal(look.skillName,true);}
+ const muted=P.restorePreferences({...p,shakeStrength:0,partyShake:5,reducedMotion:true});assert.equal(muted.shakeStrength,0);assert.equal(muted.partyShake,5);assert.equal(P.shakeProfile(muted,4,{kind:"damage",crit:true}).amplitude,0);
+ assert.equal(P.restorePreferences({preset:"Clean Combat",shakeStrength:0}).shakeStrength,0);
+ assert.equal(P.selectLook(p,"Custom",obsolete).minDamage,1);
+ assert.equal(P.simplifyLook({...p,displayMode:"Fixed — Accumulate"}).group,"Accumulating");
+ assert.equal(P.resetChannel(p,"party").partyShake,200);
+ console.log("PASS simplified runtime policy, strong defaults, legacy migration, and independent controls");
+}

@@ -11,28 +11,43 @@ function renderPreview(now){previewFrame=0;const {hits,pressure}=previewQueue.ta
 const overlay=Companion.overlay("floater",()=>({width:prefs.personalWidth,height:prefs.personalHeight}),s=>status.textContent=s||"");
 const partyOverlay=Companion.overlay("party-pulse",()=>({width:prefs.partyWidth,height:prefs.partyHeight}),s=>status.textContent=s||"");
 const save=Companion.preference(v=>a2.storage.set("pulse-prefs",v),$("save-status"));
-const tabs=["Personal","Party","Advanced"];
-const controls=new Map(),panels=new Map(),previewModes=["Normal combat","Fast rotation","Heavy hits","Manual"];
+const tabs=["Personal","Party","Customize"];
+let activeTab="Personal",movingAnchor=false;
+const controls=new Map(),panels=new Map(),previewModes=["Normal combat","Fast rotation","Sustained damage","Heavy hits","Manual"];
 const schema={
- Personal:[["overlay","Enable Personal Pulse","bool"],["lock","Lock personal overlay","bool"],["scale","Number size (%)",50,200,5],["opacity","Text opacity (%)",20,100,5],["shakeStrength","Personal impact shake (%)",0,200,5],["emphasis","Damage emphasis",0,100,5],["duration","Number duration",P.durationModes]],
- Party:[["partyMode","Party highlights",["Off","Rare","Balanced","Frequent"]],["partyLock","Lock party overlay","bool"],["partyMotion","Party animation",["Fade","Rise","Impact","Spotlight"]],["partyScale","Party highlight size (%)",50,200,5],["partyOpacity","Party opacity (%)",20,100,5],["partyShake","Party impact shake (%)",0,200,5],["partySource","Track teammates",["All party","Selected teammate"]],["partyName","Teammate name","text"]],
- Advanced:[["displayMode","Personal display behavior",P.displayModes],["anchorX","Fixed horizontal position (%)",5,95,1],["anchorY","Fixed vertical position (%)",5,95,1],["layout","Dynamic layout",P.layouts],["group","Hit grouping",["Individual","Combined","Accumulating","Largest hit"]],["damageFilter","Outgoing damage filter",P.hitFilters],["minDamage","Minimum outgoing damage",1,1000000,1],["dot","Include periodic damage","bool"],["summon","Include summon damage","bool"],["exclude","Exclude skill IDs (comma separated)","text"],["healing","Outgoing healing","bool"],["incoming","Incoming damage","bool"],["abyss","Allow Abyss (personal only)","bool"],["pvp","Recognized PvP hits (experimental)","bool"],["font","Font",Object.keys(P.fonts)],["format","Number format",["Full","Compact"]],["colorTheme","Damage color theme",[...Object.keys(P.colorThemes),"Custom"]],["normalColor","Normal color","color"],["criticalColor","Critical color","color"],["strongColor","Strong color","color"],["heavyColor","Heavy color","color"],["skillName","Skill name subtitle","bool"],["backMark","Back attack indicator","bool"],["iconScale","Skill icon size (%)",60,140,5],["motion","Normal motion",P.motions],["heavyMotion","Heavy hit motion",P.motions],["effect","Impact effect",P.effects],["effectIntensity","Effect intensity",0,100,5],["glow","Text & icon glow",0,100,5],["reducedMotion","Reduced motion","bool"]]
+ Personal:[["overlay","Enable Personal Pulse","bool"],["lock","Lock personal overlay","bool"],["scale","Number size (%)",50,200,5],["opacity","Text opacity (%)",20,100,5],["shakeStrength","Personal impact shake (%)",0,200,5],["duration","Number duration",P.durationModes]],
+ Party:[["partyMode","Party highlights",["Off","Rare","Balanced","Frequent"]],["partyLock","Lock party overlay","bool"],["partyMotion","Party animation",["Fade","Rise","Impact","Spotlight"]],["partyScale","Party highlight size (%)",50,200,5],["partyOpacity","Party opacity (%)",20,100,5],["partyShake","Party impact shake (%)",0,200,5]],
+ Customize:[["displayMode","Personal display behavior",P.displayModes],["layout","Dynamic layout",P.layouts],["font","Font",Object.keys(P.fonts)],["format","Number format",["Full","Compact"]],["colorTheme","Damage color theme",[...Object.keys(P.colorThemes),"Custom"]],["normalColor","Normal color","color"],["criticalColor","Critical color","color"],["strongColor","Strong color","color"],["heavyColor","Heavy color","color"],["motion","Normal motion",P.motions],["heavyMotion","Heavy hit motion",P.motions],["effect","Impact effect",P.effects],["reducedMotion","Reduced motion","bool"]]
 };
 const groups={
- Personal:[["Display","Unlock and drag or resize your personal overlay.",["overlay","lock","scale","opacity"]],["Impact","Adjust how strongly hits stand out.",["shakeStrength","emphasis","duration"]]],
- Party:[["Teammate highlights","Enable a separate overlay for meaningful party hits.",["partyMode","partyScale","partyOpacity","partyMotion","partyShake","partyLock"]],["Teammates","Choose whose hits you want to see.",["partySource","partyName"]]],
- Advanced:[["Placement and grouping","Set a fixed anchor or dynamic layout. Collision protection is automatic.",["displayMode","anchorX","anchorY","layout","group"]],["Damage filters","Filters affect displayed damage only; healing and incoming damage have separate switches.",["damageFilter","minDamage","dot","summon","exclude"]],["Capture scope","Choose the kinds of feedback displayed.",["healing","incoming","abyss","pvp"]],["Appearance","Choose a palette, or customize it.",["font","format","colorTheme","normalColor","criticalColor","strongColor","heavyColor","skillName","backMark","iconScale"]],["Animation and accessibility","Effects appear on major hits only.",["motion","heavyMotion","effect","effectIntensity","glow","reducedMotion"]]]
+ Personal:[["Display","Unlock to move or resize the overlay.",["overlay","lock","scale","opacity"]],["Impact","",["shakeStrength","duration"]]],
+ Party:[["Teammate highlights","Highlights from all confirmed teammates in supported instanced PvE.",["partyMode","partyMotion","partyScale","partyOpacity","partyShake","partyLock"]]],
+ Customize:[["Placement","Drag the preview marker when using fixed placement.",["displayMode","layout"]],["Appearance","",["format","font","colorTheme","normalColor","criticalColor","strongColor","heavyColor"]],["Animation & accessibility","",["motion","heavyMotion","effect","reducedMotion"]]]
 };
-const styleSummary={"Clean Combat":["Fixed · minimal","One clear number, no effects"],"Battle Flow":["Compact · scrolling","Ordered, readable rapid hits"],"Aether Impact":["Expressive · major hits","Big gold crits and impact art"]};
-const notes={partyMode:"Rare: standout damage. Balanced: strong hits and meaningful skill totals. Frequent: more sustained-skill highlights.",partyName:"Enter the exact character name.",emphasis:"Scales high damage and critical impact together.",duration:"Controls how long numbers remain visible.",glow:"Set to 0% for no glow.",overlay:"Controls personal hits only.",lock:"Unlock to position or resize.",partyLock:"Unlock to position or resize the party window independently.",damageFilter:"Choose one mode; Critical & heavy preserves the combined legacy filter.",group:"Individual shows live hits and occasional labeled skill totals. Other modes preserve their chosen grouping.",minDamage:"Applies only to outgoing damage.",exclude:"Comma-separated skill IDs.",reducedMotion:"Gentler transitions and no impact art.",colorTheme:"Select Custom to edit individual colors."};
-const rangeKeys=new Set(["partyScale","partyOpacity","partyShake","shakeStrength","emphasis","glow","anchorX","anchorY","scale","iconScale","opacity","effectIntensity"]);
-function getValue(key){return key==="damageFilter"?P.filterMode(prefs):prefs[key];}
+const styleSummary={"Clean Combat":["Fixed · minimal","One clear number, no impact artwork"],"Battle Flow":["Compact · scrolling","Ordered, readable rapid hits"],"Aether Impact":["Expressive · major hits","Big gold crits and impact art"]};
+const notes={partyMode:"Rare: standout damage. Balanced: strong hits and skill totals. Frequent: more sustained highlights.",reducedMotion:"Gentle transitions; disables shake and impact art.",colorTheme:"Select Custom to edit individual colors."};
+const rangeKeys=new Set(["partyScale","partyOpacity","partyShake","shakeStrength","scale","opacity"]);
+function getValue(key){return prefs[key];}
+function syncPreviewVisibility(){
+ const isParty=activeTab==="Party";
+ preview.dataset.previewChannel=isParty?"party":"personal";
+ $("personal-preview").hidden=isParty;
+ $("party-preview").hidden=!isParty||prefs.partyMode==="Off";
+ $("party-preview-off").hidden=!isParty||prefs.partyMode!=="Off";
+ $("pulse-anchor").hidden=activeTab!=="Customize"||!P.fixed(prefs);
+ $("anchor-hint").hidden=$("pulse-anchor").hidden;
+ $("pulse-anchor").style.left=prefs.anchorX+"%";
+ $("pulse-anchor").style.top=prefs.anchorY+"%";
+ $("pulse-anchor").setAttribute("aria-label","Fixed anchor, "+prefs.anchorX+"% horizontal, "+prefs.anchorY+"% vertical. Drag or use arrow keys.");
+ $("preview-title").textContent=isParty?"Party preview":"Personal preview";
+}
 function update(){
- partyPreview.configure(prefs);
+ partyPreview.configure(prefs);syncPreviewVisibility();
  for(const [key,node] of controls){const v=getValue(key);if(node.type==="checkbox")node.checked=!!v;else node.value=v;const out=node.parentElement.querySelector("output");if(out)out.textContent=String(v);}
  for(const b of document.querySelectorAll("[data-preset]"))b.setAttribute("aria-pressed",String(b.dataset.preset===prefs.preset));const customNote=$("pulse-custom-active");if(customNote)customNote.hidden=prefs.preset!=="Custom";
- const relevant=[["group",prefs.displayMode!=="Fixed — Accumulate"],["anchorX",P.fixed(prefs)],["anchorY",P.fixed(prefs)],["layout",!P.fixed(prefs)],["effectIntensity",prefs.effect!=="Clean"&&!prefs.reducedMotion],["motion",!prefs.reducedMotion&&!P.fixed(prefs)],["heavyMotion",!prefs.reducedMotion&&!P.fixed(prefs)],["normalColor",prefs.colorTheme==="Custom"],["criticalColor",prefs.colorTheme==="Custom"],["strongColor",prefs.colorTheme==="Custom"],["heavyColor",prefs.colorTheme==="Custom"]];
- for(const key of ["partySource","partyName","partyMotion","partyScale","partyOpacity","partyShake","partyLock"])relevant.push([key,prefs.partyMode!=="Off"&&(key!=="partyName"||prefs.partySource==="Selected teammate")]);
+ const relevant=[["layout",!P.fixed(prefs)],["motion",!prefs.reducedMotion&&!P.fixed(prefs)],["heavyMotion",!prefs.reducedMotion&&!P.fixed(prefs)],["normalColor",prefs.colorTheme==="Custom"],["criticalColor",prefs.colorTheme==="Custom"],["strongColor",prefs.colorTheme==="Custom"],["heavyColor",prefs.colorTheme==="Custom"]];
+ for(const key of ["partyMotion","partyScale","partyOpacity","partyShake","partyLock"])relevant.push([key,prefs.partyMode!=="Off"&&(key!=="partyShake"||!prefs.reducedMotion)]);
+ relevant.push(["shakeStrength",!prefs.reducedMotion],["effect",!prefs.reducedMotion]);
  for(const [key,on] of relevant){const node=controls.get(key);if(node){node.disabled=!on;node.closest(".pulse-control").hidden=!on;}}
  for(const section of panels.values())for(const group of section.querySelectorAll(".pulse-group[data-controls]"))group.hidden=![...group.querySelectorAll(".pulse-control")].some(row=>!row.hidden);
 
@@ -41,14 +56,12 @@ let lockBusy=false;
 async function changed(key,value){
  if(!ready){update();return;}
  if(key==="lock"){if(lockBusy)return;lockBusy=true;const n=controls.get(key);n.disabled=true;try{await a2.widgets.lock(value);}catch(e){status.textContent="Unable to change overlay lock: "+String(e);return;}finally{lockBusy=false;n.disabled=false;update();}}
- if(key==="damageFilter")prefs=P.setFilterMode(prefs,value);
- else if(key==="colorTheme")prefs=P.setColorTheme(prefs,value);
+ if(key==="colorTheme")prefs=P.setColorTheme(prefs,value);
  else prefs[key]=value;
- if(key==="emphasis")prefs.criticalScale=P.emphasisCriticalSize(value);
  if(key==="font"){prefs.weight=P.fontWeightFor(value);prefs.italic=value==="Elegant";}
  if(key==="shakeStrength")prefs.impactShake=value===0?"Off":"Adaptive";
  if(["normalColor","criticalColor","strongColor","heavyColor"].includes(key))prefs.colorTheme="Custom";
- if(!key.startsWith("party")&&!["overlay","lock","group","damageFilter","minDamage","dot","summon","exclude","healing","incoming","abyss","pvp","shakeStrength"].includes(key))prefs.preset="Custom";
+ if(!key.startsWith("party")&&!["overlay","lock","shakeStrength","reducedMotion"].includes(key))prefs.preset="Custom";
  prefs=P.simplifyLook(prefs);if(key.startsWith("party")){history=history.filter(h=>!h.party);partyAck=seq;}else if(key==="overlay"&&!value){history=history.filter(h=>h.party);acknowledged=seq;}update();clearPreviewQueue();engine.clear();void save(prefs);send();if(visible)sample(true);
 }
 function control(parent,spec){
@@ -63,8 +76,8 @@ function control(parent,spec){
  node.addEventListener("change",()=>{if(node.type==="number"&&node.value===""){update();return;}void changed(key,node.type==="checkbox"?node.checked:["number","range"].includes(node.type)?Number(node.value):node.value);});
  parent.append(l);controls.set(key,node);
 }
-function group(parent,title,description){const section=document.createElement("section"),h=document.createElement("h3"),p=document.createElement("p"),grid=document.createElement("div");section.className="pulse-group";section.dataset.controls="true";h.textContent=title;p.textContent=description;grid.className="pulse-settings";section.append(h,p,grid);parent.append(section);return grid;}
-function tab(name){for(const [n,p] of panels)p.hidden=n!==name;for(const b of document.querySelectorAll(".pulse-tabs [role=tab]")){const on=b.dataset.tab===name;b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;}}
+function group(parent,title,description){const section=document.createElement("section"),h=document.createElement("h3"),p=document.createElement("p"),grid=document.createElement("div");section.className="pulse-group";section.dataset.controls="true";h.textContent=title;p.textContent=description;grid.className="pulse-settings";section.append(h);if(description)section.append(p);section.append(grid);parent.append(section);return grid;}
+function tab(name){activeTab=name;for(const [n,p] of panels)p.hidden=n!==name;for(const b of document.querySelectorAll(".pulse-tabs [role=tab]")){const on=b.dataset.tab===name;b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;}syncPreviewVisibility();engine.clear();clearPreviewQueue();if(ready&&visible&&!paused&&mode!=="Manual")sample();}
 function applyLook(name){
  if(!ready)return;
  prefs=P.selectLook(prefs,name);
@@ -87,23 +100,35 @@ for(const [index,name] of tabs.entries()){
  if(name==="Personal"){
   const gallery=document.createElement("section"),h=document.createElement("h3"),list=document.createElement("div"),note=document.createElement("p");gallery.className="pulse-group";h.textContent="Choose your style";list.className="pulse-presets";
   for(const preset of P.featuredPresets)list.append(lookCard(preset));
-  note.id="pulse-custom-active";note.className="pulse-custom-active";note.textContent="Custom look active · Save it in Advanced before switching.";note.hidden=true;
+  note.id="pulse-custom-active";note.className="pulse-custom-active";note.textContent="Custom look active · Save in Customize before switching.";note.hidden=true;
   gallery.append(h,list,note);section.append(gallery);
  }
  const specs=new Map(Object.values(schema).flat().map(s=>[s[0],s]));
  for(const [title,description,keys] of groups[name]){const grid=group(section,title,description);for(const key of keys)control(grid,specs.get(key));}
- if(name==="Advanced"){
+ if(name==="Customize"){
   const custom=document.createElement("div");custom.className="pulse-group pulse-custom";custom.innerHTML='<h3>Saved looks</h3><div class="pulse-custom-row"><input id="pulse-custom-name" maxlength="32" placeholder="Preset name" aria-label="Preset name"><button type="button" id="pulse-custom-save">Save current</button></div><div class="pulse-custom-row"><select id="pulse-custom-list" aria-label="Saved looks"></select><button type="button" id="pulse-custom-load">Load</button><button type="button" id="pulse-custom-rename">Rename</button><button type="button" id="pulse-custom-delete">Delete</button></div>';section.append(custom);
  }
- if(name!=="Advanced"){
+ if(name!=="Customize"){
   const footer=document.createElement("div"),reset=document.createElement("button");footer.className="pulse-channel-footer";reset.type="button";reset.id=name==="Personal"?"reset-personal":"reset-party";reset.textContent=name==="Personal"?"Reset personal settings":"Reset party settings";
   reset.onclick=()=>{if(!ready)return;prefs=P.resetChannel(prefs,name==="Personal"?"personal":"party");update();clearPreviewQueue();engine.clear();void save(prefs);send();if(visible)sample(true);};
   footer.append(reset);section.append(footer);
  }
- if(name==="Party"){const note=document.createElement("p");note.className="pulse-scope";note.textContent="Only confirmed direct teammate damage in supported instanced PvE. Does not alter DPS Meter totals.";section.append(note);}
+ if(name==="Party"){const note=document.createElement("p");note.className="pulse-scope";note.textContent="Damage highlights never change DPS Meter totals.";section.append(note);}
  $("panels").append(section);panels.set(name,section);
 }
 tab("Personal");update();
+const anchor=$("pulse-anchor");
+function anchorPosition(x,y){
+ prefs.anchorX=Math.round(Math.max(5,Math.min(95,x)));prefs.anchorY=Math.round(Math.max(5,Math.min(95,y)));syncPreviewVisibility();
+}
+function anchorFromPointer(e){const r=preview.getBoundingClientRect();anchorPosition((e.clientX-r.left)/Math.max(1,r.width)*100,(e.clientY-r.top)/Math.max(1,r.height)*100);}
+function saveAnchor(){engine.clear();clearPreviewQueue();void save(prefs);send();if(visible)sample(true);}
+anchor.addEventListener("pointerdown",e=>{if(!ready||e.button!==0)return;e.preventDefault();movingAnchor=true;anchor.setPointerCapture(e.pointerId);anchorFromPointer(e);});
+anchor.addEventListener("pointermove",e=>{if(movingAnchor)anchorFromPointer(e);});
+anchor.addEventListener("pointerup",e=>{if(!movingAnchor)return;movingAnchor=false;anchorFromPointer(e);saveAnchor();});
+anchor.addEventListener("pointercancel",()=>{if(movingAnchor){movingAnchor=false;saveAnchor();}});
+anchor.addEventListener("lostpointercapture",()=>{if(movingAnchor){movingAnchor=false;saveAnchor();}});
+anchor.addEventListener("keydown",e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!ready||!d)return;e.preventDefault();const step=e.shiftKey?5:1;anchorPosition(prefs.anchorX+d[0]*step,prefs.anchorY+d[1]*step);saveAnchor();});
 function refreshCustom(selected=""){const n=$("pulse-custom-list");n.replaceChildren(new Option("Select saved look",""));for(const x of customPresets)n.append(new Option(x.name,x.name));n.value=selected;}
 async function persistCustom(next,selected=""){try{await a2.storage.set("pulse-custom-presets",next);customPresets=next;refreshCustom(selected);}catch(e){status.textContent="Unable to save looks: "+String(e);}}
 $("pulse-custom-save").onclick=()=>{if(!ready)return;const name=$("pulse-custom-name").value.trim();if(!name||name.length>32||customPresets.some(x=>x.name===name)||customPresets.length>=16){status.textContent="Use a unique name (up to 16 saved looks).";return;}void persistCustom([...customPresets,{name,prefs:P.normalize(prefs)}],name);};
@@ -114,21 +139,26 @@ for(const m of previewModes)$("preview-mode").append(new Option(m,m));
 $("preview-mode").onchange=e=>{mode=e.target.value;engine.clear();clearPreviewQueue();syncPreview();};$("preview-background").onchange=e=>preview.dataset.bg=e.target.value;
 $("preview-pause").onclick=()=>{paused=!paused;$("preview-pause").textContent=paused?"Resume":"Pause";$("preview-pause").setAttribute("aria-pressed",String(paused));$("preview-state").textContent=paused?"Preview paused":"Simulated combat";$("preview-state").dataset.paused=String(paused);syncPreview();};$("preview-heavy").onclick=()=>sample(true);
 const iconIds=Object.keys(globalThis.CompanionSkillIndex?.byId||{}).filter(x=>/^\d+$/.test(x)).map(Number);
-function sample(force=false){const r=Math.random(),n=force||mode==="Heavy hits"?186520+Math.round(r*250000):Math.round((r<.2?4280:r<.65?28640:r<.9?86420:r<.98?186520:428960)*(.8+Math.random()*.4));const k=serial++,kind=!force&&mode==="Normal combat"&&prefs.healing&&k%7===0?"heal":!force&&mode==="Normal combat"&&prefs.incoming&&k%11===0?"incoming":"damage";const h={back:k%5===0,amount:n,skill:iconIds[k%Math.max(1,iconIds.length)]||0,target:1,kind,at:Date.now(),crit:k%3===0,dot:!force&&mode==="Fast rotation"&&k%5===0};if(prefs.partyMode!=="Off"){
- const actor=k%2+10,actorName=prefs.partySource==="Selected teammate"?(prefs.partyName||"Selected teammate"):k%2?"Ranger":"Sorcerer";
- const ph={...h,name:"Simulated skill",party:true,actor,actorName,job:k%2?"Ranger":"Sorcerer",kind:"damage",dot:false};
- if(force||!partyPreview.model.players.has(actor+":"+actorName)){for(let i=0;i<8;i++)partyPreview.model.offer({...ph,amount:20000+i*7000},prefs);}
- if(!force&&mode==="Fast rotation"&&k%3===0){
-  const parts=Array.from({length:4},()=>({...ph,amount:Math.max(10000,Math.round(n/2)),dot:true}));
-  for(const hit of parts)partyPreview.hit(hit,prefs);
- }else partyPreview.hit({...ph,amount:force?1286420:n},prefs);
+function sample(force=false){
+ const r=Math.random(),n=force||mode==="Heavy hits"?186520+Math.round(r*250000):Math.round((r<.2?4280:r<.65?28640:r<.9?86420:r<.98?186520:428960)*(.8+Math.random()*.4));
+ const k=serial++,sustained=!force&&mode==="Sustained damage",rapid=!force&&mode==="Fast rotation",fixture=sustained?0:k%Math.max(1,iconIds.length);
+ const id=iconIds[fixture]||17010000,at=Date.now(),actor=sustained?10:k%2+10,actorName=actor===10?"Aurora":"Kael";
+ const h={amount:sustained?22000:n,skill:id,name:sustained?"Periodic skill":"Example skill",target:1,kind:"damage",at,crit:!sustained&&k%3===0,dot:sustained};
+ if(activeTab==="Party"){
+  if(prefs.partyMode==="Off")return;
+  const ph={...h,party:true,actor,actorName,job:actor===10?"Sorcerer":"Ranger"};
+  if(!sustained&&(force||!partyPreview.model.players.has(actor+":"+actorName))){for(let i=0;i<8;i++)partyPreview.model.offer({...ph,amount:20000+i*7000},prefs);}
+  if(rapid&&k%3===0)for(let i=0;i<4;i++)partyPreview.hit({...ph,amount:Math.max(10000,Math.round(n/2)),dot:true},prefs);
+  else partyPreview.hit({...ph,amount:force?1286420:ph.amount},prefs);
+  return;
  }
- const demoPrefs=force?{...prefs,minDamage:1,critOnly:false,heavyOnly:false,dot:true,exclude:"",adaptive:false}:prefs;
- const hits=!force&&mode==="Fast rotation"&&k%3===0?Array.from({length:3},(_,i)=>({...h,amount:Math.round(n/3),at:h.at+i*8})): [h];
+ const demoPrefs=force?{...prefs,adaptive:false}:prefs;
  if(force||mode==="Manual"){engine.hit(h,demoPrefs);return;}
- for(const hit of hits)for(const output of buffer.push(hit,demoPrefs))previewEnqueue(output);}
+ const hits=rapid&&k%3===0?Array.from({length:3},(_,i)=>({...h,amount:Math.round(n/3),at:h.at+i*8})): [h];
+ for(const hit of hits)for(const output of buffer.push(hit,demoPrefs))previewEnqueue(output);
+}
 let lastSample=0;
-const samplePeriod=()=>({"Fast rotation":150,"Heavy hits":720}[mode]||420);
+const samplePeriod=()=>({"Fast rotation":150,"Sustained damage":650,"Heavy hits":720}[mode]||420);
 function previewTick(){
  previewTimer=0;
  if(!ready||!visible||document.hidden||paused||mode==="Manual")return;
@@ -167,7 +197,7 @@ a2.on("companionPulse",data=>{
  const now=Date.now();
  if((prefs.overlay||prefs.partyMode!=="Off")&&Array.isArray(data.hits)){
   for(const h of data.hits.slice(-128)){
-   if(Number.isFinite(h.amount)&&h.amount>0&&P.freshHit(h,now)&&(!h.abyss||prefs.abyss)&&(!h.pvp||prefs.pvp)&&(h.party?prefs.partyMode!=="Off":prefs.overlay))history.push({...h,seq:++seq,received:now});
+   if(Number.isFinite(h.amount)&&h.amount>0&&P.freshHit(h,now)&&!h.abyss&&!h.pvp&&(h.party?prefs.partyMode!=="Off"&&h.kind==="damage":prefs.overlay&&P.accepted(h,prefs)))history.push({...h,seq:++seq,received:now});
   }
   history=retainHistory(history.filter(h=>P.freshHit(h,now)));
  }
@@ -182,6 +212,6 @@ a2.on("widget-message",({name,data})=>{if(!["floater","party-pulse"].includes(na
  if(Number.isSafeInteger(data.ack)&&data.ack<=seq){if(name==="party-pulse")partyAck=Math.max(partyAck,data.ack);else acknowledged=Math.max(acknowledged,data.ack);history=history.filter(h=>h.seq>(h.party?partyAck:acknowledged));}if(name==="floater"&&data.diagnostics){const d=data.diagnostics;const ms=Number.isFinite(d.meanMs)?Math.round(d.meanMs)+" ms":"—";$("pulse-diagnostics").textContent=`Decoded hit → animation submission: ${ms} average · ${d.shown} displayed/updated · ${d.suppressed} layout suppressions · ${d.dropped} render queue drops · ${d.peak} peak queue`;}});
 a2.on("game",v=>{if(v?.running===false){game=false;send();}});a2.on("visible",v=>{visible=v!==false;syncPreview();});document.addEventListener("visibilitychange",syncPreview);
 window.addEventListener("pagehide",()=>{clearTimeout(previewTimer);clearPreviewQueue();engine.destroy();},{once:true});
-(async()=>{await a2.ready();const saved=await a2.storage.get("pulse-prefs");prefs=P.simplifyLook(saved||P.preset("Clean Combat"));customPresets=P.cleanCustom(await a2.storage.get("pulse-custom-presets"));refreshCustom();update();await a2.widgets.lock(prefs.lock);ready=true;document.body.dataset.pulseReady="true";update();syncPreview();window.reportAssistant?.("Waiting for personal damage");})().catch(e=>{status.textContent="Unable to load settings: "+String(e);});
+(async()=>{await a2.ready();const saved=await a2.storage.get("pulse-prefs");prefs=P.restorePreferences(saved);customPresets=P.cleanCustom(await a2.storage.get("pulse-custom-presets"));refreshCustom();update();await a2.widgets.lock(prefs.lock);ready=true;if(saved&&saved.settingsVersion!==2)void save(prefs);document.body.dataset.pulseReady="true";update();syncPreview();window.reportAssistant?.("Waiting for personal damage");})().catch(e=>{status.textContent="Unable to load settings: "+String(e);});
 
 

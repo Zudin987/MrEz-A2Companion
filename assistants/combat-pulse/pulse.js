@@ -17,18 +17,18 @@ const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overla
 const colorThemes={"Warm gold":["#f0f3f8","#ffc98a","#f0f3f8","#ffe1ac"],"Cool cyan":["#e9f0f8","#ffe1a6","#a9e0e4","#ffdb8d"],"Aether gold":["#e7edf7","#ffda8b","#c5d9ee","#ffe4ad"],"High contrast":["#ffffff","#ffe063","#d4eeff","#fff6c7"]};
 const colorKeys=["normalColor","criticalColor","strongColor","heavyColor"];
 const hitFilters=["All damage","Critical hits","Heavy hits","Critical & heavy"];
-const base={partyMode:"Off",partyMotion:"Spotlight",partyScale:100,partyOpacity:90,partyShake:25,partyLock:true,partyWidth:340,partyHeight:180,personalWidth:520,personalHeight:340,shakeStrength:100,partySource:"All party",partyName:"",preset:"Signature",colorTheme:"Custom",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:60,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:true,hitBreakdown:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:false,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:68,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
+const base={settingsVersion:2,partyMode:"Off",partyMotion:"Spotlight",partyScale:100,partyOpacity:90,partyShake:200,partyLock:true,partyWidth:340,partyHeight:180,personalWidth:520,personalHeight:340,shakeStrength:200,partySource:"All party",partyName:"",preset:"Signature",colorTheme:"Custom",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:100,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:false,hitBreakdown:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:true,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:100,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
-Signature:{},"Clean Combat":{displayMode:"Fixed — Replace",motion:"Still",heavyMotion:"Still",effect:"Clean",impactShake:"Off",shakeStrength:0,glow:10,scale:95,iconMode:"Fixed icon size",iconScale:90,weight:700,emphasis:40,criticalScale:110,normalColor:"#f0f3f8",strongColor:"#f0f3f8",criticalColor:"#ffc98a",heavyColor:"#ffe1ac",criticalMark:false,backMark:false,skillName:false,maxVisible:4,group:"Individual"},
+Signature:{},"Clean Combat":{displayMode:"Fixed — Replace",motion:"Still",heavyMotion:"Still",effect:"Clean",scale:95,weight:700,normalColor:"#f0f3f8",strongColor:"#f0f3f8",criticalColor:"#ffc98a",heavyColor:"#ffe1ac",criticalMark:false,maxVisible:4},
 // Original curated styles: stationary precision, orderly scrolling, and a major-hit spectacle.
-"Battle Flow":{displayMode:"Dynamic",layout:"Vertical Lane",motion:"Rise",heavyMotion:"Still",effect:"Clean",impactShake:"Adaptive",shakeStrength:35,glow:20,scale:95,font:"Modern",weight:750,emphasis:55,criticalScale:120,iconMode:"Fixed icon size",iconScale:85,normalColor:"#e9f0f8",strongColor:"#a9e0e4",criticalColor:"#ffe1a6",heavyColor:"#ffdb8d",format:"Compact",criticalMark:true,backMark:false,skillName:false,duration:"Normal",speed:105,distance:75,maxVisible:6},
-"Aether Impact":{displayMode:"Dynamic",layout:"Central",motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectTier:"Heavy & exceptional",effectIntensity:82,impactShake:"Adaptive",shakeStrength:125,glow:75,scale:100,font:"Action",weight:800,emphasis:95,criticalScale:125,normalColor:"#e7edf7",strongColor:"#c5d9ee",criticalColor:"#ffda8b",heavyColor:"#ffe4ad",format:"Full",criticalMark:true,backMark:false,skillName:false,duration:"Long",speed:100,distance:85,maxVisible:6},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
+"Battle Flow":{displayMode:"Dynamic",layout:"Vertical Lane",motion:"Rise",heavyMotion:"Still",effect:"Clean",scale:95,font:"Modern",weight:750,normalColor:"#e9f0f8",strongColor:"#a9e0e4",criticalColor:"#ffe1a6",heavyColor:"#ffdb8d",format:"Compact",criticalMark:true,duration:"Normal",speed:105,distance:75,maxVisible:6},
+"Aether Impact":{displayMode:"Dynamic",layout:"Central",motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectTier:"Heavy & exceptional",scale:100,font:"Action",weight:800,normalColor:"#e7edf7",strongColor:"#c5d9ee",criticalColor:"#ffda8b",heavyColor:"#ffe4ad",format:"Full",criticalMark:true,duration:"Long",speed:100,distance:85,maxVisible:6},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
-Overdrive:{motion:"Scatter",heavyMotion:"Impact",group:"Accumulating",effect:"Lightning",effectIntensity:72,weight:700,heavyColor:"#d3c5ff",criticalColor:"#eee5ff"},
-Seraph:{font:"Elegant",weight:650,italic:true,motion:"Drift",heavyMotion:"Impact",effect:"Wing",effectIntensity:68,heavyColor:"#f2dfbe",criticalColor:"#fff0d2"},
+Overdrive:{motion:"Scatter",heavyMotion:"Impact",effect:"Lightning",weight:700,heavyColor:"#d3c5ff",criticalColor:"#eee5ff"},
+Seraph:{font:"Elegant",weight:650,italic:true,motion:"Drift",heavyMotion:"Impact",effect:"Wing",heavyColor:"#f2dfbe",criticalColor:"#fff0d2"},
 Phantom:{scale:75,opacity:75,effect:"Clean",motion:"Drift",heavyMotion:"Sticky",maxVisible:7},
-Resonance:{motion:"Arc",heavyMotion:"Sticky",effect:"Crystal",group:"Accumulating",heavyColor:"#b0e3dc",criticalColor:"#d5fff3"},
-Divinity:{layout:"Dual Wing",healing:true,effect:"Divine",effectIntensity:72,heavyColor:"#f6e4a6",motion:"Rise"},
+Resonance:{motion:"Arc",heavyMotion:"Sticky",effect:"Crystal",heavyColor:"#b0e3dc",criticalColor:"#d5fff3"},
+Divinity:{layout:"Dual Wing",effect:"Divine",heavyColor:"#f6e4a6",motion:"Rise"},
 Ember:{effect:"Fire",heavyColor:"#ffc49a",criticalColor:"#ffdaaf",heavyMotion:"Impact",italic:false,weight:700},
 Tempest:{effect:"Water",motion:"Wave",heavyMotion:"Arc",heavyColor:"#b8e3ef",criticalColor:"#e1f5ff"}};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -44,7 +44,7 @@ function normalize(value={}){
  if(value?.partyMode==="Encounter records")out.partyMode="Rare";
  if(value?.partyMode==="Smart highlights")out.partyMode="Balanced";
  if(value?.partyMode==="Detailed")out.partyMode="Frequent";
- if(!Number.isFinite(value?.shakeStrength))out.shakeStrength=({Off:0,Subtle:50,Adaptive:100,Cinematic:130})[out.impactShake]??100;
+ if(!Number.isFinite(value?.shakeStrength)&&typeof value?.impactShake==="string")out.shakeStrength=({Off:0,Subtle:50,Adaptive:100,Cinematic:130})[out.impactShake]??200;
  if(Object.hasOwn(legacyEffects,out.effect))out.effect=legacyEffects[out.effect];
  if(out.preset==="Inkblade")out.preset="Seraph";
  if(Object.hasOwn(motionAliases,out.motion))out.motion=motionAliases[out.motion];if(Object.hasOwn(motionAliases,out.heavyMotion))out.heavyMotion=motionAliases[out.heavyMotion];if(Object.hasOwn(layoutAliases,out.layout))out.layout=layoutAliases[out.layout];
@@ -69,7 +69,7 @@ function normalize(value={}){
 // Glow is a bounded static shadow, not a continuously animated filter. Spread follows rendered size.
 function glowGeometry(size,icon,tier,intensity){const strength=clamp(intensity/100,0,1),factor=[.28,.44,.66,.85,1][tier]||0;return {text:Math.min(16,size*.32)*strength*factor,icon:Math.min(13,icon*.30)*strength*factor,alpha:strength*(.30+.46*factor)};}
 function iconSize(p,tier,critical=false){const baseSize=24*p.scale/100*p.iconScale/100;if(p.iconMode===iconModes[1])return baseSize;if(p.iconMode===iconModes[2])return 24*p.iconScale/100*p.tierIcon[tier]/100;return baseSize*p.tierScale[tier]/100*(critical?p.criticalScale/100:1);}
-function preset(name){const theme={"Clean Combat":"Warm gold","Battle Flow":"Cool cyan","Aether Impact":"Aether gold"}[name];return normalize({...base,...presets[name],preset:name,colorTheme:theme});}
+function preset(name){const theme={"Clean Combat":"Warm gold","Battle Flow":"Cool cyan","Aether Impact":"Aether gold"}[name];return simplifyLook({...base,...presets[name],preset:name,colorTheme:theme,glow:100,effectIntensity:100,shakeStrength:200,impactShake:"Adaptive",skillName:true});}
 function setColorTheme(value,name){if(name==="Custom")return {...value,colorTheme:"Custom"};if(!Object.hasOwn(colorThemes,name))return value;return {...value,colorTheme:name,...Object.fromEntries(colorKeys.map((k,i)=>[k,colorThemes[name][i]]))};}
 function filterMode(p){return p.critOnly?(p.heavyOnly?hitFilters[3]:hitFilters[1]):p.heavyOnly?hitFilters[2]:hitFilters[0];}
 function setFilterMode(p,mode){if(!hitFilters.includes(mode))return p;return {...p,critOnly:mode===hitFilters[1]||mode===hitFilters[3],heavyOnly:mode===hitFilters[2]||mode===hitFilters[3]};}
@@ -162,7 +162,7 @@ const STREAM_MAX_AGE=750, STREAM_MAX_DELAY=48;
 const featuredPresets=["Clean Combat","Battle Flow","Aether Impact"];
 // These settings are independent of visual style. Choosing a look never changes
 // scope, filtering, grouping, positioning, party preferences or privacy.
-const preserveAcrossLook=["partyMotion","partyScale","partyOpacity","partyShake","partyLock","partyWidth","partyHeight","personalWidth","personalHeight","partyMode","partySource","partyName","reducedMotion","abyss","pvp","anchorX","anchorY","overlay","lock","group","groupMs","minDamage","critOnly","heavyOnly","dot","summon","exclude","adaptive","thresholds","healing","incoming"];
+const preserveAcrossLook=["partyMotion","partyScale","partyOpacity","partyShake","partyLock","partyWidth","partyHeight","personalWidth","personalHeight","partyMode","reducedMotion","anchorX","anchorY","overlay","lock"];
 function selectLook(current,name,custom=null){
  const before=normalize(current);
  if(custom===null&&!featuredPresets.includes(name))return simplifyLook(before);
@@ -170,14 +170,31 @@ function selectLook(current,name,custom=null){
  const keep=Object.fromEntries(preserveAcrossLook.map(k=>[k,before[k]]));
  return simplifyLook({...look,...keep,preset:custom===null?name:"Custom"});
 }
+// The display policy is shared by settings, saved looks and both native widgets.
 function simplifyLook(value={}){
  const out=normalize(value);
- Object.assign(out,{criticalFont:"Same",criticalWeight:Math.min(900,out.weight+50),criticalLife:110,fadeIn:6,fadeOut:30,hold:35,adaptive:true,groupMs:100,iconShape:"Rounded",gap:8,regionWidth:100,regionHeight:100,outline:1,shadow:2});
- if(out.iconMode===iconModes[2])out.iconMode=iconModes[0];
- out.overlapMode=overlapModes[0];out.iconSide="Left";out.hitBreakdown=false;out.effectTier=out.effectTier==="Exceptional only"?"Exceptional only":"Heavy & exceptional";out.tierEffect=tiers.map((_,i)=>i>=(out.effectTier==="Exceptional only"?4:3));
+ Object.assign(out,{criticalFont:"Same",criticalWeight:Math.min(900,out.weight+50),criticalLife:110,fadeIn:6,fadeOut:30,hold:35,adaptive:true,groupMs:100,iconShape:"Rounded",gap:8,regionWidth:100,regionHeight:100,outline:1,shadow:2,
+  healing:false,incoming:false,abyss:false,pvp:false,dot:true,summon:true,exclude:"",minDamage:1,critOnly:false,heavyOnly:false,partySource:"All party",partyName:"",
+  skillName:true,backMark:false,iconScale:100,iconMode:iconModes[0],glow:100,effectIntensity:100,group:out.displayMode==="Fixed — Accumulate"?"Accumulating":"Individual",settingsVersion:2});
+ out.emphasis=out.displayMode==="Fixed — Replace"?40:out.effect==="Clean"?55:95;
+ out.tierScale=[-22,0,18,38,58].map(delta=>Math.round(100+delta*out.emphasis/65));
+ out.criticalScale=emphasisCriticalSize(out.emphasis);
+ out.overlapMode=overlapModes[0];out.iconSide="Left";out.hitBreakdown=false;out.effectTier="Heavy & exceptional";out.tierEffect=[false,false,false,true,true];
  out.impactShake=out.shakeStrength===0?"Off":"Adaptive";
  if(!featuredPresets.includes(out.preset))out.preset="Custom";
  return out;
+}
+// Upgrade only the previous factory shake values; retain explicitly adjusted
+// strengths, especially 0 for players who disabled shake. New profiles use 200.
+function restorePreferences(saved){
+ if(!saved||typeof saved!=="object")return preset("Clean Combat");
+ const value={...saved};
+ if(value.settingsVersion!==2){
+  const previous={"Clean Combat":0,"Battle Flow":35,"Aether Impact":125};
+  if(value.preset!=="Clean Combat"&&Number.isFinite(previous[value.preset])&&value.shakeStrength===previous[value.preset])value.shakeStrength=200;
+  if(value.partyShake===25)value.partyShake=200;
+ }
+ return simplifyLook(value);
 }
 function animationProfile(p,tier,critical,pressure,active){
  const busy=pressure>=8||active>=Math.max(3,Math.ceil(p.maxVisible*.6));
@@ -333,6 +350,7 @@ function renderer(stage,resolveIcon){
   entry.anims.push(fade);fade.onfinish=()=>remove(entry);
  }
  function hit(h,p,pressure=0){
+  if(!p.reducedMotion&&globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)p={...p,reducedMotion:true};
   if(!accepted(h,p))return false;
   const group=groupMode(p),{w,h:hh}=dim();if(w<40||hh<35){suppressed++;return false;}
   const capacity=fixed(p)&&p.displayMode!=="Fixed — Stack"?p.maxVisible:visibleCapacity(p,w,hh);
@@ -344,7 +362,7 @@ function renderer(stage,resolveIcon){
   if(!accumulating&&fixed(p)&&p.displayMode!=="Fixed — Stack"&&active.some(a=>a.tier>=3&&!canDisplace(tier,h.amount,a,now))){suppressed++;return false;}
   const number=(h.kind==="heal"?"+":h.kind==="incoming"?"−":"")+amountText(h.amount,p);
   const mark=h.crit&&p.criticalMark?"!":"",count=h.total?"×"+(h.hitCount||h.count)+" TOTAL":h.count>1?(p.group==="Largest hit"?"PEAK":"×"+h.count):h.multi>0?"×"+(h.multi+1)+" TOTAL":"";
-  const details=[p.backMark&&h.back?"BACK":null,p.hitBreakdown&&Array.isArray(h.parts)&&h.parts.length>1?h.parts.slice(0,4).map(v=>amountText(v,p)).join(" + "):null,(p.skillName||h.total)&&h.name?h.name:null,h.total&&h.totalMs>=500?(h.totalMs/1000).toFixed(1)+"s total":null].filter(Boolean).join(" · ");
+  const details=[p.backMark&&h.back?"BACK":null,p.hitBreakdown&&Array.isArray(h.parts)&&h.parts.length>1?h.parts.slice(0,4).map(v=>amountText(v,p)).join(" + "):null,(p.skillName||h.total)?(h.name||(h.skill?"Skill "+h.skill:null)):null,h.total&&h.totalMs>=500?(h.totalMs/1000).toFixed(1)+"s total":null].filter(Boolean).join(" · ");
   const text=number+mark+(count?" "+count:"");
   const weight=Math.min(900,(h.crit?p.criticalWeight:p.weight)+(tier>=3?50:0)),font=fonts[h.crit&&p.criticalFont!=="Same"?p.criticalFont:p.font];
   function measure(s,size){if(!ctx)return s.length*size*.68;const f=(p.italic?"italic ":"")+weight+" "+size+"px "+font,key=f+"|"+s+"|"+p.spacing;if(measureCache.has(key))return measureCache.get(key);ctx.font=f;const width=ctx.measureText(s).width+Math.max(0,p.spacing)*s.length;if(measureCache.size>=limits.measurements)measureCache.delete(measureCache.keys().next().value);measureCache.set(key,width);return width;}
@@ -479,7 +497,6 @@ class PartyHighlights{
  clear(){this.players=new Map();this.active=[];this.lastAt=null;this.recent=[];this.totals=new SkillTotals();}
  offer(h,p,now=Date.now(),pressure=false){
   if(p.partyMode==="Off"||!h?.party||!valid(h)||!Number.isSafeInteger(h.actor)||!h.actorName||h.abyss||h.pvp||h.kind!=="damage"||!freshHit(h,now))return null;
-  if(p.partySource==="Selected teammate"&&h.actorName.trim().toLowerCase()!==p.partyName.trim().toLowerCase())return null;
   if(this.lastAt!==null&&now-this.lastAt>12000)this.clear();this.lastAt=now;
   this.active=this.active.filter(x=>x.until>now);
   this.recent=this.recent.filter(t=>now-t<1000);if(this.recent.length<64)this.recent.push(now);
@@ -563,7 +580,7 @@ function partyRenderer(container,resolveIcon){
  return {hit,clear,configure,model};
 }
 
-const api={colorThemes,hitFilters,setColorTheme,filterMode,setFilterMode,resetChannel,visibleCapacity,emphasisCriticalSize,fontWeightFor,SkillTotals,PartyHighlights,partyRenderer,visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,selectLook,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={restorePreferences,colorThemes,hitFilters,setColorTheme,filterMode,setFilterMode,resetChannel,visibleCapacity,emphasisCriticalSize,fontWeightFor,SkillTotals,PartyHighlights,partyRenderer,visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,selectLook,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);
 

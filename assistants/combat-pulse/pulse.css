@@ -136,3 +136,13 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .party-skill-line{display:flex;align-items:baseline;gap:5px;min-width:0}
 .party-skill-line .party-skill{flex:1 1 auto;min-width:0}
 .party-skill-line .party-hit-count{flex:0 0 auto;max-width:65%;text-overflow:ellipsis}
+
+/* The preview follows the selected channel instead of shrinking both overlays. */
+.pulse-preview .personal-lane[hidden],.pulse-preview .party-lane[hidden],.pulse-anchor[hidden]{display:none!important}
+.pulse-preview[data-preview-channel=personal] .personal-lane{inset:0}
+.pulse-preview[data-preview-channel=party] .party-lane{inset:0;transform:none;width:100%;height:100%;padding:14px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.pulse-preview[data-preview-channel=party] .party-pulse-hit{width:min(100%,320px)}
+.pulse-page .pulse-anchor{position:absolute;z-index:10;transform:translate(-50%,-50%);width:32px;height:32px;min-height:0;padding:0;display:grid;place-items:center;border:1px solid #a9baff;background:#172439ad;color:#dbe4ff;cursor:grab;touch-action:none;font-size:20px;border-radius:50%}
+.pulse-anchor:active{cursor:grabbing}
+.pulse-group>h3:has(+.pulse-settings){margin-bottom:8px}
+.pulse-preview-empty{position:absolute;inset:0;display:grid;place-items:center;padding:16px;margin:0;color:#c5cedb;text-align:center;font-size:12px}.pulse-preview-empty[hidden]{display:none}
