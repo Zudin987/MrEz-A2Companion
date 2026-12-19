@@ -1,6 +1,10 @@
 const $=id=>document.getElementById(id);
 const defaults={...MeterLogic.appearanceDefaults,inkContrast:false,accessiblePace:false,meterKeys:"off",barBasis:"leader",percentBasis:"share",overlay:true,lock:false,visibilityMode:"30",preserveEncounter:true,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standbyInfo:"metrics:energy,ping,fps",pvpTimeout:5,scale:110,width:398,metric:"dps",record:true,retention:"never",showNow:true,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,playerFilter:"all",quickTracking:true,customTrackingPolicy:null,performanceWindow:600};
-let prefs={...defaults},history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastFinalSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
+// These are product rules, not appearance options. Keep legacy saved-look
+// values readable but never allow a preset or imported profile to disable safety.
+const managedMeter=Object.freeze({preserveEncounter:true,cp:true,share:true,showNow:true,showDamage:true,showParty:true,showPrediction:true,quickTracking:true,showPerformance:true,pvpTimeout:5,motionProtect:true,lowOpacityProtection:true,standbyIdleOpacity:30,standbyHoverOpacity:100});
+const managed=(look)=>({...look,...managedMeter});
+let prefs=managed(defaults),history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastFinalSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
 let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
 const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
@@ -95,10 +99,10 @@ const trackingPresets={party:{...captureDefaults},all:{...captureDefaults,world:
 const trackingNames={party:"Dungeon/raid bosses & training dummy",all:"All targets except Abyss",abyss:"All targets including Abyss",custom:"Custom tracking"};
 function trackingPreset(v){return Object.keys(trackingPresets).find(k=>captureKeys.every(key=>key==="dummySeconds"||v[key]===trackingPresets[k][key]))||"custom";}
 function syncTrackingPreset(){const current=captureRead();$("capture-preset").value=trackingPreset(current);if(appliedPolicy)Companion.put($("active-tracking-preset"),"Tracking: "+trackingNames[trackingPreset(appliedPolicy)]);}
-function captureRead(){return Object.fromEntries(captureKeys.map(k=>[k,typeof captureDefaults[k]==="boolean"?$("capture-"+k).checked:k==="dummySeconds"?Number($("capture-"+k).value):$("capture-"+k).value]));}
+function captureRead(){return {...Object.fromEntries(captureKeys.map(k=>[k,typeof captureDefaults[k]==="boolean"?$("capture-"+k).checked:k==="dummySeconds"?Number($("capture-"+k).value):$("capture-"+k).value])),protect:true,frames:false};}
 let appliedPolicy=null,trackingWriting=false,trackingMessage="",practiceState={active:false},practiceBusy=false;
 function captureWarning(){const v=captureRead();$("capture-warning").hidden=!(v.abyss||v.scope==="nearby");}
-function captureFields(v){for(const k of captureKeys){const e=$("capture-"+k),value=k==="frames"?false:v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}captureWarning();syncTrackingPreset();}
+function captureFields(v){for(const k of captureKeys){const e=$("capture-"+k),value=k==="frames"?false:k==="protect"?true:v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}captureWarning();syncTrackingPreset();}
 function captureSync(v){captureFields(v);appliedPolicy=captureRead();syncTrackingPreset();trackingSummary();}
 function trackingNotice(message){trackingMessage=message;Companion.put($("capture-status"),message);trackingSummary();if(ready)paint(true);}
 function trackingUi(){const p=appliedPolicy||captureDefaults;return {enabled:prefs.quickTracking!==false,mode:trackingPreset(p),scope:p.scope,targets:p.targets,dungeon:p.dungeon,dummy:p.dummy,world:p.world,abyss:p.abyss,protect:p.protect,custom:!!prefs.customTrackingPolicy||trackingPreset(p)==="custom",practice:practiceState.active||practiceBusy,busy:trackingWriting,message:trackingMessage};}
@@ -344,7 +348,7 @@ a2.on("game",value=>{
  paint();
 });
 function paintAppearance(overrides={}){
- const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look={...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...previewOverrides,...overrides};
+ const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look=managed({...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...previewOverrides,...overrides});
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
  $("effective-theme").textContent=(comparing?"Previewing previous look · ":lookDraft?"Previewing changes to base · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,""))+" ("+themeScopeText(scope).toLowerCase()+" override; overridden base edits may not appear in game)":"base appearance");
  const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,fps:144,averageFps:132,jitter:4,performanceWindow:look.performanceWindow},MeterLogic.standbyLook({...look,standbyInfo:prefs.standbyInfo}));StandbyCard.setWallpaper(preview,wallpaper);return;}
@@ -382,7 +386,7 @@ function activityThemePatch(scope,full=false){
  const preset=activityPreset(scope);
  return Object.hasOwn(builtins,contentThemes[scope])?MeterLogic.builtinPatch(preset,scope,full):MeterLogic.activityPatch(preset,scope,full);
 }
-function resolveTheme(scope,look=prefs){return {...look,...activityThemePatch(scope,contentThemeFull[scope]===true)};}
+function resolveTheme(scope,look=prefs){return managed({...look,...activityThemePatch(scope,contentThemeFull[scope]===true)});}
 function themeScopeText(scope){return contentThemeFull[scope]===true?"Full saved appearance":"Cosmetics only";}
 const combatCache=new Map();
 function combatPrefs(view){
@@ -456,7 +460,13 @@ function visualMode(){
 $("visual-quick").onclick=()=>visualMode(false);
 $("visual-advanced").onclick=()=>visualMode(true);
 visualMode(false);
-const textSizeKeys=["nameSize","numberSize","smallSize","headerSize"];function syncQuickTextSize(){const sizes=textSizeKeys.map(k=>String(prefs[k]));const value=sizes.every(x=>x===sizes[0])&&["85","100","115","125"].includes(sizes[0])?sizes[0]:"custom";$("quick-text-size").value=value;}
+const textSizeKeys=["nameSize","numberSize","smallSize","headerSize"];function syncLookQuickControls(){
+ for(const input of document.querySelectorAll("[data-look-quick]")){
+  const source=$(input.dataset.lookQuick);
+  if(source){input.value=source.value;const output=input.parentElement.querySelector("output");if(output)output.textContent=input.value+"%";}
+ }
+}
+function syncQuickTextSize(){const sizes=textSizeKeys.map(k=>String(prefs[k]));const value=sizes.every(x=>x===sizes[0])&&["85","100","115","125"].includes(sizes[0])?sizes[0]:"custom";$("quick-text-size").value=value;syncLookQuickControls();}
 $("quick-text-size").onchange=()=>{const n=Number($("quick-text-size").value);if(![85,100,115,125].includes(n))return;applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(textSizeKeys.map(k=>[k,n]))},appearanceBase);appearanceFeedback("Text size updated. Undo restores your previous sizes.");};
 // All twelve fills remain available through the canonical selector and live preview.
 $("crop-center").onclick=()=>{for(const id of ["crop-x","crop-y"]){$(id).value="0";$(id).dispatchEvent(new Event("input",{bubbles:true}));}};
@@ -479,6 +489,7 @@ $("retention-confirm").onclick=()=>{
 };
 $("meter-history-config").addEventListener("toggle",()=>{if(!$("meter-history-config").open)cancelRetention();});
 function changePreference(key,value){
+ if(Object.hasOwn(managedMeter,key)){syncControls();return;}
  previewOverrides={};discardDraft(false);
  $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
  cancelAnimationFrame(pendingPreview);
@@ -495,7 +506,7 @@ function changePreference(key,value){
  if(key==="preserveEncounter"&&!value)retained=null;
  if(key==="barOpacity"||key==="opacity")syncBarOpacity(prefs.barOpacity);
  if(key==="opacity"||key==="overall"||key==="scale")$(key+"-value").textContent=value+"%";
- syncAppearancePreset();syncRelevant();syncQuickTextSize();syncMotionPreset();
+ syncAppearancePreset();syncRelevant();syncQuickTextSize();syncMotionPreset();syncLookQuickControls();
  if($(key+"-visual-value"))$(key+"-visual-value").textContent=visualValue(key,value);
  storePrefs();
  paint(true);
@@ -628,7 +639,7 @@ const builtins=Object.fromEntries(Object.entries({
  "tideglass":{"meterStyle":"standard","barShape":"soft","barRadius":10,"rowRadius":10,"barBasis":"leader","barFill":"cut-crystal","barTexture":67,"barSheen":22,"barEdge":"water","edgeIntensity":69,"edgeOpacity":84,"barColorMode":"class","barBrightness":107,"barSaturation":80,"barOpacity":88,"rowHeight":30,"rowGap":4,"rowStyle":"card","panelColor":"#102a32","panelTint":88,"panelRadius":12,"panelBorder":1,"panelBorderColor":"#4a8591","panelShadow":"subtle","customTrack":true,"trackColor":"#15212a","trackOpacity":38,"accentColor":"#b7dce3","headerStyle":"minimal","footerStyle":"minimal","fontFamily":"segoe","numberFont":"segoe","fontWeight":"semibold","numberWeight":"bold","ownHighlight":"edge","highlightColor":"#a6dce1","highlightStrength":45,"animation":"gentle","motionIntensity":12,"motionRankFlash":false,"motionBurst":false,"opacity":60,"rowOpacity":37,"panelSurfaceOpacity":38,"customTextColors":true,"nameColor":"#dceff8","ownNameColor":"#9ff5ee","dpsColor":"#f0ffff","cpColor":"#a7d8eb","shareColor":"#a9e8dc","clockColor":"#b7f9fa","totalColor":"#d0ecf5","columnSpacing":5,"cpPresentation":"badge","rateSuffix":true,"nameSize":108,"numberSize":110,"textShadow":"strong","motionBar":"smooth","motionSpeed":90}
 }).map(([key,value])=>[key,{...originalLook,...value,barBasis:"leader"}]));
 const presetLabels={"original":"Companion Original","rounded":"Phantom Glass","combat":"Aether","minimal":"Obsidian Minimal","competitive":"NotMeter Inspired","high-contrast":"Monochrome","aurora":"Eclipse","standby-silk":"Standby Silk","ember-atelier":"Ember Atelier","tideglass":"Tideglass"};
-function matchesLook(look){return Object.entries(visualPatch(look,true)).every(([key,value])=>prefs[key]===value);}
+function matchesLook(look){return Object.entries(visualPatch(look,true)).every(([key,value])=>Object.hasOwn(managedMeter,key)||prefs[key]===value);}
 function syncAppearancePreset(){
  // Bar fill has one canonical selector; no duplicate gallery to synchronize.
  const select=$("appearance-preset");
@@ -676,7 +687,7 @@ function syncControls(){previewOverrides={};syncStandbyChecks();syncPerformanceW
  for(const key of ["opacity","overall","scale"])$(key+"-value").textContent=prefs[key]+"%";
  syncBarOpacity(prefs.barOpacity);
  syncAppearancePreset();
- syncQuickTextSize();
+ syncQuickTextSize();syncLookQuickControls();
 }
 let undoLook=null;
 $("appearance-before").onclick=()=>{const b=$("appearance-before");b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));b.textContent=b.getAttribute("aria-pressed")==="true"?"Return to current look":"Compare previous look";paintAppearance();};
@@ -703,7 +714,7 @@ function applyLook(values,base="",remember=true){
  if(!clean){appearanceFeedback("No valid appearance settings found.");return;}
  if(remember){undoLook={values:MeterLogic.appearance(prefs),base:appearanceBase};$("appearance-undo").hidden=false;}
 
- prefs={...prefs,...clean};
+ prefs=managed({...prefs,...clean});
  if(clean.animation&&clean.animation!=="legacy")prefs.motion=clean.animation!=="instant";
  appearanceBase=base;
  syncControls();
@@ -879,6 +890,7 @@ $("meter-general").querySelector("h3").textContent="In-game meter";
 $("visibilityMode").closest("label").before($("playerFilter").closest("label"));
 const idleEffective=MeterRender.el("p","muted");idleEffective.id="idle-effective";$("idle-summary").after(idleEffective);
 const idle=disclosure("after-combat-more","After combat options",[$("preserveEncounter").closest("label")]);
+idle.hidden=true;
 $("lock").closest("label").querySelector("b").textContent="Lock position and pass clicks through";
 
 idle.prepend(idle.querySelector("summary"));
@@ -961,8 +973,18 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
  const footer=MeterRender.el("div","editor-footer");footer.append($("preset-modified"),$("appearance-reset").parentElement,$("appearance-feedback"));visualOptions.append(footer);
  visualOptions.insertBefore($("look-review"),body);
  expandLooks(true);allLooks.hidden=true;$("visual-index").closest("label").hidden=true;visualOptions.querySelector(".ux-mode").hidden=true;
+ const quickLook=MeterRender.el("section","meter-settings-group");
+ quickLook.id="quick-look-controls";quickLook.append(MeterRender.el("h3","","Quick appearance"));
+ for(const [id,label] of [["scale","Overlay scale"],["overall","Overlay opacity"],["opacity","Background opacity"],["quick-text-size","Text size"],["barFill","Bar fill"],["ownHighlight","Own character highlight"],["motion-preset","Motion preset"]]){
+  const original=$(id),input=original.cloneNode(true),row=MeterRender.el("label","setting");
+  input.removeAttribute("id");input.dataset.lookQuick=id;input.setAttribute("aria-label","Quick "+label.toLowerCase());
+  row.append(MeterRender.el("span","",label),input);
+  if(input.type==="range"){const value=document.createElement("output");row.append(value);input.addEventListener("input",()=>{value.textContent=input.value+"%";original.value=input.value;original.dispatchEvent(new Event("input",{bubbles:true}));});}
+  input.addEventListener("change",()=>{original.value=input.value;original.dispatchEvent(new Event("change",{bubbles:true}));syncLookQuickControls();});
+  quickLook.append(row);
+ }
  const appearance=pages(nav,body,[
-  ["presets","Presets & saved looks",[gallery,saved,groups[7]]],
+  ["presets","Presets & saved looks",[gallery,quickLook,saved,groups[7]]],
   ["layout","Layout & information",[$("panel-options"),$("bar-options"),groups[0],groups[3],groups[4],groups[5]]],
   ["style","Style & motion",[groups[1],groups[6],$("quick-text-size-field"),groups[2],motionSection]],
   ["standby","Standby Card",[standbySection]]
@@ -1001,7 +1023,7 @@ function showChanges(){
  const baseline={...defaults,...(builtins[appearanceBase]||{})};
  const list=MeterRender.el("dl","editor-change-list");
  for(const key of Object.keys(defaults)){
-  const node=$(key);if(!node||!Object.hasOwn(baseline,key)||prefs[key]===baseline[key])continue;
+  const node=$(key);if(!node||Object.hasOwn(managedMeter,key)||!Object.hasOwn(baseline,key)||prefs[key]===baseline[key])continue;
   const label=node.closest("label")?.querySelector("b")?.textContent||key;
   const value=node.type==="checkbox"?(node.checked?"On":"Off"):node.selectedOptions?.[0]?.textContent||String(node.value);
   list.append(MeterRender.el("dt","",label),MeterRender.el("dd","",value));
@@ -1014,11 +1036,22 @@ function showChanges(){
 $("preset-import").textContent="Preview import";
 $("preset-load").textContent="Preview saved";
 $("appearance-reset").textContent="Restore default appearance";
-$("meter-panel-settings").querySelector(".section-head p").textContent="Display changes save immediately. Apply tracking changes separately.";
-for(const id of ["overlay","meterKeys","record","capture-frames","enrage-seconds"])$(id).closest("label").hidden=true; $("save-enrage").hidden=true; $("transfer-out").closest("details").hidden=true;const primaryFilters=$("history-primary-filters");primaryFilters.append($("history-outcome"),$("history-period"));primaryFilters.after($("history-custom"));
+$("meter-panel-settings").querySelector(".section-head p").textContent="Display changes save automatically. Apply tracking changes separately. Combat power, contribution, performance and safety protections are managed for you.";
+for(const id of [...Object.keys(managedMeter),"capture-protect","standbyPerformanceWindow","practice-delay"]){
+ const input=$(id);if(!input)continue;input.disabled=true;
+ const row=input.closest("label");if(row){row.hidden=true;row.style.setProperty("display","none","important");}
+}
+// Existing detailed editor remains available for custom looks, separate from preset selection.
+$("appearance-pages-layout-tab").textContent="Custom layout";
+$("appearance-pages-style-tab").textContent="Custom style";
+$("appearance-pages-layout").querySelector(".editor-page-title").textContent="Custom layout";
+$("appearance-pages-style").querySelector(".editor-page-title").textContent="Custom style";
+const automaticNote=MeterRender.el("p","muted","Combat power, contribution and prediction are automatic. Current DPS and total damage appear when the overlay has enough space.");
+$("meter-combat").prepend(automaticNote);
+for(const id of ["overlay","meterKeys","capture-frames","enrage-seconds"])$(id).closest("label").hidden=true; $("save-enrage").hidden=true; $("transfer-out").closest("details").hidden=true;const primaryFilters=$("history-primary-filters");primaryFilters.append($("history-outcome"),$("history-period"));primaryFilters.after($("history-custom"));
 
 async function start(){await a2.ready();detailSize=detailSizeValue(await a2.storage.get("meter-detail-size").catch(()=>null));void a2.widgets.send("player-details",{detailControl:"read-lock"}).catch(()=>{});$("meter-first-hint").hidden=(await a2.storage.get("meter-ui-hint-v1").catch(()=>false))===true;const capture=await a2.storage.get("meter-capture-policy");if(capture!=null&&(typeof capture!=="object"||Array.isArray(capture)))throw Error("Saved tracking policy is invalid; restart or restore before editing.");captureSync(capture);const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs");if(p!=null&&(typeof p!=="object"||Array.isArray(p)))throw Error("Saved meter preferences could not be read safely. Restart or restore the saved profile before editing.");if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyInfo=MeterLogic.standbyMode(p.standbyInfo,p);delete prefs.idle;}
- Object.assign(prefs,{overlay:true,meterKeys:"off",record:true});if(!["all","top5","top8","mine"].includes(prefs.playerFilter))prefs.playerFilter="all";prefs.pvpTimeout=PvpSessions.timeout(prefs.pvpTimeout);try{pvp=PvpSessions.create(await a2.storage.get(PVP_KEY)??null);if(gameRunning){pvp.character(character);for(const pending of pvpPending)if(pending.key===pvp.key()){pvp.area(pending.map);recordPvpEvent(pending.event);}if(pvp.area(standbyTelemetry?.mapId))pvpChanged();schedulePvp();}}catch(e){pvpSaveError="PvP recording unavailable: "+String(e?.message||e);}finally{pvpLoading=false;pvpPending=[];}pvpStatus();
+ prefs=managed({...prefs,overlay:true,meterKeys:"off",record:prefs.record!==false});if(!["all","top5","top8","mine"].includes(prefs.playerFilter))prefs.playerFilter="all";prefs.pvpTimeout=PvpSessions.timeout(prefs.pvpTimeout);try{pvp=PvpSessions.create(await a2.storage.get(PVP_KEY)??null);if(gameRunning){pvp.character(character);for(const pending of pvpPending)if(pending.key===pvp.key()){pvp.area(pending.map);recordPvpEvent(pending.event);}if(pvp.area(standbyTelemetry?.mapId))pvpChanged();schedulePvp();}}catch(e){pvpSaveError="PvP recording unavailable: "+String(e?.message||e);}finally{pvpLoading=false;pvpPending=[];}pvpStatus();
  if(!["never","day","week"].includes(prefs.retention))prefs.retention="never";
  savedRetention=prefs.retention;
  if(p?.contentThemes&&typeof p.contentThemes==="object"){for(const scope of ["dungeon","dummy","abyss","world"]){const value=p.contentThemes[scope];if(typeof value==="string"&&value.length<=50&&value){contentThemes[scope]=value;contentThemeFull[scope]=MeterLogic.legacyActivityFull(p,scope);}}}
@@ -1145,7 +1178,7 @@ $("practice-start").onclick=()=>{
  function stop(message){clearInterval(practiceTimer);practiceTimer=null;button.textContent="Start countdown";clock.textContent=message;}
  if(practiceTimer){stop("");return;}
  if(live?.dummy&&!live.idle){stop("Trial in progress");return;}
- const end=Date.now()+Number($("practice-delay").value)*1000;
+ const end=Date.now()+3000;
  button.textContent="Cancel";
  function tick(){
   if(!visible||activeMeterTab!=="live"||practicePanel.hidden){stop("");return;}

@@ -45,7 +45,7 @@ function restore(raw) {
   if (!raw || typeof raw !== "object") return {...defaults,preset:"minimal",pins:[...defaults.pins]};
   return {
     ...raw,preset:Object.hasOwn(presetNames,raw.preset)?raw.preset:"custom",overlay:raw.visualVersion===1?raw.overlay!==false:true, visualVersion:1, lock:raw.lock === true, alerts:raw.alerts !== false,
-    sound:raw.sound === true, chime:Object.hasOwn(CHIMES,raw.chime)?raw.chime:"chime",volume:Number.isFinite(raw.volume)?Math.max(0,Math.min(100,raw.volume)):65, community:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:raw.motion !== false, size:["small","normal","large"].includes(raw.size)?raw.size:"normal",
+    sound:raw.sound === true, chime:Object.hasOwn(CHIMES,raw.chime)?raw.chime:"chime",volume:Number.isFinite(raw.volume)?Math.max(0,Math.min(100,raw.volume)):65, community:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:true, size:["small","normal","large"].includes(raw.size)?raw.size:"normal",
     leadMinutes:[1,3,5,10,15].includes(Number(raw.leadMinutes))?Number(raw.leadMinutes):5,
     autoFactionPins:raw.autoFactionPins===true,
     pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.flatMap(id=>id==="boss-tamasa-argo-kaira"?["boss-executor-tamasa","boss-executor-argo","boss-executor-kaira"]:[id]).filter(id => byId.has(id)) : [])].slice(0, items.length)
@@ -371,7 +371,7 @@ $("options").addEventListener("click", event => {
   if (!settings.hidden) $("show-overlay").focus();
 });
 a2.on("companionTask",task=>{if(task!=="preview")return;const page=$("timer-pages-notifications-tab");if(page)page.click();else if($("settings").hidden)$("options").click();$("test").focus({preventScroll:true});$("test").dispatchEvent(new Event("companion-reveal",{bubbles:true}));});
-const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound",motion:"motion",size:"size",chime:"chime",volume:"volume","lead-minutes":"leadMinutes"};
+const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound",size:"size",chime:"chime",volume:"volume","lead-minutes":"leadMinutes"};
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
     const control = event.target;
@@ -423,3 +423,4 @@ async function start() {
   tick();
 }
 start().catch(error => feedback(String(error.message || error)));
+

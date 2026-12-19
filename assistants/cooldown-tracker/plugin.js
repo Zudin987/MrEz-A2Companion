@@ -9,6 +9,10 @@ const groups=[
 ];
 const allConfig=g=>g.key==="cooldowns"?prefs.characters:buffPrefs;
 function config(g){const c=allConfig(g);return live.identity&&Object.hasOwn(c,live.identity)?c[live.identity]:{}}
+// One output selector retains every legacy combination, including alert-only.
+const outputModes=[["none","No output"],["timer","Timer only"],["popup","Popup only"],["tts","Voice only"],["timer,popup","Timer + popup"],["timer,tts","Timer + voice"],["popup,tts","Popup + voice"],["timer,popup,tts","Timer + popup + voice"]];
+const outputMode=v=>["timer","popup","tts"].filter(k=>k==="timer"?v?.timer!==false:!!v?.[k]).join(",")||"none";
+const outputPatch=mode=>Object.fromEntries(["timer","popup","tts"].map(k=>[k,mode.split(",").includes(k)]));
 const selected=g=>Object.entries(config(g)).filter(([,v])=>v?.selected).slice(0,8);
 const active=g=>new Map((g.key==="cooldowns"?live.rows:live.buffs).map(r=>[String(r.id),r]));
 function change(g,id,key,value,name){
@@ -27,7 +31,7 @@ function change(g,id,key,value,name){
   const current=active(g).get(id);
   if(value&&current)g.previous.set(id,current);else g.previous.delete(id);
  }
- c[id]={...c[id],...(key==="selected"&&typeof name==="string"?{name}:{}),[key]:value};if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));render();
+ c[id]={...c[id],...(key==="selected"&&typeof name==="string"?{name}:{}),...(key==="output"?outputPatch(value):{[key]:value})};if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));render();
 }
 const isCharge=r=>r?.chargeTracked===true||Number.isSafeInteger(r?.charges);
 function label(g,r){
@@ -82,7 +86,7 @@ function settings(g,force=false){
  if(!visible&&!force)return;
  const query=$(g.search).value.toLowerCase(),c=config(g),rows=active(g),only=$(g.list+"-selected-only").checked;Companion.put($(g.list+"-count"),selected(g).length+" / 8 selected");
  const ids=[...new Set([...Object.keys(c),...g.known.keys()])].filter(id=>(!only||c[id]?.selected)&&(g.known.get(id)||c[id]?.name||id).toLowerCase().includes(query)).sort((a,b)=>Number(!!c[b]?.selected)-Number(!!c[a]?.selected)||Number(b===latestDiscovered.get(g.key))-Number(a===latestDiscovered.get(g.key))).slice(0,128);
- const fold=!only&&!query&&ids.filter(id=>!c[id]?.selected).length>3;
+ const fold=!only&&!query&&ids.filter(id=>!c[id]?.selected).length>0&&(selected(g).length>0||ids.length>3);
  const signature=JSON.stringify([live.identity,fold,ids.map(id=>[id,!!c[id]?.selected])]);
  const list=$(g.list),editing=list.contains(document.activeElement)&&document.activeElement.matches("input[type=text],input[type=number]");
  if(!force&&editing&&list.dataset.identity===live.identity&&list.dataset.ids!==signature){g.deferred=true;for(const [id,ui] of g.controls)Companion.put(ui.status,entryState(g,id,rows.get(id)));return;}
@@ -97,7 +101,10 @@ function settings(g,force=false){
    title.textContent=name;const icon=document.createElement("span");icon.className="tracker-entry-icon";icon.setAttribute("aria-hidden","true");CombatIcons.paint(icon,id,g.key==="buffs"?"effect":"skill");title.prepend(icon);info.append(title,status);cb.type="checkbox";cb.checked=!!v.selected;cb.addEventListener("change",()=>{change(g,id,"selected",cb.checked,name)});line.append(info,cb);section.append(line);
    const options=document.createElement("div"),alertFields=document.createElement("details"),advanced=document.createElement("summary");
    options.className="channel-options";advanced.textContent="Early alert and custom message";alertFields.append(advanced);
-   for(const [key,label] of [["timer","Timer list"],["popup","Popup alert"],["tts","Voice alert"]]){const l=document.createElement("label"),input=document.createElement("input");l.className="setting";input.type="checkbox";input.checked=key==="timer"?v.timer!==false:!!v[key];input.setAttribute("aria-label",label+" for "+name);input.addEventListener("change",()=>change(g,id,key,input.checked));l.append(label,input);options.append(l)}
+   const outputLabel=document.createElement("label"),output=document.createElement("select");outputLabel.className="setting";output.setAttribute("aria-label","Alert output for "+name);
+   for(const [value,label] of outputModes)output.append(new Option(label,value));
+   output.value=outputMode(v);output.onchange=()=>change(g,id,"output",output.value);outputLabel.append("Alert output",output);options.append(outputLabel);
+
    const lead=document.createElement("input"),ll=document.createElement("label");lead.type="number";lead.min="0";lead.max="60";lead.value=v.lead||0;lead.setAttribute("aria-label",g.key==="buffs"?"Seconds before expiration":"Seconds before ready");lead.addEventListener("change",()=>change(g,id,"lead",Math.min(60,Math.max(0,Number(lead.value)||0))));ll.className="setting";ll.append(g.key==="buffs"?"Alert before buff expires (seconds)":"Alert before skill is ready (seconds)",lead);alertFields.append(ll);
    const msg=document.createElement("input");msg.type="text";msg.setAttribute("aria-label","Custom alert message for "+name);msg.maxLength=120;msg.placeholder="Optional custom message (default uses skill name)";msg.value=v.message||"";msg.addEventListener("change",()=>change(g,id,"message",msg.value));alertFields.append(msg);const preview=document.createElement("button");preview.type="button";preview.textContent="Test alert";preview.addEventListener("click",()=>{const current=config(g)[id];if(!current?.selected||!modes[g.key]||!live.game||!live.identity){feedback("Connect to your character and select this entry before testing.");return;}if(!current.popup&&!current.tts){feedback("Enable a popup or voice alert first.");return;}announce(g,"Test · "+(current.message||(g.known.get(id)||current.name||id)+(g.key==="buffs"?" ended":" ready")),current);render();});options.append(preview);const outcome=document.createElement("small");outcome.className="tracker-outcome";const repair=document.createElement("button");
    repair.type="button";repair.textContent="Show list";repair.title="Enables the shared list overlay for selected entries, as well as this entry’s timer. Does not enable speech.";
@@ -106,7 +113,7 @@ function settings(g,force=false){
     if(config(g)[id]?.timer===false)change(g,id,"timer",true);
     settings(g,true);
    };
-   options.prepend(outcome,repair);options.append(alertFields);section.append(options);(fold&&!v.selected?more:list).append(section);g.controls.set(id,{status,cb,options,alertFields,outcome,preview,repair});
+   options.prepend(outcome,repair);options.append(alertFields);section.append(options);(fold&&!v.selected?more:list).append(section);g.controls.set(id,{status,cb,options,alertFields,outcome,preview,repair,output});
   }
  if(fold&&!more.isConnected)list.append(more);
  if(focused&&g.controls.has(focused)){
@@ -116,7 +123,7 @@ function settings(g,force=false){
  }
  for(const [id,ui] of g.controls){const row=rows.get(id),phase=row?(g.key==="buffs"?"Active":!isCharge(row)&&row.remaining>0?"Cooling down":""):"";Companion.put(ui.status,(latestDiscovered.get(g.key)===id?"Just discovered · ":"")+(phase?phase+" · ":"")+entryState(g,id,row));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts);ui.preview.disabled=ui.alertFields.hidden;
   if(ui.cb.checked){
-   const v=c[id],channels=[prefs.overlay&&v.timer!==false&&"List",v.popup&&"Popup",v.tts&&"Voice"].filter(Boolean);
+   const v=c[id];ui.output.value=outputMode(v);const channels=[prefs.overlay&&v.timer!==false&&"List",v.popup&&"Popup",v.tts&&"Voice"].filter(Boolean);
    ui.repair.hidden=channels.length>0;ui.repair.textContent=prefs.overlay?"Show list for this entry":"Show list (shared overlay)";
    const event=g.key==="buffs"?"expiry":"ready";
    Companion.put(ui.outcome,!channels.length?"No output · show the list or choose an alert":channels.join(" + ")+(window.companionQuiet&&(v.popup||v.tts)?" · alerts muted for this session":"")+(ui.alertFields.hidden?" · no alert":(v.lead>0?" · "+v.lead+"s before and at ":" · at ")+event));
@@ -217,3 +224,4 @@ async function start(){await a2.ready();const saved=await a2.storage.get("cooldo
  ready=true;for(const g of groups)settings(g,true);render();
 }
 start().catch(e=>{feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
+

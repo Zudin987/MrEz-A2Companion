@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import {buildSettingsIndex} from './ux-settings-index.mjs';
+const bundle=process.argv[2];
+assert.ok(bundle,'Specify staged plugin bundle');
+const read=(id,file='plugin.js')=>fs.readFileSync(path.join(bundle,id,file),'utf8');
+const slice=(s,a,b)=>{const start=s.indexOf(a),end=s.indexOf(b,start);assert.ok(start>=0&&end>start,a);return s.slice(start,end);};
+const objective=read('objective-tracker');
+const norm=vm.runInNewContext(slice(objective,'const types =','const settingsIds =')+'normalize',{bounded:(n,a,b,f)=>Number.isFinite(n)?Math.max(a,Math.min(b,n)):f});
+const hp=norm({types:[],age:false,avoidDuplicate:false,autoBoss:false,visible:1,limit:8,feed:true,mode:'pvp',scale:1.2,locked:true});
+assert.deepEqual(Array.from(hp.types),['corridor','abyss','dungeon']);
+assert.equal(hp.visible,4);assert.equal(hp.limit,4);assert.equal(hp.age,true);assert.equal(hp.avoidDuplicate,true);assert.equal(hp.autoBoss,true);assert.equal(hp.feed,false);assert.equal(hp.mode,'pvp');assert.equal(hp.scale,1.2);assert.equal(hp.locked,true);
+const meter=read('dps-meter');
+const manage=vm.runInNewContext(slice(meter,'const managedMeter=','let prefs=')+'managed');
+const m=manage({cp:false,showNow:false,record:false,standbyIdleOpacity:99,barFill:'glass',pvpTimeout:30});
+assert.equal(m.cp,true);assert.equal(m.showNow,true);assert.equal(m.record,false);assert.equal(m.standbyIdleOpacity,30);assert.equal(m.barFill,'glass');assert.equal(m.pvpTimeout,5);assert.equal(m.motionProtect,true);
+const cooldown=read('heal-alert');
+const output=vm.runInNewContext(slice(cooldown,'const outputModes=','const outputPatch=')+cooldown.match(/const outputPatch=.*?;\n/)[0]+'({outputModes,outputMode,outputPatch})');
+for(const [id] of output.outputModes)assert.equal(output.outputMode(output.outputPatch(id)),id);
+const timer=read('event-timers');
+const restore=vm.runInNewContext(slice(timer,'function restore(raw)','function rememberCache()')+'restore',{defaults:{pins:[]},presetNames:{minimal:'Minimal'},CHIMES:{chime:true},validServer:()=>false,byId:new Map(),items:[]});
+const t=restore({motion:false,sound:true,alerts:false,leadMinutes:15,pins:[]});
+assert.equal(t.motion,true);assert.equal(t.sound,true);assert.equal(t.alerts,false);assert.equal(t.leadMinutes,15);
+const cube=read('hidden-cube-radar','panel.js');
+assert.match(cube,/Object.assign\(preferences,\{enabled:true,radar:true,compact:false\}\)/);
+assert.match(cube,/option==="sound" && !editedPreferences/);
+const shop=read('black-cloud-cards','panel.js');
+assert.match(shop,/const next = "needed"/);assert.match(shop,/allowAbyss=true;abyssControl.checked=true/);
+const index=buildSettingsIndex(bundle);
+for(const id of ['meter:cp','meter:showNow','meter:capture-protect','objective:visible','cube:compact','utility:badge-filter','timers:motion']){
+ const [tab,target]=id.split(':');assert.ok(!index.some(r=>r.tab===tab&&r.task==='control-id:'+target),id);
+}
+assert.ok(index.some(r=>r.tab==='meter'&&r.task==='control-id:record'),'Recording remains searchable');
+console.log('PASS smart defaults: legacy policy normalization, privacy, all alert output modes, timer preferences, generated controls and settings search.');
