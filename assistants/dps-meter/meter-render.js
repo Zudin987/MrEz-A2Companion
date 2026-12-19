@@ -58,6 +58,7 @@ const MeterRender=(()=>{
   put(cell.firstChild,label);
   put(cell.lastChild,long?MeterLogic.numberLabel(value,"original",rate):"");
   cell.dataset.digits=String(label.length);
+  cell.style.setProperty("--number-length",String(Math.max(1,label.length)));
   cell.classList.toggle("rate-number",rate);
   cell.classList.toggle("long-number",long);
   cell.classList.toggle("very-long-number",long&&label.length>12);
@@ -253,7 +254,7 @@ const MeterRender=(()=>{
    put(state.paceRequired,required?MeterLogic.fmt(group.required)+"/s":"—");
    put(state.paceStatus,status);
    put(state.paceNeed,required&&Number.isFinite(group.ratio)&&!pending?(group.ratio>=1?"+":"−")+Math.round(Math.abs(group.ratio-1)*100)+"% pace":"");
-   state.paceRequiredLabel.hidden=!group.active||!predictive;state.paceRequired.hidden=!group.active||!predictive;
+   state.paceRequiredLabel.hidden=!group.active||!predictive||(style.headerStyle==="relay"&&!required);state.paceRequired.hidden=state.paceRequiredLabel.hidden;
    state.paceStatus.hidden=!status;state.paceNeed.hidden=!group.active||!predictive;state.paceStatus.dataset.quality=pending?"unknown":tone;state.paceValue.dataset.quality=tone;
    state.pace.title=group.reason+" · Pace estimate "+MeterLogic.fmt(group.paceRate)+"/s · Average "+MeterLogic.fmt(group.average)+"/s";
   }else state.stablePace=null;
@@ -321,7 +322,7 @@ const MeterRender=(()=>{
   const validHp=Number.isFinite(view?.hpPercent)&&view.hpPercent>=0&&view.hpPercent<=100;
   if(validHp){
    const knownAmounts=Number.isFinite(view.hpCurrent)&&Number.isFinite(view.hpMax)&&view.hpMax>0&&view.hpCurrent>=0&&view.hpCurrent<=view.hpMax;
-   state.lastHp={percent:view.hpPercent,numbers:knownAmounts?"HP "+MeterLogic.fmt(view.hpCurrent)+" / "+MeterLogic.fmt(view.hpMax):"HP"};
+   state.lastHp={percent:view.hpPercent,current:knownAmounts?view.hpCurrent:null,max:knownAmounts?view.hpMax:null,numbers:knownAmounts?"HP "+MeterLogic.fmt(view.hpCurrent)+" / "+MeterLogic.fmt(view.hpMax):"HP"};
   }
   const hp=validHp||hpKey!==null?state.lastHp:null;
   const stale=hp!==null&&(!validHp||view?.hpStale===true);
@@ -341,7 +342,9 @@ const MeterRender=(()=>{
   if(indicators.pace!==null){state.paceMarker.style.setProperty("--pace-position",indicators.pace+"%");state.paceMarker.title="Target HP to finish before enrage: "+indicators.pace.toFixed(1)+"% · linear benchmark";}
   state.stagger.hidden=indicators.stagger===null;
   if(indicators.stagger!==null){state.staggerFill.style.transform="scaleX("+indicators.stagger/100+")";put(state.staggerValue,indicators.stagger.toFixed(1)+"%");state.stagger.dataset.full=String(indicators.stagger===100);state.stagger.setAttribute("aria-label","Last observed boss stagger progress "+indicators.stagger.toFixed(1)+"%");}
-  put(state.hpNumbers,hp?.numbers??"");
+  const hpFull=hp&&Number.isFinite(hp.current)&&Number.isFinite(hp.max)?"HP "+MeterLogic.format(hp.current,"full")+" / "+MeterLogic.format(hp.max,"full"):"";
+  const hpDisplay=style.headerStyle==="relay"&&hpFull&&width>=390&&hpFull.length<=33?hpFull:hp?.numbers??"";
+  put(state.hpNumbers,hpDisplay);state.hpNumbers.title=hpFull||hpDisplay;
   put(state.hpText,hp===null?"":(stale?"Last seen · ":"")+hp.percent.toFixed(1)+"%");
   state.eta.hidden=eta===null||raidTimers;
   put(state.eta,eta===null||raidTimers?"":"ETA "+MeterLogic.elapsed(eta));

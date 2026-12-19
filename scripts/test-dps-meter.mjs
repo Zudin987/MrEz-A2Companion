@@ -464,3 +464,11 @@ assert.equal(m.percentage({dps:100,share:20},"dps",100,"share"),"20.0%");
 assert.equal(looks["standby-silk"].headerStyle,"portrait");
 assert.equal(looks["standby-silk"].barFill,"satin");
 console.log("PASS all ten built-in looks validate, leader-relative bars preserve actual share and custom look policy");
+
+assert.equal(m.appearance({cpPresentation:"marker"}).cpPresentation,"marker");
+assert.equal(looks.competitive.ownHighlight,"name");
+assert.equal(looks.competitive.panelSurfaceOpacity,0);
+assert.equal(m.builtinPatch(looks.competitive,"combat").showColumnLabels,false);
+assert.equal(m.cosmeticPatch(looks.competitive).showColumnLabels,undefined);
+assert.equal(m.numberLabel(10380000,"full",true),"10,380,000/s");
+console.log("PASS Relay continuous gauge preferences and full-rate labels");
