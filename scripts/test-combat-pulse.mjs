@@ -157,7 +157,7 @@ const ph=(actor,amount,at=1000,extra={})=>({party:true,actor,actorName:"Player"+
 assert.equal(P.accepted(ph(1,100000),P.normalize()),false);
 let pm=new P.PartyHighlights();
 assert.equal(pm.offer(ph(1,200000),P.normalize(),1000),null);
-for(let i=0;i<8;i++)assert.equal(pm.offer(ph(1,10000+i*1000,1000+i*100,{target:10+i}),pp,1000+i*100),null);
+for(let i=0;i<8;i++)assert.equal(pm.offer(ph(1,3000+i*1000,1000+i*100,{target:10+i}),pp,1000+i*100),null);
 assert.equal(pm.offer(ph(1,1000),pp,1900),null);
 assert(pm.offer(ph(1,50000),pp,2000));
 assert.equal(pm.offer(ph(1,20000),pp,2100),null);
@@ -188,8 +188,8 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
  for(let i=0;i<20;i++){now+=20;live.offer(ph(1,8000,now,{target:10+i}),pp,now);}
  const tier2=live.offer(ph(1,45000,now+20),pp,now+20);assert.equal(tier2.tier,2);
  const big=live.offer(ph(2,1200000,now+40),pp,now+40);assert.equal(big.tier,4);
- assert.equal(live.offer(ph(3,60000,now+60),pp,now+60)?.tier,2);assert(live.active.some(x=>x.tier===4));assert(live.active.length<=2);
- assert.equal(live.offer(ph(4,90000,now+80),pp,now+80,true),null);
+ assert.equal(live.offer(ph(3,60000,now+60),pp,now+60),null,"Protect minimum reading time");assert.equal(live.offer(ph(3,60000,now+660),pp,now+660)?.tier,2);assert(live.active.some(x=>x.tier===4));assert(live.active.length<=2);
+ assert.equal(live.offer(ph(4,90000,now+680),pp,now+680,true),null);
  const frequent=P.normalize({partyMode:"Frequent"}),cold=new P.PartyHighlights();assert.equal(cold.offer(ph(5,35000,now),frequent,now)?.tier,2);
  const fs=await import("node:fs"),vm=await import("node:vm");const resolver=fs.readFileSync(new URL("../assistants/shared/combat-icons.js",import.meta.url),"utf8");
  const icons=vm.runInNewContext(resolver+"\nCombatIcons",{CompanionSkillIndex:{byId:{"17010000":"bolt.webp"},byName:{},byClassName:{cleric:{"shared skill":"cleric.webp"},ranger:{"shared skill":"ranger.webp"}},ambiguousNames:["shared skill"]}});
@@ -238,7 +238,7 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
  assert.equal(b.observe({...h,summon:true},1100,60000),null);
  assert.equal(b.observe({...h,dot:true},1100,60000),null);
  assert.equal(b.observe({...h,multi:2},1200,60000),null);
- const sum=b.observe(h,1400,60000);assert.equal(sum.amount,60000);assert.equal(sum.count,5);assert.equal(sum.total,true);assert.equal(sum.totalMs,400);assert.equal(sum.crit,false);
+ const sum=b.observe({...h,crit:true},1400,60000);assert.equal(sum.amount,60000);assert.equal(sum.count,5);assert.equal(sum.total,true);assert.equal(sum.totalMs,400);assert.equal(sum.crit,true);
  b.discard(h);assert.equal(b.observe(h,1450,60000),null);
  assert.equal(b.observe(h,3000,60000),null,"Expired observations cannot leak into the next total");
  b.clear();for(let i=0;i<1000;i++)b.observe({...h,skill:i},1000+i,60000);assert(b.buckets.size<=64);
@@ -256,11 +256,11 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
  const direct=ph(1,100000,1000);assert.equal(party.offer(direct,balanced,1000).amount,100000);
  // A displayed direct hit must not be included in subsequent amounts.
  for(let i=0;i<2;i++)assert.equal(party.offer(ph(1,20000,1100+i*100),balanced,1100+i*100),null);
- const low=party.offer(ph(1,20000,2000),balanced,2000);assert.equal(low,null,"A lower total cannot evict the still-visible stronger hit");
- assert.equal(party.totals.buckets.get(party.totals.key(direct))?.amount,60000);
+ const low=party.offer(ph(1,20000,2000),balanced,2000);assert.equal(low.amount,60000,"A lower accumulated skill can rotate after reading time");assert.equal(low.count,3);
+ assert.equal(party.totals.buckets.has(party.totals.key(direct)),false);
  party.clear();
  const burst=party.offer(ph(9,1200000),balanced,1000);assert.equal(burst.tier,4);
- for(let i=0;i<3;i++)party.offer(ph(8,22000,1100+i*100,{skill:77}),balanced,1100+i*100);
+ for(let i=0;i<3;i++)party.offer(ph(8,22000,1100+i*100,{skill:77,dot:true}),balanced,1100+i*100);
  assert(party.active.some(v=>v.actor===9&&v.tier===4));assert(party.active.some(v=>v.actor===8&&v.total));
  assert(party.active.length<=2);
  for(let i=0;i<100;i++)party.offer(ph(1,1000,3000+i,{skill:i}),balanced,3000+i);assert(party.players.get("1:Player1").skills.size<=24);
@@ -299,4 +299,46 @@ console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive
  assert.equal(P.simplifyLook({...p,displayMode:"Fixed — Accumulate"}).group,"Accumulating");
  assert.equal(P.resetChannel(p,"party").partyShake,200);
  console.log("PASS simplified runtime policy, strong defaults, legacy migration, and independent controls");
+}
+
+
+// Busy rotations: each teammate gets a readable turn, lower skills are not
+// permanently blocked by the last high hit, and Rare stays selective.
+{
+ for(const mode of ["Balanced","Frequent"]){
+  const p=P.normalize({partyMode:mode}),m=new P.PartyHighlights();
+  assert(m.offer(ph(1,90000,1000),p,1000));
+  assert(m.offer(ph(2,80000,1010),p,1010));
+  assert.equal(m.offer(ph(3,31000,1100),p,1100),null);
+  assert(m.offer(ph(3,31000,1650),p,1650));
+  assert(m.offer(ph(2,31000,1670,{skill:44}),p,1670));
+  assert(m.active.some(r=>r.actor===2&&r.skill===44));
+  assert(m.offer(ph(4,1200000,1700),p,1700));
+  assert(m.offer(ph(5,31000,2350),p,2350));
+  assert(m.active.some(r=>r.actor===4&&r.tier===4));
+  assert(m.active.length<=2);
+ }
+ const m=new P.PartyHighlights(),p=P.normalize({partyMode:"Frequent"});
+ assert(m.offer(ph(1,15000,1000),p,1000));
+ assert.equal(m.offer(ph(2,15000,1100,{pvp:true}),p,1100),null);
+ const rare=P.normalize({partyMode:"Rare"});
+ assert.equal(new P.PartyHighlights().offer(ph(1,31000,1000),rare,1000),null);
+ console.log("PASS frequent and balanced readable teammate rotation, low damage skills and major hit protection");
+}
+// A sustained low/moderate-damage party must not go almost silent merely
+// because nobody reaches the old fixed headline-damage threshold.
+{
+ for(const mode of ["Balanced","Frequent"]){
+  const p=P.normalize({partyMode:mode}),m=new P.PartyHighlights(),seen=new Map();
+  for(let i=0;i<429;i++){
+   const now=1000+i*70,actor=i%7+1,amount=2000+actor*1000+(i*7919)%17000;
+   const row=m.offer(ph(actor,amount,now,{skill:1+Math.floor(i/7)%5}),p,now);
+   if(row)seen.set(actor,(seen.get(actor)||0)+1);
+   assert(m.active.length<=2);
+  }
+  assert.equal(seen.size,7);
+  assert([...seen.values()].every(n=>n>=5));
+  assert([...seen.values()].reduce((a,b)=>a+b,0)>=60);
+ }
+ console.log("PASS sustained seven-teammate low damage replay");
 }
