@@ -71,9 +71,13 @@ console.log("PASS navigation: transient open/send/close recovery, automatic expi
  assert.equal(select.choose([cube('a',10),cube('b',12)]).id,'a');
  assert.equal(select.choose([cube('a',11),cube('b',10)]).id,'a');
  assert.equal(select.choose([cube('a',20),cube('b',10)]).id,'b');
+ assert.equal(select.choose([cube('a',18),cube('b',10)]).id,'a'); // 10 m minimum hysteresis
+ assert.equal(select.choose([cube('a',22),cube('b',10)]).id,'b');
  assert.equal(select.choose([cube('a',20)]).id,'a');
  assert.equal(select.choose([]),null);
  assert.equal(select.choose([cube('a',NaN)]),null);
+ assert.equal(select.choose([{...cube('opened',3),opened:true},cube('active',9)]).id,'active');
+ assert.equal(select.choose([{...cube('removed',2),removed:true},cube('active',9)]).id,'active');
  select.reset();assert.equal(select.choose([cube('a',11),cube('b',10)]).id,'b');
 }
 console.log('PASS cube target hysteresis and collection fallback');
