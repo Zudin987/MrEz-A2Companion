@@ -437,3 +437,30 @@ assert.equal(m.compactPower(634400),"634.4K");
 assert.equal(m.compactPower(1320000),"1.3M");
 assert.equal(m.compactPower(undefined),"");
 console.log("PASS independent panel and column controls, CP formatting and DPS rate units");
+
+// Built-in themes opt into leader-length in both apply modes. Custom themes
+// retain the existing protected-setting contract, even with a saved bar basis.
+const presetText=fs.readFileSync(new URL("../assistants/dps-meter/plugin.js",import.meta.url),"utf8");
+const builtinsSource=presetText.slice(presetText.indexOf("const originalLook="),presetText.indexOf("const presetLabels="));
+const looks=vm.runInNewContext(builtinsSource+"\nbuiltins",{MeterLogic:m});
+assert.equal(Object.keys(looks).length,10);
+for(const [key,look] of Object.entries(looks)){
+ assert.equal(look.barBasis,"leader",key);
+ assert.deepEqual(JSON.parse(JSON.stringify(m.appearance(look))),JSON.parse(JSON.stringify(look)),key+" validates");
+ for(const scope of ["combat","dungeon","dummy","abyss","world"]){
+  const patch=m.builtinPatch(look,scope);
+  assert.equal(patch.barBasis,"leader",key+" "+scope);
+  assert.equal(patch.percentBasis,undefined);
+  assert.equal(patch.scale,undefined);
+  assert.equal(patch.opacity,undefined);
+  assert.equal(m.builtinPatch(look,scope,true).barBasis,"leader");
+ }
+}
+assert.equal(m.builtinPatch(looks.original,"standby").barBasis,undefined);
+assert.equal(m.activityPatch(looks.original,"dungeon").barBasis,undefined);
+assert.equal(m.ratio({dps:100,share:20},"dps",100,"leader"),1);
+assert.equal(m.ratio({dps:50,share:10},"dps",100,"leader"),.5);
+assert.equal(m.percentage({dps:100,share:20},"dps",100,"share"),"20.0%");
+assert.equal(looks["standby-silk"].headerStyle,"portrait");
+assert.equal(looks["standby-silk"].barFill,"satin");
+console.log("PASS all ten built-in looks validate, leader-relative bars preserve actual share and custom look policy");

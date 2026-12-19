@@ -810,6 +810,18 @@ try{
   await appearancePage('presets');
   await tile.click();await commitLook(full);
  };
+ // Built-ins must replace an explicitly chosen share-length mode even in
+ // appearance-only mode. Percent labels and the rest of display settings stay put.
+ for(const [key,fill] of [['original','original'],['rounded','glass'],['combat','gradient'],['minimal','minimal'],['competitive','light-glass'],['high-contrast','solid'],['aurora','ink'],['standby-silk','satin'],['ember-atelier','brush-stroke'],['tideglass','cut-crystal']]){
+  await appearancePage('layout');await meter.locator('#barBasis').selectOption('share');
+  const percent=await meter.locator('#percentBasis').inputValue();
+  await chooseLook(key);
+  assert.equal(await meter.locator('#barBasis').inputValue(),'leader',key);
+  assert.equal(await meter.locator('#percentBasis').inputValue(),percent,key);
+  assert.equal(await liveSample.getAttribute('data-bar-fill'),fill,key);
+  assert(await liveSample.locator('.meter-row:not(.is-exiting) .meter-bar').evaluateAll(bars=>bars.some(bar=>Number(bar.style.getPropertyValue('--fill'))===1)),key+' leader should fill the gauge');
+  if(['original','rounded','combat','minimal','high-contrast','aurora'].includes(key))await preview(shell,{path:path.join(output,'dps-preset-'+key+'.png')});
+ }
  for(const [key,fill,edge] of [['ember-atelier','brush-stroke','fire'],['tideglass','cut-crystal','water']]){
   await chooseLook(key);assert.equal(await liveSample.getAttribute('data-bar-fill'),fill);assert.equal(await liveSample.getAttribute('data-bar-edge'),edge);
   const tip=liveSample.locator('.meter-row:not(.dead) .meter-elemental-edge:not([hidden])').first();await tip.waitFor({state:'visible'});assert(await tip.evaluate(e=>{const css=getComputedStyle(e),bar=e.parentElement.getBoundingClientRect(),r=e.getBoundingClientRect();return css.backgroundImage.includes('data:image/svg+xml')&&css.animationName==='none'&&r.width<=bar.width+1&&Math.abs(r.right-bar.right)<1;}));
@@ -999,11 +1011,12 @@ try{
  for(const scope of ['dummy','world','dungeon','abyss'])assert.equal(await meter.locator('#theme-'+scope).inputValue(),'');
  await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.standbyEnergy===true);
  await meter.locator('#visual-preview-state').selectOption('normal');
+ await appearancePage('layout');await meter.locator('#barBasis').selectOption('share');await appearancePage('presets');
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
   await meter.locator('#theme-'+scope).selectOption('competitive');assert(!await meter.locator('#theme-full-'+scope).isChecked());
   await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
   await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='standard'&&window.testMeterPayload.prefs.barRadius===16&&window.testMeterPayload.prefs.barFill==='light-glass',scope);
-  assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),await meter.locator('#barBasis').inputValue());assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
+  assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),'leader');assert.equal(await meter.locator('#barBasis').inputValue(),'share');assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
   assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
   await meter.locator('#theme-'+scope).selectOption('');
   await shell.waitForFunction(()=>window.testMeterPayload?.prefs?.meterStyle==='standard'&&window.testMeterPayload.prefs.barFill==='original');

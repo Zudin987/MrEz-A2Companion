@@ -1642,3 +1642,23 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
  .meter[data-row-style=relay] .meter-row .player-deaths{display:none}
  .meter[data-row-style=relay][data-cp-presentation=badge] .meter-row .power:not(:empty){padding-inline:2px}
 }
+
+/* Preset swatches reflect the revised materials, rather than sharing a generic
+   gradient. They are static CSS and never create extra live meter instances. */
+.theme-gallery [data-theme-preview=original] .theme-thumb{background:#17212d}
+.theme-gallery [data-theme-preview=original] .theme-thumb span{border-radius:1px;background:linear-gradient(90deg,#3b5066,var(--thumb-a));box-shadow:inset 0 -1px #bd9a6566}
+.theme-gallery [data-theme-preview=original] .theme-thumb span:nth-child(2){background:linear-gradient(90deg,#564b3d,var(--thumb-b))}
+.theme-gallery [data-theme-preview=phantom] .theme-thumb{background:#102530}
+.theme-gallery [data-theme-preview=phantom] .theme-thumb span{border-radius:4px;height:5px;opacity:.9;background:linear-gradient(180deg,#d5e9f2aa,var(--thumb-a) 55%,#4b6c80);box-shadow:inset 0 1px #ffffff77}
+.theme-gallery [data-theme-preview=phantom] .theme-thumb span:nth-child(2){background:linear-gradient(180deg,#d9e7f3aa,var(--thumb-b) 55%,#596a85)}
+.theme-gallery [data-theme-preview=aether] .theme-thumb{background:#241e18}
+.theme-gallery [data-theme-preview=aether] .theme-thumb span{border-radius:1px;background:linear-gradient(120deg,#50402a,var(--thumb-a));box-shadow:inset 0 -1px #dfb576;opacity:1}
+.theme-gallery [data-theme-preview=aether] .theme-thumb span:nth-child(2){background:linear-gradient(120deg,#35433f,var(--thumb-b))}
+.theme-gallery [data-theme-preview=obsidian] .theme-thumb{background:#0f141a}
+.theme-gallery [data-theme-preview=obsidian] .theme-thumb span{height:3px;opacity:.85;background:linear-gradient(180deg,#252c34,#252c34 66%,var(--thumb-a) 66%)}
+.theme-gallery [data-theme-preview=monochrome] .theme-thumb{background:#111214}
+.theme-gallery [data-theme-preview=monochrome] .theme-thumb span{height:5px;border-radius:1px;background:#a8a9ab;outline:1px solid #e9e9e966;outline-offset:-1px}
+.theme-gallery [data-theme-preview=monochrome] .theme-thumb span:nth-child(2),.theme-gallery [data-theme-preview=monochrome] .theme-thumb span:nth-child(3){background:#a8a9ab}
+.theme-gallery [data-theme-preview=eclipse] .theme-thumb{background:#0c0918}
+.theme-gallery [data-theme-preview=eclipse] .theme-thumb span{height:4px;background:#26213a;box-shadow:inset -2px 0 #b8a5fa,inset 0 -1px #a99ddd}
+.theme-gallery [data-theme-preview=eclipse] .theme-thumb span:nth-child(2){background:#192b36;box-shadow:inset -2px 0 #90c7e0,inset 0 -1px #90c7e0}
