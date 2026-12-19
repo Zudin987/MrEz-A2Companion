@@ -1689,13 +1689,13 @@ pulseData=replaceOnce(pulseData,'        if companion_skip_abyss_damage{return;}
             let pvp_in=on_me&&!own&&inner.known_player_ids.contains(&actor)&&inner.authoritative_name_ids.contains(&actor)&&!in_party(&inner,actor)&&attack;
             // Confirm party identity independently of the DPS recording policy.
             // Restrict party pulses to instanced PvE; never collect them in Abyss.
-            if npc&&!own&&actor_id==actor&&!pdp.is_dot()&&crate::plugins::companion_pulse::party_enabled()
+            if npc&&!own&&crate::plugins::companion_pulse::party_enabled()
                 && inner.self_in_roster && inner.party_members.len()<=8
                 && inner.current_map_id.is_some_and(|map|(600_000..700_000).contains(&map))
                 && inner.known_player_ids.contains(&actor)&&inner.authoritative_name_ids.contains(&actor) {
                 if let Some(name)=companion_member(&inner,actor) {
                     let job=inner.party_members.get(name).and_then(|m|m.job).or_else(||inner.actor_jobs.get(&actor).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
-                    crate::plugins::companion_pulse::push(serde_json::json!({"party":true,"actor":actor,"actorName":name,"job":job,"skill":skill_code,"target":target_id,"amount":pdp.total_damage(),"at":pdp.timestamp(),"crit":pdp.is_crit(),"dot":false,"kind":"damage","multi":pdp.multi_hit_count().max(0)}));
+                    crate::plugins::companion_pulse::push(serde_json::json!({"party":true,"actor":actor,"actorName":name,"job":job,"skill":skill_code,"target":target_id,"amount":pdp.total_damage(),"at":pdp.timestamp(),"crit":pdp.is_crit(),"dot":pdp.is_dot(),"summon":actor_id!=actor,"kind":"damage","multi":pdp.multi_hit_count().max(0)}));
                 }
             }
             if own&&npc||pvp_out||pvp_in {
@@ -1816,3 +1816,4 @@ prepared.set(appKey,pingApp);
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
+

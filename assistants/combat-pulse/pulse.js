@@ -95,23 +95,59 @@ function valid(h){return h&&Number.isFinite(h.amount)&&h.amount>0&&Number.isSafe
 let excludeText,excludeIds=new Set();
 function excluded(skill,text){if(text!==excludeText){excludeText=text;excludeIds=new Set(text.split(/[,\s]+/));}return excludeIds.has(String(skill));}
 function accepted(h,p){if(h?.party||!valid(h)||h.abyss&&!p.abyss||h.pvp&&!p.pvp||excluded(h.skill,p.exclude))return false;if(h.kind==="heal")return p.healing&&(!h.dot||p.dot)&&(!h.summon||p.summon);if(h.kind==="incoming")return p.incoming;return h.amount>=p.minDamage&&(!p.critOnly||h.crit)&&(!h.dot||p.dot)&&(!h.summon||p.summon);}
+// Non-overlapping observed damage buckets. Never combine different actors,
+// targets, skill IDs, periodic/direct damage, or summon ownership.
+// A total is emitted only when multiple decoded events actually qualify.
+class SkillTotals{
+ constructor(){this.buckets=new Map();}
+ clear(){this.buckets.clear();}
+ key(h){return JSON.stringify([h.party?h.actor:null,h.party?h.actorName:null,h.skill,h.target,!!h.dot,!!h.summon,!!h.pvp,!!h.abyss]);}
+ discard(h){this.buckets.delete(this.key(h));}
+ observe(h,now,floor){
+  if(!valid(h)||h.skill===0||!Number.isSafeInteger(h.target))return null;
+  const key=this.key(h),window=h.dot?3200:1200;
+  const stamp=Number.isFinite(h.capturedAt)&&h.capturedAt<=now&&now-h.capturedAt<=750?h.capturedAt:now;
+  let b=this.buckets.get(key);
+  if(!b||stamp<b.first||stamp-b.first>window){
+   if(!b&&this.buckets.size>=64)this.buckets.delete(this.buckets.keys().next().value);
+   b={first:stamp,amount:0,events:0,hits:0,peak:0};this.buckets.set(key,b);
+  }
+  b.amount+=h.amount;b.events++;b.hits+=1+Math.max(0,Number.isSafeInteger(h.multi)?h.multi:0);b.peak=Math.max(b.peak,h.amount);
+  const minimum=h.dot?2:3;
+  if(b.events<minimum&&!(b.events===2&&b.amount>=floor*2&&!h.dot))return null;
+  if(b.amount<Math.max(floor,b.peak*1.65))return null;
+  return {...h,amount:b.amount,count:b.hits,multi:0,crit:false,back:false,total:true,totalMs:Math.max(0,stamp-b.first),parts:undefined};
+ }
+}
+// Individual mode keeps immediate ordinary hits, replacing the threshold-crossing
+// hit with a labeled total. Explicit Combined / Accumulating / Largest hit
+// settings keep their chosen behavior.
 class HitBuffer{
- constructor(){this.pending=new Map();}
+ constructor(){this.pending=new Map();this.totals=new SkillTotals();this.lastTotal=-Infinity;}
  push(h,p,now=Date.now()){
   if(!accepted(h,p))return [];
   const group=groupMode(p);
-  if(group==="Individual")return [{...h,count:1}];
+  if(group==="Individual"){
+   if((h.kind||"damage")==="damage"&&!h.pvp&&!h.abyss&&!p.critOnly){
+    if(!h.dot&&h.amount>=Math.max(350000,p.thresholds[3]*3))this.totals.discard(h);
+    else{
+     const total=this.totals.observe(h,now,Math.max(p.minDamage,12000,Math.min(60000,p.thresholds[1])));
+     if(total&&now-this.lastTotal>=800){this.lastTotal=now;this.totals.discard(h);return [total];}
+    }
+   }
+   return [{...h,count:1}];
+  }
   const key=[h.skill,h.target,h.kind||"damage",!!h.dot].join(":");
   const current=this.pending.get(key);let ready=[];
   if(current&&(now-current.opened>=p.groupMs||Math.abs(h.at-current.hit.at)>=p.groupMs)){if(group!=="Accumulating")ready.push(current.hit);this.pending.delete(key);}
   const prev=this.pending.get(key);
-  if(prev){const old=prev.hit;const parts=(old.parts||[old.amount]).concat(h.parts||[h.amount]).slice(0,8);if(group==="Largest hit"){if(h.amount>old.amount)prev.hit={...h,count:old.count+1,accKey:old.accKey};else old.count++;}else{old.amount+=h.amount;old.count++;old.crit=old.crit||h.crit;old.back=old.back||h.back;old.parts=parts;}}
+  if(prev){const old=prev.hit;const parts=(old.parts||[old.amount]).concat(h.parts||[h.amount]).slice(0,8);if(group==="Largest hit"){if(h.amount>old.amount)prev.hit={...h,count:old.count+1,accKey:old.accKey};else old.count++;}else{old.amount+=h.amount;old.count++;old.hitCount=(old.hitCount||1+Math.max(0,old.multi||0))+1+Math.max(0,h.multi||0);old.total=true;old.totalMs=Math.max(0,now-prev.opened);old.crit=old.crit||h.crit;old.back=old.back||h.back;old.parts=parts;}}
   else{if(this.pending.size>=64){const oldest=this.pending.keys().next().value;if(group!=="Accumulating")ready.push(this.pending.get(oldest).hit);this.pending.delete(oldest);}this.pending.set(key,{opened:now,hit:{...h,count:1,accKey:key+":"+now+":"+h.at}});}
   if(group==="Accumulating")ready.push({...this.pending.get(key).hit});
   return ready;
  }
  flush(p,now=Date.now()){const group=groupMode(p);const out=[];for(const [k,v] of this.pending)if(now-v.opened>=p.groupMs){if(group!=="Accumulating")out.push(v.hit);this.pending.delete(k);}return out;}
- clear(){this.pending.clear();}
+ clear(){this.pending.clear();this.totals.clear();this.lastTotal=-Infinity;}
 }
 // Settings preview wakes at the next sample or pending group deadline, not on a fixed polling loop.
 function visualCacheLimits(pressured){return pressured?{images:24,measurements:128,pool:6}:{images:96,measurements:512,pool:24};}
@@ -301,20 +337,20 @@ function renderer(stage,resolveIcon){
   const group=groupMode(p),{w,h:hh}=dim();if(w<40||hh<35){suppressed++;return false;}
   const capacity=fixed(p)&&p.displayMode!=="Fixed — Stack"?p.maxVisible:visibleCapacity(p,w,hh);
   if(group!==p.group||p.overlapMode!==overlapModes[0]||capacity!==p.maxVisible)p={...p,group,overlapMode:overlapModes[0],maxVisible:capacity};
-  const tier=impact.classify(h.amount,p,!h.dot&&h.kind!=="heal"&&h.kind!=="incoming"&&(h.count||1)===1);
+  const tier=Math.max(h.total?2:0,impact.classify(h.amount,p,!h.total&&!h.dot&&h.kind!=="heal"&&h.kind!=="incoming"&&(h.count||1)===1));
   if(p.heavyOnly&&tier<3&&h.kind!=="heal"&&h.kind!=="incoming")return false;
   const now=Date.now(),kind=h.kind||"damage",accumulating=p.group==="Accumulating"&&h.accKey&&active.some(a=>a.accKey===h.accKey&&!a.retiring);
   if(!accumulating&&tier<2&&!fixed(p)&&skipMinor(tier,pressure,active.length,p.maxVisible,++minorSeq,!!h.crit)){suppressed++;return false;}
   if(!accumulating&&fixed(p)&&p.displayMode!=="Fixed — Stack"&&active.some(a=>a.tier>=3&&!canDisplace(tier,h.amount,a,now))){suppressed++;return false;}
   const number=(h.kind==="heal"?"+":h.kind==="incoming"?"−":"")+amountText(h.amount,p);
-  const mark=h.crit&&p.criticalMark?"!":"",count=h.count>1?"×"+h.count:h.multi>0?"×"+(h.multi+1):"";
-  const details=[p.backMark&&h.back?"BACK":null,p.hitBreakdown&&Array.isArray(h.parts)&&h.parts.length>1?h.parts.slice(0,4).map(v=>amountText(v,p)).join(" + "):null,p.skillName&&h.name?h.name:null].filter(Boolean).join(" · ");
+  const mark=h.crit&&p.criticalMark?"!":"",count=h.total?"×"+(h.hitCount||h.count)+" TOTAL":h.count>1?(p.group==="Largest hit"?"PEAK":"×"+h.count):h.multi>0?"×"+(h.multi+1)+" TOTAL":"";
+  const details=[p.backMark&&h.back?"BACK":null,p.hitBreakdown&&Array.isArray(h.parts)&&h.parts.length>1?h.parts.slice(0,4).map(v=>amountText(v,p)).join(" + "):null,(p.skillName||h.total)&&h.name?h.name:null,h.total&&h.totalMs>=500?(h.totalMs/1000).toFixed(1)+"s total":null].filter(Boolean).join(" · ");
   const text=number+mark+(count?" "+count:"");
   const weight=Math.min(900,(h.crit?p.criticalWeight:p.weight)+(tier>=3?50:0)),font=fonts[h.crit&&p.criticalFont!=="Same"?p.criticalFont:p.font];
   function measure(s,size){if(!ctx)return s.length*size*.68;const f=(p.italic?"italic ":"")+weight+" "+size+"px "+font,key=f+"|"+s+"|"+p.spacing;if(measureCache.has(key))return measureCache.get(key);ctx.font=f;const width=ctx.measureText(s).width+Math.max(0,p.spacing)*s.length;if(measureCache.size>=limits.measurements)measureCache.delete(measureCache.keys().next().value);measureCache.set(key,width);return width;}
   const desiredSize=24*p.scale/100*p.tierScale[tier]/100*(h.crit?p.criticalScale/100:1),desiredIcon=iconSize(p,tier,!!h.crit);
   const reservedText=p.group==="Accumulating"?number+"88":number;
-  const desiredWidth=measure(reservedText,desiredSize)+measure(mark,desiredSize*.68)+measure(count|| (p.group==="Accumulating"?"×88":""),desiredSize*.5)+desiredIcon+p.iconGap+16;
+  const desiredWidth=measure(reservedText,desiredSize)+measure(mark,desiredSize*.68)+measure(count|| (p.group==="Accumulating"?"×88 TOTAL":""),desiredSize*(h.total||h.multi>0||p.group==="Accumulating"?.60:.5))+desiredIcon+p.iconGap+16;
   const anchor=fixed(p)?fixedAnchor(p,w,hh):null;
   const fitW=anchor?Math.max(1,2*Math.min(anchor.x,w-anchor.x)-24):w-22,fitH=anchor?Math.max(1,2*Math.min(anchor.y,hh-anchor.y)-24):hh-24;
   const fit=Math.min(1,fitW/Math.max(1,desiredWidth*1.35),fitH/(Math.max(desiredSize,desiredIcon)*1.35+(details?14:0)));
@@ -327,7 +363,7 @@ function renderer(stage,resolveIcon){
   const art=artUrl?effectGeometry(labelWidth,labelHeight,tier,(anchor?Math.max(0,2*Math.min(anchor.x,w-anchor.x)-12):w-14)/peak,(anchor?Math.max(0,2*Math.min(anchor.y,hh-anchor.y)-12):hh-14)/peak):null;
   const width=Math.max(labelWidth,art?.width||0),height=Math.max(labelHeight,art?.height||0);
   const existing=p.group==="Accumulating"&&h.accKey&&active.find(a=>a.accKey===h.accKey&&!a.retiring);
-  if(existing){if(existing.tier===tier&&existing.crit===!!h.crit&&width<=existing.width&&fit>=existing.fit*.96){existing.num.textContent=number;existing.mark.textContent=mark;existing.count.textContent=count;if(existing.label)existing.label.textContent=details;existing.amount=h.amount;const a=existing.main;if(a){const time=Number(a.currentTime)||0,duration=existing.life;if(fixed(p))a.currentTime=Math.min(time,duration*timing(p).enter);else if(time>duration*.25){const next=Math.min(5000,existing.baseLife*2,Math.max(duration,time+existing.baseLife*.55));if(next>duration){a.effect.updateTiming({duration:next});a.currentTime=time/duration*next;existing.life=next;}}}if(!p.reducedMotion&&!busy){existing.pulse?.cancel();existing.pulse=existing.nodes.cluster.animate([{scale:".97"},{scale:"1"}],{duration:130,easing:EASE_IN});}shown++;return true;}remove(existing);}
+  if(existing){if(existing.tier===tier&&existing.crit===!!h.crit&&width<=existing.width&&height<=existing.height&&fit>=existing.fit*.96){existing.num.textContent=number;existing.mark.textContent=mark;existing.count.textContent=count;existing.el.dataset.total=String(!!h.total||h.multi>0);if(existing.label)existing.label.textContent=details;existing.amount=h.amount;const a=existing.main;if(a){const time=Number(a.currentTime)||0,duration=existing.life;if(fixed(p))a.currentTime=Math.min(time,duration*timing(p).enter);else if(time>duration*.25){const next=Math.min(5000,existing.baseLife*2,Math.max(duration,time+existing.baseLife*.55));if(next>duration){a.effect.updateTiming({duration:next});a.currentTime=time/duration*next;existing.life=next;}}}if(!p.reducedMotion&&!busy){existing.pulse?.cancel();existing.pulse=existing.nodes.cluster.animate([{scale:".97"},{scale:"1"}],{duration:130,easing:EASE_IN});}shown++;return true;}remove(existing);}
   const victims=new Set();
   const remaining=()=>active.filter(a=>!victims.has(a));
   // Reserve a slot for the next major hit in Dynamic mode. A smaller hit
@@ -408,7 +444,7 @@ function renderer(stage,resolveIcon){
   const room=shakeRoom(placement.rect,fixed(p)?[]:active.map(a=>a.rect),w,gap,p.overlapMode,placement.compactScale?0:shake.amplitude);
   placement.rect=room.rect;
   const nodes=take(),{el,icon,num,suffix,counter,cluster}=nodes;
-  el.className="pulse-hit";el.dataset.tier=String(tier);icon.className="pulse-icon";num.className="pulse-number";suffix.className="pulse-critical";counter.className="pulse-count";cluster.className="pulse-text";
+  el.className="pulse-hit";el.dataset.tier=String(tier);el.dataset.total=String(!!h.total||h.multi>0);icon.className="pulse-icon";num.className="pulse-number";suffix.className="pulse-critical";counter.className="pulse-count";cluster.className="pulse-text";
   el.style.cssText="left:"+placement.x+"px;top:"+placement.y+"px;font-size:"+size+"px;color:"+color+";font-family:"+font+";font-weight:"+weight+";font-style:"+(p.italic?"italic":"normal")+";letter-spacing:"+p.spacing+"px;gap:"+p.iconGap+"px;--ic:"+ic+"px;--outline:"+p.outline+"px;--shadow:"+p.shadow+"px;--glow-text:"+(glow.text*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-icon:"+(glow.icon*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-alpha:"+glow.alpha.toFixed(3)+";--effect:"+p.effectIntensity/100+";z-index:"+(tier+1);
   icon.style.cssText="opacity:"+p.iconOpacity/100+";border-radius:"+(p.iconShape==="Circle"?"50%":p.iconShape==="Rounded"?"5px":"0")+";border:"+(p.iconBorder?"1px solid currentColor":"none");
   const url=resolveIcon?.(h.skill,h.name,h.job),img=imageFor(url);if(img){img.alt="";img.onerror=()=>{failedImage(url);if(img.parentNode===icon){img.remove();icon.textContent="·";}};icon.append(img);}else icon.textContent="·";
@@ -440,38 +476,59 @@ function renderer(stage,resolveIcon){
 const partyColors={Gladiator:"#ff9a89",Templar:"#9fc4ff",Assassin:"#c4a6ff",Ranger:"#9de0a6",Sorcerer:"#ffa0a9",Spiritmaster:"#c0a6f5",Cleric:"#f5e6a5",Chanter:"#7ed9cc",Brawler:"#f4b480"};
 class PartyHighlights{
  constructor(){this.clear();}
- clear(){this.players=new Map();this.active=[];this.lastAt=null;this.recent=[];}
+ clear(){this.players=new Map();this.active=[];this.lastAt=null;this.recent=[];this.totals=new SkillTotals();}
  offer(h,p,now=Date.now(),pressure=false){
-  if(p.partyMode==="Off"||!h?.party||!valid(h)||!Number.isSafeInteger(h.actor)||!h.actorName||h.abyss||h.pvp||h.dot||h.summon||h.kind!=="damage"||!freshHit(h,now))return null;
+  if(p.partyMode==="Off"||!h?.party||!valid(h)||!Number.isSafeInteger(h.actor)||!h.actorName||h.abyss||h.pvp||h.kind!=="damage"||!freshHit(h,now))return null;
   if(p.partySource==="Selected teammate"&&h.actorName.trim().toLowerCase()!==p.partyName.trim().toLowerCase())return null;
   if(this.lastAt!==null&&now-this.lastAt>12000)this.clear();this.lastAt=now;
   this.active=this.active.filter(x=>x.until>now);
   this.recent=this.recent.filter(t=>now-t<1000);if(this.recent.length<64)this.recent.push(now);
   const key=h.actor+":"+h.actorName;let state=this.players.get(key);
-  if(!state){if(this.players.size>=8)this.players.delete(this.players.keys().next().value);state={samples:[],last:-Infinity};this.players.set(key,state);}
-  const sorted=state.samples.slice().sort((a,b)=>a-b);
+  if(!state){if(this.players.size>=8)this.players.delete(this.players.keys().next().value);state={samples:[],skills:new Map(),last:-Infinity};this.players.set(key,state);}
+  const skillKey=JSON.stringify([h.skill,!!h.dot,!!h.summon]);
+  let skill=state.skills.get(skillKey);if(!skill){if(state.skills.size>=24)state.skills.delete(state.skills.keys().next().value);skill=[];state.skills.set(skillKey,skill);}
+  const sorted=state.samples.slice().sort((a,b)=>a-b),skillSorted=skill.slice().sort((a,b)=>a-b);
   state.samples.push(h.amount);if(state.samples.length>48)state.samples.shift();
+  skill.push(h.amount);if(skill.length>16)skill.shift();
   const busy=pressure||this.recent.length>=18;
   const q=p.partyMode==="Rare"?(busy?.98:.96):p.partyMode==="Frequent"?(busy?.76:.65):(busy?.85:.76);
-  const threshold=sorted[Math.floor((sorted.length-1)*q)]||Infinity;
+  const quantile=a=>a.length>=4?a[Math.floor((a.length-1)*q)]:Infinity;
+  const threshold=Math.min(quantile(sorted),quantile(skillSorted));
   const relative=h.amount/Math.max(1,threshold),absolute=h.amount;
-  // A relative outlier must also be meaningful in absolute terms. Cold starts
-  // permit genuinely huge observed hits without inventing an encounter record.
   const floor=p.partyMode==="Frequent"?12000:p.partyMode==="Balanced"?25000:75000;
   const coldFloor=p.partyMode==="Frequent"?30000:p.partyMode==="Balanced"?60000:500000;
-  if(absolute<floor||(sorted.length<4?absolute<coldFloor:relative<1&&absolute<500000))return null;
   const tier=absolute>=1000000?4:absolute>=350000||absolute>=150000&&relative>=2?3:2;
-  // Real memory pressure may suppress smaller hits; ordinary raid traffic must not.
+  const direct=(!h.dot||absolute>=350000)&&absolute>=floor&&(Number.isFinite(threshold)?relative>=1||absolute>=500000:absolute>=coldFloor);
+  // Single hits remain immediate. Never also include a shown hit in a later total.
+  if(direct){const row=this.show(h,key,state,p,now,pressure,busy,tier);if(row){this.totals.discard(h);return row;}}
+  if(pressure){this.totals.clear();return null;}
+  // Give sustained skills their own highlight route, including periodic damage.
+  // Buckets contain only unshown observations rather than fabricated DPS estimates.
+  const totalFloor=p.partyMode==="Frequent"?clamp(threshold*3,12000,30000):p.partyMode==="Balanced"?clamp(threshold*3,25000,60000):clamp(threshold*4,75000,250000);
+  const total=this.totals.observe(h,now,totalFloor);
+  if(!total)return null;
+  const totalTier=total.amount>=1000000?4:total.amount>=350000?3:2;
+  const row=this.show(total,key,state,p,now,pressure,busy,totalTier);
+  if(row)this.totals.discard(h);
+  return row;
+ }
+ show(h,key,state,p,now,pressure,busy,tier){
   if(pressure&&tier<3)return null;
-  const rank=absolute, cooldown=pressure?1800:p.partyMode==="Frequent"?(busy?650:450):p.partyMode==="Balanced"?(busy?1000:750):2200;
+  const absolute=h.amount,cooldown=pressure?1800:p.partyMode==="Frequent"?(busy?650:450):p.partyMode==="Balanced"?(busy?1000:750):2200;
   const existing=this.active.find(x=>x.key===key);
   if(now-state.last<cooldown&&(!existing||absolute<=existing.amount*1.25))return null;
   const cap=pressure||p.partyMode==="Rare"?1:2;
   if(existing&&absolute<=existing.amount)return null;
-  const candidates=this.active.filter(x=>x!==existing).sort((a,b)=>b.amount-a.amount);
-  if(candidates.length>=cap&&absolute<=candidates[cap-1].amount)return null;
+  const candidates=this.active.filter(x=>x!==existing).sort((a,b)=>b.tier-a.tier||b.amount-a.amount);
+  if(candidates.length>=cap){
+   const weakest=candidates[cap-1];
+   // Rotate ordinary highlights between players once readable; never evict a
+   // major highlight for a weaker tier. Rare retains strict amount priority.
+   const rotate=cap>1&&tier===2&&weakest.tier===2&&now-weakest.shownAt>=650;
+   if(tier<weakest.tier||tier===weakest.tier&&absolute<=weakest.amount&&!rotate)return null;
+  }
   this.active=candidates.slice(0,cap-1);
-  const row={...h,key,rank,tier,until:now+(tier===4?2800:tier===3?2100:1250)};
+  const row={...h,key,rank:absolute,tier,shownAt:now,until:now+(tier===4?2800:tier===3?2100:h.total?1700:1250)};
   state.last=now;this.active.push(row);return row;
  }
 }
@@ -488,20 +545,25 @@ function partyRenderer(container,resolveIcon){
   el.className="party-pulse-hit";el.style.color=Object.hasOwn(partyColors,row.job)?partyColors[row.job]:"#d9e3f4";
   const url=resolveIcon?.(row.skill,row.name,row.job);const slot=document.createElement("span");slot.className="party-icon";slot.textContent="?";slot.title="Skill icon unavailable";if(url){const icon=document.createElement("img");icon.alt="";icon.onerror=()=>{slot.replaceChildren();slot.textContent="?";slot.title="Skill icon unavailable";};slot.replaceChildren(icon);slot.title="";icon.src=url;}el.append(slot);
   label.className="party-player";label.textContent=row.actorName;label.title=row.actorName+(row.job?" · "+row.job:"");number.textContent=amountText(row.amount,{...p,format:"Full"});
-  const skill=document.createElement("small");skill.className="party-skill";skill.textContent=typeof row.name==="string"&&row.name.trim()?row.name:"Skill "+row.skill;skill.title=skill.textContent;data.append(label,number,skill);el.dataset.tier=String(row.tier);
-  if(row.multi>0){const count=document.createElement("small");count.textContent="Multi-hit";data.append(count);}
+  const skill=document.createElement("small");skill.className="party-skill";skill.textContent=typeof row.name==="string"&&row.name.trim()?row.name:"Skill "+row.skill;skill.title=skill.textContent;const skillLine=document.createElement("div");skillLine.className="party-skill-line";skillLine.append(skill);data.append(label,number,skillLine);el.dataset.tier=String(row.tier);
+  if(row.total||row.multi>0){
+   const count=document.createElement("small");count.className="party-hit-count";
+   count.textContent="×"+(row.total?row.count:row.multi+1)+" TOTAL"+(row.total&&row.totalMs>=500?" · "+(row.totalMs/1000).toFixed(1)+"s":"");
+   count.title="Combined observed damage, not a single hit";el.dataset.total="true";skillLine.append(count);
+  }
   el.append(data);container.append(el);nodes.set(row.key,el);
   const reduced=p.reducedMotion||globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;const alpha=p.partyOpacity/100;
   if(!reduced&&typeof el.animate==="function"){
    const motion=pressure?"Fade":p.partyMotion, start=motion==="Rise"?"translateY(12px)":motion==="Impact"?"scale(.8)":motion==="Spotlight"?"scale(.92)":"none";
    const duration=row.until-Date.now();el.animate([{opacity:0,transform:start},{offset:.1,opacity:alpha,transform:"none"},{offset:.85,opacity:alpha,transform:"none"},{opacity:0,transform:"none"}],{duration:Math.max(200,duration),fill:"both",easing:"ease-out"});
-   const strength=Math.min(16,(row.tier===4?8:row.tier===3?4:2)*p.partyShake/100);if(strength&&!pressure){el.animate([0,1,-.7,.45,-.2,0].map(x=>({translate:(x*strength)+"px 0"})),{duration:row.tier===4?180:110});}
+   const strength=Math.min(16,(row.tier===4?8:row.tier===3?4:2)*p.partyShake/100)*(row.dot&&!row.total?0:row.total?.45:1);if(strength&&!pressure){el.animate([0,1,-.7,.45,-.2,0].map(x=>({translate:(x*strength)+"px 0"})),{duration:row.tier===4?180:110});}
   }else el.style.opacity=String(alpha);
   schedule();return true;
  }
  return {hit,clear,configure,model};
 }
 
-const api={colorThemes,hitFilters,setColorTheme,filterMode,setFilterMode,resetChannel,visibleCapacity,emphasisCriticalSize,fontWeightFor,PartyHighlights,partyRenderer,visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,selectLook,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={colorThemes,hitFilters,setColorTheme,filterMode,setFilterMode,resetChannel,visibleCapacity,emphasisCriticalSize,fontWeightFor,SkillTotals,PartyHighlights,partyRenderer,visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,selectLook,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);
+

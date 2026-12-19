@@ -126,3 +126,13 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 @media(max-width:400px){.pulse-look-sample{min-height:42px}.pulse-look-major{font-size:21px}}
 
 .pulse-channel-footer{display:flex;justify-content:flex-end;margin:12px 0 4px}.pulse-channel-footer button{font-size:12px;padding:7px 12px;background:#242c38;border:1px solid #435064;color:#dce5f1;border-radius:7px}.pulse-channel-footer button:hover{border-color:#90a8ff}.pulse-page .pulse-group[hidden]{display:none}
+
+
+/* Explicitly separate the observed skill total from an individual damage hit. */
+.pulse-hit[data-total="true"] .pulse-count{font-size:.60em;font-weight:800;color:#b6e7ef;letter-spacing:.025em}
+.party-pulse-hit .party-hit-count{color:#b6e7ef;font-weight:800;font-size:calc(12px * var(--party-scale,1));letter-spacing:.035em}
+.party-pulse-hit[data-total="true"] strong{font-weight:800}
+
+.party-skill-line{display:flex;align-items:baseline;gap:5px;min-width:0}
+.party-skill-line .party-skill{flex:1 1 auto;min-width:0}
+.party-skill-line .party-hit-count{flex:0 0 auto;max-width:65%;text-overflow:ellipsis}

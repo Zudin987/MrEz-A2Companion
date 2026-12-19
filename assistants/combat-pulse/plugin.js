@@ -24,7 +24,7 @@ const groups={
  Advanced:[["Placement and grouping","Set a fixed anchor or dynamic layout. Collision protection is automatic.",["displayMode","anchorX","anchorY","layout","group"]],["Damage filters","Filters affect displayed damage only; healing and incoming damage have separate switches.",["damageFilter","minDamage","dot","summon","exclude"]],["Capture scope","Choose the kinds of feedback displayed.",["healing","incoming","abyss","pvp"]],["Appearance","Choose a palette, or customize it.",["font","format","colorTheme","normalColor","criticalColor","strongColor","heavyColor","skillName","backMark","iconScale"]],["Animation and accessibility","Effects appear on major hits only.",["motion","heavyMotion","effect","effectIntensity","glow","reducedMotion"]]]
 };
 const styleSummary={"Clean Combat":["Fixed · minimal","One clear number, no effects"],"Battle Flow":["Compact · scrolling","Ordered, readable rapid hits"],"Aether Impact":["Expressive · major hits","Big gold crits and impact art"]};
-const notes={partyMode:"Rare: standout hits. Balanced: strong and big hits. Frequent: more Tier 2 highlights.",partyName:"Enter the exact character name.",emphasis:"Scales high damage and critical impact together.",duration:"Controls how long numbers remain visible.",glow:"Set to 0% for no glow.",overlay:"Controls personal hits only.",lock:"Unlock to position or resize.",partyLock:"Unlock to position or resize the party window independently.",damageFilter:"Choose one mode; Critical & heavy preserves the combined legacy filter.",minDamage:"Applies only to outgoing damage.",exclude:"Comma-separated skill IDs.",reducedMotion:"Gentler transitions and no impact art.",colorTheme:"Select Custom to edit individual colors."};
+const notes={partyMode:"Rare: standout damage. Balanced: strong hits and meaningful skill totals. Frequent: more sustained-skill highlights.",partyName:"Enter the exact character name.",emphasis:"Scales high damage and critical impact together.",duration:"Controls how long numbers remain visible.",glow:"Set to 0% for no glow.",overlay:"Controls personal hits only.",lock:"Unlock to position or resize.",partyLock:"Unlock to position or resize the party window independently.",damageFilter:"Choose one mode; Critical & heavy preserves the combined legacy filter.",group:"Individual shows live hits and occasional labeled skill totals. Other modes preserve their chosen grouping.",minDamage:"Applies only to outgoing damage.",exclude:"Comma-separated skill IDs.",reducedMotion:"Gentler transitions and no impact art.",colorTheme:"Select Custom to edit individual colors."};
 const rangeKeys=new Set(["partyScale","partyOpacity","partyShake","shakeStrength","emphasis","glow","anchorX","anchorY","scale","iconScale","opacity","effectIntensity"]);
 function getValue(key){return key==="damageFilter"?P.filterMode(prefs):prefs[key];}
 function update(){
@@ -118,7 +118,10 @@ function sample(force=false){const r=Math.random(),n=force||mode==="Heavy hits"?
  const actor=k%2+10,actorName=prefs.partySource==="Selected teammate"?(prefs.partyName||"Selected teammate"):k%2?"Ranger":"Sorcerer";
  const ph={...h,name:"Simulated skill",party:true,actor,actorName,job:k%2?"Ranger":"Sorcerer",kind:"damage",dot:false};
  if(force||!partyPreview.model.players.has(actor+":"+actorName)){for(let i=0;i<8;i++)partyPreview.model.offer({...ph,amount:20000+i*7000},prefs);}
- partyPreview.hit({...ph,amount:force?1286420:n},prefs);
+ if(!force&&mode==="Fast rotation"&&k%3===0){
+  const parts=Array.from({length:4},()=>({...ph,amount:Math.max(10000,Math.round(n/2)),dot:true}));
+  for(const hit of parts)partyPreview.hit(hit,prefs);
+ }else partyPreview.hit({...ph,amount:force?1286420:n},prefs);
  }
  const demoPrefs=force?{...prefs,minDamage:1,critOnly:false,heavyOnly:false,dot:true,exclude:"",adaptive:false}:prefs;
  const hits=!force&&mode==="Fast rotation"&&k%3===0?Array.from({length:3},(_,i)=>({...h,amount:Math.round(n/3),at:h.at+i*8})): [h];
@@ -141,8 +144,8 @@ function syncPreview(){
  previewTick();
 }
 function retainHistory(items){
- const personal=items.filter(h=>!h.party).slice(-128),party=items.filter(h=>h.party).slice(-Math.max(1,Math.min(16,128-personal.length)));
- return personal.concat(personal.length===128?[]:party).sort((a,b)=>a.seq-b.seq);
+ const personal=items.filter(h=>!h.party).slice(-128),party=items.filter(h=>h.party).slice(-48);
+ return personal.concat(party).sort((a,b)=>a.seq-b.seq);
 }
 let memoryPressure=false,lastSentPressure=false,lastSentSeq=0,epochSerial=0,lastReported="",acknowledged=0,partyAck=0;function report(message){if(message!==lastReported){lastReported=message;window.reportAssistant?.(message);}}function send(){
  if(!ready)return;
@@ -180,4 +183,5 @@ a2.on("widget-message",({name,data})=>{if(!["floater","party-pulse"].includes(na
 a2.on("game",v=>{if(v?.running===false){game=false;send();}});a2.on("visible",v=>{visible=v!==false;syncPreview();});document.addEventListener("visibilitychange",syncPreview);
 window.addEventListener("pagehide",()=>{clearTimeout(previewTimer);clearPreviewQueue();engine.destroy();},{once:true});
 (async()=>{await a2.ready();const saved=await a2.storage.get("pulse-prefs");prefs=P.simplifyLook(saved||P.preset("Clean Combat"));customPresets=P.cleanCustom(await a2.storage.get("pulse-custom-presets"));refreshCustom();update();await a2.widgets.lock(prefs.lock);ready=true;document.body.dataset.pulseReady="true";update();syncPreview();window.reportAssistant?.("Waiting for personal damage");})().catch(e=>{status.textContent="Unable to load settings: "+String(e);});
+
 
