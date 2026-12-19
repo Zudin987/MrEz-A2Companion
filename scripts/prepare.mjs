@@ -284,6 +284,18 @@ for(const [name, pairs] of Object.entries(patches)){
   }
   prepared.set(name,data);
 }
+// Companion's bounded freeze watchdog is a runtime protection, not a preference.
+const watchdogPath='src-tauri/src/logging/watchdog.rs';
+let watchdogSource=fs.readFileSync(path.join(upstream,watchdogPath),'utf8').replace(/\r\n/g,'\n');
+for(const [before,after] of [
+ ['env!("CARGO_PKG_VERSION").contains('-')','true'],
+ ['pub fn wanted(setting: Option<&str>) -> bool {\n    match setting {\n        Some(v) => v == "true",\n        None => enabled_by_default(),\n    }\n}','pub fn wanted(_setting: Option<&str>) -> bool { enabled_by_default() }'],
+ ['pub fn set_enabled(app: &tauri::AppHandle, log_dir: &Path, on: bool) {\n    if on {\n        start(app.clone(), log_dir.to_path_buf());\n    } else if ENABLED.swap(false, Ordering::SeqCst) {\n        tracing::info!("Watchdog: off");\n    }\n}','pub fn set_enabled(app: &tauri::AppHandle, log_dir: &Path, _on: bool) { start(app.clone(), log_dir.to_path_buf()); }']
+]){
+ if(watchdogSource.split(before).length!==2)throw Error('Watchdog anchor changed: '+before);
+ watchdogSource=watchdogSource.replace(before,after);
+}
+prepared.set(watchdogPath,watchdogSource);
 const name='src-tauri/tauri.conf.json';
 const config=JSON.parse(fs.readFileSync(path.join(upstream,name),'utf8'));
 config.productName='MrEz A2Companion';
@@ -830,7 +842,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                         if let Some(state)=app.try_state::<AppState>(){
                             let enabled=plugin_on(&app,"dps-meter");
                             static METER_POLICY_INIT:std::sync::Once=std::sync::Once::new();
-                            METER_POLICY_INIT.call_once(||{if let Ok(file)=data_file(&app,"dps-meter","meter-capture-policy"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_policy(&v);}}}if let Ok(file)=data_file(&app,"dps-meter","meter-prefs"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_record(true);}}}});
+                            METER_POLICY_INIT.call_once(||{if let Ok(file)=data_file(&app,"dps-meter","meter-capture-policy"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_policy(&v);}}}if let Ok(file)=data_file(&app,"dps-meter","meter-prefs"){if let Ok(raw)=std::fs::read_to_string(file){if let Ok(v)=serde_json::from_str::<Value>(&raw){state.data_storage.set_companion_meter_record(v["record"].as_bool().unwrap_or(true));}}}});
                             state.data_storage.set_companion_meter(enabled);
                             if enabled {
                                 let performance=companion_performance::meter_reading(&state,game);
@@ -1120,7 +1132,7 @@ plugins=replaceOnce(plugins,'                        let frames = fps::poll(comp
  '                        }',
  '                        let frames = fps::poll(companion_performance::watch(&app, game));'
 ].join('\n'),'one second cooldown snapshots');
-plugins=replaceOnce(plugins,'    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())','    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())?;\n    if id=="heal-alert" && key=="tracking-modes" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}\n    if id=="dps-meter" && key=="meter-capture-policy" {if let Some(state)=app.try_state::<AppState>(){if let Ok(v)=serde_json::from_str::<Value>(&value){state.data_storage.set_companion_meter_policy(&v);}}}\n    if id=="dps-meter" && key=="meter-prefs" {if let Some(state)=app.try_state::<AppState>(){if let Ok(v)=serde_json::from_str::<Value>(&value){state.data_storage.set_companion_meter_record(true);}}}\n    Ok(())','tracker mode switches');
+plugins=replaceOnce(plugins,'    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())','    crate::atomic_file::write(&file, value.as_bytes()).map_err(|e| e.to_string())?;\n    if id=="heal-alert" && key=="tracking-modes" {if let Ok(v)=serde_json::from_str::<Value>(&value){companion_cooldowns::modes(v["cooldowns"].as_bool().unwrap_or(false),v["buffs"].as_bool().unwrap_or(false));}}\n    if id=="dps-meter" && key=="meter-capture-policy" {if let Some(state)=app.try_state::<AppState>(){if let Ok(v)=serde_json::from_str::<Value>(&value){state.data_storage.set_companion_meter_policy(&v);}}}\n    if id=="dps-meter" && key=="meter-prefs" {if let Some(state)=app.try_state::<AppState>(){if let Ok(v)=serde_json::from_str::<Value>(&value){state.data_storage.set_companion_meter_record(v["record"].as_bool().unwrap_or(true));}}}\n    Ok(())','tracker mode switches');
 prepared.set(pluginPath,plugins);
 
 // The DPS Meter asks the trusted host for a Windows dialog and receives only

@@ -87,6 +87,7 @@
    const recording=field("record-fps").closest(".surface"),history=get("days").closest(".surface");
    const note=make("p","The meter has its own performance footer. Use a separate panel only if you want a second readout.");note.className="muted";
    field("record-fps").before(field("overlay"),note);
+   const fps=field("record-fps"),sampling=make("details","");sampling.className="ux-inline-route";sampling.append(make("summary","Advanced FPS sampling"));fps.before(sampling);sampling.append(fps);
    const link=make("button","Change meter averaging window");link.type="button";link.onclick=()=>window.parent.postMessage("companion:rolling-window","*");recording.append(link);
    // Keep live metrics above both pages, with recording switches directly available.
    pages("performance-pages",recording,[["recording","Recording & overlay",[recording]],["history","Daily history",[history]]]);
@@ -225,7 +226,7 @@
   for(const root of roots()){
    const get=id=>id.startsWith(".")?root.querySelector(id):root.getElementById(id);
    if(get("meter-general"))return;
-   const standards=get("autoBoss")?{autoBoss:true,overlay:true,age:true,locked:false,avoidDuplicate:true,mode:"compact",visible:2,opacity:.95,scale:1,accent:"#dfc08a"}:
+   const standards=get("autoBoss")?{autoBoss:true,overlay:true,age:true,locked:false,avoidDuplicate:true,mode:"compact",visible:4,opacity:.95,scale:1,accent:"#dfc08a"}:
     get("radar-enabled")?{"radar-enabled":true,radar:true,sound:true,compact:false,lock:false,volume:50,opacity:100,size:100}:
     get("cooldown-enabled")?{"cooldown-enabled":false,"buff-enabled":false,overlay:false,lock:false,opacity:90,"cooldown-layout":"list","buff-layout":"list"}:
     get("shop-progress")?{auto:true,"badge-filter":"needed","hide-after":15}:
@@ -239,7 +240,7 @@
    const list=document.createElement("dl");list.className="ux-changed-list";box.append(list);
    for(const [id,value] of Object.entries(standards)){
     const control=get(id);
-    if(!control||String(control.type==="checkbox"?control.checked:control.value)===String(value))continue;
+    if(!control||control.disabled||control.closest("[data-managed-setting]")||String(control.type==="checkbox"?control.checked:control.value)===String(value))continue;
     const label=document.createElement("dt"),reading=document.createElement("dd");
     label.textContent=control.closest("label")?.querySelector("b")?.textContent||control.getAttribute("aria-label")||id;
     reading.textContent=control.type==="checkbox"?(control.checked?"On":"Off"):control.selectedOptions?.[0]?.textContent||String(control.value);
@@ -255,8 +256,8 @@
  }
  const shortcuts={
   "raid-voice":"select.voiceName","raid-look":".size",cooldown:"#cooldown-enabled",buffs:"#buff-enabled",
-  "boss-auto":"#autoBoss","boss-layout":"#mode","shop-align":"#align","shop-filter":"#badge-filter",
-  "cube-detect":"#sound","cube-look":"#compact","timer-options":"#show-overlay","perf-record":"#record-fps"
+  "boss-auto":"#rows","boss-layout":"#mode","shop-align":"#align","shop-filter":"#status",
+  "cube-detect":"#sound","cube-look":"#size","timer-options":"#show-overlay","perf-record":"#record-daily"
  };
  // Search must never enable tracking, change a preset, start a capture or confirm an action.
  const requires={
@@ -306,7 +307,7 @@
   }else if(target.closest("#history-custom")&&find("history-custom").hidden){
    guide("history-period","Choose Custom dates to set a start or end date.");
   }else if(target.closest("#manual-tracking")&&find("manual-tracking").hidden){
-   guide("autoBoss","Manual pinning is available in the Abyss. A pin still needs nearby HP updates.");
+   guide("rows","Manual pinning is available in the Abyss. A pin still needs nearby HP updates.");
   }else if(target.id==="refresh-feed"&&target.hidden){
    guide("server-select","Community reports are enabled automatically. Select a server to refresh its reports.");
   }else if(target.disabled&&/^preset-(load|copy|delete|rename)$/.test(target.id)){
@@ -432,3 +433,4 @@ document.addEventListener("keydown",event=>{
  event.preventDefault();
  window.parent.postMessage("companion:quick-navigation","*");
 });
+

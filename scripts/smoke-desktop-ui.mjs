@@ -445,15 +445,8 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'blackMarket',data:{kind:103,at:Date.now(),
    goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1400+i,price:30+i,count:1}))}}));
  await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-grid'));
- await cloud.locator('#allow-abyss').uncheck();
- await shell.waitForFunction(()=>window.shopAbyssSaved===false||window.shopAbyssSaved==='false');
- await shell.waitForFunction(()=>window.shopWindows.size===0);
- await shell.waitForTimeout(250);
- const abyssCaptureCount=await shell.evaluate(()=>window.shopCaptures);
- await shell.waitForTimeout(450);
- assert.equal(await shell.evaluate(()=>window.shopCaptures),abyssCaptureCount,'Shop capture continued after Abyss opt-out');
- await cloud.locator('#allow-abyss').check();
- await shell.waitForFunction(()=>window.shopAbyssSaved===true||window.shopAbyssSaved==='true');
+ assert(await cloud.locator('#allow-abyss').isHidden()&&await cloud.locator('#allow-abyss').isDisabled(),'Abyss behavior is automatic');
+ assert(await cloud.locator('#auto').isDisabled()&&await cloud.locator('#badge-filter').isDisabled(),'Smart shop controls are fixed');
  await shell.evaluate(()=>testPluginEvent({plugin:'black-cloud-cards',event:'blackMarket',data:{kind:103,at:Date.now(),
    goods:Array.from({length:10},(_,i)=>({itemId:534760001+i,goodsId:1500+i,price:30+i,count:1}))}}));
  await shell.waitForFunction(()=>window.shopWindows.has('cloud-shop-grid'));
@@ -634,9 +627,9 @@ try{
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).count(),0);
   const skillRow=tracker.locator('#skills section').filter({hasText:'Sample skill'});await skillRow.locator('input[type=checkbox]').first().check();assert(await skillRow.locator('input[type=checkbox]').first().isChecked(),'Selected skill must remain checked after rendering');await skillRow.getByRole('button',{name:/^Show list/}).click();
  assert(await tracker.locator('#overlay').isChecked());
- assert(!await skillRow.locator('label').filter({hasText:'Voice alert'}).locator('input').isChecked());
+ assert.equal(await skillRow.getByRole('combobox',{name:'Alert output for Sample skill'}).inputValue(),'timer');
  await tracker.locator('#overlay').uncheck();
- await skillRow.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
+ await skillRow.getByRole('combobox',{name:'Alert output for Sample skill'}).selectOption('timer,popup');
  await tracker.locator('#skills-selected-only').check();assert.equal(await tracker.locator('#skills-count').textContent(),'1 / 8 selected');await skillRow.getByRole('button',{name:'Test alert'}).click();await shell.waitForFunction(()=>window.testTrackerPayload?.notice?.startsWith('Test · '));await shell.waitForFunction(()=>window.testTrackerClosed,{},{timeout:7000});await tracker.locator('#skills-selected-only').uncheck();
   assert(!await tracker.locator('#overlay').isChecked());
   await shell.evaluate(sampleTrackedEffects,{charges:0,remaining:3000,next:3000});await shell.evaluate(sampleTrackedEffects,{charges:1,remaining:0,next:3000});
@@ -647,7 +640,7 @@ try{
  await shell.evaluate(sampleTrackedEffects);
  await tracker.getByText('Sample buff',{exact:true}).waitFor();
  const buffRow=tracker.locator('#buffs section').filter({hasText:'Sample buff'});await buffRow.locator('input[type=checkbox]').first().check();assert(await buffRow.locator('input[type=checkbox]').first().isChecked(),'Selected buff must remain checked after rendering');
- await buffRow.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
+ await buffRow.getByRole('combobox',{name:'Alert output for Sample buff'}).selectOption('timer,popup');
  const buffState=(data)=>testPluginEvent({plugin:'heal-alert',event:'companionCooldowns',data:{game:true,identity:'1506:Test Cleric',rows:[],...data}});
  await shell.evaluate(buffState,{buffs:[]});
  await buffRow.getByText('Inactive',{exact:true}).waitFor();
@@ -655,7 +648,7 @@ try{
  await shell.evaluate(buffState,{buffs:[{id:2,name:'Sample buff',remaining:6500},{id:3,name:'Second buff',remaining:9000}]});
  const secondBuff=tracker.locator('#buffs section').filter({hasText:'Second buff'});
  await secondBuff.locator('input[type=checkbox]').first().check();
- await secondBuff.locator('label').filter({hasText:'Popup alert'}).locator('input').check();
+ await secondBuff.getByRole('combobox',{name:'Alert output for Second buff'}).selectOption('timer,popup');
  await shell.evaluate(buffState,{buffs:[],endedBuffs:[2,3]});
  await shell.waitForFunction(()=>window.buffNotices.at(-1)==='Sample buff ended · Second buff ended');
  await secondBuff.getByText('Expired',{exact:true}).waitFor();
@@ -664,7 +657,7 @@ try{
  await tracker.locator('#buffs-count').getByText('2 / 8 selected',{exact:true}).waitFor();
  assert.equal(await shell.evaluate(()=>window.buffNotices.length),noticeCount);
  await tracker.locator('#copy-buff-alerts').click();
- assert(await secondBuff.getByRole('checkbox',{name:'Popup alert for Second buff'}).isChecked());
+ assert.equal(await secondBuff.getByRole('combobox',{name:'Alert output for Second buff'}).inputValue(),'timer,popup');
  await cooldownToggle.uncheck();
  await tracker.locator('#cooldown-options').waitFor({state:'hidden'});
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).isVisible(),true);
@@ -753,7 +746,7 @@ try{
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();await meter.locator('#settings-pages-general-tab').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'details',id:1}}}));
  await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric');
- assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);await meter.locator('#visibilityMode').selectOption('always');
+ assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);assert(await meter.locator('#preserveEncounter').isDisabled()&&await meter.locator('#preserveEncounter').isHidden());await meter.locator('#visibilityMode').selectOption('always');
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',serverId:1301,class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
@@ -918,9 +911,8 @@ try{
   assert.equal(await meter.locator('#standbyPerformanceWindow').inputValue(),period);
   await appearancePage('layout');await meter.locator('#appearance-live-preview .telemetry-heading').getByText('Now / '+label+' avg',{exact:true}).waitFor();await appearancePage('standby');
  }
- await meter.locator('#standbyPerformanceWindow').selectOption('60');
- await standby.getByText('1 min avg ping',{exact:true}).waitFor();
- await meter.locator('#meter-tab-settings').click();await settingsPage('display');assert.equal(await meter.locator('#performanceWindow').inputValue(),'60');
+ assert(await meter.locator('#standbyPerformanceWindow').isHidden()&&await meter.locator('#standbyPerformanceWindow').isDisabled());
+ await meter.locator('#meter-tab-settings').click();await settingsPage('display');assert.equal(await meter.locator('#performanceWindow').inputValue(),'600');
  await meter.locator('#performanceWindow').selectOption('600');await meter.locator('#meter-tab-appearance').click();await appearancePage('standby');
  const photoFixture=fs.readFileSync(path.join(bundle,'dps-meter','assets','standby.webp')).toString('base64');
  const choosePhoto=async (base64=photoFixture,key)=>{
@@ -1391,7 +1383,7 @@ try{
    }),'Expanded mechanics must fit inside a scrollable library');
    await library.evaluate(node=>node.querySelectorAll('details').forEach(d=>d.open=false));
    const tabs=frame.getByRole('tablist');
-   const mechanics=tabs.getByRole('tab',{name:'Mechanics'});
+   const mechanics=tabs.getByRole('tab',{name:'Mechanic overrides'});
    await mechanics.focus();
    await mechanics.press('ArrowRight');
    assert.equal(await tabs.getByRole('tab',{name:'Overlay'}).getAttribute('aria-selected'),'true');

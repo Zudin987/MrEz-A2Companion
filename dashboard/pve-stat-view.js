@@ -1,5 +1,6 @@
 
 /* Local, on-demand planner. Never mutates game state or capture settings. */
+let pveClassManual=false;
 let pveCurrent=null,pveBaseline=null,pveIdentity="",pveLoading=false,pveTabEpoch=0,pveSignature="",pveArmory=null,pveArmoryLoading=false,pveArmoryNotice="",pveManual={},pveManualKey="",pveManualNotice="",pveObservedTitles=[],pveArmoryAt=0,pveMaxPets=false;
 const pveFmt=n=>Number.isFinite(n)?n.toLocaleString("en-US",{maximumFractionDigits:1}):"—";
 const pveSigned=n=>(n>=0?"+":"")+pveFmt(n);
@@ -56,7 +57,7 @@ function pveRememberTitles(snapshot){
  pveObservedTitles=[...known.values()].slice(-100);
  if(pveManualKey&&!pvePersistManual(pveManual))pveManualNotice="Title references could not be saved; imported effects remain visible.";
 }
-function pveClear(){pveLoadManual(null);pveCurrent=null;pveBaseline=null;pveIdentity="";pveSignature="";pveArmory=null;pveArmoryAt=0;pveArmoryNotice="";pveGet("class").disabled=false;pveGet("class").value="Unknown / other";pveRender();}
+function pveClear(){pveClassManual=false;pveLoadManual(null);pveCurrent=null;pveBaseline=null;pveIdentity="";pveSignature="";pveArmory=null;pveArmoryAt=0;pveArmoryNotice="";pveGet("class").disabled=false;pveGet("class").value="Unknown / other";pveRender();}
 function pveRow(parent,values){const tr=document.createElement("tr");for(const [i,v] of values.entries()){const c=document.createElement(i===0?"th":"td");if(i===0)c.scope="row";c.textContent=v;tr.append(c);}parent.append(tr);}
 function pveOptions(){return {aura:pveGet("aura").value,food:pveGet("food").value,foodValue:Math.max(0,Math.min(2000,Number(pveGet("food-value").value)||0)),pos:pveGet("position").value,doom:pveGet("doom").checked,ranger:pveGet("class").value==="Ranger"&&pveGet("precision").checked,bow:pveGet("class").value==="Ranger"&&pveGet("bow").checked,accord:pveGet("accord").checked,deltaA:Math.max(-5000,Math.min(5000,Number(pveGet("delta-a").value)||0)),deltaC:Math.max(-5000,Math.min(5000,Number(pveGet("delta-c").value)||0))};}
 function pveEffectCard(parent,title,lines,source,owned){
@@ -165,9 +166,9 @@ async function pveRefresh(){
   if(epoch!==pveTabEpoch||activeTab!=="pve-stat"||workspaceHidden||document.hidden)return;
   if(!s?.name||!s?.actor){pveClear();return;}
   const identity=JSON.stringify([s.name,s.server,s.actor]);
-  if(identity!==pveIdentity){pveBaseline=null;pveIdentity=identity;pveLoadManual(s);pveReadArmory(s);pveGet("class").value="Unknown / other";}
+  if(identity!==pveIdentity){pveClassManual=false;pveBaseline=null;pveIdentity=identity;pveLoadManual(s);pveReadArmory(s);pveGet("class").value="Unknown / other";}
   const displayClass=PveStatModel.displayClass(s.class);
-   if(displayClass&&[...pveGet("class").options].some(o=>o.value===displayClass)){pveGet("class").value=displayClass;pveGet("class").disabled=true;}else pveGet("class").disabled=false;
+   if(!pveClassManual&&displayClass&&[...pveGet("class").options].some(o=>o.value===displayClass))pveGet("class").value=displayClass;pveGet("class").disabled=false;
   const signature=JSON.stringify(s);if(signature===pveSignature)return;pveSignature=signature;
   pveCurrent={...s,base:PveStatModel.decode(s)};const detected=PveStatModel.mapTarget(s.map);if(detected&&pveGet("follow-map").checked)pveGet("target").value=detected;pveRender();
  }catch{if(epoch===pveTabEpoch&&activeTab==="pve-stat"){pveClear();pveGet("capture").textContent="Stat snapshot unavailable · retrying while this page is open";}}
@@ -192,6 +193,7 @@ async function pveLoadArmory(){
 function pveMount(){
  const target=pveGet("target");for(const b of PveStatModel.catalog){const opt=make("option","",b.name);opt.value=b.id;target.append(opt);}
  for(const id of ["target","position","class","aura","food","food-value","doom","precision","bow","accord","delta-a","delta-c","distribution-stat"])pveGet(id).addEventListener("input",pveRender);
+ pveGet("class").addEventListener("change",()=>{pveClassManual=true;pveRender();});
  pveGet("target").addEventListener("change",()=>{pveGet("follow-map").checked=false;pveRender();});
  pveGet("follow-map").addEventListener("change",()=>{const id=PveStatModel.mapTarget(pveCurrent?.map);if(id&&pveGet("follow-map").checked)pveGet("target").value=id;pveRender();});
  pveGet("baseline").onclick=()=>{if(!pveCurrent?.base)return;pveBaseline={base:{...pveCurrent.base},at:Date.now()};pveRender();};
@@ -213,3 +215,4 @@ function pveMount(){
  pveRender();
 }
 pveMount();
+

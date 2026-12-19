@@ -50,6 +50,8 @@ import {testCubeRadar} from './test-cube-radar.mjs';
 await testCubeRadar(bundle);
 import {expandRaidContent} from './expand-raid-content.mjs';
 expandRaidContent(bundle);
+import {smartDefaults} from "./smart-defaults.mjs";
+smartDefaults(bundle);
 for(const name of ['panel.js','widget.js']){
  const file=path.join(bundle,'black-cloud-cards',name),old=fs.readFileSync(file,'utf8');
  if(!old.includes('Order in the A2Tools feed'))throw Error('Shop branding label missing: '+name);
@@ -97,4 +99,5 @@ function fingerprint(dir){
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse']){
  const dir=path.join(bundle,id);fs.writeFileSync(path.join(dir,'companion-build.sha256'),fingerprint(dir)+'\n');
 }
+
 

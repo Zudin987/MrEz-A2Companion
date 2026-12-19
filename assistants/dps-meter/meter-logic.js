@@ -14,7 +14,7 @@ const MeterLogic=(()=>{
   standbyImageOpacity:[100,0,100],standbyPanel:["#191f29"],standbyRadius:[9,0,24],
   standbyNameFont:visualSpecs.fontFamily,standbyNameSize:[100,75,130],standbyPowerFont:visualSpecs.fontFamily,
   standbyPowerSize:[100,75,130],standbyIcon:[18,12,32],standbyAccent:["#e8cc9c"],
-  standbyIdleOpacity:[70,10,100],standbyHoverOpacity:[100,10,100],
+  standbyIdleOpacity:[30,10,100],standbyHoverOpacity:[100,10,100],
   standbyIdentity:[true],standbyEnergy:[true],standbyPerformance:[true]
  };
  const motionSpecs={motionBar:["smooth","off smooth flow shock trail neon segment"],motionRank:["slide","off slide spring fade"],motionNumbers:["instant","instant smooth rolling impact color"],motionEntry:["fade","off fade slide scale"],motionSpeed:[100,25,200],motionIntensity:[30,0,100],motionRankFlash:[true],motionBurst:[false],motionFirst:[false],motionLife:[true],motionBoss:[true],motionBest:[false],motionProtect:[true]};
@@ -410,3 +410,4 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
  }
 return {bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
+

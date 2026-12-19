@@ -489,7 +489,7 @@ function revealWorkspacePage(owner,target){workspacePageRoutes.get(owner)?.revea
 {
  const root=$("overlay-visibility"),tools=root.querySelector(".session-tools"),positions=$("layout-profiles"),visibility=$("visibility-custom").closest(".panel"),locks=$("overlay-locks").closest("details");
  $("visibility-shortcut").hidden=true;$("profiles-shortcut").hidden=true;
- for(const node of [positions,$("visibility-custom"),locks])flatWorkspaceSection(node);
+ for(const node of [positions,locks])flatWorkspaceSection(node);$("visibility-custom").open=false;
  locks.hidden=true; positions.hidden=true; const recovery=make("div","panel");recovery.id="position-recovery";recovery.hidden=true;recovery.append(make("h2","","Recover off-screen windows"),$("profile-recover"),$("recover-review"),$("profile-undo"),$("profile-status"));tools.after(recovery);visibility.querySelector("h2").textContent="Visibility rules";
  const settings=$("preferences"),legacy=settings.querySelector(".ux-settings-links"),updates=$("settings-updates"),backup=$("workspace-backup"),general=$("settings-general");
  legacy.hidden=true;flatWorkspaceSection(backup);
@@ -734,7 +734,7 @@ $("guide-action").addEventListener("click",()=>nav("diagnostics"));
 const quickDialog=$("quick-dialog"),setupDialog=$("setup-dialog"),query=$("quick-query");
 const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical hit boss food mantra Genus stat distribution simulator (validation preview)"},{tab:"directory",name:"Assistants",desc:"Manage tools, setup and switches"},{tab:"overview",name:"Home",desc:"Overview, session and assistant status"},...specs,{tab:"overlay-visibility",name:"Overlay Visibility",desc:"Hide overlay Alt+Tab menus unfocused game closed",task:"visibility"},{tab:"preferences",name:"Settings",desc:"Preferences, updates and background operation"},{tab:"diagnostics",name:"Troubleshooting",desc:"Diagnostics, connection and support"},
  {tab:"meter",name:"DPS tracking and training dummy",desc:"party self nearby target boss all pve practice",task:"meter-tracking"},
- {tab:"meter",name:"Hide DPS overlay or keep results",desc:"visibility lock click through after combat",task:"meter-general"},
+ {tab:"meter",name:"DPS display after combat",desc:"visibility lock click through after combat",task:"meter-general"},
  {tab:"meter",name:"Quick text size",desc:"DPS Meter font all sizes",task:"control-id:quick-text-size"},
  {tab:"meter",name:"Change DPS font color bar opacity",desc:"visual appearance brightness text size theme",task:"meter-appearance"},
  {tab:"raid",name:"Change raid voice and warnings",desc:"sound audio bingo mechanics callout",task:"focus:raid-voice"},
@@ -1093,7 +1093,8 @@ async function saveLogging(control,command,args){
  catch(e){control.checked=!selected;say("Could not save logging preference: "+String(e?.message||e),true)}
  finally{control.disabled=false}
 }
-$("watchdog").addEventListener("change",()=>saveLogging($("watchdog"),"update_settings",{key:"dpsMeter.watchdogEnabled",value:String($("watchdog").checked)}));
+$("watchdog").addEventListener("change",()=>{$("watchdog").checked=true;});
+$("watchdog").checked=true;$("watchdog").disabled=true;
 $("debug").addEventListener("change",()=>saveLogging($("debug"),"set_debug_logging",{enabled:$("debug").checked}));
 
 // Retire saved automation-only settings on upgrade; leave all assistant data intact.
@@ -1104,7 +1105,7 @@ try{
 
 render();
 if(!invoke){say("Desktop engine unavailable — browser preview.",true);return}
-invoke("get_settings").then(s=>{$("watchdog").checked=s["dpsMeter.watchdogEnabled"]==="true";$("debug").checked=s["dpsMeter.debugLoggingEnabled"]==="true";$("watchdog").disabled=false;$("debug").disabled=false}).catch(e=>say("Logging preferences unavailable: "+String(e),true));
+invoke("get_settings").then(s=>{$("watchdog").checked=true;$("debug").checked=s["dpsMeter.debugLoggingEnabled"]==="true";$("watchdog").disabled=true;$("debug").disabled=false}).catch(e=>say("Logging preferences unavailable: "+String(e),true));
 const own=window.__TAURI__?.webviewWindow?.getCurrentWebviewWindow?.();
 const listenOwn=own?own.listen.bind(own):listen;
 const unsubscribers=[];
