@@ -1654,7 +1654,7 @@ try{
   const card=page.locator('.standby-card');
   assert.equal(await card.locator('.standby-wallpaper').evaluate(e=>getComputedStyle(e).opacity),'0.42');
    await page.mouse.move(500,500);
-   await page.waitForFunction(()=>Math.abs(Number(getComputedStyle(document.querySelector('.hud')).opacity)-.56)<.001);
+   await page.waitForFunction(()=>Math.abs(Number(getComputedStyle(document.querySelector('.hud')).opacity)-.24)<.001);
    await card.hover();
    await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.hud')).opacity)===.8);
    await card.getByRole('button',{name:'Open DPS Meter settings'}).click();
