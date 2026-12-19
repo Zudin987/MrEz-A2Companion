@@ -15,13 +15,15 @@ function guidance(target,heading,now=Date.now()){
 function targetSelector(){
  let previous=null;
  return {reset(){previous=null;},choose(targets){
-  const candidates=(targets||[]).filter(t=>[t.east,t.north,t.height,t.distance].every(finite)&&t.distance>=0);
+  const candidates=(targets||[]).filter(t=>[t.east,t.north,t.height,t.distance].every(finite)&&t.distance>=0&&!t.opened&&!t.removed);
   if(!candidates.length){previous=null;return null;}
   const nearest=candidates.reduce((a,b)=>a.distance<=b.distance?a:b);
   // A stable explicit identity is required; never infer identity from distance.
   const key=t=>t.id??t.key??null;
+  // Without a stable identity, never retain a target across frames.
+  if(previous!==null&&!candidates.some(t=>key(t)===previous))previous=null;
   const retained=previous===null?null:candidates.find(t=>key(t)===previous);
-  const selected=retained&&retained.distance<=nearest.distance+Math.max(3,nearest.distance*.12)?retained:nearest;
+  const selected=retained&&retained.distance<=nearest.distance+Math.max(10,nearest.distance*.12)?retained:nearest;
   previous=key(selected);return selected;
  }};
 }
