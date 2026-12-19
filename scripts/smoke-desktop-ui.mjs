@@ -1170,7 +1170,7 @@ try{
      return {partyAmount:row?.querySelector('strong')?.textContent,partyCount:row?.querySelector('.party-hit-count')?.textContent,partySkill:row?.querySelector('.party-skill')?.textContent,personalCount:personalStage.querySelector('.pulse-hit[data-total=true] .pulse-count')?.textContent};
     }finally{party.clear();personal.destroy();partyStage.remove();personalStage.remove();}
    });
-   assert.deepEqual(sustained,{partyAmount:'66,000',partyCount:'×3 TOTAL',partySkill:'Periodic skill',personalCount:'×3 TOTAL'});
+   assert.deepEqual(sustained,{partyAmount:'66,000',partyCount:'×3',partySkill:'Periodic skill',personalCount:'×3'});
    const oldPersonalShake=await frame.locator('#pulse-shakeStrength').inputValue();
    await frame.locator('#pulse-partyShake').fill('165');await frame.locator('#pulse-partyShake').dispatchEvent('change');
    assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'165');
