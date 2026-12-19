@@ -292,7 +292,7 @@
    if(parent){target=parent;message=why;}
   }
   if(target.closest(".pulse-panel")&&target.closest(".pulse-control")?.hidden){
-   const dependency={"pulse-anchorX":"pulse-displayMode","pulse-anchorY":"pulse-displayMode","pulse-layout":"pulse-displayMode","pulse-overlapMode":"pulse-displayMode","pulse-separateRegions":"pulse-displayMode","pulse-motion":"pulse-displayMode","pulse-heavyMotion":"pulse-displayMode","pulse-distance":"pulse-displayMode","pulse-effectIntensity":"pulse-effect","pulse-effectTier":"pulse-effect","pulse-impactShake":"pulse-reducedMotion"};
+   const dependency={"pulse-layout":"pulse-displayMode","pulse-motion":"pulse-displayMode","pulse-heavyMotion":"pulse-displayMode","pulse-effect":"pulse-reducedMotion","pulse-shakeStrength":"pulse-reducedMotion","pulse-partyShake":"pulse-partyMode","pulse-partyMotion":"pulse-partyMode","pulse-partyScale":"pulse-partyMode","pulse-partyOpacity":"pulse-partyMode","pulse-partyLock":"pulse-partyMode","pulse-normalColor":"pulse-colorTheme","pulse-criticalColor":"pulse-colorTheme","pulse-strongColor":"pulse-colorTheme","pulse-heavyColor":"pulse-colorTheme"};
    const key=dependency[target.id];
    if(key&&find(key))guide(key,"This control depends on the highlighted option. Your settings are unchanged.");
   }

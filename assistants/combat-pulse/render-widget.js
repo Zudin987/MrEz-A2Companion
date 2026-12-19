@@ -2,7 +2,7 @@
 const stage=document.getElementById("stage");let engine=null,channel="personal";
 const party=CombatPulse.partyRenderer(document.getElementById("party-stage"),(id,name,job)=>CombatIcons.resolve(id,"skill",name,job));
 let memoryPressure=false;
-let prefs=CombatPulse.normalize(),last=0,epoch="",signature="",flushTimer=0,frame=0;
+let prefs=CombatPulse.simplifyLook(),last=0,epoch="",signature="",flushTimer=0,frame=0;
 const buffer=new CombatPulse.HitBuffer(),queue=new CombatPulse.StreamQueue();
 let ackTimer=0,diagAt=0,latencySum=0,latencyCount=0,stale=0;
 function acknowledge(){if(ackTimer)return;ackTimer=setTimeout(()=>{ackTimer=0;const now=Date.now(),payload={pulseEpoch:epoch,ack:last};if(now-diagAt>=1000){diagAt=now;const s=engine?.stats()||{shown:0,suppressed:0,evicted:0};payload.diagnostics={shown:s.shown,suppressed:s.suppressed,evicted:s.evicted,dropped:queue.dropped+stale,peak:queue.peak,meanMs:latencyCount?latencySum/latencyCount:null};latencySum=latencyCount=0;}a2.widget.post(payload).catch(()=>{});},100);}
@@ -29,7 +29,7 @@ a2.on("widget",view=>{
  if(channel==="personal"&&!engine)engine=CombatPulse.renderer(document.getElementById("personal-stage"),(id,name,job)=>CombatIcons.resolve(id,"skill",name,job));
  if(view.epoch!==epoch){clearTimeout(ackTimer);ackTimer=0;epoch=view.epoch;last=0;clear();engine?.reset();latencySum=latencyCount=stale=diagAt=0;}
  memoryPressure=view.memoryPressure===true;engine?.setMemoryPressure(memoryPressure);
- const relevant=Object.fromEntries(Object.entries(view.prefs||{}).filter(([k])=>channel==="party"?k.startsWith("party")||k==="reducedMotion":!k.startsWith("party")));const next=JSON.stringify(relevant);if(next!==signature){signature=next;prefs=CombatPulse.normalize(view.prefs);clear();party.configure(prefs);}
+ const relevant=Object.fromEntries(Object.entries(view.prefs||{}).filter(([k])=>channel==="party"?k.startsWith("party")||k==="reducedMotion":!k.startsWith("party")));const next=JSON.stringify(relevant);if(next!==signature){signature=next;prefs=CombatPulse.simplifyLook(view.prefs);clear();party.configure(prefs);}
  if(view.clear){clear();return;}
  const hits=(Array.isArray(view.hits)?view.hits:[]).slice(-128).filter(h=>h&&Number.isSafeInteger(h.seq)&&h.seq>last);engine?.prewarm(hits.filter(h=>!h.party&&CombatPulse.freshHit(h)));
  for(const h of hits){
