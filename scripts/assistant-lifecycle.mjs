@@ -29,7 +29,9 @@ export function hardenAssistants(bundle){
   ['      character = nextCharacter;','      if(identityChanged)discoveryHistory.length=0;\n      character = nextCharacter;'],
   ['let announced = Boolean(previous?.announced && sameSpot(previous.spot, location));',`const departure=recentRemovals.get(data.object)?.departure;
         let announced = Boolean(previous?.announced && sameSpot(previous.spot, location) ||
-          departure?.announced && at-departure.at<=EVENT_AGE && sameSpot(departure.spot,location));
+          departure?.announced && at-departure.at<=EVENT_AGE && sameSpot(departure.spot,location) ||
+          [...recentRemovals.values()].some(entry=>entry.departure?.announced&&at-entry.at<=EVENT_AGE&&sameSpot(entry.departure.spot,location)&&!recentOpens.some(open=>open.at>=entry.at&&sameSpot(open.spot,location))));
+        // A new object ID for a recently departed cube is not a new discovery.
         if(!previous&&!Array.from(cubes.values()).some(cube=>sameSpot(cube.spot,location))&&!discoveryHistory.some(item=>sameSpot(item.spot,location)&&at-item.at<=EVENT_AGE)){
           discoveryHistory.unshift({spot:location,at});
           if(discoveryHistory.length>32)discoveryHistory.pop();
@@ -42,7 +44,7 @@ export function hardenAssistants(bundle){
   ['const target = { id, spot: cube.spot, observedAt: cube.at, announced: cube.announced };','const target = { id, spot: cube.spot, observedAt: cube.at, announced: cube.announced, accessible:true, uncertain:Boolean(cube.uncertain) };'],
   ['dismissed: dismissed.length, canUndo: lastDismissal.length > 0','discoveries:discoveryHistory.map(item=>({type:item.spot.cubeType,at:item.at})), dismissed: dismissed.length, canUndo: lastDismissal.length > 0'],
   ['    setText("status", status);',`    setText("status", status);
-    setText("cube-discoveries",state.discoveries.slice(0,5).map(item=>new Date(item.at).toLocaleTimeString()+" · "+(item.type==="large"?"Large Hidden Cube":"Hidden Cube")).join(" | ")||"No confirmed discoveries yet.");`],
+    setText("cube-discoveries",discoveryLog.slice(0,5).map(item=>new Date(item.at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+(item.type==="large"?"Large Hidden Cube":"Hidden Cube")).join(" | ")||"No confirmed discoveries yet.");`],
 
   // Position freshness and cube existence are intentionally independent.
   ["const POSITION_AGE = 6000;", `const POSITION_AGE = 6000;
@@ -100,21 +102,29 @@ export function hardenAssistants(bundle){
 
  ]);
  edit("hidden-cube-radar/widget.js",[
-  ['const range = 115;', 'let range = 115;'],
+  ['const range = 115;', 'let range = 115; const zoom=DirectionNavigation.radarZoom();'],
   ['for (const metres of [25, 50, 75, range]) {','for (const metres of [range/4,range/2,range*3/4,range]) {'],
   ['return { cubeType: target.cubeType, east, north, height, distance: Math.hypot(east, north) };','return { cubeType: target.cubeType, east, north, height, distance: Math.hypot(east, north), primary:target.primary, uncertain:target.uncertain };'],
   ['}).sort((a, b) => a.distance - b.distance);','}).sort((a, b) => Number(Boolean(b.primary))-Number(Boolean(a.primary)) || a.distance - b.distance);'],
   ['const distance = Math.round(target.distance);',`const distance = Math.round(target.distance);
     const stale=current.positionOld||target.uncertain;
-    if(!stale){
-      if(target.distance<=18)range=35;
-      else if(target.distance>53)range=115;
-      else if((range===35&&target.distance>27)||(range===115&&target.distance<=42))range=65;
-    }
+    const zoomState=zoom.step(target.distance,stale,at);range=zoomState.range;
     canvas.style.opacity=stale?".45":"1";`],
   ['setText("distance", `~${distance} m`);', 'setText("distance", stale ? `Last ~${distance} m` : `~${distance} m`);'],
   ['setText("elevation", Math.abs(height) >= 3 ? `${height > 0 ? "↑" : "↓"} ${Math.abs(height)} m` : "Level");','setText("elevation", stale||!Number.isFinite(height) ? "" : Math.abs(height) >= 3 ? `${height > 0 ? "↑" : "↓"} ${Math.abs(height)} m` : "Level");'],
   ['current.travelHeading, targets]','current.travelHeading, range, targets]'],
+  ['  function drawPlayer(heading) {',`  function drawRangeLabel() {
+    screen.save();screen.font="600 9px system-ui";screen.textAlign="left";screen.textBaseline="top";
+    screen.strokeStyle=ink;screen.lineWidth=2.5;screen.fillStyle="#a7c9cf";
+    const label=Math.round(range)+" m";screen.strokeText(label,5,5);screen.fillText(label,5,5);screen.restore();
+  }
+
+  function drawPlayer(heading) {`],
+  ['drawPlayer(current.travelHeading);','drawPlayer(current.positionOld?null:current.travelHeading);drawRangeLabel();'],
+  ['if (projection && at < projection.until) queuePaint();','if (!canvas.hidden&&zoomState.moving) queuePaint(34);else if (projection && at < projection.until) queuePaint();'],
+  ['function queuePaint() {','function queuePaint(delay=paintInterval) {'],
+  ['}, paintInterval);','}, delay);'],
+  ['current = state;','if(!state?.positioned||state.preview!==current?.preview||state.revision!==current?.revision){zoom.reset();range=115;}\n    current = state;'],
  ]);
  edit("boss-telegraph/plugin.js",[
   ["const engine = BossLogic.create(DATA, {",`

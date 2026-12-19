@@ -34,7 +34,7 @@ for(const id of [cube]){
  edit(id,'widget.html',s=>insertScript(s,'widget.js'));
  edit(id,'widget.js',s=>'if(window.a2?.widget?.name==="navigation" || new URLSearchParams(location.search).get("name")==="navigation"){DirectionNavigation.mount(window.a2);}else{\n'+s+'\n}\n');
 }
-edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Direction compass','Camera-relative when calibrated; otherwise movement-relative or north-up.')+'<details><summary>Camera calibration</summary><label><input type="checkbox" id="cube-north-up"> Confirm minimap is north-up</label><label>Minimap region (optional override; leave blank for automatic search)<input id="cube-minimap-region" placeholder="800,70,190,260"></label></details>'+checkbox('cube-proximity-voice','Proximity voice','Announce the selected cube at distance milestones.')+'<details><summary>Recent discoveries (this session)</summary><p id="cube-discoveries">No confirmed discoveries yet.</p></details>');
+edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Direction compass','Camera-relative when calibrated; otherwise movement-relative or north-up.')+'<details><summary>Camera calibration</summary><label><input type="checkbox" id="cube-north-up"> Confirm minimap is north-up</label><label>Minimap region (optional override; leave blank for automatic search)<input id="cube-minimap-region" placeholder="800,70,190,260"></label><p id="cube-camera-status" role="status">Waiting for calibration</p></details>'+checkbox('cube-proximity-voice','Proximity voice','Announce the selected cube at distance milestones.')+'<details><summary>Recent discoveries</summary><p id="cube-discoveries">No confirmed discoveries yet.</p><button type="button" id="cube-clear-history" disabled>Clear history</button></details>');
  // Keep the independent overlay switch visible; group the two cosmetic sliders.
  const appearance=/<label class="field"><span><b>Background opacity<\/b>[\s\S]*?<\/label><label class="field"><span><b>Radar size<\/b>[\s\S]*?<\/label>/;
  if(!appearance.test(s))throw Error('Missing radar appearance fields');
@@ -48,11 +48,13 @@ edit(cube,'panel.js',s=>{
   const navSelector=DirectionNavigation.targetSelector();
   let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0, navDisposed=false, cameraWanted=false;
   const regionInput=document.getElementById("cube-minimap-region"),northInput=document.getElementById("cube-north-up");
-  let region=null, autoRegion=null, nextSearch=0;
+  let region=null, autoRegion=null, nextSearch=0, configEdited=false;
+  const calibration=DirectionNavigation.minimapCalibration();
   const cameraTracker=DirectionNavigation.cameraTracker();
-  function configure(){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;cameraTracker.reset();autoRegion=null;nextSearch=0;navEpoch++;void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
-  regionInput.addEventListener("change",configure);northInput.addEventListener("change",configure);
-  void a2.storage.get("cube-minimap-config").then(v=>{if(v){regionInput.value=v.region||"";northInput.checked=v.north===true;configure();}}).catch(()=>{});
+  function configure(persist=true){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;cameraTracker.reset();autoRegion=null;nextSearch=0;calibration.reset();navEpoch++;if(persist)void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
+  function editCalibration(){configEdited=true;configure();update();}
+  regionInput.addEventListener("change",editCalibration);northInput.addEventListener("change",editCalibration);
+  void a2.storage.get("cube-minimap-config").then(v=>{if(v&&!configEdited){regionInput.value=typeof v.region==="string"?v.region:"";northInput.checked=v.north===true;configure(false);update();}}).catch(()=>{});
   function sampleCamera(active){
    if(navDisposed||!active||!northInput.checked){if(cameraWanted){cameraWanted=false;camera=null;cameraTracker.reset();navEpoch++;clearTimeout(navTimer);navTimer=null;}return;}
    cameraWanted=true;
@@ -61,16 +63,16 @@ edit(cube,'panel.js',s=>{
     try{
      const roi=region||autoRegion;
      if(!roi){
-      if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){autoRegion=DirectionNavigation.locateMinimap(full.colors,full.rect.width/full.rect.height);}}
+      if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){calibration.observe(full.rect);autoRegion=calibration.propose(DirectionNavigation.locateMinimap(full.colors,full.rect.width/full.rect.height));if(!autoRegion&&calibration.pending())nextSearch=Date.now()+500;}}
      }else{
       const sample=await a2.sampleCubeMinimap(roi);
-      if(epoch===navEpoch){const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const h=sample&&DirectionNavigation.coneHeading(sample.colors,192,192,aspect);
+      if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();if(!region){autoRegion=null;nextSearch=Date.now();return;}}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const h=sample&&DirectionNavigation.coneHeading(sample.colors,192,192,aspect);
        camera=cameraTracker.sample(h,Date.now(),!!region);
-       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;cameraTracker.reset();nextSearch=Date.now()+500;}
+       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();nextSearch=Date.now()+500;}
       }
      }
     }
-    catch{if(epoch===navEpoch){camera=cameraTracker.sample(null,Date.now(),!!region);if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;cameraTracker.reset();nextSearch=Date.now()+500;}}}
+    catch{if(epoch===navEpoch){camera=cameraTracker.sample(null,Date.now(),!!region);if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();nextSearch=Date.now()+500;}}}
     finally{navSampling=false;if(!navDisposed)refreshNavigation();}
    },region||autoRegion?34:250);
   }
@@ -82,9 +84,25 @@ edit(cube,'panel.js',s=>{
     announceProximity(target,state);
     const positioned=navEnabled&&target&&!target.uncertain&&state.positionUntil>Date.now();
     sampleCamera(!!positioned&&!state.positionOld);
+    if(panelVisible){
+      const status=!navEnabled?"Direction compass disabled":!northInput.checked?"North-up confirmation needed for camera tracking":regionInput.value.trim()&&!region?"Invalid override · searching automatically":!positioned?"Waiting for a positioned cube":state.positionOld?"Position stale · north-up fallback":camera?.until>Date.now()?"Camera tracking active":region||autoRegion?"Waiting for reliable camera direction":"Finding minimap · north-up fallback";
+      setText("cube-camera-status",status);
+    }
     navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,projection:state.positionOld?null:state.projection,heading:{camera,travel:northInput.checked||state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
   }
   window.addEventListener("pagehide",()=>{navDisposed=true;navEpoch++;clearTimeout(navTimer);},{once:true});
+  const historyClear=document.getElementById("cube-clear-history");
+  let discoveryLog=[],historyLoaded=false,historyCutoff=0,lastDiscoveries="";
+  function syncDiscoveryHistory(state){
+    const signature=JSON.stringify(state.discoveries);
+    if(signature!==lastDiscoveries){
+      lastDiscoveries=signature;
+      const next=DirectionNavigation.mergeDiscoveries(discoveryLog,state.discoveries.filter(item=>item.at>historyCutoff));
+      if(JSON.stringify(next)!==JSON.stringify(discoveryLog)){discoveryLog=next;if(historyLoaded)save("discovery-history",next);}
+    }
+    historyClear.disabled=!historyLoaded||!discoveryLog.length;
+  }
+  historyClear.addEventListener("click",()=>{if(!historyLoaded)return;historyCutoff=Date.now();discoveryLog=[];save("discovery-history",[]);update();});
   const proximityToggle=document.getElementById("cube-proximity-voice");
   let proximityVoice=false,proximityEdited=false,voiceAt=-Infinity;
   const spoken=new Map();
@@ -107,12 +125,16 @@ edit(cube,'panel.js',s=>{
  s=once(s,'      const markers = state.targets.filter(target => Number.isFinite(target.distance)).slice(0, 8);',`      const primary=navSelector.choose(state.targets);
       const markers = state.targets.filter(target => Number.isFinite(target.distance)).sort((a,b)=>Number(b.id===primary?.id)-Number(a.id===primary?.id)).slice(0,8);`);
  s=once(s,'markers.map(({ spot, east, north, height }) => ({ cubeType: spot.cubeType, east, north, height }))','markers.map(({ id, spot, east, north, height, uncertain }) => ({ cubeType: spot.cubeType, east, north, height, uncertain, primary:id===primary?.id }))');
- s=once(s,'      render(state);\n      try {',`      render(state);
+ s=once(s,'const [saved, dismissed, previouslyLocked] = await Promise.all([','const [saved, dismissed, previouslyLocked, storedHistory] = await Promise.all([');
+ s=once(s,'a2.widgets.locked().catch(() => false)\n    ]);','a2.widgets.locked().catch(() => false),\n      a2.storage.get("discovery-history").catch(()=>undefined)\n    ]);\n    discoveryLog=DirectionNavigation.mergeDiscoveries(storedHistory,[]);historyLoaded=storedHistory!==undefined;');
+ s=once(s,'      render(state);\n      try {',`      syncDiscoveryHistory(state);
+      render(state);
       refreshNavigation(state);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
  s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
  s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
+ s=once(s,'if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());','if(name==="teleport-position"&&changed){viewRevision++;camera=null;cameraTracker.reset();navSelector.reset();navEpoch++;}\n      if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());');
  s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++; }');
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');
  return s;

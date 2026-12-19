@@ -126,3 +126,67 @@ console.log('PASS camera dropout retention, wrap smoothing and rediscovery hyste
  c.update(null);await settle();assert.equal(c.active(),false);assert.equal(timers.size,0);
 }
 console.log('PASS stale confidence, accessible target selection, heading coherence and missing-ready recovery');
+
+{
+ const c=N.cameraTracker(),h=degrees=>({degrees,confidence:.9});
+ c.sample(h(0),1000,true);
+ assert.equal(c.sample(h(170),1034,true).degrees,0,'isolated large jump must not reverse arrow');
+ assert.ok(Math.abs(N.delta(0,c.sample(h(175),1068,true).degrees))>100,'coherent rapid turn accepted');
+}
+{
+ const c=N.minimapCalibration(),first=[770,20,180,260],moved=[30,30,170,260];
+ assert.equal(c.observe({width:2560,height:1440}),false);
+ assert.equal(c.propose(first),null);assert.deepEqual(Array.from(c.propose([771,21,181,259])),[771,21,181,259]);
+ assert.equal(c.observe({width:1920,height:1080}),true);assert.equal(c.region(),null);
+ assert.equal(c.propose(moved),null);assert.equal(c.propose(first),null,'disagreeing positions cannot confirm');
+ assert.deepEqual(Array.from(c.propose(first)),first);c.invalidate();assert.equal(c.region(),null);
+}
+{
+ const z=N.radarZoom();assert.equal(z.step(10,false,1000).range,115);
+ const moving=z.step(10,false,1034);assert.ok(moving.moving&&moving.range<115&&moving.range>35);
+ for(let i=2;i<30;i++)z.step(10,false,1000+i*34);
+ assert.equal(z.step(10,false,2020).range,35);
+ assert.equal(z.step(22,false,2054).range,35,'hysteresis prevents zoom oscillation');
+ assert.equal(z.step(100,true,2088).range,35,'stale coordinates cannot change zoom');
+ z.reset();assert.equal(z.step(75,false,2200).range,115);
+}
+{
+ const prev=[{type:'large',at:100,character:'not persisted'},{type:'regular',at:200}];
+ const next=N.mergeDiscoveries(prev,[{type:'regular',at:200},{type:'bad',at:300},{type:'large',at:400,coordinates:[1,2]}]);
+ assert.equal(JSON.stringify(next),JSON.stringify([{type:'large',at:400},{type:'regular',at:200},{type:'large',at:100}]));
+ const many=Array.from({length:100},(_,i)=>({type:'regular',at:100-i}));
+ assert.equal(N.mergeDiscoveries(many,[]).length,32,'bounded local history');
+}
+console.log('PASS camera jump rejection, calibration recovery, radar zoom and sanitized discovery retention');
+{
+ const wedge=(heading,secondary=null)=>{
+   const pixels=new Uint32Array(192*192);
+   for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+     const dx=x-95.5,dy=95.5-y,r=Math.hypot(dx,dy),a=N.norm(Math.atan2(dx,dy)*180/Math.PI);
+     if(r>=18&&r<=75&&(Math.abs(N.delta(heading,a))<=23||(secondary!==null&&Math.abs(N.delta(secondary,a))<=23)))pixels[y*192+x]=0xf8d44c;
+   }
+   return pixels;
+ };
+ for(const angle of [0,45,90,180,270,355]){
+   const h=N.coneHeading(wedge(angle));assert.ok(h&&Math.abs(N.delta(angle,h.degrees))<5,'synthetic compass direction '+angle);
+ }
+ assert.equal(N.coneHeading(wedge(0,180)),null,'ambiguous opposite bright sectors must not provide direction');
+ assert.equal(N.coneHeading(new Uint32Array(192*192)),null,'blank minimap cannot produce heading');
+}
+console.log('PASS synthetic cone orientation and ambiguity rejection');
+{
+ const frame=(cx,cy)=>{
+  const pixels=new Uint32Array(480*270);
+  for(let y=0;y<270;y++)for(let x=0;x<480;x++){
+    const dx=x-cx,dy=cy-y,r=Math.hypot(dx,dy),a=N.norm(Math.atan2(dx,dy)*180/Math.PI);
+    if(r>=6&&r<=23&&Math.abs(N.delta(30,a))<=25)pixels[y*480+x]=0xf8d44c;
+    if(r<=1.8)pixels[y*480+x]=0xefefef;
+  }return pixels;
+ };
+ for(const [x,y] of [[420,50],[70,190]]){
+  const roi=N.locateMinimap(frame(x,y),16/9);
+  assert.ok(roi&&Math.abs((roi[0]+roi[2]/2)*.48-x)<5&&Math.abs((roi[1]+roi[3]/2)*.27-y)<5,'relocated synthetic minimap');
+ }
+ assert.equal(N.locateMinimap(new Uint32Array(480*270),16/9),null);
+}
+console.log('PASS synthetic minimap relocation and blank-frame rejection');

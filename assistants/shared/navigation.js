@@ -48,15 +48,57 @@ function coneHeading(colors,w=192,h=192,aspect=1){
 // Search a downscaled client frame for a compact gold sector with a pale
 // center marker. Return no candidate when competing regions score similarly.
 function cameraTracker(){
- let heading=null,missSince=null,count=0,accepted=0,rejected=0,lastAt=-Infinity,lastCandidate=null;
- return {reset(){heading=null;missSince=null;count=0;lastAt=-Infinity;lastCandidate=null;},sample(h,at,manual=false){
+ let heading=null,missSince=null,count=0,accepted=0,rejected=0,lastAt=-Infinity,lastCandidate=null,jump=null;
+ return {reset(){heading=null;missSince=null;count=0;lastAt=-Infinity;lastCandidate=null;jump=null;},sample(h,at,manual=false){
  if(!finite(at)||at<=lastAt)return heading&&heading.until>lastAt?heading:null;
- if(at-lastAt>750){count=0;lastCandidate=null;}lastAt=at;
+ const elapsed=at-lastAt;if(elapsed>750){count=0;lastCandidate=null;jump=null;}lastAt=at;
  if(h&&finite(h.degrees)&&h.confidence>=.25){missSince=null;count=lastCandidate!==null&&Math.abs(delta(lastCandidate,h.degrees))<=45?count+1:1;lastCandidate=h.degrees;accepted++;
- if(manual||count>=3||(heading&&heading.until>at)){const d=heading&&heading.until>at?delta(heading.degrees,h.degrees):0;heading={degrees:heading&&heading.until>at?norm(heading.degrees+d*(Math.abs(d)>35?.85:.45)):norm(h.degrees),until:at+1500};}
- }else{rejected++;count=0;lastCandidate=null;missSince??=at;}
+ if(manual||count>=3||(heading&&heading.until>at)){
+   const valid=heading&&heading.until>at,d=valid?delta(heading.degrees,h.degrees):0;
+   // A one-frame icon or effect must not turn the compass backwards. Confirm
+   // very large changes on the following sample, while accepting smaller fast pans.
+   if(valid&&Math.abs(d)>100&&(!jump||at-jump.at>250||Math.abs(delta(jump.degrees,h.degrees))>40)){jump={degrees:h.degrees,at};return heading;}
+   jump=null;
+   const alpha=1-Math.exp(-Math.min(150,Math.max(16,elapsed))/(Math.abs(d)>35?18:55));
+   heading={degrees:valid?norm(heading.degrees+d*alpha):norm(h.degrees),until:at+1500};
+ }
+ }else{rejected++;count=0;lastCandidate=null;jump=null;missSince??=at;}
  return heading&&heading.until>at?heading:null;
  },rediscover(at){return missSince!==null&&at-missSince>=2500;},diagnostics(){return {accepted,rejected,missSince};}};
+}
+function minimapCalibration(){
+ let size=null,candidate=null,region=null;
+ const validRect=r=>r&&finite(r.width)&&finite(r.height)&&r.width>0&&r.height>0;
+ return {reset(){size=candidate=region=null;},observe(rect){
+  if(!validRect(rect))return false;
+  const changed=!!size&&(size.width!==rect.width||size.height!==rect.height);
+  if(changed){candidate=region=null;}
+  size={width:rect.width,height:rect.height};return changed;
+ },propose(roi){
+  if(!Array.isArray(roi)||roi.length!==4||!roi.every(finite)){candidate=null;return null;}
+  // Centers and size must agree in normalized client units across separate frames.
+  if(candidate&&roi.every((v,i)=>Math.abs(v-candidate[i])<=30)){region=roi.slice();candidate=null;return region;}
+  candidate=roi.slice();return null;
+ },invalidate(){candidate=region=null;},region:()=>region,pending:()=>candidate!==null};
+}
+function radarZoom(){
+ let level=115,value=115,at=null;
+ return {reset(){level=value=115;at=null;},step(distance,stale,now){
+  if(stale||!finite(distance)){at=null;return {range:value,moving:false};}
+  if(distance<=18)level=35;else if(distance>53)level=115;else if((level===35&&distance>27)||(level===115&&distance<=42))level=65;
+  const elapsed=at===null?0:Math.max(0,Math.min(100,now-at));at=now;
+  value+= (level-value)*(1-Math.exp(-elapsed/95));
+  if(Math.abs(level-value)<.6)value=level;
+  return {range:value,moving:value!==level};
+ }};
+}
+function mergeDiscoveries(previous,observed){
+ const out=[],seen=new Set();
+ for(const item of [...(Array.isArray(observed)?observed.slice(0,32):[]),...(Array.isArray(previous)?previous.slice(0,32):[])]){
+  if(!item||!['regular','large'].includes(item.type)||!Number.isSafeInteger(item.at)||item.at<=0)continue;
+  const key=item.type+':'+item.at;if(seen.has(key))continue;seen.add(key);out.push({type:item.type,at:item.at});
+ }
+ return out.sort((a,b)=>b.at-a.at).slice(0,32);
 }
 function locateMinimap(colors,aspect){
  const w=480,h=270;if(!colors||colors.length!==w*h||!finite(aspect)||aspect<=0)return null;
@@ -173,7 +215,7 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={guidance,pose,controller,mount,norm,delta,targetSelector,coneHeading,locateMinimap,cameraTracker};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={guidance,pose,controller,mount,norm,delta,targetSelector,coneHeading,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 
