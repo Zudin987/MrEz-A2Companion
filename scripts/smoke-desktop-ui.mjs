@@ -551,6 +551,24 @@ try{
  await timers.locator('#reset-display').click();assert.equal(await timers.locator('#size').inputValue(),'normal');
  assert.deepEqual(await pinnedNames(),[...defaultTimerNames,'Rotten Kutar'].sort());
  await timers.locator('#timer-pages-notifications-tab').click();await timers.locator('#test').click();await timers.locator('#reminder-result').filter({hasText:'sound off'}).waitFor();
+ await timers.locator('#timer-pages-upcoming-tab').click();
+ await selectTimerView('pinned');
+ await timers.locator('[data-timer-preset="minmax-elyos"]').click();
+ assert.equal(await timers.locator('#timer-preset-state').textContent(),'Minmax Elyos');
+ assert.equal(await timers.locator('[data-timer-preset="minmax-elyos"]').getAttribute('aria-pressed'),'true');
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames,'Furious Saursus','Bloodfang Pnyn','Heretic Layla','Phantasm Kasia','Divine Ansas','Harvest Manager Moshav','Researcher Setram'].sort());
+ await timers.locator('[data-timer-preset="minmax-asmodian"]').click();
+ assert.equal(await timers.locator('#timer-preset-state').textContent(),'Minmax Asmo');
+ assert.equal(await timers.locator('[data-timer-preset="minmax-asmodian"]').getAttribute('aria-pressed'),'true');
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames.filter(name=>name!=='Eternal Gartua'),'Immortal Gartua','Advisor Resana','Special Operations Leader Linx','Addicted Hardirun','Drakan Battalion Weapon Guruta','Veteran Shujakan','Dark Shadow Vishwada','Sharp Shylak'].sort());
+ await timers.getByRole('button',{name:'Unpin Advisor Resana',exact:true}).click();
+ assert.equal(await timers.locator('#timer-preset-state').textContent(),'Custom');
+ assert.equal((await pinnedNames()).length,19);
+ await timers.locator('[data-timer-preset="elyos"]').click();
+ await selectTimerView('elyos');
+ await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
+ await selectTimerView('pinned');
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames,'Rotten Kutar'].sort());
  await route('performance');
  const perf=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'performance-monitor',event:'companionPerformance',data:{

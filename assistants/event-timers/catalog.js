@@ -295,6 +295,7 @@ const EVENTS = [
     "utc": true
   }
 ];
+// Nominal Global respawn intervals are preset metadata only; live reports drive countdowns.
 const BOSSES = [
   {
     "id": "field:101001",
@@ -340,18 +341,21 @@ const BOSSES = [
   },
   {
     "id": "field:101008",
+    "respawnHours": 3,
     "name": "Furious Saursus",
     "area": "Verteron",
     "side": "elyos"
   },
   {
     "id": "field:101009",
+    "respawnHours": 3,
     "name": "Bloodfang Pnyn",
     "area": "Verteron",
     "side": "elyos"
   },
   {
     "id": "field:101010",
+    "respawnHours": 3,
     "name": "Heretic Layla",
     "area": "Verteron",
     "side": "elyos"
@@ -364,6 +368,7 @@ const BOSSES = [
   },
   {
     "id": "field:101012",
+    "respawnHours": 6,
     "name": "Phantasm Kasia",
     "area": "Verteron",
     "side": "elyos"
@@ -376,12 +381,14 @@ const BOSSES = [
   },
   {
     "id": "field:101014",
+    "respawnHours": 6,
     "name": "Divine Ansas",
     "area": "Verteron",
     "side": "elyos"
   },
   {
     "id": "field:101015",
+    "respawnHours": 3,
     "name": "Harvest Manager Moshav",
     "area": "Verteron",
     "side": "elyos"
@@ -412,6 +419,7 @@ const BOSSES = [
   },
   {
     "id": "field:101020",
+    "respawnHours": 6,
     "name": "Researcher Setram",
     "area": "Verteron",
     "side": "elyos"
@@ -424,12 +432,14 @@ const BOSSES = [
   },
   {
     "id": "field:101022",
+    "respawnHours": 6,
     "name": "Silent Dartan",
     "area": "Verteron",
     "side": "elyos"
   },
   {
     "id": "field:101023",
+    "respawnHours": 6,
     "name": "Soul Ruler Kashapa",
     "area": "Verteron",
     "side": "elyos"
@@ -496,12 +506,14 @@ const BOSSES = [
   },
   {
     "id": "field:111010",
+    "respawnHours": 3,
     "name": "Advisor Resana",
     "area": "Altgard",
     "side": "asmodian"
   },
   {
     "id": "field:111011",
+    "respawnHours": 3,
     "name": "Special Operations Leader Linx",
     "area": "Altgard",
     "side": "asmodian"
@@ -520,6 +532,7 @@ const BOSSES = [
   },
   {
     "id": "field:111014",
+    "respawnHours": 3,
     "name": "Addicted Hardirun",
     "area": "Altgard",
     "side": "asmodian"
@@ -532,12 +545,14 @@ const BOSSES = [
   },
   {
     "id": "field:111016",
+    "respawnHours": 6,
     "name": "Drakan Battalion Weapon Guruta",
     "area": "Altgard",
     "side": "asmodian"
   },
   {
     "id": "field:111017",
+    "respawnHours": 3,
     "name": "Veteran Shujakan",
     "area": "Altgard",
     "side": "asmodian"
@@ -550,12 +565,14 @@ const BOSSES = [
   },
   {
     "id": "field:111019",
+    "respawnHours": 6,
     "name": "Dark Shadow Vishwada",
     "area": "Altgard",
     "side": "asmodian"
   },
   {
     "id": "field:111020",
+    "respawnHours": 6,
     "name": "Sharp Shylak",
     "area": "Altgard",
     "side": "asmodian"
@@ -574,12 +591,14 @@ const BOSSES = [
   },
   {
     "id": "field:111023",
+    "respawnHours": 6,
     "name": "Soul Ruler Kashapa",
     "area": "Altgard",
     "side": "asmodian"
   },
   {
     "id": "field:111024",
+    "respawnHours": 6,
     "name": "Silent Dartan",
     "area": "Altgard",
     "side": "asmodian"
