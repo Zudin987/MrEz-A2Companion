@@ -288,9 +288,35 @@ for(const [name, pairs] of Object.entries(patches)){
 const watchdogPath='src-tauri/src/logging/watchdog.rs';
 let watchdogSource=fs.readFileSync(path.join(upstream,watchdogPath),'utf8').replace(/\r\n/g,'\n');
 for(const [before,after] of [
- ['env!("CARGO_PKG_VERSION").contains('-')','true'],
- ['pub fn wanted(setting: Option<&str>) -> bool {\n    match setting {\n        Some(v) => v == "true",\n        None => enabled_by_default(),\n    }\n}','pub fn wanted(_setting: Option<&str>) -> bool { enabled_by_default() }'],
- ['pub fn set_enabled(app: &tauri::AppHandle, log_dir: &Path, on: bool) {\n    if on {\n        start(app.clone(), log_dir.to_path_buf());\n    } else if ENABLED.swap(false, Ordering::SeqCst) {\n        tracing::info!("Watchdog: off");\n    }\n}','pub fn set_enabled(app: &tauri::AppHandle, log_dir: &Path, _on: bool) { start(app.clone(), log_dir.to_path_buf()); }']
+ [`pub fn enabled_by_default() -> bool {
+    env!("CARGO_PKG_VERSION").contains('-')
+}`,`pub fn enabled_by_default() -> bool { true }`],
+ [`pub fn wanted(setting: Option<&str>) -> bool {
+    match setting {
+        Some(v) => v == "true",
+        None => enabled_by_default(),
+    }
+}`,`pub fn wanted(_setting: Option<&str>) -> bool { enabled_by_default() }`],
+ [`pub fn set_enabled(app: &tauri::AppHandle, log_dir: &Path, on: bool) {
+    if on {
+        start(app.clone(), log_dir.to_path_buf());
+    } else if ENABLED.swap(false, Ordering::SeqCst) {
+        tracing::info!("Watchdog: off");
+    }
+}`,`pub fn set_enabled(app: &tauri::AppHandle, log_dir: &Path, _on: bool) { start(app.clone(), log_dir.to_path_buf()); }`],
+ [`fn its_setting_turns_it_on_and_off_else_the_build_decides() {
+        assert!(wanted(Some("true")));
+        assert!(!wanted(Some("false")));
+        assert!(!wanted(Some("")));
+        assert_eq!(wanted(None), enabled_by_default());
+        assert_eq!(enabled_by_default(), env!("CARGO_PKG_VERSION").contains('-'));
+    }`,`fn companion_policy_watchdog_always_enabled() {
+        assert!(wanted(Some("true")));
+        assert!(wanted(Some("false")));
+        assert!(wanted(Some("")));
+        assert!(wanted(None));
+        assert!(enabled_by_default());
+    }`]
 ]){
  if(watchdogSource.split(before).length!==2)throw Error('Watchdog anchor changed: '+before);
  watchdogSource=watchdogSource.replace(before,after);
