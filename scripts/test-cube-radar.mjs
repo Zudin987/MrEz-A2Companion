@@ -21,6 +21,24 @@ export async function testCubeRadar(bundle) {
  const record=(name,value,at=now)=>m.record(name,value,{at});
  m.game(true);m.inventory(bag);record('map-position',{map:7,...point()});
  record('cube-spawn',spawn());assert.equal(m.snapshot().targets[0].distance,10);
+ assert.equal(m.snapshot().discoveries.length,1);
+ m.acknowledge([1]);now+=100;
+ record('cube-remove',{object:1,reason:1});
+ assert.equal(m.snapshot().targets[0].uncertain,true,'short range loss retains a visibly uncertain target');
+ now+=100;record('cube-spawn',spawn());
+ assert.equal(m.snapshot().targets[0].announced,true,'rediscovery within grace does not repeat alert');
+ assert.equal(m.snapshot().discoveries.length,1);
+ now+=100;record('cube-remove',{object:1,reason:1});now+=100;record('cube-spawn',spawn(2));
+ assert.equal(m.snapshot().targets[0].announced,true,'different replacement id at same spot does not repeat alert');
+ now+=100;record('cube-remove',{object:2,reason:1});now+=100;
+ record('cube-remove',{object:2,reason:4});now+=100;
+ record('cube-remove',{object:1,reason:4});
+ assert.equal(m.snapshot().targets.length,0,'confirmed opening clears an uncertain target immediately');
+ now+=100;record('cube-spawn',spawn());
+ now+=100;record('cube-remove',{object:1,reason:1});now+=1501;
+ assert.equal(m.snapshot().targets.length,0,'range-loss grace is bounded');
+ record('cube-spawn',spawn());
+
  now+=7000;assert.equal(m.snapshot().targets[0].distance,10);assert.equal(m.snapshot().positionOld,true);
  m.inventory({name:'Test',serverId:1});assert.equal(m.snapshot().targets.length,1);
  record('map-position',{map:7});assert.equal(m.snapshot().targets[0].distance,10);
@@ -54,32 +72,35 @@ export async function testCubeRadar(bundle) {
   }
   now=end;await settle();
  }
- const node=()=>({value:'',checked:false,valueAsNumber:100,textContent:'',style:{},classList:{toggle(){}},dataset:{},addEventListener(){},setAttribute(){},closest(){return null;}});
+ const node=()=>({handlers:new Map(),value:'',checked:false,valueAsNumber:100,textContent:'',style:{},classList:{toggle(){}},dataset:{},addEventListener(name,fn){this.handlers.set(name,fn);},setAttribute(){},closest(){return null;}});
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
- let opens=0,closes=0,sends=0,ack=false,failOpen=4;
+ let opens=0,closes=0,sends=0,ack=false,failOpen=4;const stored=new Map([['discovery-history',[{type:'large',at:100}]]]);
  const event=(name,...args)=>{for(const fn of listeners.get(name)||[])fn(...args);};
  const a2={
   on(name,fn){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn);},
-  storage:{get:async()=>null,set:async()=>{}},now:()=>now,ready:async()=>{},
+  storage:{get:async key=>stored.get(key)??null,set:async(key,value)=>{stored.set(key,value);}},now:()=>now,ready:async()=>{},
   widgets:{locked:async()=>false,lock:async()=>{},open:async()=>{opens++;if(failOpen-->0)throw Error('transient open');},
    close:async()=>{closes++;},send:async(name,data)=>{sends++;if(ack)event('widget-message',{name,data:{ack:data.id}});}}
  };
  const win={addEventListener(){},companionQuiet:true};
+ const nav=vm.runInNewContext(fs.readFileSync(path.join(bundle,'hidden-cube-radar/navigation.js'),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout});
  const context={window:win,document,a2,Date:class extends Date{static now(){return now;}},setTimeout:schedule,clearTimeout:cancel,
   setInterval:(fn,ms)=>schedule(fn,ms,ms),clearInterval:cancel,
-  DirectionNavigation:{controller:()=>({update(){},active:()=>false,ready(){}}),targetSelector:()=>({reset(){},choose:()=>null}),cameraTracker:()=>({reset(){}})},
+  DirectionNavigation:{...nav,controller:()=>({update(){},active:()=>false,ready(){}}),targetSelector:()=>({reset(){},choose:()=>null}),cameraTracker:()=>({reset(){}})},
   CubeWaypoint:{mountPreview(){}},console};
  vm.runInNewContext(panel.slice(0,panel.indexOf('const real=window.a2;'))+'\ncube_panel(document,a2);',context);
  await settle();
  event('game',{running:true});event('character',bag);
  event('decoded:map-position',{map:7,...point()},{at:now});
  event('decoded:cube-spawn',spawn(),{at:now});
- await advance(16000);assert.ok(opens>=5,'repeated transient opens recover beyond former retry limit');
+ await advance(16000);assert.equal(stored.get('discovery-history').length,2);assert.deepEqual(Object.keys(stored.get('discovery-history')[0]).sort(),['at','type']);assert.ok(opens>=5,'repeated transient opens recover beyond former retry limit');
  await advance(4000);assert.ok(closes>=1,'lost acknowledgments recreate the widget');
  ack=true;await advance(10000);assert.ok(opens>=6,'automatic reopen without manual action');assert.ok(sends>=3);
  const before=opens;
+ nodes.get('cube-clear-history').handlers.get('click')();await advance(200);assert.equal(stored.get('discovery-history').length,0,'clear removes stored records and does not replay the current session');
  event('decoded:cube-remove',{object:1,reason:4},{at:now});
  await advance(10000);assert.equal(opens,before,'collected cube must not reopen during retry');
  console.log('PASS staged Hidden Cube: pose expiry, partial bag, map/collection lifecycle and automatic overlay recovery');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)await testCubeRadar(process.argv[2]);
+
