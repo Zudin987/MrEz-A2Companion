@@ -57,6 +57,7 @@ function assistantState({on,failed,connection,eligibility,local,windowState,disa
  if(windowState?.outside)return {text:"Off-screen · recover overlay",tone:"bad"};
  if(windowState?.visible&&local&&/paused|output off|overlay off|hidden|badges off/i.test(local))return {text:"Status changed · check overlay again",tone:"neutral"};
  if(!windowState?.visible&&windowState?.closed)return {text:"Hidden · game closed",tone:"neutral"};
+ if(!windowState?.visible&&windowState?.combatMeter)return {text:"Hidden · DPS meter active",tone:"neutral"};
  if(!windowState?.visible&&windowState?.menu)return {text:"Hidden · game menu",tone:"neutral"};
  if(!windowState?.visible&&windowState?.focus)return {text:"Hidden · game unfocused",tone:"neutral"};
  if(!windowState?.visible&&windowState?.minimized)return {text:"Hidden · minimized",tone:"neutral"};
@@ -116,9 +117,9 @@ const navArt={pulse:"M13 2L4 14h7l-1 8 10-13h-7l1-7",directory:"M4 4h6v6H4zM14 4
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 // The shell owns routes, never collection preferences. Preserve previous task IDs.
-const pageOwner=tab=>tab==="pve-stat"?"meter":tab==="diagnostics"?"preferences":
+const pageOwner=tab=>["pve-stat","objective"].includes(tab)?"meter":tab==="diagnostics"?"preferences":
  specs.some(s=>s.tab===tab&&tab!=="meter")?"directory":tab;
-const routeName=tab=>tab==="pve-stat"?"Combat / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
+const routeName=tab=>tab==="objective"?"Combat / Boss HP":tab==="pve-stat"?"Combat / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
 let quiet=false,sessionFight="",sessionLive=false,sessionAt=0,sessionTarget=null;
@@ -600,7 +601,8 @@ function render({label:focused,scope:focusScope}=controlFocus()){
  $("visibility-undo").disabled=!loaded||busy||!invoke;
  const oldCards=new Map([...cards.children].map(e=>[e.dataset.assistant,e]));
  let body=vis.querySelector("tbody");if(!body){const table=make("table","visibility-table"),head=make("thead"),headrow=make("tr");for(const label of ["Assistant","Game closed","Game unfocused","Menus open"]){const th=make("th","",label);th.scope="col";headrow.append(th)}head.append(headrow);table.append(head);body=make("tbody");table.append(body);vis.append(table)}const oldRows=new Map([...body.children].map(e=>[e.dataset.assistant,e]));
- setText("activeCount",loaded?specs.filter(s=>enabled(s.id)).length+" of "+specs.length+" enabled":"Checking…");
+ const directorySpecs=specs.filter(s=>s.id!=="objective-tracker");
+ setText("activeCount",loaded?directorySpecs.filter(s=>enabled(s.id)).length+" of "+directorySpecs.length+" enabled":"Checking…");
   if(loaded){const counts=[["Game closed",specs.filter(s=>view?.hideClosed?.includes(s.id)).length,specs.length],["Unfocused",specs.filter(s=>view?.hideUnfocused?.includes(s.id)).length,specs.length],["Menus open",specs.filter(s=>s.id!=="black-cloud-cards"&&!view?.showInMenus?.includes(s.id)).length,specs.length-1]];setText("visibility-summary",counts.map(([label,n,total])=>label+": "+(n===total?"none allowed":n===0?"all allowed":(total-n)+"/"+total+" allowed")).join(" · ")+" · Shop menus: automatic");
    const exceptions=[];
    for(const [title,key] of [["Game closed","hideClosed"],["Unfocused","hideUnfocused"],["Menus open","showInMenus"]]){
@@ -614,8 +616,8 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   }
  for(const s of specs){
   const p=plugin(s.id),previous=oldCards.get(s.id),previousRow=oldRows.get(s.id),page=$(s.tab),signature=JSON.stringify([loaded,p,enabled(s.id),view?.hideClosed?.includes(s.id),view?.hideUnfocused?.includes(s.id),view?.showInMenus?.includes(s.id)]);
-  if(previous?.dataset.signature===signature&&previousRow){
-   for(const control of [...previous.querySelectorAll("input"),...page.querySelectorAll(".modulehead input")]){control.checked=enabled(s.id);control.disabled=busy||!p||!!p.error;}
+  if((previous?.dataset.signature===signature||s.id==="objective-tracker"&&page.dataset.signature===signature)&&previousRow){
+   for(const control of [...(previous?.querySelectorAll("input")||[]),...page.querySelectorAll(".modulehead input")]){control.checked=enabled(s.id);control.disabled=busy||!p||!!p.error;}
    for(const [label,key,invert] of [["Game closed","hideClosed",false],["Game unfocused","hideUnfocused",false],["Menus open","showInMenus",true]]){const control=previousRow.querySelector('td[data-label="'+label+'"] input');if(control){const included=view?.[key]?.includes(s.id)??false;control.checked=invert?included:!included;control.disabled=busy||!p||!!p.error;}}
    continue;
   }
@@ -626,15 +628,16 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   top.append(icon,name);
   const bottom=make("div","actions"),open=make("button","","Open");
   open.dataset.route=s.tab;open.setAttribute("aria-label","Open "+s.name);open.addEventListener("click",()=>nav(s.tab));const test=make("button","",s.tab==="performance"?"Preview readings":"Test / preview");test.type="button";test.disabled=!enabled(s.id);test.setAttribute("aria-label","Test "+s.name);test.onclick=()=>openResult({tab:s.tab,name:s.name,task:"preview"});bottom.append(switchFor(s),open);
-  c.append(top,bottom);if(previous)previous.replaceWith(c);else cards.append(c);
+  c.append(top,bottom);if(s.id!=="objective-tracker"){if(previous)previous.replaceWith(c);else cards.append(c);}else previous?.remove();
+  page.dataset.signature=signature;
   const helpOpen=page.querySelector(".assistant-guide")?.open;
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
-  const back=make("button","assistant-back","← Back to Assistants");back.type="button";back.setAttribute("aria-label","Back to Assistants");
-  back.onclick=()=>{nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
+  const back=make("button","assistant-back",s.tab==="objective"?"← Back to Combat":"← Back to Assistants");back.type="button";back.setAttribute("aria-label",s.tab==="objective"?"Back to Combat":"Back to Assistants");
+  back.onclick=()=>{if(s.tab==="objective"){nav("meter");return;}nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
   page.append(back,heading);
-  if(s.tab==="meter"){const navRow=make("div","pve-nav"),check=make("button","","PvE Stat Check →");check.type="button";check.onclick=()=>nav("pve-stat");navRow.append(make("span","","DPS Meter"),check);page.append(navRow);}
-  if(!enabled(s.id))page.append(make("p","page-description",s.desc));
+  if(s.tab==="meter"){const navRow=make("div","pve-nav"),check=make("button","","PvE Stat Check →");check.type="button";check.onclick=()=>nav("pve-stat");const boss=make("button","","Boss HP →");boss.type="button";boss.onclick=()=>nav("objective");navRow.append(make("span","","DPS Meter"),boss,check);page.append(navRow);}
+  if(s.tab==="objective")page.append(make("p","page-description","Automatic fallback: Boss HP appears only when the combat meter is not visible. Tracking continues in the background."));else if(!enabled(s.id))page.append(make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"+(s.id==="boss-telegraph"?" raid-compact-header":"")),toggle=make("label","modulehead"),info=make("span");
   const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
   info.append(make("b","",enabled(s.id)?"Assistant on":"Assistant off"),state);
@@ -655,7 +658,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   const row=make("tr"),th=make("th","",s.name);row.dataset.assistant=s.id;th.scope="row";row.append(th);
   for(const [when,label,key,invert] of [["closed","Game closed","hideClosed",false],["unfocused","Game unfocused","hideUnfocused",false],["menus","Menus open","showInMenus",true]]){
    const td=make("td");td.dataset.label=label;
-   if(s.id==="black-cloud-cards"&&when==="menus"){const own=make("span","managed-note","Automatic");own.title="Shop badges manage their own visibility";td.append(own)}
+   if(s.id==="black-cloud-cards"&&when==="menus"){const own=make("span","managed-note","Automatic");own.title="Shop badges manage their own visibility";td.append(own)}else if(s.id==="objective-tracker"&&when==="menus"){const own=make("span","","Follows DPS Meter");own.title="Boss HP uses the DPS Meter menu setting and combat exceptions";td.append(own)}
    else{const cb=make("input","switch");cb.type="checkbox";cb.setAttribute("role","switch");cb.setAttribute("aria-label","Allow "+s.name+" when "+label.toLowerCase());const included=view?.[key]?.includes(s.id)??false;cb.checked=invert?included:!included;cb.disabled=!p||!!p.error||busy;cb.addEventListener("change",()=>{const hide=!cb.checked;action(async()=>{view=await invoke("plugin_set_hide",{id:s.id,when,hide})})});td.append(cb)}
    row.append(td);
   }
@@ -848,7 +851,7 @@ const visibilityDefaults={"hideClosed":["combat-pulse","dps-meter","boss-telegra
 let visibilityUndo=null;
 let setupProfileReview=null;
 $("setup-profile").onchange=()=>{setupProfileReview=null;setText("setup-profile-note","Only assistant on/off choices change. Your history and settings stay saved.");};
-const uxProfiles={recommended:["dps-meter","boss-telegraph","objective-tracker","event-timers","performance-monitor"],meter:["dps-meter"],raid:["dps-meter","boss-telegraph","heal-alert","objective-tracker","performance-monitor"],world:["black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]};
+const uxProfiles={recommended:["dps-meter","boss-telegraph","objective-tracker","event-timers","performance-monitor"],meter:["dps-meter","objective-tracker"],raid:["dps-meter","boss-telegraph","heal-alert","objective-tracker","performance-monitor"],world:["black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]};
 $("setup-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const ids=uxProfiles[$("setup-profile").value];if(!ids)return setText("setup-profile-note","Current choices kept.");const plan=workspaceBackup(view,specs.map(s=>s.id)).assistants.flatMap(s=>s.enabled===ids.includes(s.id)?[]:[{id:s.id,key:"enabled",previous:s.enabled,value:ids.includes(s.id)}]);if(!plan.length)return setText("setup-profile-note","Your assistants already match this setup.");const signature=JSON.stringify(plan);if(setupProfileReview!==signature){setupProfileReview=signature;setText("setup-profile-note","Review: "+plan.map(c=>specs.find(x=>x.id===c.id).name+" → "+(c.value?"On":"Off")).join(" · ")+". Click Apply setup again to confirm. Turning off stops live tracking; history and preferences are kept.");return;}setupProfileReview=null;void action(async()=>{try{view=await invoke("companion_workspace_restore",{changes:plan});}
  catch(e){setText("setup-profile-note","Setup failed. "+String(e?.message||e));throw e;}
  setText("setup-profile-note","Setup applied. "+(ids.includes("heal-alert")?"Choose tracked skills or combos under Combat Tracker. ":ids.includes("black-cloud-cards")?"Align your cards in Black Cloud Shop. ":"Go to DPS Meter to choose combat tracking. "));},"Assistant setup applied.");};
@@ -1155,4 +1158,5 @@ void start();const timer=setInterval(refresh,3000);
 document.addEventListener("visibilitychange",()=>{syncVisibility();if(!document.hidden){lastList=0;refresh()}});
 window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer);cancelAnimationFrame(statusFrame);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
 })();
+
 

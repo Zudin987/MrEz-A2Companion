@@ -7,10 +7,17 @@ const managed=(look)=>({...look,...managedMeter});
 let prefs=managed(defaults),history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastFinalSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
 let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
-const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
+let combatMenuOpen=false;
+function protectedResult(now=Date.now()){
+ const v=live||retained;
+ if(!combatMenuOpen||standbyForIdle||!v||v.dummy||v.mapId!==standbyTelemetry?.mapId||!Number.isFinite(idleSince)||now-idleSince>=120000)return null;
+ return v.outcome==="kill"||v.outcome==="wipe"||MeterLogic.rows(v).some(r=>r.own&&r.dead)?v:null;
+}
+const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:protectedResult()||MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
+a2.on("gameMenu",value=>{combatMenuOpen=value===true;if(ready)paint(true)});
 function scheduleIdlePaint(){
  const mode=MeterLogic.visibilityMode(prefs.visibilityMode);
- const deadline=(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;
+ const deadline=protectedResult()?idleSince+120000:(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;
  if(idleDeadline===deadline&&idleTimer!==null)return;
  clearTimeout(idleTimer);idleTimer=null;idleDeadline=deadline;
  const remaining=deadline===null?0:deadline-Date.now();
@@ -343,7 +350,7 @@ a2.on("companionStandby",value=>{
  if(!live||live.idle||wasOutside||value?.outside||activeMeterTab==="appearance")paint();
 });
 a2.on("game",value=>{
- gameRunning=value?.running===true;
+ gameRunning=value?.running===true;if(!gameRunning)combatMenuOpen=false;
  if(!gameRunning){pvpAccuracy.reset();pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
  paint();
 });

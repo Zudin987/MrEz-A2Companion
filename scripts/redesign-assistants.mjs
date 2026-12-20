@@ -1,5 +1,5 @@
 // Desktop UI authored for Companion, preserving the runtime's existing DOM contract.
-// Only index pages change; in-game widget HTML/CSS and the game event engine stay intact.
+// Desktop settings plus Boss HP visual styling; game event engines stay intact.
 import fs from 'node:fs';
 import path from 'node:path';
 const root=path.resolve(process.argv[2]);
@@ -72,7 +72,7 @@ const smart=module('smart',
  '<details class="maintenance"><summary>Reset notification settings</summary><p>Restore the default sound, reminder and overlay settings.</p>'+btn('reset','Restore defaults',true)+'</details><p id="save-status" role="status"></p>');
 const combat=shell('<section id="host-smart"></section>'+smart,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
 const objective=shell(
- section('Tracked objectives','Live readings come from nearby HP updates.','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
+ section('Boss HP','Live local HP · automatic fallback while the combat meter is hidden.','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
  '<div class="layout-grid">'+section('Live tracking','',
  check('autoBoss','Automatically track nearby bosses','Track nearby bosses when their HP is observed.',true)+
  '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP is only updated when your game receives nearby boss data; pinning does not track it remotely.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Dismiss current bosses',true)+btn('resume-discovery','Show dismissed bosses again',true)))+
@@ -160,21 +160,25 @@ adjustRuntime("boss-telegraph/plugin.js",[
 ]);
 
 adjustRuntime("objective-tracker/plugin.js",[
- ['age: bool(src.age, true),','age: true, avoidDuplicate: true,'],
- ['function render() {',`let meterProof=null, requested=false;
-  a2.on("companionMeterProof",value=>{meterProof=value;render()});
-  function render() {`],
- ['let shown = rows.slice(0, settings.visible).map(row => {',`const needProof=!!(settings.avoidDuplicate&&settings.overlay&&rows.length);
-    if(requested!==needProof){
-      requested=needProof;
-      if(!needProof)meterProof=null;
-      window.parent.postMessage({companionNeedsMeter:needProof},"*");
-    }
-    const sameBoss=row=>{
-      if(!needProof||!meterProof||meterProof.until<=now||meterProof.map!==tracker.map||
-         row.pinned||row.key===settings.primary||row.key!==meterProof.entity)return false;
-      const seen=seenLocal.get(row.key);
-      return seen?.generation===tracker.generation&&seen.npc===meterProof.npc&&now-seen.at<4000;
-    };
-    let shown = rows.filter(row=>!sameBoss(row)).slice(0, settings.visible).map(row => {`]
+ ['age: bool(src.age, true),','age: true, avoidDuplicate: true,']
 ]);
+// The native host now arbitrates the entire objective window, not individual
+// rows. Preserve manual pins and all observations while the widget is hidden.
+const objectiveStyle=`
+.monitor-card{border-radius:12px!important;border:1px solid rgba(174,192,220,.28)!important;box-shadow:inset 0 1px rgba(255,255,255,.07)!important;}
+.monitor-card .metric-value{font-variant-numeric:tabular-nums;font-weight:750;letter-spacing:-.025em}
+.monitor-card .monitor-hp .metric-value{font-size:1.22em;color:#ffd1ca}
+.monitor-card .monitor-hp{min-width:0}
+.monitor-card :is(progress,[role=progressbar],.hp-track,.hp-bar,.monitor-bar,.health-bar){border-radius:5px;overflow:hidden}
+.monitor-card :is(.metric-label,.monitor-status){font-weight:500;letter-spacing:.015em}
+.layout-thumbnails button{border-radius:10px}
+`;
+const objectiveDir=path.join(root,'objective-tracker');
+fs.writeFileSync(path.join(objectiveDir,'combat-objective.css'),objectiveStyle);
+for(const file of ['index.html','widget.html']){
+ const target=path.join(objectiveDir,file),html=fs.readFileSync(target,'utf8');
+ if(!html.includes('</head>'))throw Error('Boss HP stylesheet insertion anchor missing');
+ fs.writeFileSync(target,html.replace('</head>','<link rel="stylesheet" href="combat-objective.css"></head>'));
+}
+
+

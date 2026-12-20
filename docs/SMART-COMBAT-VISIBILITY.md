@@ -1,0 +1,7 @@
+# Smart combat visibility — acceptance candidate
+- Combat → Boss HP opens the existing local tracker; its separate Assistants directory card is gone. Existing preferences, identifiers, positions, pins and local HP collection remain intact.
+- One native window policy suppresses the entire Boss HP window whenever the actual combat meter is visible (not the standby card or player-details window). Layout editing is an intentional exception. Boss HP follows the DPS Meter menu rule.
+- Observed own death protects active combat; recent observed death, wipe and boss clear protect the result for up to 120 seconds. The game-menu signal is still cursor-derived: a normal menu within this grace window may also show combat results. Exact voting/inventory classification requires live samples; no guessed packet IDs or continuous image capture.
+- Boss HP remains a separately positioned fallback overlay while the Standby Card is active, rather than embedding an additional HP card or creating another capture pipeline. Users may enable/disable the local tracker via Combat.
+- Validate Windows build and the staged private objective assets before release. Test Sanctuary with both enabled, player death, continued party combat, revival, wipe, boss kill, voting, manual hide/restore, Standby, ordinary menus outside the protection window, Alt-Tab, game close, layout edit, stale HP and mixed DPI.
+- Measure complete Companion process tree under the 500 MB target. Native reconciliation uses the existing meter clock and widget publication; no new timer or capture process.

@@ -176,6 +176,7 @@ try{
   if(['overview','meter','overlay-visibility','preferences','directory'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
   if(tab==='diagnostics'){await route('preferences');await shell.locator('#preference-pages-help-tab').click();return shell.locator('#help-page').click()}
   if(tab==='pve-stat'){await route('meter');return shell.getByRole('button',{name:'PvE Stat Check →',exact:true}).click()}
+  if(tab==='objective'){await route('meter');return shell.getByRole('button',{name:'Boss HP →',exact:true}).click()}
   await route('directory');return shell.locator('#cards [data-route="'+tab+'"]').click();
  };
  await shell.locator('#session-list .session-row').first().waitFor();
@@ -196,10 +197,10 @@ try{
  assert(await shell.locator('#exit-dialog').isVisible());await shell.locator('#exit-cancel').click();
  await shell.evaluate(()=>window.exitFailure=false);await shell.locator('#quit').click();await shell.locator('#exit-confirm').click();await shell.locator('#exit-dialog').waitFor({state:'hidden'});
  assert.deepEqual(await shell.evaluate(()=>window.exitCalls),['close_settings_window','quit_app','quit_app']);
- await shell.locator('#activeCount').filter({hasText:'8 of 9 enabled'}).waitFor();
+ await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  const meterToggle=shell.locator('#cards input[aria-label="Enable DPS Meter"]');assert(!await meterToggle.isChecked());await meterToggle.click();
  await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);
- await shell.locator('#activeCount').filter({hasText:'9 of 9 enabled'}).waitFor();
+ await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());await shell.locator('#check-overlays').click();await shell.locator('#overlay-check-result').getByText(/Visible at last check: DPS Meter/).waitFor();
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
@@ -246,9 +247,9 @@ try{
 
  const stableMeter=await shell.locator('#cards input[aria-label="Enable DPS Meter"]').elementHandle();
  const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube Radar"]');
- assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'8 of 9 enabled'}).waitFor();
+ assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');assert(await stableMeter.evaluate(e=>e.isConnected),'Unchanged assistant should retain its DOM control');
- await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'9 of 9 enabled'}).waitFor();
+ await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.evaluate(()=>window.failEnable=true);await cubeToggle.click();await shell.locator('#notice-text').getByText('Simulated settings failure',{exact:true}).waitFor();assert(await cubeToggle.isChecked(),'Failed switch must roll back');await shell.evaluate(()=>window.failEnable=false);await shell.locator('#notice-dismiss').click();
  await shell.locator('#notice').waitFor({state:'hidden'});
  await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,gameOpen:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
@@ -294,7 +295,7 @@ try{
 
  await shell.setViewportSize({width:1107,height:999});
  assert.equal(await shell.locator('#visibility tbody tr').count(),9);
- assert.equal(await shell.locator('#visibility input').count(),26);
+ assert.equal(await shell.locator('#visibility input').count(),25);
  assert.equal(await shell.locator('#visibility .managed-note').textContent(),'Automatic');
  const visibilityBefore=await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'));
  await shell.locator('#visibility-reset').click();await shell.locator('#visibility-reset-cancel').click();
@@ -456,7 +457,8 @@ try{
  await shell.waitForFunction(()=>window.shopWindows.size===0);
  // Follow the generated bridge and objective renderer through two native-style
  // readings. An updated activity row must keep the same keyboard action.
- await route('objective');
+ await route('directory');assert.equal(await shell.locator('#cards [data-route=objective]').count(),0);
+ await route('objective');assert.equal(await shell.locator('.rail [data-tab=meter]').getAttribute('aria-current'),'page');
  const objective=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  for(const id of ['age','avoidDuplicate']){const fixed=objective.locator('#'+id);assert(await fixed.isHidden()&&await fixed.isDisabled()&&await fixed.isChecked(),id+' must be hardcoded on');}
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('No-such-setting');await shell.locator('#quick-query').press('Escape');
@@ -1100,7 +1102,7 @@ try{
   }
  }
  await shell.setViewportSize({width:1107,height:999});
- await route('directory');await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 9 enabled'}).waitFor();
+ await route('directory');await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  await shell.reload();
  await route('overlay-visibility');assert(!await shell.locator('#profile-select').isVisible());assert(await shell.locator('#visibility-custom').isVisible());
 
