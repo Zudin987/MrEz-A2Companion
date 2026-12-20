@@ -483,3 +483,36 @@ assert.equal(looks.competitive.rowHeight,25);
 assert.equal(m.builtinPatch(looks.competitive,"combat").iconStyle,"clean");
 assert.equal(m.cosmeticPatch(looks.competitive).iconStyle,undefined);
 console.log("PASS slim Relay HP controls and clean class icon preset");
+
+// Header options remain cosmetic across preview, import and per-activity use.
+const expectedHeaders={
+ original:["ledger","medium"],rounded:["frost","small"],combat:["fantasy","large"],
+ minimal:["minimal","small"],competitive:["relay","small"],"high-contrast":["split","large"],
+ "standby-silk":["portrait","medium"],aurora:["eclipse","large"],
+ "ember-atelier":["forge","medium"],tideglass:["tide","small"]
+};
+const meterHtml=fs.readFileSync(new URL("../assistants/dps-meter/index.html",import.meta.url),"utf8");
+const headerMenu=meterHtml.split('<select id="headerStyle">')[1].split('</select>')[0];
+for(const [key,[style,size]] of Object.entries(expectedHeaders)){
+ const look=looks[key],patch=m.builtinPatch(look,"dungeon");
+ assert.equal(patch.headerStyle,style);
+ assert(headerMenu.includes('value="'+style+'"'),key);
+ assert.deepEqual({...m.headerPresentation(patch)},{strip:true,size},key);
+ assert.equal(patch.panelSurfaceOpacity,look.panelSurfaceOpacity);
+ assert.equal(patch.rowGap,look.rowGap);
+ assert.equal(patch.relayHpHeight,look.relayHpHeight);
+ assert.equal(patch.relayHeaderOpacity,look.relayHeaderOpacity);
+ assert.equal(m.headerPresentation({...patch,hpLayout:"separate"}).strip,false);
+ assert.equal(m.headerPresentation({...patch,groupDpsSize:"medium"}).size,"medium");
+}
+for(const headerStyle of ["framed","strong","transparent","boss"]){
+ assert(!headerMenu.includes('value="'+headerStyle+'"'));
+ assert.equal(m.completeLook({headerStyle}).headerStyle,headerStyle);
+}
+assert.equal(m.headerPresentation(m.appearanceDefaults).strip,false);
+assert.equal(m.headerPresentation({...m.appearanceDefaults,hpLayout:"strip"}).strip,true);
+assert.deepEqual({...m.cosmeticPatch({groupDpsSize:"large",hpLayout:"separate",rowGap:90,opacity:100})},{groupDpsSize:"large",hpLayout:"separate",rowGap:12});
+assert.deepEqual({...m.appearance({groupDpsSize:"unknown",hpLayout:"unknown"})},{});
+assert(new Set(Object.values(looks).map(v=>v.rowGap)).size>=7);
+assert(new Set(Object.values(looks).map(v=>v.panelSurfaceOpacity)).size>=8);
+console.log("PASS preset header layouts, HP and group size overrides, spacing and saved header compatibility");

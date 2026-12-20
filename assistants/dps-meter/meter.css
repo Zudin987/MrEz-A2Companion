@@ -1549,7 +1549,7 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
   margin:2px 4px 0;padding:2px 6px;gap:2px 7px;border-bottom:0;border-radius:4px;
   background:rgba(20,35,46,calc(var(--alpha)*.8));font-variant-numeric:tabular-nums;
 }
-.meter[data-header-style=relay] :is(.group-pace-main,.group-pace-right){
+.meter[data-header-style=relay][data-group-dps-size=small] :is(.group-pace-main,.group-pace-right){
   flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 5px;
 }
 .meter[data-header-style=relay] .group-pace-right{justify-content:flex-end}
@@ -1559,29 +1559,29 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter[data-header-style=relay] .group-pace :is(.group-pace-label,.group-pace-required-label,.group-pace-average,.group-pace-need,.group-pace-status){
   font-size:10px;line-height:1.2;min-height:0;
 }
-.meter[data-header-style=relay]:not(.is-standby) .target-hp{
+.meter.hp-strip:not(.is-standby) .target-hp{
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;
   margin:3px 4px 2px;padding:0;border:0;gap:2px;background:transparent;
 }
-.meter[data-header-style=relay] .target-hp .hp-track{
+.meter.hp-strip .target-hp .hp-track{
   grid-area:1/1;height:100%;min-height:var(--v-relay-hp-height,18px);border-radius:3px;background:#221d26b8;
   box-shadow:inset 0 0 0 1px #b1838429;
 }
-.meter[data-header-style=relay] .target-hp:not([data-stale]) .target-hp-fill{
+.meter.hp-strip:not(.is-standby) .target-hp:not([data-stale]) .target-hp-fill{
   background:linear-gradient(90deg,color-mix(in srgb,var(--v-relay-hp-color,#a94e56) 64%,#211c24),var(--v-relay-hp-color,#a94e56));
   opacity:var(--v-relay-hp-opacity,.7);
 }
-.meter[data-header-style=relay] .target-hp .hp-track::before,.meter[data-header-style=relay] .target-hp .hp-track::after{
+.meter.hp-strip .target-hp .hp-track::before,.meter.hp-strip .target-hp .hp-track::after{
   inset-block:auto 0;height:4px;background:#dbc9c78c;box-shadow:none;
 }
-.meter[data-header-style=relay] .hp-pace-marker{width:1px}
+.meter.hp-strip .hp-pace-marker{width:1px}
 
-.meter[data-header-style=relay] .target-hp .hp-labels{
+.meter.hp-strip .target-hp .hp-labels{
   grid-area:1/1;position:relative;z-index:2;
   min-height:var(--v-relay-hp-height,18px);padding:0 5px;gap:5px;align-items:center;box-sizing:border-box;line-height:1.1;
   text-shadow:0 1px 3px #000,0 0 3px #000;
 }
-.meter[data-header-style=relay] .boss-stagger{grid-area:2/1;margin:0;padding:1px 5px;min-height:14px;gap:6px}
+.meter.hp-strip .boss-stagger{grid-area:2/1;margin:0;padding:1px 5px;min-height:14px;gap:6px}
 .meter[data-header-style=relay]:not(.is-standby) .party-summary{
   margin:2px 4px;padding:2px 6px;border:0;border-radius:4px;
   background:rgba(20,35,46,calc(var(--alpha)*.8));
@@ -1605,14 +1605,14 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter[data-header-style=relay]:not(.is-standby) .meter-summary .clock{
   font-size:calc(14px * var(--v-header-size,1));font-weight:750;font-variant-numeric:tabular-nums;
 }
-.meter[data-header-style=relay]:not(.is-standby) .hp-numbers{font-weight:700;color:#f1f4f8}
-.meter[data-header-style=relay]:not(.is-standby) .target-hp-label{font-size:13px;line-height:1.1;color:#f6e6e7}
-.meter[data-header-style=relay] .target-hp[data-stale] .target-hp-label{color:#a4afbe}
-.meter[data-header-style=relay]:not(.is-standby) .boss-stagger{font-weight:650;color:#bce4df}
-.meter[data-header-style=relay]:not(.is-standby) .stagger-track{height:6px}
-.meter[data-header-style=relay] .boss-stagger .stagger-value{font-weight:700;color:#cdece9}
-.meter[data-header-style=relay]:not(.is-standby) .stagger-fill{background:linear-gradient(90deg,#287e79,#72cfc0)}
-.meter[data-header-style=relay]:not(.is-standby) .boss-stagger[data-full=true] .stagger-fill{background:var(--gold)}
+.meter.hp-strip:not(.is-standby) .hp-numbers{font-weight:700;color:#f1f4f8}
+.meter.hp-strip:not(.is-standby) .target-hp-label{font-size:13px;line-height:1.1;color:#f6e6e7}
+.meter.hp-strip .target-hp[data-stale] .target-hp-label{color:#a4afbe}
+.meter.hp-strip:not(.is-standby) .boss-stagger{font-weight:650;color:#bce4df}
+.meter.hp-strip:not(.is-standby) .stagger-track{height:6px}
+.meter.hp-strip .boss-stagger .stagger-value{font-weight:700;color:#cdece9}
+.meter.hp-strip:not(.is-standby) .stagger-fill{background:linear-gradient(90deg,#287e79,#72cfc0)}
+.meter.hp-strip:not(.is-standby) .boss-stagger[data-full=true] .stagger-fill{background:var(--gold)}
 .meter[data-header-style=relay]:not(.is-standby) .meter-footer{min-height:19px;padding:1px 6px;font-size:10.5px;gap:5px}
 .meter[data-header-style=relay]:not(.is-standby) .meter-footer strong{font-weight:750;font-size:11px}
 .meter[data-header-style=relay]:not(.is-standby) .meter-footer .telemetry-heading{font-size:9px}
@@ -1681,3 +1681,151 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .theme-gallery [data-theme-preview=eclipse] .theme-thumb{background:#0c0918}
 .theme-gallery [data-theme-preview=eclipse] .theme-thumb span{height:4px;background:#26213a;box-shadow:inset -2px 0 #b8a5fa,inset 0 -1px #a99ddd}
 .theme-gallery [data-theme-preview=eclipse] .theme-thumb span:nth-child(2){background:#192b36;box-shadow:inset -2px 0 #90c7e0,inset 0 -1px #90c7e0}
+
+/* Encounter headers use independent surface alpha. Text, markers and the HP
+   fill keep their contrast when the player turns off the panel background. */
+.meter:not(.is-standby){
+ --header-alpha:var(--v-relay-header,var(--alpha));
+ --header-base:color-mix(in srgb,var(--v-panel,#182330) calc(100% * var(--header-alpha)),transparent);
+ --header-glint:color-mix(in srgb,var(--gold) calc(12% * var(--header-alpha)),transparent);
+ --header-rule:color-mix(in srgb,var(--gold) 27%,transparent);
+}
+.meter.custom-header-opacity:not(.is-standby,[data-header-style=relay]) .meter-header,
+.meter:not(.is-standby):is([data-header-style=ledger],[data-header-style=split],[data-header-style=forge]) .meter-header{
+ background:var(--header-base);
+}
+.meter:not(.is-standby):is([data-header-style=portrait],[data-header-style=silk]) .group-pace{
+ background:linear-gradient(90deg,var(--header-glint),transparent);
+}
+.meter:not(.is-standby)[data-header-style=portrait] .meter-header::before{opacity:calc(var(--header-alpha)*.63)}
+.meter.hp-strip:not(.is-standby) .hp-track{border-radius:var(--hp-radius,3px)}
+.meter.hp-strip:not(.is-standby,[data-header-style=relay]) .hp-labels{font-variant-numeric:tabular-nums;padding-inline:var(--hp-inset,6px)}
+.meter.hp-strip:not(.is-standby,[data-header-style=relay]) .hp-labels .target-hp-label{font-size:clamp(12px,calc(var(--v-relay-hp-height)*.73),16px)}
+.meter.hp-strip:not(.is-standby,[data-header-style=relay]) .target-hp[data-stale] .target-hp-fill{opacity:.45}
+.meter.hp-strip:not(.is-standby,[data-header-style=relay]) .target-hp[data-stale] .hp-numbers{color:#bac0cb}
+.meter:not(.is-standby,[data-header-style=relay]) .group-pace{
+ font-variant-numeric:tabular-nums;
+}
+.meter:not(.is-standby,[data-header-style=relay]) .group-pace :is(.group-pace-value,.group-pace-required){
+ font-family:var(--v-number-font,inherit);
+ white-space:nowrap;
+}
+.meter[data-group-dps-size=small]{--pace-size:13px;--required-size:12px}
+.meter[data-group-dps-size=medium]{--pace-size:19px;--required-size:15px}
+.meter[data-group-dps-size=large]{--pace-size:27px;--required-size:18px}
+.meter.narrow[data-group-dps-size=large]{--pace-size:22px;--required-size:16px}
+.meter[data-group-dps-size]:not([data-group-dps-size=auto],[data-header-style=relay]) .group-pace .group-pace-value,
+.meter[data-header-style=relay]:is([data-group-dps-size=medium],[data-group-dps-size=large]) .group-pace .group-pace-value{
+ font-size:clamp(12px,calc(var(--pace-size)*var(--v-number-size,1)),30px);
+}
+.meter[data-group-dps-size]:not([data-group-dps-size=auto],[data-header-style=relay]) .group-pace .group-pace-required{
+ font-size:clamp(11px,calc(var(--required-size)*var(--v-number-size,1)),21px);
+}
+.meter[data-group-dps-size]:not([data-group-dps-size=auto],[data-header-style=relay]) .party-values .party-now{
+ font-size:clamp(12px,calc(var(--pace-size)*.8),22px);
+}
+.meter[data-group-dps-size=small]:not([data-header-style=relay]) .group-pace{
+ display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 8px;padding-block:3px;
+}
+.meter[data-group-dps-size=small]:not([data-header-style=relay]) :is(.group-pace-main,.group-pace-right){
+ flex-flow:row wrap;align-items:baseline;gap:2px 6px;
+}
+.meter[data-group-dps-size=small] .group-pace-need:empty{display:none}
+.meter[data-group-dps-size=small] .group-pace-right{justify-content:flex-end}
+.meter[data-header-style=relay]:not([data-group-dps-size=small]) .group-pace{display:grid;padding-block:5px}
+.meter[data-header-style=relay]:not([data-group-dps-size=small]) .group-pace .group-pace-required{font-size:var(--required-size)}
+.meter[data-header-style=relay]:not([data-group-dps-size=small]) .party-values .party-now{font-size:var(--required-size)}
+.meter:not(.is-standby) .group-pace .group-pace-right:where(:not(:has(> :not([hidden]):not(:empty)))){display:none}
+
+/* Ledger gives the clock a fixed leading position and pairs the live and
+   required rates with their averages on the same baseline when space permits. */
+.meter[data-header-style=ledger] .meter-summary .clock{
+ order:-1;padding-right:8px;border-right:1px solid var(--header-rule);font-variant-numeric:tabular-nums
+}
+.meter[data-header-style=ledger] .meter-summary{border-bottom-color:var(--header-rule)}
+.meter[data-header-style=ledger] .group-pace{background:linear-gradient(90deg,var(--header-glint),transparent)}
+.meter[data-header-style=ledger]:not([data-group-dps-size=small]) :is(.group-pace-main,.group-pace-right){
+ flex-flow:row wrap;align-items:baseline;gap:1px 6px;
+}
+.meter[data-header-style=ledger] .group-pace-right{justify-content:flex-end}
+.meter[data-header-style=ledger]:not([data-group-dps-size=small]) :is(.group-pace-label,.group-pace-required-label){flex-basis:100%}
+
+/* Frost floats the encounter and pace separately above the glass gauges. */
+.meter:is([data-header-style=frost],[data-header-style=tide]):not(.is-standby) .meter-header{background:transparent}
+.meter[data-header-style=frost]:not(.is-standby) :is(.meter-summary,.group-pace){
+ margin:4px 4px 0;border:1px solid var(--header-rule);border-radius:9px;
+ background:linear-gradient(115deg,var(--header-glint),transparent 70%),var(--header-base);
+}
+.meter[data-header-style=frost] .meter-summary .clock{padding:2px 7px;border-radius:6px;background:var(--header-glint)}
+.meter[data-header-style=frost]{--hp-radius:7px;--hp-inset:8px}
+
+/* Aether keeps the gilded trim and a distinct title, with a centered crest. */
+.meter[data-header-style=fantasy]:not(.is-standby) .meter-header{
+ background:linear-gradient(100deg,var(--header-glint),transparent 55%,var(--header-glint)),var(--header-base);
+ border-bottom:1px solid var(--header-rule)
+}
+.meter[data-header-style=fantasy] .meter-summary{position:relative;min-height:35px;border-color:var(--header-rule)}
+.meter[data-header-style=fantasy] .meter-summary::after{
+ content:"";position:absolute;left:50%;bottom:-3px;width:5px;height:5px;background:var(--gold);transform:rotate(45deg)
+}
+.meter[data-header-style=fantasy] .meter-summary .target{font:600 calc(17px * var(--v-header-size,1))/1.15 Georgia,serif;color:var(--gold)}
+.meter[data-header-style=fantasy] .group-pace{padding-block:7px;border:0}
+.meter[data-header-style=fantasy] .group-pace-right{border-left:1px solid var(--header-rule);padding-left:6px}
+.meter[data-header-style=fantasy]{--hp-radius:1px}
+
+/* Minimal keeps the clock, rate and HP legible on an open panel. */
+.meter[data-header-style=minimal] .meter-header .meter-summary{min-height:24px;padding-block:1px;border:0}
+.meter[data-header-style=minimal] .meter-summary .target{font-size:calc(13px * var(--v-header-size,1))}
+.meter[data-header-style=minimal] .group-pace{border:0;padding-block:1px}
+.meter[data-header-style=minimal]{--hp-radius:0px}
+.meter:is([data-header-style=minimal],[data-header-style=frost],[data-header-style=tide]) :is(.meter-summary,.group-pace,.meter-prediction,.boss-stagger){
+ text-shadow:0 1px 2px #000,0 0 4px #000
+}
+
+/* Monochrome divides the two scores evenly and keeps status colors intact. */
+.meter[data-header-style=split] .meter-summary{border-bottom:2px solid var(--gold)}
+.meter[data-header-style=split]:not([data-group-dps-size=small]) .group-pace{grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:0}
+.meter[data-header-style=split] :is(.group-pace-main,.group-pace-right){padding:6px 8px}
+.meter[data-header-style=split] .group-pace-right{border-left:1px solid var(--header-rule);background:var(--header-glint)}
+.meter[data-header-style=split] :is(.group-pace-label,.group-pace-required-label){text-transform:uppercase;letter-spacing:.06em;color:white}
+.meter[data-header-style=split]{--hp-radius:0px}
+
+/* Eclipse centers the live rate above the required pace. */
+.meter[data-header-style=eclipse]:not(.is-standby) .meter-header{
+ background:radial-gradient(ellipse at 50% 100%,var(--header-glint),transparent 74%),var(--header-base)
+}
+.meter[data-header-style=eclipse]:not([data-group-dps-size=small]) .group-pace{
+ grid-template-columns:1fr;justify-items:center;gap:4px;border-color:var(--header-rule)
+}
+.meter[data-header-style=eclipse] .group-pace-main{align-items:center;text-align:center}
+.meter[data-header-style=eclipse] .group-pace-right{flex-flow:row wrap;justify-content:center;align-items:baseline;gap:2px 7px}
+.meter[data-header-style=eclipse] .group-pace-value{letter-spacing:.015em;text-shadow:0 0 12px var(--header-rule)}
+.meter[data-header-style=eclipse]{--hp-radius:12px;--hp-inset:10px}
+
+/* Forge places the live readout against a copper edge with a cut end. */
+.meter[data-header-style=forge] .meter-summary{border-left:4px solid var(--gold);border-bottom:0}
+.meter[data-header-style=forge]:not([data-group-dps-size=small]) .group-pace{padding:0;gap:4px}
+.meter[data-header-style=forge] .group-pace-main{
+ padding:5px 16px 5px 10px;background:linear-gradient(105deg,var(--header-glint) 90%,transparent 90%);
+}
+.meter[data-header-style=forge] .group-pace-right{padding:4px 8px}
+.meter[data-header-style=forge] .group-pace-label{color:var(--gold);font-weight:650}
+.meter[data-header-style=forge]{--hp-radius:1px}
+
+/* Tide uses a rounded title ribbon and a fine waterline below the rates. */
+.meter[data-header-style=tide]:not(.is-standby) .meter-summary{
+ margin:4px 4px 0;padding-inline:12px;min-height:30px;border:0;border-radius:18px;
+ background:linear-gradient(90deg,var(--header-glint),transparent),var(--header-base)
+}
+.meter[data-header-style=tide] .meter-summary .target{color:var(--gold)}
+.meter[data-header-style=tide] .group-pace{
+ margin:0 10px 5px;padding-inline:4px;border-bottom:1px solid var(--header-rule);
+}
+.meter[data-header-style=tide]{--hp-radius:14px;--hp-inset:10px}
+.meter.strong-ink:not(.is-standby) :is(.meter-header,.hp-labels){background-color:#0b1322e8}
+
+.meter[data-header-style=tide] .meter-header:has(.meter-update-indicator:not([hidden])) .meter-summary{padding-right:27px}
+.meter[data-group-dps-size=small] :is(.group-pace-main,.group-pace-right){max-width:100%}
+.meter[data-group-dps-size=small] :is(.group-pace-value,.group-pace-required){flex-shrink:0}
+.meter[data-group-dps-size=large].narrow .group-pace .group-pace-value{font-size:clamp(17px,calc(22px * var(--v-number-size,1)),24px)}
+.meter[data-header-style=split].narrow .group-pace .group-pace-value{font-size:min(22px,calc(var(--pace-size)*var(--v-number-size,1)))}
