@@ -187,6 +187,15 @@ function controller(a2,name="navigation",{clock=Date.now,schedule=setTimeout,can
  }
  return {update(p){latest=p;if(!p||p.until<=clock()){clearRetry();clearExpiry();}void flush();},ready(){ready=true;recreate=false;revision++;last="";clearReady();clearRetry();void flush();},active:()=>opened};
 }
+// Bearing-guided screen-space navigation, not a reconstructed 3D world point.
+function floatingPosition(angle,distance,width,height,cardWidth,cardHeight){
+ const cx=width/2,cy=height/2,rx=Math.max(0,(width-cardWidth)/2-5),ry=Math.max(0,(height-cardHeight)/2-5);
+ const a=norm(angle)*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a);
+ const limit=Math.min(Math.abs(dx)>1e-6?rx/Math.abs(dx):Infinity,Math.abs(dy)>1e-6?ry/Math.abs(dy):Infinity);
+ const clearance=Math.min(limit,Math.max(cardWidth,cardHeight)/2+18);
+ const reach=Math.max(clearance,limit*(.25+.75*(1-Math.exp(-Math.max(0,distance)/35))));
+ return {x:cx-cardWidth/2+dx*reach,y:cy-cardHeight/2+dy*reach};
+}
 // Keep visual state separate from positioning and heading confidence.
 function presentation(g,preview=false){
  const vertical=finite(g.height)&&Math.abs(g.height)>=3;
@@ -204,7 +213,7 @@ function mount(a2){
  document.body.replaceChildren();document.body.style.cssText="margin:0;background:transparent;overflow:hidden;pointer-events:none;";
  const style=document.createElement("style");style.textContent=`
  .cube-nav,.cube-nav *{box-sizing:border-box}
- .cube-nav{position:absolute;inset:5px;display:grid;grid-template-rows:auto 1fr auto;gap:3px;padding:8px 10px 7px;border:1px solid #9c8252;border-radius:14px;background:linear-gradient(145deg,#171e27f7,#080d14f5);box-shadow:0 2px 7px #000b,inset 0 1px 0 #ffffff18;color:#fff;font-family:"Segoe UI",sans-serif;pointer-events:none;overflow:hidden}
+ .cube-nav{position:absolute;left:0;top:0;width:min(222px,calc(100vw - 10px));height:min(122px,calc(100vh - 10px));will-change:transform;display:grid;grid-template-rows:auto 1fr auto;gap:3px;padding:8px 10px 7px;border:1px solid #9c8252;border-radius:14px;background:linear-gradient(145deg,#171e27f7,#080d14f5);box-shadow:0 2px 7px #000b,inset 0 1px 0 #ffffff18;color:#fff;font-family:"Segoe UI",sans-serif;pointer-events:none;overflow:hidden}
  .cube-nav[data-state=nearby]{border-color:#91f4d0;box-shadow:0 2px 7px #000b,inset 0 0 9px #67f3b51c}
  .cube-nav[data-state=stale]{border-color:#e5a253}
  .cube-nav__header{display:flex;justify-content:space-between;align-items:center;gap:4px;min-width:0}
@@ -238,14 +247,33 @@ function mount(a2){
  const readout=make("div","readout",main),distance=make("strong","distance",readout),value=document.createElement("span");
  distance.append(value,make("span","unit",null," m"));const height=make("div","elevation",readout);
  const mode=make("div","mode",card);card.hidden=true;card.style.display="none";
- let p=null,frame=0,angle=null,previous=0;
- function stop(){cancelAnimationFrame(frame);frame=0;angle=null;card.style.display="none";}
+ let p=null,frame=0,angle=null,orbitDistance=null,previous=0;
+ let viewport={width:window.innerWidth,height:window.innerHeight};
+ let fitTimer=0,fitPending=false;
+ function clearFit(){clearTimeout(fitTimer);fitTimer=0;}
+ function fit(){
+  if(disposed||fitPending||fitTimer||document.hidden||!p||p.until<=Date.now())return;
+  fitPending=true;
+  // Native side reads only the foreground game client bounds, never captures pixels.
+  void a2.widget.post({action:"cube-navigation-fit"}).catch(()=>{}).finally(()=>{
+   fitPending=false;
+   if(!disposed&&!document.hidden&&p&&p.until>Date.now())fitTimer=setTimeout(()=>{fitTimer=0;fit();},750);
+  });
+ }
+ function locate(){
+  const w=viewport.width,h=viewport.height,cw=Math.min(222,Math.max(0,w-10)),ch=Math.min(122,Math.max(0,h-10));
+  const pos=floatingPosition(angle,orbitDistance,w,h,cw,ch);
+  card.style.transform="translate3d("+pos.x.toFixed(2)+"px,"+pos.y.toFixed(2)+"px,0)";
+ }
+ function stop(){cancelAnimationFrame(frame);frame=0;angle=orbitDistance=null;clearFit();card.style.display="none";}
  function paint(t){frame=0;if(document.hidden||!p){stop();return;}const now=Date.now(),q=!p.positionOld&&(!finite(p.freshUntil)||p.freshUntil>now)?p.projection:null,dt=q?Math.max(0,Math.min(now,q.until)-q.at):0;
  const g=guidance({...p,east:p.east+(q?.east||0)*dt,north:p.north+(q?.north||0)*dt,height:finite(p.height)?p.height+(q?.height||0)*dt:null},p.heading,now);
  if(!g){stop();return;}card.style.display="grid";card.hidden=false;
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
  angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>45?22:55)));arrow.style.transform="rotate("+angle+"deg)";
+ orbitDistance=orbitDistance===null?g.distance:orbitDistance+(g.distance-orbitDistance)*(1-Math.exp(-elapsed/90));
+ locate();
  const ui=presentation(g,p.preview);
  if(card.dataset.state!==ui.state)card.dataset.state=ui.state;
  if(status.textContent!==ui.status)status.textContent=ui.status;
@@ -254,16 +282,17 @@ function mount(a2){
  if(height.textContent!==ui.elevation)height.textContent=ui.elevation;
  if(height.dataset.kind!==ui.elevationKind)height.dataset.kind=ui.elevationKind;
  // No redraw loop once interpolation settles; wake for expiry or heading changes.
- if(Math.abs(delta(norm(angle),g.angle))>.2||(q&&now<q.until))frame=requestAnimationFrame(paint);
- else{angle=g.angle;arrow.style.transform="rotate("+angle+"deg)";const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
+ if(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||(q&&now<q.until))frame=requestAnimationFrame(paint);
+ else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+angle+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
  }
  let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame&&!document.hidden){previous=performance.now();frame=requestAnimationFrame(paint);}}
- a2.on("widget",d=>{if(disposed)return;p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else wake();});
- document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTimeout(timer);stop();}else if(p)wake();});
+ a2.on("widget",d=>{if(disposed)return;p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else{fit();wake();}});
+ window.addEventListener("resize",()=>{viewport={width:window.innerWidth,height:window.innerHeight};if(p)wake();});
+ document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTimeout(timer);stop();}else if(p){fit();wake();}});
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={guidance,presentation,pose,controller,mount,norm,delta,targetSelector,coneHeading,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={guidance,presentation,floatingPosition,pose,controller,mount,norm,delta,targetSelector,coneHeading,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 

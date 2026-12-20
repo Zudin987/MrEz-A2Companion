@@ -204,3 +204,53 @@ pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: 
     #[cfg(not(target_os="windows"))]
     Ok(None)
 }
+
+#[cfg(any(target_os="windows",test))]
+fn cube_navigation_bounds(x:i32,y:i32,w:i32,h:i32)->(i32,i32,u32,u32) {
+    let width = (w * 7 / 10).min(4096);
+    let height = (h * 7 / 10).min(2304);
+    (x+(w-width)/2,y+(h-height)/2,width as u32,height as u32)
+}
+
+#[cfg(test)]
+mod cube_navigation_tests {
+    use super::cube_navigation_bounds;
+    #[test]
+    fn centered_game_client_geometry() {
+        assert_eq!(cube_navigation_bounds(0,0,2560,1440),(384,216,1792,1008));
+        assert_eq!(cube_navigation_bounds(-1920,50,1920,1080),(-1632,212,1344,756));
+        assert_eq!(cube_navigation_bounds(100,100,7680,4320),(1892,1108,4096,2304));
+    }
+}
+
+// The Hidden Cube navigation widget is a transparent, input-pass-through viewport.
+// Refit only from the real foreground game client, never from plugin-supplied coordinates.
+pub(crate) fn fit_cube_navigation(window: &tauri::WebviewWindow) {
+    #[cfg(target_os="windows")]
+    {
+        use windows::Win32::Foundation::{POINT, RECT};
+        use windows::Win32::Graphics::Gdi::ClientToScreen;
+        use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetForegroundWindow};
+        let geometry = unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.0.is_null() || !crate::platform::window_detector::is_aion2_foreground() || hwnd != GetForegroundWindow() { return; }
+            let mut rect = RECT::default();
+            if GetClientRect(hwnd, &mut rect).is_err() { return; }
+            let w = rect.right - rect.left;
+            let h = rect.bottom - rect.top;
+            if !(600..=16384).contains(&w) || !(340..=16384).contains(&h) { return; }
+            let mut origin = POINT::default();
+            if !ClientToScreen(hwnd, &mut origin).as_bool() || hwnd != GetForegroundWindow() { return; }
+            cube_navigation_bounds(origin.x,origin.y,w,h)
+        };
+        let (x,y,w,h) = geometry;
+        if window.inner_size().map(|s| s.width!=w || s.height!=h).unwrap_or(true) {
+            crate::platform::window::set_size(window, tauri::PhysicalSize::new(w,h).into());
+        }
+        if window.outer_position().map(|p|p.x!=x||p.y!=y).unwrap_or(true) {
+            let _ = window.set_position(tauri::PhysicalPosition::new(x,y));
+        }
+    }
+    #[cfg(not(target_os="windows"))]
+    let _ = window;
+}

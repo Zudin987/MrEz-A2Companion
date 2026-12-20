@@ -1827,8 +1827,17 @@ prepared.set(profilePath,pulseWidgets);
  // Permit only this specific widget to exceed the SDK's 800 logical px limit.
  let cloudWidgets=prepared.get(profilePath);
  cloudWidgets=replaceOnce(cloudWidgets,'let size = |v: f64| if v.is_finite() { v.clamp(24.0, 800.0) } else { 64.0 };','let limit=if id=="black-cloud-cards"&&name=="cloud-shop-grid"{4096.0}else{800.0};\n    let size = |v: f64| if v.is_finite() { v.clamp(24.0, limit) } else { 64.0 };','Black Cloud grid size');
- cloudWidgets=replaceOnce(cloudWidgets,'fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {','fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {\n    if parse_label(window.label()).is_some_and(|(id,name)|id=="black-cloud-cards"&&name=="cloud-shop-grid"){\n        if !crate::platform::window::widget_click_through(window,true,None)&&!cfg!(target_os="linux"){let _=window.set_ignore_cursor_events(true);}\n        return;\n    }','Black Cloud grid always click-through');
- cloudWidgets=replaceOnce(cloudWidgets,'    crate::platform::window::never_activate(&widget, front);','    crate::platform::window::never_activate(&widget, front);\n    if id=="black-cloud-cards"&&name=="cloud-shop-grid"{apply_lock(&widget,true);}','Black Cloud initial click-through');
+ cloudWidgets=replaceOnce(cloudWidgets,'fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {','fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {\n    if parse_label(window.label()).is_some_and(|(id,name)|(id=="black-cloud-cards"&&name=="cloud-shop-grid")||(id=="hidden-cube-radar"&&name=="navigation")){\n        if !crate::platform::window::widget_click_through(window,true,None)&&!cfg!(target_os="linux"){let _=window.set_ignore_cursor_events(true);}\n        return;\n    }','Black Cloud grid always click-through');
+ cloudWidgets=replaceOnce(cloudWidgets,'    crate::platform::window::never_activate(&widget, front);','    crate::platform::window::never_activate(&widget, front);\n    if (id=="black-cloud-cards"&&name=="cloud-shop-grid")||(id=="hidden-cube-radar"&&name=="navigation"){apply_lock(&widget,true);}','Black Cloud initial click-through');
+ cloudWidgets=replaceOnce(cloudWidgets,'    if id=="combat-pulse"&&name=="party-pulse"{return party_pulse_locked(app);}',
+    '    if id=="hidden-cube-radar"&&name=="navigation"{return true;}\n    if id=="combat-pulse"&&name=="party-pulse"{return party_pulse_locked(app);}','navigation always locked');
+ // Fit only the hidden cube navigation widget; no arbitrary position or size input.
+ cloudWidgets=replaceOnce(cloudWidgets,'     if id=="combat-pulse"&&matches!(name.as_str(),"floater"|"party-pulse")&&data.get("action").and_then(Value::as_str)==Some("pulse-size"){',
+ `     if id=="hidden-cube-radar"&&name=="navigation"&&data.get("action").and_then(Value::as_str)==Some("cube-navigation-fit"){
+         super::companion_shop_vision::fit_cube_navigation(&window);
+         return Ok(());
+     }
+     if id=="combat-pulse"&&matches!(name.as_str(),"floater"|"party-pulse")&&data.get("action").and_then(Value::as_str)==Some("pulse-size"){`,'scope navigation frame positioning');
  prepared.set(profilePath,cloudWidgets);
 
 
