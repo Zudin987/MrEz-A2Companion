@@ -22,10 +22,10 @@ window.comboController=(()=>{
   if(!loaded)return;
   const now=Date.now();if(s.identity)switchIdentity(s.identity);
   context=!!(s.game&&s.identity&&s.identity===identity&&!s.dead);
-  if(!context){learning=null;previousBuffs=null;previousCasts.clear();castBaseline=false;states.clear();render(s);persist(now);return;}
+  if(!context){learning=null;previousBuffs=null;previousCasts.clear();lastGame.clear();castBaseline=false;states.clear();render(s);persist(now);return;}
   const skills=new Map(s.rows.map(r=>[r.id,r])),buffs=new Map(s.buffs.map(r=>[r.id,r]));
   for(const [key,list] of [["skill",s.rows],["buff",s.buffs]])for(const r of list){if(known[key].size>=128&&!known[key].has(r.id))known[key].delete(known[key].keys().next().value);known[key].set(r.id,r.name);}
-  if(learning&&draft?.id===learning.combo&&previousBuffs){
+  if(learning&&modes.buffs&&draft?.id===learning.combo&&previousBuffs){
    const added=[...buffs].filter(([id])=>!previousBuffs.has(id));
    if(now>learning.until){learning=null;Companion.put(el("combo-status"),"Learning timed out. Try again or choose a discovered buff.");}
    else if(added.length){const rule=draft.rules[learning.index];if(added.length===1&&rule){const [id,b]=added[0];if(learning.effect)rule.effect=id;else{rule.id=id;rule.name=b.name;}Companion.put(el("combo-status"),"Learned "+b.name+". Verify the effect before saving.");}else Companion.put(el("combo-status"),"Multiple buffs appeared. Select the intended effect from the discoveries.");learning=null;drawEditor();}
@@ -39,7 +39,7 @@ window.comboController=(()=>{
    else if(row&&row.remaining===0&&old>0&&getCache()[r.id]?.source==="game"){remember(r,now,now,"game");}
    if(row)lastGame.set(r.id,row.remaining);
   }
-  previousBuffs=new Set(buffs.keys());previousCasts=casts;castBaseline=true;persist(now);
+  previousBuffs=modes.buffs?new Set(buffs.keys()):null;previousCasts=casts;castBaseline=modes.cooldowns;persist(now);
   render(s);
  }
  function render(s){

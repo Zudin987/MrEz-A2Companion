@@ -30,6 +30,11 @@ assert.equal(evaluate(empty,buff(15000),{1:{at:now-5000,end:now-1000,source:"gam
 assert.equal(evaluate(empty,buff(15000),{1:{at:now+50000,end:now+55000}}).state,"unknown");
 assert.equal(M.normalize(Array.from({length:100},(_,i)=>({id:"x-"+i,rules:[{kind:"skill",id:1}]}))).length,8);
 assert.equal(M.normalize([{id:"bad!",rules:[]}]).length,0);
+assert.equal(M.normalize([{id:"same",rules:[]},{id:"same",rules:[]}]).length,1);
+assert.equal(M.normalize([{id:"x",rules:Array.from({length:50},(_,i)=>({kind:"buff",id:i+1}))}])[0].rules.length,8);
+assert.equal(evaluate(skill(0,{chargeTracked:true,charges:1,estimated:true}),buff(15000)).estimated,true);
+assert.equal(evaluate(skill(0),buff(150)).state,"buff expiring");
+assert.equal(evaluate(skill(20000),buff(30000)).state,"cooling");
 assert.equal(M.normalize([{id:"x",rules:[{kind:"bad",id:1},{kind:"skill",id:-1}]}])[0].rules.length,0);
 for(const f of ["plugin.js","combo-controller.js","combo-model.js","render-widget.js"])execFileSync(process.execPath,["--check",path.join(dir,f)]);
 assert.equal(JSON.parse(read("manifest.json")).id,"heal-alert");
