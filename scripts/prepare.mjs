@@ -1851,6 +1851,70 @@ pingApp=replaceOnce(pingApp,'        "ping": ping,','        "ping": ping,\n    
 pingApp=replaceOnce(pingApp,'    state.ping_tracker.reset();','    state.ping_tracker.reset();\n    crate::plugins::companion_performance::mark_connection_transition(crate::clock::now_ms());','manual capture reset invalidates ping');
 prepared.set(appKey,pingApp);
 
+
+// Keep all player-location restrictions and the aggregate per-read budget.
+// A bounded larger single compressed bundle can accommodate denser legal raid
+// traffic without allowing arbitrary allocations. Counters distinguish this
+// hypothesis from map gating and schema failures; no payloads are retained.
+const raidFramingPath="src-tauri/src/capture/framing.rs";
+let raidFraming=fs.readFileSync(path.join(upstream,raidFramingPath),"utf8").replace(/\r\n/g,"\n");
+raidFraming=replaceOnce(raidFraming,"const MAX_DECOMPRESSED_BYTES: usize = 1_000_000;","const MAX_DECOMPRESSED_BYTES: usize = 2_000_000;","bounded large raid bundle");
+raidFraming=replaceOnce(raidFraming,"const MAX_DECOMPRESSED_PER_READ: usize = 8 * MAX_DECOMPRESSED_BYTES;","const MAX_DECOMPRESSED_PER_READ: usize = 8_000_000;","preserve original total expansion budget");
+raidFraming=replaceOnce(raidFraming,"/// included: four levels of 1 MB bundles that each hold more of them would","/// included: nested bundles that each hold more of them would","update expansion budget comment");
+raidFraming=replaceOnce(raidFraming,"pub fn decompress_bundle(payload: &[u8]) -> Option<Vec<u8>> {",[
+ "#[cfg(feature = \"desktop\")]",
+ "static COMPANION_BUNDLE_SIZE_REJECTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);",
+ "#[cfg(feature = \"desktop\")]",
+ "static COMPANION_BUNDLE_BUDGET_REJECTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);",
+ "#[cfg(feature = \"desktop\")]",
+ "static COMPANION_BUNDLE_INVALID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);",
+ "#[cfg(feature = \"desktop\")]",
+ "pub(crate) fn companion_bundle_diagnostics() -> (u64, u64, u64) {",
+ "    use std::sync::atomic::Ordering::Relaxed;",
+ "    (COMPANION_BUNDLE_SIZE_REJECTS.load(Relaxed), COMPANION_BUNDLE_BUDGET_REJECTS.load(Relaxed), COMPANION_BUNDLE_INVALID.load(Relaxed))",
+ "}",
+ "pub fn decompress_bundle(payload: &[u8]) -> Option<Vec<u8>> {"
+].join("\n"),"bundle diagnostic counters");
+raidFraming=replaceOnce(raidFraming,"    if size == 0 || size > MAX_DECOMPRESSED_BYTES {\n        return None;","    if size == 0 || size > MAX_DECOMPRESSED_BYTES {\n        #[cfg(feature = \"desktop\")]\n        COMPANION_BUNDLE_SIZE_REJECTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);\n        return None;","count failed bundle sizes");
+raidFraming=replaceOnce(raidFraming,"    if size > left {\n        return None;","    if size > left {\n        #[cfg(feature = \"desktop\")]\n        COMPANION_BUNDLE_BUDGET_REJECTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);\n        return None;","count exhausted expansion budgets");
+raidFraming=replaceOnce(raidFraming,"    lz4_flex::decompress(&payload[6..], size).ok()","    let decoded = lz4_flex::decompress(&payload[6..], size).ok();\n    #[cfg(feature = \"desktop\")]\n    if decoded.is_none() { COMPANION_BUNDLE_INVALID.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }\n    decoded","count invalid compressed data");
+raidFraming=replaceOnce(raidFraming,"    fn a_read_decompresses_no_more_than_its_budget() {",[
+ "    fn companion_raid_larger_bundle_stays_bounded() {",
+ "        let inner = vec![7u8; 1_500_000];",
+ "        let packed = bundle(&inner);",
+ "        let payload = &packed[packed.iter().position(|&b| b == 0xFF).unwrap()..];",
+ "        new_read();",
+ "        assert_eq!(decompress_bundle(payload).unwrap(), inner);",
+ "        let mut oversize = vec![0xFF, 0xFF];",
+ "        oversize.extend_from_slice(&((MAX_DECOMPRESSED_BYTES + 1) as u32).to_le_bytes());",
+ "        oversize.push(0);",
+ "        assert!(decompress_bundle(&oversize).is_none());",
+ "        assert_eq!(MAX_DECOMPRESSED_PER_READ, 8_000_000);",
+ "    }",
+ "    #[test]",
+ "    fn a_read_decompresses_no_more_than_its_budget() {"
+].join("\n"),"test bounded larger bundles and rejects");
+prepared.set(raidFramingPath,raidFraming);
+plugins=prepared.get(pluginPath);
+plugins=replaceOnce(plugins,"                if !companion_policy::allows(&plugin.manifest.id, &d.name, map) { continue; }\n                let Some(data) = d.decode(body) else { continue };",[
+ "                if !companion_policy::allows(&plugin.manifest.id, &d.name, map) {",
+ "                    companion_policy::note_raid_decode(&plugin.manifest.id, &d.name, companion_policy::RaidDecodeResult::MapDenied);",
+ "                    continue;",
+ "                }",
+ "                let Some(data) = d.decode(body) else {",
+ "                    companion_policy::note_raid_decode(&plugin.manifest.id, &d.name, companion_policy::RaidDecodeResult::DecodeFailed);",
+ "                    continue;",
+ "                };",
+ "                companion_policy::note_raid_decode(&plugin.manifest.id, &d.name, companion_policy::RaidDecodeResult::Decoded);"
+].join("\n"),"local raid decoder diagnostics");
+plugins=replaceOnce(plugins,'    result["criticalQueueDrops"]=serde_json::json!(CRITICAL_DROPPED.load(Ordering::Relaxed));',[
+ '    result["criticalQueueDrops"]=serde_json::json!(CRITICAL_DROPPED.load(Ordering::Relaxed));',
+ '    result["raidDecoderCounts"]=companion_policy::raid_decode_diagnostics();',
+ '    let (size,budget,invalid)=crate::capture::framing::companion_bundle_diagnostics();',
+ '    result["bundleRejects"]=serde_json::json!({"size":size,"budget":budget,"invalid":invalid});'
+].join("\n"),"expose aggregate local raid and framing outcomes");
+prepared.set(pluginPath,plugins);
+
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
