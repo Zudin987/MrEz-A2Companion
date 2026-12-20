@@ -1708,6 +1708,28 @@ try{
   await page.evaluate(src=>emitWidget({standbyWallpaper:src,revision:4}),sharedPhoto);
   assert(await page.locator('.meter-header').evaluate((e,src)=>getComputedStyle(e,'::before').backgroundImage.includes(src),sharedPhoto));
   await page.evaluate(v=>emitWidget({...v,wallpaperRevision:0}),portraitFight);
+  // Boss HP / combat / PvP share the same meter width; standby can show both.
+  const boss={name:'Guardian Lord Nahma',percent:65.4,entity:99,age:1000,stale:false,eta:12000};
+  const other={name:'Dimensional Core',percent:42.0,entity:100,age:12000,stale:true,eta:null};
+  const kda={location:'Abyss',counts:{kill:3,death:1,assist:5},total:{kill:9,death:3,assist:12}};
+  const stack={...portraitFight,view:{...portraitFight.view,mapId:20,target:99},accessories:{bosses:[boss,other],pvp:kda}};
+  await page.evaluate(v=>emitWidget(v),stack);
+  await page.locator('.combat-boss-card').nth(1).getByText('Last known HP').waitFor();
+  await page.locator('.combat-kda').getByText('PvP session · Abyss').waitFor();
+  assert(await page.locator('#meter').evaluate(e=>{const b=e.querySelector('.combat-boss-stack').getBoundingClientRect(),h=e.querySelector('.meter-header').getBoundingClientRect(),p=e.querySelector('.combat-kda').getBoundingClientRect(),c=e.querySelector('.meter-content').getBoundingClientRect();return b.bottom<=h.top+1&&p.top>=c.bottom-1&&Math.abs(b.width-p.width)<=1}));
+  assert(await page.locator('#meter').evaluate(e=>e.classList.contains('has-matched-objective')));
+  await fits(page.locator('.hud'),page,'Abyss boss / DPS / PvP stack');
+  await preview(page,{path:path.join(output,'abyss-combat-stack.png')});
+  await page.evaluate(({boss,kda})=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,pvp:kda},accessories:{bosses:[boss],pvp:kda},prefs:{width:320,opacity:64}}),{boss,kda});
+  await page.locator('.standby-card .combat-boss-card').getByText('65.4%').waitFor();
+  assert(await page.locator('.standby-card .standby-pvp').isVisible());
+  assert(!await page.locator('.combat-kda').isVisible());
+  assert(await page.locator('#meter').evaluate(e=>e.querySelector('.combat-boss-stack').getBoundingClientRect().bottom<=e.querySelector('.standby-portrait').getBoundingClientRect().top+1));
+  await fits(page.locator('.hud'),page,'standby Boss HP and KDA');
+  await preview(page,{path:path.join(output,'standby-boss-kda.png')});
+  await page.evaluate(v=>emitWidget({...v,wallpaperRevision:0}),portraitFight);
+  await page.locator('.combat-boss-stack').waitFor({state:'hidden'});await page.locator('.combat-kda').waitFor({state:'hidden'});
+
   assert.match(await page.locator('.meter-header').evaluate(e=>getComputedStyle(e,'::before').backgroundImage),/standby\.webp/);
 
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'];const d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rollingPerformance:{ping:90,fps:75},performance:{ping:55,fps:120},rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});

@@ -874,7 +874,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 let performance=companion_performance::meter_reading(&state,game);
                                 let outside=state.data_storage.companion_meter_standby_area();
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
-                                    "outside":outside,\n                                    "mapId":state.data_storage.companion_map_id(),
+                                    "outside":outside,\n                                    "objectiveView":if plugin_on(&app,"objective-tracker"){crate::plugins::widgets::companion_objective_view()}else{None},\n                                    "mapId":state.data_storage.companion_map_id(),
                                     "ping":performance.as_ref().map(|(ping,_,_)|ping),
                                     "fps":performance.as_ref().map(|(_,fps,_)|fps),
                                     "rollingPerformance":performance.as_ref().map(|(_,_,rolling)|rolling)
@@ -1105,12 +1105,20 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  menus=menus.replace("pub(crate) fn menu_hides",fs.readFileSync(path.join(root,"native/companion_overlay_context.rs"),"utf8")+"\npub(crate) fn menu_hides");
  prepared.set(menusPath,menus);
  meterWidgets=prepared.get(meterWidgetsPath);
- meterWidgets=replaceOnce(meterWidgets,"fn last_sent() ->",`pub(crate) fn companion_meter_has_fight()->bool{
+ meterWidgets=replaceOnce(meterWidgets,"fn last_sent() ->",`pub(crate) fn companion_meter_has_panel()->bool{
     let sent=last_sent().lock().unwrap_or_else(|p|p.into_inner());
-    sent.get("pw_dps-meter_meter").is_some_and(|(_,v)|v.get("view").is_some_and(Value::is_object)&&!v.get("standby").is_some_and(Value::is_object))
+    sent.get("pw_dps-meter_meter").is_some_and(|(_,v)|v.get("view").is_some_and(Value::is_object)||v.get("standby").is_some_and(Value::is_object))
+}
+pub(crate) fn companion_objective_view()->Option<Value>{
+    const LABEL:&str="pw_objective-tracker_tracked-objectives";
+    if is_closed(LABEL){return None;}
+    let sent=last_sent().lock().unwrap_or_else(|p|p.into_inner());
+    let (_,v)=sent.get(LABEL)?;
+    let rows=v.get("view")?.get("rows")?.as_array()?;
+    Some(serde_json::json!({"map":v.get("companionMap")?,"sentAt":v.get("companionAt")?,"rows":rows.iter().take(4).cloned().collect::<Vec<_>>()}))
 }
 fn last_sent() ->`,"combat view identity");
- meterWidgets=replaceOnce(meterWidgets,'    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));','    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));\n    if id=="dps-meter" && name=="meter" {crate::game_menus::reconcile_combat(&app);}',"immediate combat handover");
+ meterWidgets=replaceOnce(meterWidgets,'    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));','    let mut data=data;\n    if id=="objective-tracker" && name=="tracked-objectives" && data.is_object(){\n        data["companionMap"]=serde_json::json!(app.try_state::<AppState>().and_then(|s|s.data_storage.companion_map_id()));\n        data["companionAt"]=serde_json::json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d|d.as_millis().min(i64::MAX as u128) as i64).unwrap_or(0));\n    }\n    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));\n    if id=="dps-meter" && name=="meter" {crate::game_menus::reconcile_combat(&app);}',"immediate combat handover");
  meterWidgets=replaceOnce(meterWidgets,'            if crate::app::widget_needs_focus_hold(&app, widget.label()) {','            if crate::game_menus::menu_hides(&app,widget.label()) {\n                crate::game_menus::hold_for_menu(&widget);\n            } else if crate::app::widget_needs_focus_hold(&app, widget.label()) {','existing widget menu hold');
  meterWidgets=replaceOnce(meterWidgets,'    } else if !super::hold_for_hotkey(&widget) && (starts_focus_hidden || crate::app::widget_needs_focus_hold(&app, widget.label())) {\n        crate::app::hold_widget_for_focus(&widget);\n    }','    } else if !super::hold_for_hotkey(&widget) {\n        if crate::game_menus::menu_hides(&app,widget.label()){crate::game_menus::hold_for_menu(&widget);}\n        else if starts_focus_hidden || crate::app::widget_needs_focus_hold(&app,widget.label()){crate::app::hold_widget_for_focus(&widget);}\n    }','new widget menu hold');
  meterWidgets=replaceOnce(meterWidgets,'    if !is_closed(window.label()) && crate::app::widget_needs_focus_hold(&app, window.label()) {\n        crate::app::hold_widget_for_focus(&window);\n    }','    if !is_closed(window.label()) {\n        if crate::game_menus::menu_hides(&app,window.label()){crate::game_menus::hold_for_menu(&window);}\n        else if crate::app::widget_needs_focus_hold(&app,window.label()){crate::app::hold_widget_for_focus(&window);}\n    }','widget hello menu hold');

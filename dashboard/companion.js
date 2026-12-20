@@ -637,7 +637,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   back.onclick=()=>{if(s.tab==="objective"){nav("meter");return;}nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
   page.append(back,heading);
   if(s.tab==="meter"){const navRow=make("div","pve-nav"),check=make("button","","PvE Stat Check →");check.type="button";check.onclick=()=>nav("pve-stat");const boss=make("button","","Boss HP →");boss.type="button";boss.onclick=()=>nav("objective");navRow.append(make("span","","DPS Meter"),boss,check);page.append(navRow);}
-  if(s.tab==="objective")page.append(make("p","page-description","Automatic fallback: Boss HP appears only when the combat meter is not visible. Tracking continues in the background."));else if(!enabled(s.id))page.append(make("p","page-description",s.desc));
+  if(s.tab==="objective")page.append(make("p","page-description","Integrated Boss HP follows the meter size and theme. In Abyss, objectives can appear above live DPS while PvP activity appears below. The independent overlay is a fallback when the meter is closed."));else if(!enabled(s.id))page.append(make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"+(s.id==="boss-telegraph"?" raid-compact-header":"")),toggle=make("label","modulehead"),info=make("span");
   const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
   info.append(make("b","",enabled(s.id)?"Assistant on":"Assistant off"),state);

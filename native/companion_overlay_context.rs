@@ -22,7 +22,7 @@ pub(crate) fn note_combat(view: Option<&serde_json::Value>) {
 }
 pub(crate) fn combat_meter_visible(app: &tauri::AppHandle) -> bool {
     const LABEL: &str = "pw_dps-meter_meter";
-    if crate::plugins::widgets::is_closed(LABEL) || !crate::plugins::widgets::companion_meter_has_fight() {return false;}
+    if crate::plugins::widgets::is_closed(LABEL) || !crate::plugins::widgets::companion_meter_has_panel() {return false;}
     app.get_webview_window(LABEL).is_some_and(|w|
         w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)
         && !crate::platform::window::is_hidden_in_place(&w)

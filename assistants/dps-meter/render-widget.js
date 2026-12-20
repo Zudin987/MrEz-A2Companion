@@ -128,6 +128,7 @@ function paint(){if(!current)return;root.hidden=false;
   if(action==="collapse"){collapsed=!collapsed;MeterRender.collapse(root,collapsed);return;}
   a2.widget.post({action,value}).catch(()=>{});
  });
+ CombatAccessories.render(root,current,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"pvp-collapse"}).catch(()=>{});});
  // One cached photo, one request per revision. Combat can be the first
  // visible mode after startup; artwork-free styles never need a new fetch.
  wallpaperDelivery.sync(current.wallpaperRevision,!!standby||prefs.headerStyle==="portrait");
