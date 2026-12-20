@@ -27,7 +27,7 @@ const MeterLogic=(()=>{
   standbyImageOpacity:[100,0,100],standbyPanel:["#191f29"],standbyRadius:[9,0,24],
   standbyNameFont:visualSpecs.fontFamily,standbyNameSize:[100,75,130],standbyPowerFont:visualSpecs.fontFamily,
   standbyPowerSize:[100,75,130],standbyIcon:[18,12,32],standbyAccent:["#e8cc9c"],
-  standbyIdleOpacity:[30,10,100],standbyHoverOpacity:[100,10,100],
+  standbyIdleOpacity:[45,10,100],standbyHoverOpacity:[100,10,100],
   standbyIdentity:[true],standbyEnergy:[true],standbyPerformance:[true]
  };
  const motionSpecs={motionBar:["smooth","off smooth flow shock trail neon segment"],motionRank:["slide","off slide spring fade"],motionNumbers:["instant","instant smooth rolling impact color"],motionEntry:["fade","off fade slide scale"],motionSpeed:[100,25,200],motionIntensity:[30,0,100],motionRankFlash:[true],motionBurst:[false],motionFirst:[false],motionLife:[true],motionBoss:[true],motionBest:[false],motionProtect:[true]};

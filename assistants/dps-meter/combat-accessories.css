@@ -39,7 +39,7 @@
 #meter .combat-kda-stat.kill strong{color:#82e1ac}#meter .combat-kda-stat.death strong{color:#ff9ca3}#meter .combat-kda-stat.assist strong{color:#93c5fd}
 #meter.has-matched-objective:not(.is-standby) .target-hp{display:none!important}
 /* When standby is stacked, fade the entire group together exactly once. */
-#meter.is-standby.has-combat-accessories{opacity:.6;transition:opacity .16s ease}
+#meter.is-standby.has-combat-accessories{opacity:.75;transition:opacity .16s ease}
 #meter.is-standby.has-combat-accessories:is(:hover,:focus-within,.tracking-open){opacity:calc(var(--overall,1)*var(--standby-hover,1))}
 #meter.is-standby.has-combat-accessories .standby-card{overflow:hidden;border-radius:var(--card-radius,8px)}
 #meter.is-standby.has-combat-accessories :is(.standby-portrait,.standby-stats,.combat-boss-stack,.standby-pvp){opacity:1}
