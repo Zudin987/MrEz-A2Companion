@@ -361,8 +361,11 @@ const MeterRender=(()=>{
   put(state.margin,Number.isFinite(margin)?(margin>=0?"+":"−")+MeterLogic.elapsed(Math.abs(margin))+" margin":raidTimers?"Margin —":"");
   state.enrage.dataset.urgency=prediction&&prediction.remaining<=15000?"critical":prediction&&prediction.remaining<=60000?"soon":"normal";
   state.margin.dataset.quality=Number.isFinite(margin)?margin>=0?"good":"bad":"unknown";
-  put(state.partyNow,historical?"—":MeterLogic.fmt(view?.partyCurrentDps));
-  put(state.partyAvg,MeterLogic.fmt(view?.partyAverageDps??(Number.isFinite(view?.total)&&view?.duration>0?view.total*1000/view.duration:null)));
+  // Use compact units in the fallback summary even when player rows use full numbers.
+  const rate=style.rateSuffix===true;
+  const average=view?.partyAverageDps??(Number.isFinite(view?.total)&&view?.duration>0?view.total*1000/view.duration:null);
+  put(state.partyNow,historical?"—":MeterLogic.numberLabel(view?.partyCurrentDps,"original",rate));
+  put(state.partyAvg,MeterLogic.numberLabel(average,"original",rate));
   for(const [btn,k,label] of [[state.metricHead,"metric",metric==="damage"?"Damage":"Avg DPS"],[state.shareHead,"share",style.percentBasis==="leader"?"Lead %":"Share"],[state.nowHead,"currentDps","Now"],[state.damageHead,"damage","Dmg"]]){put(btn,label);btn.dataset.sort=state.sortKey===k?(state.descending?"descending":"ascending"):"none";btn.setAttribute("aria-label","Sort by "+label+(state.sortKey===k?(state.descending?", descending":", ascending"):""));}
   const order=rows.map(r=>r.id).join(","),changed=order!==state.order,active=!root.classList.contains("no-motion")&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;const ctx={active,fight:String(view?.id??"")+":"+String(view?.target??""),budget:8};const animate=active&&style.motionRank!=="off";
  const old=new Map();if(changed&&animate)for(const [id,e] of state.rows)old.set(id,e.line.getBoundingClientRect().top);

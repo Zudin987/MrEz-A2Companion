@@ -1721,7 +1721,8 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter[data-group-dps-size]:not([data-group-dps-size=auto],[data-header-style=relay]) .group-pace .group-pace-required{
  font-size:clamp(11px,calc(var(--required-size)*var(--v-number-size,1)),21px);
 }
-.meter[data-group-dps-size]:not([data-group-dps-size=auto],[data-header-style=relay]) .party-values .party-now{
+.meter[data-group-dps-size]:not([data-group-dps-size=auto],[data-header-style=relay]) .party-values .party-now,
+.meter.historical[data-group-dps-size]:not([data-group-dps-size=auto],[data-header-style=relay]) .party-values .party-avg{
  font-size:clamp(12px,calc(var(--pace-size)*.8),22px);
 }
 .meter[data-group-dps-size=small]:not([data-header-style=relay]) .group-pace{
@@ -1829,3 +1830,11 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter[data-group-dps-size=small] :is(.group-pace-value,.group-pace-required){flex-shrink:0}
 .meter[data-group-dps-size=large].narrow .group-pace .group-pace-value{font-size:clamp(17px,calc(22px * var(--v-number-size,1)),24px)}
 .meter[data-header-style=split].narrow .group-pace .group-pace-value{font-size:min(22px,calc(var(--pace-size)*var(--v-number-size,1)))}
+
+/* Party summary can be shown without a boss pace estimate. Keep each rate
+   together and let the average move to its own line before it clips. */
+.meter .party-values{min-width:0;flex-wrap:wrap;justify-content:flex-end;row-gap:2px}
+.meter .party-summary>span{flex-shrink:0}
+.meter[data-header-style=ledger] .meter-summary .clock,
+.meter[data-header-style=frost] .meter-summary .clock{flex-shrink:0}
+.meter.hp-strip.narrow .target-hp[data-stale] .target-hp-label{font-size:12px}

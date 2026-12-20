@@ -510,6 +510,9 @@ for(const headerStyle of ["framed","strong","transparent","boss"]){
  assert.equal(m.completeLook({headerStyle}).headerStyle,headerStyle);
 }
 assert.equal(m.headerPresentation(m.appearanceDefaults).strip,false);
+assert.deepEqual({...m.headerPresentation({headerStyle:"relay"})},{strip:true,size:"small"});
+assert.equal(m.numberLabel(null,"original",true),"—");
+assert.equal(m.numberLabel(12345678,"original",true),"12.35M/s");
 assert.equal(m.headerPresentation({...m.appearanceDefaults,hpLayout:"strip"}).strip,true);
 assert.deepEqual({...m.cosmeticPatch({groupDpsSize:"large",hpLayout:"separate",rowGap:90,opacity:100})},{groupDpsSize:"large",hpLayout:"separate",rowGap:12});
 assert.deepEqual({...m.appearance({groupDpsSize:"unknown",hpLayout:"unknown"})},{});

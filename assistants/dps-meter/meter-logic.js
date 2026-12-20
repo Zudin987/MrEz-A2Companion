@@ -12,11 +12,11 @@ const MeterLogic=(()=>{
   ledger:"medium",frost:"small",fantasy:"large",minimal:"small",relay:"small",
   split:"large",portrait:"medium",silk:"medium",eclipse:"large",forge:"medium",tide:"small"
  });
- function headerPresentation(style){
-  const themed=Object.hasOwn(headerSizes,style.headerStyle);
+ function headerPresentation({headerStyle,hpLayout="auto",groupDpsSize="auto"}){
+  const themed=Object.hasOwn(headerSizes,headerStyle);
   return {
-   strip:style.hpLayout==="strip"||(style.hpLayout==="auto"&&themed),
-   size:style.groupDpsSize==="auto"?(themed?headerSizes[style.headerStyle]:"auto"):style.groupDpsSize
+   strip:hpLayout==="strip"||(hpLayout==="auto"&&themed),
+   size:groupDpsSize==="auto"&&themed?headerSizes[headerStyle]:groupDpsSize
   };
  }
  Object.assign(visualSpecs,{groupDpsSize:["auto","auto small medium large"],hpLayout:["auto","auto strip separate"]});
