@@ -129,7 +129,7 @@ const MeterLogic=(()=>{
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";if(metric==="jitter")return value>25?"bad":value>=10?"warn":"good";return "unknown";}
  function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:20;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
  function trialRemaining(v){
-  if(!v?.dummy||v.idle||v.ended||v.retained||![60,180,300].includes(v.dummySeconds)||!Number.isFinite(v.elapsed))return null;
+  if(!v?.dummy||v.idle||v.ended||v.retained||![30,60,120,180,300].includes(v.dummySeconds)||!Number.isFinite(v.elapsed))return null;
   return Math.max(0,v.dummySeconds-Math.floor(Math.max(0,v.elapsed)/1000));
  }
  function lateStart(v){return !v.dummy&&Number.isFinite(v.initialHpPercent)&&v.initialHpPercent<95;}
@@ -145,7 +145,7 @@ const MeterLogic=(()=>{
   return "Good";
  }
  function eligibleRecord(v){
-  return coverage(v)==="Good"&&(v.dummy?v.outcome==="timed"&&[60,180,300].includes(v.dummySeconds)&&v.duration===v.dummySeconds*1000:v.outcome==="kill"||v.outcome==="wipe");
+  return coverage(v)==="Good"&&(v.dummy?v.outcome==="timed"&&[30,60,120,180,300].includes(v.dummySeconds)&&v.duration===v.dummySeconds*1000:v.outcome==="kill"||v.outcome==="wipe");
  }
  function predictionReady(v){
   return !!v&&!v.dummy&&!v.ended&&!v.idle&&!v.retained&&!v.truncated&&!lateStart(v)&&v.groupCoverage!==false&&
@@ -277,6 +277,15 @@ function effectiveness(r){
  return {events,direct,crit:rate(crit),double:rate(double),perfect:rate(perfect),multi:rate(multi),front:rate(front),back:rate(back),shield:rate(shield),parry:rate(parry),perfectBlock:rate(perfectBlock),composition,criticalAverage:composition&&crit?critPrimary/crit:null,noncriticalAverage:composition&&direct>crit?noncritPrimary/(direct-crit):null};
 }
 function compareFights(a,b){const own=x=>rows(x).find(r=>r.own),ar=own(a),br=own(b);if(!ar||!br)return null;const comparable=eligibleRecord(a)&&eligibleRecord(b)&&a.outcome===b.outcome&&ar.name!=="You"&&!!a.targetName&&a.targetName===b.targetName&&!!ar.job&&job(ar.job)===job(br.job)&&!!ar.name&&ar.name===br.name&&a.mapId===b.mapId&&a.npc===b.npc&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated&&a.skillDetailsComplete!==false&&b.skillDetailsComplete!==false&&a.serverId===b.serverId&&a.serverId!==0&&!!a.dummy===!!b.dummy&&(!a.dummy||(a.duration===b.duration&&a.dummySeconds===b.dummySeconds&&a.outcome===b.outcome));const ae=effectiveness(ar),be=effectiveness(br),changes={};for(const k of ['crit','double','perfect','multi','front','back','shield','parry','perfectBlock'])if(Number.isFinite(ae?.[k])&&Number.isFinite(be?.[k]))changes[k]=be[k]-ae[k];const training=a.dummy===true&&b.dummy===true;const sameDuration=Number.isFinite(a.duration)&&a.duration===b.duration;return {comparable,changes,training,sameDuration,dps:Number.isFinite(ar.dps)&&Number.isFinite(br.dps)?br.dps-ar.dps:null,damage:Number.isFinite(ar.damage)&&Number.isFinite(br.damage)?br.damage-ar.damage:null,duration:Number.isFinite(a.duration)&&Number.isFinite(b.duration)?b.duration-a.duration:null};}
+function trainingStats(history,v){
+ const own=rows(v).find(r=>r.own);
+ if(!v?.dummy||v.outcome!=="timed"||!eligibleRecord(v)||!own?.name||own.name==="You"||!own.job||!Number.isFinite(own.dps)||!v.serverId)return null;
+ const match=x=>x.dummy===true&&x.outcome==="timed"&&x.dummySeconds===v.dummySeconds&&x.duration===v.duration&&x.serverId===v.serverId&&x.mapId===v.mapId&&x.npc===v.npc&&x.captureScope===v.captureScope&&x.ownName===own.name&&x.ownClass===job(own.job)&&!x.truncated&&!x.detailsLimited&&x.skillDetailsComplete!==false&&x.groupCoverage!==false&&!x.observedOnly&&!x.unresolvedActors&&Number.isFinite(x.ownDps)&&x.ownDps>0;
+ const recent=history.filter(x=>x.id!==v.id&&match(x)).sort((a,b)=>(b.last||0)-(a.last||0));
+ const values=[own.dps,...recent.slice(0,4).map(x=>x.ownDps)],mean=values.reduce((a,b)=>a+b,0)/values.length;
+ const deviation=mean>0?Math.sqrt(values.reduce((a,b)=>a+(b-mean)**2,0)/values.length)/mean*100:null;
+ return {best:Math.max(own.dps,...recent.map(x=>x.ownDps)),runs:values.length,spread:values.length>=3?deviation:null};
+}
 function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name||own.name==="You"||!own.job||coverage(v)!=="Good"||v.dummy||v.npc==null||v.mapId==null||!v.captureScope)return null;return history.filter(x=>eligibleRecord(x)&&x.outcome==="kill"&&!x.truncated&&x.npc===v.npc&&x.mapId===v.mapId&&x.ownName===own.name&&x.serverId===v.serverId&&x.serverId!==0&&x.ownClass===job(own.job)&&x.captureScope===v.captureScope&&Number.isFinite(x.ownDps)).sort((a,b)=>b.ownDps-a.ownDps)[0]||null;}
 // Leave one skill out of the direct-hit pool. Weight by observed hits,
  // never by damage or by averaging the percentages of different skills.
@@ -441,6 +450,6 @@ function objectiveCards(source,map,now=Date.now()){
   if(view?.history)return {bosses:[],pvp:null};
   return {bosses:(!view||abyss)?objectiveCards(source,map,now):[],pvp:(!view||abyss)?pvp||null:null};
  }
-return {objectiveCards,abyssAccessories,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {objectiveCards,abyssAccessories,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
 
