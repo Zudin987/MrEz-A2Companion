@@ -1,7 +1,7 @@
 // Build only from packaged, static UI labels. No live game or user data.
 import fs from "node:fs";
 import path from "node:path";
-const modules=[["dps-meter","meter","DPS Meter"],["boss-telegraph","raid","Raid Assistant"],["heal-alert","combat","Cooldowns & Buffs"],["objective-tracker","objective","Boss HP Tracker"],["black-cloud-cards","utility","Black Cloud Shop"],["hidden-cube-radar","cube","Hidden Cube Radar"],["event-timers","timers","Event Timers"],["performance-monitor","performance","Ping & FPS"],["combat-pulse","pulse","Combat Pulse"]];
+const modules=[["dps-meter","meter","DPS Meter"],["boss-telegraph","raid","Raid Assistant"],["heal-alert","combat","Combat Tracker"],["objective-tracker","objective","Boss HP Tracker"],["black-cloud-cards","utility","Black Cloud Shop"],["hidden-cube-radar","cube","Hidden Cube Radar"],["event-timers","timers","Event Timers"],["performance-monitor","performance","Ping & FPS"],["combat-pulse","pulse","Combat Pulse"]];
 const safe=/^[A-Za-z][A-Za-z0-9_-]{0,79}$/;
 const text=s=>s.replace(/<[^>]*>/g," ").replace(/&(?:amp|quot|lt|gt|nbsp|#39);/g,e=>({"&amp;":"&","&quot;":'"',"&lt;":"<","&gt;":">","&nbsp;":" ","&#39;":"'" }[e]||" ")).replace(/\s+/g," ").trim();
 // Transient confirmations are not settings and must never be search destinations.
@@ -79,4 +79,5 @@ export function buildSettingsIndex(bundle){
  }
  return rows;
 }
+
 

@@ -27,7 +27,7 @@ for (const id of tools) {
 const cooldownDest=path.join(bundle,'heal-alert');
 fs.rmSync(cooldownDest,{recursive:true,force:true});
 fs.mkdirSync(cooldownDest,{recursive:true});
-for(const name of ['manifest.json','index.html','plugin.js','widget.html','render-widget.js'])fs.copyFileSync(new URL('cooldown-tracker/'+name,src),path.join(cooldownDest,name));
+for(const name of ['manifest.json','index.html','plugin.js','widget.html','render-widget.js','combo-model.js','combo-controller.js','combat-tracker.css'])fs.copyFileSync(new URL('cooldown-tracker/'+name,src),path.join(cooldownDest,name));
 for(const name of ['runtime.js','widget.js','widget.css','tools.css'])fs.copyFileSync(new URL('shared/'+name,src),path.join(cooldownDest,name));
 for(const name of ['assistant.css','assistant-layout.js'])fs.copyFileSync(new URL('../dashboard/'+name,src),path.join(cooldownDest,name));
 // Keep the user's original event PNGs in one source folder; stage them for the timer assistant.
@@ -72,6 +72,10 @@ const legacySkillIndex=JSON.parse(fs.readFileSync(path.join(skillDir,'skill-inde
 const screenshots=JSON.parse(fs.readFileSync(path.join(skillDir,'MrEz_Screenshot_Skill_Lookup.json'),'utf8'));
 const skillCatalog=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/skills/en.json'),'utf8'));
 const skillIndex=mergeSkillIcons(legacySkillIndex,screenshots,skillCatalog);
+// Use the same pinned game catalogue as the meter, not a second network feed.
+const trackerCatalog=Object.entries(skillCatalog).filter(([id,name])=>/^1[1-9]\d{6}$/.test(id)&&typeof name==='string'&&name.trim()).map(([id,name])=>[Number(id),name]);
+fs.writeFileSync(path.join(cooldownDest,'combo-catalog.js'),'globalThis.CompanionComboCatalog='+JSON.stringify(trackerCatalog)+';\n');
+
 for(const file of new Set([...Object.values(skillIndex.byId),...Object.values(skillIndex.byName),...Object.values(skillIndex.byClassName).flatMap(Object.values),...Object.values(screenshots.byClassName).flatMap(Object.values)])){
  if(typeof file!=='string'||!/^[A-Za-z0-9_]+\.webp$/.test(file)||!fs.statSync(path.join(skillDir,file)).isFile())throw Error('Missing or invalid local skill icon: '+file);
  const bytes=fs.readFileSync(path.join(skillDir,file));
@@ -99,5 +103,6 @@ function fingerprint(dir){
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse']){
  const dir=path.join(bundle,id);fs.writeFileSync(path.join(dir,'companion-build.sha256'),fingerprint(dir)+'\n');
 }
+
 
 

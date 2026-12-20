@@ -1,7 +1,7 @@
 // Included in plugins/widgets.rs; only the trusted settings window can invoke these commands.
-const PROFILE_WIDGETS: [(&str, &str); 10] = [
+const PROFILE_WIDGETS: [(&str, &str); 15] = [
     ("dps-meter","meter"), ("boss-telegraph","callout"), ("boss-telegraph","bingo"),
-    ("heal-alert","cooldowns"), ("heal-alert","buffs"), ("objective-tracker","tracked-objectives"),
+    ("heal-alert","cooldowns"), ("heal-alert","buffs"), ("heal-alert","combos"), ("heal-alert","combo-1"), ("heal-alert","combo-2"), ("heal-alert","combo-3"), ("heal-alert","combo-4"), ("objective-tracker","tracked-objectives"),
     ("hidden-cube-radar","radar"), ("hidden-cube-radar","navigation"), ("event-timers","event-timers"), ("combat-pulse","floater"),
 ];
 const PROFILE_PERFORMANCE: (&str,&str) = ("performance-monitor","performance");
@@ -65,7 +65,7 @@ fn preferred_display(point: (i32,i32), size: (u32,u32), displays: &[(String,Work
 }
 
 fn validate_profile_positions(rows: &[CompanionProfilePosition]) -> Result<(),String> {
-    if rows.is_empty() || rows.len()>PROFILE_WIDGETS.len()+1 {return Err("Choose a profile with 1–11 overlay positions.".into());}
+    if rows.is_empty() || rows.len()>PROFILE_WIDGETS.len()+1 {return Err("Choose a profile with 1–16 overlay positions.".into());}
     let mut seen=std::collections::HashSet::new();
     let allowed: std::collections::HashSet<_>=profile_labels().collect();
     for row in rows {
@@ -228,3 +228,4 @@ mod companion_profile_tests{
         assert!(validate_profile_positions(&[]).is_err());
     }
 }
+

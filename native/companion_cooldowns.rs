@@ -11,7 +11,7 @@ static MODES:AtomicU8=AtomicU8::new(0);
 pub fn modes(cooldowns:bool,buffs:bool){
  let next=u8::from(cooldowns)|(u8::from(buffs)<<1);
  let old=MODES.swap(next,Ordering::AcqRel);
- if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();}if next&2==0{s.buffs.clear();s.ended_buffs.clear();s.clock=None;}}
+ if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();s.cast_stamps.clear();}if next&2==0{s.buffs.clear();s.ended_buffs.clear();s.clock=None;}}
 }
 pub fn tracking_enabled()->bool{MODES.load(Ordering::Acquire)!=0}
 pub fn wanted(op:&[u8])->bool{
@@ -123,6 +123,14 @@ struct Skill {
 
 fn record_cast(s: &mut State, cast: Cast, now: Instant) {
     let id = group(cast.skill);
+    // Keep an independent bounded timestamp even when no cooldown is reported.
+    let stamp=wall_ms();
+    if s.cast_stamps.get(&id).is_none_or(|(at,seq)|*seq!=cast.sequence||stamp.saturating_sub(*at)>100){
+        if !s.cast_stamps.contains_key(&id)&&s.cast_stamps.len()>=LIMIT {
+            if let Some(old)=s.cast_stamps.iter().min_by_key(|(_,v)|v.0).map(|(&id,_)|id){s.cast_stamps.remove(&old);}
+        }
+        s.cast_stamps.insert(id,(stamp,cast.sequence));
+    }
     let prior = s.rows.get(&id);
     if prior.and_then(|skill| skill.last_cast).is_some_and(|(skill, sequence, at)| {
         skill == cast.skill && sequence == cast.sequence
@@ -211,12 +219,12 @@ fn record_update(s: &mut State, skill: u32, ms: u32, now: Instant) {
 struct Buff{abnormal:u32,deadline:Instant}
 
 #[derive(Default)]
-struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,buffs:BTreeMap<i32,Buff>,ended_buffs:BTreeSet<u32>,clock:Option<i64>}
+struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,cast_stamps:BTreeMap<u32,(i64,u8)>,buffs:BTreeMap<i32,Buff>,ended_buffs:BTreeSet<u32>,clock:Option<i64>}
 static LIVE:OnceLock<Mutex<State>>=OnceLock::new();
 fn live()->&'static Mutex<State>{LIVE.get_or_init(||Mutex::new(State::default()))}
 fn reset_if(s:&mut State,actor:Option<i64>,identity:&str){
  if s.actor!=actor||s.identity!=identity||actor.is_none()||identity.is_empty(){
-  s.rows.clear();s.buffs.clear();s.ended_buffs.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
+  s.rows.clear();s.cast_stamps.clear();s.buffs.clear();s.ended_buffs.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
  }
 }
 pub fn clear(){let mut s=live().lock().unwrap_or_else(|p|p.into_inner());*s=State::default();}
@@ -271,6 +279,12 @@ pub fn snapshot(actor:Option<i64>,identity:&str)->Vec<Row>{
  if MODES.load(Ordering::Relaxed)&1==0{return Vec::new()}
  let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,actor,identity);
  rows_at(&s,Instant::now())
+}
+pub fn cast_snapshot(actor:Option<i64>,identity:&str)->Vec<serde_json::Value>{
+ if MODES.load(Ordering::Relaxed)&1==0{return Vec::new()}
+ let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,actor,identity);
+ let now=wall_ms();s.cast_stamps.retain(|_,(at,_)|now.saturating_sub(*at)<=5000);
+ s.cast_stamps.iter().map(|(&id,&(at,_))|serde_json::json!({"id":id,"at":at})).collect()
 }
 // Use the pinned parser's strict add/change/remove/list layouts. Keep only
 // timed abnormalities on our own character, never the combat history.
@@ -408,3 +422,4 @@ pub fn resources()->(usize,usize){
  let state=live().lock().unwrap_or_else(|e|e.into_inner());
  (state.rows.len(),state.buffs.len())
 }
+

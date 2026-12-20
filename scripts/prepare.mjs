@@ -1149,8 +1149,8 @@ plugins=replaceOnce(plugins,'                        let frames = fps::poll(comp
  '                                let actor=state.data_storage.local_player_id();',
  '                                let identity=state.data_storage.local_character_name().map(|name|format!("{}:{}",state.data_storage.own_server(),name)).unwrap_or_default();',
  '                                let dead=state.data_storage.own_hp().is_some_and(|(hp,_)|hp==0);if dead{companion_cooldowns::clear();}let rows:Vec<_>=companion_cooldowns::snapshot(actor,&identity).into_iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"remaining":r.remaining,"chargeTracked":r.charge_tracked,"charges":r.charges,"max":r.max,"next":r.next,"estimated":r.estimated})).collect();',
- '                                let (buffs,ended_buffs)=companion_cooldowns::buff_snapshot(actor,&identity);if companion_cooldowns::buffs_enabled()&&plugin_on(&app,"dps-meter"){emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionBuffSample","data":{"identity":identity,"buffs":buffs}}));}',
- '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"dead":dead,"identity":identity,"rows":rows,"buffs":buffs,"endedBuffs":ended_buffs}}));',
+ '                                let casts=companion_cooldowns::cast_snapshot(actor,&identity);let (buffs,ended_buffs)=companion_cooldowns::buff_snapshot(actor,&identity);if companion_cooldowns::buffs_enabled()&&plugin_on(&app,"dps-meter"){emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionBuffSample","data":{"identity":identity,"buffs":buffs}}));}',
+ '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"dead":dead,"identity":identity,"rows":rows,"casts":casts,"buffs":buffs,"endedBuffs":ended_buffs}}));',
  '                            }',
  '                        } else if !tracker_connected || !plugin_on(&app,"heal-alert") {',
  '                            companion_cooldowns::clear();',
@@ -1382,7 +1382,7 @@ pub(crate) async fn plugin_widget_recover(app: tauri::AppHandle, window: tauri::
     let id=window_plugin(&window, plugin.as_deref())?;
     require(&app,&id,"widgets")?;
     if !matches!((id.as_str(),name.as_str()),
-        ("dps-meter","meter"|"player-details") | ("heal-alert","cooldowns"|"buffs") |
+        ("dps-meter","meter"|"player-details") | ("heal-alert","cooldowns"|"buffs"|"combos"|"combo-1"|"combo-2"|"combo-3"|"combo-4") |
         ("performance-monitor","performance") | ("event-timers","event-timers")) {
         return Err("This overlay does not support renderer recovery.".into());
     }

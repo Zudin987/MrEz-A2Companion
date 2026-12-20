@@ -82,7 +82,7 @@
    const overview=make("section","");overview.className="surface";cooldown.before(overview);
    overview.append(field("cooldown-enabled"),field("buff-enabled"),field("overlay"),get("tracking-status"),get("feedback"),get("save-state"),get("buff-save-state"));
    const preview=get("tracker-preview-toggle");if(get("tracker-layout-preview").hidden)preview.click();preview.hidden=true;
-   pages("tracker-pages",cooldown,[["cooldowns","Cooldowns",[cooldown]],["buffs","Buffs",[buff]],["appearance","Appearance",[display]]]);
+   pages("tracker-pages",cooldown,[["cooldowns","Cooldowns",[cooldown]],["buffs","Buffs",[buff]],["combos","Combos",[get("combo-section")]],["appearance","Appearance",[display]]]);
   }else if(get("record-fps")){
    const recording=field("record-fps").closest(".surface"),history=get("days").closest(".surface");
    const note=make("p","The meter has its own performance footer. Use a separate panel only if you want a second readout.");note.className="muted";
@@ -433,4 +433,5 @@ document.addEventListener("keydown",event=>{
  event.preventDefault();
  window.parent.postMessage("companion:quick-navigation","*");
 });
+
 
