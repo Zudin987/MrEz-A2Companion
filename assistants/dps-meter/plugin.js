@@ -7,10 +7,17 @@ const managed=(look)=>({...look,...managedMeter});
 let prefs=managed(defaults),history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastFinalSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="live",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
 let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
-const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
+let combatMenuOpen=false;
+function protectedResult(now=Date.now()){
+ const v=live||retained;
+ if(!combatMenuOpen||standbyForIdle||!v||v.dummy||v.mapId!==standbyTelemetry?.mapId||!Number.isFinite(idleSince)||now-idleSince>=120000)return null;
+ return v.outcome==="kill"||v.outcome==="wipe"||MeterLogic.rows(v).some(r=>r.own&&r.dead)?v:null;
+}
+const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:protectedResult()||MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
+a2.on("gameMenu",value=>{combatMenuOpen=value===true;if(ready)paint(true)});
 function scheduleIdlePaint(){
  const mode=MeterLogic.visibilityMode(prefs.visibilityMode);
- const deadline=(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;
+ const deadline=protectedResult()?idleSince+120000:(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;
  if(idleDeadline===deadline&&idleTimer!==null)return;
  clearTimeout(idleTimer);idleTimer=null;idleDeadline=deadline;
  const remaining=deadline===null?0:deadline-Date.now();
@@ -300,15 +307,16 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
  if(visible&&activeMeterTab==="settings")Companion.put($("idle-effective"),"Currently: "+(output.kind==="fight"?"Combat results. ":output.kind==="standby"?"Standby. ":"No meter window. ")+output.reason);
  if(output.kind==="standby"){
    const standby={...StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow),pvp:pvpCollapsed?null:pvp?.view()||null};
+   const accessories=MeterLogic.abyssAccessories(standbyTelemetry?.mapId,null,standbyTelemetry?.objectiveView,standby.pvp);
    const look=MeterLogic.standbyLook(prefs);
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
-   void overlay({standby,wallpaperRevision,prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys,trackingUi:trackingUi()}});
+   void overlay({standby,accessories,wallpaperRevision,prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys,trackingUi:trackingUi()}});
    return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(output.kind==="hidden"){void overlay(null);return;}
- const displayed=quickFight||shown,best=displayed.ended&&displayed.outcome==="kill"&&MeterLogic.coverage(displayed)==="Good"?MeterLogic.personalBest(history,displayed):null,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,personalBest:!!best&&best.id===displayed.id,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};void overlay({view,wallpaperRevision,prefs:{...combatPrefs(displayed),trackingUi:trackingUi(),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,best=displayed.ended&&displayed.outcome==="kill"&&MeterLogic.coverage(displayed)==="Good"?MeterLogic.personalBest(history,displayed):null,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,personalBest:!!best&&best.id===displayed.id,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};const accessories=MeterLogic.abyssAccessories(standbyTelemetry?.mapId,quickFight?{history:true}:view,standbyTelemetry?.objectiveView,pvpCollapsed?null:pvp?.view()||null);void overlay({view,accessories,wallpaperRevision,prefs:{...combatPrefs(displayed),trackingUi:trackingUi(),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -343,7 +351,7 @@ a2.on("companionStandby",value=>{
  if(!live||live.idle||wasOutside||value?.outside||activeMeterTab==="appearance")paint();
 });
 a2.on("game",value=>{
- gameRunning=value?.running===true;
+ gameRunning=value?.running===true;if(!gameRunning)combatMenuOpen=false;
  if(!gameRunning){pvpAccuracy.reset();pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false});buffSample=null;standbyTelemetry=null;forgetEncounter();}
  paint();
 });

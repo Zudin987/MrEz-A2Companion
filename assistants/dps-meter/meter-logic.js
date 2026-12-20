@@ -421,6 +421,24 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const value=x=>Number.isFinite(x)&&x>=0?x:null;
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
-return {headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+function objectiveCards(source,map,now=Date.now()){
+  if(!source||!Number.isSafeInteger(map)||map!==source.map||!Number.isFinite(source.sentAt)||now<source.sentAt||now-source.sentAt>15000||!Array.isArray(source.rows))return [];
+  return source.rows.slice(0,4).flatMap(r=>{
+   if(!r||typeof r.name!=="string"||!r.name.trim()||!Number.isFinite(r.percent)||r.percent<=0||r.percent>100||/preview|defeated|dead|waiting|unknown/i.test(String(r.status||"")))return [];
+   const elapsed=now-source.sentAt;
+   const age=Number.isFinite(r.age)&&r.age>=0?r.age+elapsed:null;
+   // Without measured age do not claim a fresh HP reading.
+   const stale=age===null||age>5000||/stale|last known|old/i.test(String(r.status||""));
+   if(age!==null&&age>30000)return [];
+   return [{name:r.name.trim().slice(0,100),percent:r.percent,entity:Number.isSafeInteger(r.entity)?r.entity:Number.isSafeInteger(r.key)?r.key:null,age,stale,eta:!stale&&Number.isFinite(r.eta)&&r.eta>=0?r.eta:null}];
+  });
+ }
+ function abyssAccessories(map,view,source,pvp,now=Date.now()){
+  const abyss=Number.isSafeInteger(map)&&map>=20&&map<=23;
+  // Never show a live boss or KDA overlay on an archived fight.
+  if(view?.history)return {bosses:[],pvp:null};
+  return {bosses:(!view||abyss)?objectiveCards(source,map,now):[],pvp:(!view||abyss)?pvp||null:null};
+ }
+return {objectiveCards,abyssAccessories,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
 

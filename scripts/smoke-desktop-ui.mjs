@@ -176,6 +176,7 @@ try{
   if(['overview','meter','overlay-visibility','preferences','directory'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
   if(tab==='diagnostics'){await route('preferences');await shell.locator('#preference-pages-help-tab').click();return shell.locator('#help-page').click()}
   if(tab==='pve-stat'){await route('meter');return shell.getByRole('button',{name:'PvE Stat Check →',exact:true}).click()}
+  if(tab==='objective'){await route('meter');return shell.getByRole('button',{name:'Boss HP →',exact:true}).click()}
   await route('directory');return shell.locator('#cards [data-route="'+tab+'"]').click();
  };
  await shell.locator('#session-list .session-row').first().waitFor();
@@ -196,10 +197,10 @@ try{
  assert(await shell.locator('#exit-dialog').isVisible());await shell.locator('#exit-cancel').click();
  await shell.evaluate(()=>window.exitFailure=false);await shell.locator('#quit').click();await shell.locator('#exit-confirm').click();await shell.locator('#exit-dialog').waitFor({state:'hidden'});
  assert.deepEqual(await shell.evaluate(()=>window.exitCalls),['close_settings_window','quit_app','quit_app']);
- await shell.locator('#activeCount').filter({hasText:'8 of 9 enabled'}).waitFor();
+ await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  const meterToggle=shell.locator('#cards input[aria-label="Enable DPS Meter"]');assert(!await meterToggle.isChecked());await meterToggle.click();
  await shell.waitForFunction(()=>document.querySelector('.mark').naturalWidth>0);
- await shell.locator('#activeCount').filter({hasText:'9 of 9 enabled'}).waitFor();
+ await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.locator('#connection').filter({hasText:'Connected'}).waitFor();
  assert(!await shell.locator('.connection-guide').isVisible());await shell.locator('#check-overlays').click();await shell.locator('#overlay-check-result').getByText(/Visible at last check: DPS Meter/).waitFor();
  await shell.keyboard.press('Control+k');await shell.locator('#quick-dialog').waitFor();await shell.locator('#quick-query').fill('performance');
@@ -246,9 +247,9 @@ try{
 
  const stableMeter=await shell.locator('#cards input[aria-label="Enable DPS Meter"]').elementHandle();
  const cubeToggle=shell.locator('#cards input[aria-label="Enable Hidden Cube Radar"]');
- assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'8 of 9 enabled'}).waitFor();
+ assert(await cubeToggle.isEnabled());await cubeToggle.focus();await cubeToggle.press('Space');await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  assert(await cubeToggle.evaluate(e=>e===document.activeElement),'Switch lost keyboard focus after save');assert(await stableMeter.evaluate(e=>e.isConnected),'Unchanged assistant should retain its DOM control');
- await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'9 of 9 enabled'}).waitFor();
+ await cubeToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 8 enabled'}).waitFor();
  await shell.evaluate(()=>window.failEnable=true);await cubeToggle.click();await shell.locator('#notice-text').getByText('Simulated settings failure',{exact:true}).waitFor();assert(await cubeToggle.isChecked(),'Failed switch must roll back');await shell.evaluate(()=>window.failEnable=false);await shell.locator('#notice-dismiss').click();
  await shell.locator('#notice').waitFor({state:'hidden'});
  await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,gameOpen:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
@@ -294,7 +295,7 @@ try{
 
  await shell.setViewportSize({width:1107,height:999});
  assert.equal(await shell.locator('#visibility tbody tr').count(),9);
- assert.equal(await shell.locator('#visibility input').count(),26);
+ assert.equal(await shell.locator('#visibility input').count(),25);
  assert.equal(await shell.locator('#visibility .managed-note').textContent(),'Automatic');
  const visibilityBefore=await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'));
  await shell.locator('#visibility-reset').click();await shell.locator('#visibility-reset-cancel').click();
@@ -456,7 +457,8 @@ try{
  await shell.waitForFunction(()=>window.shopWindows.size===0);
  // Follow the generated bridge and objective renderer through two native-style
  // readings. An updated activity row must keep the same keyboard action.
- await route('objective');
+ await route('directory');assert.equal(await shell.locator('#cards [data-route=objective]').count(),0);
+ await route('objective');assert.equal(await shell.locator('.rail [data-tab=meter]').getAttribute('aria-current'),'page');
  const objective=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  for(const id of ['age','avoidDuplicate']){const fixed=objective.locator('#'+id);assert(await fixed.isHidden()&&await fixed.isDisabled()&&await fixed.isChecked(),id+' must be hardcoded on');}
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('No-such-setting');await shell.locator('#quick-query').press('Escape');
@@ -1100,7 +1102,7 @@ try{
   }
  }
  await shell.setViewportSize({width:1107,height:999});
- await route('directory');await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'8 of 9 enabled'}).waitFor();
+ await route('directory');await meterToggle.click();await shell.locator('#activeCount').filter({hasText:'7 of 8 enabled'}).waitFor();
  await shell.reload();
  await route('overlay-visibility');assert(!await shell.locator('#profile-select').isVisible());assert(await shell.locator('#visibility-custom').isVisible());
 
@@ -1706,6 +1708,28 @@ try{
   await page.evaluate(src=>emitWidget({standbyWallpaper:src,revision:4}),sharedPhoto);
   assert(await page.locator('.meter-header').evaluate((e,src)=>getComputedStyle(e,'::before').backgroundImage.includes(src),sharedPhoto));
   await page.evaluate(v=>emitWidget({...v,wallpaperRevision:0}),portraitFight);
+  // Boss HP / combat / PvP share the same meter width; standby can show both.
+  const boss={name:'Guardian Lord Nahma',percent:65.4,entity:99,age:1000,stale:false,eta:12000};
+  const other={name:'Dimensional Core',percent:42.0,entity:100,age:12000,stale:true,eta:null};
+  const kda={location:'Abyss',counts:{kill:3,death:1,assist:5},total:{kill:9,death:3,assist:12}};
+  const stack={...portraitFight,view:{...portraitFight.view,mapId:20,target:99},accessories:{bosses:[boss,other],pvp:kda}};
+  await page.evaluate(v=>emitWidget(v),stack);
+  await page.locator('.combat-boss-card').nth(1).getByText('Last known HP').waitFor();
+  await page.locator('.combat-kda').getByText('PvP session · Abyss').waitFor();
+  assert(await page.locator('#meter').evaluate(e=>{const b=e.querySelector('.combat-boss-stack').getBoundingClientRect(),h=e.querySelector('.meter-header').getBoundingClientRect(),p=e.querySelector('.combat-kda').getBoundingClientRect(),c=e.querySelector('.meter-content').getBoundingClientRect();return b.bottom<=h.top+1&&p.top>=c.bottom-1&&Math.abs(b.width-p.width)<=1}));
+  assert(await page.locator('#meter').evaluate(e=>e.classList.contains('has-matched-objective')));
+  await fits(page.locator('.hud'),page,'Abyss boss / DPS / PvP stack');
+  await preview(page,{path:path.join(output,'abyss-combat-stack.png')});
+  await page.evaluate(({boss,kda})=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,pvp:kda},accessories:{bosses:[boss],pvp:kda},prefs:{width:320,opacity:64}}),{boss,kda});
+  await page.locator('.standby-card .combat-boss-card').getByText('65.4%').waitFor();
+  assert(await page.locator('.standby-card .standby-pvp').isVisible());
+  assert(!await page.locator('.combat-kda').isVisible());
+  assert(await page.locator('#meter').evaluate(e=>e.querySelector('.combat-boss-stack').getBoundingClientRect().bottom<=e.querySelector('.standby-portrait').getBoundingClientRect().top+1));
+  await fits(page.locator('.hud'),page,'standby Boss HP and KDA');
+  await preview(page,{path:path.join(output,'standby-boss-kda.png')});
+  await page.evaluate(v=>emitWidget({...v,wallpaperRevision:0}),portraitFight);
+  await page.locator('.combat-boss-stack').waitFor({state:'hidden'});await page.locator('.combat-kda').waitFor({state:'hidden'});
+
   assert.match(await page.locator('.meter-header').evaluate(e=>getComputedStyle(e,'::before').backgroundImage),/standby\.webp/);
 
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'];const d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rollingPerformance:{ping:90,fps:75},performance:{ping:55,fps:120},rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});

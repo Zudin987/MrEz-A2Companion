@@ -519,3 +519,28 @@ assert.deepEqual({...m.appearance({groupDpsSize:"unknown",hpLayout:"unknown"})},
 assert(new Set(Object.values(looks).map(v=>v.rowGap)).size>=7);
 assert(new Set(Object.values(looks).map(v=>v.panelSurfaceOpacity)).size>=8);
 console.log("PASS preset header layouts, HP and group size overrides, spacing and saved header compatibility");
+
+{
+ const now=100000,source={map:20,sentAt:now,rows:[
+  {name:"Guardian Lord Nahma",percent:65.4,age:1000,key:99,eta:12000,status:"Current"},
+  {name:"Preview",percent:90,age:0,status:"Preview"},
+  {name:"Old",percent:48,age:12000,status:"Stale",eta:5000},
+  {name:"Dead",percent:0,status:"Defeated"}
+ ]};
+ const pvp={location:"Abyss",counts:{kill:3,death:1,assist:5},total:{kill:9,death:3,assist:12}};
+ const a=m.abyssAccessories(20,{target:99},source,pvp,now);
+ assert.equal(a.bosses.length,2);assert.equal(a.bosses[0].entity,99);
+ assert.equal(a.bosses[0].stale,false);assert.equal(a.bosses[1].stale,true);assert.equal(a.bosses[1].eta,null);
+ assert.equal(a.pvp,pvp);assert.equal(m.abyssAccessories(20,null,source,pvp,now).bosses.length,2);
+ assert.equal(m.abyssAccessories(20,{history:true},source,pvp,now).bosses.length,0);
+ assert.equal(m.abyssAccessories(20,{history:true},source,pvp,now).pvp,null);
+ const sanctuary={...source,map:600081};
+ assert.equal(m.abyssAccessories(600081,{target:99},sanctuary,pvp,now).bosses.length,0);
+ assert.equal(m.abyssAccessories(600081,null,sanctuary,null,now).bosses.length,2);
+ assert.equal(m.objectiveCards(source,21,now).length,0);
+ assert.equal(m.objectiveCards(source,20,now+15001).length,0);
+ assert.equal(m.objectiveCards(source,20,now-1).length,0);
+ assert.equal(m.objectiveCards({...source,rows:[{name:"No age",percent:30,eta:1}]},20,now)[0].stale,true);
+ assert.equal(m.objectiveCards({...source,rows:[{name:"Expired",percent:30,age:30001}]},20,now).length,0);
+ console.log("PASS Boss HP and PvP composition, map isolation, stale reading expiry, and non-Abyss deduplication");
+}

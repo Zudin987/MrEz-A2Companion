@@ -874,12 +874,13 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 let performance=companion_performance::meter_reading(&state,game);
                                 let outside=state.data_storage.companion_meter_standby_area();
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
-                                    "outside":outside,\n                                    "mapId":state.data_storage.companion_map_id(),
+                                    "outside":outside,\n                                    "objectiveView":if plugin_on(&app,"objective-tracker"){crate::plugins::widgets::companion_objective_view()}else{None},\n                                    "mapId":state.data_storage.companion_map_id(),
                                     "ping":performance.as_ref().map(|(ping,_,_)|ping),
                                     "fps":performance.as_ref().map(|(_,fps,_)|fps),
                                     "rollingPerformance":performance.as_ref().map(|(_,_,rolling)|rolling)
                                 }}));
                                 let mut snapshot=state.data_storage.companion_stream_snapshot();
+                                crate::game_menus::note_combat(snapshot.as_ref());
                                 if let Some(ref mut v)=snapshot{
                                     if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
                                 if let Some(targets)=v["targets"].as_array_mut(){for target in targets{if let Some(npc)=target["npc"].as_i64(){target["name"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}}}
@@ -899,7 +900,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                 if let Some(rows)=v["rows"].as_array_mut(){for row in rows{for field in ["skills","healSkills"]{if let Some(skills)=row[field].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=meter_skill_name(code as i32);}}}}}}
                                 }
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));
-                            }
+                            } else { crate::game_menus::note_combat(None); }
+                            crate::game_menus::reconcile_combat(&app);
                         }`,'one second bounded meter snapshots');
  prepared.set(pluginPath,plugins);
 
@@ -1076,7 +1078,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  prepared.set(pluginPath,plugins);
  const menusPath='src-tauri/src/game_menus.rs';
  let menus=prepared.get(menusPath)||fs.readFileSync(path.join(upstream,menusPath),'utf8').replace(/\r\n/g,'\n');
- menus=replaceOnce(menus,'pub fn apply(app: &tauri::AppHandle) {','pub(crate) fn menu_hides(app:&tauri::AppHandle,label:&str)->bool {\n    menu_open() && !crate::layout::editing() &&\n    (crate::plugins::is_plugin_window(label)||crate::plugins::widgets::parse_label(label).is_some()) &&\n    !crate::plugins::shows_in_menus(app,label)\n}\npub(crate) fn hold_for_menu(window:&tauri::WebviewWindow){\n    crate::platform::window::hide_in_place(window);\n    let mut list=hidden().lock().unwrap_or_else(|p|p.into_inner());\n    if !list.iter().any(|label| label==window.label()){list.push(window.label().to_string());}\n}\npub fn apply(app: &tauri::AppHandle) {','per-assistant menu policy');
+ menus=replaceOnce(menus,'pub fn apply(app: &tauri::AppHandle) {','pub(crate) fn menu_hides(app:&tauri::AppHandle,label:&str)->bool {\n    if crate::layout::editing(){return false;}\n    if label=="pw_objective-tracker_tracked-objectives" && combat_meter_visible(app){return true;}\n    if matches!(label,"pw_dps-meter_meter"|"pw_objective-tracker_tracked-objectives") && COMBAT_PROTECTED.load(Ordering::Relaxed){return false;}\n    if label=="pw_objective-tracker_tracked-objectives"{return menu_open() && !crate::plugins::shows_in_menus(app,"pw_dps-meter_meter");}\n    menu_open() && (crate::plugins::is_plugin_window(label)||crate::plugins::widgets::parse_label(label).is_some()) && !crate::plugins::shows_in_menus(app,label)\n}\npub(crate) fn hold_for_menu(window:&tauri::WebviewWindow){\n    crate::platform::window::hide_in_place(window);\n    let mut list=hidden().lock().unwrap_or_else(|p|p.into_inner());\n    if !list.iter().any(|label| label==window.label()){list.push(window.label().to_string());}\n}\npub fn apply(app: &tauri::AppHandle) {','per-assistant menu policy');
  menus=replaceFunction(menus,'pub fn apply(app: &tauri::AppHandle) {','#[cfg(test)]',[
  'pub fn apply(app: &tauri::AppHandle) {',
  '    let old=std::mem::take(&mut *hidden().lock().unwrap_or_else(|p|p.into_inner()));',
@@ -1100,8 +1102,22 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  '}',
  '',
  ''].join('\n'));
+ menus=menus.replace("pub(crate) fn menu_hides",fs.readFileSync(path.join(root,"native/companion_overlay_context.rs"),"utf8")+"\npub(crate) fn menu_hides");
  prepared.set(menusPath,menus);
  meterWidgets=prepared.get(meterWidgetsPath);
+ meterWidgets=replaceOnce(meterWidgets,"fn last_sent() ->",`pub(crate) fn companion_meter_has_panel()->bool{
+    let sent=last_sent().lock().unwrap_or_else(|p|p.into_inner());
+    sent.get("pw_dps-meter_meter").is_some_and(|(_,v)|v.get("view").is_some_and(Value::is_object)||v.get("standby").is_some_and(Value::is_object))
+}
+pub(crate) fn companion_objective_view()->Option<Value>{
+    const LABEL:&str="pw_objective-tracker_tracked-objectives";
+    if is_closed(LABEL){return None;}
+    let sent=last_sent().lock().unwrap_or_else(|p|p.into_inner());
+    let (_,v)=sent.get(LABEL)?;
+    let rows=v.get("view")?.get("rows")?.as_array()?;
+    Some(serde_json::json!({"map":v.get("companionMap")?,"sentAt":v.get("companionAt")?,"rows":rows.iter().take(4).cloned().collect::<Vec<_>>()}))
+}
+fn last_sent() ->`,"combat view identity");
  meterWidgets=replaceOnce(meterWidgets,'            if crate::app::widget_needs_focus_hold(&app, widget.label()) {','            if crate::game_menus::menu_hides(&app,widget.label()) {\n                crate::game_menus::hold_for_menu(&widget);\n            } else if crate::app::widget_needs_focus_hold(&app, widget.label()) {','existing widget menu hold');
  meterWidgets=replaceOnce(meterWidgets,'    } else if !super::hold_for_hotkey(&widget) && (starts_focus_hidden || crate::app::widget_needs_focus_hold(&app, widget.label())) {\n        crate::app::hold_widget_for_focus(&widget);\n    }','    } else if !super::hold_for_hotkey(&widget) {\n        if crate::game_menus::menu_hides(&app,widget.label()){crate::game_menus::hold_for_menu(&widget);}\n        else if starts_focus_hidden || crate::app::widget_needs_focus_hold(&app,widget.label()){crate::app::hold_widget_for_focus(&widget);}\n    }','new widget menu hold');
  meterWidgets=replaceOnce(meterWidgets,'    if !is_closed(window.label()) && crate::app::widget_needs_focus_hold(&app, window.label()) {\n        crate::app::hold_widget_for_focus(&window);\n    }','    if !is_closed(window.label()) {\n        if crate::game_menus::menu_hides(&app,window.label()){crate::game_menus::hold_for_menu(&window);}\n        else if crate::app::widget_needs_focus_hold(&app,window.label()){crate::app::hold_widget_for_focus(&window);}\n    }','widget hello menu hold');
@@ -1117,6 +1133,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  meterWidgets=replaceOnce(meterWidgets,"parse_label(&label).is_some_and(|(id, _)| !is_locked(app, &id))","parse_label(&label).is_some_and(|(id, name)| !widget_locked(app, &id,&name))","details visible unlocked");
  meterWidgets=replaceOnce(meterWidgets,"    let (id, _) = widget_of(&window)?;\n    let locked = !is_locked(&app, &id);","    let (id, name) = widget_of(&window)?;\n    if id==\"dps-meter\"&&name==\"player-details\"{let locked=!detail_locked(&app);if let Some(s)=app.try_state::<AppState>(){s.settings.set(\"companion.details.lock.v1\",if locked{\"true\"}else{\"false\"});}report_detail_lock(&app);return Ok(locked);}\n    let locked = !is_locked(&app, &id);","details layout lock");
  meterWidgets=replaceOnce(meterWidgets,"    let seq = next_seq();\n    last_sent()","    if id==\"dps-meter\"&&name==\"player-details\"{\n         match data.get(\"detailControl\").and_then(Value::as_str){\n             Some(\"read-lock\")=>{report_detail_lock(&app);return Ok(());},\n             Some(\"lock\")=>{let locked=data.get(\"locked\").and_then(Value::as_bool).ok_or(\"Invalid details lock\")?;if let Some(s)=app.try_state::<AppState>(){s.settings.set(\"companion.details.lock.v1\",if locked{\"true\"}else{\"false\"});}report_detail_lock(&app);return Ok(());},\n             _=>{}\n         }\n     }\n     let seq = next_seq();\n     last_sent()","details independent lock control");
+ // Stamp objective publications after the details lock patch has consumed its original anchor.
+ meterWidgets=replaceOnce(meterWidgets,'    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));','    let mut data=data;\n    if id=="objective-tracker" && name=="tracked-objectives" && data.is_object(){\n        data["companionMap"]=serde_json::json!(app.try_state::<AppState>().and_then(|s|s.data_storage.companion_map_id()));\n        data["companionAt"]=serde_json::json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d|d.as_millis().min(i64::MAX as u128) as i64).unwrap_or(0));\n    }\n    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));\n    if id=="dps-meter" && name=="meter" {crate::game_menus::reconcile_combat(&app);}',"immediate combat handover");
  meterWidgets=replaceOnce(meterWidgets,"    let (id, name) = widget_of(&window)?;\n    if data.to_string().len() > MAX_MESSAGE {","    let (id, name) = widget_of(&window)?;\n     if id==\"dps-meter\"&&name==\"player-details\"&&data.get(\"action\").and_then(Value::as_str)==Some(\"details-size\"){return resize_details(&app,&window,&data);}\n     if data.to_string().len() > MAX_MESSAGE {","details scoped resize request");
  prepared.set(meterWidgetsPath,meterWidgets);
  mainApp=prepared.get(appKey);

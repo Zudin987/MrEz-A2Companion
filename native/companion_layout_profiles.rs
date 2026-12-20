@@ -105,7 +105,7 @@ pub fn companion_overlay_status(app:tauri::AppHandle,window:tauri::WebviewWindow
             }
         }
         result.push(serde_json::json!({"id":id,"open":open,"visible":visible,"hidden":hidden,"meterVisible":meter_visible,
-            "menu":menu,"focus":focus,"minimized":minimized,"outside":outside,
+            "menu":menu,"combatMeter":id=="objective-tracker"&&crate::game_menus::combat_meter_visible(&app),"focus":focus,"minimized":minimized,"outside":outside,
             "closed":crate::plugins::game_hides(&app,id),"locked":is_locked(&app,id)}));
     }
     Ok(serde_json::json!(result))
