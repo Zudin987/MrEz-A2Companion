@@ -1727,7 +1727,18 @@ try{
   assert(await page.locator('#meter').evaluate(e=>e.querySelector('.combat-boss-stack').getBoundingClientRect().bottom<=e.querySelector('.standby-portrait').getBoundingClientRect().top+1));
   await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(510,550);
   await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+portrait.opacity-.3)<.02&&Math.abs(+boss.opacity-.4)<.02&&Math.abs(+kda.opacity-.4)<.02});
-  assert(await page.locator('#meter').evaluate(e=>{const b=getComputedStyle(e.querySelector('.combat-boss-card')),p=getComputedStyle(e.querySelector('.standby-pvp'));return b.borderLeftWidth==='0px'&&b.borderTopWidth==='0px'&&p.borderLeftWidth==='0px'&&p.borderRightWidth==='0px'&&p.borderTopWidth==='1px'}),'Nested card borders must be removed');
+  const surface=await page.locator('#meter').evaluate(e=>{
+   const boss=e.querySelector('.combat-boss-card'),pvp=e.querySelector('.standby-pvp'),stack=e.querySelector('.combat-boss-stack');
+   const sides=node=>{const s=getComputedStyle(node);return ['Top','Right','Bottom','Left'].map(side=>parseFloat(s['border'+side+'Width']));};
+   const line=(node,pseudo)=>{const s=getComputedStyle(node,pseudo);return {content:s.content,height:parseFloat(s.height),background:s.backgroundColor};};
+   return {boss:sides(boss),pvp:sides(pvp),stack:sides(stack),bossLine:line(stack,'::after'),pvpLine:line(pvp,'::before')};
+  });
+  assert([...surface.boss,...surface.pvp,...surface.stack].every(v=>v===0),'Nested card borders must be removed: '+JSON.stringify(surface));
+  assert([surface.bossLine,surface.pvpLine].every(l=>l.content!=='none'&&l.height>0&&l.height<=2&&l.background!=='transparent'&&l.background!=='rgba(0, 0, 0, 0)'),'Thin independent dividers must remain visible: '+JSON.stringify(surface));
+  await page.locator('.standby-portrait').hover();
+  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+portrait.opacity-.8)<.02&&Math.abs(+boss.opacity-.9)<.02&&Math.abs(+kda.opacity-.9)<.02});
+  await page.mouse.move(510,550);
+  await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('.combat-boss-stack')).opacity-.4)<.02);
   await fits(page.locator('.hud'),page,'standby Boss HP and KDA');
   await preview(page,{path:path.join(output,'standby-boss-kda.png')});
   await page.evaluate(v=>emitWidget({...v,wallpaperRevision:0}),portraitFight);
