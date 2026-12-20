@@ -62,6 +62,16 @@ for(const phrase of oldMissing.filter(text=>retain.has(text))){
 }
 // The new pack must match every existing phrase and ID, including retained legacy.
 const finalClips={...clips,...Object.fromEntries(legacyIds)};
+// All voice profiles, including Windows voices, audition the same longer mechanic.
+const previewPhrase='Collect only your assigned color orbs.';
+assert.match(finalClips[previewPhrase]||'',/^\d{3}$/,'Missing offline voice preview');
+const mechanicFile=path.join(dir,'mechanic-catalog.js');
+let mechanic=fs.readFileSync(mechanicFile,'utf8');
+const previewAnchor='const preview = "Breath swipe. Dodge.";';
+assert.equal(mechanic.split(previewAnchor).length,2,'Voice preview catalogue anchor');
+mechanic=mechanic.replace(previewAnchor,'const preview = '+JSON.stringify(previewPhrase)+';');
+new vm.Script(mechanic);
+fs.writeFileSync(mechanicFile,mechanic);
 const finalRows=[...rows,...[...legacyIds].map(([text,id])=>({id,text,quote:false}))];
 const supplementalRows=JSON.parse(fs.readFileSync(path.join(supplementalInput,'voice-lines.json'),'utf8'));
 assert.deepEqual(supplementalRows,finalRows,'Supplemental voice catalogue differs from the final callouts');
@@ -114,6 +124,8 @@ loader=loader.replace('yandere|tsundere|demon-lord|anime-butler',Object.keys(out
 const pluginFile=path.join(dir,'plugin.js');let plugin=fs.readFileSync(pluginFile,'utf8');
 function rep(a,b){assert.equal(plugin.split(a).length,2,'Voice integration anchor '+a);plugin=plugin.replace(a,b);}
 rep('voiceName: "david"','voiceName: "yandere"');
+// Prioritize the shared audition clip in the existing bounded warmup.
+rep('[clipId("Dodge."), clipId("Breath swipe. Dodge."), clipId(MC.preview)]','[clipId(MC.preview), clipId("Dodge."), clipId("Breath swipe. Dodge.")]');
 // Migrate removed character packs to the equivalent retained voice; keep explicit
 // installed Windows voice choices for accessibility and existing users.
 rep('const previous=String(stored.voiceName||"");','const prior=String(stored.voiceName||"");\n    const previous=prior==="tsundere"?"yandere":prior==="anime-butler"?"demon-lord":prior;');
