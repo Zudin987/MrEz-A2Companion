@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const specs=[
  {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."},
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
- {id:"heal-alert",tab:"combat",name:"Cooldowns & Buffs",icon:"◉",desc:"Track your own skill cooldowns, charges and timed buffs."},
+ {id:"heal-alert",tab:"combat",name:"Combat Tracker",icon:"◉",desc:"Track skill cooldowns, charges, timed buffs and combo windows."},
  {id:"objective-tracker",tab:"objective",name:"Boss HP Tracker",icon:"◎",desc:"Track nearby bosses and Corridor Cores."},
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"See item recommendations and skin ownership."},
  {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube Radar",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
@@ -23,7 +23,7 @@ const guidance={
  performance:"Start AION 2 to see ping. Enable FPS sampling if you also want FPS in the meter.",
  meter:"Turn on the meter to collect confirmed party PvE damage. Disable it to discard live meter state. History is local.",
  raid:"Enter a supported raid to receive mechanic callouts automatically. Use Test callout to check your voice and overlay before the fight.",
- combat:"Enable cooldowns or buffs independently, then select discovered skills or effects.",
+ combat:"Track cooldowns, buffs or custom combo windows.",
  objective:"Nearby bosses and Corridor Cores appear when Companion receives their HP in Abyss, Ludra or a supported Sanctuary raid. You can also pin a known Abyss objective.",
  utility:"Open Black Cloud Merchant and select Special, Pets or Skins. Follow Badge setup to align the cards, capture both shop views and verify placement.",
  cube:"Carry enough keys and explore supported field maps. Radar distance and direction are estimates from position updates."
@@ -738,6 +738,7 @@ const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical 
  {tab:"meter",name:"Quick text size",desc:"DPS Meter font all sizes",task:"control-id:quick-text-size"},
  {tab:"meter",name:"Change DPS font color bar opacity",desc:"visual appearance brightness text size theme",task:"meter-appearance"},
  {tab:"raid",name:"Change raid voice and warnings",desc:"sound audio bingo mechanics callout",task:"focus:raid-voice"},
+ {tab:"combat",name:"Create combo",desc:"combo burst readiness conditions skill buff",task:"control-id:combo-new"},
  {tab:"combat",name:"Add skill or buff",desc:"select skill cooldown timer popup voice alert early",task:"focus:cooldown"},
  
  {tab:"meter",name:"DPS History",desc:"saved encounters clears wipes dummy reports comparison",task:"meter-history"},
@@ -850,7 +851,7 @@ $("setup-profile").onchange=()=>{setupProfileReview=null;setText("setup-profile-
 const uxProfiles={recommended:["dps-meter","boss-telegraph","objective-tracker","event-timers","performance-monitor"],meter:["dps-meter"],raid:["dps-meter","boss-telegraph","heal-alert","objective-tracker","performance-monitor"],world:["black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]};
 $("setup-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const ids=uxProfiles[$("setup-profile").value];if(!ids)return setText("setup-profile-note","Current choices kept.");const plan=workspaceBackup(view,specs.map(s=>s.id)).assistants.flatMap(s=>s.enabled===ids.includes(s.id)?[]:[{id:s.id,key:"enabled",previous:s.enabled,value:ids.includes(s.id)}]);if(!plan.length)return setText("setup-profile-note","Your assistants already match this setup.");const signature=JSON.stringify(plan);if(setupProfileReview!==signature){setupProfileReview=signature;setText("setup-profile-note","Review: "+plan.map(c=>specs.find(x=>x.id===c.id).name+" → "+(c.value?"On":"Off")).join(" · ")+". Click Apply setup again to confirm. Turning off stops live tracking; history and preferences are kept.");return;}setupProfileReview=null;void action(async()=>{try{view=await invoke("companion_workspace_restore",{changes:plan});}
  catch(e){setText("setup-profile-note","Setup failed. "+String(e?.message||e));throw e;}
- setText("setup-profile-note","Setup applied. "+(ids.includes("heal-alert")?"Choose tracked skills under Cooldowns & Buffs. ":ids.includes("black-cloud-cards")?"Align your cards in Black Cloud Shop. ":"Go to DPS Meter to choose combat tracking. "));},"Assistant setup applied.");};
+ setText("setup-profile-note","Setup applied. "+(ids.includes("heal-alert")?"Choose tracked skills or combos under Combat Tracker. ":ids.includes("black-cloud-cards")?"Align your cards in Black Cloud Shop. ":"Go to DPS Meter to choose combat tracking. "));},"Assistant setup applied.");};
 $("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility-custom").open=true;return;}const target=profileTarget(key);const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
 for(const id of ["home-recover","diag-recover"])$(id).onclick=()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("layout-profiles"));$("position-recovery").hidden=false;$("profile-recover").focus();profileMessage("Recover repositions off-screen windows. Saved positions stay intact.");};
 $("diag-technical").onclick=()=>{const on=$("diag-technical").getAttribute("aria-expanded")!=="true";$("diag-technical").setAttribute("aria-expanded",String(on));$("diag-technical").textContent=on?"Hide technical readings":"Show technical readings";$("diagnostics").classList.toggle("ux-show-technical",on);};
@@ -902,7 +903,7 @@ $("visibility-undo").onclick=()=>{
  void action(async()=>{view=await invoke("companion_workspace_restore",{changes:visibilityUndo});visibilityUndo=null;$("visibility-undo").hidden=true;},"Overlay visibility reset undone.");
 };
 const layoutProfileKey="mrez.workspace.layouts.v1";
-const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_hidden-cube-radar_navigation","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater"]);
+const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_heal-alert_combos","pw_heal-alert_combo-1","pw_heal-alert_combo-2","pw_heal-alert_combo-3","pw_heal-alert_combo-4","pw_heal-alert_combo-5","pw_heal-alert_combo-6","pw_heal-alert_combo-7","pw_heal-alert_combo-8","pw_heal-alert_combo-9","pw_heal-alert_combo-10","pw_heal-alert_combo-11","pw_heal-alert_combo-12","pw_heal-alert_combo-13","pw_heal-alert_combo-14","pw_heal-alert_combo-15","pw_heal-alert_combo-16","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_hidden-cube-radar_navigation","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater"]);
 function validPositions(rows){
  return Array.isArray(rows)&&rows.length>=1&&rows.length<=layoutLabels.size&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000&&(
   r.anchor===undefined||r.anchor!==null&&typeof r.anchor.monitor==="string"&&new TextEncoder().encode(r.anchor.monitor).length<=256&&
@@ -923,7 +924,7 @@ function safeProfiles(raw){
 let profiles=[];try{profiles=safeProfiles(localStorage.getItem(layoutProfileKey))}catch{}
 let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
-const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Objectives","Cube radar","Cube compass","Event timers","Performance","Combat Pulse"];
+const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Combos","Combo 1","Combo 2","Combo 3","Combo 4","Combo 5","Combo 6","Combo 7","Combo 8","Combo 9","Combo 10","Combo 11","Combo 12","Combo 13","Combo 14","Combo 15","Combo 16","Objectives","Cube radar","Cube compass","Event timers","Performance","Combat Pulse"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
 let pendingLayoutDelete=null,pendingRecovery=null,positionUndo=null;
 function cancelRecovery(){pendingRecovery=null;$("recover-review").hidden=true;}
@@ -1154,3 +1155,4 @@ void start();const timer=setInterval(refresh,3000);
 document.addEventListener("visibilitychange",()=>{syncVisibility();if(!document.hidden){lastList=0;refresh()}});
 window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer);cancelAnimationFrame(statusFrame);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
 })();
+

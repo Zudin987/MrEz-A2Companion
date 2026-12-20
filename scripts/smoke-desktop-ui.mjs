@@ -57,7 +57,7 @@ try{
   const assertReviewed=rows=>{if(JSON.stringify(rows)!==JSON.stringify([{label:'pw_dps-meter_meter',x:30,y:50}]))throw Error('Unreviewed recovery scope');};
   window.testMeterPayload=null;
   window.detailTraffic={opens:0,closes:0,payload:null};
-   window.testTrackerPayload=null;window.testTrackerClosed=false;window.buffNotices=[];
+   window.testTrackerPayload=null;window.testTrackerClosed=false;window.testComboPayload=null;window.testComboClosed=false;window.buffNotices=[];
   if(!fresh)storage.set("event-timers/preferences",JSON.stringify({
    visualVersion:1,communityVersion:1,autoFactionPins:true,pins:["festival-elyos","invasion-elyos","boss-kaira","field:101023","field:101022","field:101021","field:101024","boss-nahma","field:2001","artifact","boss-executor-argo","boss-executor-kaira","boss-executor-tamasa"]
   }));
@@ -120,6 +120,7 @@ try{
     if(command==='plugin_widget_send')window.detailTraffic.payload=args.data;
    }
    if(command==='plugin_widget_send'&&args.plugin==='dps-meter'&&args.name==='meter'){window.testMeterPayload=args.data;return true}
+   if(args?.plugin==='heal-alert'&&args.name==='combo-16'){if(command==='plugin_widget_send'){window.testComboPayload=args.data;window.testComboClosed=false;return true}if(command==='plugin_widget_close')window.testComboClosed=true;}
    if(args?.plugin==='heal-alert'&&args.name==='cooldowns'){if(command==='plugin_widget_send'){window.testTrackerPayload=args.data;window.testTrackerClosed=false;return true}if(command==='plugin_widget_close')window.testTrackerClosed=true;}
    if(command==='plugin_companion_standby_photo'){
     if(args.plugin!=='dps-meter')throw Error('Wrong standby photo caller');
@@ -598,7 +599,7 @@ try{
  assert.match(await perf.locator('#csv-output').inputValue(),/2026-12-11,82,70,96,3,59,57,60,120/);
  await route('combat');
  const tracker=shell.locator('.embedded-panel:visible').frameLocator('iframe');
- await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('Cooldowns & Buffs · Modified settings');await shell.locator('#quick-query').press('Enter');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('Combat Tracker · Modified settings');await shell.locator('#quick-query').press('Enter');
  await tracker.locator('#changes-summary').getByRole('button',{name:'Close'}).click();
  await tracker.locator('#tracker-pages-appearance-tab').click();
  await tracker.locator('#tracker-layout-preview .ux-sample').first().waitFor();
@@ -663,6 +664,22 @@ try{
  assert.equal(await shell.evaluate(()=>window.buffNotices.length),noticeCount);
  await tracker.locator('#copy-buff-alerts').click();
  assert.equal(await secondBuff.getByRole('combobox',{name:'Alert output for Second buff'}).inputValue(),'timer,popup');
+ await tracker.locator('#tracker-pages-combos-tab').click();
+ await tracker.locator('#combo-template').selectOption('burst');
+ await tracker.locator('#combo-new').click();
+ await tracker.getByRole('combobox',{name:'Choose skill'}).selectOption('1');
+ await tracker.getByRole('combobox',{name:'Choose buff'}).selectOption('2');
+ await tracker.getByText('Only buffs cast by me',{exact:true}).locator('..').locator('input').check();
+ await tracker.locator('#combo-slot').selectOption('16');
+ await tracker.locator('#combo-sound').selectOption('off');
+ await tracker.locator('#combo-save').click();
+ const comboSample=(own)=>testPluginEvent({plugin:'heal-alert',event:'companionCooldowns',data:{game:true,identity:'1506:Test Cleric',rows:[{id:1,name:'Sample skill',remaining:0,chargeTracked:true,charges:3,max:3,next:null}],buffs:[{id:2,name:'Sample buff',remaining:8000,ownRemaining:own?8000:0,otherRemaining:own?0:8000}]}});
+ await shell.evaluate(comboSample,false);
+ await tracker.locator('#combo-list').getByText('buff missing',{exact:true}).waitFor();
+ await shell.evaluate(comboSample,true);
+ await shell.waitForFunction(()=>window.testComboPayload?.combos?.[0]?.state==='ready');
+ await shell.evaluate(comboSample,false);await shell.waitForFunction(()=>window.testComboClosed);
+ await tracker.locator('#tracker-pages-buffs-tab').click();
  await cooldownToggle.uncheck();
  await tracker.locator('#cooldown-options').waitFor({state:'hidden'});
  assert.equal(await tracker.getByText('Sample buff',{exact:true}).isVisible(),true);

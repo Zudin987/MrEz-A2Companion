@@ -82,6 +82,7 @@ if($Bundle){
   Run 'node' $toolArgs
   Run 'node' @((Join-Path $root 'scripts/test-companion-tools.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-smart-defaults.mjs'),$dest)
+  Run 'node' @((Join-Path $root 'scripts/test-combat-tracker.mjs'),$dest)
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-dps-meter.mjs'))}
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-shop-vision.mjs'))}
   Write-Host 'All nine assistants and two manifest-validated offline voice packs staged for installer resources.'
@@ -129,4 +130,5 @@ try{
  } finally {Remove-Item -LiteralPath $buildConfig -ErrorAction SilentlyContinue}
 }finally{Pop-Location}
 Write-Host "Installer output: $src/src-tauri/target/release/bundle/nsis"
+
 
