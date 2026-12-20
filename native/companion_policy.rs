@@ -33,9 +33,81 @@ pub fn allows(plugin: &str, decoder: &str, map: Option<i32>) -> bool {
         _ => true,
     }
 }
+// Fixed-size local diagnostics. No packet payloads, player identifiers or positions.
+#[derive(Clone, Copy)]
+pub enum RaidDecodeResult { MapDenied, DecodeFailed, Decoded }
+#[derive(Default)]
+struct RaidDecodeCounts {
+    map_denied: std::sync::atomic::AtomicU64,
+    decode_failed: std::sync::atomic::AtomicU64,
+    decoded: std::sync::atomic::AtomicU64,
+}
+impl RaidDecodeCounts {
+    const fn new() -> Self {
+        Self {
+            map_denied: std::sync::atomic::AtomicU64::new(0),
+            decode_failed: std::sync::atomic::AtomicU64::new(0),
+            decoded: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+    fn record(&self, result: RaidDecodeResult) {
+        let counter = match result {
+            RaidDecodeResult::MapDenied => &self.map_denied,
+            RaidDecodeResult::DecodeFailed => &self.decode_failed,
+            RaidDecodeResult::Decoded => &self.decoded,
+        };
+        counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    fn snapshot(&self) -> serde_json::Value {
+        use std::sync::atomic::Ordering::Relaxed;
+        serde_json::json!({
+            "mapDenied": self.map_denied.load(Relaxed),
+            "decodeFailed": self.decode_failed.load(Relaxed),
+            "decoded": self.decoded.load(Relaxed),
+        })
+    }
+}
+static RAID_MAP_COUNTS: RaidDecodeCounts = RaidDecodeCounts::new();
+static RAID_NPC_COUNTS: RaidDecodeCounts = RaidDecodeCounts::new();
+static RAID_TILE_COUNTS: RaidDecodeCounts = RaidDecodeCounts::new();
+static RAID_GONE_COUNTS: RaidDecodeCounts = RaidDecodeCounts::new();
+
+pub fn note_raid_decode(plugin: &str, decoder: &str, result: RaidDecodeResult) {
+    if plugin != "boss-telegraph" { return; }
+    let counter = match decoder {
+        "raid-map-loaded" => &RAID_MAP_COUNTS,
+        "raid-npc-spawn" => &RAID_NPC_COUNTS,
+        "raid-bingo-tile-spawn" => &RAID_TILE_COUNTS,
+        "raid-entity-gone" => &RAID_GONE_COUNTS,
+        _ => return,
+    };
+    counter.record(result);
+}
+pub fn raid_decode_diagnostics() -> serde_json::Value {
+    serde_json::json!({
+        "map": RAID_MAP_COUNTS.snapshot(),
+        "npc": RAID_NPC_COUNTS.snapshot(),
+        "tile": RAID_TILE_COUNTS.snapshot(),
+        "entityGone": RAID_GONE_COUNTS.snapshot(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn raid_diagnostic_counts_only_the_outcome_recorded() {
+        let counts = RaidDecodeCounts::new();
+        counts.record(RaidDecodeResult::MapDenied);
+        counts.record(RaidDecodeResult::DecodeFailed);
+        counts.record(RaidDecodeResult::Decoded);
+        counts.record(RaidDecodeResult::Decoded);
+        assert_eq!(counts.snapshot(), serde_json::json!({"mapDenied":1,"decodeFailed":1,"decoded":2}));
+        for map in 600081..=600083 {
+            assert!(allows("boss-telegraph", "raid-bingo-tile-spawn", Some(map)));
+        }
+        assert!(!allows("boss-telegraph", "raid-bingo-tile-spawn", None));
+        assert!(!allows("boss-telegraph", "raid-bingo-tile-spawn", Some(20)));
+    }
     #[test] fn gates_raid_by_exact_map() {
         assert!(!allows("boss-telegraph","boss-cast",None));
         for m in 20..=23 { assert!(!allows("boss-telegraph","boss-cast",Some(m))); }
