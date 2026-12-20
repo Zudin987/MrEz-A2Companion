@@ -1476,7 +1476,7 @@ try{
    window.emitWidget=data=>{for(const f of handlers.widget||[])f(data)};
    window.emitWidgetLock=value=>{for(const f of handlers.locked||[])f(value)};
    window.a2={on:(e,f)=>(handlers[e]||=[]).push(f),ready:async()=>true,now:()=>Date.now(),
-    widget:{name:tag,post:async m=>window.testEvents.push(m),area:async()=>{},areas:async()=>{},drag:async()=>{}}};
+    widget:{name:tag,post:async m=>window.testEvents.push(m),area:async r=>{if(tag==='event-timers')window.testEvents.push({area:r});},areas:async rs=>{if(tag==='event-timers')window.testEvents.push({areas:rs});},drag:async()=>{if(tag==='event-timers')window.testEvents.push({drag:true});}}};
   },tag);
   await page.goto('http://127.0.0.1:'+server.address().port+'/'+name+'/widget.html?name='+tag);
   try{await page.waitForFunction(()=>window.testEvents.some(e=>e.ready===true||e.type==='ready'),{},{timeout:10000});}catch(e){throw Error(name+' widget not ready: '+errors.join('; ')+' '+e.message);}
@@ -1562,6 +1562,17 @@ try{
   await page.evaluate(()=>emitWidget({rows:[{id:'field:101006',name:'Bodyguard Teegant',icon:'Field_Boss.png',time:'3m 22s'},{id:'boss-kaira',name:'Watcher Kaira',icon:'Abyss_Boss.png',time:'12m 00s'},{id:'festival-elyos',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'44m 00s'},{id:'daily',name:'Daily reset',icon:null,time:'6h 24m'}],notice:'Test reminder'}));
   await page.getByText('Daily reset',{exact:true}).waitFor();
   await fits(page.locator('.hud'),page,'timer overlay');assert.equal(await page.locator('.event-tile').count(),4);await page.waitForFunction(()=>[...document.querySelectorAll('.event-tile img:not([hidden])')].length===3&&[...document.querySelectorAll('.event-tile img:not([hidden])')].every(i=>i.complete&&i.naturalWidth>0));assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+  await page.getByRole('button',{name:'Drag to move Event Timers'}).waitFor();
+  assert.equal(await page.locator('.event-strip').evaluate(e=>getComputedStyle(e).opacity),'0.75');
+  assert.equal(await page.locator('.event-notice').evaluate(e=>getComputedStyle(e).opacity),'0.75');
+  await page.waitForFunction(()=>window.testEvents.some(e=>e.areas?.length===2));
+  const hit=await page.evaluate(()=>{const a=window.testEvents.filter(e=>e.areas?.length===2).at(-1).areas,r=document.querySelector('#event-anchor').getBoundingClientRect();return {full:a[0],handle:a[1],button:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}};});
+  assert(hit.handle.x<=hit.button.left&&hit.handle.y<=hit.button.top&&hit.handle.x+hit.handle.width>=hit.button.right&&hit.handle.y+hit.handle.height>=hit.button.bottom&&hit.handle.width<hit.full.width,'Native handle area only: '+JSON.stringify(hit));
+  const dragCount=()=>page.evaluate(()=>window.testEvents.filter(e=>e.drag).length),dragFrom=async selector=>{const r=await page.locator(selector).first().boundingBox();await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await page.mouse.move(r.x+r.width/2+12,r.y+r.height/2+5,{steps:3});await page.mouse.up();};
+  let beforeDrag=await dragCount();await dragFrom('.event-tile');assert.equal(await dragCount(),beforeDrag,'Countdown content must not drag');
+  await dragFrom('#event-anchor');await page.waitForFunction(n=>window.testEvents.filter(e=>e.drag).length===n+1,beforeDrag);
+  await page.evaluate(()=>emitWidgetLock(true));assert(await page.locator('#event-anchor').isDisabled());
+  await page.evaluate(()=>emitWidgetLock(false));assert(await page.locator('#event-anchor').isEnabled());
   const timerXs=await page.locator('.event-tile').evaluateAll(tiles=>tiles.map(tile=>tile.getBoundingClientRect().x));
   assert(timerXs.every((x,i)=>i===0||x<timerXs[i-1]),'Countdown priority should read from right to left');
   for(const size of ['small','normal','large']){await page.evaluate(size=>emitWidget({size,rows:[{id:'test',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'0m 06s'}]}),size);await page.locator('.event-hud[data-size="'+size+'"]').waitFor();const rect=await page.locator('.hud').boundingBox();await page.setViewportSize({width:Math.ceil(rect.width),height:Math.ceil(rect.height)});await fits(page.locator('.hud'),page,'event '+size);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));assert(await page.locator('.event-tile output').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)===parseFloat(getComputedStyle(e.previousElementSibling).fontSize)));}
@@ -1726,7 +1737,7 @@ try{
   assert(!await page.locator('.combat-kda').isVisible());
   assert(await page.locator('#meter').evaluate(e=>e.querySelector('.combat-boss-stack').getBoundingClientRect().bottom<=e.querySelector('.standby-portrait').getBoundingClientRect().top+1));
   await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(510,550);
-  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+portrait.opacity-.3)<.02&&Math.abs(+boss.opacity-.4)<.02&&Math.abs(+kda.opacity-.4)<.02});
+  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-.6)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
   const surface=await page.locator('#meter').evaluate(e=>{
    const boss=e.querySelector('.combat-boss-card'),pvp=e.querySelector('.standby-pvp'),stack=e.querySelector('.combat-boss-stack');
    const sides=node=>{const s=getComputedStyle(node);return ['Top','Right','Bottom','Left'].map(side=>parseFloat(s['border'+side+'Width']));};
@@ -1736,9 +1747,9 @@ try{
   assert([...surface.boss,...surface.pvp,...surface.stack].every(v=>v===0),'Nested card borders must be removed: '+JSON.stringify(surface));
   assert([surface.bossLine,surface.pvpLine].every(l=>l.content!=='none'&&l.height>0&&l.height<=2&&l.background!=='transparent'&&l.background!=='rgba(0, 0, 0, 0)'),'Thin independent dividers must remain visible: '+JSON.stringify(surface));
   await page.locator('.standby-portrait').hover();
-  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+portrait.opacity-.8)<.02&&Math.abs(+boss.opacity-.9)<.02&&Math.abs(+kda.opacity-.9)<.02});
+  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-.8)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
   await page.mouse.move(510,550);
-  await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('.combat-boss-stack')).opacity-.4)<.02);
+  await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-.6)<.02);
   await fits(page.locator('.hud'),page,'standby Boss HP and KDA');
   await preview(page,{path:path.join(output,'standby-boss-kda.png')});
   await page.evaluate(v=>emitWidget({...v,wallpaperRevision:0}),portraitFight);

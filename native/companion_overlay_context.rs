@@ -20,13 +20,41 @@ pub(crate) fn note_combat(view: Option<&serde_json::Value>) {
         .map(|d|d.as_millis().min(i64::MAX as u128) as i64).unwrap_or(0);
     COMBAT_PROTECTED.store(protect_combat_context(view,now),Ordering::Relaxed);
 }
+// The integrated window owns the boss card whenever it is open, including
+// while temporarily hidden by focus/menu or resizing. A short lease covers
+// close/open recovery and prevents the old native window flashing between views.
+static COMBAT_OWNER_UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+const COMBAT_OWNER_GRACE_MS:u64=3000;
+fn combat_owner(open:bool,now:u64,until:&std::sync::atomic::AtomicU64)->bool{
+    if open {until.store(now.saturating_add(COMBAT_OWNER_GRACE_MS),Ordering::Relaxed);true}
+    else {now<until.load(Ordering::Relaxed)}
+}
+fn combat_owner_now()->u64{
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map(|d|d.as_millis().min(u64::MAX as u128) as u64).unwrap_or(0)
+}
 pub(crate) fn combat_meter_visible(app: &tauri::AppHandle) -> bool {
     const LABEL: &str = "pw_dps-meter_meter";
-    if crate::plugins::widgets::is_closed(LABEL) || !crate::plugins::widgets::companion_meter_has_panel() {return false;}
-    app.get_webview_window(LABEL).is_some_and(|w|
-        w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)
-        && !crate::platform::window::is_hidden_in_place(&w)
-        && matches!(w.current_monitor(),Ok(Some(_))))
+    let open=!crate::plugins::widgets::is_closed(LABEL)&&app.get_webview_window(LABEL).is_some();
+    combat_owner(open,combat_owner_now(),&COMBAT_OWNER_UNTIL)
+}
+pub(crate) fn begin_combat_meter_open(app:&tauri::AppHandle){
+    combat_owner(true,combat_owner_now(),&COMBAT_OWNER_UNTIL);
+    const LABEL:&str="pw_objective-tracker_tracked-objectives";
+    if !crate::layout::editing()&&!crate::plugins::widgets::is_closed(LABEL){
+        if let Some(w)=app.get_webview_window(LABEL){hold_for_menu(&w);}
+    }
+}
+#[cfg(test)]
+#[test]
+fn companion_objective_owner_survives_transition(){
+    let lease=std::sync::atomic::AtomicU64::new(0);
+    assert!(!combat_owner(false,100,&lease));
+    assert!(combat_owner(true,100,&lease));
+    assert!(combat_owner(false,200,&lease));
+    assert!(combat_owner(true,2000,&lease));
+    assert!(combat_owner(false,4999,&lease));
+    assert!(!combat_owner(false,5000,&lease));
 }
 // Coalesce on the existing clock and meter payload transitions. Window
 // mutations must run on the native UI thread; no capture/poller is added.
