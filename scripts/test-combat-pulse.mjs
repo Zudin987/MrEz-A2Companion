@@ -197,6 +197,30 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
  console.log("PASS party Tier 2 busy combat, big-hit protection, and class-aware skill icons");
 }
 
+// The catalogue uses hyphenated ranks, abbreviated Lv. labels, and stance
+// variants. Exact IDs, authored family mappings and safe class fallback are
+// tested independently of the native Windows capture.
+{
+ const {mergeSkillIcons}=await import("./skill-icon-index.mjs");
+ const fs=await import("node:fs"),vm=await import("node:vm");
+ const catalog={"15060000":"Hellfire","15060001":"Hellfire - Level 1","15060002":"Hellfire - Lv. 2","15060003":"Hellfire - Max","15060026":"Flame Zone","14010000":"Deadshot","14010001":"Deadshot - Lv.1","19150000":"Ascending Blow [Rampage]","19150001":"Ascending Blow Level 1","16001101":"Fire Spirit: Flame Explosion"};
+ const legacy={schemaVersion:1,byId:{"15060000":"hellfire.webp","14010000":"deadshot.webp"},byName:{}};
+ const screenshots={schemaVersion:1,byClassName:{brawler:{"ascending blow":"brawler_ascending_blow.webp"}}};
+ const index=mergeSkillIcons(legacy,screenshots,catalog,{"1506":"HELLFIRE","1600":"WRONG"},["hellfire.webp","wrong.webp"]);
+ for(const id of ["15060001","15060002","15060003","15060026"])assert.equal(index.byId[id],"hellfire.webp");
+ assert.equal(index.byId["14010001"],"deadshot.webp");
+ assert.equal(index.byId["19150000"],"brawler_ascending_blow.webp");
+ assert.equal(index.byId["16001101"],undefined,"Mixed equipment/summon family must not use unrelated artwork");
+ const source=fs.readFileSync(new URL("../assistants/shared/combat-icons.js",import.meta.url),"utf8");
+ const icons=vm.runInNewContext(source+"\nCombatIcons",{CompanionSkillIndex:index});
+ assert.equal(icons.resolvePulse(15060003,"Hellfire - Max","Sorcerer"),"assets/skills/hellfire.webp");
+ assert.equal(icons.resolve(15069999),null,"Unlisted ID must not inherit family art");
+ assert.equal(icons.resolvePulse(15069999,"Unknown skill"),"assets/classes/sorcerer.png");
+ assert.equal(icons.resolvePulse(99999999,"Unknown skill","Fighter"),"assets/classes/brawler.png");
+ assert.equal(icons.resolvePulse(99999999,"Unknown skill"),null,"Unknown class uses generic visual fallback");
+}
+console.log("PASS skill icon ranks, procs, stance variants, exact IDs and class fallbacks");
+
 // A three-look gallery only; legacy saved appearances are not rewritten.
 {
  const previous=P.simplifyLook({...P.preset("Seraph"),partyMode:"Balanced",partyMotion:"Rise",partyScale:130,partyShake:160,partyWidth:410,partyHeight:260,anchorX:27,anchorY:68,personalWidth:610,group:"Combined",minDamage:1000,critOnly:true,healing:true,reducedMotion:true,lock:false});

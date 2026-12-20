@@ -1,16 +1,18 @@
 // Build the runtime index from the user-provided screenshots and the pinned
 // upstream English skill catalogue. Never infer an unlisted combat variant.
 export const normalizeSkillName=value=>typeof value==="string"?value.normalize("NFKC").toLowerCase().trim().replace(/[‘’]/g,"'").replace(/\s+/g," "):"";
+// The pinned English catalogue uses several spellings for the same rank suffix.
+export const skillVariantBase=value=>normalizeSkillName(value).replace(/\s+(?:-\s*)?(?:level\s*[12]|lv\.?\s*[12]|max)$/,"");
+const stanceBase=value=>skillVariantBase(value).replace(/\s+\[(?:rampage|normal)\]$/,"");
 const classes={"11":"gladiator","12":"templar","13":"assassin","14":"ranger","15":"sorcerer","16":"spiritmaster","17":"cleric","18":"chanter","19":"brawler"};
 const classSet=new Set(Object.values(classes));
 const catalogClass=id=>/^\d{8}$/.test(id)?classes[id.slice(0,2)]:undefined;
 const validFile=file=>typeof file==="string"&&/^[a-zA-Z0-9_]+\.webp$/.test(file);
-export function mergeSkillIcons(legacy,screenshots,catalog){
+export function mergeSkillIcons(legacy,screenshots,catalog,upstreamIcons={},availableFiles=[]){
  if(legacy?.schemaVersion!==1||!legacy.byId||!legacy.byName||screenshots?.schemaVersion!==1||!screenshots.byClassName||!catalog)throw Error("Invalid skill icon inputs");
  const byId={...legacy.byId},byName={...legacy.byName},byClassName={},groups=new Map(),oldMatches=new Map();
- // Level/MAX labels are separate exact catalogue entries. Only inherit art
- // when the plain skill name is independently present in the same family.
- const familyNames=new Set();
+ // Exact, named variants inherit only from a matching catalogue identity.
+ const familyNames=new Set(),available=new Set(availableFiles);
  for(const [id,raw] of Object.entries(catalog)){
   if(catalogClass(id))familyNames.add(id.slice(0,4)+"|"+normalizeSkillName(raw));
  }
@@ -41,12 +43,34 @@ export function mergeSkillIcons(legacy,screenshots,catalog){
    byName[entries.length===1?name:name+" ("+c+")"]=preferred;
   }
  }
+ // Some live English names differ from the screenshots. Existing exact
+ // mappings establish trustworthy class/name and family/name aliases.
+ const families=new Map(),classAliases=new Map();
+ const add=(map,key,file)=>{if(!validFile(file))return;if(!map.has(key))map.set(key,new Set());map.get(key).add(file);};
+ const unique=set=>set?.size===1?[...set][0]:null;
+ for(const [id,file] of Object.entries(byId)){
+  const c=catalogClass(id),name=normalizeSkillName(catalog[id]);if(!c||!name)continue;
+  add(families,id.slice(0,4)+"|"+name,file);
+  add(classAliases,c+"|"+name,file);
+ }
  for(const [id,raw] of Object.entries(catalog)){
   const c=catalogClass(id);if(!c||Object.hasOwn(byId,id))continue;
-  const name=normalizeSkillName(raw),map=byClassName[c];
-  if(map&&Object.hasOwn(map,name)){byId[id]=map[name];continue;}
-  const base=name.replace(/ (?:level [12]|max)$/,"");
-  if(base!==name&&map&&Object.hasOwn(map,base)&&familyNames.has(id.slice(0,4)+"|"+base))byId[id]=map[base];
+  const name=normalizeSkillName(raw),base=skillVariantBase(name),family=id.slice(0,4),map=byClassName[c]||{};
+  // A rank suffix is not a distinct skill; require the plain name in the same family.
+  const plain=base!==name&&familyNames.has(family+"|"+base)?base:name;
+  const stance=stanceBase(plain);
+  let file=map[name]||unique(families.get(family+"|"+name))||map[plain]||unique(families.get(family+"|"+plain))||unique(classAliases.get(c+"|"+plain));
+  // Brawler's catalogue labels normal/rampage variants differently from the
+  // supplied skill list. Prefer exact art, then the verified same class name.
+  if(!file&&stance!==plain)file=map[stance]||unique(classAliases.get(c+"|"+stance));
+  // The upstream icon table explicitly maps families, including their procs.
+  // Only use it for exact catalogue IDs, never arbitrary runtime IDs or the
+  // mixed equipment/basic-attack/summon bucket (xx00).
+  if(!file&&family.slice(2)!=="00"){
+   const icon=upstreamIcons[family],candidate=typeof icon==="string"?icon.toLowerCase()+".webp":null;
+   if(validFile(candidate)&&available.has(candidate))file=candidate;
+  }
+  if(validFile(file))byId[id]=file;
  }
  return {byId,byName,byClassName,ambiguousNames:ambiguousNames.sort()};
 }

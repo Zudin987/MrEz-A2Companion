@@ -71,7 +71,8 @@ const skillDir=path.join(meterDir,'assets','skills');
 const legacySkillIndex=JSON.parse(fs.readFileSync(path.join(skillDir,'skill-index.json'),'utf8'));
 const screenshots=JSON.parse(fs.readFileSync(path.join(skillDir,'MrEz_Screenshot_Skill_Lookup.json'),'utf8'));
 const skillCatalog=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/i18n/skills/en.json'),'utf8'));
-const skillIndex=mergeSkillIcons(legacySkillIndex,screenshots,skillCatalog);
+const upstreamSkillIcons=JSON.parse(fs.readFileSync(path.join(upstream,'src/data/skill_icons.json'),'utf8'));
+const skillIndex=mergeSkillIcons(legacySkillIndex,screenshots,skillCatalog,upstreamSkillIcons,fs.readdirSync(skillDir));
 // Use the same pinned game catalogue as the meter, not a second network feed.
 const trackerCatalog=Object.entries(skillCatalog).filter(([id,name])=>/^1[1-9]\d{6}$/.test(id)&&typeof name==='string'&&name.trim()).map(([id,name])=>[Number(id),name]);
 fs.writeFileSync(path.join(cooldownDest,'combo-catalog.js'),'globalThis.CompanionComboCatalog='+JSON.stringify(trackerCatalog)+';\n');
@@ -88,6 +89,7 @@ const pulseDir=path.join(bundle,'combat-pulse');
 const impactDir=path.join(pulseDir,'assets','impact');
 for(const name of ['divine','fire','water','crystal','lightning','wing']){const bytes=fs.readFileSync(path.join(impactDir,name+'.webp'));if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Invalid floater texture '+name);}
 fs.cpSync(skillDir,path.join(pulseDir,'assets','skills'),{recursive:true});
+fs.cpSync(path.join(meterDir,'assets','classes'),path.join(pulseDir,'assets','classes'),{recursive:true});
 fs.copyFileSync(path.join(meterDir,'combat-icons-data.js'),path.join(pulseDir,'combat-icons-data.js'));
 // Fingerprint every shipped assistant AFTER all transformations. The marker is
 // separate from the public manifest version and from the user's plugin-data.

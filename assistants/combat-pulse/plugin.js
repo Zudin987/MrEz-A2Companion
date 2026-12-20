@@ -1,8 +1,8 @@
 "use strict";
 const P=CombatPulse,$=id=>document.getElementById(id),preview=$("preview"),status=$("status");
 let customPresets=[],prefs=P.simplifyLook(),visible=false,game=false,ready=false,paused=false,previewTimer=0,mode="Normal combat",serial=0,history=[],seq=0,epoch=Date.now().toString(36),lastDelivery=0,receivedAt=0,generation=null;
-const engine=P.renderer($("personal-preview"),(id,name,job)=>CombatIcons.resolve(id,"skill",name,job)),buffer=new P.HitBuffer(),previewQueue=new P.StreamQueue();
-const partyPreview=P.partyRenderer($("party-preview"),(id,name,job)=>CombatIcons.resolve(id,"skill",name,job));
+const engine=P.renderer($("personal-preview"),(id,name,job)=>CombatIcons.resolvePulse(id,name,job)),buffer=new P.HitBuffer(),previewQueue=new P.StreamQueue();
+const partyPreview=P.partyRenderer($("party-preview"),(id,name,job)=>CombatIcons.resolvePulse(id,name,job));
 let previewFrame=0;
 function previewPrefs(){return prefs;}
 function clearPreviewQueue(){partyPreview.clear();cancelAnimationFrame(previewFrame);previewFrame=0;previewQueue.clear();buffer.clear();}
