@@ -20,11 +20,11 @@ impl DataStorage{
         companion_restore_practice(&mut self.inner.write());
     }
     pub fn set_companion_practice(&self,enabled:bool,scope:&str,seconds:u32)->Result<serde_json::Value,String>{
-        if !matches!(scope,"self"|"party")||!matches!(seconds,0|60|180|300){return Err("Invalid practice setup.".into());}
+        if !matches!(scope,"self"|"party")||!matches!(seconds,0|30|60|120|180|300){return Err("Invalid practice setup.".into());}
         let mut inner=self.inner.write();
         if enabled==inner.companion_practice_saved.is_some(){return Ok(companion_practice_value(&inner));}
         let m=inner.companion_meter.as_ref().ok_or_else(||"Enable DPS Meter first.".to_string())?;
-        if m.has_active_fight(now_ms()){return Err("Finish the current encounter or use the existing reset action before changing practice.".into());}
+        if enabled&&m.has_active_fight(now_ms()){return Err("Finish the current encounter or use the existing reset action before changing practice.".into());}
         if enabled{
             if !inner.current_map_id.is_some_and(|m|m>0&&!(20..=23).contains(&m)&&!(600_000..700_000).contains(&m))
                 ||inner.local_player_id.is_none()||!inner.local_identity_from_game{
@@ -36,7 +36,15 @@ impl DataStorage{
             inner.companion_meter_policy=p;
             if let Some(m)=inner.companion_meter.as_mut(){m.set_policy(p);m.clear();}
         }else{
+            let mut draft=inner.companion_meter.as_mut().and_then(|m|m.finish_practice(now_ms()));
+            if let Some(ref mut d)=draft{
+                d.report["mapId"]=serde_json::json!(inner.current_map_id);
+                companion_group(&inner,&mut d.report);
+                d.report["boss"]=serde_json::json!(false);
+            }
             companion_restore_practice(&mut inner);
+            drop(inner);
+            return Ok(serde_json::json!({"active":false,"result":draft.map(|d|d.finish())}));
         }
         Ok(companion_practice_value(&inner))
     }

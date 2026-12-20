@@ -1838,3 +1838,19 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter[data-header-style=ledger] .meter-summary .clock,
 .meter[data-header-style=frost] .meter-summary .clock{flex-shrink:0}
 .meter.hp-strip.narrow .target-hp[data-stale] .target-hp-label{font-size:12px}
+
+/* Training Lab: focused setup and results, independent of the in-game theme. */
+.training-lab{--lab-accent:#a6baf8;--lab-gold:#e6ca91;display:flex;flex-direction:column;gap:18px;padding:20px!important}
+.training-lab[hidden],.training-lab [hidden]{display:none!important}
+.lab-heading,.lab-result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lab-heading h2{margin:0;font-size:20px;letter-spacing:-.35px}.lab-heading p,.lab-result-heading p{margin:4px 0 0;font-size:12px}
+.lab-badge{flex:none;border:1px solid #607e6c60;background:#4d80651e;color:#a6dfba;font-weight:650;font-size:12px;padding:5px 10px;border-radius:20px}
+.lab-badge[data-state="active"]{color:#a6baf8;background:#647fc62b;border-color:#829be75c}.lab-badge[data-state="countdown"]{color:#f2d18b;background:#bda05f20;border-color:#c9aa6566}.lab-badge[data-state="complete"]{color:var(--lab-gold);background:#bda05f18;border-color:#c9aa6550}
+.lab-setup{display:grid;gap:12px}.lab-controls{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:12px}.lab-controls label{display:grid;gap:7px;color:#bdc8da;font-size:12px;font-weight:600;min-width:0}.lab-controls select{width:100%;min-width:0;height:36px;font-size:13px}
+.training-lab .lab-primary{width:100%;min-height:40px;background:#617fc9;color:#fff;border:1px solid #93aaf0;border-radius:7px;font-weight:700;font-size:14px}.training-lab .lab-primary:hover:not(:disabled){background:#7290dc}.training-lab .lab-primary:disabled{opacity:.55}
+.lab-status-line{display:flex;align-items:center;gap:8px;min-height:18px}.lab-status-line p{margin:0;font-size:12px}.lab-status-line strong{color:var(--lab-gold);font-size:18px;font-variant-numeric:tabular-nums}
+.lab-results{border-top:1px solid #69778d30;padding-top:17px;display:grid;gap:14px}.lab-result-heading h3{font-size:15px;margin:0}.lab-result-heading button{font-size:12px;white-space:nowrap}
+.lab-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#10172175;border-radius:8px;padding:14px 0}.lab-metrics>div{display:grid;gap:5px;padding:0 15px;min-width:0;border-right:1px solid #74829b30}.lab-metrics>div:last-child{border:0}.lab-metrics span,.lab-benchmarks span{font-size:11px;color:#a8b4c7}.lab-metrics strong{font-size:clamp(19px,3.4vw,29px);line-height:1.15;color:#e5eaf5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.lab-metrics>div:first-child strong{color:var(--lab-gold)}
+.lab-benchmarks{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;padding:0 2px}.lab-benchmarks>div{display:flex;justify-content:space-between;gap:8px;align-items:center}.lab-benchmarks strong{color:#b8c9ec;font-size:13px;font-variant-numeric:tabular-nums}.lab-benchmarks small{grid-column:1/-1;color:#929fb2;font-size:11px}
+.training-lab #preview{justify-self:start;max-width:100%}.training-lab #detail{margin:0;padding:0;border:0;min-height:auto;text-align:left;font-size:12px}.training-lab #skills:empty{display:none}.lab-help{border-top:1px solid #69778d30;padding-top:10px;font-size:12px}.lab-help summary{cursor:pointer;color:#b3bed0}.lab-help p{margin:8px 0}
+@media(max-width:460px){.training-lab{padding:12px!important;gap:14px}.lab-controls{gap:6px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr)}.lab-controls select{font-size:11px;padding-inline:4px}.lab-metrics>div{padding:0 8px}.lab-metrics strong{font-size:19px}.lab-result-heading{flex-wrap:wrap}.lab-benchmarks{grid-template-columns:1fr}}

@@ -22,7 +22,7 @@ impl Default for Policy{fn default()->Self{Self{dungeon:true,dummy:true,world:fa
 // https://aion2.gaming.tools/maps/dungeon/awaken
 pub(super) fn dungeon_map(map:i32)->bool{(600_000..700_000).contains(&map)||matches!(map,200003|910011|910012|910013|910014|910015|910016|910021|910022|910023|910024|910025|910026|910031|910032|910033|910034|910035|910036|910041|910042|910043|910044|910045|910046|910051|910052|910053|910054|910055|910056|910057|910061|910062|910063|910064|910065|910066|910067)}
 impl Policy{
- pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:true,frames:false,dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|60|180|300)).unwrap_or(0) as u32}}
+ pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:true,frames:false,dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|30|60|120|180|300)).unwrap_or(0) as u32}}
  pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if dungeon_map(m){self.dungeon}else{self.world&&super::is_open_world_map(m)},_=>false}}
  pub fn eligible(self,map:Option<i32>,dummy:bool,boss:bool)->bool{self.area(map,dummy)&&(dummy||boss||self.targets!=0)}
  pub fn actor(self,own:bool,party:bool,known:bool,_dummy:bool)->bool{own||(self.scope>=1&&party)||(self.scope==2&&known)}
@@ -353,6 +353,20 @@ impl Meter {
  pub fn target_dead_at(&mut self,id:i32,at:i64){self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if let Some(f)=self.fights.get_mut(&id){if !f.dummy&&!f.ended{
   if at>=f.last&&at.saturating_sub(f.last)<IDLE{f.finished=Some(at);}
   f.ended=true;f.outcome=Some("kill");f.hp=Some((0.0,f.last));if let Some((_,max))=f.hp_raw{f.hp_raw=Some((0,max));}}}}
+ // Finish the focused practice trial at the capture boundary, before its policy
+ // is restored and the meter is cleared. Never mark an early finish as timed.
+ pub(super) fn finish_practice(&mut self,now:i64)->Option<SnapshotDraft>{
+  let seconds=self.policy.dummy_seconds;
+  let f=self.fights.get_mut(&self.focus?)?;
+  if !f.dummy{return None;}
+  if !f.ended{
+   let timed=seconds>0&&now.saturating_sub(f.start)>=i64::from(seconds)*1000;
+   let end=if f.expired(now,seconds){f.last}else{now.max(f.last)};
+   f.ended=true;f.outcome=Some(if timed{"timed"}else{"practice"});
+   if !timed{f.finished=Some(end);}
+  }
+  self.snapshot_draft(now,false)
+ }
  pub fn snapshot(&self,now:i64)->Option<Value>{self.snapshot_draft(now,false).map(SnapshotDraft::finish)}
  pub fn stream_snapshot(&self,now:i64)->Option<Value>{self.snapshot_draft(now,true).map(SnapshotDraft::finish)}
  pub(super) fn snapshot_draft(&self,now:i64,stream:bool)->Option<SnapshotDraft>{
@@ -659,4 +673,16 @@ fn companion_policy_smart_defaults_preserve_scope() {
     assert_eq!(p.scope,2);
     assert!(p.abyss && p.world);
     assert_eq!(p.dummy_seconds,180);
+}
+
+#[cfg(test)]
+#[test]
+fn companion_training_lab_finish_preserves_totals_and_clock(){
+ let mut m=Meter::default();let hit=|at|Hit{target:8,npc:8,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at,skill:17010000,dot:false,amount:100,crit:false,dummy:true};
+ for seconds in [30,120]{
+  let mut p=Policy::default();p.dummy_seconds=seconds;m.set_policy(p);m.note(hit(1000));m.note(hit(5000));
+  let early=m.finish_practice(9000).unwrap().finish();assert_eq!(early["outcome"],"practice");assert_eq!(early["duration"],8000);assert_eq!(early["total"],200);assert_eq!(early["ended"],true);
+  m.clear();m.note(hit(1000));m.note(hit(5000));
+  let timed=m.finish_practice(1000+i64::from(seconds)*1000).unwrap().finish();assert_eq!(timed["outcome"],"timed");assert_eq!(timed["duration"],i64::from(seconds)*1000);assert_eq!(timed["total"],200);
+ }
 }

@@ -5,7 +5,7 @@ const modules=[["dps-meter","meter","DPS Meter"],["boss-telegraph","raid","Raid 
 const safe=/^[A-Za-z][A-Za-z0-9_-]{0,79}$/;
 const text=s=>s.replace(/<[^>]*>/g," ").replace(/&(?:amp|quot|lt|gt|nbsp|#39);/g,e=>({"&amp;":"&","&quot;":'"',"&lt;":"<","&gt;":">","&nbsp;":" ","&#39;":"'" }[e]||" ")).replace(/\s+/g," ").trim();
 // Transient confirmations are not settings and must never be search destinations.
-const transient=/^(?:draft-full|draft-style|apply-look|cancel-look|(?:retention|shop-reset|preset)-(?:confirm|keep)|clear-(?:accept|cancel)|history-delete-(?:accept|cancel)|crop-(?:apply|cancel|reset|rotate|center)|meter-hint-dismiss|history-retry|admin|capture-cancel|history-prev|history-next)$/;
+const transient=/^(?:draft-full|draft-style|apply-look|cancel-look|(?:retention|shop-reset|preset)-(?:confirm|keep)|clear-(?:accept|cancel)|history-delete-(?:accept|cancel)|crop-(?:apply|cancel|reset|rotate|center)|meter-hint-dismiss|practice-session-action|lab-details|history-retry|admin|capture-cancel|history-prev|history-next)$/;
 const attr=(s,k)=>s.match(new RegExp("\\b"+k+"\\s*=\\s*(['\"])(.*?)\\1","i"))?.[2]||"";
 export function buildSettingsIndex(bundle){
  const rows=[],seen=new Set();
@@ -17,7 +17,7 @@ export function buildSettingsIndex(bundle){
  };
  function add(tab,module,label,target,kind="id",desc=""){
   const managed={
-    meter:["preserveEncounter","cp","share","showNow","showDamage","showParty","showPrediction","quickTracking","showPerformance","pvpTimeout","motionProtect","lowOpacityProtection","standbyIdleOpacity","standbyHoverOpacity","capture-protect","standbyPerformanceWindow","practice-delay"],
+    meter:["preserveEncounter","cp","share","showNow","showDamage","showParty","showPrediction","quickTracking","showPerformance","pvpTimeout","motionProtect","lowOpacityProtection","standbyIdleOpacity","standbyHoverOpacity","capture-protect","standbyPerformanceWindow"],
     objective:["autoBoss","type-corridor","type-abyss","type-dungeon","visible"],
     cube:["compact"],utility:["auto","allow-abyss","badge-filter","hide-after"],timers:["motion"]
   };

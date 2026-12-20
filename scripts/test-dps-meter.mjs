@@ -552,3 +552,14 @@ console.log("PASS preset header layouts, HP and group size overrides, spacing an
  assert.equal(m.objectiveCards({...source,preferred:null},20,now)[0].confirmed,false);
  console.log("PASS engaged objective identity prioritization");
 }
+
+{
+ const v={id:"now",dummy:true,outcome:"timed",dummySeconds:30,duration:30000,elapsed:30000,serverId:1,mapId:100001,npc:77,captureScope:"self",rows:[{own:true,name:"Test",job:"Cleric",damage:300000,dps:10000}]};
+ const sample={dummy:true,outcome:"timed",dummySeconds:30,duration:30000,serverId:1,mapId:100001,npc:77,captureScope:"self",ownName:"Test",ownClass:"cleric"};
+ const history=[{...sample,id:"a",ownDps:9000,last:1},{...sample,id:"b",ownDps:11000,last:2},{...sample,id:"wrong",ownDps:90000,duration:60000},{...sample,id:"partial",ownDps:90000,truncated:true}];
+ const stats=m.trainingStats(history,v);assert.equal(stats.best,11000);assert.equal(stats.runs,3);assert(stats.spread>0&&stats.spread<10);
+ assert.equal(m.trainingStats(history,{...v,outcome:"practice"}),null);
+ assert.equal(m.trialRemaining({...v,idle:false,ended:false,elapsed:10000}),20);
+ assert.equal(m.trialRemaining({...v,dummySeconds:120,idle:false,ended:false,elapsed:10000}),110);
+}
+console.log("PASS Training Lab matched duration personal best, consistency, and new trial lengths");
