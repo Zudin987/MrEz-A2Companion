@@ -1,6 +1,7 @@
 /* Shared optional navigation. Coordinates in metres, world north = negative Y. */
 (function(root){
 "use strict";
+const NAV_WIDTH=232, NAV_HEIGHT=132;
 const AGE=6000, HEADING_AGE=2000, bits=new DataView(new ArrayBuffer(4));
 const finite=Number.isFinite, norm=a=>((a%360)+360)%360, delta=(a,b)=>norm(b-a+180)-180;
 function guidance(target,heading,now=Date.now()){
@@ -172,7 +173,7 @@ function controller(a2,name="navigation",{clock=Date.now,schedule=setTimeout,can
    do{queued=false;const p=latest&&latest.until>clock()?latest:null;
     if(!p){clearReady();recreate=false;if(opened){await a2.widgets.send(name,{navigation:null}).catch(()=>{});await a2.widgets.close(name);opened=ready=false;last="";}continue;}
     if(recreate&&opened&&!ready){await a2.widgets.close(name);opened=false;last="";recreate=false;}
-    if(!opened){await a2.widgets.open(name,{width:190,height:142});opened=true;last="";}
+    if(!opened){await a2.widgets.open(name,{width:NAV_WIDTH,height:NAV_HEIGHT});opened=true;last="";}
     // Opening may overlap teleport, collection, expiry or game shutdown.
     if(latest!==p||p.until<=clock()){queued=true;continue;}
     const signature=JSON.stringify(p);if(ready&&signature!==last){const token=revision;await a2.widgets.send(name,{navigation:p});if(token===revision)last=signature;}
@@ -186,13 +187,57 @@ function controller(a2,name="navigation",{clock=Date.now,schedule=setTimeout,can
  }
  return {update(p){latest=p;if(!p||p.until<=clock()){clearRetry();clearExpiry();}void flush();},ready(){ready=true;recreate=false;revision++;last="";clearReady();clearRetry();void flush();},active:()=>opened};
 }
+// Keep visual state separate from positioning and heading confidence.
+function presentation(g,preview=false){
+ const vertical=finite(g.height)&&Math.abs(g.height)>=3;
+ const nearby=g.distance<2&&!vertical;
+ return {
+  state:g.stale?"stale":nearby?"nearby":"tracking",
+  status:g.stale?"LAST KNOWN":nearby?"NEARBY":"",
+  distance:String(Math.round(g.distance)),
+  elevation:!finite(g.height)?"Elevation unknown":vertical?(g.height>0?"↑ ":"↓ ")+Math.round(Math.abs(g.height))+" m "+(g.height>0?"above":"below"):"Same level",
+  elevationKind:!finite(g.height)?"unknown":vertical?(g.height>0?"above":"below"):"level",
+  mode:(preview?"TEST · ":"")+(g.mode==="North up"?"North up · N ↑":g.mode)
+ };
+}
 function mount(a2){
  document.body.replaceChildren();document.body.style.cssText="margin:0;background:transparent;overflow:hidden;pointer-events:none;";
- const card=document.createElement("div");card.style.cssText="position:absolute;inset:5px;display:grid;justify-items:center;align-content:center;gap:3px;color:#f6e7bd;font:600 13px Segoe UI,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none";
- const mode=document.createElement("div"),dial=document.createElement("div"),arrow=document.createElement("div"),label=document.createElement("strong"),height=document.createElement("div");
- dial.style.cssText="width:64px;height:64px;border:1px solid #d8c38b88;border-radius:50%;display:grid;place-items:center;background:#11192366;box-shadow:0 0 12px #0005";
- arrow.textContent="↑";arrow.style.cssText="font-size:48px;line-height:1;will-change:transform;transform-origin:center;color:#ffe1a0";mode.style.cssText="font-size:11px;color:#dbe2ec";height.style.cssText="font-size:11px;color:#dbe2ec";
- dial.append(arrow);card.append(mode,dial,label,height);document.body.append(card);card.hidden=true;
+ const style=document.createElement("style");style.textContent=`
+ .cube-nav,.cube-nav *{box-sizing:border-box}
+ .cube-nav{position:absolute;inset:5px;display:grid;grid-template-rows:auto 1fr auto;gap:3px;padding:8px 10px 7px;border:1px solid #9c8252;border-radius:14px;background:linear-gradient(145deg,#171e27f7,#080d14f5);box-shadow:0 2px 7px #000b,inset 0 1px 0 #ffffff18;color:#fff;font-family:"Segoe UI",sans-serif;pointer-events:none;overflow:hidden}
+ .cube-nav[data-state=nearby]{border-color:#91f4d0;box-shadow:0 2px 7px #000b,inset 0 0 9px #67f3b51c}
+ .cube-nav[data-state=stale]{border-color:#e5a253}
+ .cube-nav__header{display:flex;justify-content:space-between;align-items:center;gap:4px;min-width:0}
+ .cube-nav__name{font-size:10px;line-height:13px;font-weight:750;letter-spacing:.08em;color:#ffe4a5;white-space:nowrap}
+ .cube-nav__status{font-size:9px;font-weight:800;line-height:12px;white-space:nowrap;color:#a9f8d7}
+ .cube-nav[data-state=stale] .cube-nav__status{color:#ffd19b}
+ .cube-nav__main{display:grid;grid-template-columns:minmax(58px,76px) minmax(0,1fr);align-items:center;gap:10px;min-height:0}
+ .cube-nav__dial{position:relative;width:min(100%,72px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;border:2px solid #edc275;background:radial-gradient(circle,#32332b 0%,#111823 66%);box-shadow:0 0 9px #f4ba4e38,inset 0 0 0 3px #0c1019}
+ .cube-nav__dial::before{content:"";position:absolute;top:3px;left:calc(50% - 2px);width:4px;height:5px;background:#fff2c9;border-radius:2px}
+ .cube-nav__arrow{width:46px;height:46px;display:grid;place-items:center;transform-origin:center;will-change:transform;filter:drop-shadow(0 1px 2px #000) drop-shadow(0 0 3px #ffd77d88)}
+ .cube-nav__arrow::before{content:"";width:100%;height:100%;background:linear-gradient(180deg,#fff4cc 0%,#ffdc78 58%,#f7aa31 100%);clip-path:polygon(50% 2%,96% 86%,50% 66%,4% 86%)}
+ .cube-nav[data-state=nearby] .cube-nav__dial{border-color:#a3f9d7;box-shadow:0 0 10px #72f1b944,inset 0 0 0 3px #0c1019}
+ .cube-nav[data-state=nearby] .cube-nav__arrow::before{background:linear-gradient(180deg,#f1fff6,#8df4c6 65%,#36cb98)}
+ .cube-nav[data-state=stale] .cube-nav__arrow::before{background:#ffc27b}
+ .cube-nav__readout{min-width:0;display:grid;align-content:center;gap:3px}
+ .cube-nav__distance{font-size:clamp(24px,22vmin,30px);line-height:1;font-weight:800;letter-spacing:-.045em;color:#fff8e7;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 2px 2px #000}
+ .cube-nav__distance[data-long=true]{font-size:20px}
+ .cube-nav__unit{font-size:14px;font-weight:650;color:#dfdfdf;letter-spacing:0}
+ .cube-nav__elevation{font-size:12px;line-height:15px;font-weight:700;color:#e5edf6;overflow-wrap:anywhere}
+ .cube-nav__elevation[data-kind=above]{color:#9ff6d0}
+ .cube-nav__elevation[data-kind=below]{color:#badaff}
+ .cube-nav__elevation[data-kind=unknown]{color:#ffd19b;font-size:11px}
+ .cube-nav__mode{border-top:1px solid #ffffff24;padding-top:3px;font-size:10px;line-height:12px;color:#d5deec;font-weight:650;text-align:center;white-space:nowrap}
+ @media(max-width:205px){.cube-nav{padding-inline:7px}.cube-nav__main{grid-template-columns:60px minmax(0,1fr);gap:8px}.cube-nav__arrow{width:39px;height:39px}.cube-nav__distance{font-size:24px}.cube-nav__elevation{font-size:11px}.cube-nav__name{letter-spacing:.035em}}
+ `;
+ document.head.append(style);
+ const make=(tag,cls,parent,text)=>{const el=document.createElement(tag);el.className="cube-nav"+(cls?"__"+cls:"");if(text)el.textContent=text;if(parent)parent.append(el);return el;};
+ const card=make("div","",document.body),header=make("div","header",card);
+ make("span","name",header,"HIDDEN CUBE");const status=make("span","status",header);
+ const main=make("div","main",card),dial=make("div","dial",main),arrow=make("div","arrow",dial);
+ const readout=make("div","readout",main),distance=make("strong","distance",readout),value=document.createElement("span");
+ distance.append(value,make("span","unit",null," m"));const height=make("div","elevation",readout);
+ const mode=make("div","mode",card);card.hidden=true;card.style.display="none";
  let p=null,frame=0,angle=null,previous=0;
  function stop(){cancelAnimationFrame(frame);frame=0;angle=null;card.style.display="none";}
  function paint(t){frame=0;if(document.hidden||!p){stop();return;}const now=Date.now(),q=!p.positionOld&&(!finite(p.freshUntil)||p.freshUntil>now)?p.projection:null,dt=q?Math.max(0,Math.min(now,q.until)-q.at):0;
@@ -201,10 +246,13 @@ function mount(a2){
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
  angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>45?22:55)));arrow.style.transform="rotate("+angle+"deg)";
- const here=g.distance<2;arrow.style.opacity=here||g.stale?".35":"1";
- const m=(p.preview?"TEST · ":"")+g.mode+(g.mode==="North up"?" · N ↑":"");if(mode.textContent!==m)mode.textContent=m;
- const l=(g.stale?"Last known · ":here?"Nearby · ":"")+Math.round(g.distance)+" m";if(label.textContent!==l)label.textContent=l;
- const z=!finite(g.height)?"":Math.abs(g.height)>=3?(g.height>0?"Above ":"Below ")+Math.round(Math.abs(g.height))+" m":"Level";if(height.textContent!==z)height.textContent=z;
+ const ui=presentation(g,p.preview);
+ if(card.dataset.state!==ui.state)card.dataset.state=ui.state;
+ if(status.textContent!==ui.status)status.textContent=ui.status;
+ if(value.textContent!==ui.distance){value.textContent=ui.distance;distance.dataset.long=String(ui.distance.length>3);}
+ if(mode.textContent!==ui.mode)mode.textContent=ui.mode;
+ if(height.textContent!==ui.elevation)height.textContent=ui.elevation;
+ if(height.dataset.kind!==ui.elevationKind)height.dataset.kind=ui.elevationKind;
  // No redraw loop once interpolation settles; wake for expiry or heading changes.
  if(Math.abs(delta(norm(angle),g.angle))>.2||(q&&now<q.until))frame=requestAnimationFrame(paint);
  else{angle=g.angle;arrow.style.transform="rotate("+angle+"deg)";const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
@@ -215,7 +263,8 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={guidance,pose,controller,mount,norm,delta,targetSelector,coneHeading,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={guidance,presentation,pose,controller,mount,norm,delta,targetSelector,coneHeading,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
+
 
 
