@@ -22,9 +22,9 @@ const CombatAccessories=(()=>{
  function createBoss(){
   const card=el("article","combat-boss-card"),head=el("div","combat-boss-head"),identity=el("div","combat-boss-identity");
   const name=el("strong","combat-boss-name"),status=el("small","combat-boss-status"),value=el("strong","combat-boss-value");
-  identity.append(name,status);head.append(identity,value);
+  identity.append(name);head.append(identity,value);
   const track=el("div","combat-boss-track"),fill=el("span","combat-boss-fill");track.setAttribute("role","progressbar");track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","100");track.append(fill);
-  const meta=el("div","combat-boss-meta"),age=el("span",""),eta=el("span","");meta.append(age,eta);card.append(head,track,meta);
+  const meta=el("div","combat-boss-meta"),age=el("span",""),eta=el("span","");meta.append(status,age,eta);card.append(head,track,meta);
   return {card,name,status,value,track,fill,age,eta};
  }
  function render(root,data,prefs={},close){
@@ -40,7 +40,7 @@ const CombatAccessories=(()=>{
    const r=rows[i],n=s.rows[i],percent=Math.max(0,Math.min(100,Number(r.percent)||0));
    n.card.dataset.stale=r.stale?"true":"false";n.card.dataset.health=percent<=25?"low":percent<=50?"mid":"high";
    put(n.name,r.name);n.name.title=r.name;put(n.value,percent.toFixed(1)+"%");
-   put(n.status,r.stale?"Last known HP":"Live boss HP");n.track.setAttribute("aria-label",r.name+" health");n.track.setAttribute("aria-valuenow",String(percent));n.fill.style.width=percent+"%";
+   put(n.status,r.stale?"Last known HP":r.confirmed?"Engaged boss":"Nearby boss HP");n.track.setAttribute("aria-label",r.name+" health");n.track.setAttribute("aria-valuenow",String(percent));n.fill.style.width=percent+"%";
    put(n.age,r.age==null?"Update age unknown":Math.floor(r.age/1000)+"s ago");
    n.eta.hidden=r.stale||!Number.isFinite(r.eta);put(n.eta,n.eta.hidden?"":"Est. defeat "+MeterLogic.elapsed(r.eta));
   }

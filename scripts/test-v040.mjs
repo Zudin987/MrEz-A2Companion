@@ -69,6 +69,20 @@ handler({map:20,rows:[{...reading,at:T+1}]});assert(!local.items.has(7));
 dismissed.clear();handler({map:20,rows:[{...reading,at:T+1}]});assert.equal(local.items.get(7).hp,700);
 console.log('PASS actual local HP handler: pinned updates without discovery, capacity, duplicate/stale identity rejection and dismiss/resume.');
 
+
+ // Three simultaneous copies of the same boss must not be resolved by packet order.
+ local.items.clear();local.candidates.clear();settings.autoBoss=true;settings.limit=1;
+ const copies=[{...reading,entity:17,hp:500,at:T+2},{...reading,entity:18,hp:630,at:T+2},{...reading,entity:19,hp:920,at:T+2}];
+ handler({map:20,rows:copies});
+ assert.equal(local.items.size,0,'Ambiguous same-name bosses must not be arbitrarily selected');
+ handler({map:20,rows:copies,preferred:19});
+ assert.equal(local.items.size,1);assert.equal(local.items.get(19).hp,920);
+ handler({map:20,rows:copies.slice().reverse(),preferred:18});
+ assert.equal(local.items.size,1);assert.equal(local.items.get(18).hp,630);
+ handler({map:20,rows:copies,preferred:null});
+ assert.equal(local.items.size,0,'Expired own-hit evidence must not present another copy as confirmed');
+ console.log('PASS Abyss same-name instance selection, order independence, capacity and ambiguous fallback.');
+
 const radarSource=read('hidden-cube-radar','panel.js');
 const ra=radarSource.indexOf('  async function syncWidget(state) {'),rb=radarSource.indexOf('  function update() {',ra);
 assert(ra>=0&&rb>ra);

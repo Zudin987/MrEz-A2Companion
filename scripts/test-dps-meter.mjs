@@ -544,3 +544,11 @@ console.log("PASS preset header layouts, HP and group size overrides, spacing an
  assert.equal(m.objectiveCards({...source,rows:[{name:"Expired",percent:30,age:30001}]},20,now).length,0);
  console.log("PASS Boss HP and PvP composition, map isolation, stale reading expiry, and non-Abyss deduplication");
 }
+
+{
+ const now=100000,source={map:20,sentAt:now,preferred:3,rows:[{name:"Nahma",key:1,percent:11,age:100},{name:"Nahma",key:3,percent:97,age:200}]};
+ const rows=m.objectiveCards(source,20,now);
+ assert.equal(rows[0].entity,3);assert.equal(rows[0].confirmed,true);assert.equal(rows[1].confirmed,false);
+ assert.equal(m.objectiveCards({...source,preferred:null},20,now)[0].confirmed,false);
+ console.log("PASS engaged objective identity prioritization");
+}

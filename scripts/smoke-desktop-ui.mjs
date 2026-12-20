@@ -1720,11 +1720,14 @@ try{
   assert(await page.locator('#meter').evaluate(e=>e.classList.contains('has-matched-objective')));
   await fits(page.locator('.hud'),page,'Abyss boss / DPS / PvP stack');
   await preview(page,{path:path.join(output,'abyss-combat-stack.png')});
-  await page.evaluate(({boss,kda})=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,pvp:kda},accessories:{bosses:[boss],pvp:kda},prefs:{width:320,opacity:64}}),{boss,kda});
+  await page.evaluate(({boss,kda})=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,pvp:kda},accessories:{bosses:[boss],pvp:kda},prefs:{width:320,opacity:64,standbyIdleOpacity:30,standbyHoverOpacity:80}}),{boss,kda});
   await page.locator('.standby-card .combat-boss-card').getByText('65.4%').waitFor();
   assert(await page.locator('.standby-card .standby-pvp').isVisible());
   assert(!await page.locator('.combat-kda').isVisible());
   assert(await page.locator('#meter').evaluate(e=>e.querySelector('.combat-boss-stack').getBoundingClientRect().bottom<=e.querySelector('.standby-portrait').getBoundingClientRect().top+1));
+  await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(510,550);
+  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+portrait.opacity-.3)<.02&&Math.abs(+boss.opacity-.4)<.02&&Math.abs(+kda.opacity-.4)<.02});
+  assert(await page.locator('#meter').evaluate(e=>{const b=getComputedStyle(e.querySelector('.combat-boss-card')),p=getComputedStyle(e.querySelector('.standby-pvp'));return b.borderLeftWidth==='0px'&&b.borderTopWidth==='0px'&&p.borderLeftWidth==='0px'&&p.borderRightWidth==='0px'&&p.borderTopWidth==='1px'}),'Nested card borders must be removed');
   await fits(page.locator('.hud'),page,'standby Boss HP and KDA');
   await preview(page,{path:path.join(output,'standby-boss-kda.png')});
   await page.evaluate(v=>emitWidget({...v,wallpaperRevision:0}),portraitFight);
