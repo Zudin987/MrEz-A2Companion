@@ -8,7 +8,7 @@
   const ids=new Set();
   return raw.filter(c=>c&&typeof c.id==="string"&&/^[a-z0-9-]{1,64}$/.test(c.id)&&!ids.has(c.id)&&ids.add(c.id)).slice(0,MAX_COMBOS).map(c=>({
    id:c.id,name:String(c.name||"Combo").slice(0,48),enabled:c.enabled!==false,lead:clamp(c.lead,0,60),
-   sound:["off","voice","chime"].includes(c.sound)?c.sound:"voice",message:String(c.message||"").slice(0,120),
+   sound:["off","voice","chime"].includes(c.sound)?c.sound:"voice",message:String(c.message||"").slice(0,120),voice:String(c.voice||"").slice(0,120),
    animation:["pulse","glow","none"].includes(c.animation)?c.animation:"glow",icon:["burst","heal","shield","star"].includes(c.icon)?c.icon:"burst",
    slot:clamp(Math.trunc(c.slot),0,4),rules:(Array.isArray(c.rules)?c.rules:[]).filter(r=>r&&["skill","buff"].includes(r.kind)&&validId(r.id)).slice(0,MAX_RULES).map(r=>({
     kind:r.kind,id:Number(r.id),name:String(r.name||r.id).slice(0,80),manual:clamp(r.manual,0,MAX_CD),trigger:r.trigger==="buff"&&validId(r.effect)? "buff":"cast",effect:validId(r.effect)?Number(r.effect):0,minCharges:clamp(Math.trunc(r.minCharges)||1,1,8)

@@ -35,6 +35,6 @@ for(const f of ["plugin.js","combo-controller.js","combo-model.js","render-widge
 assert.equal(JSON.parse(read("manifest.json")).id,"heal-alert");
 for(const f of ["combo-model.js","combo-controller.js","combat-tracker.css","combo-catalog.js"])assert.ok(read("index.html").includes(f));
 if(process.argv[2])assert.ok(read("combo-catalog.js").startsWith("globalThis.CompanionComboCatalog="));
-assert.match(read("plugin.js"),/comboController\.sample\(live\)/);
+assert.match(read("plugin.js"),/comboController\?\.sample\(live\)/);
 assert.match(read("render-widget.js"),/Array\.isArray\(view\.combos\)/);
 console.log("Combat Tracker regression checks passed.");

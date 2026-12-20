@@ -49,7 +49,7 @@ function nextSpeech(){
  if(speaking||typeof speechSynthesis==="undefined"||typeof SpeechSynthesisUtterance==="undefined")return;
  while(speechQueue.length){
   const item=speechQueue.shift();if(Date.now()-item.at>5000||(!modes[item.group]&&item.group!=="combos"))continue;
-  const u=new SpeechSynthesisUtterance(item.text);u.lang="en-US";speaking=u;
+  const u=new SpeechSynthesisUtterance(item.text);u.lang="en-US";if(item.voice){const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.name===item.voice);if(voice){u.voice=voice;u.lang=voice.lang;}}speaking=u;
   const finish=()=>{if(speaking===u){clearTimeout(speechDeadline);speaking=null;nextSpeech()}};
   u.onend=finish;u.onerror=finish;
   speechDeadline=setTimeout(()=>{
@@ -70,7 +70,7 @@ function popup(g,message){
 function announce(g,message,c){
  if(window.companionQuiet)return feedback("Non-raid alerts are muted for this session. Resume them on Home.");
  if(c.popup)popup(g,message);
- if(c.tts&&!speechQueue.some(x=>x.text===message&&x.group===g.key)){if(speechQueue.length>=4)speechQueue.shift();speechQueue.push({text:message,at:Date.now(),group:g.key});nextSpeech()}
+ if(c.tts&&!speechQueue.some(x=>x.text===message&&x.group===g.key)){if(speechQueue.length>=4)speechQueue.shift();speechQueue.push({text:message,at:Date.now(),group:g.key,voice:c.voice});nextSpeech()}
 }
 function entryState(g,id,r){
  if(!r&&!g.known.has(id))return "Waiting for data";
@@ -145,12 +145,12 @@ a2.on("companionQuiet",v=>{
  if(v){clearSpeech();for(const g of groups){g.notice=null;g.until=0;clearTimeout(g.noticeTimer)}}render();
 });
 function render(){if(!ready)return;
- comboController.render(live);
+ window.comboController?.render(live);
  const enabledGroups=groups.filter(g=>modes[g.key]);
  const chosen=enabledGroups.flatMap(g=>selected(g));
  window.reportAssistant?.(!enabledGroups.length?"Tracking paused · choose Cooldowns or Buffs":
- !live.identity?"Waiting for a character":!chosen.length&&!comboController.count()?"Choose a recent skill, buff or combo":
- chosen.some(([,c])=>!(prefs.overlay&&c.timer!==false)&&!c.popup&&!c.tts)?"Missing output · choose a list or alert":chosen.length+" selected · "+comboController.count()+" combos");
+ !live.identity?"Waiting for a character":!chosen.length&&!(window.comboController?.count()||0)?"Choose a recent skill, buff or combo":
+ chosen.some(([,c])=>!(prefs.overlay&&c.timer!==false)&&!c.popup&&!c.tts)?"Missing output · choose a list or alert":chosen.length+" selected · "+(window.comboController?.count()||0)+" combos");
  if(visible&&!$("tracker-layout-preview").hidden){const preview=$("tracker-preview-samples"),sig=prefs.cooldownLayout+"|"+prefs.buffLayout+"|"+prefs.opacity;if(preview.dataset.layout!==sig){preview.dataset.layout=sig;preview.replaceChildren(...groups.map(g=>{const row=document.createElement("div");row.className="tracker-samples "+(g.key==="buffs"?prefs.buffLayout:prefs.cooldownLayout);
  for(const name of (g.key==="buffs"?["Buff · 12s","Buff · 5s"]:["Skill · 8s","Skill · Ready"])){
   const chip=document.createElement("span");chip.className="ux-sample";chip.textContent=name;row.append(chip);
@@ -195,7 +195,7 @@ function sample(data){
   }
   for(const id of g.previous.keys())if(!config(g)[id]?.selected)g.previous.delete(id);
  }
- comboController.sample(live);render();
+ window.comboController?.sample(live);render();
 }
 a2.on("companionCooldowns",sample);a2.on("game",data=>{if(data?.running===false&&live.game)sample({game:false,identity:"",rows:[],buffs:[]})});const trackerWatch=setInterval(()=>{if(live.game&&Date.now()-(live.sampledAt||0)>4500)sample({game:false,identity:"",rows:[],buffs:[]});},1000);window.addEventListener("pagehide",()=>{clearInterval(trackerWatch);clearSpeech();for(const g of groups)clearTimeout(g.noticeTimer);},{once:true});a2.on("visible",v=>{visible=v!==false;if(visible){for(const g of groups)settings(g,true);render()}});
 for(const g of groups){
@@ -207,7 +207,7 @@ for(const g of groups)$(g.toggle).addEventListener("change",async e=>{
  if(modeBusy){e.target.checked=modes[g.key];return}
  modeBusy=true;for(const x of groups)$(x.toggle).disabled=true;
  const next={...modes,[g.key]:e.target.checked};
- try{await a2.storage.set("tracking-modes",next);modes=next;if(!modes[g.key]){clearSpeech();clear(g);if(g.key==="cooldowns"){live.rows=[];live.casts=[];}else live.buffs=[];comboController.sample(live)}settings(g,true);render()}
+ try{await a2.storage.set("tracking-modes",next);modes=next;if(!modes[g.key]){clearSpeech();clear(g);if(g.key==="cooldowns"){live.rows=[];live.casts=[];}else live.buffs=[];window.comboController?.sample(live)}settings(g,true);render()}
  catch(error){feedback(String(error))}finally{modeBusy=false;for(const x of groups){$(x.toggle).checked=modes[x.key];$(x.toggle).disabled=false}}
 });
 for(const id of ["overlay","lock","opacity"])$(id).addEventListener("change",async e=>{
@@ -222,8 +222,8 @@ async function start(){await a2.ready();const saved=await a2.storage.get("cooldo
  for(const g of groups)$(g.toggle).checked=modes[g.key];
  $("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("cooldown-layout").value=prefs.cooldownLayout;$("buff-layout").value=prefs.buffLayout;
  await a2.widgets.lock(prefs.lock).catch(()=>{});
- ready=true;await comboController.start().catch(e=>Companion.put($("combo-status"),String(e)));for(const g of groups)settings(g,true);render();
+ ready=true;await window.comboController?.start().catch(e=>Companion.put($("combo-status"),String(e)));for(const g of groups)settings(g,true);render();
 }
-start().catch(e=>{feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
+function startCombatTracker(){start().catch(e=>{feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});}
 
 
