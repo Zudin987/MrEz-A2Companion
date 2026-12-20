@@ -970,10 +970,18 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         if let Err(e)=widget.set_background_color(Some(tauri::window::Color(0,0,0,0))){tracing::warn!("Overlay transparency: {e}");}
     }
     crate::platform::window::joined(&widget, crate::platform::ProcessGroup::Plugins);`,'explicit transparent WebView2');
- meterWidgets=replaceOnce(meterWidgets,'    let area = checked_area(&rects, scale)?;',`    let area = checked_area(&rects, scale)?;
+ meterWidgets=replaceOnce(meterWidgets,'    let area = checked_area(&rects, scale)?;',`    let mut area = checked_area(&rects, scale)?;
+    // Event Timers: first rectangle is visual extent, second is the drag handle.
+    if id=="event-timers"{
+        if rects.len()==2 {
+            let (full,handle)=(&rects[0],&rects[1]);
+            if full.x!=0.0||full.y!=0.0||handle.width<=0.0||handle.height<=0.0||handle.x+handle.width>full.width||handle.y+handle.height>full.height{return Err("invalid event timer handle".into());}
+            area.0.remove(0);
+        }else{area.0.clear();}
+    }
     // These two bundled widgets own their intrinsic dimensions. Never retain
     // the oversized provisional viewport once their actual content is known.
-    if matches!(id.as_str(),"dps-meter"|"event-timers") && rects.len()==1 && rects[0].x==0.0 && rects[0].y==0.0 {
+    if (id=="dps-meter"&&rects.len()==1||id=="event-timers"&&matches!(rects.len(),1|2)) && rects[0].x==0.0 && rects[0].y==0.0 {
         let w=rects[0].width.ceil().clamp(24.0,800.0);
         let h=rects[0].height.ceil().clamp(24.0,800.0);
         if rects[0].width>0.0 && rects[0].height>0.0 {
@@ -1136,6 +1144,7 @@ fn last_sent() ->`,"combat view identity");
  // Stamp objective publications after the details lock patch has consumed its original anchor.
  meterWidgets=replaceOnce(meterWidgets,'    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));','    let mut data=data;\n    if id=="objective-tracker" && name=="tracked-objectives" && data.is_object(){\n        data["companionMap"]=serde_json::json!(app.try_state::<AppState>().and_then(|s|s.data_storage.companion_map_id()));\n        data["companionAt"]=serde_json::json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d|d.as_millis().min(i64::MAX as u128) as i64).unwrap_or(0));\n    }\n    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));\n    if id=="dps-meter" && name=="meter" {crate::game_menus::reconcile_combat(&app);}',"immediate combat handover");
  meterWidgets=replaceOnce(meterWidgets,"    let (id, name) = widget_of(&window)?;\n    if data.to_string().len() > MAX_MESSAGE {","    let (id, name) = widget_of(&window)?;\n     if id==\"dps-meter\"&&name==\"player-details\"&&data.get(\"action\").and_then(Value::as_str)==Some(\"details-size\"){return resize_details(&app,&window,&data);}\n     if data.to_string().len() > MAX_MESSAGE {","details scoped resize request");
+ meterWidgets=replaceOnce(meterWidgets,'.visible(!starts_focus_hidden || crate::platform::window::HIDE_AFTER_BUILD)', '.visible(!(id=="objective-tracker"&&crate::game_menus::combat_meter_visible(&app)) && (!starts_focus_hidden || crate::platform::window::HIDE_AFTER_BUILD))','avoid initial standalone HP flash');
  prepared.set(meterWidgetsPath,meterWidgets);
  mainApp=prepared.get(appKey);
  mainApp=replaceOnce(mainApp,'            if crate::plugins::hold_for_hotkey(&window) {\n                continue;\n            }','            if crate::plugins::hold_for_hotkey(&window) {\n                continue;\n            }\n            if crate::game_menus::menu_hides(app,&label){crate::game_menus::hold_for_menu(&window);continue;}','focus restore respects menu');
@@ -1685,7 +1694,7 @@ prepared.set(pluginPath,plugins);
 // Keep frequently opened meter and alert windows warm; retire only closed player reports.
 let detailWidgets=prepared.get(profilePath);
 detailWidgets=replaceOnce(detailWidgets,'fn detail_locked(app:&tauri::AppHandle)->bool {','static DETAIL_CLOSE_EPOCH:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n fn detail_locked(app:&tauri::AppHandle)->bool {','details idle eviction generation');
-detailWidgets=replaceOnce(detailWidgets,'    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());','    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());\n    if id=="dps-meter"&&name=="player-details"{DETAIL_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed);}','cancel details eviction on reopening');
+detailWidgets=replaceOnce(detailWidgets,'    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());','    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());\n    if id=="dps-meter"&&name=="player-details"{DETAIL_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed);}\n    if id=="dps-meter"&&name=="meter"{crate::game_menus::begin_combat_meter_open(&app);}','cancel details eviction on reopening');
 detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(|p| p.into_inner()).insert(widget.label().to_string());\n        crate::platform::window::hide_in_place(&widget);\n    }\n    Ok(())\n}',`        closed().lock().unwrap_or_else(|p| p.into_inner()).insert(widget.label().to_string());
         crate::platform::window::hide_in_place(&widget);
         if id=="dps-meter"&&name=="player-details"{
@@ -1869,8 +1878,8 @@ prepared.set(profilePath,pulseWidgets);
  // Permit only this specific widget to exceed the SDK's 800 logical px limit.
  let cloudWidgets=prepared.get(profilePath);
  cloudWidgets=replaceOnce(cloudWidgets,'let size = |v: f64| if v.is_finite() { v.clamp(24.0, 800.0) } else { 64.0 };','let limit=if id=="black-cloud-cards"&&name=="cloud-shop-grid"{4096.0}else{800.0};\n    let size = |v: f64| if v.is_finite() { v.clamp(24.0, limit) } else { 64.0 };','Black Cloud grid size');
- cloudWidgets=replaceOnce(cloudWidgets,'fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {','fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {\n    if parse_label(window.label()).is_some_and(|(id,name)|(id=="black-cloud-cards"&&name=="cloud-shop-grid")||(id=="hidden-cube-radar"&&name=="navigation")){\n        if !crate::platform::window::widget_click_through(window,true,None)&&!cfg!(target_os="linux"){let _=window.set_ignore_cursor_events(true);}\n        return;\n    }','Black Cloud grid always click-through');
- cloudWidgets=replaceOnce(cloudWidgets,'    crate::platform::window::never_activate(&widget, front);','    crate::platform::window::never_activate(&widget, front);\n    if (id=="black-cloud-cards"&&name=="cloud-shop-grid")||(id=="hidden-cube-radar"&&name=="navigation"){apply_lock(&widget,true);}','Black Cloud initial click-through');
+ cloudWidgets=replaceOnce(cloudWidgets,'fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {','fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {\n    if window.label()=="pw_event-timers_event-timers"{\n        let locked=locked||crate::app::screenshot_tool_in_front();\n        let area=areas().lock().unwrap_or_else(|p|p.into_inner()).get(window.label()).cloned();\n        let keep=if locked{None}else{area.as_ref().map(|(rects,scale)|(rects.as_slice(),*scale))};\n        if !crate::platform::window::widget_click_through(window,true,keep)&&!cfg!(target_os="linux"){let _=window.set_ignore_cursor_events(true);}\n        return;\n    }\n    if parse_label(window.label()).is_some_and(|(id,name)|(id=="black-cloud-cards"&&name=="cloud-shop-grid")||(id=="hidden-cube-radar"&&name=="navigation")){\n        if !crate::platform::window::widget_click_through(window,true,None)&&!cfg!(target_os="linux"){let _=window.set_ignore_cursor_events(true);}\n        return;\n    }','Black Cloud grid always click-through');
+ cloudWidgets=replaceOnce(cloudWidgets,'    crate::platform::window::never_activate(&widget, front);','    crate::platform::window::never_activate(&widget, front);\n    if (id=="black-cloud-cards"&&name=="cloud-shop-grid")||(id=="hidden-cube-radar"&&name=="navigation")||(id=="event-timers"&&name=="event-timers"){apply_lock(&widget,true);}','Black Cloud initial click-through');
  cloudWidgets=replaceOnce(cloudWidgets,'    if id=="combat-pulse"&&name=="party-pulse"{return party_pulse_locked(app);}',
     '    if id=="hidden-cube-radar"&&name=="navigation"{return true;}\n    if id=="combat-pulse"&&name=="party-pulse"{return party_pulse_locked(app);}','navigation always locked');
  // Fit only the hidden cube navigation widget; no arbitrary position or size input.

@@ -38,13 +38,11 @@
 #meter .combat-kda-stat strong{font-size:20px;line-height:1.1;overflow-wrap:anywhere}
 #meter .combat-kda-stat.kill strong{color:#82e1ac}#meter .combat-kda-stat.death strong{color:#ff9ca3}#meter .combat-kda-stat.assist strong{color:#93c5fd}
 #meter.has-matched-objective:not(.is-standby) .target-hp{display:none!important}
-/* One continuous standby surface; quiet dividers only. Apply the same idle/hover
-   opacity as standby, with a capped ten percentage-point lift for HP and KDA. */
-#meter.is-standby.has-combat-accessories{--standby-visibility:var(--standby-idle,.3);opacity:var(--overall,1)}
-#meter.is-standby.has-combat-accessories:is(:hover,:focus-within,.tracking-open){--standby-visibility:var(--standby-hover,1);opacity:var(--overall,1)}
+/* When standby is stacked, fade the entire group together exactly once. */
+#meter.is-standby.has-combat-accessories{opacity:.6;transition:opacity .16s ease}
+#meter.is-standby.has-combat-accessories:is(:hover,:focus-within,.tracking-open){opacity:calc(var(--overall,1)*var(--standby-hover,1))}
 #meter.is-standby.has-combat-accessories .standby-card{overflow:hidden;border-radius:var(--card-radius,8px)}
-#meter.is-standby.has-combat-accessories :is(.standby-portrait,.standby-stats){opacity:var(--standby-visibility);transition:opacity .16s ease}
-#meter.is-standby.has-combat-accessories :is(.combat-boss-stack,.standby-pvp){opacity:min(1,calc(var(--standby-visibility) + .1));transition:opacity .16s ease}
+#meter.is-standby.has-combat-accessories :is(.standby-portrait,.standby-stats,.combat-boss-stack,.standby-pvp){opacity:1}
 #meter.is-standby.has-combat-accessories :is(.combat-boss-card,.standby-pvp){background:color-mix(in srgb,var(--card-panel,#191f29) calc(var(--alpha,.64)*100%),transparent)}
 #meter.is-standby.has-combat-accessories .standby-pvp{border:0;border-radius:0;padding:7px 14px 8px;box-shadow:none}
 #meter.is-standby.has-combat-accessories .standby-pvp-head{margin-bottom:5px}
