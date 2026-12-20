@@ -7,5 +7,8 @@
   "retainLegacy": [
     "Lasers up. Watch the floor."
   ],
-  "retireLegacy": []
+  "retireLegacy": [],
+  "supplementalPacks": {
+    "sleepy-guardian": "Sleepy Guardian"
+  }
 }

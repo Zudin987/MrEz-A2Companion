@@ -7,6 +7,7 @@ node_modules/
 
 # Verified personal assets are allowed only in this private repository.
 !/Companion-Plugin-Assets.zip
+!/Raid-Assistant-Sleepy-Guardian-Opus.zip
 
 # Personal-use downloaded combat artwork (never publish).
 .private-combat-icons/

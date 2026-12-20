@@ -70,7 +70,11 @@ if($Bundle){
   if((Get-FileHash -LiteralPath $voiceArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'd19ae086d80d3877cc3092a68af694290398731953e0de78a5a43141eafe9ed7'){throw 'Unexpected Season 2 voice archive checksum.'}
   $voiceTemp=Join-Path $temp 's2-voices'
   Expand-Archive -LiteralPath $voiceArchive -DestinationPath $voiceTemp
-  Run 'node' @((Join-Path $root 'scripts/stage-raid-voices.mjs'),$dest,$voiceTemp)
+  $guardianArchive=Join-Path $root 'Raid-Assistant-Sleepy-Guardian-Opus.zip'
+  if((Get-FileHash -LiteralPath $guardianArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7d4d3508c2daf007e06f9955f87f12ea599ffa11258ba0990ae655f41dc7374d'){throw 'Unexpected Sleepy Guardian voice archive checksum.'}
+  $guardianTemp=Join-Path $temp 'sleepy-guardian-voice'
+  Expand-Archive -LiteralPath $guardianArchive -DestinationPath $guardianTemp
+  Run 'node' @((Join-Path $root 'scripts/stage-raid-voices.mjs'),$dest,$voiceTemp,$guardianTemp)
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-navigation.mjs'))}
   $toolArgs=@((Join-Path $root 'scripts/add-companion-tools.mjs'),$dest)
   if($PrivateCombatIcons){
@@ -85,7 +89,7 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/test-combat-tracker.mjs'),$dest)
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-dps-meter.mjs'))}
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-shop-vision.mjs'))}
-  Write-Host 'All nine assistants and two manifest-validated offline voice packs staged for installer resources.'
+  Write-Host 'All nine assistants and three manifest-validated offline voice packs staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
 Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)

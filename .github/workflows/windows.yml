@@ -15,6 +15,7 @@ on:
       - 'docs/release-notes-history.json'
       - 'CHANGELOG.md'
       - 'Companion-Plugin-Assets.zip'
+      - 'Raid-Assistant-Sleepy-Guardian-Opus.zip'
       - 'dashboard/**'
       - 'assistants/**'
       - 'scripts/**'
