@@ -423,6 +423,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
  }
 function objectiveCards(source,map,now=Date.now()){
   if(!source||!Number.isSafeInteger(map)||map!==source.map||!Number.isFinite(source.sentAt)||now<source.sentAt||now-source.sentAt>15000||!Array.isArray(source.rows))return [];
+  const preferred=Number.isSafeInteger(source.preferred)?source.preferred:null;
   return source.rows.slice(0,4).flatMap(r=>{
    if(!r||typeof r.name!=="string"||!r.name.trim()||!Number.isFinite(r.percent)||r.percent<=0||r.percent>100||/preview|defeated|dead|waiting|unknown/i.test(String(r.status||"")))return [];
    const elapsed=now-source.sentAt;
@@ -430,8 +431,9 @@ function objectiveCards(source,map,now=Date.now()){
    // Without measured age do not claim a fresh HP reading.
    const stale=age===null||age>5000||/stale|last known|old/i.test(String(r.status||""));
    if(age!==null&&age>30000)return [];
-   return [{name:r.name.trim().slice(0,100),percent:r.percent,entity:Number.isSafeInteger(r.entity)?r.entity:Number.isSafeInteger(r.key)?r.key:null,age,stale,eta:!stale&&Number.isFinite(r.eta)&&r.eta>=0?r.eta:null}];
-  });
+   const entity=Number.isSafeInteger(r.entity)?r.entity:Number.isSafeInteger(r.key)?r.key:null;
+   return [{name:r.name.trim().slice(0,100),percent:r.percent,entity,confirmed:entity!==null&&entity===preferred,age,stale,eta:!stale&&Number.isFinite(r.eta)&&r.eta>=0?r.eta:null}];
+  }).sort((a,b)=>Number(b.confirmed)-Number(a.confirmed));
  }
  function abyssAccessories(map,view,source,pvp,now=Date.now()){
   const abyss=Number.isSafeInteger(map)&&map>=20&&map<=23;

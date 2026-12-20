@@ -1,32 +1,34 @@
 /* Combat/standby share the parent width, preset palette and native scale. */
 #meter .combat-boss-stack,#meter .combat-kda{box-sizing:border-box;min-width:0;width:100%;max-width:100%}
 #meter :is(.combat-boss-stack,.combat-kda,.combat-kda-close,.combat-boss-meta span)[hidden]{display:none!important}
-#meter .combat-boss-stack{display:grid;gap:4px;margin:0 0 5px}
+#meter .combat-boss-stack{display:grid;gap:0;margin:0;position:relative;border:0}
 #meter .combat-boss-card,#meter .combat-kda{
  --accessory-panel:var(--card-panel,var(--v-panel,#17212e));
  --accessory-accent:var(--card-accent,var(--gold,#ead4a3));
- --accessory-radius:clamp(3px,var(--card-radius,var(--v-panel-radius,8px)),14px);
- box-sizing:border-box;min-width:0;padding:8px 10px;
- color:inherit;background:color-mix(in srgb,var(--accessory-panel) calc(max(.28,var(--alpha,.64))*100%),transparent);
- border:1px solid color-mix(in srgb,var(--accessory-accent) 28%,transparent);
- border-radius:var(--accessory-radius);
- box-shadow:inset 0 1px 0 #ffffff0b;
+ box-sizing:border-box;min-width:0;padding:7px 14px 8px;
+ color:inherit;background:color-mix(in srgb,var(--accessory-panel) calc(var(--alpha,.64)*100%),transparent);
+ border:0;border-radius:0;box-shadow:none;
 }
 #meter .combat-boss-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #meter .combat-boss-identity{display:grid;min-width:0;gap:2px}
 #meter .combat-boss-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(12px,1em,16px);line-height:1.2}
 #meter .combat-boss-status{color:var(--accessory-accent);font-size:10px;line-height:1.2;white-space:nowrap}
-#meter .combat-boss-value{font-size:21px;font-weight:750;line-height:1;font-variant-numeric:tabular-nums;flex:none;color:#f8ecec}
-#meter .combat-boss-track{height:9px;margin-top:6px;border-radius:5px;overflow:hidden;background:#110e14b0;box-shadow:inset 0 0 0 1px #ffffff20}
+#meter .combat-boss-value{font-size:19px;font-weight:750;line-height:1;font-variant-numeric:tabular-nums;flex:none;color:#f8ecec}
+#meter .combat-boss-track{height:6px;margin-top:5px;border-radius:3px;overflow:hidden;background:#110e14b0;box-shadow:inset 0 0 0 1px #ffffff20}
 #meter .combat-boss-fill{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--accessory-accent) 24%,#932a3b),#f16770);transition:width 140ms linear}
 #meter .combat-boss-card[data-health=low] .combat-boss-value{color:#ff9299}
 #meter .combat-boss-card[data-stale=true] .combat-boss-fill{background:repeating-linear-gradient(135deg,#77828e88 0 4px,#56616d88 4px 8px)}
 #meter .combat-boss-card[data-stale=true] :is(.combat-boss-value,.combat-boss-status){color:#b8c0ca}
 #meter .combat-boss-meta{display:flex;justify-content:space-between;gap:8px;margin-top:4px;color:#c4cad5;font-size:10px;line-height:1.25;white-space:nowrap}
-#meter .combat-kda{margin-top:5px}
+/* Dividers are independent of the card box, including under CSS zoom/DPI scaling. */
+#meter :is(.combat-boss-card,.combat-kda,.standby-pvp){position:relative}
+#meter :is(.combat-boss-card+.combat-boss-card,.combat-kda,.standby-pvp)::before,#meter .combat-boss-stack::after{content:"";position:absolute;inset-inline:0;height:1px;background:color-mix(in srgb,var(--card-accent,var(--gold,#ead4a3)) 22%,transparent);pointer-events:none}
+#meter :is(.combat-boss-card+.combat-boss-card,.combat-kda,.standby-pvp)::before{top:0}
+#meter .combat-boss-stack::after{bottom:0}
+#meter .combat-kda{margin-top:0;border:0}
 #meter .combat-kda-head{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--accessory-accent);font-size:11px;min-height:15px}
 #meter .combat-kda-head strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
-#meter .combat-kda-close{display:grid;place-items:center;flex:none;width:21px;height:21px;padding:0;line-height:1;background:transparent;color:#c7cdd8;border:1px solid #ffffff26;border-radius:4px;cursor:pointer}
+#meter .combat-kda-close{display:grid;place-items:center;flex:none;width:21px;height:21px;padding:0;line-height:1;background:transparent;color:#c7cdd8;border:0;border-radius:0;cursor:pointer}
 #meter .combat-kda-close svg{width:13px;height:13px}
 #meter.is-locked .combat-kda-close{display:none}
 #meter .combat-kda-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:5px}
@@ -36,10 +38,18 @@
 #meter .combat-kda-stat strong{font-size:20px;line-height:1.1;overflow-wrap:anywhere}
 #meter .combat-kda-stat.kill strong{color:#82e1ac}#meter .combat-kda-stat.death strong{color:#ff9ca3}#meter .combat-kda-stat.assist strong{color:#93c5fd}
 #meter.has-matched-objective:not(.is-standby) .target-hp{display:none!important}
-/* Keep active health/KDA clear, while the existing idle opacity still applies
-   to the standby portrait and ordinary resource readings. */
-#meter.is-standby.has-combat-accessories{opacity:var(--overall,1)}
-#meter.is-standby.has-combat-accessories:not(:hover):not(:focus-within) :is(.standby-portrait,.standby-stats){opacity:var(--standby-idle,.3)}
-#meter.is-standby.has-combat-accessories .standby-pvp{border-radius:var(--card-radius,8px);background:color-mix(in srgb,var(--card-panel,#17212e) calc(max(.28,var(--alpha,.64))*100%),transparent);border:1px solid color-mix(in srgb,var(--card-accent,#ead4a3) 28%,transparent)}
+/* One continuous standby surface; quiet dividers only. Apply the same idle/hover
+   opacity as standby, with a capped ten percentage-point lift for HP and KDA. */
+#meter.is-standby.has-combat-accessories{--standby-visibility:var(--standby-idle,.3);opacity:var(--overall,1)}
+#meter.is-standby.has-combat-accessories:is(:hover,:focus-within,.tracking-open){--standby-visibility:var(--standby-hover,1);opacity:var(--overall,1)}
+#meter.is-standby.has-combat-accessories .standby-card{overflow:hidden;border-radius:var(--card-radius,8px)}
+#meter.is-standby.has-combat-accessories :is(.standby-portrait,.standby-stats){opacity:var(--standby-visibility);transition:opacity .16s ease}
+#meter.is-standby.has-combat-accessories :is(.combat-boss-stack,.standby-pvp){opacity:min(1,calc(var(--standby-visibility) + .1));transition:opacity .16s ease}
+#meter.is-standby.has-combat-accessories :is(.combat-boss-card,.standby-pvp){background:color-mix(in srgb,var(--card-panel,#191f29) calc(var(--alpha,.64)*100%),transparent)}
+#meter.is-standby.has-combat-accessories .standby-pvp{border:0;border-radius:0;padding:7px 14px 8px;box-shadow:none}
+#meter.is-standby.has-combat-accessories .standby-pvp-head{margin-bottom:5px}
+#meter.is-standby.has-combat-accessories .standby-pvp-stat strong{font-size:21px}
+#meter.is-standby.has-combat-accessories .standby-pvp-close{border:0;background:transparent;border-radius:0;width:21px;height:21px;min-width:21px;min-height:21px;flex-basis:21px}
+#meter :is(.combat-kda-close,.standby-pvp-close):hover{color:white;background:#ffffff16}
 #meter.no-motion .combat-boss-fill{transition:none}
 @media(prefers-reduced-motion:reduce){#meter .combat-boss-fill{transition:none}}
