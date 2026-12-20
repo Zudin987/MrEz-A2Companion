@@ -231,6 +231,18 @@ assert.equal(mergedApi.resolve(99999999,"skill","Earth’s Retribution","Cleric"
 assert.equal(mergedApi.resolve(99999999,"skill","Condemnation","Cleric"),"assets/skills/icon_cl_skill_035.webp");
 assert.equal(mergedApi.resolve(99999999,"skill","Unknown skill"),null);
 assert.equal(read("combat-pulse","combat-icons-data.js"),read("dps-meter","combat-icons-data.js"));
+// Verify the catalogue-wide pulse path against actual staged resources.
+const pinnedSkillCatalog=JSON.parse(fs.readFileSync(path.resolve(bundle,"..","..","src/data/i18n/skills/en.json"),"utf8"));
+let pulseSkillArt=0,pulseClassArt=0;
+for(const [id,name] of Object.entries(pinnedSkillCatalog)){
+ if(!/^1[1-9]\d{6}$/.test(id)||typeof name!=="string")continue;
+ const url=mergedApi.resolvePulse(id,name);
+ assert(url&&fs.statSync(path.join(bundle,"combat-pulse",url)).isFile(),"Missing staged Pulse artwork: "+id+" / "+name);
+ if(url.startsWith("assets/skills/"))pulseSkillArt++;else pulseClassArt++;
+}
+assert(pulseSkillArt>5800,"Catalogue skill-art coverage regressed");
+for(const id of [15060001,15060002,15060003,15060026,15063453])assert.equal(mergedApi.resolvePulse(id),"assets/skills/icon_so_skill_006.webp","Hellfire rank/proc "+id);
+console.log("PASS Combat Pulse full catalogue: "+pulseSkillArt+" skill images and "+pulseClassArt+" class fallback images.");
 console.log("PASS merged screenshot lookup, nine classes, exact catalogue variants, class aliases and ambiguous names.");
 
 const colored=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogic");for(const job of ["templar","gladiator","assassin","ranger","sorcerer","elementalist","cleric","chanter","fighter"])assert.match(colored.color(job),/^#[0-9a-f]{6}$/i);

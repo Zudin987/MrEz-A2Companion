@@ -7,6 +7,7 @@ const CombatIcons=(()=>{
  const canonical=name=>normalized(name).replace(/[‘’]/g,"'");
  const aliases={fighter:"brawler",elementalist:"spiritmaster",guardian:"templar",warrior:"gladiator",swordman:"gladiator",swordsman:"gladiator",mage:"sorcerer",healer:"cleric",scout:"assassin"};
  const classFromCode={11:"gladiator",12:"templar",13:"assassin",14:"ranger",15:"sorcerer",16:"spiritmaster",17:"cleric",18:"chanter",19:"brawler"};
+ const knownJobs=new Set(Object.values(classFromCode));
  const classKey=job=>{const key=String(job||"").toLowerCase().replace(/[^a-z]/g,"");return Object.hasOwn(aliases,key)?aliases[key]:key;};
  const byClass=local?.byClassName||{};
  const ambiguous=new Set(local?.ambiguousNames||[]);
@@ -39,6 +40,14 @@ const CombatIcons=(()=>{
   const key=JSON.stringify([id,kind,name,job]);if(resolved.has(key))return resolved.get(key);
   const url=lookup(id,kind,name,job);if(resolved.size>=1024)resolved.delete(resolved.keys().next().value);resolved.set(key,url);return url;
  }
+ // Pulse must never leave an empty skill slot. A class emblem is not a
+ // skill image; callers expose that distinction via the slot tooltip.
+ function resolvePulse(id,name="",job=""){
+  const url=resolve(id,"skill",name,job);
+  if(url)return url;
+  const code=String(id??""),reported=classKey(job),c=/^\d{8}$/.test(code)?classFromCode[code.slice(0,2)]||reported:reported;
+  return knownJobs.has(c)?"assets/classes/"+c+".png":null;
+ }
  function paint(el,id,kind="skill",fallback="",name="",job=""){
   const previous=states.get(el);
   if(previous&&previous.id===id&&previous.kind===kind&&previous.name===name&&previous.job===job&&previous.fallback===fallback)return;
@@ -54,5 +63,5 @@ const CombatIcons=(()=>{
   // Reserve a visible box before lazy loading; a display:none ancestor may never load.
   el.dataset.combatIcon="true";el.replaceChildren(img);img.src=url;
  }
- return {resolve,paint};
+ return {resolve,resolvePulse,paint};
 })();
