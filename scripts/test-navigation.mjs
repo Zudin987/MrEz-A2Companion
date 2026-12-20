@@ -190,3 +190,17 @@ console.log('PASS synthetic cone orientation and ambiguity rejection');
  assert.equal(N.locateMinimap(new Uint32Array(480*270),16/9),null);
 }
 console.log('PASS synthetic minimap relocation and blank-frame rejection');
+
+{
+ const fresh={angle:35,mode:'North up',distance:1,height:0,stale:false};
+ assert.equal(N.presentation(fresh).state,'nearby');
+ assert.equal(N.presentation(fresh).distance,'1');
+ assert.equal(N.presentation(fresh).elevation,'Same level');
+ assert.equal(N.presentation({...fresh,height:8}).state,'tracking','horizontal proximity must not claim arrival on another level');
+ assert.equal(N.presentation({...fresh,height:8}).elevation,'↑ 8 m above');
+ assert.equal(N.presentation({...fresh,height:-8}).elevation,'↓ 8 m below');
+ assert.equal(N.presentation({...fresh,height:null,stale:true}).status,'LAST KNOWN');
+ assert.equal(N.presentation({...fresh,height:null,stale:true}).elevation,'Elevation unknown');
+ assert.equal(N.presentation({...fresh,mode:'Camera relative'},true).mode,'TEST · Camera relative');
+}
+console.log('PASS high-contrast navigation presentation and vertical/stale status');
