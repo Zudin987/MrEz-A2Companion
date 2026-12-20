@@ -856,6 +856,16 @@ try{
   assert.equal(await meter.locator('#barBasis').inputValue(),'leader',key);
   assert.equal(await meter.locator('#percentBasis').inputValue(),percent,key);
   assert.equal(await liveSample.getAttribute('data-bar-fill'),fill,key);
+  const dimensions=await liveSample.evaluate(root=>{
+   const read=selector=>getComputedStyle(root.querySelector(selector));
+   return {strip:root.classList.contains('hp-strip'),gap:parseFloat(read('.meter-list').rowGap),
+    panel:Number(getComputedStyle(root,'::before').opacity),size:root.dataset.groupDpsSize,
+    font:parseFloat(read('.group-pace-value').fontSize)};
+  });
+  assert(dimensions.strip,key+' defaults to inline HP');
+  assert.equal(dimensions.gap,Number(await meter.locator('#rowGap').inputValue()),key);
+  assert.equal(dimensions.panel,Number(await meter.locator('#panelSurfaceOpacity').inputValue())/100,key);
+  assert(dimensions.size==='small'?dimensions.font<16:dimensions.size==='medium'?dimensions.font>=16&&dimensions.font<24:dimensions.font>=24,key+' DPS scale '+JSON.stringify(dimensions));
   assert(await liveSample.locator('.meter-row:not(.is-exiting) .meter-bar').evaluateAll(bars=>bars.some(bar=>Number(bar.style.getPropertyValue('--fill'))===1)),key+' leader should fill the gauge');
   if(['original','rounded','combat','minimal','high-contrast','aurora'].includes(key))await preview(shell,{path:path.join(output,'dps-preset-'+key+'.png')});
  }
@@ -1752,6 +1762,19 @@ try{
   assert.equal(await page.locator('.meter-summary .history-mode').textContent(),'Live');
   assert.equal(await page.locator('.hp-labels .kill-eta').textContent(),'ETA 01:00');
   const group={...compact,view:{...compact.view,boss:true,captureScope:'party',groupSize:8,groupCoverage:true,groupCurrentDps:12000,groupAverageDps:12000,hpStale:false,elapsed:83000}};
+  for(const headerStyle of ['ledger','frost','fantasy','minimal','relay','split','portrait','eclipse','forge','tide']){
+   const narrow={...group,prefs:{...group.prefs,width:320,headerStyle,motion:false},view:{...group.view,id:'header-'+headerStyle,groupCurrentDps:12345678,groupSize:4}};
+   await page.evaluate(v=>emitWidget(v),narrow);
+   await page.locator('.hud[data-header-style="'+headerStyle+'"].hp-strip').waitFor();
+   const geometry=await page.locator('.hud').evaluate(root=>{
+    const get=s=>root.querySelector(s),rect=s=>get(s).getBoundingClientRect();
+    const track=rect('.hp-track'),labels=rect('.hp-labels'),rate=get('.group-pace-value');
+    return {label:get('.group-pace-label').textContent,overlap:Math.abs(labels.top-track.top),
+     clipped:rate.scrollWidth>rate.clientWidth+1||rect('.group-pace-value').right>rect('.meter-header').right+1};
+   });
+   assert.match(geometry.label,/Party DPS/);
+   assert(geometry.overlap<=1&&!geometry.clipped,headerStyle+' at 320px '+JSON.stringify(geometry));
+  }
   await page.evaluate(v=>emitWidget(v),group);await page.locator('.group-pace-value[data-quality=bad]').waitFor();
   assert.match(await page.locator('.group-pace-label').textContent(),/Force DPS/);
   assert.equal(await page.locator('.group-pace-value').textContent(),'12.0K/s');
