@@ -3,3 +3,66 @@
 .combo-editor{border-top:1px solid #8884;margin-top:16px;padding-top:14px}.combo-editor .toolbar{flex-wrap:wrap;margin:10px 0}.combo-editor select,.combo-editor input:not([type=checkbox]){max-width:100%;min-width:0}.combo-rule{border:1px solid #8885;border-radius:9px;padding:12px;display:grid;gap:8px;margin:8px 0}.combo-rule-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.combo-rule details{margin-top:4px}.combo-rule select{width:100%}.combo-rule input[type=number]{width:100%}.combo-rule .setting input[type=number]{width:112px}.combo-editor details{padding:10px 0}.combo-editor summary{cursor:pointer;font-weight:600}
 
 #skills,#buffs{display:grid;gap:8px;margin-top:10px}#skills>.surface,#buffs>.surface,#skills details>.surface,#buffs details>.surface{border-radius:9px;border:1px solid #828fa03b;padding:10px 12px;margin:0}#skills .setting b,#buffs .setting b{display:flex;align-items:center;gap:8px}#skills .setting small,#buffs .setting small{margin-top:4px;font-variant-numeric:tabular-nums}#skills .channel-options,#buffs .channel-options{border-top:1px solid #828fa035;padding-top:8px;margin-top:8px}#skills .tracker-outcome,#buffs .tracker-outcome{display:block;font-size:12px;line-height:1.4;margin-bottom:5px}.combo-rule-head small{margin-left:auto;font-variant-numeric:tabular-nums;color:#9cbfae}.combo-rule details select,.combo-rule details input{margin:3px 0}
+
+/* Tracker-only refinement: semantic accents, predictable spacing, and responsive controls. */
+.combat-tracker{--tracker-cyan:#62d9f5;--tracker-green:#77e4b6;--tracker-violet:#c3a7ff;--tracker-amber:#f3cc7f;--tracker-edge:#34445b;--tracker-tone:var(--tracker-cyan);color-scheme:dark}
+.combat-tracker .tracker-hero{padding:18px 18px 16px;margin:0 0 12px;border:1px solid #36546b;border-radius:12px;background:linear-gradient(115deg,#162f40 0%,#1b2840 60%,#2b2544 100%)}
+.combat-tracker .tracker-hero h2{font-size:24px;color:#effaff;letter-spacing:-.02em;margin:0 0 6px}
+.combat-tracker .tracker-hero p{color:#b9cbdc;font-size:12px;line-height:1.5}
+.combat-tracker #tracker-pages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 14px;padding:5px;border:1px solid #303e53;border-radius:10px;background:#111a28}
+.combat-tracker #tracker-pages button{min-width:0;min-height:40px;padding:8px 6px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--tracker-tone);opacity:.78;box-shadow:none;line-height:1.25}
+.combat-tracker #tracker-pages button[aria-selected=true]{opacity:1;background:color-mix(in srgb,var(--tracker-tone) 14%,#182331);border-color:color-mix(in srgb,var(--tracker-tone) 55%,#34445b);box-shadow:inset 0 -2px var(--tracker-tone);font-weight:700}
+.combat-tracker #tracker-pages button:hover:not(:disabled){opacity:1;background:#26374b}
+.combat-tracker :is(#tracker-pages-buffs,#tracker-pages-buffs-tab){--tracker-tone:var(--tracker-green)}
+.combat-tracker :is(#tracker-pages-combos,#tracker-pages-combos-tab){--tracker-tone:var(--tracker-violet)}
+.combat-tracker :is(#tracker-pages-appearance,#tracker-pages-appearance-tab){--tracker-tone:var(--tracker-amber)}
+.combat-tracker .ux-page>.surface{padding:16px;border-radius:10px;border:1px solid var(--tracker-edge);background:linear-gradient(155deg,#1b2637,#151d2a);margin:0 0 12px}
+.combat-tracker .section-head{margin:0 0 12px}
+.combat-tracker .section-head h2,.combat-tracker .section-head h3,.combat-tracker .combo-editor h3{color:var(--tracker-tone);font-size:16px;font-weight:650;margin:0 0 5px}
+.combat-tracker .setting{gap:12px;padding:10px 0;min-height:42px;border-color:#354256;box-sizing:border-box}
+.combat-tracker .setting>span:first-child{min-width:0;overflow-wrap:anywhere}
+.combat-tracker .setting> :is(select,input:not([type=checkbox])){min-width:0;max-width:52%;flex:0 1 auto}
+.combat-tracker input[type=checkbox]{flex:none;accent-color:var(--tracker-tone)}
+.combat-tracker :is(input[type=text],input[type=search],input[type=number],select){background:#101a29;border:1px solid #3f5069;color:#e8f0ff;min-height:34px;border-radius:6px;box-sizing:border-box}
+.combat-tracker :is(input,select,button):focus-visible{outline-color:var(--tracker-tone)}
+.combat-tracker .toolbar{gap:8px;margin:10px 0}
+.combat-tracker .toolbar>input[type=search]{flex:1 1 170px;width:auto;min-width:0}
+.combat-tracker .toolbar>label{display:flex;align-items:center;gap:5px;white-space:normal}
+.combat-tracker .toolbar>small{color:#b2c4d8;overflow-wrap:anywhere}
+.combat-tracker :is(#skill-discovery,#buff-discovery,#feedback,#combo-status):empty{display:none}
+.combat-tracker :is(#add-skill,#add-buff,#combo-new,#combo-save){background:color-mix(in srgb,var(--tracker-tone) 22%,#172337);border-color:color-mix(in srgb,var(--tracker-tone) 65%,#27394b);color:#f1faff;font-weight:650}
+.combat-tracker :is(#copy-skill-alerts,#copy-buff-alerts){font-size:12px;margin:8px 0 0;max-width:100%;white-space:normal}
+.combat-tracker :is(#skills,#buffs){gap:8px;margin-top:10px}
+.combat-tracker :is(#skills,#buffs) .surface{background:#111c2b;border:1px solid #38495c;border-radius:9px;padding:10px 12px;min-width:0}
+.combat-tracker :is(#skills,#buffs) .surface[data-selected=true]{border-color:color-mix(in srgb,var(--tracker-tone) 55%,#37475e);background:color-mix(in srgb,var(--tracker-tone) 7%,#142031)}
+.combat-tracker :is(#skills,#buffs) .surface>.setting:first-child{border-top:0;padding:0}
+.combat-tracker :is(#skills,#buffs) .setting b{gap:7px;overflow-wrap:anywhere;line-height:1.4}
+.combat-tracker .tracker-entry-icon{margin-right:0}
+.combat-tracker :is(#skills,#buffs) .setting small{color:#b9cadd}
+.combat-tracker :is(#skills,#buffs) .setting small[data-state=active],.combat-tracker :is(#skills,#buffs) .setting small[data-state=ready]{color:var(--tracker-green)}
+.combat-tracker :is(#skills,#buffs) .setting small[data-state=cooling]{color:var(--tracker-amber)}
+.combat-tracker .channel-options{gap:8px}
+.combat-tracker .combo-editor{margin-top:14px;padding-top:14px;border-color:#494263}
+.combat-tracker .combo-rule{gap:9px;padding:12px;background:#151e30;border:1px solid #4d4768;border-left:3px solid var(--tracker-violet)}
+.combat-tracker .combo-rule[data-kind=buff]{border-left-color:var(--tracker-green)}
+.combat-tracker .combo-rule[data-kind=skill]{border-left-color:var(--tracker-cyan)}
+.combat-tracker .combo-rule-head{gap:8px;flex-wrap:wrap;min-width:0}
+.combat-tracker .combo-rule-head b{font-size:13px;color:#e5dcff}
+.combat-tracker .combo-rule-head small{color:#b9cadd;margin-left:auto}
+.combat-tracker .combo-rule-head button,.combat-tracker #combo-delete{color:#ffacb4;border-color:#744957;font-size:12px}
+.combat-tracker .combo-rule select{width:100%;max-width:100%}
+.combat-tracker .combo-rule .setting select{width:auto;max-width:52%}
+.combat-tracker .combo-catalog{display:grid;gap:6px}
+.combat-tracker .combo-catalog>input,.combat-tracker .combo-catalog>select{width:100%;max-width:100%;margin:5px 0 0}
+.combat-tracker .combo-card{gap:5px 10px;padding:10px 12px!important;background:#182338;border-color:#494365}
+.combat-tracker .combo-card strong{font-size:14px;color:#e9e1ff;min-width:0}
+.combat-tracker .combo-card .combo-count{opacity:1;color:#a9b9d1;font-size:11px}
+.combat-tracker .combo-card [data-combo-state]{font-size:11px;font-weight:650;line-height:1.4;max-width:138px;text-align:center;padding:4px 8px;border-radius:5px;background:#263348;color:#bac9df;border:1px solid #465774;overflow-wrap:anywhere}
+.combat-tracker .combo-card [data-state=ready]{color:#88efbd;background:#183b33;border-color:#3d8e71}
+.combat-tracker .combo-card :is([data-state=soon],[data-state=cooling],[data-state="buff expiring"],[data-estimated=true]){color:#f5d18b;background:#3b3020;border-color:#937447}
+.combat-tracker .combo-card [data-state="buff missing"]{color:#ffaab6;background:#392431;border-color:#845064}
+.combat-tracker .combo-card [data-estimated=true]{color:#f5d18b;background:#3b3020;border-color:#937447}
+.combat-tracker #combo-character{display:block;color:#b8b0d8;overflow-wrap:anywhere}
+.combat-tracker #tracking-status{color:#b7d9ef;background:#152639;border-color:#3b526d}
+@media(max-width:480px){.combat-tracker #tracker-pages{grid-template-columns:repeat(2,minmax(0,1fr))}.combat-tracker .ux-page>.surface{padding:12px}.combat-tracker .tracker-hero{padding:14px}.combat-tracker .setting{gap:8px}.combat-tracker .combo-rule{padding:9px}.combat-tracker .combo-card [data-combo-state]{max-width:104px}.combat-tracker .combo-rule-head small{margin-left:0}}
+@media(max-width:340px){.combat-tracker .combo-card{grid-template-columns:minmax(0,1fr)}.combat-tracker .combo-card [data-combo-state]{grid-column:1;grid-row:auto;justify-self:start;max-width:100%}.combat-tracker .setting:has(>select),.combat-tracker .setting:has(>input[type=text]){flex-wrap:wrap}.combat-tracker .setting> :is(select,input[type=text]){max-width:100%;flex-basis:100%}}

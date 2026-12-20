@@ -113,7 +113,7 @@ function settings(g,force=false){
     if(config(g)[id]?.timer===false)change(g,id,"timer",true);
     settings(g,true);
    };
-   options.prepend(outcome,repair);options.append(alertFields);section.append(options);(fold&&!v.selected?more:list).append(section);g.controls.set(id,{status,cb,options,alertFields,outcome,preview,repair,output});
+   options.prepend(outcome,repair);options.append(alertFields);section.append(options);(fold&&!v.selected?more:list).append(section);g.controls.set(id,{section,status,cb,options,alertFields,outcome,preview,repair,output});
   }
  if(fold&&!more.isConnected)list.append(more);
  if(focused&&g.controls.has(focused)){
@@ -121,7 +121,7 @@ function settings(g,force=false){
   g.controls.get(focused).cb.focus({preventScroll:true});
  }
  }
- for(const [id,ui] of g.controls){const row=rows.get(id),phase=row?(g.key==="buffs"?"Active":!isCharge(row)&&row.remaining>0?"Cooling down":""):"";Companion.put(ui.status,(latestDiscovered.get(g.key)===id?"Just discovered · ":"")+(phase?phase+" · ":"")+entryState(g,id,row));ui.cb.checked=!!c[id]?.selected;ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts);ui.preview.disabled=ui.alertFields.hidden;
+ for(const [id,ui] of g.controls){const row=rows.get(id),phase=row?(g.key==="buffs"?"Active":!isCharge(row)&&row.remaining>0?"Cooling down":""):"";Companion.put(ui.status,(latestDiscovered.get(g.key)===id?"Just discovered · ":"")+(phase?phase+" · ":"")+entryState(g,id,row));ui.cb.checked=!!c[id]?.selected;ui.section.dataset.selected=String(ui.cb.checked);ui.status.dataset.state=phase==="Active"?"active":phase==="Cooling down"?"cooling":"unknown";ui.options.hidden=!ui.cb.checked;ui.alertFields.hidden=!(c[id]?.popup||c[id]?.tts);ui.preview.disabled=ui.alertFields.hidden;
   if(ui.cb.checked){
    const v=c[id];ui.output.value=outputMode(v);const channels=[prefs.overlay&&v.timer!==false&&"List",v.popup&&"Popup",v.tts&&"Voice"].filter(Boolean);
    ui.repair.hidden=channels.length>0;ui.repair.textContent=prefs.overlay?"Show list for this entry":"Show list (shared overlay)";
