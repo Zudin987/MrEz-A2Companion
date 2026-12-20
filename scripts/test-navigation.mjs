@@ -223,3 +223,20 @@ console.log('PASS high-contrast navigation presentation and vertical/stale statu
  assert.ok(Math.hypot(p.x-q.x,p.y-q.y)<5,'marker wraps bearing smoothly');
 }
 console.log('PASS floating marker direction, proximity, bounds and heading wrap');
+
+{
+ const camera={angle:35,mode:'Camera relative',distance:50,height:12,stale:false};
+ assert.equal(N.markerNotice(camera),'','camera-relative marker shows only arrow and elevation');
+ assert.equal(N.markerNotice({...camera,mode:'North up'}),'North up · N ↑');
+ assert.equal(N.markerNotice({...camera,mode:'Travel relative'}),'Travel relative');
+ assert.equal(N.markerNotice({...camera,stale:true}),'Last known · N ↑');
+ assert.equal(N.markerNotice(camera,true),'Test');
+ for(const [w,h] of [[1792,1008],[1344,756],[232,132],[140,100]]){
+  const cw=Math.min(144,w-10),ch=Math.min(116,h-10);
+  for(let a=0;a<360;a+=5)for(const d of [0,10,100,1000]){
+   const p=N.floatingPosition(a,d,w,h,cw,ch);
+   assert.ok(p.x>=5-1e-6&&p.x+cw<=w-5+1e-6&&p.y>=5-1e-6&&p.y+ch<=h-5+1e-6);
+  }
+ }
+}
+console.log('PASS frameless marker fallback notices and compact viewport bounds');
