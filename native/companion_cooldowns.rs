@@ -11,7 +11,7 @@ static MODES:AtomicU8=AtomicU8::new(0);
 pub fn modes(cooldowns:bool,buffs:bool){
  let next=u8::from(cooldowns)|(u8::from(buffs)<<1);
  let old=MODES.swap(next,Ordering::AcqRel);
- if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();s.cast_stamps.clear();}if next&2==0{s.buffs.clear();s.ended_buffs.clear();s.clock=None;}}
+ if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();s.cast_stamps.clear();s.hit_stamps.clear();}if next&2==0{s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;}}
 }
 pub fn tracking_enabled()->bool{MODES.load(Ordering::Acquire)!=0}
 pub fn wanted(op:&[u8])->bool{
@@ -216,15 +216,15 @@ fn record_update(s: &mut State, skill: u32, ms: u32, now: Instant) {
 }
 
 #[derive(Clone)]
-struct Buff{abnormal:u32,deadline:Instant}
+struct Buff{abnormal:u32,deadline:Instant,caster:i32}
 
 #[derive(Default)]
-struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,cast_stamps:BTreeMap<u32,(i64,u8)>,buffs:BTreeMap<i32,Buff>,ended_buffs:BTreeSet<u32>,clock:Option<i64>}
+struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,cast_stamps:BTreeMap<u32,(i64,u8)>,hit_stamps:BTreeMap<u32,i64>,buff_triggers:BTreeMap<(u32,Option<u32>),i64>,buffs:BTreeMap<i32,Buff>,ended_buffs:BTreeSet<u32>,clock:Option<i64>}
 static LIVE:OnceLock<Mutex<State>>=OnceLock::new();
 fn live()->&'static Mutex<State>{LIVE.get_or_init(||Mutex::new(State::default()))}
 fn reset_if(s:&mut State,actor:Option<i64>,identity:&str){
  if s.actor!=actor||s.identity!=identity||actor.is_none()||identity.is_empty(){
-  s.rows.clear();s.cast_stamps.clear();s.buffs.clear();s.ended_buffs.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
+  s.rows.clear();s.cast_stamps.clear();s.hit_stamps.clear();s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
  }
 }
 pub fn clear(){let mut s=live().lock().unwrap_or_else(|p|p.into_inner());*s=State::default();}
@@ -286,6 +286,41 @@ pub fn cast_snapshot(actor:Option<i64>,identity:&str)->Vec<serde_json::Value>{
  let now=wall_ms();s.cast_stamps.retain(|_,(at,_)|now.saturating_sub(*at)<=5000);
  s.cast_stamps.iter().map(|(&id,&(at,_))|serde_json::json!({"id":id,"at":at})).collect()
 }
+// The existing decoded damage stream supplies only direct local hits.
+pub(crate) fn hit_enabled()->bool{MODES.load(Ordering::Relaxed)&1!=0}
+fn note_hit(s:&mut State,actor:i64,skill:u32,stamp:i64){
+ if s.actor!=Some(actor)||s.identity.is_empty()||skill==0||skill>i32::MAX as u32{return}
+ let id=group(skill);
+ if !s.hit_stamps.contains_key(&id)&&s.hit_stamps.len()>=LIMIT{
+  if let Some(old)=s.hit_stamps.iter().min_by_key(|(_,at)|**at).map(|(&id,_)|id){s.hit_stamps.remove(&old);}
+ }
+ s.hit_stamps.insert(id,stamp);
+}
+pub(crate) fn observe_direct_hit(actor:i64,skill:u32){
+ if !hit_enabled(){return}
+ let mut s=live().lock().unwrap_or_else(|p|p.into_inner());
+ if hit_enabled(){note_hit(&mut s,actor,skill,wall_ms());}
+}
+pub fn hit_snapshot(actor:Option<i64>,identity:&str)->Vec<serde_json::Value>{
+ if !hit_enabled(){return Vec::new()}
+ let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,actor,identity);
+ let now=wall_ms();s.hit_stamps.retain(|_,at|now.saturating_sub(*at)<=5000);
+ s.hit_stamps.iter().map(|(&id,&at)|serde_json::json!({"id":id,"at":at})).collect()
+}
+fn note_buff_trigger(s:&mut State,a:&Applied,wall:i64){
+ if s.actor!=Some(i64::from(a.caster))||a.caster<=0||a.abnormal==0{return}
+ let key=(a.abnormal,a.skill.map(group));
+ if !s.buff_triggers.contains_key(&key)&&s.buff_triggers.len()>=LIMIT{
+  if let Some(old)=s.buff_triggers.iter().min_by_key(|(_,at)|**at).map(|(&key,_)|key){s.buff_triggers.remove(&old);}
+ }
+ s.buff_triggers.insert(key,wall);
+}
+pub fn buff_trigger_snapshot(actor:Option<i64>,identity:&str)->Vec<serde_json::Value>{
+ if MODES.load(Ordering::Relaxed)&2==0{return Vec::new()}
+ let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,actor,identity);
+ let now=wall_ms();s.buff_triggers.retain(|_,at|now.saturating_sub(*at)<=5000);
+ s.buff_triggers.iter().map(|(&(id,skill),&at)|serde_json::json!({"id":id,"skill":skill,"at":at})).collect()
+}
 // Use the pinned parser's strict add/change/remove/list layouts. Keep only
 // timed abnormalities on our own character, never the combat history.
 fn wall_ms()->i64{SystemTime::now().duration_since(UNIX_EPOCH).map(|d|d.as_millis() as i64).unwrap_or_default()}
@@ -296,7 +331,7 @@ fn note_buff(s:&mut State,a:Applied,now:Instant,wall:i64,added:bool){
  let left=end.saturating_sub(s.clock.unwrap_or(0)).saturating_sub(wall);
  if left<=0||left>i64::from(MAX_MS){s.buffs.remove(&a.instance);return}
  if !s.buffs.contains_key(&a.instance)&&s.buffs.len()>=LIMIT{if let Some(key)=s.buffs.iter().min_by_key(|(_,v)|v.deadline).map(|(&id,_)|id){s.buffs.remove(&key);}}
- s.buffs.insert(a.instance,Buff{abnormal:a.abnormal,deadline:deadline(now,left as u32)});
+ s.buffs.insert(a.instance,Buff{abnormal:a.abnormal,deadline:deadline(now,left as u32),caster:a.caster});
 }
 pub fn observe_buff(packet:&[u8],actor:i64,identity:&str){
  if MODES.load(Ordering::Relaxed)&2==0||actor<=0||identity.is_empty(){return}
@@ -305,8 +340,8 @@ pub fn observe_buff(packet:&[u8],actor:i64,identity:&str){
  let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
  if MODES.load(Ordering::Relaxed)&2==0{return}
  match record{
- Record::Added(a) if i64::from(a.entity)==actor=>note_buff(&mut s,a,now,wall,true),
- Record::Changed(a) if i64::from(a.entity)==actor=>note_buff(&mut s,a,now,wall,false),
+ Record::Added(a) if i64::from(a.entity)==actor=>{if a.length_ms.is_some_and(|n|n>0&&n<=i64::from(MAX_MS)){note_buff_trigger(&mut s,&a,wall);}note_buff(&mut s,a,now,wall,true);},
+ Record::Changed(a) if i64::from(a.entity)==actor=>{if a.restarted&&a.length_ms.is_some_and(|n|n>0&&n<=i64::from(MAX_MS)){note_buff_trigger(&mut s,&a,wall);}note_buff(&mut s,a,now,wall,false);},
  Record::Removed{entity,list} if i64::from(entity)==actor=>{
   for r in list {
    if let Some(buff)=s.buffs.remove(&r.instance) {
@@ -332,24 +367,36 @@ pub fn buff_snapshot(actor:Option<i64>,identity:&str)->(Vec<serde_json::Value>,V
  });
  if s.buffs.is_empty(){return (Vec::new(),ended.into_iter().collect())}
  let names=BUFF_NAMES.get_or_init(||serde_json::from_str(include_str!("../../../src/data/i18n/abnormals/en.json")).unwrap_or_default());
- let mut rows:BTreeMap<u32,(u64,u32)>=BTreeMap::new();
+ let mut rows:BTreeMap<u32,(u64,u32,u64,u64,u64)>=BTreeMap::new();
  for buff in s.buffs.values(){
   // A removed or expired instance does not end an effect with another active stack.
   ended.remove(&buff.abnormal);
   let left=buff.deadline.saturating_duration_since(now).as_millis() as u64;
-  let row=rows.entry(buff.abnormal).or_insert((0,0));
+  let row=rows.entry(buff.abnormal).or_insert((0,0,0,0,0));
   row.0=row.0.max(left);
   row.1+=1;
+  if buff.caster<=0{row.4=row.4.max(left);}else if Some(i64::from(buff.caster))==actor{row.2=row.2.max(left);}else{row.3=row.3.max(left);}
  }
- let rows=rows.into_iter().filter_map(|(id,(remaining,stacks))|{
+ let rows=rows.into_iter().filter_map(|(id,(remaining,stacks,own,other,unknown))|{
   let name=names.get(id.to_string())?.as_str()?;
-  Some(serde_json::json!({"id":id,"name":name,"remaining":remaining,"stacks":stacks}))
+  Some(serde_json::json!({"id":id,"name":name,"remaining":remaining,"stacks":stacks,"ownRemaining":own,"otherRemaining":other,"unknownRemaining":unknown}))
  }).collect();
  (rows,ended.into_iter().collect())
 }
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn combo_sources_are_local_and_bounded(){
+  let mut s=State{actor:Some(7),identity:"A:me".into(),..State::default()};
+  note_hit(&mut s,8,17100010,1);assert!(s.hit_stamps.is_empty());
+  note_hit(&mut s,7,17100010,2);assert_eq!(s.hit_stamps.get(&17100000),Some(&2));
+  for n in 1..200{note_hit(&mut s,7,n,i64::from(n));}assert_eq!(s.hit_stamps.len(),LIMIT);
+  let mut a=Applied{entity:7,instance:1,abnormal:42,length_ms:Some(1000),end_ms:Some(2000),caster:8,level:1,skill:Some(17100010),restarted:false};
+  note_buff_trigger(&mut s,&a,5);assert!(s.buff_triggers.is_empty());
+  a.caster=0;note_buff_trigger(&mut s,&a,5);assert!(s.buff_triggers.is_empty());
+  a.caster=7;note_buff_trigger(&mut s,&a,6);assert_eq!(s.buff_triggers.get(&(42,Some(17100000))),Some(&6));
+  reset_if(&mut s,Some(9),"A:other");assert!(s.hit_stamps.is_empty()&&s.buff_triggers.is_empty());
+ }
  #[test]fn exact_charge_rules(){assert_eq!(charge_rule(17100130),Some((3,6000)));assert_eq!(charge_rule(17100150),Some((3,4000)));assert_eq!(charge_rule(17120230),Some((2,9000)));assert_eq!(charge_rule(17100000),None);}
  fn var(mut n:u32,b:&mut Vec<u8>){loop{let low=(n&127) as u8;n>>=7;b.push(low|if n>0{128}else{0});if n==0{return}}}
  fn body(f:u8,t:u8)->Vec<u8>{let mut b=vec![1,f];b.extend(17010001u32.to_le_bytes());b.push(3);if f&1!=0{b.push(4)}b.extend([t,100]);if t&1!=0{b.extend([0;4])}b.extend([0;4]);if t&2!=0{b.extend([0;12])}var(1000,&mut b);b.push(0);if f&2!=0{b.push(8)}var(5000,&mut b);if f&4!=0{b.push(2)}if f&8!=0{var(2000,&mut b)}if f&16!=0{b.push(1)}if f&32!=0{b.extend([1,100]);b.extend([0;12])}b}

@@ -160,7 +160,7 @@ function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
  if(data.identity!==live.identity||!data.game||data.dead===true||Date.now()-(live.sampledAt||Date.now())>4500){for(const g of groups)clear(g);clearSpeech()}
  const valid=r=>r&&Number.isSafeInteger(r.id)&&r.id>0&&typeof r.name==="string"&&Number.isFinite(r.remaining)&&r.remaining>=0;
- live={...data,casts:modes.cooldowns&&Array.isArray(data.casts)?data.casts:[],sampledAt:Date.now(),rows:modes.cooldowns?data.rows.filter(valid).slice(0,128):[],buffs:modes.buffs&&Array.isArray(data.buffs)?data.buffs.filter(valid).slice(0,128):[]};
+ live={...data,casts:modes.cooldowns&&Array.isArray(data.casts)?data.casts:[],hits:modes.cooldowns&&Array.isArray(data.hits)?data.hits.slice(0,128):[],buffTriggers:modes.buffs&&Array.isArray(data.buffTriggers)?data.buffTriggers.slice(0,128):[],sampledAt:Date.now(),rows:modes.cooldowns?data.rows.filter(valid).slice(0,128):[],buffs:modes.buffs&&Array.isArray(data.buffs)?data.buffs.filter(valid).slice(0,128):[]};
  const ended=new Set(modes.buffs&&Array.isArray(data.endedBuffs)?data.endedBuffs.slice(0,128):[]);
  if(live.game&&live.identity)for(const g of groups){
   if(!modes[g.key])continue;
@@ -207,7 +207,7 @@ for(const g of groups)$(g.toggle).addEventListener("change",async e=>{
  if(modeBusy){e.target.checked=modes[g.key];return}
  modeBusy=true;for(const x of groups)$(x.toggle).disabled=true;
  const next={...modes,[g.key]:e.target.checked};
- try{await a2.storage.set("tracking-modes",next);modes=next;if(!modes[g.key]){clearSpeech();clear(g);if(g.key==="cooldowns"){live.rows=[];live.casts=[];}else live.buffs=[];window.comboController?.sample(live)}settings(g,true);render()}
+ try{await a2.storage.set("tracking-modes",next);modes=next;if(!modes[g.key]){clearSpeech();clear(g);if(g.key==="cooldowns"){live.rows=[];live.casts=[];live.hits=[];}else {live.buffs=[];live.buffTriggers=[];}window.comboController?.sample(live)}settings(g,true);render()}
  catch(error){feedback(String(error))}finally{modeBusy=false;for(const x of groups){$(x.toggle).checked=modes[x.key];$(x.toggle).disabled=false}}
 });
 for(const id of ["overlay","lock","opacity"])$(id).addEventListener("change",async e=>{

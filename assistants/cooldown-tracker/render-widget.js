@@ -6,8 +6,8 @@ a2.on("widget",view=>{
  if(view&&Array.isArray(view.combos)){
   hud.hidden=false;hud.dataset.combo="true";hud.dataset.layout="list";hud.style.opacity=String(Math.max(.3,Math.min(1,Number(view.opacity)/100||.9)));notice.hidden=true;
   if(entries.length){rows.replaceChildren();entries.length=0;}
-  rows.classList.add("combo-hud");const kept=new Set();
-  for(const c of view.combos.slice(0,8)){kept.add(c.id);let e=comboEls.get(c.id);if(!e){
+  rows.classList.add("combo-hud");hud.dataset.grouped=String(view.combos.length>1);const kept=new Set();
+  for(const c of view.combos.slice(0,16)){kept.add(c.id);let e=comboEls.get(c.id);if(!e){
    const tile=document.createElement("div"),icon=document.createElement("span"),desc=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("small"),out=document.createElement("output");tile.className="combo-tile";icon.className="combo-medallion";desc.append(name,meta);tile.append(icon,desc,out);e={tile,icon,name,meta,out};comboEls.set(c.id,e);rows.append(tile);
   }e.tile.dataset.state=c.state;e.tile.dataset.animation=c.animation;e.tile.dataset.estimated=String(c.estimated);put(e.icon,({burst:"ϟ",heal:"+",shield:"◆",star:"✦"})[c.icon]||"✦");put(e.name,c.name);put(e.meta,c.met+"/"+c.total+" conditions"+(c.estimated?" · Estimated":""));put(e.out,c.state==="ready"?(c.estimated?"EST. READY":"READY"):Math.ceil(c.remaining/1000)+"s");}
   for(const [id,e] of comboEls)if(!kept.has(id)){e.tile.remove();comboEls.delete(id);}return;

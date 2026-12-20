@@ -2,48 +2,55 @@
 // from legacy tracker settings. Only explicit local observations start timers.
 window.comboController=(()=>{
  const M=CombatCombos,el=id=>document.getElementById(id),node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||""});
- let data={characters:{}},cache={},identity="",draft=null,previousBuffs=null,previousCasts=new Map(),castBaseline=false,lastGame=new Map(),states=new Map(),known={skill:new Map(),buff:new Map()},context=false,loaded=false,cacheDirty=false,nextSave=0,previewUntil=0,previewTimer=0,learning=null;
+ let data={characters:{}},cache={},identity="",draft=null,previousBuffs=null,previousCasts=new Map(),previousHits=new Map(),previousTriggers=new Map(),castBaseline=false,buffBaseline=false,lastGame=new Map(),states=new Map(),known={skill:new Map(),buff:new Map()},context=false,loaded=false,cacheDirty=false,nextSave=0,previewUntil=0,previewTimer=0,learning=null;
  const output=Companion.preference(v=>a2.storage.set("combat-combos-v1",v),el("combo-save-state"));
  const writeCache=Companion.latest(v=>a2.storage.set("combo-deadlines-v1",v),err=>{if(err){cacheDirty=true;Companion.put(el("combo-status"),"Timer estimates could not be saved.");}});
- const overlays=[0,1,2,3,4].map(i=>Companion.overlay(i?"combo-"+i:"combos",{width:330,height:i?106:620},feedback));
+ const overlays=Array.from({length:M.MAX_SLOTS+1},(_,i)=>Companion.overlay(i?"combo-"+i:"combos",{width:i?330:670,height:i?106:620},feedback));
  const getCombos=()=>Object.hasOwn(data.characters,identity)?data.characters[identity]:[];
  const getCache=()=>identity&&Object.hasOwn(cache,identity)?cache[identity]:{};
  function switchIdentity(next){
   if(identity===next)return;
-  identity=next;draft=null;learning=null;states.clear();previousBuffs=null;previousCasts.clear();castBaseline=false;lastGame.clear();known.skill.clear();known.buff.clear();
+  identity=next;draft=null;learning=null;states.clear();previousBuffs=null;previousCasts.clear();previousHits.clear();previousTriggers.clear();buffBaseline=false;castBaseline=false;lastGame.clear();known.skill.clear();known.buff.clear();
   drawEditor();drawList();
  }
  function safeSet(obj,key,value){Object.defineProperty(obj,key,{value,writable:true,configurable:true,enumerable:true});}
  function ensureCache(){if(!Object.hasOwn(cache,identity)){if(Object.keys(cache).length>=M.MAX_CHARACTERS)delete cache[Object.keys(cache)[0]];safeSet(cache,identity,{});}return cache[identity];}
  function persist(now){if(cacheDirty&&now>=nextSave){cacheDirty=false;nextSave=now+5000;void writeCache(structuredClone(cache));}}
- function remember(r,end,at,source){if(!identity||!Number.isFinite(end)||end<at||end>at+M.MAX_CD)return;const c=ensureCache(),old=c[r.id];if(old&&old.source===source&&Math.abs(old.end-end)<800)return;if(!Object.hasOwn(c,r.id)&&Object.keys(c).length>=64)delete c[Object.keys(c)[0]];c[r.id]={end,at,source};cacheDirty=true;}
+ function remember(r,end,at,source){if(!identity||!Number.isFinite(end)||end<at||end>at+M.MAX_CD)return;const c=ensureCache(),old=c[r.id];if(old&&old.source===source&&Math.abs(old.end-end)<800)return;if(!Object.hasOwn(c,r.id)&&Object.keys(c).length>=128)delete c[Object.keys(c)[0]];c[r.id]={end,at,source};cacheDirty=true;}
  function currentRules(){return getCombos().filter(c=>c.enabled).flatMap(c=>c.rules).filter(r=>r.kind==="skill");}
  function sample(s){
   if(!loaded)return;
   const now=Date.now();if(s.identity)switchIdentity(s.identity);
   context=!!(s.game&&s.identity&&s.identity===identity&&!s.dead);
-  if(!context){learning=null;previousBuffs=null;previousCasts.clear();lastGame.clear();castBaseline=false;states.clear();render(s);persist(now);return;}
+  if(!context){learning=null;previousBuffs=null;previousCasts.clear();previousHits.clear();previousTriggers.clear();buffBaseline=false;lastGame.clear();castBaseline=false;states.clear();render(s);persist(now);return;}
   const skills=new Map(s.rows.map(r=>[r.id,r])),buffs=new Map(s.buffs.map(r=>[r.id,r]));
   for(const [key,list] of [["skill",s.rows],["buff",s.buffs]])for(const r of list){if(known[key].size>=128&&!known[key].has(r.id))known[key].delete(known[key].keys().next().value);known[key].set(r.id,r.name);}
   if(learning&&modes.buffs&&draft?.id===learning.combo&&previousBuffs){
-   const added=[...buffs].filter(([id])=>!previousBuffs.has(id));
+   const added=[...buffs].filter(([id,b])=>!previousBuffs.has(id)&&(!learning.effect||b.ownRemaining>0));
    if(now>learning.until){learning=null;Companion.put(el("combo-status"),"Learning timed out. Try again or choose a discovered buff.");}
    else if(added.length){const rule=draft.rules[learning.index];if(added.length===1&&rule){const [id,b]=added[0];if(learning.effect)rule.effect=id;else{rule.id=id;rule.name=b.name;}Companion.put(el("combo-status"),"Learned "+b.name+". Verify the effect before saving.");}else Companion.put(el("combo-status"),"Multiple buffs appeared. Select the intended effect from the discoveries.");learning=null;drawEditor();}
   }
   const casts=new Map((Array.isArray(s.casts)?s.casts:[]).filter(r=>M.validId(r?.id)&&Number.isFinite(r.at)).map(r=>[r.id,r.at]));
+  const hits=new Map((Array.isArray(s.hits)?s.hits:[]).filter(r=>M.validId(r?.id)&&Number.isFinite(r.at)).map(r=>[r.id,r.at]));
+  const triggers=(Array.isArray(s.buffTriggers)?s.buffTriggers:[]).filter(r=>M.validId(r?.id)&&(r.skill==null||M.validId(r.skill))&&Number.isFinite(r.at));
   for(const r of currentRules()){
    const row=skills.get(r.id),old=lastGame.get(r.id),cast=casts.get(r.id);
    if(row&&row.remaining>0&&!row.chargeTracked&&modes.cooldowns){remember(r,now+row.remaining,now,"game");}
    else if(r.manual>0&&r.trigger==="cast"&&castBaseline&&cast&&cast>now-2500&&cast<=now+1000&&previousCasts.get(r.id)!==cast){remember(r,cast+r.manual,cast,"manual");}
-   else if(r.manual>0&&r.trigger==="buff"&&previousBuffs&&!previousBuffs.has(r.effect)&&buffs.has(r.effect)){remember(r,now+r.manual,now,"manual");}
+   else if(r.manual>0&&r.trigger==="hit"&&castBaseline&&modes.cooldowns){
+    const at=M.hitTrigger(r,hits.get(r.id),previousHits.get(r.id),getCache()[r.id],now);if(at!==null)remember(r,at+r.manual,at,"manual");
+   }
+   else if(r.manual>0&&r.trigger==="buff"&&buffBaseline&&modes.buffs){
+    const at=M.buffTrigger(r,triggers,previousTriggers,now);if(at!==null)remember(r,at+r.manual,at,"manual");
+   }
    else if(row&&row.remaining===0&&old>0&&getCache()[r.id]?.source==="game"){remember(r,now,now,"game");}
    if(row)lastGame.set(r.id,row.remaining);
   }
-  previousBuffs=modes.buffs?new Set(buffs.keys()):null;previousCasts=casts;castBaseline=modes.cooldowns;persist(now);
+  previousBuffs=modes.buffs?new Set(buffs.keys()):null;previousCasts=casts;previousHits=hits;previousTriggers=new Map(triggers.map(e=>[e.id+":"+String(e.skill),e.at]));castBaseline=modes.cooldowns;buffBaseline=modes.buffs;persist(now);
   render(s);
  }
  function render(s){
-  if(!loaded)return;const now=Date.now(),skills=new Map((s.rows||[]).map(r=>[r.id,r])),buffs=new Map((s.buffs||[]).map(r=>[r.id,r])),slots=Array.from({length:5},()=>[]);
+  if(!loaded)return;const now=Date.now(),skills=new Map((s.rows||[]).map(r=>[r.id,r])),buffs=new Map((s.buffs||[]).map(r=>[r.id,r])),slots=Array.from({length:M.MAX_SLOTS+1},()=>[]);
   const active=context&&s.game&&!s.dead&&now-(s.sampledAt||now)<4500;
   for(const c of getCombos()){
    const tracking=c.rules.every(r=>r.kind==="skill"?modes.cooldowns&&(r.trigger!=="buff"||modes.buffs):modes.buffs);
@@ -58,7 +65,7 @@ window.comboController=(()=>{
   }
   if(previewUntil>now&&draft)slots[draft.slot]=[{id:"preview",name:draft.name||"Combo preview",icon:draft.icon,animation:draft.animation,state:"ready",remaining:0,estimated:false,met:3,total:3}];
   for(let i=0;i<overlays.length;i++)void overlays[i](slots[i].length?{title:"Combat combos",combos:slots[i],opacity:prefs.opacity}:null);
-  if(visible){updateReadings();if(draft)for(const e of el("combo-rules").querySelectorAll("[data-rule-reading]")){const r=draft.rules[Number(e.dataset.ruleReading)];if(!r)continue;const result=r.kind==="skill"?M.skillState(r,skills.get(r.id),getCache()[r.id],now):{ms:buffs.get(r.id)?.remaining??null,estimated:false};Companion.put(e,!active||result.ms===null?"Unknown":r.kind==="buff"?Math.ceil(result.ms/1000)+"s active":result.ms===0?"Ready"+(result.estimated?" · Est.":""):Math.ceil(result.ms/1000)+"s"+(result.estimated?" · Est.":""));}}
+  if(visible){updateReadings();if(draft)for(const e of el("combo-rules").querySelectorAll("[data-rule-reading]")){const r=draft.rules[Number(e.dataset.ruleReading)];if(!r)continue;const b=buffs.get(r.id);const result=r.kind==="skill"?M.skillState(r,skills.get(r.id),getCache()[r.id],now):{ms:M.buffRemaining(r,b)||null,estimated:false};Companion.put(e,!active||result.ms===null?"Unknown":r.kind==="buff"?Math.ceil(result.ms/1000)+"s active"+(r.kind==="buff"?(b.ownRemaining>0?" · Self":b.otherRemaining>0?" · Other":" · Source unknown"):""):result.ms===0?"Ready"+(result.estimated?" · Est.":""):Math.ceil(result.ms/1000)+"s"+(result.estimated?" · Est.":""));}}
  }
  function chime(){try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=660;g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.2);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.21);o.onended=()=>void a.close();}catch{}}
  function updateReadings(){for(const b of el("combo-list").querySelectorAll("[data-combo-state]")){const v=states.get(b.dataset.comboState);Companion.put(b,v?(v.state==="soon"||v.state==="cooling"?Math.ceil(v.remaining/1000)+"s":v.state)+(v.estimated?" · Est.":""):"Waiting");}}
@@ -68,7 +75,7 @@ window.comboController=(()=>{
  }
  function bind(id,key,number=false){const e=el(id);e.onchange=()=>{if(draft)draft[key]=number?Number(e.value):e.type==="checkbox"?e.checked:e.value;};}
  for(const [id,key,num] of [["combo-name","name"],["combo-enabled","enabled"],["combo-lead","lead",true],["combo-sound","sound"],["combo-message","message"],["combo-voice","voice"],["combo-animation","animation"],["combo-icon","icon"],["combo-slot","slot",true]])bind(id,key,num);
- function learn(index,effect=false){if(!context||!modes.buffs||!previousBuffs){Companion.put(el("combo-status"),"Enable buff tracking and connect before learning.");return;}learning={combo:draft.id,index,effect,until:Date.now()+15000};Companion.put(el("combo-status"),"Gain only the intended timed effect within 15 seconds.");}
+ function learn(index,effect=false){if(!context||!modes.buffs||!previousBuffs){Companion.put(el("combo-status"),"Enable buff tracking and connect before learning.");return;}learning={combo:draft.id,index,effect,until:Date.now()+15000};Companion.put(el("combo-status"),"Gain only the intended timed effect within 15 seconds. Fallback learning requires your own cast.");}
  function voices(){const e=el("combo-voice"),value=draft?.voice||"";e.replaceChildren(new Option("System default",""));for(const v of (window.speechSynthesis?.getVoices()||[]).filter(v=>v.localService).slice(0,100))e.append(new Option(v.name,v.name));if(value&&![...e.options].some(o=>o.value===value))e.append(new Option(value+" (unavailable)",value));e.value=value;}
  window.speechSynthesis?.addEventListener?.("voiceschanged",voices);
  function drawEditor(){
@@ -90,12 +97,14 @@ window.comboController=(()=>{
     job.onchange=fill;query.oninput=fill;results.onchange=()=>{const id=Number(results.value),match=(globalThis.CompanionComboCatalog||[]).find(x=>x[0]===id);if(match){r.id=id;r.name=match[1];drawEditor();}};fill();catalogue.append(job,query,results);row.append(catalogue);
    }
    let field=node("input");field.type="number";field.min=1;field.max=4294967295;field.placeholder="Effect or skill ID";field.value=r.id||"";field.setAttribute("aria-label","Manual "+r.kind+" ID");field.onchange=()=>{r.id=Number(field.value);r.name=known[r.kind].get(r.id)||String(r.id);};row.append(field);
-   if(r.kind==="buff"){const learnButton=node("button","Learn next buff");learnButton.type="button";learnButton.onclick=()=>learn(i);row.append(learnButton);}
+   if(r.kind==="buff"){
+    const source=node("label");source.className="setting";const check=node("input");check.type="checkbox";check.checked=!!r.ownOnly;check.onchange=()=>r.ownOnly=check.checked;source.append(node("span","Only buffs cast by me"),check);row.append(source);
+    const learnButton=node("button","Learn next buff");learnButton.type="button";learnButton.onclick=()=>learn(i);row.append(learnButton);}
    if(r.kind==="skill"){
     const advanced=node("details"),summary=node("summary","Fallback & charge requirements");advanced.append(summary);
     const add=(label,input)=>{const l=node("label");l.className="setting";l.append(node("span",label),input);advanced.append(l);};
     const cd=node("input");cd.type="number";cd.min=0;cd.max=3600;cd.value=r.manual/1000;cd.onchange=()=>r.manual=Math.max(0,Number(cd.value)*1000);add("Manual cooldown (seconds)",cd);
-    const trigger=node("select");trigger.append(new Option("Observed skill cast","cast"),new Option("New matching buff (estimated)","buff"));trigger.value=r.trigger;trigger.onchange=()=>{r.trigger=trigger.value;effect.disabled=r.trigger!=="buff";};add("Fallback starts on",trigger);
+    const trigger=node("select");trigger.append(new Option("Observed skill cast","cast"),new Option("My direct hit (estimated)","hit"),new Option("My matching buff (estimated)","buff"));trigger.value=r.trigger;trigger.onchange=()=>{r.trigger=trigger.value;effect.disabled=r.trigger!=="buff";};add("Fallback starts on",trigger);
     const effect=node("input");effect.type="number";effect.min=1;effect.max=4294967295;effect.value=r.effect||"";effect.disabled=r.trigger!=="buff";effect.onchange=()=>r.effect=Number(effect.value);add("Matching buff effect ID",effect);const learnEffect=node("button","Learn fallback effect");learnEffect.type="button";learnEffect.onclick=()=>learn(i,true);advanced.append(learnEffect);
     const count=node("input");count.type="number";count.min=1;count.max=8;count.value=r.minCharges;count.onchange=()=>r.minCharges=Number(count.value);add("Minimum available charges",count);row.append(advanced);
    }list.append(row);
@@ -112,7 +121,7 @@ window.comboController=(()=>{
  el("combo-refresh").onclick=()=>drawEditor();
  el("combo-cancel").onclick=()=>{draft=null;learning=null;drawEditor();};
  el("combo-save").onclick=()=>{
-  if(!draft||!identity)return;if(!draft.name.trim()||!draft.rules.length||draft.rules.some(r=>!M.validId(r.id)||(r.kind==="skill"&&r.trigger==="buff"&&(!M.validId(r.effect)||!r.manual)))){Companion.put(el("combo-status"),"Enter a name and valid conditions. Buff-triggered fallback requires an effect ID and duration.");return;}
+  if(!draft||!identity)return;if(!draft.name.trim()||!draft.rules.length||draft.rules.some(r=>!M.validId(r.id)||(r.kind==="skill"&&r.trigger==="buff"&&(!M.validId(r.effect)||!r.manual))||(r.kind==="skill"&&r.trigger==="hit"&&!r.manual))){Companion.put(el("combo-status"),"Enter a name and valid conditions. Buff or hit fallback requires a duration; buff fallback also needs an effect ID.");return;}
   if(!Object.hasOwn(data.characters,identity)&&Object.keys(data.characters).length>=M.MAX_CHARACTERS){Companion.put(el("combo-status"),"Character limit reached; existing profiles retained.");return;}
   const next=getCombos().filter(c=>c.id!==draft.id);
   const rules=[...next.flatMap(c=>c.rules),...draft.rules].filter(r=>r.kind==="skill");
@@ -126,7 +135,7 @@ window.comboController=(()=>{
   const raw=await a2.storage.get("combat-combos-v1"),saved=await a2.storage.get("combo-deadlines-v1");
   if(raw!=null&&(!raw.characters||typeof raw.characters!=="object"||Array.isArray(raw.characters)))throw Error("Saved combo profiles are invalid; recovery required.");
   for(const [k,v] of Object.entries(raw?.characters||{}).slice(0,M.MAX_CHARACTERS))safeSet(data.characters,k,M.normalize(v));
-  if(saved&&typeof saved==="object"&&!Array.isArray(saved))for(const [k,v] of Object.entries(saved).slice(0,M.MAX_CHARACTERS)){const valid={};for(const [id,d] of Object.entries(v||{}).slice(0,64))if(M.validId(id)&&d&&Number.isFinite(d.at)&&Number.isFinite(d.end)&&d.end>=d.at&&d.end<=d.at+M.MAX_CD&&d.at<=Date.now()+1000&&["game","manual"].includes(d.source))valid[id]=d;safeSet(cache,k,valid);}
+  if(saved&&typeof saved==="object"&&!Array.isArray(saved))for(const [k,v] of Object.entries(saved).slice(0,M.MAX_CHARACTERS)){const valid={};for(const [id,d] of Object.entries(v||{}).slice(0,128))if(M.validId(id)&&d&&Number.isFinite(d.at)&&Number.isFinite(d.end)&&d.end>=d.at&&d.end<=d.at+M.MAX_CD&&d.at<=Date.now()+1000&&["game","manual"].includes(d.source))valid[id]=d;safeSet(cache,k,valid);}
   loaded=true;drawList();sample(live);
  }
  window.addEventListener("pagehide",()=>{clearTimeout(previewTimer);if(cacheDirty)void writeCache(structuredClone(cache));},{once:true});

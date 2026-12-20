@@ -903,7 +903,7 @@ $("visibility-undo").onclick=()=>{
  void action(async()=>{view=await invoke("companion_workspace_restore",{changes:visibilityUndo});visibilityUndo=null;$("visibility-undo").hidden=true;},"Overlay visibility reset undone.");
 };
 const layoutProfileKey="mrez.workspace.layouts.v1";
-const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_heal-alert_combos","pw_heal-alert_combo-1","pw_heal-alert_combo-2","pw_heal-alert_combo-3","pw_heal-alert_combo-4","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_hidden-cube-radar_navigation","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater"]);
+const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_heal-alert_combos","pw_heal-alert_combo-1","pw_heal-alert_combo-2","pw_heal-alert_combo-3","pw_heal-alert_combo-4","pw_heal-alert_combo-5","pw_heal-alert_combo-6","pw_heal-alert_combo-7","pw_heal-alert_combo-8","pw_heal-alert_combo-9","pw_heal-alert_combo-10","pw_heal-alert_combo-11","pw_heal-alert_combo-12","pw_heal-alert_combo-13","pw_heal-alert_combo-14","pw_heal-alert_combo-15","pw_heal-alert_combo-16","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_hidden-cube-radar_navigation","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater"]);
 function validPositions(rows){
  return Array.isArray(rows)&&rows.length>=1&&rows.length<=layoutLabels.size&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000&&(
   r.anchor===undefined||r.anchor!==null&&typeof r.anchor.monitor==="string"&&new TextEncoder().encode(r.anchor.monitor).length<=256&&
@@ -924,7 +924,7 @@ function safeProfiles(raw){
 let profiles=[];try{profiles=safeProfiles(localStorage.getItem(layoutProfileKey))}catch{}
 let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
-const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Combos","Combo 1","Combo 2","Combo 3","Combo 4","Objectives","Cube radar","Cube compass","Event timers","Performance","Combat Pulse"];
+const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Combos","Combo 1","Combo 2","Combo 3","Combo 4","Combo 5","Combo 6","Combo 7","Combo 8","Combo 9","Combo 10","Combo 11","Combo 12","Combo 13","Combo 14","Combo 15","Combo 16","Objectives","Cube radar","Cube compass","Event timers","Performance","Combat Pulse"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
 let pendingLayoutDelete=null,pendingRecovery=null,positionUndo=null;
 function cancelRecovery(){pendingRecovery=null;$("recover-review").hidden=true;}

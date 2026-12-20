@@ -1127,7 +1127,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
 // compatibility slot only; the staged invitation manifest and decoder are removed.
 prepared.set('src-tauri/src/plugins/companion_cooldowns.rs',fs.readFileSync(path.join(root,'native/companion_cooldowns.rs'),'utf8'));
 plugins=prepared.get(pluginPath);
-plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\nmod companion_cooldowns;','cooldown native module');
+plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_cooldowns;','cooldown native module');
 plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body.len());',[
  '        companion_policy::observe_probe(opcode,body.len());',
  '        if opcode==[2,0x38] && plugin_on(app,"dps-meter"){if let Some(state)=app.try_state::<AppState>(){if let Some(actor)=state.data_storage.local_player_id(){if let Some((skill,seq))=companion_cooldowns::meter_cast(body,actor){state.data_storage.note_companion_cast(actor as i32,skill,seq);}}}}',
@@ -1149,8 +1149,8 @@ plugins=replaceOnce(plugins,'                        let frames = fps::poll(comp
  '                                let actor=state.data_storage.local_player_id();',
  '                                let identity=state.data_storage.local_character_name().map(|name|format!("{}:{}",state.data_storage.own_server(),name)).unwrap_or_default();',
  '                                let dead=state.data_storage.own_hp().is_some_and(|(hp,_)|hp==0);if dead{companion_cooldowns::clear();}let rows:Vec<_>=companion_cooldowns::snapshot(actor,&identity).into_iter().map(|r|serde_json::json!({"id":r.id,"name":state.skill_lookup.lookup_skill_name(r.id as i32),"remaining":r.remaining,"chargeTracked":r.charge_tracked,"charges":r.charges,"max":r.max,"next":r.next,"estimated":r.estimated})).collect();',
- '                                let casts=companion_cooldowns::cast_snapshot(actor,&identity);let (buffs,ended_buffs)=companion_cooldowns::buff_snapshot(actor,&identity);if companion_cooldowns::buffs_enabled()&&plugin_on(&app,"dps-meter"){emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionBuffSample","data":{"identity":identity,"buffs":buffs}}));}',
- '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"dead":dead,"identity":identity,"rows":rows,"casts":casts,"buffs":buffs,"endedBuffs":ended_buffs}}));',
+ '                                let casts=companion_cooldowns::cast_snapshot(actor,&identity);let hits=companion_cooldowns::hit_snapshot(actor,&identity);let buff_triggers=companion_cooldowns::buff_trigger_snapshot(actor,&identity);let (buffs,ended_buffs)=companion_cooldowns::buff_snapshot(actor,&identity);if companion_cooldowns::buffs_enabled()&&plugin_on(&app,"dps-meter"){emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionBuffSample","data":{"identity":identity,"buffs":buffs}}));}',
+ '                                emit_plugin(&app,"heal-alert",serde_json::json!({"plugin":"heal-alert","event":"companionCooldowns","data":{"game":true,"dead":dead,"identity":identity,"rows":rows,"casts":casts,"hits":hits,"buffTriggers":buff_triggers,"buffs":buffs,"endedBuffs":ended_buffs}}));',
  '                            }',
  '                        } else if !tracker_connected || !plugin_on(&app,"heal-alert") {',
  '                            companion_cooldowns::clear();',
@@ -1375,14 +1375,16 @@ premiumData+="\n"+fs.readFileSync(path.join(root,"native/companion_abyss.rs"),"u
 prepared.set(dataPath,premiumData);
 // Widget calls are time-bounded. Recreate only a bundled assistant's own
 // simple overlay when its renderer fails to acknowledge two deliveries.
-const preparedWidgets=prepared.get(profilePath);
+let preparedWidgets=prepared.get(profilePath);
+preparedWidgets=replaceOnce(preparedWidgets,'    if all_widgets(&app, &id).len() >= MAX_WIDGETS {','    let widget_limit=if id=="heal-alert"{19}else{MAX_WIDGETS};\n    if all_widgets(&app, &id).len() >= widget_limit {','Combat Tracker overlay capacity');
+preparedWidgets=replaceOnce(preparedWidgets,'return Err(format!("at most {MAX_WIDGETS} widgets"));','return Err(format!("at most {widget_limit} widgets"));','tracker-specific widget limit');
 const widgetRecover=`
 #[tauri::command]
 pub(crate) async fn plugin_widget_recover(app: tauri::AppHandle, window: tauri::WebviewWindow, plugin: Option<String>, name: String) -> Result<(), String> {
     let id=window_plugin(&window, plugin.as_deref())?;
     require(&app,&id,"widgets")?;
     if !matches!((id.as_str(),name.as_str()),
-        ("dps-meter","meter"|"player-details") | ("heal-alert","cooldowns"|"buffs"|"combos"|"combo-1"|"combo-2"|"combo-3"|"combo-4") |
+        ("dps-meter","meter"|"player-details") | ("heal-alert","cooldowns"|"buffs"|"combos"|"combo-1"|"combo-2"|"combo-3"|"combo-4"|"combo-5"|"combo-6"|"combo-7"|"combo-8"|"combo-9"|"combo-10"|"combo-11"|"combo-12"|"combo-13"|"combo-14"|"combo-15"|"combo-16") |
         ("performance-monitor","performance") | ("event-timers","event-timers")) {
         return Err("This overlay does not support renderer recovery.".into());
     }
@@ -1694,6 +1696,16 @@ detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(
     }
     Ok(())
 }`,'reclaim inactive player report renderer');
+detailWidgets=replaceOnce(detailWidgets,'        if id=="dps-meter"&&name=="player-details"{\n            let generation=DETAIL_CLOSE_EPOCH',`        if id=="heal-alert" && name.starts_with("combo-") && (super::companion_memory::pressured() || all_widgets(&app,&id).iter().filter(|w|is_closed(w.label())&&parse_label(w.label()).is_some_and(|(_,n)|n.starts_with("combo-"))).count()>4) {
+            let key=widget.label().to_string();
+            widget.destroy().map_err(|e|e.to_string())?;
+            closed().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+            areas().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+            last_sent().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+            fronts().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+        }
+        if id=="dps-meter"&&name=="player-details"{
+            let generation=DETAIL_CLOSE_EPOCH`,'reclaim idle combo windows');
 prepared.set(profilePath,detailWidgets);
 
 // Combat Pulse: independent, bounded personal PvE event stream; never alters meter aggregates.
@@ -1711,9 +1723,21 @@ pulseApp=replaceOnce(pulseApp,'            settings.set("dpsMeter.showMeter", "f
             }`,'new floater defaults off');
 prepared.set(appKey,pulseApp);
 let pulseData=prepared.get(dataPath);
+pulseData=replaceOnce(pulseData,'        if companion_skip_abyss_damage{return;}',`        if inner.companion_mode && crate::plugins::companion_cooldowns::hit_enabled()
+            && inner.login_started.is_none() && inner.local_identity_from_game
+            && inner.current_map_id.is_some_and(|map|map>0)
+            && inner.local_player_id==Some(i64::from(actor_id)) && actor_id!=target_id
+            && pdp.total_damage()>0 && !pdp.is_dot() && skill_code>0 {
+            let npc=inner.mob_storage.contains_key(&target_id)&&!inner.known_player_ids.contains(&target_id)&&!inner.summon_storage.contains_key(&target_id);
+            use crate::entity::special_damage::SpecialDamage::{Back,Frontal,ShieldBlock,Parry,PerfectBlock};
+            let attack=[Back,Frontal,ShieldBlock,Parry,PerfectBlock].iter().any(|flag|pdp.specials().contains(flag));
+            let opponent=inner.known_player_ids.contains(&target_id)&&inner.authoritative_name_ids.contains(&target_id)&&!in_party(&inner,target_id)&&attack;
+            if npc||opponent {crate::plugins::companion_cooldowns::observe_direct_hit(i64::from(actor_id),skill_code as u32);}
+        }
+        if companion_skip_abyss_damage{return;}`,'own direct hit fallback before meter gates');
 pulseData=replaceOnce(pulseData,'            if skip&&!link&&!personal{return;}',
 `            let pulse_personal=crate::plugins::companion_pulse::enabled()&&((own&&inner.mob_storage.contains_key(&target_id)&&!inner.known_player_ids.contains(&target_id)&&!inner.summon_storage.contains_key(&target_id))||incoming&&inner.local_player_id==Some(i64::from(target_id)));
-            if skip&&!link&&!personal&&!pulse_personal{return;}`,'keep personal floater events through Abyss gate');
+            let tracker_personal=crate::plugins::companion_cooldowns::hit_enabled()&&own;\n            if skip&&!link&&!personal&&!pulse_personal&&!tracker_personal{return;}`,'keep personal floater events through Abyss gate');
 pulseData=replaceOnce(pulseData,'        if companion_skip_abyss_damage{return;}',`        if inner.companion_mode && crate::plugins::companion_pulse::enabled() && inner.login_started.is_none() && inner.local_identity_from_game
             && inner.current_map_id.is_some_and(|map|map>0) && pdp.total_damage()>0 {
             let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);
