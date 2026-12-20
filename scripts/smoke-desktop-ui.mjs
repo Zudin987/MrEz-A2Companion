@@ -1573,6 +1573,18 @@ try{
   await dragFrom('#event-anchor');await page.waitForFunction(n=>window.testEvents.filter(e=>e.drag).length===n+1,beforeDrag);
   await page.evaluate(()=>emitWidgetLock(true));assert(await page.locator('#event-anchor').isDisabled());
   await page.evaluate(()=>emitWidgetLock(false));assert(await page.locator('#event-anchor').isEnabled());
+  assert.equal(await page.locator('#event-anchor').textContent(),'','Move icon must be icon-only');
+  assert.equal(await page.locator('#event-anchor svg').count(),1);
+  await page.evaluate(()=>emitWidget({rows:[],notice:'Notice only'}));
+  await page.locator('#event-anchor').waitFor({state:'hidden'});await page.getByText('Notice only',{exact:true}).waitFor();
+  await page.waitForFunction(()=>window.testEvents.at(-1)?.area||window.testEvents.at(-1)?.areas?.length===0);
+  await page.evaluate(()=>emitWidget({rows:[]}));
+  await page.locator('.event-hud').waitFor({state:'hidden'});
+  await page.waitForFunction(()=>window.testEvents.at(-1)?.areas?.length===0);
+  await page.evaluate(()=>emitWidget({rows:[{id:'restored',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'3m 00s'}]}));
+  await page.locator('#event-anchor').waitFor({state:'visible'});await page.waitForFunction(()=>window.testEvents.at(-1)?.areas?.length===2);
+  await page.evaluate(()=>emitWidget({rows:[{id:'field:101006',name:'Bodyguard Teegant',icon:'Field_Boss.png',time:'3m 22s'},{id:'boss-kaira',name:'Watcher Kaira',icon:'Abyss_Boss.png',time:'12m 00s'},{id:'festival-elyos',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'44m 00s'},{id:'daily',name:'Daily reset',icon:null,time:'6h 24m'}],notice:'Test reminder'}));
+  await page.getByText('Daily reset',{exact:true}).waitFor();
   const timerXs=await page.locator('.event-tile').evaluateAll(tiles=>tiles.map(tile=>tile.getBoundingClientRect().x));
   assert(timerXs.every((x,i)=>i===0||x<timerXs[i-1]),'Countdown priority should read from right to left');
   for(const size of ['small','normal','large']){await page.evaluate(size=>emitWidget({size,rows:[{id:'test',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'0m 06s'}]}),size);await page.locator('.event-hud[data-size="'+size+'"]').waitFor();const rect=await page.locator('.hud').boundingBox();await page.setViewportSize({width:Math.ceil(rect.width),height:Math.ceil(rect.height)});await fits(page.locator('.hud'),page,'event '+size);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));assert(await page.locator('.event-tile output').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)===parseFloat(getComputedStyle(e.previousElementSibling).fontSize)));}

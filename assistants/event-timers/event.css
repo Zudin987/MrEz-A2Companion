@@ -40,8 +40,10 @@ html.event-overlay-document,html.event-overlay-document body{margin:0;overflow:h
 
 /* Native hit region is the Move anchor only; the event content stays visible and click-through. */
 .event-hud .event-strip,.event-hud .event-notice{opacity:.75;pointer-events:none}
-.event-hud .event-anchor{display:flex;align-items:center;justify-content:center;gap:4px;margin:0 0 3px auto;padding:2px 6px;min-height:21px;border:1px solid #dbc08c66;border-radius:8px;background:#182332d9;color:#ffe1a6;font:600 10px/1.15 "Segoe UI",sans-serif;cursor:grab;touch-action:none;pointer-events:auto}
-.event-hud .event-anchor span:first-child{font-size:12px;line-height:1}
+.event-hud .event-anchor{display:grid;place-items:center;margin:0 0 2px auto;padding:0;width:24px;height:24px;min-width:24px;min-height:24px;border:1px solid #dce5f046;border-radius:6px;background:#17212ccc;color:#e7edf5;cursor:grab;touch-action:none;pointer-events:auto}
+.event-hud .event-anchor svg{width:18px;height:18px;display:block;pointer-events:none;filter:drop-shadow(0 1px 2px #0008)}
 .event-hud .event-anchor:hover,.event-hud .event-anchor:focus-visible{background:#304258;border-color:#e9ce95;color:#fff0c5}
 .event-hud .event-anchor:active{cursor:grabbing}
 .event-hud .event-anchor:disabled{cursor:default;opacity:.5}
+
+.event-hud[hidden],.event-hud .event-anchor[hidden]{display:none!important}

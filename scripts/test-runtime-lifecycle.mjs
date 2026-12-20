@@ -52,6 +52,24 @@ console.log("PASS shared runtime: acknowledgement, deduplication, off-during-ope
 console.log("PASS shared widget: coalesced resize IPC and disposal");
 
 {
+ const widgetSource=fs.readFileSync(new URL("../assistants/shared/widget.js",import.meta.url),"utf8");
+ let width=100,height=40,handleVisible=true,observerCallback,id=0;
+ const calls=[],timers=new Map(),events=new Map();
+ const anchor={getBoundingClientRect:()=>handleVisible?{width:24,height:24,left:4,top:3,right:28,bottom:27}:{width:0,height:0}};
+ const box={querySelector:()=>anchor,getBoundingClientRect:()=>({width,height}),addEventListener(){}};
+ const env={document:{querySelector:()=>box},window:{addEventListener:(n,f)=>events.set(n,f)},ResizeObserver:class{constructor(f){observerCallback=f}observe(){}disconnect(){}},a2:{widget:{area:async r=>calls.push(["area",r]),areas:async r=>calls.push(["areas",r]),post:async()=>{}},ready:async()=>{},on(){}},setTimeout:(fn,ms)=>{timers.set(++id,{fn,ms});return id},clearTimeout:id=>timers.delete(id),JSON,Math,Number,Promise};
+ vm.runInNewContext(widgetSource,env);
+ const resize=async()=>{observerCallback();for(const [id,t] of timers){if(t.ms===40){timers.delete(id);t.fn();break;}}for(let i=0;i<20;i++)await Promise.resolve();};
+ await resize();assert.equal(calls.at(-1)[0],"areas");assert.equal(calls.at(-1)[1].length,2);
+ assert.equal(calls.at(-1)[1][1].width,24);
+ handleVisible=false;await resize();assert.equal(calls.at(-1)[0],"area","notice-only must clear the interactive region");
+ width=height=0;await resize();assert.equal(calls.at(-1)[0],"areas");assert.equal(calls.at(-1)[1].length,0,"empty HUD must clear the native region");
+ width=100;height=40;handleVisible=true;await resize();assert.equal(calls.at(-1)[1].length,2,"visible events restore the drag region");
+ events.get("pagehide")();const count=calls.length;await resize();assert.equal(calls.length,count);
+}
+console.log("PASS Event Timer handle: visible, notice-only, empty, restored and teardown");
+
+{
  // Replay the live training-dummy geometry path from the reported glitch.
  // A content update is not a native viewport resize acknowledgement.
  const src=fs.readFileSync(new URL("../assistants/dps-meter/render-widget.js",import.meta.url),"utf8");
