@@ -190,3 +190,36 @@ console.log('PASS synthetic cone orientation and ambiguity rejection');
  assert.equal(N.locateMinimap(new Uint32Array(480*270),16/9),null);
 }
 console.log('PASS synthetic minimap relocation and blank-frame rejection');
+
+{
+ const fresh={angle:35,mode:'North up',distance:1,height:0,stale:false};
+ assert.equal(N.presentation(fresh).state,'nearby');
+ assert.equal(N.presentation(fresh).distance,'1');
+ assert.equal(N.presentation(fresh).elevation,'Same level');
+ assert.equal(N.presentation({...fresh,height:8}).state,'tracking','horizontal proximity must not claim arrival on another level');
+ assert.equal(N.presentation({...fresh,height:8}).elevation,'↑ 8 m above');
+ assert.equal(N.presentation({...fresh,height:-8}).elevation,'↓ 8 m below');
+ assert.equal(N.presentation({...fresh,height:null,stale:true}).status,'LAST KNOWN');
+ assert.equal(N.presentation({...fresh,height:null,stale:true}).elevation,'Elevation unknown');
+ assert.equal(N.presentation({...fresh,mode:'Camera relative'},true).mode,'TEST · Camera relative');
+}
+console.log('PASS high-contrast navigation presentation and vertical/stale status');
+{
+ const W=1792,H=1008,CW=222,CH=122;
+ const position=(angle,distance=80,w=W,h=H,cw=CW,ch=CH)=>N.floatingPosition(angle,distance,w,h,cw,ch);
+ const center={x:(W-CW)/2,y:(H-CH)/2};
+ assert.ok(position(0).y<center.y);
+ assert.ok(position(90).x>center.x);
+ assert.ok(position(180).y>center.y);
+ assert.ok(position(270).x<center.x);
+ assert.ok(position(90,80).x>position(90,1).x,'marker moves inward as the cube approaches');
+ for(const [w,h,cw,ch] of [[1792,1008,222,122],[1344,756,222,122],[896,504,222,122],[190,142,180,122]]){
+  for(let a=0;a<360;a++)for(const d of [0,1,8,30,100,1000]){
+   const p=position(a,d,w,h,cw,ch);
+   assert.ok(p.x>=5-1e-6&&p.x+cw<=w-5+1e-6&&p.y>=5-1e-6&&p.y+ch<=h-5+1e-6,'marker always fits viewport '+a);
+  }
+ }
+ const p=position(359.9),q=position(.1);
+ assert.ok(Math.hypot(p.x-q.x,p.y-q.y)<5,'marker wraps bearing smoothly');
+}
+console.log('PASS floating marker direction, proximity, bounds and heading wrap');
