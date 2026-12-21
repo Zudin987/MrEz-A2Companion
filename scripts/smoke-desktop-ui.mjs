@@ -161,6 +161,7 @@ try{
    if(command==='debug_status')return {aion2Window:window.testGameState!=='offline',isAdmin:true,ping:87,device:'Test network adapter'};
    if(command==='companion_update_status')return window.testUpdateStatus?structuredClone(window.testUpdateStatus):{phase:'current',message:'No newer release',auto:true};
    if(command==='companion_update_unsigned'){window.testUpdateStatus.unsignedOptIn=args.enabled;return null;}
+   if(command==='companion_update_remind'){window.testReminder=args;window.testUpdateStatus.prompt=false;return null;}
    if(command==='companion_update_install'){window.testUpdateInstallCalls=(window.testUpdateInstallCalls||0)+1;return null;}
    if(command==='companion_probe_result')return {state:'idle'};
    if(command==='companion_workspace_export')return 'MrEz-workspace-123.json';
@@ -259,7 +260,21 @@ try{
  await shell.locator('#update-install').click();await shell.locator('#software-update-dialog').waitFor();assert.equal(await shell.evaluate(()=>window.testUpdateInstallCalls||0),0);await shell.locator('#software-update-dialog').getByRole('button',{name:'Later'}).click();assert.equal(await shell.evaluate(()=>window.testUpdateInstallCalls||0),0);await shell.locator('#update-install').click();await shell.locator('#software-update-confirm').click();await shell.waitForFunction(()=>window.testUpdateInstallCalls===1&&!document.querySelector('#update-install').disabled);
  assert.equal(await shell.locator('#update-install').getAttribute('title'),'Only Companion restarts; AION 2 can stay open.');
  await shell.locator('#update-unsigned').uncheck();await shell.waitForFunction(()=>!document.querySelector('#update-unsigned').checked&&document.querySelector('#update-install').disabled);
- await shell.evaluate(()=>window.testUpdateStatus={phase:'current',message:'Signed installation',auto:false,unsignedInstallation:false,unsignedOptIn:false,unsignedUpdate:false});await shell.locator('#update-unsigned-row').waitFor({state:'hidden',timeout:15000});
+ await shell.evaluate(()=>{window.testGameState='offline';window.testUpdateStatus={phase:'available',message:'Update available',available:'9.0.0',auto:false,gameOpen:false,installable:true,prompt:true,notes:[{where:'Raid Assistant → Voice',change:'Try the new voice.'}]};});
+ await shell.locator('#update-reminder').waitFor({state:'visible',timeout:15000});
+ await shell.locator('#update-reminder-notes').getByText('Try the new voice.').waitFor();
+ await shell.locator('#update-reminder-later').click();
+ await shell.locator('#update-reminder').waitFor({state:'hidden'});
+ assert.deepEqual(await shell.evaluate(()=>window.testReminder),{version:'9.0.0',skip:false});
+ await shell.evaluate(()=>{window.testUpdateStatus.available='9.0.1';window.testUpdateStatus.prompt=true;window.testUpdateStatus.gameOpen=true;});
+ await shell.waitForFunction(()=>document.querySelector('#update-version').textContent==='v9.0.1');
+ assert(await shell.locator('#update-reminder').isHidden());
+ await shell.evaluate(()=>{window.testUpdateStatus.gameOpen=false});
+ await shell.locator('#update-reminder').waitFor({state:'visible',timeout:15000});
+ await shell.locator('#update-reminder-skip').click();
+ await shell.locator('#update-reminder').waitFor({state:'hidden'});
+ assert.deepEqual(await shell.evaluate(()=>window.testReminder),{version:'9.0.1',skip:true});
+ await shell.evaluate(()=>{window.testGameState='connected';window.testUpdateStatus={phase:'current',message:'Signed installation',auto:false,unsignedInstallation:false,unsignedOptIn:false,unsignedUpdate:false};});await shell.locator('#update-unsigned-row').waitFor({state:'hidden',timeout:15000});
  assert(!await shell.locator('#workspace-backup').isVisible());assert.equal(await shell.locator('#preference-pages-backup-tab').count(),0);assert.equal(await shell.locator('#preference-pages-general-tab').count(),0);
  await route('overlay-visibility');assert(await shell.locator('#visibility-custom').isVisible());assert(!await shell.locator('#layout-profiles').isVisible());assert(!await shell.locator('#overlay-locks').isVisible());
  await shell.locator('#home-recover').click();await shell.locator('#profile-recover').click();await shell.locator('#recover-preview').getByText('DPS Meter',{exact:false}).waitFor();await shell.locator('#recover-cancel').click();assert.equal(await shell.evaluate(()=>window.recoveryCalls||0),0);

@@ -14,6 +14,7 @@ const MANUAL_ASSET:&str="MrEz-A2Companion-x64-unsigned-manual-setup.exe";
 const UNSIGNED_ASSET:&str="MrEz-A2Companion-x64-unsigned-opt-in-setup.exe";
 const UNSIGNED_OPT_IN:&str="companion.update.unsignedOptIn.v1";
 const MAX:u64=128*1024*1024;
+const REMINDER:&str="companion.update.reminder.v1";
 const AUTO:&str="companion.update.auto";
 const CACHE:&str="companion.update.cache.signed.v1";
 const LAST_ATTEMPT:&str="companion.update.lastCheckAttempt.signed.v1";
@@ -21,12 +22,14 @@ const RATE_LIMIT:&str="companion.update.rateLimitUntil.signed.v1";
 const ATTEMPT:&str="companion.update.attempt";
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-struct Status { phase:String, message:String, available:Option<String>, connected:bool, auto:bool, game_open:bool, unsigned_installation:bool, unsigned_opt_in:bool, unsigned_update:bool, installable:bool }
+struct Status { notes:Vec<UpdateNote>, prompt:bool, phase:String, message:String, available:Option<String>, connected:bool, auto:bool, game_open:bool, unsigned_installation:bool, unsigned_opt_in:bool, unsigned_update:bool, installable:bool }
 impl Default for Status {
-    fn default()->Self {Self{phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:false,game_open:false,unsigned_installation:false,unsigned_opt_in:false,unsigned_update:false,installable:false}}
+    fn default()->Self {Self{notes:vec![],prompt:false,phase:"idle".into(),message:"Checking public releases…".into(),available:None,connected:true,auto:false,game_open:false,unsigned_installation:false,unsigned_opt_in:false,unsigned_update:false,installable:false}}
 }
+#[derive(Clone,Debug,Serialize,Deserialize)]
+struct UpdateNote {#[serde(rename="where")] where_:String,change:String}
 #[derive(Deserialize)]
-struct Release {repository:String,tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>}
+struct Release {repository:String,tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>,#[serde(default)] notes:Vec<UpdateNote>}
 #[derive(Deserialize)]
 struct SignedEnvelope {schema:u32,payload:String,signature:String}
 #[derive(Deserialize)]
@@ -100,9 +103,9 @@ fn lock()->std::sync::MutexGuard<'static,State>{state().lock().unwrap_or_else(|p
 
 fn unix_now()->u64 {std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()}
 #[derive(Serialize,Deserialize)]
-struct UpdateCache { checked:u64, installed:String, available:Option<String>, candidate:Option<Candidate>, phase:String, message:String }
+struct UpdateCache { #[serde(default)] notes:Vec<UpdateNote>, checked:u64, installed:String, available:Option<String>, candidate:Option<Candidate>, phase:String, message:String }
 fn save_cache(app:&tauri::AppHandle){
- let cache={let s=lock();UpdateCache{checked:unix_now(),installed:app.package_info().version.to_string(),available:s.status.available.clone(),candidate:s.candidate.clone(),phase:s.status.phase.clone(),message:s.status.message.clone()}};
+ let cache={let s=lock();UpdateCache{notes:s.status.notes.clone(),checked:unix_now(),installed:app.package_info().version.to_string(),available:s.status.available.clone(),candidate:s.candidate.clone(),phase:s.status.phase.clone(),message:s.status.message.clone()}};
  if let Some(state)=app.try_state::<AppState>(){if let Ok(raw)=serde_json::to_string(&cache){state.settings.set(CACHE,&raw);let _=state.settings.flush();}}
 }
 fn restore_cache(app:&tauri::AppHandle){
@@ -113,14 +116,14 @@ fn restore_cache(app:&tauri::AppHandle){
  if c.installed!=app.package_info().version.to_string()||c.checked>now||now-c.checked>24*3600||!matches!(c.phase.as_str(),"available"|"manual"|"current"|"unpublished"){return}
  let mut s=lock();
  s.last_check=Instant::now().checked_sub(Duration::from_secs(now-c.checked));
- s.status.available=c.available;s.candidate=c.candidate;s.status.phase=c.phase;s.status.message=c.message;
+ s.status.notes=c.notes;s.status.available=c.available;s.candidate=c.candidate;s.status.phase=c.phase;s.status.message=c.message;
 }
 fn restore_attempt(app:&tauri::AppHandle){
  let Some(last)=app.try_state::<AppState>().and_then(|s|s.settings.get(LAST_ATTEMPT)).and_then(|v|v.parse::<u64>().ok()) else{return};
  let now=unix_now();if last>now||now-last>=900{return}
  let Some(at)=Instant::now().checked_sub(Duration::from_secs(now-last)) else{return};
  let mut s=lock();
- if s.last_check.is_none_or(|old|old<at){s.last_check=Some(at);s.status.phase="error".into();s.status.message="Waiting before the next update check.".into();}
+ if s.last_check.is_none_or(|old|at.saturating_duration_since(old)>=Duration::from_secs(1)){s.last_check=Some(at);s.status.phase="error".into();s.status.message="Waiting before the next update check.".into();}
 }
 fn rate_until(app:&tauri::AppHandle)->u64{
  app.try_state::<AppState>().and_then(|s|s.settings.get(RATE_LIMIT)).and_then(|v|v.parse::<u64>().ok()).unwrap_or(0)
@@ -135,6 +138,7 @@ fn record_rate_limit(app:&tauri::AppHandle,headers:&reqwest::header::HeaderMap){
 }
 pub fn notify_meter(app:&tauri::AppHandle){
  let data={let s=lock();serde_json::json!({"phase":s.status.phase,"available":s.status.available})};
+ let _=app.emit_to("settings","companion-update-status",());
  let _=app.emit_to("pw_dps-meter_meter","plugin-event",serde_json::json!({"plugin":"dps-meter","event":"widget","data":{"companionUpdate":data}}));
 }
 
@@ -180,6 +184,15 @@ fn message(phase:&str,text:impl Into<String>){
  if phase=="error"{tracing::warn!(target:"companion_updater","{text}");}else{tracing::info!(target:"companion_updater","{phase}: {text}");}
  let mut s=lock();s.status.phase=phase.into();s.status.message=text;
 }
+#[derive(Serialize,Deserialize)]
+struct Reminder {version:String, until:Option<u64>}
+fn reminder_due_at(saved:Option<Reminder>,v:&str,now:u64)->bool{
+ saved.is_none_or(|r|r.version!=v||r.until.is_some_and(|t|t<=now))
+}
+fn reminder_due(app:&tauri::AppHandle,v:&str)->bool{
+ let saved=app.try_state::<AppState>().and_then(|s|s.settings.get(REMINDER)).and_then(|raw|serde_json::from_str::<Reminder>(&raw).ok());
+ reminder_due_at(saved,v,unix_now())
+}
 fn snapshot(app:&tauri::AppHandle)->Status{
  let (mut s,unsigned_update,installable)={let state=lock();(state.status.clone(),state.candidate.as_ref().is_some_and(|c|c.kind==UpdateKind::Unsigned),state.candidate.is_some())};
  s.installable=installable;
@@ -188,6 +201,7 @@ fn snapshot(app:&tauri::AppHandle)->Status{
  s.unsigned_installation=matches!(installed_publisher(),Publisher::Unsigned);
  s.unsigned_opt_in=unsigned_opt_in(app)&&s.unsigned_installation;
  s.unsigned_update=unsigned_update;
+ s.prompt=!s.auto&&!s.game_open&&s.phase=="available"&&s.installable&&(!unsigned_update||s.unsigned_opt_in)&&s.available.as_deref().is_some_and(|v|reminder_due(app,v));
  if s.unsigned_update&&!s.unsigned_opt_in&&matches!(s.phase.as_str(),"available"|"retry"){s.message=UNSIGNED_CONSENT.into();}
  s
 }
@@ -241,14 +255,15 @@ async fn fetch_release(app:&tauri::AppHandle)->Result<Release,String>{
  }
  Err(last)
 }
-async fn latest(app:&tauri::AppHandle)->Result<Latest,String>{
+async fn latest(app:&tauri::AppHandle)->Result<(Latest,Vec<UpdateNote>),String>{
  let rel=fetch_release(app).await?;
  let current=app.package_info().version.to_string();
  let next=release_version(&rel.tag_name).ok_or("Release tag must use vMAJOR.MINOR.PATCH.")?;
  let installed=version(&current).ok_or("Invalid installed version.")?;
- if next<installed{return Ok(Latest::NewerInstalled)}
- if next==installed{return Ok(Latest::Current)}
- select_candidate(rel.assets,next,installed_publisher())
+ if next<installed{return Ok((Latest::NewerInstalled,vec![]))}
+ if next==installed{return Ok((Latest::Current,vec![]))}
+ let notes=rel.notes.into_iter().filter(|n|!n.where_.is_empty()&&n.where_.chars().count()<=64&&!n.change.is_empty()&&n.change.chars().count()<=140).take(5).collect();
+ Ok((select_candidate(rel.assets,next,installed_publisher())?,notes))
 }
 fn select_candidate(assets:Vec<Asset>,next:[u32;3],publisher:&Publisher)->Result<Latest,String>{
  let v=format!("{}.{}.{}",next[0],next[1],next[2]);
@@ -276,9 +291,9 @@ async fn check(app:&tauri::AppHandle)->Result<(),String>{
  if let Some(state)=app.try_state::<AppState>(){state.settings.set(LAST_ATTEMPT,&unix_now().to_string());let _=state.settings.flush();}
  message("checking","Checking signed update feed…");
  let result=match latest(app).await{
-  Ok(Latest::Available(c))=>{let mut s=lock();s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
-  Ok(Latest::ManualOnly(v))=>{let mut s=lock();s.candidate=None;s.status.available=Some(v.clone());s.status.phase="manual".into();s.status.message=format!("Version {v} requires a manual download from GitHub Releases.");Ok(())},
-  Ok(other)=>{let mut s=lock();s.candidate=None;s.status.available=None;let text=if matches!(other,Latest::NewerInstalled){"This development build is newer than the latest published release."}else{"You are running the latest published version."};s.status.phase="current".into();s.status.message=text.into();Ok(())},
+  Ok((Latest::Available(c),notes))=>{let mut s=lock();s.status.notes=notes;s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
+  Ok((Latest::ManualOnly(v),notes))=>{let mut s=lock();s.status.notes=notes;s.candidate=None;s.status.available=Some(v.clone());s.status.phase="manual".into();s.status.message=format!("Version {v} requires a manual download from GitHub Releases.");Ok(())},
+  Ok((other,_))=>{let mut s=lock();s.status.notes.clear();s.candidate=None;s.status.available=None;let text=if matches!(other,Latest::NewerInstalled){"This development build is newer than the latest published release."}else{"You are running the latest published version."};s.status.phase="current".into();s.status.message=text.into();Ok(())},
   Err(e)=>{message("error",&e);Err(e)}
  };
  if result.is_ok(){save_cache(app);}
@@ -408,7 +423,7 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let deferred = || message("available", if !consent_allowed(candidate.kind,unsigned_opt_in(app)){UNSIGNED_CONSENT}else if automatic && game_open() { WAIT_FOR_GAME } else { AUTO_DISABLED });
  let result=async {
   // Re-read release metadata so a changed asset cannot replace the checked candidate.
-  let Latest::Available(c)=latest(app).await? else{return Err("The available release has changed.".into())};
+  let (Latest::Available(c),_)=latest(app).await? else{return Err("The available release has changed.".into())};
   if c!=candidate{return Err("Release changed. Check again before installing.".into())}
   if !can_launch() { deferred(); return Ok(()); }
   message("downloading",format!("Downloading version {}…",candidate.version));notify_meter(app);
@@ -450,6 +465,17 @@ pub fn companion_update_status(app:tauri::AppHandle,window:tauri::WebviewWindow)
  settings_only(&window)?;serde_json::to_value(snapshot(&app)).map_err(|_|"Update status unavailable.".into())
 }
 #[tauri::command]
+pub fn companion_update_remind(app:tauri::AppHandle,window:tauri::WebviewWindow,version:String,skip:bool)->Result<(),String>{
+ settings_only(&window)?;
+ if lock().status.available.as_deref()!=Some(version.as_str()){return Err("The available version changed.".into())}
+ let s=app.try_state::<AppState>().ok_or("Application is not ready.")?;
+ let previous=s.settings.get(REMINDER);
+ let raw=serde_json::to_string(&Reminder{version,until:if skip{None}else{Some(unix_now()+12*3600)}}).map_err(|_|"Could not encode reminder.")?;
+ s.settings.set(REMINDER,&raw);
+ if s.settings.flush().is_err(){if let Some(old)=previous{s.settings.set(REMINDER,&old);}else{s.settings.remove(REMINDER)};return Err("Could not save reminder.".into())}
+ Ok(())
+}
+#[tauri::command]
 pub fn companion_update_auto(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:bool)->Result<(),String>{
  settings_only(&window)?;let s=app.try_state::<AppState>().ok_or("Application is not ready.")?;
  let previous=auto(&app);
@@ -483,12 +509,21 @@ pub fn start(app:tauri::AppHandle){
   for f in files.flatten(){let name=f.file_name().to_string_lossy().into_owned();if name.strip_prefix("companion-update-").and_then(|n|n.strip_suffix(".exe")).is_some_and(|n|n.len()==32&&n.bytes().all(|b|b.is_ascii_hexdigit())){let _=std::fs::remove_file(f.path());}}
  }}}
  tauri::async_runtime::spawn(async move{
-  tokio::time::sleep(Duration::from_secs(12)).await;
+  tokio::time::sleep(Duration::from_secs(4)).await;
+  let mut startup=true;
   loop{
    {
-    let due={let s=lock();let interval=if s.status.phase=="error"{15*60}else{3600};!s.busy&&!rate_limited(&app)&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(interval))};
+    let due={let s=lock();let interval=if startup||s.status.phase=="error"{15*60}else{3600};!s.busy&&!rate_limited(&app)&&s.last_check.is_none_or(|t|t.elapsed()>=Duration::from_secs(interval))};
     if due{let _=check(&app).await;}
     let ready={let s=lock();!s.busy&&s.status.phase=="available"&&s.candidate.as_ref().is_some_and(|c|consent_allowed(c.kind,unsigned_opt_in(&app)))};
+    if startup {
+     startup=false;
+     // Never bring the dashboard forward over AION 2. Existing overlay indicators
+     // remain available; the reminder can be seen on the next safe dashboard visit.
+     if snapshot(&app).prompt && !game_open() && !app.get_webview_window("settings").is_some_and(|w|w.is_visible().unwrap_or(false)){
+      let _=crate::app::open_settings_window(app.clone()).await;
+     }
+    }
     if ready&&auto(&app)&&!game_open(){let _=install(&app,true).await;}
    }
    tokio::time::sleep(Duration::from_secs(60)).await;
@@ -499,6 +534,15 @@ pub fn start(app:tauri::AppHandle){
 mod tests{
  use super::*;
  #[test]
+ fn companion_updater_reminder_version_and_cooldown(){
+  assert!(reminder_due_at(None,"1.15.23",10));
+  let r=|until|Some(Reminder{version:"1.15.23".into(),until});
+  assert!(!reminder_due_at(r(None),"1.15.23",10));
+  assert!(!reminder_due_at(r(Some(20)),"1.15.23",10));
+  assert!(reminder_due_at(r(Some(20)),"1.15.23",20));
+  assert!(reminder_due_at(r(None),"1.15.24",10));
+ }
+ #[test]
  fn companion_updater_signed_manifest_rejects_tampering(){
   use ed25519_dalek::{Signer,SigningKey};
   let key=SigningKey::from_bytes(&[7u8;32]);
@@ -507,7 +551,12 @@ mod tests{
   let body=br#"{"repository":"Zudin987/MrEz-A2Companion","tag_name":"v1.12.1","draft":false,"prerelease":false,"assets":[{"id":123,"name":"MrEz-A2Companion-x64-unsigned-opt-in-setup.exe","size":2097152,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","state":"uploaded"}]}"#;
   let signature=hex(&key.sign(body).to_bytes());
   let mut e=serde_json::json!({"schema":1,"payload":hex(body),"signature":signature});
-  assert!(verified_release(&serde_json::to_vec(&e).unwrap(),&public).is_ok());
+  assert!(verified_release(&serde_json::to_vec(&e).unwrap(),&public).unwrap().notes.is_empty());
+  let mut body_with_notes:serde_json::Value=serde_json::from_slice(body).unwrap();
+  body_with_notes["notes"]=serde_json::json!([{"where":"Raid Assistant","change":"New voice."}]);
+  let raw=serde_json::to_vec(&body_with_notes).unwrap();
+  let envelope=serde_json::json!({"schema":1,"payload":hex(&raw),"signature":hex(&key.sign(&raw).to_bytes())});
+  assert_eq!(verified_release(&serde_json::to_vec(&envelope).unwrap(),&public).unwrap().notes[0].where_,"Raid Assistant");
   assert!(verified_release(&serde_json::to_vec(&e).unwrap(),UPDATE_PUBLIC_KEY_HEX).is_err());
   e["payload"]=serde_json::json!(hex(b"{}"));
   assert!(verified_release(&serde_json::to_vec(&e).unwrap(),&public).is_err());

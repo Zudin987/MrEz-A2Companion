@@ -13,6 +13,7 @@ on:
       - 'VERSION'
       - 'docs/releases/**'
       - 'docs/release-notes-history.json'
+      - 'docs/update-notes.json'
       - 'CHANGELOG.md'
       - 'Companion-Plugin-Assets.zip'
       - 'Raid-Assistant-Sleepy-Guardian-Opus.zip'
@@ -393,6 +394,8 @@ jobs:
           $manifest=[ordered]@{repository=$env:GITHUB_REPOSITORY;tag_name=$tag;draft=$false;prerelease=$false;assets=@([ordered]@{id=[long]$a[0].id;name=$assetName;size=[long]$a[0].size;digest="sha256:$actual";state='uploaded'})}
           $payload=Join-Path $env:RUNNER_TEMP 'companion-update-payload.json'
           [IO.File]::WriteAllText($payload,($manifest | ConvertTo-Json -Depth 6 -Compress))
+          node scripts/update-notes.mjs attach $payload
+          if($LASTEXITCODE -ne 0){throw 'Invalid in-app update notes'}
           New-Item -ItemType Directory -Path 'update-pages' -Force | Out-Null
           node scripts/update-signing.mjs sign $payload 'update-pages/latest-v1.json'
           if($LASTEXITCODE -ne 0){throw 'Manifest signing failed; draft remains unpublished'}
