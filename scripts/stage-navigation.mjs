@@ -28,6 +28,17 @@ function raidSnapshot(){
  walk();return hash.digest('hex');
 }
 const raidBefore=raidSnapshot();
+// Additional documented own-position keyframes; the native decoder validates
+// exact record lengths and the host requires the confirmed local entity ID.
+const manifest=JSON.parse(read(cube,'manifest.json'));
+const keyframes=[['own-stop-even','1A 37',1],['own-stop-odd','1A 37',2],
+ ['own-correction-3e','3E 37',1],['own-correction-3f','3F 37',1],['own-correction-40','40 37',1],['own-relocation','3C 37',0]];
+for(const [name,opcode,skip] of keyframes){
+ manifest.permissions.push('decoder:'+name);
+ manifest.decoders.push({name,opcode,self:'entity',immediate:true,fields:[{name:'entity',type:'varint'},{name:'flags',type:'u8'},...(skip?[{type:'skip:'+skip}]:[]),...['x','y','z'].map(name=>({name,type:'u32'}))]});
+}
+write(cube,'manifest.json',JSON.stringify(manifest,null,2)+'\n');
+
 write(cube,'camera-worker.js',fs.readFileSync(new URL('../assistants/shared/camera-worker.js',import.meta.url),'utf8'));
 write(cube,'waypoint.js',fs.readFileSync(new URL('../assistants/shared/cube-waypoint.js',import.meta.url),'utf8'));
 for(const id of [cube]){
@@ -35,12 +46,15 @@ for(const id of [cube]){
  edit(id,'widget.html',s=>insertScript(s,'widget.js'));
  edit(id,'widget.js',s=>'if(window.a2?.widget?.name==="navigation" || new URLSearchParams(location.search).get("name")==="navigation"){DirectionNavigation.mount(window.a2);}else{\n'+s+'\n}\n');
 }
-edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Floating direction guide','Moves within the central game area. Camera-relative when detected; otherwise north-up.')+'<details><summary>Camera calibration</summary><label class="field" style="display:grid;gap:8px;border-top:0;padding:4px 0 10px"><span><b>Minimap region</b><small>Optional override. Leave blank for automatic detection.</small></span><input id="cube-minimap-region" type="text" placeholder="800,70,190,260" style="box-sizing:border-box;width:100%"></label><p id="cube-camera-status" role="status">Waiting for camera detection</p></details>'+checkbox('cube-proximity-voice','Proximity voice','Announce the selected cube at distance milestones.')+'<details><summary>Recent discoveries</summary><p id="cube-discoveries">No confirmed discoveries yet.</p><button type="button" id="cube-clear-history" disabled>Clear history</button></details>');
+edit(cube,'index.html',s=>{s=insertScript(s,'panel.js').replace('<script src="navigation.js"></script>','<script src="navigation.js"></script><script src="waypoint.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Floating direction guide','Moves within the central game area. Camera-relative only when position and direction are reliable. Radar retains last known locations.')+'<details><summary>Camera calibration</summary><label class="field" style="display:grid;gap:8px;border-top:0;padding:4px 0 10px"><span><b>Minimap region</b><small>Optional override. Leave blank for automatic detection.</small></span><input id="cube-minimap-region" type="text" placeholder="800,70,190,260" style="box-sizing:border-box;width:100%"></label><label class="field"><span><b>North correction</b><small>Leave Auto unless the arrow is consistently rotated.</small></span><select id="cube-north-correction"><option value="auto">Auto</option><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label><canvas id="cube-minimap-preview" width="192" height="192" style="display:block;width:144px;height:144px;max-width:100%;border-radius:8px;background:#181a1c"></canvas><p id="cube-camera-status" role="status">Waiting for camera detection</p><p id="cube-position-debug" style="font-size:11px"></p><p style="font-size:11px">To learn movement scale, walk and refresh your position twice while a cube is detected. Preview shows the last captured minimap.</p><button type="button" id="cube-record-debug">Record 6-second minimap sample</button><button type="button" id="cube-export-debug" disabled>Save local sample</button><p id="cube-record-status" role="status">Optional. Cropped minimap and coordinate observations only; never uploaded automatically.</p></details>'+checkbox('cube-proximity-voice','Proximity voice','Announce the selected cube at distance milestones.')+'<details><summary>Recent discoveries</summary><p id="cube-discoveries">No confirmed discoveries yet.</p><button type="button" id="cube-clear-history" disabled>Clear history</button></details>');
  // Keep the independent overlay switch visible; group the two cosmetic sliders.
  const appearance=/<label class="field"><span><b>Background opacity<\/b>[\s\S]*?<\/label><label class="field"><span><b>Radar size<\/b>[\s\S]*?<\/label>/;
  if(!appearance.test(s))throw Error('Missing radar appearance fields');
  return s.replace(appearance,m=>'<details id="radar-display-fine-tuning"><summary>Size &amp; opacity</summary>'+m+"<details id=\"cube-waypoint-preview\" hidden><summary>Modern waypoint preview (not live)</summary><p>Simulated camera only. Live waypoint navigation requires a verified camera pose and game viewport. Your radar and legacy compass are unchanged.</p><div data-viewport style=\"position:relative;height:210px;min-width:0;overflow:hidden;border-radius:10px;background:linear-gradient(160deg,#35535d,#182b28);pointer-events:none\"><div style=\"position:absolute;inset:50% 0 0;background:linear-gradient(145deg,#31473e,#172a23);clip-path:polygon(0 36%,23% 2%,42% 41%,70% 10%,100% 35%,100% 100%,0 100%)\"></div><div style=\"position:absolute;left:50%;top:70%;width:2px;height:10px;background:#c2d9d4;opacity:.6\"></div></div><label>Camera rotation <input data-yaw type=\"range\" min=\"-180\" max=\"180\" value=\"60\" style=\"width:100%\"></label><label>Camera pitch <input data-pitch type=\"range\" min=\"-65\" max=\"65\" value=\"0\" style=\"width:100%\"></label><label><input data-distance-toggle type=\"checkbox\" checked> Distance</label> <label><input data-elevation-toggle type=\"checkbox\" checked> Elevation</label><p data-status aria-live=\"polite\"></p></details>"+'</details>');});
 edit(cube,'panel.js',s=>{
+ const ownFixes=keyframes.map(([name])=>JSON.stringify(name)).join(', ');
+ s=once(s,'"map-position", "teleport-position"\n  ]);','"map-position", "teleport-position", '+ownFixes+'\n  ]);');
+ s=once(s,'"own-cast-position", "own-buff-position", "own-buff-position-b"])','"own-cast-position", "own-buff-position", "own-buff-position-b", '+ownFixes+'])');
  // Leave localPosition to assistant-lifecycle.mjs, which applies the canonical
  // stale-position guard after this stage. Rewriting it here breaks that strict anchor.
  s=once(s,'return { running, paused, targets, travelHeading, projection, keys, blocked,','return { running, paused, targets, travelHeading, projection, keys, blocked, positionUntil:localPosition?position.at+POSITION_AGE:null, headingUntil:travelHeading!==null?position.at+TRAVEL_HEADING_AGE:null,');
@@ -53,12 +67,42 @@ edit(cube,'panel.js',s=>{
   const calibration=DirectionNavigation.minimapCalibration();
   const cameraTracker=DirectionNavigation.cameraTracker();
   const cameraProcessor=DirectionNavigation.cameraProcessor();
-  function configure(persist=true){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;cameraTracker.reset();autoRegion=null;nextSearch=0;calibration.reset();cameraProcessor.close();navEpoch++;if(persist)void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:true}).catch(()=>{});}
+  const terrain=DirectionNavigation.terrainPosition();
+  let cameraEvidenceAt=0, northCorrection="auto", previewAt=0;
+  const northInput=document.getElementById("cube-north-correction"), minimapPreview=document.getElementById("cube-minimap-preview");
+  northInput.value=northCorrection;
+  northInput.addEventListener("change",()=>{northCorrection=["0","90","180","270"].includes(northInput.value)?northInput.value:"auto";void a2.storage.set("cube-north-correction",northCorrection).catch(()=>{});refreshNavigation();});
+  void a2.storage.get("cube-north-correction").then(v=>{if(northCorrection==="auto"&&["0","90","180","270"].includes(v)){northCorrection=v;northInput.value=v;}}).catch(()=>{});
+  // Explicitly opt-in, fixed-size capture; in-memory only until the user saves.
+  const recordButton=document.getElementById("cube-record-debug"), exportButton=document.getElementById("cube-export-debug");
+  let recording=null, recordAt=0;
+  recordButton.addEventListener("click",()=>{recording={version:1,started:Date.now(),origin:null,samples:[]};recordAt=0;exportButton.disabled=true;setText("cube-record-status","Recording when a cube is detected and the game is in focus. Return to the game.");});
+  exportButton.addEventListener("click",()=>{
+   if(!recording?.samples.length)return;
+   try{const link=document.createElement("a"),url=window.URL.createObjectURL(new Blob([JSON.stringify({version:recording.version,samples:recording.samples})],{type:"application/json"}));link.href=url;link.download="hidden-cube-minimap-replay.json";document.body.append(link);link.click();link.remove();setTimeout(()=>window.URL.revokeObjectURL(url),1000);setText("cube-record-status","Local sample export requested.");}catch{setText("cube-record-status","Export unavailable in this window.");}
+  });
+  function captureDebug(sample,aspect,at,h,fix,estimate){
+   if(!recording||recording.samples.length>=24||at-recordAt<250||sample?.colors?.length!==192*192)return;
+   if(at-recording.started>60000){setText("cube-record-status","Recording expired. Start a new sample.");return;}
+   recordAt=at;let pixels="";for(const c of sample.colors)pixels+=String.fromCharCode(c>>16&255,c>>8&255,c&255);
+   if(fix&&!recording.origin)recording.origin={x:fix.x,y:fix.y,z:fix.z};
+   const origin=recording.origin;
+   const relative=p=>p&&origin?{x:p.x-origin.x,y:p.y-origin.y,z:p.z-origin.z,at:p.at-recording.started}:null;
+   recording.samples.push({at:at-recording.started,aspect,frame:btoa(pixels),heading:h?.degrees??null,fix:relative(fix),estimate:relative(estimate)});
+   exportButton.disabled=false;setText("cube-record-status",recording.samples.length+"/24 samples captured. Save locally when ready.");
+  }
+  function resetTerrain(){terrain.reset();model.setVisual(null);cameraEvidenceAt=0;}
+  function previewSample(sample,at){
+   if(at-previewAt<500||!minimapPreview?.getContext||sample?.colors?.length!==192*192)return;
+   previewAt=at;const ctx=minimapPreview.getContext("2d");if(!ctx)return;
+   const img=ctx.createImageData(192,192);for(let i=0;i<sample.colors.length;i++){const c=sample.colors[i];img.data[i*4]=c>>16&255;img.data[i*4+1]=c>>8&255;img.data[i*4+2]=c&255;img.data[i*4+3]=255;}ctx.putImageData(img,0,0);
+  }
+  function configure(persist=true){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;cameraTracker.reset();resetTerrain();autoRegion=null;nextSearch=0;calibration.reset();cameraProcessor.close();navEpoch++;if(persist)void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:true}).catch(()=>{});}
   function editCalibration(){configEdited=true;configure();update();}
   regionInput.addEventListener("change",editCalibration);
   void a2.storage.get("cube-minimap-config").then(v=>{if(v&&!configEdited){regionInput.value=typeof v.region==="string"?v.region:"";configure(false);update();}}).catch(()=>{});
   function sampleCamera(active){
-   if(navDisposed||!active){if(cameraWanted){cameraWanted=false;camera=null;cameraTracker.reset();cameraProcessor.close();navEpoch++;clearTimeout(navTimer);navTimer=null;}return;}
+   if(navDisposed||!active){if(cameraWanted){cameraWanted=false;camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navEpoch++;clearTimeout(navTimer);navTimer=null;}return;}
    cameraWanted=true;
    if(navSampling||navTimer!==null)return;
    navTimer=setTimeout(async()=>{navTimer=null;const live=model.snapshot();if(!navEnabled||!preferences.enabled||!live.running||live.paused||!live.targets.length){refreshNavigation(live);return;}navSampling=true;cameraStarted=Date.now();const epoch=navEpoch;
@@ -67,15 +111,23 @@ edit(cube,'panel.js',s=>{
      if(!roi){
       if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){calibration.observe(full.rect);const located=await cameraProcessor.process("locate",full.colors,full.rect.width/full.rect.height);if(epoch!==navEpoch)return;autoRegion=calibration.propose(located);if(!autoRegion&&calibration.pending())nextSearch=Date.now()+500;}}
      }else{
-      const sample=await a2.sampleCubeMinimap(roi);
-      if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();cameraProcessor.close();if(!region){autoRegion=null;nextSearch=Date.now();return;}}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const captured=Date.now();if(!sample)cameraProcessor.close();const h=sample&&await cameraProcessor.process("heading",sample.colors,aspect,captured,epoch+":"+roi.join(","));
+      const captureStart=Date.now(),sample=await a2.sampleCubeMinimap(roi);
+      if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();if(!region){autoRegion=null;nextSearch=Date.now();return;}}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const captured=Date.now();if(!sample)cameraProcessor.close();const h=sample&&await cameraProcessor.process("heading",sample.colors,aspect,captured,epoch+":"+roi.join(","));
        if(epoch!==navEpoch)return;
-       camera=cameraTracker.sample(Date.now()-captured<=250?h:null,captured,!!region);
-       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();cameraProcessor.close();nextSearch=Date.now()+500;}
+       const timely=Date.now()-captured<=250&&captured-captureStart<=150;
+       camera=cameraTracker.sample(timely?h:null,captured,!!region);
+       if(timely&&h&&h.confidence>=.25&&camera&&Math.abs(DirectionNavigation.delta(camera.degrees,h.degrees))<=25)cameraEvidenceAt=captured;
+       if(sample&&timely&&camera&&captured-cameraEvidenceAt<=500){
+        const estimate=terrain.sample(sample.colors,aspect,captured,epoch+":"+roi.join(","),model.snapshot().positionFix);
+        model.setVisual(estimate);
+       }else{resetTerrain();}
+       if(sample){previewSample(sample,captured);const snapshot=model.snapshot();captureDebug(sample,aspect,captured,h,snapshot.positionFix,snapshot.visualEstimate);}
+       if(panelVisible||model.snapshot().visualEstimate)update();
+       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();resetTerrain();cameraProcessor.close();nextSearch=Date.now()+500;}
       }
      }
     }
-    catch{if(epoch===navEpoch){cameraProcessor.close();camera=cameraTracker.sample(null,Date.now(),!!region);if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();cameraProcessor.close();nextSearch=Date.now()+500;}}}
+    catch{if(epoch===navEpoch){resetTerrain();cameraProcessor.close();camera=cameraTracker.sample(null,Date.now(),!!region);if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();resetTerrain();cameraProcessor.close();nextSearch=Date.now()+500;}}}
     finally{navSampling=false;if(!navDisposed)refreshNavigation();}
    },region||autoRegion?Math.max(4,34-(Date.now()-cameraStarted)):250);
   }
@@ -85,18 +137,25 @@ edit(cube,'panel.js',s=>{
     if(!navActive)navSelector.reset();
     const target=navActive?navSelector.choose(state.targets):null;
     announceProximity(target,state);
-    const positioned=navEnabled&&target&&state.positionUntil>Date.now();
+    const now=Date.now(),rawAge=state.positionFix?now-state.positionFix.at:Infinity;
+    const visual=state.visualEstimate;
+    const cameraFresh=camera?.until>now&&now-cameraEvidenceAt<=250;
+    const offset=northCorrection==="auto"?(terrain.orientation()??0):Number(northCorrection);
+    const worldCamera=cameraFresh?{degrees:DirectionNavigation.norm(camera.degrees+offset),until:Math.min(camera.until,cameraEvidenceAt+250)}:null;
+    const positioned=navEnabled&&target&&!target.uncertain&&!state.positionOld&&state.positionUntil>now&&(visual||rawAge<=1500)&&(!visual||target.distance>visual.error)&&worldCamera;
+
     // Camera orientation belongs to the camera, not the position stream.
     // Keep sampling during stationary or missing fixes; stop when no cube or
     // when game/assistant is inactive. One in-flight capture, no frame backlog.
     sampleCamera(!!(navEnabled&&navActive&&state.targets.length));
     if(panelVisible){
-      const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":!positioned?"Waiting for a positioned cube":state.positionOld?(camera?.until>Date.now()?"Camera tracking · last known position":"Position stale · north-up fallback"):camera?.until>Date.now()?"Camera tracking active":region||autoRegion?"Waiting for reliable camera direction":"Finding minimap · north-up fallback";
+      const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":!state.targets.length?"Watching for cubes":!visual&&rawAge>1500?"Position not current · dash or use a skill to refresh":!cameraFresh?"Camera direction unverified · arrow paused":!target?"Waiting for reliable cube coordinates":visual&&target.distance<=visual.error?"Inside estimated cube area · refresh position":visual?"Estimated player position · terrain tracking":"Confirmed player position · camera tracking";
+      const d=terrain.diagnostics();setText("cube-position-debug","Position age: "+(Number.isFinite(rawAge)?Math.max(0,Math.round(rawAge))+" ms":"unknown")+" · terrain "+(d.calibrated?"calibrated":"learning")+" · matches "+d.samples+" / rejected "+d.rejected+" · corrections "+d.corrections);
       setText("cube-camera-status",status);
     }
-    navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,uncertain:target.uncertain,projection:state.positionOld||target.uncertain?null:state.projection,heading:{camera,travel:null}}:null);
+    navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:Math.min(state.positionUntil,state.positionFreshUntil,worldCamera.until),freshUntil:state.positionFreshUntil,positionOld:state.positionOld,estimated:Boolean(visual),heightUnknown:Boolean(visual),uncertain:target.uncertain,requireCamera:true,projection:visual?null:state.projection,heading:{camera:worldCamera,travel:null}}:null);
   }
-  window.addEventListener("pagehide",()=>{navDisposed=true;navEpoch++;cameraProcessor.close();clearTimeout(navTimer);},{once:true});
+  window.addEventListener("pagehide",()=>{navDisposed=true;navEpoch++;resetTerrain();cameraProcessor.close();clearTimeout(navTimer);},{once:true});
   const historyClear=document.getElementById("cube-clear-history");
   let discoveryLog=[],historyLoaded=false,historyCutoff=0,lastDiscoveries="";
   function syncDiscoveryHistory(state){
@@ -115,7 +174,7 @@ edit(cube,'panel.js',s=>{
   proximityToggle.addEventListener("change",()=>{proximityEdited=true;proximityVoice=proximityToggle.checked;void a2.storage.set("proximity-voice",proximityVoice).catch(()=>{});});
   void a2.storage.get("proximity-voice").then(v=>{if(!proximityEdited){proximityVoice=v===true;proximityToggle.checked=proximityVoice;}}).catch(()=>{});
   function announceProximity(target,state){
-    if(!preferences.enabled||!preferences.sound||!preferences.volume||!proximityVoice||window.companionQuiet||state.positionOld||target?.uncertain||!Number.isFinite(target?.distance)||state.inventoryOld)return;
+    if(!preferences.enabled||!preferences.sound||!preferences.volume||!proximityVoice||window.companionQuiet||state.positionOld||state.visualEstimate||target?.uncertain||!Number.isFinite(target?.distance)||state.inventoryOld)return;
     const synth=window.speechSynthesis,Speech=window.SpeechSynthesisUtterance;
     if(!synth||!Speech||synth.speaking||synth.pending||Date.now()-voiceAt<2000)return;
     const cue=DirectionNavigation.proximityCue({...target,until:state.positionUntil},camera,Date.now());const milestone=cue?.milestone;
@@ -138,10 +197,10 @@ edit(cube,'panel.js',s=>{
       refreshNavigation(state);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
- s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
- s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
- s=once(s,'if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());','if(name==="teleport-position"&&changed){viewRevision++;camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();navEpoch++;}\n      if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());');
- s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; }');
+ s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
+ s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
+ s=once(s,'if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());','if(name==="teleport-position"&&changed){viewRevision++;camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();navEpoch++;}\n      if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());');
+ s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; }');
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');
  return s;
 });

@@ -43,12 +43,31 @@ export function hardenAssistants(bundle){
           if (dismissed.some`],
   ['if (at - removal.at > EVENT_AGE) recentRemovals.delete(id);','if (at - removal.at > (removal.departure ? DEPARTURE_AGE : EVENT_AGE)) recentRemovals.delete(id);'],
   ['departure && at - departure.at <= EVENT_AGE ? departure.spot : null','departure && at - departure.at <= DEPARTURE_AGE ? departure.spot : null'],
+  ['        recentRemovals.delete(data.object);\n        cubes.set(data.object, { spot: location, at, announced });', `        // Cube objects are stationary. A contradictory coordinate for the same
+        // live ID is not silently interpreted as movement. Require corroboration.
+        if(previous?.candidate&&at<=previous.candidate.at)return false;
+        if(previous&&!sameSpot(previous.spot,location)){
+          if(!previous.candidate||at<=previous.candidate.at||!sameSpot(previous.candidate.spot,location)){
+            previous.candidate={spot:location,at};previous.uncertain=true;return true;
+          }
+        }
+        recentRemovals.delete(data.object);
+        cubes.set(data.object, { spot: location, at, announced });`],
   ['const target = { id, spot: cube.spot, observedAt: cube.at, announced: cube.announced };','const target = { id, spot: cube.spot, observedAt: cube.at, announced: cube.announced, accessible:true, uncertain:Boolean(cube.uncertain) };'],
   ['dismissed: dismissed.length, canUndo: lastDismissal.length > 0','discoveries:discoveryHistory.map(item=>({type:item.spot.cubeType,at:item.at})), dismissed: dismissed.length, canUndo: lastDismissal.length > 0'],
   ['    setText("status", status);',`    setText("status", status);
     setText("cube-discoveries",discoveryLog.slice(0,5).map(item=>new Date(item.at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+(item.type==="large"?"Large Hidden Cube":"Hidden Cube")).join(" | ")||"No confirmed discoveries yet.");`],
 
   // Position freshness and cube existence are intentionally independent.
+  ['let position = null;', 'let position = null, visualPosition=null;'],
+  ['const MAX_ESTIMATE = 650;', 'const MAX_ESTIMATE = 150;'],
+  ['(data.flags !== 0x13 || data.marker !== 2)', '(data.flags !== 0x13 || data.marker !== 2 || data.caster !== data.entity)'],
+  ['    function snapshot() {', `    function setVisual(value) {
+      visualPosition=value&&position&&value.fixAt===position.at&&[value.x,value.y,value.z,value.at,value.until,value.error].every(Number.isFinite)&&value.error<=3&&value.until>now()?value:null;
+    }
+    function snapshot() {`],
+  ['game, inventory, record, snapshot, acknowledge, dismiss, currentMap:', 'game, inventory, record, snapshot, setVisual, acknowledge, dismiss, currentMap:'],
+  ['position = null;\n      samples.length = 0;', 'position = null; visualPosition=null;\n      samples.length = 0;'],
   ["const POSITION_AGE = 6000;", `const POSITION_AGE = 6000;
   const STATIONARY_POSITION_AGE = 60000;`],
   ["function estimate(fix, at) {\n    if (!fix || at - fix.at > POSITION_AGE) return null;",`function positionDeadline(fix) {
@@ -69,13 +88,15 @@ export function hardenAssistants(bundle){
   ['else if (!keys.regular) status =', 'else if (state.inventoryOld) status = "Last known key count · waiting for a bag update";\n    else if (!keys.regular) status ='],
   ["const localPosition = canProject() ? estimate(position, at) : position;",`
       // Keep the cube and bag count while waiting for a reliable new fix.
-      const localPosition = position && at>positionDeadline(position) ? null : canProject() ? estimate(position, at) : position;`],
+      const visual=position&&visualPosition?.fixAt===position.at&&visualPosition.until>at?visualPosition:null;
+      const localPosition = visual || (position && at>positionDeadline(position) ? null : canProject() ? estimate(position, at) : position);`],
   ["if (position && (at < position.at || (!warp && at - position.at < SAMPLE_GAP))) return false;",
-   'if (position && (at < position.at || (!warp && type !== "own-cast-position" && at - position.at < SAMPLE_GAP))) return false;'],
-  ["position.at+POSITION_AGE:null", "positionDeadline(position):null, positionFreshUntil:localPosition?position.at+5000:null, positionOld:Boolean(localPosition && at-position.at>=5000)"],
+   'if (position && (at < position.at || (!warp && at === position.at))) return false;'],
+  ["position.at+POSITION_AGE:null", "visual?visual.until:positionDeadline(position):null, positionFreshUntil:localPosition?(visual?visual.until:position.at+1500):null, positionOld:Boolean(localPosition && !visual && at-position.at>=1500), positionFix:position?{x:position.x,y:position.y,z:position.z,at:position.at}:null, visualEstimate:visual"],
   ["const point = world(data);\n      if (!point && !mapUpdate) return false;",`const point = world(data);
       if (!point && (!mapUpdate || map === data.map)) return false;`],
-  ['positioned: markers.length > 0,', 'positioned: markers.length > 0, positionOld:state.positionOld,'],
+  ['const projection = canProject() && position?.motion', 'const projection = !visual && canProject() && position?.motion'],
+  ['positioned: markers.length > 0,', 'positioned: markers.length > 0, positionOld:state.positionOld, estimated:Boolean(state.visualEstimate), heightUnknown:Boolean(state.visualEstimate),'],
   ['else if(!targets.length && !blocked && keys?.regular)', 'else if(state.positionOld && targets.length)status+=" · last known position";\n      else if(!targets.length && !blocked && keys?.regular)'],
   ['const ackFailure = "Radar stopped responding. Use Restart radar to retry without a test alert.";', 'const ackFailure = "Radar stopped responding. Recovering automatically.";' ],
   ['if (ackPaused) return;', 'ackPaused=false;'],
@@ -112,8 +133,9 @@ export function hardenAssistants(bundle){
     const stale=current.positionOld||target.uncertain;
     const zoomState=zoom.step(target.distance,stale,at);range=zoomState.range;
     canvas.style.opacity=stale?".45":"1";`],
-  ['setText("distance", `~${distance} m`);', 'setText("distance", stale ? `Last ~${distance} m` : `~${distance} m`);'],
-  ['setText("elevation", Math.abs(height) >= 3 ? `${height > 0 ? "↑" : "↓"} ${Math.abs(height)} m` : "Level");','setText("elevation", stale||!Number.isFinite(height) ? "" : Math.abs(height) >= 3 ? `${height > 0 ? "↑" : "↓"} ${Math.abs(height)} m` : "Level");'],
+  ['setText("direction", distance < 3 ? "HERE" : current.compact ? `${arrows[bearing]} ${compass[bearing]}` : compass[bearing]);', 'setText("direction", stale ? "Refresh position" : current.estimated&&distance<3 ? "Nearby (est.)" : distance < 3 ? "HERE" : current.compact ? `${arrows[bearing]} ${compass[bearing]}` : compass[bearing]);'],
+  ['setText("distance", `~${distance} m`);', 'setText("distance", stale ? `Last ~${distance} m` : current.estimated ? `Est. ~${distance} m` : `~${distance} m`);'],
+  ['setText("elevation", Math.abs(height) >= 3 ? `${height > 0 ? "↑" : "↓"} ${Math.abs(height)} m` : "Level");','setText("elevation", stale||current.heightUnknown||!Number.isFinite(height) ? "" : Math.abs(height) >= 3 ? `${height > 0 ? "↑" : "↓"} ${Math.abs(height)} m` : "Level");'],
   ['current.travelHeading, targets]','current.travelHeading, range, targets]'],
   ['  function drawPlayer(heading) {',`  function drawRangeLabel() {
     screen.save();screen.font="600 9px system-ui";screen.textAlign="left";screen.textBaseline="top";

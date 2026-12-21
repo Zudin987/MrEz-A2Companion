@@ -360,3 +360,27 @@ console.log('PASS desaturated minimap relocation and 3D proximity voice');
  assert.equal(messages[0].result.method,'edges');assert.equal(messages[1].result.method,'flow');assert.equal(messages[2].result,null);
 }
 console.log('PASS bounded cone optical flow, direct precedence, incoherent motion rejection, expiry and worker/local parity');
+
+// Ground texture tests intentionally separate camera heading from player translation.
+{
+ const texture=(x,y,seed=0)=>{let n=Math.imul(x+101,374761393)^Math.imul(y+137,668265263)^seed;n=Math.imul(n^(n>>>13),1274126177);return 30+((n^(n>>>16))>>>0)%195;};
+ const frame=(x,y,seed=0)=>{const a=new Uint32Array(192*192);for(let j=0;j<192;j++)for(let i=0;i<192;i++){const v=texture((i>>1)+x,(j>>1)+y,seed);a[j*192+i]=v*0x010101;}return a;};
+ const translation=N.terrainTranslation(N.terrainFrame(frame(0,0)),N.terrainFrame(frame(5,-3)));
+ assert.ok(translation&&Math.abs(translation.dx+5)<.2&&Math.abs(translation.dy-3)<.2);
+ assert.equal(N.terrainTranslation(N.terrainFrame(frame(0,0)),N.terrainFrame(frame(0,0,123456))),null);
+ assert.equal(N.terrainTranslation(new Float32Array(9216),new Float32Array(9216)),null);
+ const t=N.terrainPosition(),fix=(x,y,at)=>({x,y,z:5,at});
+ assert.equal(t.sample(frame(0,0),1,1000,'roi',fix(10000,10000,1000)),null);
+ assert.equal(t.sample(frame(6,0),1,1150,'roi',fix(10300,10000,1150)),null,'one baseline cannot establish scale');
+ const calibrated=t.sample(frame(6,6),1,1300,'roi',fix(10300,10300,1300));
+ assert.ok(calibrated&&t.diagnostics().calibrated);
+ const estimated=t.sample(frame(9,6),1,1450,'roi',fix(10300,10300,1300));
+ assert.ok(estimated&&Math.abs(estimated.x-10450)<15&&Math.abs(estimated.y-10300)<15);
+ assert.equal(estimated.z,5,'screen translation never estimates height');
+ assert.equal(t.current(estimated.until),null);
+ assert.equal(t.sample(frame(0,0,12345),1,1600,'roi',fix(10300,10300,1300)),null,'scene change drops scale and position');
+ assert.equal(t.sample(frame(9,6),1,1750,'resized',fix(10300,10300,1300)),null,'ROI changes require new anchor');
+ assert.equal(N.guidance({...target,requireCamera:true},{},now),null);
+ assert.equal(N.guidance({...target,requireCamera:true,estimated:true,heightUnknown:true},{camera:{degrees:0,until:now+100}},now).height,null);
+ console.log('PASS terrain registration, two-baseline calibration, corrected position, rejection, expiry and strict camera mode');
+}

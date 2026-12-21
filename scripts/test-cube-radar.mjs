@@ -20,6 +20,10 @@ export async function testCubeRadar(bundle) {
  const point=(x=10000,y=10000,z=0)=>({x:word(x),y:word(y),z:word(z)});
  const bag={name:'Test',serverId:1,inventory:[{place:'bag',item:610900001,count:10}]};
  const spawn=(id=1,x=11000)=>({kind:4,template:1200039,object:id,...point(x)});
+ const manifest=JSON.parse(fs.readFileSync(path.join(bundle,'hidden-cube-radar/manifest.json'),'utf8'));
+ for(const name of ['own-stop-even','own-stop-odd','own-correction-3e','own-correction-3f','own-correction-40','own-relocation']){
+  const d=manifest.decoders.find(d=>d.name===name);assert.equal(d?.self,'entity');assert.ok(manifest.permissions.includes('decoder:'+name));
+ }
  const m=create(()=>now,()=>now);
  const record=(name,value,at=now)=>m.record(name,value,{at});
  m.game(true);m.inventory(bag);record('map-position',{map:7,...point()});
@@ -43,6 +47,8 @@ export async function testCubeRadar(bundle) {
  assert.equal(m.snapshot().targets.length,0,'range-loss grace is bounded');
  record('cube-spawn',spawn());
 
+ m.setVisual({x:10200,y:10000,z:0,fixAt:m.snapshot().positionFix.at,at:now,until:now+350,error:1.4});assert.equal(m.snapshot().targets[0].distance,8);assert.ok(m.snapshot().visualEstimate);
+ m.setVisual({x:10200,y:10000,z:0,fixAt:m.snapshot().positionFix.at-1,at:now,until:now+350,error:1.4});assert.equal(m.snapshot().targets[0].distance,10,'visual estimate cannot overwrite a newer fix');
  now+=7000;assert.equal(m.snapshot().targets[0].distance,10);assert.equal(m.snapshot().positionOld,true);
  m.inventory({name:'Test',serverId:1});assert.equal(m.snapshot().targets.length,1);
  record('map-position',{map:7});assert.equal(m.snapshot().targets[0].distance,10);
@@ -59,6 +65,19 @@ export async function testCubeRadar(bundle) {
  m.inventory(bag);assert.equal(m.snapshot().targets.length,1);
  m.inventory({...bag,name:'Other'});assert.equal(m.snapshot().targets.length,0);
  m.game(false);assert.equal(m.snapshot().positionUntil,null);
+ {
+  const n=create(()=>now,()=>now);n.game(true);n.inventory(bag);
+  n.record('map-position',{map:7,...point()},{at:now});
+  n.record('cube-spawn',spawn(),{at:now});
+  now+=10;n.record('own-stop-even',{entity:1,...point(10050)},{at:now});
+  assert.equal(n.snapshot().positionFix.x,10050,'self stop refresh accepted even inside old throttle');
+  now+=100;n.record('cube-spawn',spawn(1,12500),{at:now});
+  assert.ok(n.snapshot().targets[0].uncertain,'contradictory stationary cube coordinates pause the arrow');
+  assert.equal(n.snapshot().targets[0].spot.x,11000);
+  now+=100;n.record('cube-spawn',spawn(1,12500),{at:now});
+  assert.equal(n.snapshot().targets[0].spot.x,12500);assert.equal(n.snapshot().targets[0].uncertain,false);
+ }
+
 
  // Drive the real staged panel with a bounded fake host and deterministic timer.
  now=10000;let seq=0;const timers=new Map(),listeners=new Map(),nodes=new Map();
@@ -115,7 +134,9 @@ export async function testCubeRadar(bundle) {
  await advance(2000);
  assert.ok(captureRegions.some(r=>r.join(',')==='0,0,1000,1000'),'Saved false north preference cannot block automatic search');
  assert.ok(captureRegions.some(r=>r.join(',')==='800,50,150,200'),'Automatically detected region is sampled');
- assert.ok(lastNavigation?.heading.camera,'Camera tracking works without a confirmation');
+ assert.equal(lastNavigation,null,'a stale coordinate must not produce an arrow');
+ event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});await advance(200);
+ assert.ok(lastNavigation?.heading.camera,'fresh position and camera work without a confirmation');
  region.value='790,60,150,200';region.handlers.get('change')();
  await advance(500);
  assert.equal(stored.get('cube-minimap-config').region,'790,60,150,200');
@@ -124,9 +145,9 @@ export async function testCubeRadar(bundle) {
  region.value='';region.handlers.get('change')();
  await advance(2000);
  assert.equal(captureRegions.at(-1).join(','),'800,50,150,200','Clearing manual override restores automatic detection');
- await advance(5500);assert.ok(lastNavigation?.positionOld);const beforeTurn=captures;
+ await advance(5500);assert.equal(lastNavigation,null,'old position pauses the directional arrow');const beforeTurn=captures;
  cameraDegrees=90;await advance(300);
- assert.ok(captures>beforeTurn&&Math.abs(lastNavigation.heading.camera.degrees-90)<5,'camera follows a stationary turn despite stale position');
+ assert.ok(captures>beforeTurn,'camera continues sampling despite stale position');assert.equal(lastNavigation,null);event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});await advance(200);assert.ok(Math.abs(lastNavigation.heading.camera.degrees-90)<5,'fresh fix resumes arrow with current camera');
  event('decoded:cube-remove',{object:2,reason:4},{at:now});const stopAt=captures;await advance(1000);
  assert.equal(captures,stopAt);assert.equal(lastNavigation,null);
  console.log('PASS staged Hidden Cube: pose expiry, partial bag, map/collection lifecycle and automatic overlay recovery');

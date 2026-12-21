@@ -12,7 +12,8 @@ function guidance(target,heading,now=Date.now()){
  const camera=heading?.camera,travel=stale?null:heading?.travel;
  const valid=h=>h&&finite(h.degrees)&&finite(h.until)&&h.until>now;
  const h=valid(camera)?camera:valid(travel)?travel:null;
- return {angle:norm(bearing-(h?.degrees??0)),mode:valid(camera)?"Camera relative":h?"Travel relative":"North up",distance:Math.hypot(target.east,target.north),height:stale||!finite(target.height)?null:target.height,stale};
+ if(target.requireCamera&&!valid(camera))return null;
+ return {angle:norm(bearing-(h?.degrees??0)),mode:valid(camera)?"Camera relative":h?"Travel relative":"North up",distance:Math.hypot(target.east,target.north),height:stale||target.heightUnknown||!finite(target.height)?null:target.height,estimated:target.estimated,stale};
 }
 // Keep the current cube unless another is meaningfully closer. Use stable target identity across refreshed objects.
 function proximityCue(target,heading,now=Date.now()){
@@ -151,6 +152,103 @@ function ridgeMotion(before,after,angle){
  if(scores[best]<.82||rival>scores[best]-.07||best===0||best===scores.length-1)return null;
  return {shift:best-FLOW_MAX_TURN,score:scores[best]};
 }
+// Bounded, texture-based translation registration for a fixed north-up minimap.
+// Work on 96x96 samples at <=8 Hz, compare independent high-contrast patches,
+// reject ambiguous matches and scene changes. No input automation or map assets.
+function terrainFrame(colors){
+ if(!colors||colors.length!==192*192)return null;
+ const out=new Float32Array(96*96);
+ for(let y=0;y<96;y++)for(let x=0;x<96;x++){
+  let sum=0;for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+   const c=colors[(y*2+j)*192+x*2+i];sum+=((c>>16&255)*.2126+(c>>8&255)*.7152+(c&255)*.0722);
+  }out[y*96+x]=sum/4;
+ }
+ return out;
+}
+function terrainTranslation(before,after){
+ if(!before||!after||before.length!==9216||after.length!==9216)return null;
+ const votes=[];
+ // Avoid the player marker, perimeter, and four cardinal labels.
+ for(const [x,y] of [[27,27],[48,23],[69,27],[23,48],[73,48],[27,69],[48,73],[69,69]]){
+  const ref=[];let mean=0;
+  for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){const v=before[(y+j)*96+x+i];ref.push(v);mean+=v;}
+  mean/=81;let energy=0;for(let i=0;i<81;i++){ref[i]-=mean;energy+=ref[i]**2;}
+  if(energy<81*64)continue;
+  const candidates=[],scores=new Float32Array(289).fill(-1);
+  for(let dy=-8;dy<=8;dy++)for(let dx=-8;dx<=8;dx++){
+   let s=0,sq=0,dot=0,k=0;
+   for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){const v=after[(y+j+dy)*96+x+i+dx];s+=v;sq+=v*v;dot+=ref[k++]*v;}
+   const e=sq-s*s/81;if(e>81*36){const score=dot/Math.sqrt(energy*e);candidates.push({dx,dy,score});scores[(dy+8)*17+dx+8]=score;}
+  }
+  candidates.sort((a,b)=>b.score-a.score);const best=candidates[0];if(!best||best.score<.84||Math.abs(best.dx)===8||Math.abs(best.dy)===8)continue;
+  const rival=candidates.find(c=>Math.hypot(c.dx-best.dx,c.dy-best.dy)>1.5);
+  if(rival&&rival.score>best.score-.07)continue;
+  const center=(best.dy+8)*17+best.dx+8;
+  function refine(l,c,r){const denom=l-2*c+r;return denom<-.01?Math.max(-.5,Math.min(.5,.5*(l-r)/denom)):0;}
+  votes.push({...best,dx:best.dx+refine(scores[center-1],best.score,scores[center+1]),dy:best.dy+refine(scores[center-17],best.score,scores[center+17])});
+ }
+ let group=[];
+ for(const v of votes){const agreeing=votes.filter(w=>Math.hypot(v.dx-w.dx,v.dy-w.dy)<=1);if(agreeing.length>group.length)group=agreeing;}
+ if(group.length<4||group.length<votes.length*.67)return null;
+ // Subpixel averages prevent a single patch from driving the motion.
+ return {dx:group.reduce((s,v)=>s+v.dx,0)/group.length,dy:group.reduce((s,v)=>s+v.dy,0)/group.length,confidence:group.length/8};
+}
+function terrainPosition(){
+ let key=null,frame=null,frameAt=0,totalX=0,totalY=0,pathPixels=0,anchor=null,scale=null,learning=null,baseline=null,seenFix=null;
+ let result=null,diagnostics={samples:0,rejected:0,corrections:0,calibrations:0},lastShift=null;
+ function reset(){key=frame=anchor=scale=learning=baseline=seenFix=result=lastShift=null;frameAt=totalX=totalY=pathPixels=0;}
+ function sample(colors,aspect,at,context,fix){
+  if(!finite(at)||!finite(aspect)||aspect<.5||aspect>2)return null;
+  if(context!==key){reset();key=context;}
+  if(frame&&at-frameAt<125)return current(at);
+  const image=terrainFrame(colors);if(!image){reset();return null;}
+  if(frame){
+   const shift=at-frameAt<=350?terrainTranslation(frame,image):null;
+   if(!shift){
+    diagnostics.rejected++;anchor=scale=learning=baseline=result=lastShift=null;totalX=totalY=pathPixels=0;
+    // A new server observation is required after an interruption or zoom.
+    seenFix=fix?.at??seenFix;
+   }else{
+    totalX-=shift.dx*aspect;totalY-=shift.dy;pathPixels+=Math.hypot(shift.dx*aspect,shift.dy);lastShift=shift;diagnostics.samples++;
+   }
+  }
+  frame=image;frameAt=at;
+  if(fix&&[fix.x,fix.y,fix.z,fix.at].every(finite)&&fix.at!==seenFix&&Math.abs(at-fix.at)<=180){
+   seenFix=fix.at;
+   if(baseline){
+    const px=totalX-baseline.px,py=totalY-baseline.py,wx=fix.x-baseline.x,wy=fix.y-baseline.y,dist=Math.hypot(px,py);
+    // Fit a similarity transform (world cm / minimap pixel plus orientation).
+    // Require two consistent independent baselines, not a guessed zoom.
+    if(dist>=5&&Math.hypot(wx,wy)>=300&&fix.at-baseline.at<=10000){
+     const a=(wx*px+wy*py)/(dist*dist),b=(wy*px-wx*py)/(dist*dist),s=Math.hypot(a,b);
+     if(s>=5&&s<=350){
+      const agrees=t=>t&&Math.hypot(a-t.a,b-t.b)<=.22*Math.hypot(t.a,t.b);
+      if(agrees(scale)||agrees(learning)){
+       const t=scale||learning;scale={a:(a+t.a)/2,b:(b+t.b)/2};diagnostics.calibrations++;
+      }else{scale=null;learning={a,b};}
+     }else{scale=learning=null;}
+     baseline=null;
+    }
+    if(result&&Math.hypot(result.x-fix.x,result.y-fix.y)>350){scale=learning=baseline=null;diagnostics.corrections++;}
+   }
+   anchor={...fix,px:totalX,py:totalY,path:pathPixels};if(!baseline||fix.at-baseline.at>10000)baseline=anchor;result=null;
+  }
+  if(!anchor||!scale||!lastShift||at-anchor.at>12000){result=null;return null;}
+  const dx=totalX-anchor.px,dy=totalY-anchor.py;
+  const x=anchor.x+scale.a*dx-scale.b*dy,y=anchor.y+scale.b*dx+scale.a*dy;
+  const distance=Math.hypot(x-anchor.x,y-anchor.y)/100;
+  // Conservative error budget, not a measured accuracy guarantee.
+  const travel=Math.max(distance,(pathPixels-anchor.path)*Math.hypot(scale.a,scale.b)/100);
+  const error=1+travel*.12+(at-anchor.at)/12000;
+  if(error>3||travel>25){result=null;return null;}
+  result={x,y,z:anchor.z,fixAt:anchor.at,at,until:Math.min(at+350,anchor.at+12000),error,
+   northOffset:norm(Math.atan2(scale.b,scale.a)*180/Math.PI)};
+  return result;
+ }
+ function current(at){return result&&result.until>at?result:null;}
+ return {reset,sample,current,orientation:()=>scale?norm(Math.atan2(scale.b,scale.a)*180/Math.PI):null,diagnostics:()=>({...diagnostics,calibrated:!!scale})};
+}
+
 function cameraFrameTracker({detect=hybridConeHeading}={}){
  let anchor=null,context=null,lastAt=-Infinity;
  function reset(){anchor=null;context=null;lastAt=-Infinity;}
@@ -222,7 +320,7 @@ function cameraTracker(){
    // very large changes on the following sample, while accepting smaller fast pans.
    if(valid&&Math.abs(d)>100&&(!jump||at-jump.at>250||Math.abs(delta(jump.degrees,h.degrees))>40)){jump={degrees:h.degrees,at};return heading;}
    jump=null;verifiedAt=at;verifiedDegrees=h.degrees;
-   const alpha=1-Math.exp(-Math.min(150,Math.max(16,elapsed))/(Math.abs(d)>20?12:35));
+   const alpha=1-Math.exp(-Math.min(150,Math.max(16,elapsed))/(Math.abs(d)>20?8:18));
    heading={degrees:valid?norm(heading.degrees+d*alpha):norm(h.degrees),until:at+1500};
  }
  }else{rejected++;count=0;lastCandidate=null;jump=null;missSince??=at;}
@@ -390,7 +488,7 @@ function presentation(g,preview=false){
 }
 // Keep ordinary camera-relative navigation completely frameless and uncluttered.
 function markerNotice(g,preview=false){
- const fallback=g.stale?(g.mode==="Camera relative"?"Last known · camera":"Last known · N ↑"):g.mode==="North up"?"North up · N ↑":g.mode==="Travel relative"?"Travel relative":"";
+ const fallback=g.estimated?"Estimated position":g.stale?(g.mode==="Camera relative"?"Last known · camera":"Last known · N ↑"):g.mode==="North up"?"North up · N ↑":g.mode==="Travel relative"?"Travel relative":"";
  return preview?["Test",fallback].filter(Boolean).join(" · "):fallback;
 }
 function mount(a2){
@@ -441,7 +539,7 @@ function mount(a2){
  if(!g){stop();return;}card.style.display="grid";card.hidden=false;
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
- angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?12:35)));arrow.style.transform="rotate("+angle+"deg)";
+ angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+angle+"deg)";
  orbitDistance=orbitDistance===null?g.distance:orbitDistance+(g.distance-orbitDistance)*(1-Math.exp(-elapsed/90));
  locate();
  const ui=presentation(g,p.preview);
@@ -461,7 +559,7 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 
