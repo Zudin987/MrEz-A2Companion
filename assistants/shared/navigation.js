@@ -9,11 +9,11 @@ function guidance(target,heading,now=Date.now()){
  if(!target||!finite(target.east)||!finite(target.north)||!finite(target.until)||target.until<=now)return null;
  const bearing=norm(Math.atan2(target.east,target.north)*180/Math.PI);
  const stale=Boolean(target.uncertain || target.positionOld || (finite(target.freshUntil)&&target.freshUntil<=now));
- const camera=heading?.camera,travel=stale?null:heading?.travel;
+ const camera=heading?.camera,character=stale?null:heading?.character,travel=stale?null:heading?.travel;
  const valid=h=>h&&finite(h.degrees)&&finite(h.until)&&h.until>now;
- const h=valid(camera)?camera:valid(travel)?travel:null;
- if(target.requireCamera&&!valid(camera))return null;
- return {angle:norm(bearing-(h?.degrees??0)),mode:valid(camera)?"Camera relative":h?"Travel relative":"North up",distance:Math.hypot(target.east,target.north),height:stale||target.heightUnknown||!finite(target.height)?null:target.height,estimated:target.estimated,stale};
+ const h=valid(camera)?camera:valid(character)?character:valid(travel)?travel:null;
+ if(target.requireCamera&&!valid(camera)||target.requireHeading&&!valid(camera)&&!valid(character))return null;
+ return {angle:norm(bearing-(h?.degrees??0)),mode:valid(camera)?"Camera relative":valid(character)?"Character relative":h?"Travel relative":"North up",distance:Math.hypot(target.east,target.north),height:stale||target.heightUnknown||!finite(target.height)?null:target.height,estimated:target.estimated,stale};
 }
 // Keep the current cube unless another is meaningfully closer. Use stable target identity across refreshed objects.
 function proximityCue(target,heading,now=Date.now()){
@@ -396,6 +396,17 @@ function locateMinimap(colors,aspect){
  if(candidates.some(c=>Math.hypot(c.x-best.x,c.y-best.y)>20&&c.score>best.score-.12))return null;
  return [Math.round((best.x-best.rx)*1000/w),Math.round((best.y-best.radius)*1000/h),Math.round(best.rx*2000/w),Math.round(best.radius*2000/h)];
 }
+function locateMinimapAt(colors,aspect,center){
+ const w=480,h=270;if(!colors||colors.length!==w*h||!finite(aspect)||aspect<=0||!Array.isArray(center)||center.length!==2||!center.every(v=>finite(v)&&v>=0&&v<=1000))return null;
+ const x=Math.round(center[0]*w/1000),y=Math.round(center[1]*h/1000),patch=new Uint32Array(96*96),candidates=[];
+ for(const radius of [20,28,38,50,65]){
+  const rx=Math.round(radius*w/(h*aspect));if(rx<1||x-rx<0||x+rx>=w||y-radius<0||y+radius>=h)continue;
+  for(let j=0;j<96;j++)for(let i=0;i<96;i++)patch[j*96+i]=colors[Math.round(y+(j/95*2-1)*radius)*w+Math.round(x+(i/95*2-1)*rx)];
+  const heading=hybridConeHeading(patch,96,96);if(heading?.confidence>=.45)candidates.push({rx,radius,score:heading.confidence});
+ }
+ candidates.sort((a,b)=>b.score-a.score);const c=candidates[0];if(!c)return null;
+ return [Math.round((x-c.rx)*1000/w),Math.round((y-c.radius)*1000/h),Math.round(c.rx*2000/w),Math.round(c.radius*2000/h)];
+}
 function coordinate(word){if(!Number.isInteger(word)||word<0||word>0xffffffff)return NaN;bits.setUint32(0,word,true);return bits.getFloat32(0,true);}
 function pose(){
  let current=null,map=null,anchor=null,heading=null,lastAt=-Infinity;
@@ -488,7 +499,7 @@ function presentation(g,preview=false){
 }
 // Keep ordinary camera-relative navigation completely frameless and uncluttered.
 function markerNotice(g,preview=false){
- const fallback=g.estimated?"Estimated position":g.stale?(g.mode==="Camera relative"?"Last known · camera":"Last known · N ↑"):g.mode==="North up"?"North up · N ↑":g.mode==="Travel relative"?"Travel relative":"";
+ const fallback=g.mode==="Character relative"?(g.estimated?"Character · est. position":"Character relative") :g.estimated?"Estimated position":g.stale?(g.mode==="Camera relative"?"Last known · camera":"Last known · N ↑"):g.mode==="North up"?"North up · N ↑":g.mode==="Travel relative"?"Travel relative":"";
  return preview?["Test",fallback].filter(Boolean).join(" · "):fallback;
 }
 function mount(a2){
@@ -559,7 +570,7 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateMinimap,locateMinimapAt,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 

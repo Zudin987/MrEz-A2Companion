@@ -5,6 +5,12 @@ assert.equal(N.guidance(target,{},now).angle,90);
 assert.equal(N.guidance(target,{travel:{degrees:90,until:now+10}},now).angle,0);
 assert.equal(N.guidance(target,{camera:{degrees:180,until:now+10}},now).angle,270);
 assert.equal(N.guidance(target,{travel:{degrees:90,until:now-1}},now).mode,'North up');
+const character={degrees:90,until:now+50};
+assert.equal(N.guidance({...target,requireHeading:true},{character},now).angle,0);
+assert.equal(N.guidance({...target,requireHeading:true},{character},now).mode,'Character relative');
+assert.equal(N.guidance({...target,requireHeading:true},{character},now+51),null);
+assert.equal(N.guidance({...target,requireHeading:true},{character,camera:{degrees:180,until:now+50}},now).mode,'Camera relative');
+assert.match(N.markerNotice(N.guidance(target,{character},now)),/Character/);
 assert.equal(N.guidance(target,{},now+101),null);assert.equal(N.delta(359,1),2);
 const bits=new DataView(new ArrayBuffer(4));const word=n=>{bits.setFloat32(0,n,true);return bits.getUint32(0,true);};
 const pose=N.pose(),d={map:7,x:word(10000),y:word(10000),z:word(0)};
@@ -185,9 +191,11 @@ console.log('PASS synthetic cone orientation and ambiguity rejection');
  };
  for(const [x,y] of [[420,50],[70,190]]){
   const roi=N.locateMinimap(frame(x,y),16/9);
+  assert.ok(N.locateMinimapAt(frame(x,y),16/9,[x/480*1000,y/270*1000]),'cursor calibration verifies cone');
   assert.ok(roi&&Math.abs((roi[0]+roi[2]/2)*.48-x)<5&&Math.abs((roi[1]+roi[3]/2)*.27-y)<5,'relocated synthetic minimap');
  }
  assert.equal(N.locateMinimap(new Uint32Array(480*270),16/9),null);
+ assert.equal(N.locateMinimapAt(new Uint32Array(480*270),16/9,[875,185]),null);
 }
 console.log('PASS synthetic minimap relocation and blank-frame rejection');
 

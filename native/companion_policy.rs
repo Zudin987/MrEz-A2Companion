@@ -27,7 +27,7 @@ pub fn allows(plugin: &str, decoder: &str, map: Option<i32>) -> bool {
         "hidden-cube-radar" | "black-cloud-cards" => match decoder {
             "cube-spawn" | "cube-remove" | "teleport-position" |
             "own-cast-position" | "own-buff-position" | "own-buff-position-b" |
-            "own-stop-even" | "own-stop-odd" | "own-correction-3e" | "own-correction-3f" | "own-correction-40" | "own-relocation" =>
+            "own-stop-even" | "own-stop-odd" | "own-correction-3e" | "own-correction-3f" | "own-correction-40" | "own-relocation" | "own-heading-turn" | "own-heading-dodge" =>
                 map.is_some_and(|m| m > 0 && !abyss(m)),
             _ => true, // collection, inventory-related and map events retained
         },
@@ -126,7 +126,7 @@ mod tests {
         assert!(allows("boss-telegraph","boss-cast",Some(600122)));
     }
     #[test] fn radar_and_collection() {
-        for d in ["cube-spawn","cube-remove","teleport-position","own-cast-position","own-buff-position","own-buff-position-b","own-stop-even","own-stop-odd","own-correction-3e","own-correction-3f","own-correction-40","own-relocation"] {
+        for d in ["cube-spawn","cube-remove","teleport-position","own-cast-position","own-buff-position","own-buff-position-b","own-stop-even","own-stop-odd","own-correction-3e","own-correction-3f","own-correction-40","own-relocation","own-heading-turn","own-heading-dodge"] {
             assert!(!allows("black-cloud-cards",d,Some(20)));
             assert!(!allows("black-cloud-cards",d,None));
             assert!(allows("black-cloud-cards",d,Some(100)));

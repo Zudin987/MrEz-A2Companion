@@ -59,7 +59,7 @@ export function hardenAssistants(bundle){
     setText("cube-discoveries",discoveryLog.slice(0,5).map(item=>new Date(item.at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+(item.type==="large"?"Large Hidden Cube":"Hidden Cube")).join(" | ")||"No confirmed discoveries yet.");`],
 
   // Position freshness and cube existence are intentionally independent.
-  ['let position = null;', 'let position = null, visualPosition=null;'],
+  ['let position = null;', 'let position = null, visualPosition=null, facing=null; const positionSources=new Map();'],
   ['const MAX_ESTIMATE = 650;', 'const MAX_ESTIMATE = 150;'],
   ['(data.flags !== 0x13 || data.marker !== 2)', '(data.flags !== 0x13 || data.marker !== 2 || data.caster !== data.entity)'],
   ['    function snapshot() {', `    function setVisual(value) {
@@ -67,7 +67,30 @@ export function hardenAssistants(bundle){
     }
     function snapshot() {`],
   ['game, inventory, record, snapshot, acknowledge, dismiss, currentMap:', 'game, inventory, record, snapshot, setVisual, acknowledge, dismiss, currentMap:'],
-  ['position = null;\n      samples.length = 0;', 'position = null; visualPosition=null;\n      samples.length = 0;'],
+  ['position = null;\n      samples.length = 0;', 'position = null; visualPosition=null; facing=null; positionSources.clear();\n      samples.length = 0;'],
+  ['    function record(type, data, meta) {', `    function recordFacing(word,at,source){
+      const yaw=coordinate(word);if(!Number.isFinite(yaw)||Math.abs(yaw)>360||at<(facing?.at??-Infinity))return false;
+      if(at===facing?.at&&source==="map-heading"&&facing.source!=="map-heading")return false;
+      facing={degrees:((yaw+90)%360+360)%360,at,until:at+1200,source};return true;
+    }
+    function record(type, data, meta) {`],
+  ['      if (spawn) {\n        const point = world(data);', `      if(type==="own-heading-turn")return recordFacing(data.yaw,at,type);
+      if(type==="map-heading")return data.map===map&&recordFacing(data.yaw,at,type);
+      if(type==="own-heading-dodge"){
+        const action=data.skill%1000000;
+        return Number.isSafeInteger(data.skill)&&data.skill>=11000000&&data.skill<20000000&&(action===100||action===101)&&!(data.castFlags&1)&&!(data.targetFlags&1)&&recordFacing(data.yaw,at,type);
+      }
+      if (spawn) {
+        const point = world(data);`],
+  ['const warp = type === "teleport-position" || mapUpdate;', `const warp = type === "teleport-position" || mapUpdate;
+      const explicitFix=warp||type==="own-relocation"||type.startsWith("own-stop-")||type.startsWith("own-correction-");`],
+  ['        sceneAt = at;\n        recentRemovals.clear();', '        sceneAt = at; facing=null; visualPosition=null; positionSources.clear();\n        recentRemovals.clear();'],
+  ['const fix = { ...point, at };', `const fix = { ...point, at, source:type };
+      if(type==="own-relocation")recordFacing(data.yaw,at,type);
+      if(explicitFix)visualPosition=null;
+      const previousSource=positionSources.get(type);
+      positionSources.set(type,{source:type,at,count:(previousSource?.count??0)+1});`],
+  ['if (warp || step > Math.max(150, elapsed * MAX_SPEED) ||', 'if (explicitFix || step > Math.max(150, elapsed * MAX_SPEED) ||'],
   ["const POSITION_AGE = 6000;", `const POSITION_AGE = 6000;
   const STATIONARY_POSITION_AGE = 60000;`],
   ["function estimate(fix, at) {\n    if (!fix || at - fix.at > POSITION_AGE) return null;",`function positionDeadline(fix) {
@@ -91,8 +114,8 @@ export function hardenAssistants(bundle){
       const visual=position&&visualPosition?.fixAt===position.at&&visualPosition.until>at?visualPosition:null;
       const localPosition = visual || (position && at>positionDeadline(position) ? null : canProject() ? estimate(position, at) : position);`],
   ["if (position && (at < position.at || (!warp && at - position.at < SAMPLE_GAP))) return false;",
-   'if (position && (at < position.at || (!warp && at === position.at))) return false;'],
-  ["position.at+POSITION_AGE:null", "visual?visual.until:positionDeadline(position):null, positionFreshUntil:localPosition?(visual?visual.until:position.at+1500):null, positionOld:Boolean(localPosition && !visual && at-position.at>=1500), positionFix:position?{x:position.x,y:position.y,z:position.z,at:position.at}:null, visualEstimate:visual"],
+   'if (position && (at < position.at || (!explicitFix && at === position.at))) return false;'],
+  ["position.at+POSITION_AGE:null", "visual?visual.until:positionDeadline(position):null, positionFreshUntil:localPosition?(visual?visual.until:position.at+1500):null, positionOld:Boolean(localPosition && !visual && at-position.at>=1500), positionFix:position?{x:position.x,y:position.y,z:position.z,at:position.at,source:position.source}:null, visualEstimate:visual, characterHeading:facing&&facing.until>at?facing:null, positionSources:[...positionSources.values()]"],
   ["const point = world(data);\n      if (!point && !mapUpdate) return false;",`const point = world(data);
       if (!point && (!mapUpdate || map === data.map)) return false;`],
   ['const projection = canProject() && position?.motion', 'const projection = !visual && canProject() && position?.motion'],
