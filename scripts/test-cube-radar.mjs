@@ -6,6 +6,9 @@ import {pathToFileURL} from 'node:url';
 
 export async function testCubeRadar(bundle) {
  const panel=fs.readFileSync(path.join(bundle,'hidden-cube-radar/panel.js'),'utf8');
+ const html=fs.readFileSync(path.join(bundle,'hidden-cube-radar/index.html'),'utf8');
+ assert.ok(!html.includes('cube-north-up'),'North-up is an automatic game default, not a user setting');
+ assert.ok(html.includes('id="cube-minimap-region" type="text"'),'Manual override remains a styled text field');
  const widget=fs.readFileSync(path.join(bundle,'hidden-cube-radar/widget.js'),'utf8');
  new vm.Script(widget);
  const modelEnd=panel.indexOf('// hidden-cube-radar/panel.js');
@@ -75,10 +78,10 @@ export async function testCubeRadar(bundle) {
  }
  const node=()=>({handlers:new Map(),value:'',checked:false,valueAsNumber:100,textContent:'',style:{},classList:{toggle(){}},dataset:{},addEventListener(name,fn){this.handlers.set(name,fn);},setAttribute(){},closest(){return null;}});
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
- let opens=0,closes=0,sends=0,ack=false,failOpen=4,captures=0,cameraDegrees=0,lastNavigation=null;const stored=new Map([['discovery-history',[{type:'large',at:100}]]]);
+ let opens=0,closes=0,sends=0,ack=false,failOpen=4,captures=0,cameraDegrees=0,lastNavigation=null;const captureRegions=[];const stored=new Map([['discovery-history',[{type:'large',at:100}]],['cube-minimap-config',{region:'',north:false}]]);
  const event=(name,...args)=>{for(const fn of listeners.get(name)||[])fn(...args);};
  const a2={
-  sampleCubeMinimap:async()=>{captures++;return {rect:{width:2560,height:1440},colors:[]};},
+  sampleCubeMinimap:async roi=>{captures++;captureRegions.push(Array.from(roi));return {rect:{width:2560,height:1440},colors:[]};},
   on(name,fn){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn);},
   storage:{get:async key=>stored.get(key)??null,set:async(key,value)=>{stored.set(key,value);}},now:()=>now,ready:async()=>{},
   widgets:{locked:async()=>false,lock:async()=>{},open:async()=>{opens++;if(failOpen-->0)throw Error('transient open');},
@@ -88,7 +91,7 @@ export async function testCubeRadar(bundle) {
  const nav=vm.runInNewContext(fs.readFileSync(path.join(bundle,'hidden-cube-radar/navigation.js'),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout});
  const context={window:win,document,a2,Date:class extends Date{static now(){return now;}},setTimeout:schedule,clearTimeout:cancel,
   setInterval:(fn,ms)=>schedule(fn,ms,ms),clearInterval:cancel,
-  DirectionNavigation:{...nav,controller:()=>({update(value){lastNavigation=value;},active:()=>false,ready(){}}),cameraProcessor:()=>({process:async()=>({degrees:cameraDegrees,confidence:.9}),close(){}})},
+  DirectionNavigation:{...nav,controller:()=>({update(value){lastNavigation=value;},active:()=>false,ready(){}}),cameraProcessor:()=>({process:async kind=>kind==="locate"?[800,50,150,200]:({degrees:cameraDegrees,confidence:.9}),close(){}})},
   CubeWaypoint:{mountPreview(){}},console};
  vm.runInNewContext(panel.slice(0,panel.indexOf('const real=window.a2;'))+'\ncube_panel(document,a2);',context);
  await settle();
@@ -106,8 +109,21 @@ export async function testCubeRadar(bundle) {
  // expires, and stop immediately on collection.
  event('decoded:map-position',{map:7,...point()},{at:now});
  event('decoded:cube-spawn',spawn(2),{at:now});
- const region=nodes.get('cube-minimap-region'),north=nodes.get('cube-north-up'),toggle=nodes.get('directional-navigation');
- region.value='800,50,150,200';north.checked=true;region.handlers.get('change')();toggle.checked=true;toggle.handlers.get('change')();
+ const region=nodes.get('cube-minimap-region'),toggle=nodes.get('directional-navigation');
+ assert.equal(region.value,'');assert.ok(!nodes.has('cube-north-up'),'No hidden confirmation control');
+ toggle.checked=true;toggle.handlers.get('change')();
+ await advance(2000);
+ assert.ok(captureRegions.some(r=>r.join(',')==='0,0,1000,1000'),'Saved false north preference cannot block automatic search');
+ assert.ok(captureRegions.some(r=>r.join(',')==='800,50,150,200'),'Automatically detected region is sampled');
+ assert.ok(lastNavigation?.heading.camera,'Camera tracking works without a confirmation');
+ region.value='790,60,150,200';region.handlers.get('change')();
+ await advance(500);
+ assert.equal(stored.get('cube-minimap-config').region,'790,60,150,200');
+ assert.equal(stored.get('cube-minimap-config').north,true);
+ assert.equal(captureRegions.at(-1).join(','),'790,60,150,200','Manual override takes precedence');
+ region.value='';region.handlers.get('change')();
+ await advance(2000);
+ assert.equal(captureRegions.at(-1).join(','),'800,50,150,200','Clearing manual override restores automatic detection');
  await advance(5500);assert.ok(lastNavigation?.positionOld);const beforeTurn=captures;
  cameraDegrees=90;await advance(300);
  assert.ok(captures>beforeTurn&&Math.abs(lastNavigation.heading.camera.degrees-90)<5,'camera follows a stationary turn despite stale position');
