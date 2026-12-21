@@ -25,22 +25,24 @@ export function hardenAssistants(bundle){
  ]);
  edit("hidden-cube-radar/panel.js",[
   ["let keyStacks = null;","let keyStacks = null, inventoryAt = 0;"],
-  ['const recentOpens = [];','const recentOpens = [], discoveryHistory=[];'],
+  ['const recentOpens = [];','const recentOpens = [], discoveryHistory=[]; const DEPARTURE_AGE=12000;'],
   ['      character = nextCharacter;','      if(identityChanged)discoveryHistory.length=0;\n      character = nextCharacter;'],
   ['let announced = Boolean(previous?.announced && sameSpot(previous.spot, location));',`const departure=recentRemovals.get(data.object)?.departure;
         let announced = Boolean(previous?.announced && sameSpot(previous.spot, location) ||
-          departure?.announced && at-departure.at<=EVENT_AGE && sameSpot(departure.spot,location) ||
-          [...recentRemovals.values()].some(entry=>entry.departure?.announced&&at-entry.at<=EVENT_AGE&&sameSpot(entry.departure.spot,location)&&!recentOpens.some(open=>open.at>=entry.at&&sameSpot(open.spot,location))));
+          departure?.announced && at-departure.at<=DEPARTURE_AGE && sameSpot(departure.spot,location) ||
+          [...recentRemovals.values()].some(entry=>entry.departure?.announced&&at-entry.at<=DEPARTURE_AGE&&sameSpot(entry.departure.spot,location)&&!recentOpens.some(open=>open.at>=entry.at&&sameSpot(open.spot,location))));
         // A new object ID for a recently departed cube is not a new discovery.
-        if(!previous&&!Array.from(cubes.values()).some(cube=>sameSpot(cube.spot,location))&&!discoveryHistory.some(item=>sameSpot(item.spot,location)&&at-item.at<=EVENT_AGE)){
+        if(!announced&&!previous&&!Array.from(cubes.values()).some(cube=>sameSpot(cube.spot,location))&&!discoveryHistory.some(item=>sameSpot(item.spot,location)&&at-item.at<=EVENT_AGE)){
           discoveryHistory.unshift({spot:location,at});
           if(discoveryHistory.length>32)discoveryHistory.pop();
         }`],
   ['{ spot: removed.spot, at } : prior?.departure','{ spot: removed.spot, at, announced:removed.announced } : prior?.departure'],
-  ['        for (const [id, cube] of cubes) {\n          if (dismissed.some',`        const lingering=[...recentRemovals].filter(([id,entry])=>!cubes.has(id)&&entry.departure&&at-entry.at<1500&&!recentOpens.some(open=>open.at>=entry.at&&sameSpot(open.spot,entry.departure.spot)))
+  ['        for (const [id, cube] of cubes) {\n          if (dismissed.some',`        const lingering=[...recentRemovals].filter(([id,entry])=>!cubes.has(id)&&entry.departure&&at-entry.at<DEPARTURE_AGE&&!recentOpens.some(open=>open.at>=entry.at&&sameSpot(open.spot,entry.departure.spot)))
           .map(([id,entry])=>[id,{spot:entry.departure.spot,at:entry.at,announced:true,uncertain:true}]);
         for (const [id, cube] of [...cubes,...lingering]) {
           if (dismissed.some`],
+  ['if (at - removal.at > EVENT_AGE) recentRemovals.delete(id);','if (at - removal.at > (removal.departure ? DEPARTURE_AGE : EVENT_AGE)) recentRemovals.delete(id);'],
+  ['departure && at - departure.at <= EVENT_AGE ? departure.spot : null','departure && at - departure.at <= DEPARTURE_AGE ? departure.spot : null'],
   ['const target = { id, spot: cube.spot, observedAt: cube.at, announced: cube.announced };','const target = { id, spot: cube.spot, observedAt: cube.at, announced: cube.announced, accessible:true, uncertain:Boolean(cube.uncertain) };'],
   ['dismissed: dismissed.length, canUndo: lastDismissal.length > 0','discoveries:discoveryHistory.map(item=>({type:item.spot.cubeType,at:item.at})), dismissed: dismissed.length, canUndo: lastDismissal.length > 0'],
   ['    setText("status", status);',`    setText("status", status);
@@ -48,7 +50,7 @@ export function hardenAssistants(bundle){
 
   // Position freshness and cube existence are intentionally independent.
   ["const POSITION_AGE = 6000;", `const POSITION_AGE = 6000;
-  const STATIONARY_POSITION_AGE = 30000;`],
+  const STATIONARY_POSITION_AGE = 60000;`],
   ["function estimate(fix, at) {\n    if (!fix || at - fix.at > POSITION_AGE) return null;",`function positionDeadline(fix) {
     return fix ? fix.at + (fix.motion ? POSITION_AGE : STATIONARY_POSITION_AGE) : 0;
   }

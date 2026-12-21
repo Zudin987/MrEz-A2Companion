@@ -8,13 +8,22 @@ const finite=Number.isFinite, norm=a=>((a%360)+360)%360, delta=(a,b)=>norm(b-a+1
 function guidance(target,heading,now=Date.now()){
  if(!target||!finite(target.east)||!finite(target.north)||!finite(target.until)||target.until<=now)return null;
  const bearing=norm(Math.atan2(target.east,target.north)*180/Math.PI);
- const stale=Boolean(target.positionOld || (finite(target.freshUntil)&&target.freshUntil<=now));
- const camera=stale?null:heading?.camera,travel=stale?null:heading?.travel;
+ const stale=Boolean(target.uncertain || target.positionOld || (finite(target.freshUntil)&&target.freshUntil<=now));
+ const camera=heading?.camera,travel=stale?null:heading?.travel;
  const valid=h=>h&&finite(h.degrees)&&finite(h.until)&&h.until>now;
  const h=valid(camera)?camera:valid(travel)?travel:null;
  return {angle:norm(bearing-(h?.degrees??0)),mode:valid(camera)?"Camera relative":h?"Travel relative":"North up",distance:Math.hypot(target.east,target.north),height:stale||!finite(target.height)?null:target.height,stale};
 }
 // Keep the current cube unless another is meaningfully closer. Use stable target identity across refreshed objects.
+function proximityCue(target,heading,now=Date.now()){
+ if(!target||target.uncertain||target.positionOld||!finite(target.until)||target.until<=now||!finite(target.distance)||!finite(target.height))return null;
+ const range=Math.hypot(target.distance,target.height),milestone=[10,25,50,80].find(n=>range<=n);
+ if(milestone===undefined)return null;
+ const g=guidance(target,{camera:heading},now);
+ const direction=g?.mode==="Camera relative"?(g.angle<45||g.angle>=315?", ahead":g.angle<135?", right":g.angle<225?", behind":", left"):"";
+ const vertical=Math.abs(target.height)>=3?", "+Math.round(Math.abs(target.height))+" metres "+(target.height>0?"above":"below"):"";
+ return {milestone,text:"within "+milestone+" metres"+direction+vertical};
+}
 function targetSelector(){
  let previous=null;
  return {reset(){previous=null;},choose(targets){
@@ -49,6 +58,73 @@ function coneHeading(colors,w=192,h=192,aspect=1){
 }
 // Search a downscaled client frame for a compact gold sector with a pale
 // center marker. Return no candidate when competing regions score similarly.
+// Independent geometric detector: two long bright ridges of the expected cone
+// width. Local contrast, not gold hue, also works on desaturated terrain.
+// Bounded work per cropped frame; reject competing directions and short icons.
+function edgeConeHeading(colors,w=192,h=192,aspect=1){
+ if(!colors||colors.length!==w*h||w<64||h<64||!finite(aspect)||aspect<.4||aspect>2.5)return null;
+ const cx=(w-1)/2,cy=(h-1)/2,r=Math.min(cx*aspect,cy),step=Math.max(1,r/24);
+ const side=Math.max(1,r*.035),scores=new Float32Array(360);
+ const luma=(x,y)=>{
+  const ix=Math.round(x),iy=Math.round(y);if(ix<0||ix>=w||iy<0||iy>=h)return NaN;
+  const c=colors[iy*w+ix];return ((c>>16&255)*.2126+(c>>8&255)*.7152+(c&255)*.0722);
+ };
+ for(let a=0;a<360;a++){
+  const t=a*Math.PI/180,dx=Math.sin(t),dy=-Math.cos(t);
+  let sum=0,valid=0,support=0;
+  for(let d=r*.42;d<r*.88;d+=step){
+   const x=cx+dx*d/aspect,y=cy+dy*d;
+   const c=luma(x,y),l=luma(x-dy*side/aspect,y+dx*side),rr=luma(x+dy*side/aspect,y-dx*side);
+   if(!finite(c+l+rr))continue;
+   // Both flanks must be dimmer, unlike a broad filled sector or terrain edge.
+   const v=c-Math.max(l,rr);sum+=Math.max(0,Math.min(90,v));valid++;if(v>8)support++;
+  }
+  if(valid>=8&&support/valid>=.65)scores[a]=sum/valid*support/valid;
+ }
+ const smooth=new Float32Array(360);
+ for(let i=0;i<360;i++)smooth[i]=(scores[(i+359)%360]+2*scores[i]+scores[(i+1)%360])/4;
+ const paired=new Float32Array(360), widths=new Uint8Array(360);
+ for(let center=0;center<360;center++)for(let half=50;half<=61;half++){
+  const a=smooth[(center-half+360)%360],b=smooth[(center+half)%360];
+  const score=Math.min(a,b);
+  if(score>paired[center]){paired[center]=score;widths[center]=half*2;}
+ }
+ let best=0;for(let i=1;i<360;i++)if(paired[i]>paired[best])best=i;
+ const peak=paired[best];if(peak<9)return null;
+ let rival=0;for(let i=0;i<360;i++)if(Math.abs(delta(best,i))>30)rival=Math.max(rival,paired[i]);
+ if(rival>peak*.72)return null;
+ return {degrees:best,confidence:Math.min(.95,.35+peak/100)*(1-rival/(peak*2)),method:"edges",width:widths[best]};
+}
+function hybridConeHeading(colors,w=192,h=192,aspect=1){
+ const edge=edgeConeHeading(colors,w,h,aspect),color=coneHeading(colors,w,h,aspect);
+ if(!edge)return color;if(!color)return edge;
+ const difference=delta(edge.degrees,color.degrees);
+ // Color is a fallback, not a justification to average inconsistent headings.
+ if(Math.abs(difference)>30)return edge.confidence>=.65?edge:null;
+ return {degrees:norm(edge.degrees+difference*.2),confidence:Math.max(edge.confidence,color.confidence),method:"hybrid"};
+}
+// A single-slot processor. No stale frame queue, no retry loop inside the
+// worker; if the host blocks workers the existing bounded local detector stays available.
+function cameraProcessor({create=()=>new Worker("camera-worker.js"),schedule=setTimeout,cancel=clearTimeout}={}){
+ let worker=null,disabled=false,pending=null,sequence=0;
+ const local=(kind,colors,aspect)=>kind==="locate"?locateMinimap(colors,aspect):hybridConeHeading(colors,192,192,aspect);
+ function stop(){if(worker){worker.onmessage=worker.onerror=null;worker.terminate();worker=null;}}
+ function finish(value){if(!pending)return;const p=pending;pending=null;cancel(p.timer);p.resolve(value);}
+ function fail(){disabled=true;stop();if(pending){const p=pending;finish(local(p.kind,p.colors,p.aspect));}}
+ function process(kind,colors,aspect){
+  if(pending)return Promise.resolve(null);
+  if(disabled)return Promise.resolve(local(kind,colors,aspect));
+  if(!worker)try{
+   worker=create();worker.onmessage=e=>{if(pending&&e.data?.id===pending.id)finish(e.data.result??null);};worker.onerror=fail;
+  }catch{disabled=true;return Promise.resolve(local(kind,colors,aspect));}
+  return new Promise(resolve=>{
+   const id=++sequence;
+   pending={id,kind,colors,aspect,resolve,timer:schedule(fail,kind==="locate"?1500:250)};
+   try{worker.postMessage({id,kind,colors,aspect});}catch{fail();}
+  });
+ }
+ return {process,close(){stop();finish(null);}};
+}
 function cameraTracker(){
  let heading=null,missSince=null,count=0,accepted=0,rejected=0,lastAt=-Infinity,lastCandidate=null,jump=null;
  return {reset(){heading=null;missSince=null;count=0;lastAt=-Infinity;lastCandidate=null;jump=null;},sample(h,at,manual=false){
@@ -61,7 +137,7 @@ function cameraTracker(){
    // very large changes on the following sample, while accepting smaller fast pans.
    if(valid&&Math.abs(d)>100&&(!jump||at-jump.at>250||Math.abs(delta(jump.degrees,h.degrees))>40)){jump={degrees:h.degrees,at};return heading;}
    jump=null;
-   const alpha=1-Math.exp(-Math.min(150,Math.max(16,elapsed))/(Math.abs(d)>35?18:55));
+   const alpha=1-Math.exp(-Math.min(150,Math.max(16,elapsed))/(Math.abs(d)>20?12:35));
    heading={degrees:valid?norm(heading.degrees+d*alpha):norm(h.degrees),until:at+1500};
  }
  }else{rejected++;count=0;lastCandidate=null;jump=null;missSince??=at;}
@@ -104,16 +180,33 @@ function mergeDiscoveries(previous,observed){
 }
 function locateMinimap(colors,aspect){
  const w=480,h=270;if(!colors||colors.length!==w*h||!finite(aspect)||aspect<=0)return null;
- const candidates=[],patch=new Uint32Array(48*48),pixel=(x,y)=>colors[y*w+x]||0;
+ const candidates=[],anchors=[],patch=new Uint32Array(48*48),pixel=(x,y)=>colors[y*w+x]||0;
  for(let y=20;y<h-20;y+=3)for(let x=20;x<w-20;x+=3){
   let white=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const c=pixel(x+dx,y+dy),r=c>>16&255,g=c>>8&255,b=c&255;if(Math.min(r,g,b)>185&&Math.max(r,g,b)-Math.min(r,g,b)<55)white++;}
   if(white<3||white>20)continue;
+  anchors.push({x,y,white});
   for(const radius of [20,28,38,50,65]){
    const rx=Math.round(radius*w/(h*aspect));if(x-rx<0||x+rx>=w||y-radius<0||y+radius>=h)continue;
    const n=48;
    for(let j=0;j<n;j++)for(let i=0;i<n;i++)patch[j*n+i]=pixel(Math.round(x+(i/(n-1)*2-1)*rx),Math.round(y+(j/(n-1)*2-1)*radius));
    const scaled=patch;
    const heading=coneHeading(scaled,48,48);if(heading&&heading.confidence>.42)candidates.push({x,y,rx,radius,score:heading.confidence});
+  }
+ }
+ // Geometric reacquisition is deliberately a bounded fallback, not
+ // a second exhaustive screen scan. Prefer compact pale player markers.
+ if(!candidates.length){
+  const shortlist=[],image=new Uint32Array(96*96);
+  anchors.sort((a,b)=>Math.abs(a.white-9)-Math.abs(b.white-9));
+  for(const c of anchors){
+   if(shortlist.some(a=>Math.hypot(a.x-c.x,a.y-c.y)<14))continue;
+   shortlist.push(c);if(shortlist.length>=12)break;
+  }
+  for(const {x,y} of shortlist)for(const radius of [20,28,38,50,65]){
+   const rx=Math.round(radius*w/(h*aspect));if(x-rx<0||x+rx>=w||y-radius<0||y+radius>=h)continue;
+   for(let j=0;j<96;j++)for(let i=0;i<96;i++)image[j*96+i]=pixel(Math.round(x+(i/95*2-1)*rx),Math.round(y+(j/95*2-1)*radius));
+   const heading=edgeConeHeading(image,96,96);
+   if(heading&&heading.confidence>=.5)candidates.push({x,y,rx,radius,score:heading.confidence});
   }
  }
  candidates.sort((a,b)=>b.score-a.score);const best=candidates[0];if(!best)return null;
@@ -212,7 +305,7 @@ function presentation(g,preview=false){
 }
 // Keep ordinary camera-relative navigation completely frameless and uncluttered.
 function markerNotice(g,preview=false){
- const fallback=g.stale?"Last known · N ↑":g.mode==="North up"?"North up · N ↑":g.mode==="Travel relative"?"Travel relative":"";
+ const fallback=g.stale?(g.mode==="Camera relative"?"Last known · camera":"Last known · N ↑"):g.mode==="North up"?"North up · N ↑":g.mode==="Travel relative"?"Travel relative":"";
  return preview?["Test",fallback].filter(Boolean).join(" · "):fallback;
 }
 function mount(a2){
@@ -263,7 +356,7 @@ function mount(a2){
  if(!g){stop();return;}card.style.display="grid";card.hidden=false;
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
- angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>45?22:55)));arrow.style.transform="rotate("+angle+"deg)";
+ angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?12:35)));arrow.style.transform="rotate("+angle+"deg)";
  orbitDistance=orbitDistance===null?g.distance:orbitDistance+(g.distance-orbitDistance)*(1-Math.exp(-elapsed/90));
  locate();
  const ui=presentation(g,p.preview);
@@ -283,8 +376,9 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,targetSelector,coneHeading,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraProcessor,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
+
 
 
 

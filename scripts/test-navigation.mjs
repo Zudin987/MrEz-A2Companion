@@ -97,7 +97,7 @@ console.log('PASS camera dropout retention, wrap smoothing and rediscovery hyste
 // Age is independent of target existence; stale position must not invent height or heading.
 {
  const stale=N.guidance({...target,freshUntil:now-1},{camera:{degrees:90,until:now+50}},now);
- assert.equal(stale.stale,true);assert.equal(stale.height,null);assert.equal(stale.mode,'North up');
+ assert.equal(stale.stale,true);assert.equal(stale.height,null);assert.equal(stale.mode,'Camera relative');assert.equal(stale.angle,0);
  assert.equal(N.guidance({...target,height:undefined},{},now).height,null);
  const select=N.targetSelector(),t=(id,distance,extra={})=>({id,distance,east:distance,north:0,...extra});
  assert.equal(select.choose([t('blocked',1,{accessible:false}),t('usable',20,{accessible:true})]).id,'usable');
@@ -229,7 +229,7 @@ console.log('PASS floating marker direction, proximity, bounds and heading wrap'
  assert.equal(N.markerNotice(camera),'','camera-relative marker shows only arrow and elevation');
  assert.equal(N.markerNotice({...camera,mode:'North up'}),'North up · N ↑');
  assert.equal(N.markerNotice({...camera,mode:'Travel relative'}),'Travel relative');
- assert.equal(N.markerNotice({...camera,stale:true}),'Last known · N ↑');
+ assert.equal(N.markerNotice({...camera,stale:true}),'Last known · camera');
  assert.equal(N.markerNotice(camera,true),'Test');
  for(const [w,h] of [[1792,1008],[1344,756],[232,132],[140,100]]){
   const cw=Math.min(144,w-10),ch=Math.min(116,h-10);
@@ -240,3 +240,59 @@ console.log('PASS floating marker direction, proximity, bounds and heading wrap'
  }
 }
 console.log('PASS frameless marker fallback notices and compact viewport bounds');
+
+
+// Geometric camera-cone fixtures: colored terrain, desaturated edges,
+// wrap-around, a competing cone and absence of any usable ridges.
+{
+ const frame=(heading, rival=null)=>{
+  const pixels=new Uint32Array(192*192);
+  for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+   const dx=x-95.5,dy=95.5-y,r=Math.hypot(dx,dy),angle=N.norm(Math.atan2(dx,dy)*180/Math.PI);
+   const terrain=65+(x*13+y*7)%18;let v=terrain;
+   if(r>=36&&r<=86&&[heading,rival].filter(Number.isFinite).some(h=>[h-55,h+55].some(a=>Math.abs(N.delta(a,angle))*r*Math.PI/180<1.5)))v=222;
+   pixels[y*192+x]=(v<<16)|(v<<8)|v;
+  }
+  return pixels;
+ };
+ for(const angle of [0,32,90,179,270,358]){
+  const h=N.hybridConeHeading(frame(angle));assert.ok(h&&Math.abs(N.delta(angle,h.degrees))<=5,'edge heading '+angle+' '+JSON.stringify(h));
+ }
+ assert.equal(N.edgeConeHeading(frame(0,180)),null);
+ assert.equal(N.hybridConeHeading(new Uint32Array(192*192)),null);
+ const last={east:10,north:0,height:20,until:now+200,positionOld:true};
+ assert.equal(N.guidance(last,{camera:{degrees:90,until:now+50}},now).height,null);
+ assert.equal(N.guidance(last,{camera:{degrees:90,until:now+50}},now).angle,0);
+ assert.equal(N.guidance(last,{camera:{degrees:90,until:now-1}},now).mode,'North up');
+}
+console.log('PASS hybrid geometry, ambiguous edges, stationary camera rotation and safe fallback');
+
+{
+ let worker,terminated=0,posts=0;
+ const processor=N.cameraProcessor({create:()=>worker={postMessage(){posts++;},terminate(){terminated++;}}});
+ const frame=new Uint32Array(192*192),p=processor.process("heading",frame,1);
+ assert.equal(await processor.process("heading",frame,1),null,'one in-flight frame');
+ worker.onmessage({data:{id:1,result:{degrees:42,confidence:.9}}});
+ assert.equal((await p).degrees,42);
+ const p2=processor.process("heading",frame,1);processor.close();assert.equal(await p2,null);assert.equal(terminated,1);
+ const p3=processor.process("heading",frame,1);worker.onerror();assert.equal(await p3,null);assert.equal(terminated,2);
+ assert.equal(await processor.process("heading",frame,1),null);assert.equal(posts,3,'worker failure permanently uses bounded local fallback');
+}
+console.log('PASS camera worker single-slot, disposal and unsupported-worker fallback');
+
+{
+ for(const [cx,cy] of [[420,50],[70,190]]){
+  const p=new Uint32Array(480*270);
+  for(let y=0;y<270;y++)for(let x=0;x<480;x++){
+   const dx=x-cx,dy=cy-y,r=Math.hypot(dx,dy),a=N.norm(Math.atan2(dx,dy)*180/Math.PI);
+   let v=55;if(r<2)v=240;else if(r>=12&&r<=35&&[-25,85].some(t=>Math.abs(N.delta(t,a))*r*Math.PI/180<.8))v=225;
+   p[y*480+x]=v*0x010101;
+  }
+  const roi=N.locateMinimap(p,16/9);
+  assert.ok(roi&&Math.abs((roi[0]+roi[2]/2)*.48-cx)<5&&Math.abs((roi[1]+roi[3]/2)*.27-cy)<5,'desaturated relocated minimap');
+ }
+ const cue=N.proximityCue({east:1,north:1,distance:1.4,height:12,until:now+100},{degrees:45,until:now+100},now);
+ assert.equal(cue.milestone,25);assert.match(cue.text,/ahead.*12 metres above/);
+ assert.equal(N.proximityCue({distance:1,height:10,positionOld:true},null,now),null);
+}
+console.log('PASS desaturated minimap relocation and 3D proximity voice');
