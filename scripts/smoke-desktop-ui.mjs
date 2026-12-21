@@ -1326,7 +1326,7 @@ try{
    assert(await frame.locator('#recent-raid-log').isVisible());
    assert.equal(await frame.locator('#recent-raid-log summary').count(),0);
    await frame.getByRole('tab',{name:'Voice & audio',exact:true}).click();
-   assert.deepEqual(await frame.locator('.voiceName optgroup[label="OFFLINE"] option').evaluateAll(nodes=>nodes.map(n=>n.value)),['yandere','demon-lord','sleepy-guardian']);
+   assert.deepEqual(await frame.locator('.voiceName optgroup[label="OFFLINE"] option').evaluateAll(nodes=>nodes.map(n=>n.value)),['yandere','demon-lord','sleepy-guardian','huss-huss-huss']);
    await frame.locator('#tab-raid-overview').click();
    // Hotfix: navigation is independent of the raid panel; the original Bingo grid remains.
    assert.equal(await frame.locator('#safe-tile-navigation').count(),0,'Experimental navigation must not be initialized in Raid Assistant');

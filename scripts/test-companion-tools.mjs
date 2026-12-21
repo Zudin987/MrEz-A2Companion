@@ -55,13 +55,15 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  assert.equal(catalog.MechanicCatalog.preview,preview,'All voice previews must use the shared audition line');
  const voiceManifest=JSON.parse(read(id,'voice-manifest.json'));
  assert.equal(voiceManifest.schema,1);assert.equal(voiceManifest.count,voiceManifest.generated+voiceManifest.retained.length);assert.match(voiceManifest.catalogSha256,/^[a-f0-9]{64}$/);
- assert.deepEqual(Object.keys(packs),['yandere','demon-lord','sleepy-guardian']);
+ assert.deepEqual(Object.keys(packs),['yandere','demon-lord','sleepy-guardian','huss-huss-huss']);
  assert.deepEqual(Object.keys(packs),voiceManifest.packs);
  assert.match(voiceManifest.supplementalCatalogSha256,/^[a-f0-9]{64}$/);
  assert.equal(packs['sleepy-guardian'].label,'Sleepy Guardian');
+ assert.equal(packs['huss-huss-huss'].label,'Huss Huss Huss');
+ assert.deepEqual(packs['huss-huss-huss'].clips,packs.yandere.clips);
  assert.deepEqual(packs['sleepy-guardian'].clips,packs.yandere.clips);
- assert(read(id,'voice-loader.js').includes('yandere|demon-lord|sleepy-guardian'));
- assert.deepEqual(fs.readdirSync(path.join(dir,'clips')).sort(),['demon-lord','sleepy-guardian','yandere']);
+ assert(read(id,'voice-loader.js').includes('yandere|demon-lord|sleepy-guardian|huss-huss-huss'));
+ assert.deepEqual(fs.readdirSync(path.join(dir,'clips')).sort(),['demon-lord','huss-huss-huss','sleepy-guardian','yandere']);
  for(const [key,pack] of Object.entries(packs)){
   assert.match(pack.clips[preview]||'',/^\d{3}$/,'Missing audition clip for '+key);
   assert(fs.existsSync(path.join(dir,'clips',key,pack.clips[preview]+'.js')),'Missing audition audio for '+key);
@@ -72,7 +74,7 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
   for(const clip of Object.values(pack.clips))assert(fs.existsSync(path.join(dir,'clips',key,clip+'.js')));
  }
  assert(!/tsundere|anime-butler/.test(read(id,'voice-loader.js')));
- console.log('PASS final packaged '+(voiceManifest.count*voiceManifest.packs.length)+' offline clips in three packs.');
+ console.log('PASS final packaged '+(voiceManifest.count*voiceManifest.packs.length)+' offline clips in four packs.');
  // Exercise the actual packaged speech admission logic, independently of OS audio.
  const speech=read(id,'plugin.js');
  assert(speech.includes('stopVoice(); say(MC.preview, "low",()=>engine.canPreview(),true);'),'Play selected voice must use the shared catalogue phrase');

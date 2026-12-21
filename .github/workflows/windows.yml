@@ -16,6 +16,7 @@ on:
       - 'CHANGELOG.md'
       - 'Companion-Plugin-Assets.zip'
       - 'Raid-Assistant-Sleepy-Guardian-Opus.zip'
+      - 'Raid-Assistant-Huss-Huss-Huss-Opus.zip'
       - 'dashboard/**'
       - 'assistants/**'
       - 'scripts/**'
