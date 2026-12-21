@@ -275,7 +275,7 @@ const MeterRender=(()=>{
     n.node.dataset.state=!known?"unknown":f.hp===0?"dead":pct!==null&&pct<30?"low":"observed";n.node.style.setProperty("--frame-job",MeterLogic.color(f.job));put(n.name,f.name||"Unknown member");n.name.title=f.name||"Unknown member";n.fill.style.width=pct===null?"0%":pct+"%";put(n.value,!known?"Unknown":f.hp===0?"Dead":pct===null?MeterLogic.fmt(f.hp)+" HP":Math.round(pct)+"%");
    });
   }
-  const target=view?.targetName||"Waiting for combat";
+  const target=MeterLogic.encounterLabel(view,"Waiting for combat");
   const partyCount=view?.partySize?ranked.length+"/"+view.partySize:ranked.length;
   put(state.target,target);
   state.target.title=view?target+" · "+partyCount+" players":target;
@@ -297,7 +297,7 @@ const MeterRender=(()=>{
    const options=[el("option","","Live")];
    options[0].value="";
    for(const item of choices){
-    const option=el("option","",(item.targetName||"Fight")+" · "+MeterLogic.fmt(item.ownDps));
+    const option=el("option","",MeterLogic.encounterLabel(item,"Fight")+" · "+MeterLogic.fmt(item.ownDps));
     option.value=item.id;
     options.push(option);
    }

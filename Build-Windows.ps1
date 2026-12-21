@@ -27,6 +27,7 @@ if(!(Test-Path $src)){
 }
 if((git -C $src rev-parse HEAD).Trim() -ne $pin){throw 'Wrong upstream checkout. Use a fresh .upstream directory.'}
 if((git -C $src status --porcelain) -or (Test-Path (Join-Path $src 'src-tauri/src/plugins/companion_policy.rs')) -or (Test-Path (Join-Path $src 'src-tauri/companion-bundle')) -or (Test-Path (Join-Path $src 'src-tauri/companion-notices'))){throw 'Existing prepared or modified checkout. Move .upstream to a backup before rebuilding.'}
+Run 'node' @((Join-Path $root 'scripts/season2-data.mjs'),$src)
 if($Bundle){
  $temp=Join-Path ([IO.Path]::GetTempPath()) ('mrez-build-'+[guid]::NewGuid())
  try {

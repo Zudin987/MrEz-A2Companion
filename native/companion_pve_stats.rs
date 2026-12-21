@@ -25,7 +25,7 @@ struct PveArmoryGuard;
 impl Drop for PveArmoryGuard{fn drop(&mut self){PVE_ARMORY_BUSY.store(false,std::sync::atomic::Ordering::Release);}}
 fn pve_text(v:&Value)->Option<String>{match v{Value::String(s)=>Some(s.clone()),Value::Number(n)=>Some(n.to_string()),_=>None}}
 fn pve_int(v:&Value)->Option<u32>{pve_text(v)?.parse().ok()}
-fn pve_region(server:u16)->Option<&'static str>{if !(1100..1600).contains(&server){return None}match (server/100)%10{1=>Some("nae"),2=>Some("naw"),3=>Some("eu"),4=>Some("la"),5=>Some("as"),_=>None}}
+fn pve_region(server:u16)->Option<&'static str>{if !(1100..1600).contains(&server)&&!(2100..2600).contains(&server){return None}match (server/100)%10{1=>Some("nae"),2=>Some("naw"),3=>Some("eu"),4=>Some("la"),5=>Some("as"),_=>None}}
 async fn pve_json(client:&reqwest::Client,url:&str,q:&[(String,String)])->Result<Value,String>{
  let mut r=client.get(url).query(q).header("Accept","application/json").send().await.map_err(|_|"Official armory request failed.".to_string())?;
  if !r.status().is_success(){return Err(format!("Official armory HTTP {}.",r.status().as_u16()))}

@@ -11,40 +11,18 @@ static MODES:AtomicU8=AtomicU8::new(0);
 pub fn modes(cooldowns:bool,buffs:bool){
  let next=u8::from(cooldowns)|(u8::from(buffs)<<1);
  let old=MODES.swap(next,Ordering::AcqRel);
- if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();s.cast_stamps.clear();s.hit_stamps.clear();}if next&2==0{s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;}}
+ if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();s.cut_stamps.clear();s.cast_stamps.clear();s.hit_stamps.clear();}if next&2==0{s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;}}
 }
 pub fn tracking_enabled()->bool{MODES.load(Ordering::Acquire)!=0}
 pub fn wanted(op:&[u8])->bool{
  let m=MODES.load(Ordering::Relaxed);
  (m&1!=0&&(op==[2,0x38]||op==[0x47,0x38]))||(m&2!=0&&(op==[0x2a,0x38]||op==[0x2b,0x38]||op==[0x2c,0x38]||op==[0x33,0x36]))
 }
-// Exact charge variants from the supplied A2 Tools 0.3.6 skill table.
-// Capacity is known for these variants; time after the first report is estimated.
-fn charge_rule(id:u32)->Option<(u8,u32)>{
- let group=id/10000*10000;
- let ids:&[u32]=match group{
- 11110000=>&[11110010,11110020,11110030,11110040,11110050],
- 12110000=>&[12110010,12110020,12110030,12110040,12110050],
- 13050000=>&[13050040,13050140,13050240,13050340,13050450,13051240,13051340,13051450,13052340,13052450,13053450],
- 13060000=>&[13060050,13060150,13060250,13060350,13060450,13061250,13061350,13061450,13062350,13062450,13063450],
- 13080000=>&[13080010,13080020,13080030,13080040,13080050],
- 13250000=>&[13250040,13250050],
- 14090000=>&[14090040,14090140,14090240,14090340,14090450,14091240,14091340,14091450,14092340,14092450,14093450],
- 14150000=>&[14150040,14150050],
- 14170000=>&[14170050,14170150,14170250,14170350,14170450,14171250,14171350,14171450,14172350,14172450,14173450],
- 17100000=>&[17100010,17100120,17100130,17100140,17100150,17101230,17101240,17101250,17101340,17101350,17101450],
- 17120000=>&[17120020,17120120,17120230,17120240,17120250,17121230,17121240,17121250,17122340,17122350,17122450],
- 18120000=>&[18120010,18120120,18120130,18120140,18120150,18121230,18121240,18121250,18121340,18121350,18121450],
- 18140000=>&[18140010,18140020,18140030,18140040,18140050],
- 19090000=>&[19090050,19090150,19090250,19090350,19090450,19091250,19091350,19091450,19092350,19092450,19093450],
- 19100000=>&[19100050,19100150,19100250,19100350,19100450,19101250,19101350,19101450,19102350,19102450,19103450],
- 19300000=>&[19300040,19300050],19350000=>&[19350010,19350020,19350030,19350040,19350050],_=>return None};
- if !ids.contains(&id){return None}
- let max=if group==13060000||group==17100000||id==12110050{3}else{2};
- let per=match group{13050000|13060000|14090000=>10000,13250000|14150000|19300000=>30000,17100000=>if id%100==50{4000}else{6000},17120000=>if [17120230,17121230,17122340,17122350].contains(&id){9000}else{12000},18120000=>if id%100==50{12000}else{15000},19090000|19100000=>15000,_=>20000};
- Some((max,per))
-}
-fn group(id:u32)->u32{if charge_rule(id).is_some(){if id/10000*10000==19100000{19090000}else{id/10000*10000}}else{id}}
+// Generated numeric metadata is staged beside this module.
+include!("companion_cooldown_data.rs");
+fn charge_rule(id:u32)->Option<(u8,u32)>{s2_charge(id).map(|(max,ms,_)|(max,ms))}
+// Keep the existing exact non-charge IDs so saved combo rules still match.
+fn group(id:u32)->u32{if charge_rule(id).is_some(){s2_group(id)}else{id}}
 
 struct Reader<'a>{bytes:&'a [u8],at:usize}
 impl<'a> Reader<'a>{
@@ -115,13 +93,14 @@ impl Charges {
 
 #[derive(Clone)]
 struct Skill {
+    estimated: bool,
     at: Instant,
     deadline: Instant,
     charge: Option<Charges>,
     last_cast: Option<(u32, u8, Instant)>,
 }
 
-fn record_cast(s: &mut State, cast: Cast, now: Instant) {
+fn note_cast(s: &mut State, cast: &Cast) {
     let id = group(cast.skill);
     // Keep an independent bounded timestamp even when no cooldown is reported.
     let stamp=wall_ms();
@@ -131,6 +110,11 @@ fn record_cast(s: &mut State, cast: Cast, now: Instant) {
         }
         s.cast_stamps.insert(id,(stamp,cast.sequence));
     }
+}
+
+fn record_cast(s: &mut State, cast: Cast, now: Instant) {
+    note_cast(s, &cast);
+    let id=group(cast.skill);
     let prior = s.rows.get(&id);
     if prior.and_then(|skill| skill.last_cast).is_some_and(|(skill, sequence, at)| {
         skill == cast.skill && sequence == cast.sequence
@@ -144,6 +128,7 @@ fn record_cast(s: &mut State, cast: Cast, now: Instant) {
     let reported_next = cast.recharge.filter(|ms| *ms > 0);
     let is_charge = rule.is_some() || old.is_some() || cast.charges.is_some() || reported_next.is_some();
     if !is_charge && cast.cooldown == 0 {
+        s.rows.retain(|&old,_| s2_group(old)!=s2_group(cast.skill));
         return;
     }
     let charge = is_charge.then(|| {
@@ -182,6 +167,7 @@ fn record_cast(s: &mut State, cast: Cast, now: Instant) {
         }
     });
     put(s, id, Skill {
+        estimated: true,
         at: now,
         deadline: deadline(now, cast.cooldown),
         charge,
@@ -190,7 +176,8 @@ fn record_cast(s: &mut State, cast: Cast, now: Instant) {
 }
 
 fn record_update(s: &mut State, skill: u32, ms: u32, now: Instant) {
-    let id = group(skill);
+    // The server may report a group instead of the selected variant.
+    let id = s.rows.iter().filter(|entry|s2_group(*entry.0)==s2_group(skill)).max_by_key(|(_,r)|r.at).map(|(&id,_)|id).unwrap_or_else(||group(skill));
     let old = s.rows.get(&id);
     let charge = old.and_then(|entry| entry.charge).or_else(|| {
         charge_rule(skill).map(|(max, interval)| Charges {
@@ -208,6 +195,7 @@ fn record_update(s: &mut State, skill: u32, ms: u32, now: Instant) {
         current
     });
     put(s, id, Skill {
+        estimated: false,
         at: now,
         deadline: deadline(now, ms),
         charge,
@@ -219,12 +207,12 @@ fn record_update(s: &mut State, skill: u32, ms: u32, now: Instant) {
 struct Buff{abnormal:u32,deadline:Instant,caster:i32}
 
 #[derive(Default)]
-struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,cast_stamps:BTreeMap<u32,(i64,u8)>,hit_stamps:BTreeMap<u32,i64>,buff_triggers:BTreeMap<(u32,Option<u32>),i64>,buffs:BTreeMap<i32,Buff>,ended_buffs:BTreeSet<u32>,clock:Option<i64>}
+struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,cast_stamps:BTreeMap<u32,(i64,u8)>,hit_stamps:BTreeMap<u32,i64>,buff_triggers:BTreeMap<(u32,Option<u32>),i64>,cut_stamps:BTreeMap<u32,(u8,Instant)>,buffs:BTreeMap<i32,Buff>,ended_buffs:BTreeSet<u32>,clock:Option<i64>}
 static LIVE:OnceLock<Mutex<State>>=OnceLock::new();
 fn live()->&'static Mutex<State>{LIVE.get_or_init(||Mutex::new(State::default()))}
 fn reset_if(s:&mut State,actor:Option<i64>,identity:&str){
  if s.actor!=actor||s.identity!=identity||actor.is_none()||identity.is_empty(){
-  s.rows.clear();s.cast_stamps.clear();s.hit_stamps.clear();s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
+  s.rows.clear();s.cut_stamps.clear();s.cast_stamps.clear();s.hit_stamps.clear();s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
  }
 }
 pub fn clear(){let mut s=live().lock().unwrap_or_else(|p|p.into_inner());*s=State::default();}
@@ -233,13 +221,38 @@ fn put(s:&mut State,id:u32,value:Skill){
  if !s.rows.contains_key(&id)&&s.rows.len()>=LIMIT{if let Some(old)=s.rows.iter().min_by_key(|(_,v)|v.at).map(|(&k,_)|k){s.rows.remove(&old);}}
  s.rows.insert(id,value);
 }
+// Apply the exact triggered skill's table effect once per cast.  A later
+// authoritative cooldown list always replaces this local prediction.
+fn apply_cast_cuts(s:&mut State,id:u32,seq:u8,now:Instant){
+ let cuts=s2_cuts(id); if cuts.is_empty(){return}
+ if s.cut_stamps.get(&id).is_some_and(|(old,at)|*old==seq&&now.saturating_duration_since(*at)<Duration::from_millis(400)){return}
+ if s.cut_stamps.len()>=LIMIT&&!s.cut_stamps.contains_key(&id){if let Some(old)=s.cut_stamps.iter().min_by_key(|(_,v)|v.1).map(|(&id,_)|id){s.cut_stamps.remove(&old);}}
+ s.cut_stamps.insert(id,(seq,now));
+ for &(delta,ratio,groups) in cuts {
+  for (&skill,row) in &mut s.rows {
+   if !groups.contains(&s2_group(skill)){continue}
+   let adjust=|end:Instant|{let left=end.saturating_duration_since(now).as_millis().min(u128::from(MAX_MS)) as i64; if left==0{return end} let change=if ratio{left*i64::from(delta)/10_000}else{i64::from(delta)};deadline(now,(left+change).clamp(0,i64::from(MAX_MS))as u32)};
+   row.deadline=adjust(row.deadline);row.estimated=true;
+   if let Some(charge)=&mut row.charge{*charge=charge.projected(now);if let Some(next)=charge.next {charge.next=Some(adjust(next));charge.estimated=true;}}
+  }
+ }
+}
 pub fn observe(opcode:&[u8],body:&[u8],actor:i64,identity:&str){
  if actor<=0||actor>i32::MAX as i64||identity.is_empty(){return}
  let now=Instant::now();
  if opcode==[2,0x38]{
-  let Some(c)=cast(body,actor as u32)else{return};
+  let Some(mut c)=cast(body,actor as u32)else{return};
   let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
-  if MODES.load(Ordering::Relaxed)&1!=0 {record_cast(&mut s,c,now);}
+  if MODES.load(Ordering::Relaxed)&1!=0 {
+   apply_cast_cuts(&mut s,c.skill,c.sequence,now);
+   if s2_use(c.skill){
+    // The wire field named cooldown by the old parser is cast duration.
+    // Start with the table estimate; a 47 38 update will replace it.
+    c.cooldown=s2_base(c.skill).unwrap_or(0);
+    if c.recharge.is_some()&&c.charges.is_none(){c.charges=Some(0);}
+    record_cast(&mut s,c,now);
+   } else { note_cast(&mut s,&c); }
+  }
  }else if opcode==[0x47,0x38]{
   let Some(rows)=updates(body)else{return};
   let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
@@ -271,7 +284,7 @@ fn rows_at(s:&State,now:Instant)->Vec<Row> {
             charges: charge.and_then(|c| c.available),
             max: charge.and_then(|c| c.capacity),
             next: charge.and_then(|c| c.next).map(remaining),
-            estimated: charge.is_some_and(|c| c.estimated),
+            estimated: charge.map_or(skill.estimated,|c| c.estimated),
         }
     }).collect()
 }
@@ -397,12 +410,12 @@ mod tests{
   a.caster=7;note_buff_trigger(&mut s,&a,6);assert_eq!(s.buff_triggers.get(&(42,Some(17100000))),Some(&6));
   reset_if(&mut s,Some(9),"A:other");assert!(s.hit_stamps.is_empty()&&s.buff_triggers.is_empty());
  }
- #[test]fn exact_charge_rules(){assert_eq!(charge_rule(17100130),Some((3,6000)));assert_eq!(charge_rule(17100150),Some((3,4000)));assert_eq!(charge_rule(17120230),Some((2,9000)));assert_eq!(charge_rule(17100000),None);}
+ #[test]fn exact_charge_rules(){assert_eq!(charge_rule(17100130),Some((3,6000)));assert_eq!(charge_rule(17100150),Some((3,4000)));assert_eq!(charge_rule(17120230),Some((2,8000)));assert_eq!(charge_rule(17100000),None);}
  fn var(mut n:u32,b:&mut Vec<u8>){loop{let low=(n&127) as u8;n>>=7;b.push(low|if n>0{128}else{0});if n==0{return}}}
  fn body(f:u8,t:u8)->Vec<u8>{let mut b=vec![1,f];b.extend(17010001u32.to_le_bytes());b.push(3);if f&1!=0{b.push(4)}b.extend([t,100]);if t&1!=0{b.extend([0;4])}b.extend([0;4]);if t&2!=0{b.extend([0;12])}var(1000,&mut b);b.push(0);if f&2!=0{b.push(8)}var(5000,&mut b);if f&4!=0{b.push(2)}if f&8!=0{var(2000,&mut b)}if f&16!=0{b.push(1)}if f&32!=0{b.extend([1,100]);b.extend([0;12])}b}
  #[test]fn all_layouts_and_reject_truncation(){for f in 0..64{for t in 0..4{let b=body(f,t);let c=cast(&b,1).unwrap();assert_eq!(c.cooldown,5000);assert_eq!(c.charges,if f&4!=0{Some(2)}else{None});assert_eq!(c.recharge,if f&8!=0{Some(2000)}else{None});assert!(cast(&b,2).is_none());for n in 0..b.len(){assert!(cast(&b[..n],1).is_none())}let mut extra=b;extra.push(0);assert!(cast(&extra,1).is_none());}}}
  #[test]fn strict_updates(){let mut b=vec![1];b.extend(17010001u32.to_le_bytes());var(2000,&mut b);assert_eq!(updates(&b),Some(vec![(17010001,2000)]));for n in 0..b.len(){assert!(updates(&b[..n]).is_none())}b.push(0);assert!(updates(&b).is_none());}
- #[test]fn bounded_and_identity(){let mut s=State::default();reset_if(&mut s,Some(1),"one");let now=Instant::now();for i in 1..=1000{put(&mut s,i,Skill{at:now,deadline:now,charge:None,last_cast:None});}assert_eq!(s.rows.len(),LIMIT);reset_if(&mut s,Some(2),"two");assert!(s.rows.is_empty());}
+ #[test]fn bounded_and_identity(){let mut s=State::default();reset_if(&mut s,Some(1),"one");let now=Instant::now();for i in 1..=1000{put(&mut s,i,Skill{estimated:false,at:now,deadline:now,charge:None,last_cast:None});}assert_eq!(s.rows.len(),LIMIT);reset_if(&mut s,Some(2),"two");assert!(s.rows.is_empty());}
     fn sample_cast(sequence:u8,cooldown:u32,charges:Option<u8>,recharge:Option<u32>)->Cast {
         Cast { actor:1,skill:17100130,sequence,cooldown,charges,recharge }
     }

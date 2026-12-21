@@ -9,6 +9,8 @@ const upstream=path.resolve(process.argv[2] || path.join(root,'.upstream'));
 const pin="652a6da5bdf4acfb66135d5aee1db8e7a03c52c7";
 const actual=execFileSync('git',['-C',upstream,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
 if(actual!==pin) throw new Error('Wrong upstream commit: '+actual);
+import {applySeason2Data} from './season2-data.mjs';
+applySeason2Data(upstream);
 const patches={
   "src-tauri/src/capture/abnormal.rs": [
     ["impl Timeline {\n","/// Only current self-stat packets matter to the Companion runtime.\npub(crate) fn is_stat_packet(packet: &[u8]) -> bool {\n    let len = read_varint(packet, 0).length;\n    if len <= 0 { return false; }\n    let at = len as usize;\n    packet.get(at..at + 2).is_some_and(|op| op == STATS_CHANGED || op == ALL_STATS)\n}\n\nimpl Timeline {\n    /// Fold the latest stats directly into the current sheet. No per-entity\n    /// abnormal instances, stat history or copies of framed packets.\n    pub(crate) fn note_companion_stats(&mut self, ms: i64, packet: &[u8]) {\n        if !is_stat_packet(packet) { return; }\n        if let Some(Record::Stats { entity, values }) = parse(packet) {\n            if entity.is_some() { self.own = entity; }\n            if !values.is_empty() {\n                self.stat_base.apply(&StatEvent { ms, entity, whole_sheet: entity.is_none(), values });\n                self.stat_seq += 1;\n            }\n        }\n    }\n\n"],
@@ -655,6 +657,8 @@ prepared.set(dataPath,data);
 const streamPath='src-tauri/src/capture/stream_processor.rs';
 let stream=prepared.get(streamPath)||fs.readFileSync(path.join(upstream,streamPath),'utf8').replace(/\r\n/g,'\n');
 stream=replaceOnce(stream,'                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);','                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);\n                        self.data_storage.note_companion_spawn_hp(real_actor_id,current_hp.value);','actual spawn HP');
+import {season2Capture} from './season2-capture.mjs';
+stream=season2Capture(stream,replaceOnce);
 prepared.set(streamPath,stream);
 
 // Stage the new native journal alongside the existing plugin host. The frame
@@ -1153,6 +1157,7 @@ fn last_sent() ->`,"combat view identity");
 // Native local-only cooldown stream. The historical heal-alert ID is a
 // compatibility slot only; the staged invitation manifest and decoder are removed.
 prepared.set('src-tauri/src/plugins/companion_cooldowns.rs',fs.readFileSync(path.join(root,'native/companion_cooldowns.rs'),'utf8'));
+prepared.set('src-tauri/src/plugins/companion_cooldown_data.rs',fs.readFileSync(path.join(root,'native/companion_cooldown_data.rs'),'utf8'));
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_cooldowns;','cooldown native module');
 plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body.len());',[
