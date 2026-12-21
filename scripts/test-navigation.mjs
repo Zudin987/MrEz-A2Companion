@@ -5,6 +5,12 @@ assert.equal(N.guidance(target,{},now).angle,90);
 assert.equal(N.guidance(target,{travel:{degrees:90,until:now+10}},now).angle,0);
 assert.equal(N.guidance(target,{camera:{degrees:180,until:now+10}},now).angle,270);
 assert.equal(N.guidance(target,{travel:{degrees:90,until:now-1}},now).mode,'North up');
+const character={degrees:90,until:now+50};
+assert.equal(N.guidance({...target,requireHeading:true},{character},now).angle,0);
+assert.equal(N.guidance({...target,requireHeading:true},{character},now).mode,'Character relative');
+assert.equal(N.guidance({...target,requireHeading:true},{character},now+51),null);
+assert.equal(N.guidance({...target,requireHeading:true},{character,camera:{degrees:180,until:now+50}},now).mode,'Camera relative');
+assert.match(N.markerNotice(N.guidance(target,{character},now)),/Character/);
 assert.equal(N.guidance(target,{},now+101),null);assert.equal(N.delta(359,1),2);
 const bits=new DataView(new ArrayBuffer(4));const word=n=>{bits.setFloat32(0,n,true);return bits.getUint32(0,true);};
 const pose=N.pose(),d={map:7,x:word(10000),y:word(10000),z:word(0)};
@@ -185,9 +191,11 @@ console.log('PASS synthetic cone orientation and ambiguity rejection');
  };
  for(const [x,y] of [[420,50],[70,190]]){
   const roi=N.locateMinimap(frame(x,y),16/9);
+  assert.ok(N.locateMinimapAt(frame(x,y),16/9,[x/480*1000,y/270*1000]),'cursor calibration verifies cone');
   assert.ok(roi&&Math.abs((roi[0]+roi[2]/2)*.48-x)<5&&Math.abs((roi[1]+roi[3]/2)*.27-y)<5,'relocated synthetic minimap');
  }
  assert.equal(N.locateMinimap(new Uint32Array(480*270),16/9),null);
+ assert.equal(N.locateMinimapAt(new Uint32Array(480*270),16/9,[875,185]),null);
 }
 console.log('PASS synthetic minimap relocation and blank-frame rejection');
 
@@ -360,3 +368,27 @@ console.log('PASS desaturated minimap relocation and 3D proximity voice');
  assert.equal(messages[0].result.method,'edges');assert.equal(messages[1].result.method,'flow');assert.equal(messages[2].result,null);
 }
 console.log('PASS bounded cone optical flow, direct precedence, incoherent motion rejection, expiry and worker/local parity');
+
+// Ground texture tests intentionally separate camera heading from player translation.
+{
+ const texture=(x,y,seed=0)=>{let n=Math.imul(x+101,374761393)^Math.imul(y+137,668265263)^seed;n=Math.imul(n^(n>>>13),1274126177);return 30+((n^(n>>>16))>>>0)%195;};
+ const frame=(x,y,seed=0)=>{const a=new Uint32Array(192*192);for(let j=0;j<192;j++)for(let i=0;i<192;i++){const v=texture((i>>1)+x,(j>>1)+y,seed);a[j*192+i]=v*0x010101;}return a;};
+ const translation=N.terrainTranslation(N.terrainFrame(frame(0,0)),N.terrainFrame(frame(5,-3)));
+ assert.ok(translation&&Math.abs(translation.dx+5)<.2&&Math.abs(translation.dy-3)<.2);
+ assert.equal(N.terrainTranslation(N.terrainFrame(frame(0,0)),N.terrainFrame(frame(0,0,123456))),null);
+ assert.equal(N.terrainTranslation(new Float32Array(9216),new Float32Array(9216)),null);
+ const t=N.terrainPosition(),fix=(x,y,at)=>({x,y,z:5,at});
+ assert.equal(t.sample(frame(0,0),1,1000,'roi',fix(10000,10000,1000)),null);
+ assert.equal(t.sample(frame(6,0),1,1150,'roi',fix(10300,10000,1150)),null,'one baseline cannot establish scale');
+ const calibrated=t.sample(frame(6,6),1,1300,'roi',fix(10300,10300,1300));
+ assert.ok(calibrated&&t.diagnostics().calibrated);
+ const estimated=t.sample(frame(9,6),1,1450,'roi',fix(10300,10300,1300));
+ assert.ok(estimated&&Math.abs(estimated.x-10450)<15&&Math.abs(estimated.y-10300)<15);
+ assert.equal(estimated.z,5,'screen translation never estimates height');
+ assert.equal(t.current(estimated.until),null);
+ assert.equal(t.sample(frame(0,0,12345),1,1600,'roi',fix(10300,10300,1300)),null,'scene change drops scale and position');
+ assert.equal(t.sample(frame(9,6),1,1750,'resized',fix(10300,10300,1300)),null,'ROI changes require new anchor');
+ assert.equal(N.guidance({...target,requireCamera:true},{},now),null);
+ assert.equal(N.guidance({...target,requireCamera:true,estimated:true,heightUnknown:true},{camera:{degrees:0,until:now+100}},now).height,null);
+ console.log('PASS terrain registration, two-baseline calibration, corrected position, rejection, expiry and strict camera mode');
+}

@@ -205,6 +205,35 @@ pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: 
     Ok(None)
 }
 
+// A deliberate, one-shot cursor calibration; no global cursor polling.
+#[tauri::command]
+pub fn plugin_companion_cube_center(window: tauri::WebviewWindow, plugin: String) -> Result<Option<[i32;2]>, String> {
+    if window.label()!="settings" || plugin!="hidden-cube-radar" || !super::plugin_on(window.app_handle(), &plugin) {
+        return Err("Cube calibration unavailable".into());
+    }
+    #[cfg(target_os="windows")]
+    {
+        use windows::Win32::Foundation::{POINT,RECT};
+        use windows::Win32::Graphics::Gdi::ClientToScreen;
+        use windows::Win32::UI::WindowsAndMessaging::{GetClientRect,GetForegroundWindow,GetCursorPos};
+        unsafe {
+            let hwnd=GetForegroundWindow();
+            if hwnd.0.is_null() || !crate::platform::window_detector::is_aion2_foreground() {return Ok(None);}
+            let mut rect=RECT::default();
+            let mut origin=POINT::default();
+            let mut cursor=POINT::default();
+            if GetClientRect(hwnd,&mut rect).is_err() || !ClientToScreen(hwnd,&mut origin).as_bool() ||
+                GetCursorPos(&mut cursor).is_err() || hwnd!=GetForegroundWindow() {return Ok(None);}
+            let (w,h)=(rect.right-rect.left,rect.bottom-rect.top);
+            let (x,y)=(cursor.x-origin.x,cursor.y-origin.y);
+            if w<=0 || h<=0 || x<0 || y<0 || x>=w || y>=h {return Ok(None);}
+            return Ok(Some([(x as i64*1000/w as i64) as i32,(y as i64*1000/h as i64) as i32]));
+        }
+    }
+    #[cfg(not(target_os="windows"))]
+    Ok(None)
+}
+
 #[cfg(any(target_os="windows",test))]
 fn cube_navigation_bounds(x:i32,y:i32,w:i32,h:i32)->(i32,i32,u32,u32) {
     let width = (w * 7 / 10).min(4096);

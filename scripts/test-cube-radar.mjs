@@ -20,6 +20,10 @@ export async function testCubeRadar(bundle) {
  const point=(x=10000,y=10000,z=0)=>({x:word(x),y:word(y),z:word(z)});
  const bag={name:'Test',serverId:1,inventory:[{place:'bag',item:610900001,count:10}]};
  const spawn=(id=1,x=11000)=>({kind:4,template:1200039,object:id,...point(x)});
+ const manifest=JSON.parse(fs.readFileSync(path.join(bundle,'hidden-cube-radar/manifest.json'),'utf8'));
+ for(const name of ['own-stop-even','own-stop-odd','own-correction-3e','own-correction-3f','own-correction-40','own-relocation','own-heading-turn','own-heading-dodge']){
+  const d=manifest.decoders.find(d=>d.name===name);assert.equal(d?.self,'entity');assert.ok(manifest.permissions.includes('decoder:'+name));
+ }
  const m=create(()=>now,()=>now);
  const record=(name,value,at=now)=>m.record(name,value,{at});
  m.game(true);m.inventory(bag);record('map-position',{map:7,...point()});
@@ -43,6 +47,8 @@ export async function testCubeRadar(bundle) {
  assert.equal(m.snapshot().targets.length,0,'range-loss grace is bounded');
  record('cube-spawn',spawn());
 
+ m.setVisual({x:10200,y:10000,z:0,fixAt:m.snapshot().positionFix.at,at:now,until:now+350,error:1.4});assert.equal(m.snapshot().targets[0].distance,8);assert.ok(m.snapshot().visualEstimate);
+ m.setVisual({x:10200,y:10000,z:0,fixAt:m.snapshot().positionFix.at-1,at:now,until:now+350,error:1.4});assert.equal(m.snapshot().targets[0].distance,10,'visual estimate cannot overwrite a newer fix');
  now+=7000;assert.equal(m.snapshot().targets[0].distance,10);assert.equal(m.snapshot().positionOld,true);
  m.inventory({name:'Test',serverId:1});assert.equal(m.snapshot().targets.length,1);
  record('map-position',{map:7});assert.equal(m.snapshot().targets[0].distance,10);
@@ -59,7 +65,36 @@ export async function testCubeRadar(bundle) {
  m.inventory(bag);assert.equal(m.snapshot().targets.length,1);
  m.inventory({...bag,name:'Other'});assert.equal(m.snapshot().targets.length,0);
  m.game(false);assert.equal(m.snapshot().positionUntil,null);
+ {
+  const n=create(()=>now,()=>now);n.game(true);n.inventory(bag);
+  n.record('map-position',{map:7,...point()},{at:now});
+  n.record('cube-spawn',spawn(),{at:now});
+  now+=10;n.record('own-stop-even',{entity:1,...point(10050)},{at:now});
+  assert.equal(n.snapshot().positionFix.x,10050,'self stop refresh accepted even inside old throttle');
+  now+=100;n.record('cube-spawn',spawn(1,12500),{at:now});
+  assert.ok(n.snapshot().targets[0].uncertain,'contradictory stationary cube coordinates pause the arrow');
+  assert.equal(n.snapshot().targets[0].spot.x,11000);
+  now+=100;n.record('cube-spawn',spawn(1,12500),{at:now});
+  assert.equal(n.snapshot().targets[0].spot.x,12500);assert.equal(n.snapshot().targets[0].uncertain,false);
+ }
 
+
+ {
+  const n=create(()=>now,()=>now);n.game(true);n.inventory(bag);
+  const r=(name,data)=>n.record(name,data,{at:now});
+  r('map-position',{map:7,...point()});r('cube-spawn',spawn(11,14000));
+  now+=150;r('own-cast-position',{kind:2,actor:1,target:1,...point(10150)});
+  now+=150;r('own-stop-even',{entity:1,...point(10400)});
+  now+=150;assert.equal(n.snapshot().targets[0].distance,36,'explicit stop must not extrapolate movement');
+  assert.equal(n.snapshot().projection,null);
+  assert.equal(n.snapshot().positionSources.find(s=>s.source==='own-stop-even').count,1);
+  assert.equal(r('own-heading-turn',{yaw:word(0)}),true);
+  assert.equal(n.snapshot().characterHeading.degrees,90);
+  assert.equal(r('map-heading',{map:8,yaw:word(90)}),false);
+  assert.equal(r('own-heading-dodge',{skill:11000100,castFlags:0,targetFlags:0,yaw:word(-90)}),true);
+  assert.equal(n.snapshot().characterHeading.degrees,0);
+  now+=1201;assert.equal(n.snapshot().characterHeading,null);
+ }
  // Drive the real staged panel with a bounded fake host and deterministic timer.
  now=10000;let seq=0;const timers=new Map(),listeners=new Map(),nodes=new Map();
  const schedule=(fn,ms,repeat=0)=>{const id=++seq;timers.set(id,{fn,at:now+ms,repeat});return id;};
@@ -81,6 +116,7 @@ export async function testCubeRadar(bundle) {
  let opens=0,closes=0,sends=0,ack=false,failOpen=4,captures=0,cameraDegrees=0,lastNavigation=null;const captureRegions=[];const stored=new Map([['discovery-history',[{type:'large',at:100}]],['cube-minimap-config',{region:'',north:false}]]);
  const event=(name,...args)=>{for(const fn of listeners.get(name)||[])fn(...args);};
  const a2={
+  cubeMinimapCenter:async()=>[875,150],
   sampleCubeMinimap:async roi=>{captures++;captureRegions.push(Array.from(roi));return {rect:{width:2560,height:1440},colors:[]};},
   on(name,fn){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn);},
   storage:{get:async key=>stored.get(key)??null,set:async(key,value)=>{stored.set(key,value);}},now:()=>now,ready:async()=>{},
@@ -91,7 +127,7 @@ export async function testCubeRadar(bundle) {
  const nav=vm.runInNewContext(fs.readFileSync(path.join(bundle,'hidden-cube-radar/navigation.js'),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout});
  const context={window:win,document,a2,Date:class extends Date{static now(){return now;}},setTimeout:schedule,clearTimeout:cancel,
   setInterval:(fn,ms)=>schedule(fn,ms,ms),clearInterval:cancel,
-  DirectionNavigation:{...nav,controller:()=>({update(value){lastNavigation=value;},active:()=>false,ready(){}}),cameraProcessor:()=>({process:async kind=>kind==="locate"?[800,50,150,200]:({degrees:cameraDegrees,confidence:.9}),close(){}})},
+  DirectionNavigation:{...nav,locateMinimapAt:()=>[800,50,150,200],controller:()=>({update(value){lastNavigation=value;},active:()=>false,ready(){}}),cameraProcessor:()=>({process:async kind=>kind==="locate"?[800,50,150,200]:({degrees:cameraDegrees,confidence:.9}),close(){}})},
   CubeWaypoint:{mountPreview(){}},console};
  vm.runInNewContext(panel.slice(0,panel.indexOf('const real=window.a2;'))+'\ncube_panel(document,a2);',context);
  await settle();
@@ -115,7 +151,9 @@ export async function testCubeRadar(bundle) {
  await advance(2000);
  assert.ok(captureRegions.some(r=>r.join(',')==='0,0,1000,1000'),'Saved false north preference cannot block automatic search');
  assert.ok(captureRegions.some(r=>r.join(',')==='800,50,150,200'),'Automatically detected region is sampled');
- assert.ok(lastNavigation?.heading.camera,'Camera tracking works without a confirmation');
+ assert.equal(lastNavigation,null,'a stale coordinate must not produce an arrow');
+ event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});await advance(200);
+ assert.ok(lastNavigation?.heading.camera,'fresh position and camera work without a confirmation');
  region.value='790,60,150,200';region.handlers.get('change')();
  await advance(500);
  assert.equal(stored.get('cube-minimap-config').region,'790,60,150,200');
@@ -124,11 +162,14 @@ export async function testCubeRadar(bundle) {
  region.value='';region.handlers.get('change')();
  await advance(2000);
  assert.equal(captureRegions.at(-1).join(','),'800,50,150,200','Clearing manual override restores automatic detection');
- await advance(5500);assert.ok(lastNavigation?.positionOld);const beforeTurn=captures;
+ await advance(5500);assert.equal(lastNavigation,null,'old position pauses the directional arrow');const beforeTurn=captures;
  cameraDegrees=90;await advance(300);
- assert.ok(captures>beforeTurn&&Math.abs(lastNavigation.heading.camera.degrees-90)<5,'camera follows a stationary turn despite stale position');
+ assert.ok(captures>beforeTurn,'camera continues sampling despite stale position');assert.equal(lastNavigation,null);event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});await advance(200);assert.ok(Math.abs(lastNavigation.heading.camera.degrees-90)<5,'fresh fix resumes arrow with current camera');
  event('decoded:cube-remove',{object:2,reason:4},{at:now});const stopAt=captures;await advance(1000);
  assert.equal(captures,stopAt);assert.equal(lastNavigation,null);
+ const center=nodes.get('cube-calibrate-center');center.handlers.get('click')();
+ await advance(4999);assert.equal(region.value,'');
+ await advance(1);assert.equal(stored.get('cube-minimap-config').region,'800,50,150,200');assert.equal(center.disabled,false);
  console.log('PASS staged Hidden Cube: pose expiry, partial bag, map/collection lifecycle and automatic overlay recovery');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)await testCubeRadar(process.argv[2]);

@@ -8,7 +8,7 @@ const RESERVED_EVENTS: usize = 32;
 const RESERVED_BYTES: usize = 512 * 1024;
 
 fn protected(event: &str) -> bool {
-    companion_policy::map_event(event) || companion_policy::raid_mechanic_event(event)
+    companion_policy::map_event(event) || companion_policy::raid_mechanic_event(event) || event == "decoded:cube-remove"
 }
 fn transition(event: &str) -> bool {
     matches!(event, "decoded:raid-map-loaded" | "decoded:shop-map-loaded" |
