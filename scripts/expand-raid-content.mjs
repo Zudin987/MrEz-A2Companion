@@ -960,6 +960,19 @@ export function expandRaidContent(bundle){
  // require the individual spoken/text mechanic to be enabled as well.
  // Explicitly disabled content and the master switch still suppress it.
  logic=replace(logic,'if (!acceptsCombat() || !grid || !ludraScene() || !on(bingo.call)) return null;','if (!acceptsCombat() || !grid || !ludraScene() || prefs().bingoGrid === false) return null;');
+ // Preserve the original map and encounter gates. Reconcile decoded event
+ // delivery order using event timestamps, not the order callbacks arrived.
+ let bingoBoard=read('bingo-board.js');
+ bingoBoard=replace(bingoBoard,
+  'const latest = burstAt ?? Math.max(...tiles.filter(tile => tile.firstAt <= at).map(tile => tile.firstAt));\n      if (at - latest > PREFETCH_MS) return;',
+  'const latest = Math.max(burstAt ?? -Infinity, ...tiles.map(tile => tile.firstAt));\n      if (!Number.isFinite(latest) || now() - latest > PREFETCH_MS) return;\n      at = Math.max(at, latest);');
+ bingoBoard=replace(bingoBoard,'      hasState: () => Boolean(floor || followup || spawns.size || removed.size),',
+  '      status: () => ({cached:spawns.size,round:Boolean(floor),validated:floor?.solution?.count || 0}),\n      hasState: () => Boolean(floor || followup || spawns.size || removed.size),');
+ write('bingo-board.js',bingoBoard);
+ logic=replace(logic,'      const caster = activeLudra(at);\n      if (grid.spawn(d, at, caster)',
+  '      const caster = activeLudra(at) || activeLudra(now());\n      if (grid.spawn(d, at, caster)');
+ logic=replace(logic,'      bingoInProgress: () => acceptsCombat() && (grid?.active(now()) ?? false),',
+  '      bingoStatus: () => acceptsCombat() && ludraScene() && prefs().bingoGrid !== false ? {encounter:Boolean(activeLudra(now())),...grid.status()} : null,\n      bingoInProgress: () => acceptsCombat() && (grid?.active(now()) ?? false),');
  logic=replace(logic,'root.BossLogic = { create, callEnabled, mapKind };','root.BossLogic = { create, callEnabled, mapKind, contentMode, CONTENT_LABELS };');
  write('logic.js',logic);
  let plugin=read('plugin.js');
@@ -1011,6 +1024,28 @@ export function expandRaidContent(bundle){
  }
  `;
  plugin=replace(plugin,'function showMapStatus() {',ui+'function showMapStatus() {');
+ // Retry failures per board rather than permanently pausing subsequent rounds.
+ plugin=replace(plugin,'let bingoRetryAt = 0;','let bingoRetryAt = 0;\nlet bingoRetryRound = "";');
+ plugin=replace(plugin,'  if (bingoSyncing || bingoFailures>=3 || Date.now() < bingoRetryAt) return;\n  let payload = bingoPayload();',
+  '  if (bingoSyncing) return;\n  let payload = bingoPayload();\n  const round = payload ? (payload.preview ? "preview:" : "live:") + payload.until : "";\n  if (round !== bingoRetryRound) { bingoRetryRound=round; bingoFailures=0; bingoRetryAt=0; }\n  if (bingoFailures>=3 || Date.now() < bingoRetryAt) return;');
+ // This line is rendered only in the existing authorized assistant, on a known
+ // Ludra map. It contains aggregate state, no raw packets or player information.
+ plugin=replace(plugin,'function showMapStatus() {',`function updateBingoStatus() {
+  const anchor=$(".mapStatus");
+  if(!anchor)return;
+  let line=document.getElementById("raid-grid-status");
+  const state=engine.bingoStatus();
+  if(!state){if(line)line.hidden=true;return;}
+  if(!line){line=document.createElement("div");line.id="raid-grid-status";line.className="raid-grid-status";anchor.after(line);}
+  line.hidden=false;
+  const message="Grid: "+(state.encounter?"encounter ready":"waiting for encounter")+" · "+state.cached+" tile records · "+(state.validated?state.validated+" validated":state.round?"validating":"waiting for round")+" · "+(bingoFailures>=3?"overlay retry paused":bingoReady?"overlay ready":"overlay idle");
+  if(line.textContent!==message)line.textContent=message;
+ }
+ function showMapStatus() {
+  updateBingoStatus();`);
+ plugin=replace(plugin,'    apply(data, atOf(meta));\n    scheduleTick();',
+  '    apply(data, atOf(meta));\n    if (name === "raid-npc-spawn" || name === "raid-bingo-tile-spawn" || name === "raid-entity-gone" || name === "boss-cast" || name === "boss-skill") updateBingoStatus();\n    scheduleTick();');
+ plugin=replace(plugin,'    bingoSyncing = false;\n    // Reconcile','    bingoSyncing = false;\n    updateBingoStatus();\n    // Reconcile');
  write('plugin.js',plugin);
  // Exercise the actual generated runtime, including exact map scopes, category
  // disable and text-only behavior, without needing a running game.
@@ -1117,8 +1152,34 @@ export function expandRaidContent(bundle){
   settings.bingoGrid=true;assert.equal(replay.bingoBoard()?.safe,16);
   settings.contentModes={sanctuary:'off'};assert.equal(replay.bingoBoard(),null,'Respect explicit content disable');
   settings.contentModes={};settings.enabled=false;assert.equal(replay.bingoBoard(),null,'Respect master disable');
-  settings.enabled=true;replay.mapLoaded({map:20},++clock);assert.equal(replay.bingoBoard(),null,'Map change must clear the old board');
+  settings.enabled=true;
+  // A later round can recover from reordered callbacks with original timestamps.
+  const end=++clock;
+  replay.use({caster:101,skill:bingo.completeSkill},end);
+  assert.equal(replay.bingoBoard(),null,difficulty+' first round must retire');
+  clock+=6500;
+  const start=clock;
+  for(let tile=35;tile>=0;tile--){
+   const event={entity:2000+tile,npc:tile===7?bingo.safeNpc:bingo.unsafeNpc,x:word(10000+600*(tile%6)),y:word(20000+600*Math.floor(tile/6)),z:word(100)};
+   clock++;
+   replay.bingoTileSpawn(event,start+tile);
+   replay.bingoTileSpawn(event,start+tile); // duplicate delivery
+  }
+  assert.equal(replay.bingoBoard()?.safe,7,difficulty+' reordered second round');
+  assert.equal(replay.bingoStatus()?.validated,36);
+  replay.mapLoaded({map:20},++clock);
+  assert.equal(replay.bingoStatus(),null,'Diagnostics must not remain on another map');
+  assert.equal(replay.bingoBoard(),null);
+  // No board from tiles alone when encounter identity is missing.
+  replay.mapLoaded({map:info.map},++clock);
+  for(let tile=0;tile<36;tile++){
+   replay.bingoTileSpawn({entity:3000+tile,npc:tile===20?bingo.safeNpc:bingo.unsafeNpc,x:word(10000+600*(tile%6)),y:word(20000+600*Math.floor(tile/6)),z:word(100)},++clock);
+  }
+  assert.equal(replay.bingoBoard(),null,difficulty+' require encounter');
+  assert.equal(replay.bingoStatus()?.cached,36);
+  replay.npcSpawn({entity:102,npc:info.npc},++clock);
+  assert.equal(replay.bingoBoard()?.safe,20,difficulty+' late encounter recovery');
  }
- console.log('PASS decoded Ludra tile replay for all three difficulties, independent grid preference and map reset.');
+ console.log('PASS decoded Ludra replays: three difficulties, duplicate/reordered second round, late encounter, independent grid preference and map reset.');
  console.log('Raid content expansion: '+(d.calls.length-initial)+' scoped triggers, '+Object.keys(d.contentKinds).length+' additional maps; content gate tests passed.');
 }
