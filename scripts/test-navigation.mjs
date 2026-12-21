@@ -296,3 +296,67 @@ console.log('PASS camera worker single-slot, disposal and unsupported-worker fal
  assert.equal(N.proximityCue({distance:1,height:10,positionOld:true},null,now),null);
 }
 console.log('PASS desaturated minimap relocation and 3D proximity voice');
+
+// Real detector integration: partial and dimmer cone ridges no longer satisfy
+// the absolute detector, but their common angular displacement is measurable.
+{
+ const frame=(heading,{low=36,high=86,bright=222,oneSide=false,otherShift=0,rival=null,aspect=1,terrain=0}={})=>{
+  const pixels=new Uint32Array(192*192),radius=Math.min(95.5*aspect,95.5);
+  for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+   const dx=(x-95.5)*aspect,dy=95.5-y,r=Math.hypot(dx,dy),angle=N.norm(Math.atan2(dx,dy)*180/Math.PI);
+   let v=65+(x*13+y*7+terrain)%18;
+   const edges=oneSide?[heading-55]:[heading-55,heading+55+otherShift];
+   if(rival!==null)edges.push(rival-55,rival+55);
+   if(r>=low*radius/95.5&&r<=high*radius/95.5&&edges.some(a=>Math.abs(N.delta(a,angle))*r*Math.PI/180<1.5))v=bright;
+   pixels[y*192+x]=v*0x010101;
+  }
+  return pixels;
+ };
+ const faded={low:39,high:65,bright:140};
+ const verify=(start,turn)=>{
+  const t=N.cameraFrameTracker(),camera=N.cameraTracker();
+  const first=t.sample(frame(start),192,192,1,1000,'roi');
+  assert.equal(first.method,'edges');const verified=camera.sample(first,1000,true);
+  const partial=frame(N.norm(start+turn),faded);
+  assert.equal(N.hybridConeHeading(partial),null,'absolute detector misses partial ridges');
+  const flow=t.sample(partial,192,192,1,1034,'roi');
+  assert.ok(flow&&flow.method==='flow'&&Math.abs(N.delta(start+turn,flow.degrees))<=3,JSON.stringify(flow));
+  const result=camera.sample(flow,1034,true);
+  assert.ok(Math.abs(N.delta(start+turn,result.degrees))<=3);
+  assert.equal(result.until,verified.until,'motion must not renew absolute heading expiry');
+  // Repeated motion is always compared with the fixed absolute anchor,
+  // never chained to a predicted heading. It expires after 160 ms.
+  const next=t.sample(partial,192,192,1,1068,'roi');assert.equal(next.anchorAt,1000);
+  assert.equal(t.sample(partial,192,192,1,1161,'roi'),null);
+  assert.equal(camera.sample({...flow,degrees:90},1161,true).degrees,result.degrees,'stale motion cannot turn arrow');
+  assert.equal(camera.sample({...flow},2501,true),null,'motion cannot resurrect expired heading');
+ };
+ for(const [start,turn] of [[0,7],[0,-12],[358,25],[180,-12]])verify(start,turn);
+ const anchored=()=>{const t=N.cameraFrameTracker();t.sample(frame(0),192,192,1,1000,'roi');return t;};
+ assert.equal(anchored().sample(frame(7,{...faded,oneSide:true}),192,192,1,1034,'roi'),null,'one ridge insufficient');
+ assert.equal(anchored().sample(frame(7,{...faded,otherShift:13}),192,192,1,1034,'roi'),null,'incoherent edge motion rejected');
+ assert.equal(anchored().sample(new Uint32Array(192*192),192,192,1,1034,'roi'),null,'blank frame rejected');
+ assert.equal(anchored().sample(frame(7,faded),192,192,1,1034,'different-roi'),null,'ROI invalidates motion');
+ const resized=anchored();assert.equal(resized.sample(frame(7,{...faded,aspect:1.1}),192,192,1.1,1034,'roi'),null,'aspect invalidates motion');
+ const recovered=anchored();const direct=recovered.sample(frame(120),192,192,1,1034,'roi');
+ assert.ok(direct&&direct.method==='edges'&&Math.abs(N.delta(120,direct.degrees))<=3,'absolute detector always takes precedence');
+ const unknown=N.cameraTracker();assert.equal(unknown.sample({method:'flow',degrees:7,confidence:.6,anchorAt:1000,anchorDegrees:0},1034,true),null,'motion cannot initialize heading');
+ const rejected=N.cameraTracker();rejected.sample({degrees:0,confidence:.9},1000,true);
+ assert.equal(rejected.sample({method:'flow',degrees:170,confidence:.6,anchorAt:1000,anchorDegrees:170},1034,true).degrees,0,'mismatched anchor rejected');
+ // Exercise actual local fallback and reset, not just the standalone detector.
+ const processor=N.cameraProcessor({create:()=>{throw Error('workers unsupported');}});
+ assert.equal((await processor.process('heading',frame(0),1,1000,'roi')).method,'edges');
+ assert.equal((await processor.process('heading',frame(7,faded),1,1034,'roi')).method,'flow');
+ processor.close();
+ assert.equal(await processor.process('heading',frame(7,faded),1,1068,'roi'),null,'disposal clears flow anchor');
+ // Execute the actual worker entrypoint with a fake worker transport.
+ const messages=[],workerContext=vm.createContext({self:{postMessage:m=>messages.push(m)}});
+ vm.runInContext(fs.readFileSync(new URL('../assistants/shared/navigation.js',import.meta.url),'utf8'),workerContext);
+ workerContext.importScripts=()=>{};
+ vm.runInContext(fs.readFileSync(new URL('../assistants/shared/camera-worker.js',import.meta.url),'utf8'),workerContext);
+ workerContext.self.onmessage({data:{id:1,kind:'heading',colors:frame(0),aspect:1,at:1000,key:'roi'}});
+ workerContext.self.onmessage({data:{id:2,kind:'heading',colors:frame(7,faded),aspect:1,at:1034,key:'roi'}});
+ workerContext.self.onmessage({data:{id:3,kind:'heading',colors:frame(7,faded),aspect:1,at:1068,key:'changed'}});
+ assert.equal(messages[0].result.method,'edges');assert.equal(messages[1].result.method,'flow');assert.equal(messages[2].result,null);
+}
+console.log('PASS bounded cone optical flow, direct precedence, incoherent motion rejection, expiry and worker/local parity');

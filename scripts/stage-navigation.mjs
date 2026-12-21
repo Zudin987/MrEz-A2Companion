@@ -68,14 +68,14 @@ edit(cube,'panel.js',s=>{
       if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){calibration.observe(full.rect);const located=await cameraProcessor.process("locate",full.colors,full.rect.width/full.rect.height);if(epoch!==navEpoch)return;autoRegion=calibration.propose(located);if(!autoRegion&&calibration.pending())nextSearch=Date.now()+500;}}
      }else{
       const sample=await a2.sampleCubeMinimap(roi);
-      if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();if(!region){autoRegion=null;nextSearch=Date.now();return;}}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const captured=Date.now(),h=sample&&await cameraProcessor.process("heading",sample.colors,aspect);
+      if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();cameraProcessor.close();if(!region){autoRegion=null;nextSearch=Date.now();return;}}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const captured=Date.now();if(!sample)cameraProcessor.close();const h=sample&&await cameraProcessor.process("heading",sample.colors,aspect,captured,epoch+":"+roi.join(","));
        if(epoch!==navEpoch)return;
        camera=cameraTracker.sample(Date.now()-captured<=250?h:null,captured,!!region);
-       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();nextSearch=Date.now()+500;}
+       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();cameraProcessor.close();nextSearch=Date.now()+500;}
       }
      }
     }
-    catch{if(epoch===navEpoch){camera=cameraTracker.sample(null,Date.now(),!!region);if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();nextSearch=Date.now()+500;}}}
+    catch{if(epoch===navEpoch){cameraProcessor.close();camera=cameraTracker.sample(null,Date.now(),!!region);if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();cameraProcessor.close();nextSearch=Date.now()+500;}}}
     finally{navSampling=false;if(!navDisposed)refreshNavigation();}
    },region||autoRegion?Math.max(4,34-(Date.now()-cameraStarted)):250);
   }
@@ -138,10 +138,10 @@ edit(cube,'panel.js',s=>{
       refreshNavigation(state);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
- s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
- s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
- s=once(s,'if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());','if(name==="teleport-position"&&changed){viewRevision++;camera=null;cameraTracker.reset();navSelector.reset();navEpoch++;}\n      if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());');
- s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++; }');
+ s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
+ s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
+ s=once(s,'if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());','if(name==="teleport-position"&&changed){viewRevision++;camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();navEpoch++;}\n      if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());');
+ s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; }');
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');
  return s;
 });

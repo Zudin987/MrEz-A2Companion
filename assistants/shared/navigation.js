@@ -101,42 +101,127 @@ function hybridConeHeading(colors,w=192,h=192,aspect=1){
  const difference=delta(edge.degrees,color.degrees);
  // Color is a fallback, not a justification to average inconsistent headings.
  if(Math.abs(difference)>30)return edge.confidence>=.65?edge:null;
- return {degrees:norm(edge.degrees+difference*.2),confidence:Math.max(edge.confidence,color.confidence),method:"hybrid"};
+ return {degrees:norm(edge.degrees+difference*.2),confidence:Math.max(edge.confidence,color.confidence),method:"hybrid",width:edge.width};
+}
+// Sparse rotational optical flow on the two verified cone ridges only.
+// Three radial bands carry 360 luminance samples each (4.3 KiB total).
+// Never track terrain or the whole minimap; never integrate drift over a chain.
+const FLOW_AGE=160, FLOW_MAX_TURN=35;
+function coneMotionProfile(colors,w,h,aspect){
+ if(!colors||colors.length!==w*h||w<64||h<64||!finite(aspect)||aspect<.4||aspect>2.5)return null;
+ const cx=(w-1)/2,cy=(h-1)/2,r=Math.min(cx*aspect,cy),out=new Float32Array(1080);
+ for(let a=0;a<360;a++){
+  const angle=a*Math.PI/180,dx=Math.sin(angle)/aspect,dy=-Math.cos(angle);
+  for(let b=0;b<3;b++){
+   let sum=0;
+   for(const f of [-.035,0,.035]){
+    const d=r*(.49+b*.145+f),x=Math.round(cx+dx*d),y=Math.round(cy+dy*d),c=colors[y*w+x]||0;
+    sum+=(c>>16&255)*.2126+(c>>8&255)*.7152+(c&255)*.0722;
+   }
+   out[b*360+a]=sum/3;
+  }
+ }
+ return out;
+}
+function ridgePatch(profile,band,angle){
+ const data=new Float32Array(13);let mean=0,min=Infinity,max=-Infinity;
+ for(let j=0;j<13;j++){const v=profile[band*360+norm(angle+j-6)];data[j]=v;mean+=v;min=Math.min(min,v);max=Math.max(max,v);}
+ mean/=13;let energy=0;
+ for(let j=0;j<13;j++){data[j]-=mean;energy+=data[j]**2;}
+ // The central feature must be a real local bright ridge, not a monotonic terrain edge.
+ const prominence=Math.max(data[5],data[6],data[7])-Math.max((data[0]+data[1]+data[2])/3,(data[10]+data[11]+data[12])/3);
+ return {data,energy,range:max-min,prominence};
+}
+function ridgeMotion(before,after,angle){
+ const reference=[0,1,2].map(b=>ridgePatch(before,b,angle));
+ const scores=new Float32Array(FLOW_MAX_TURN*2+1);scores.fill(-1);
+ for(let shift=-FLOW_MAX_TURN;shift<=FLOW_MAX_TURN;shift++){
+  let sum=0,support=0;
+  for(let b=0;b<3;b++){
+   const a=reference[b];if(a.range<18||a.prominence<12||a.energy<1)continue;
+   const q=ridgePatch(after,b,angle+shift);if(q.range<Math.max(10,a.range*.3)||q.prominence<8||q.energy<1)continue;
+   let dot=0;for(let j=0;j<13;j++)dot+=a.data[j]*q.data[j];
+   const correlation=dot/Math.sqrt(a.energy*q.energy);
+   if(correlation>=.72){sum+=correlation;support++;}
+  }
+  if(support>=2)scores[shift+FLOW_MAX_TURN]=sum/support;
+ }
+ let best=0;for(let i=1;i<scores.length;i++)if(scores[i]>scores[best])best=i;
+ let rival=-1;for(let i=0;i<scores.length;i++)if(Math.abs(i-best)>3)rival=Math.max(rival,scores[i]);
+ if(scores[best]<.82||rival>scores[best]-.07||best===0||best===scores.length-1)return null;
+ return {shift:best-FLOW_MAX_TURN,score:scores[best]};
+}
+function cameraFrameTracker({detect=hybridConeHeading}={}){
+ let anchor=null,context=null,lastAt=-Infinity;
+ function reset(){anchor=null;context=null;lastAt=-Infinity;}
+ function sample(colors,w=192,h=192,aspect=1,at=Date.now(),key=0){
+  if(!finite(at))return null;
+  if(key!==context){reset();context=key;}
+  if(at<=lastAt)return null;lastAt=at;
+  const direct=detect(colors,w,h,aspect);
+  if(direct&&finite(direct.degrees)&&direct.confidence>=.25){
+   // Every usable absolute observation takes precedence. Only a strong
+   // geometric pair can establish the short-lived flow reference.
+   const profile=direct.confidence>=.5&&finite(direct.width)&&direct.width>=100&&direct.width<=122?
+    coneMotionProfile(colors,w,h,aspect):null;
+   anchor=profile?{at,degrees:direct.degrees,width:direct.width,aspect,w,h,profile}:null;
+   return direct;
+  }
+  if(!anchor||at-anchor.at>FLOW_AGE||anchor.aspect!==aspect||anchor.w!==w||anchor.h!==h){anchor=null;return null;}
+  const profile=coneMotionProfile(colors,w,h,aspect);if(!profile){anchor=null;return null;}
+  const left=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees-anchor.width/2));
+  const right=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees+anchor.width/2));
+  if(!left||!right||Math.abs(left.shift-right.shift)>3){anchor=null;return null;}
+  return {degrees:norm(anchor.degrees+(left.shift+right.shift)/2),confidence:Math.min(left.score,right.score)*.65,
+   method:"flow",anchorAt:anchor.at,anchorDegrees:anchor.degrees};
+ }
+ return {sample,reset};
 }
 // A single-slot processor. No stale frame queue, no retry loop inside the
 // worker; if the host blocks workers the existing bounded local detector stays available.
 function cameraProcessor({create=()=>new Worker("camera-worker.js"),schedule=setTimeout,cancel=clearTimeout}={}){
  let worker=null,disabled=false,pending=null,sequence=0;
- const local=(kind,colors,aspect)=>kind==="locate"?locateMinimap(colors,aspect):hybridConeHeading(colors,192,192,aspect);
+ const tracker=cameraFrameTracker();
+ const local=(kind,colors,aspect,at,key)=>{if(kind==="locate"){tracker.reset();return locateMinimap(colors,aspect);}return tracker.sample(colors,192,192,aspect,at,key);};
  function stop(){if(worker){worker.onmessage=worker.onerror=null;worker.terminate();worker=null;}}
  function finish(value){if(!pending)return;const p=pending;pending=null;cancel(p.timer);p.resolve(value);}
- function fail(){disabled=true;stop();if(pending){const p=pending;finish(local(p.kind,p.colors,p.aspect));}}
- function process(kind,colors,aspect){
+ function fail(){disabled=true;stop();if(pending){const p=pending;tracker.reset();finish(local(p.kind,p.colors,p.aspect,p.at,p.key));}}
+ function process(kind,colors,aspect,at=Date.now(),key=0){
   if(pending)return Promise.resolve(null);
-  if(disabled)return Promise.resolve(local(kind,colors,aspect));
+  if(disabled)return Promise.resolve(local(kind,colors,aspect,at,key));
   if(!worker)try{
    worker=create();worker.onmessage=e=>{if(pending&&e.data?.id===pending.id)finish(e.data.result??null);};worker.onerror=fail;
-  }catch{disabled=true;return Promise.resolve(local(kind,colors,aspect));}
+  }catch{disabled=true;return Promise.resolve(local(kind,colors,aspect,at,key));}
   return new Promise(resolve=>{
    const id=++sequence;
-   pending={id,kind,colors,aspect,resolve,timer:schedule(fail,kind==="locate"?1500:250)};
-   try{worker.postMessage({id,kind,colors,aspect});}catch{fail();}
+   pending={id,kind,colors,aspect,at,key,resolve,timer:schedule(fail,kind==="locate"?1500:250)};
+   try{worker.postMessage({id,kind,colors,aspect,at,key});}catch{fail();}
   });
  }
- return {process,close(){stop();finish(null);}};
+ return {process,close(){stop();finish(null);tracker.reset();}};
 }
 function cameraTracker(){
- let heading=null,missSince=null,count=0,accepted=0,rejected=0,lastAt=-Infinity,lastCandidate=null,jump=null;
- return {reset(){heading=null;missSince=null;count=0;lastAt=-Infinity;lastCandidate=null;jump=null;},sample(h,at,manual=false){
+ let heading=null,missSince=null,count=0,accepted=0,rejected=0,lastAt=-Infinity,lastCandidate=null,jump=null,verifiedAt=null,verifiedDegrees=null;
+ return {reset(){heading=null;missSince=null;count=0;lastAt=-Infinity;lastCandidate=null;jump=null;verifiedAt=verifiedDegrees=null;},sample(h,at,manual=false){
  if(!finite(at)||at<=lastAt)return heading&&heading.until>lastAt?heading:null;
  const elapsed=at-lastAt;if(elapsed>750){count=0;lastCandidate=null;jump=null;}lastAt=at;
+ if(h?.method==="flow"){
+  // Flow cannot initialize or renew the absolute-heading deadline. Accept it
+  // only if its source is the directly verified sample from this same tracker.
+  if(heading&&heading.until>at&&verifiedAt===h.anchorAt&&finite(verifiedDegrees)&&finite(h.anchorDegrees)&&
+   Math.abs(delta(verifiedDegrees,h.anchorDegrees))<=2&&at-verifiedAt<=FLOW_AGE&&finite(h.degrees)&&h.confidence>=.5&&
+   Math.abs(delta(verifiedDegrees,h.degrees))<=FLOW_MAX_TURN){
+   heading={degrees:norm(h.degrees),until:heading.until};missSince??=at;return heading;
+  }
+  h=null;
+ }
  if(h&&finite(h.degrees)&&h.confidence>=.25){missSince=null;count=lastCandidate!==null&&Math.abs(delta(lastCandidate,h.degrees))<=45?count+1:1;lastCandidate=h.degrees;accepted++;
  if(manual||count>=3||(heading&&heading.until>at)){
    const valid=heading&&heading.until>at,d=valid?delta(heading.degrees,h.degrees):0;
    // A one-frame icon or effect must not turn the compass backwards. Confirm
    // very large changes on the following sample, while accepting smaller fast pans.
    if(valid&&Math.abs(d)>100&&(!jump||at-jump.at>250||Math.abs(delta(jump.degrees,h.degrees))>40)){jump={degrees:h.degrees,at};return heading;}
-   jump=null;
+   jump=null;verifiedAt=at;verifiedDegrees=h.degrees;
    const alpha=1-Math.exp(-Math.min(150,Math.max(16,elapsed))/(Math.abs(d)>20?12:35));
    heading={degrees:valid?norm(heading.degrees+d*alpha):norm(h.degrees),until:at+1500};
  }
@@ -376,7 +461,7 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraProcessor,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateMinimap,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 
