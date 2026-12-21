@@ -1,5 +1,8 @@
 {
   "1.15.23": [
+    {"where":"Hidden Cube","change":"Improved player position refresh and stopping accuracy; unreliable guidance pauses instead of showing a misleading arrow."},
+    {"where":"Hidden Cube → Calibration","change":"Optional five-second minimap center setup, clearer position diagnostics and a labeled direction fallback."},
+    {"where":"Hidden Cube","change":"Tracks recognizable minimap terrain between position updates when reliable."},
     {"where":"Settings → Updates","change":"See short release highlights and recent update history."},
     {"where":"Companion startup","change":"Get an update reminder when AION 2 is closed. Choose Update now, Later or Skip version."}
   ],
