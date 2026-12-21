@@ -75,7 +75,11 @@ if($Bundle){
   if((Get-FileHash -LiteralPath $guardianArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7d4d3508c2daf007e06f9955f87f12ea599ffa11258ba0990ae655f41dc7374d'){throw 'Unexpected Sleepy Guardian voice archive checksum.'}
   $guardianTemp=Join-Path $temp 'sleepy-guardian-voice'
   Expand-Archive -LiteralPath $guardianArchive -DestinationPath $guardianTemp
-  Run 'node' @((Join-Path $root 'scripts/stage-raid-voices.mjs'),$dest,$voiceTemp,$guardianTemp)
+  $hussArchive=Join-Path $root 'Raid-Assistant-Huss-Huss-Huss-Opus.zip'
+  if((Get-FileHash -LiteralPath $hussArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb17a14d36a943292d9cb3978a8f2224e9a2ad5221e6dcdab836cf5a18382a7e'){throw 'Unexpected Huss Huss Huss voice archive checksum.'}
+  $hussTemp=Join-Path $temp 'huss-huss-huss-voice'
+  Expand-Archive -LiteralPath $hussArchive -DestinationPath $hussTemp
+  Run 'node' @((Join-Path $root 'scripts/stage-raid-voices.mjs'),$dest,$voiceTemp,$guardianTemp,$hussTemp)
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-navigation.mjs'))}
   $toolArgs=@((Join-Path $root 'scripts/add-companion-tools.mjs'),$dest)
   if($PrivateCombatIcons){
@@ -90,7 +94,7 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/test-combat-tracker.mjs'),$dest)
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-dps-meter.mjs'))}
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-shop-vision.mjs'))}
-  Write-Host 'All nine assistants and three manifest-validated offline voice packs staged for installer resources.'
+  Write-Host 'All nine assistants and four manifest-validated offline voice packs staged for installer resources.'
  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
 }else{Write-Host 'Host-only build (no local private plugin assets).'}
 Run 'node' @((Join-Path $root 'scripts/prepare.mjs'),$src)

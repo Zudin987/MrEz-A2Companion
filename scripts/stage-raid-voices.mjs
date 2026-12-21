@@ -1,4 +1,4 @@
-// Rebuild the base packs and stage the supplemental offline pack from hash-pinned Opus archives.
+// Rebuild the base packs and stage the supplemental offline packs from hash-pinned Opus archives.
 // Run after legacy archive tests; never modify the upstream source archive.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,12 +7,15 @@ import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 const dir=path.join(path.resolve(process.argv[2]),'boss-telegraph');
 const input=path.resolve(process.argv[3]);
-const supplementalInput=path.resolve(process.argv[4]);
+const supplementalInputs={
+ 'sleepy-guardian':path.resolve(process.argv[4]),
+ 'huss-huss-huss':path.resolve(process.argv[5])
+};
 const policy=JSON.parse(fs.readFileSync(new URL('./raid-voice-manifest.json',import.meta.url),'utf8'));
 assert.equal(policy.schema,1);const packs=policy.packs;
 assert.deepEqual(Object.keys(packs),['yandere','demon-lord']);
 const supplemental=policy.supplementalPacks;
-assert.deepEqual(Object.keys(supplemental),['sleepy-guardian']);
+assert.deepEqual(Object.keys(supplemental),Object.keys(supplementalInputs));
 const retain=new Set(policy.retainLegacy),retire=new Set(policy.retireLegacy);
 assert.equal(retain.size,policy.retainLegacy.length);assert.equal(retire.size,policy.retireLegacy.length);
 assert([...retain].every(text=>!retire.has(text)&&typeof text==='string'&&!/^boss(?:\s+says)?\s*:/i.test(text)));
@@ -73,11 +76,12 @@ mechanic=mechanic.replace(previewAnchor,'const preview = '+JSON.stringify(previe
 new vm.Script(mechanic);
 fs.writeFileSync(mechanicFile,mechanic);
 const finalRows=[...rows,...[...legacyIds].map(([text,id])=>({id,text,quote:false}))];
-const supplementalRows=JSON.parse(fs.readFileSync(path.join(supplementalInput,'voice-lines.json'),'utf8'));
-assert.deepEqual(supplementalRows,finalRows,'Supplemental voice catalogue differs from the final callouts');
-const supplementalHash=createHash('sha256').update(JSON.stringify(supplementalRows),'utf8').digest('hex');
+const supplementalHash=createHash('sha256').update(JSON.stringify(finalRows),'utf8').digest('hex');
 const supplementalAudio=new Map();
 for(const [key,label] of Object.entries(supplemental)){
+ const supplementalInput=supplementalInputs[key];
+ const supplementalRows=JSON.parse(fs.readFileSync(path.join(supplementalInput,'voice-lines.json'),'utf8'));
+ assert.deepEqual(supplementalRows,finalRows,'Supplemental voice catalogue differs from the final callouts: '+key);
  const info=JSON.parse(fs.readFileSync(path.join(supplementalInput,key,'voice-info.json'),'utf8'));
  assert.equal(info.voice,key);assert.equal(info.count,finalRows.length);assert.equal(info.format,'opus');
  assert.equal(info.base_catalog_sha256,catalogHash,'Supplemental base catalogue hash mismatch');
