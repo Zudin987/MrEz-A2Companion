@@ -1179,7 +1179,7 @@ plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body
  '            if let Some(state)=app.try_state::<AppState>() {',
  '                if let (Some(actor),Some(name))=(state.data_storage.local_player_id(),state.data_storage.local_character_name()) {',
  '                    let identity=format!("{}:{}",state.data_storage.own_server(),name);',
- '                    if opcode == [2,0x38] || opcode == [0x47,0x38] {companion_cooldowns::observe(opcode,body,actor,&identity);} else {companion_cooldowns::observe_buff(packet,actor,&identity);}',
+ '                    if matches!(opcode,[0x2a,0x38]|[0x2b,0x38]|[0x2c,0x38]|[0x33,0x36]) {companion_cooldowns::observe_buff(packet,actor,&identity);} else {companion_cooldowns::observe(opcode,body,actor,&identity);}',
  '                }',
  '            }',
  '        }'
@@ -1767,6 +1767,13 @@ pulseApp=replaceOnce(pulseApp,'            settings.set("dpsMeter.showMeter", "f
             }`,'new floater defaults off');
 prepared.set(appKey,pulseApp);
 let pulseData=prepared.get(dataPath);
+pulseData=replaceOnce(pulseData,'        let companion_skip_abyss_damage=if companion_in_abyss(&inner) {',`        if inner.companion_mode && inner.login_started.is_none() && inner.local_identity_from_game
+            && inner.local_player_id==Some(i64::from(target_id)) && actor_id!=target_id && !pdp.is_dot()
+            && pdp.specials().iter().any(|flag|matches!(flag,crate::entity::special_damage::SpecialDamage::ShieldBlock|crate::entity::special_damage::SpecialDamage::Parry|crate::entity::special_damage::SpecialDamage::PerfectBlock)) {
+            crate::plugins::companion_cooldowns::observe_defense(i64::from(target_id),true);
+        }
+        let companion_skip_abyss_damage=if companion_in_abyss(&inner) {`,'local block cooldown trigger before meter filter');
+
 pulseData=replaceOnce(pulseData,'        if companion_skip_abyss_damage{return;}',`        if inner.companion_mode && crate::plugins::companion_cooldowns::hit_enabled()
             && inner.login_started.is_none() && inner.local_identity_from_game
             && inner.current_map_id.is_some_and(|map|map>0)

@@ -567,8 +567,9 @@ console.log("PASS Training Lab matched duration personal best, consistency, and 
 // Global's 16 December stage labels must not rewrite old or non-Global history.
 {
  const before={mapId:610012,serverId:1506,start:Date.UTC(2026,11,15),targetName:"Boss"};
- const after={...before,start:Date.UTC(2026,11,16)};
+ const after={...before,start:Date.UTC(2026,11,16,6,30)};
  assert.equal(m.encounterLabel(before),"Boss · Stage 3");
+ assert.equal(m.encounterLabel({...before,start:Date.UTC(2026,11,16,6,29,59)}),"Boss · Stage 3");
  assert.equal(m.encounterLabel(after),"Boss · Stage 2");
  assert.equal(m.encounterLabel({...after,serverId:2106}),"Boss · Stage 2");
  assert.equal(m.encounterLabel({...after,serverId:2006}),"Boss · Stage 3");
@@ -578,7 +579,7 @@ console.log("PASS Training Lab matched duration personal best, consistency, and 
 console.log("PASS Season 2 stage renumbering by date, region and saved record");
 
 // Global-only enrage defaults, exact boss identity and user override.
-const s2Pace={...paceFixture,mapId:610011,npc:2300000,serverId:1101,start:Date.UTC(2026,11,16)};
+const s2Pace={...paceFixture,mapId:610011,npc:2300000,serverId:1101,start:Date.UTC(2026,11,16,6,30)};
 assert.equal(m.enrage(s2Pace,{}).remaining,200000);
 assert.equal(m.enrage(s2Pace,{"610011:2300000":240}).remaining,140000);
 assert.equal(m.enrage({...s2Pace,serverId:1001},{}),null);

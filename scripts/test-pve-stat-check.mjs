@@ -38,6 +38,14 @@ const ac=M.distribution(base,genus,'crit',armory);
 assert.equal(ac.armoryConflict,false);assert.equal(ac.rows.reduce((n,x)=>n+x.value,0),ac.total);
 assert.equal(ac.rows.find(x=>x.name.includes('Soul Bind')).value,30);
 assert.equal(ac.rows.find(x=>x.name.includes('Daevanion')).value,50);
+// A sixth Arcana and a separate Marchutan board are attributed from their
+// listed ratings, not guessed set bonuses or a hardcoded five-slot count.
+const season2Armory={items:Array.from({length:6},(_,i)=>({slot:41+i,arcana:true,main:[{id:'Critical',value:'10'},{id:'Accuracy',value:'5'}],soul:[],stones:[]})),boards:[{id:1,lines:['Critical Hit +20']},{id:2,lines:['Critical Hit +30','Accuracy +15','Critical Damage Boost +2%']}]};
+const s2crit=M.distribution(base,genus,'crit',season2Armory);
+assert.equal(s2crit.armoryConflict,false);
+assert.equal(s2crit.rows.find(x=>x.name==='Arcana · listed main ratings').value,60);
+assert.equal(s2crit.rows.find(x=>x.name.includes('Daevanion')).value,50);
+
 assert.equal(M.distribution(base,genus,'crit',{items:[{main:[{id:'Critical',value:'9000'}]}]}).armoryConflict,true);
 const html=fs.readFileSync(new URL('../dashboard/companion.html',import.meta.url),'utf8');
 const ui=fs.readFileSync(new URL('../dashboard/pve-stat-view.js',import.meta.url),'utf8');

@@ -11,18 +11,20 @@ static MODES:AtomicU8=AtomicU8::new(0);
 pub fn modes(cooldowns:bool,buffs:bool){
  let next=u8::from(cooldowns)|(u8::from(buffs)<<1);
  let old=MODES.swap(next,Ordering::AcqRel);
- if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();s.cut_stamps.clear();s.cast_stamps.clear();s.hit_stamps.clear();}if next&2==0{s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;}}
+ if old!=next{let mut s=live().lock().unwrap_or_else(|p|p.into_inner());if next&1==0{s.rows.clear();s.cut_stamps.clear();s.event_stamps.clear();s.bar=None;s.presses.clear();s.cast_stamps.clear();s.hit_stamps.clear();}if next&2==0{s.ended_buffs.clear();s.buff_triggers.clear();}if next==0{s.buffs.clear();s.clock=None;}}
 }
 pub fn tracking_enabled()->bool{MODES.load(Ordering::Acquire)!=0}
 pub fn wanted(op:&[u8])->bool{
  let m=MODES.load(Ordering::Relaxed);
- (m&1!=0&&(op==[2,0x38]||op==[0x47,0x38]))||(m&2!=0&&(op==[0x2a,0x38]||op==[0x2b,0x38]||op==[0x2c,0x38]||op==[0x33,0x36]))
+ (m&1!=0&&(op==[2,0x38]||op==[0x47,0x38]||op==[0xb3,0x3d]||op==[1,0x38]||op==[0,0x56]||op==[5,0x56]||op==[0x93,0xe2]))||(m!=0&&(op==[0x2a,0x38]||op==[0x2b,0x38]||op==[0x2c,0x38]||op==[0x33,0x36]))
 }
 // Generated numeric metadata is staged beside this module.
 include!("companion_cooldown_data.rs");
 fn charge_rule(id:u32)->Option<(u8,u32)>{s2_charge(id).map(|(max,ms,_)|(max,ms))}
 // Keep the existing exact non-charge IDs so saved combo rules still match.
 fn group(id:u32)->u32{if charge_rule(id).is_some(){s2_group(id)}else{id}}
+// Brawler stance variants share a cooldown; preserve exact combo timestamps.
+fn row_group(id:u32)->u32{if (19_000_000..20_000_000).contains(&id){s2_group(id)}else{group(id)}}
 
 struct Reader<'a>{bytes:&'a [u8],at:usize}
 impl<'a> Reader<'a>{
@@ -114,7 +116,8 @@ fn note_cast(s: &mut State, cast: &Cast) {
 
 fn record_cast(s: &mut State, cast: Cast, now: Instant) {
     note_cast(s, &cast);
-    let id=group(cast.skill);
+    s.presses.remove(&s2_group(cast.skill));
+    let id=row_group(cast.skill);
     let prior = s.rows.get(&id);
     if prior.and_then(|skill| skill.last_cast).is_some_and(|(skill, sequence, at)| {
         skill == cast.skill && sequence == cast.sequence
@@ -190,7 +193,7 @@ fn record_cast(s: &mut State, cast: Cast, now: Instant) {
 
 fn record_update(s: &mut State, skill: u32, ms: u32, now: Instant) {
     // The server may report a group instead of the selected variant.
-    let id = s.rows.iter().filter(|entry|s2_group(*entry.0)==s2_group(skill)).max_by_key(|(_,r)|r.at).map(|(&id,_)|id).unwrap_or_else(||group(skill));
+    let id = s.rows.iter().filter(|entry|s2_group(*entry.0)==s2_group(skill)).max_by_key(|(_,r)|r.at).map(|(&id,_)|id).unwrap_or_else(||row_group(skill));
     let old = s.rows.get(&id);
     let charge = old.and_then(|entry| entry.charge).or_else(|| {
         charge_rule(skill).map(|(max, interval)| Charges {
@@ -217,15 +220,15 @@ fn record_update(s: &mut State, skill: u32, ms: u32, now: Instant) {
 }
 
 #[derive(Clone)]
-struct Buff{abnormal:u32,deadline:Instant,caster:i32}
+struct Buff{abnormal:u32,deadline:Instant,caster:i32,observed:Instant}
 
 #[derive(Default)]
-struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,cast_stamps:BTreeMap<u32,(i64,u8)>,hit_stamps:BTreeMap<u32,i64>,buff_triggers:BTreeMap<(u32,Option<u32>),i64>,cut_stamps:BTreeMap<u32,(u8,Instant)>,buffs:BTreeMap<i32,Buff>,ended_buffs:BTreeSet<u32>,clock:Option<i64>}
+struct State{actor:Option<i64>,identity:String,rows:BTreeMap<u32,Skill>,cast_stamps:BTreeMap<u32,(i64,u8)>,hit_stamps:BTreeMap<u32,i64>,buff_triggers:BTreeMap<(u32,Option<u32>),i64>,cut_stamps:BTreeMap<u32,(u8,Instant)>,event_stamps:BTreeMap<(bool,u32,usize),Instant>,bar:Option<BTreeMap<u8,Vec<u32>>>,presses:BTreeMap<u32,Instant>,buffs:BTreeMap<i32,Buff>,ended_buffs:BTreeSet<u32>,clock:Option<i64>}
 static LIVE:OnceLock<Mutex<State>>=OnceLock::new();
 fn live()->&'static Mutex<State>{LIVE.get_or_init(||Mutex::new(State::default()))}
 fn reset_if(s:&mut State,actor:Option<i64>,identity:&str){
  if s.actor!=actor||s.identity!=identity||actor.is_none()||identity.is_empty(){
-  s.rows.clear();s.cut_stamps.clear();s.cast_stamps.clear();s.hit_stamps.clear();s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
+  s.rows.clear();s.cut_stamps.clear();s.event_stamps.clear();s.bar=None;s.presses.clear();s.cast_stamps.clear();s.hit_stamps.clear();s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
  }
 }
 pub fn clear(){let mut s=live().lock().unwrap_or_else(|p|p.into_inner());*s=State::default();}
@@ -241,14 +244,67 @@ fn apply_cast_cuts(s:&mut State,id:u32,seq:u8,now:Instant){
  if s.cut_stamps.get(&id).is_some_and(|(old,at)|*old==seq&&now.saturating_duration_since(*at)<Duration::from_millis(400)){return}
  if s.cut_stamps.len()>=LIMIT&&!s.cut_stamps.contains_key(&id){if let Some(old)=s.cut_stamps.iter().min_by_key(|(_,v)|v.1).map(|(&id,_)|id){s.cut_stamps.remove(&old);}}
  s.cut_stamps.insert(id,(seq,now));
- for &(delta,ratio,groups) in cuts {
-  for (&skill,row) in &mut s.rows {
-   if !groups.contains(&s2_group(skill)){continue}
-   let adjust=|end:Instant|{let left=end.saturating_duration_since(now).as_millis().min(u128::from(MAX_MS)) as i64; if left==0{return end} let change=if ratio{left*i64::from(delta)/10_000}else{i64::from(delta)};deadline(now,(left+change).clamp(0,i64::from(MAX_MS))as u32)};
-   row.deadline=adjust(row.deadline);row.estimated=true;
-   if let Some(charge)=&mut row.charge{*charge=charge.projected(now);if let Some(next)=charge.next {charge.next=Some(adjust(next));charge.estimated=true;}}
+ for &(delta,ratio,groups) in cuts {adjust_rows(s,delta,ratio,groups,now);}
+}
+fn adjust_rows(s:&mut State,delta:i32,ratio:bool,groups:&[u32],now:Instant){
+ for (&skill,row) in &mut s.rows {
+  if !groups.contains(&s2_group(skill)){continue}
+  let adjust=|end:Instant|{let left=end.saturating_duration_since(now).as_millis().min(u128::from(MAX_MS)) as i64; if left==0{return end} let change=if ratio{left*i64::from(delta)/10_000}else{i64::from(delta)};deadline(now,(left+change).clamp(0,i64::from(MAX_MS))as u32)};
+  row.deadline=adjust(row.deadline);row.estimated=true;
+  if let Some(charge)=&mut row.charge{*charge=charge.projected(now);if let Some(next)=charge.next {charge.next=Some(adjust(next));charge.estimated=true;}}
+ }
+}
+fn defense(s:&mut State,block:bool,now:Instant){
+ let active:BTreeSet<u32>=s.buffs.values().filter(|b|b.deadline>now).map(|b|b.abnormal).collect();
+ for id in active{
+  for (i,&(delta,ratio,groups,gap)) in s2_event_cuts(block,id).iter().enumerate(){
+   let key=(block,id,i);
+   if gap>0 && s.event_stamps.get(&key).is_some_and(|at|now.saturating_duration_since(*at)<Duration::from_millis(u64::from(gap))){continue}
+   if gap>0{s.event_stamps.insert(key,now);}
+   adjust_rows(s,delta,ratio,groups,now);
   }
  }
+}
+pub(crate) fn observe_defense(actor:i64,block:bool){
+ if !hit_enabled(){return}
+ let mut s=live().lock().unwrap_or_else(|p|p.into_inner());
+ if s.actor==Some(actor)&&hit_enabled(){defense(&mut s,block,Instant::now());}
+}
+
+// Full/changed quick slots and loadout switch frames. A partial or invalid
+// frame never replaces the previous confirmed skill bar.
+fn parse_bar(op:&[u8],body:&[u8])->Option<BTreeMap<u8,Vec<u32>>>{
+ let mut r=Reader{bytes:body,at:0};let mut bar=BTreeMap::new();
+ let loadout=op==[0x93,0xe2];
+ let number=if loadout{r.byte()?}else{0};
+ let n=if loadout{u32::from(r.byte()?)}else{r.var()?};
+ if n>64{return None}
+ for _ in 0..n{
+  let (slot,kind,skill,stack)=if loadout{
+   if r.byte()?!=3{if (0..8).all(|i|bar.contains_key(&i)){return Some(bar)}else{return None}}
+   if r.byte()?!=number{return None}
+   let slot=r.byte()?;let skill=r.u32()?;let count=u32::from(r.byte()?);
+   (slot,0,skill,count)
+  }else{
+   let flags=r.byte()?;if flags>1{return None}
+   let slot=r.byte()?;let kind=r.byte()?;r.take(12)?;let skill=r.u32()?;
+   let count=if flags==1{r.var()?}else{0};(slot,kind,skill,count)
+  };
+  if stack>16{return None}
+  let mut skills=Vec::new();
+  if kind==0&&s2_use(skill){skills.push(s2_group(skill));}
+  for _ in 0..stack{let id=r.u32()?;if kind==0&&s2_use(id){skills.push(s2_group(id));}}
+  if !loadout{r.take(6)?;}
+  if bar.insert(slot,skills).is_some(){return None}
+ }
+ if !r.done(){return None}
+ if loadout&&!(0..8).all(|i|bar.contains_key(&i)){return None}
+ Some(bar)
+}
+fn skill_press(body:&[u8])->Option<u32>{
+ if body.len()!=7{return None}
+ let id=u32::from_le_bytes(body[3..].try_into().ok()?);
+ (s2_use(id)&&s2_base(id).is_some()).then_some(id)
 }
 pub fn observe(opcode:&[u8],body:&[u8],actor:i64,identity:&str){
  if actor<=0||actor>i32::MAX as i64||identity.is_empty(){return}
@@ -266,6 +322,28 @@ pub fn observe(opcode:&[u8],body:&[u8],actor:i64,identity:&str){
     record_cast(&mut s,c,now);
    } else { note_cast(&mut s,&c); }
   }
+ }else if opcode==[0xb3,0x3d]||opcode==[1,0x38]{
+  let Some(id)=skill_press(body)else{return};
+  let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
+  if !hit_enabled(){return}
+  // A press alone does not confirm a cast: never consume charges, emit a
+  // hit/cast event, or overwrite a running server timer. A fresh non-charge
+  // skill can display an estimated timer until the authoritative cast/update.
+  s.presses.retain(|_,t|now.saturating_duration_since(*t)<Duration::from_secs(1));
+  let key=row_group(id);
+  if s.presses.contains_key(&s2_group(id)){return}
+  if s.presses.len()<LIMIT{s.presses.insert(s2_group(id),now);}
+  if charge_rule(id).is_none()&&s.rows.get(&key).is_none_or(|row|row.deadline<=now&&row.charge.is_none()){
+   if let Some(ms)=s2_base(id).filter(|&ms|ms>0){
+    put(&mut s,key,Skill{estimated:true,at:now,deadline:deadline(now,ms),charge:None,last_cast:None});
+   }
+  }
+ }else if opcode==[0,0x56]||opcode==[5,0x56]||opcode==[0x93,0xe2]{
+  let Some(bar)=parse_bar(opcode,body)else{return};
+  let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
+  if !hit_enabled(){return}
+  if opcode==[5,0x56]{if let Some(old)=s.bar.as_mut(){old.extend(bar);}}
+  else if bar.values().any(|ids|!ids.is_empty()){s.bar=Some(bar);}
  }else if opcode==[0x47,0x38]{
   let Some(rows)=updates(body)else{return};
   let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
@@ -288,7 +366,7 @@ fn rows_at(s:&State,now:Instant)->Vec<Row> {
         let ns = at.saturating_duration_since(now).as_nanos();
         ns.div_ceil(1_000_000) as u64
     };
-    s.rows.iter().map(|(&id,skill)| {
+    s.rows.iter().filter(|(id,_)|s.bar.as_ref().is_none_or(|bar|bar.values().all(Vec::is_empty)||bar.values().flatten().any(|&active|active==s2_group(**id)))).map(|(&id,skill)| {
         let charge = skill.charge.map(|charge| charge.projected(now));
         Row {
             id,
@@ -357,14 +435,24 @@ fn note_buff(s:&mut State,a:Applied,now:Instant,wall:i64,added:bool){
  let left=end.saturating_sub(s.clock.unwrap_or(0)).saturating_sub(wall);
  if left<=0||left>i64::from(MAX_MS){s.buffs.remove(&a.instance);return}
  if !s.buffs.contains_key(&a.instance)&&s.buffs.len()>=LIMIT{if let Some(key)=s.buffs.iter().min_by_key(|(_,v)|v.deadline).map(|(&id,_)|id){s.buffs.remove(&key);}}
- s.buffs.insert(a.instance,Buff{abnormal:a.abnormal,deadline:deadline(now,left as u32),caster:a.caster});
+ s.buffs.retain(|_,b|b.deadline>now);
+ s.buffs.insert(a.instance,Buff{abnormal:a.abnormal,deadline:deadline(now,left as u32),caster:a.caster,observed:now});
+ static STACK_LIMITS:OnceLock<std::collections::HashMap<u32,u32>>=OnceLock::new();
+ let limits=STACK_LIMITS.get_or_init(||abnormal::stack_limits(include_str!("../../../src/data/abnormals.json")));
+ if let Some(&limit)=limits.get(&a.abnormal).filter(|&&n|n>0){
+  while s.buffs.values().filter(|b|b.abnormal==a.abnormal).count()>limit as usize {
+   let Some(old)=s.buffs.iter().filter(|(id,b)|**id!=a.instance&&b.abnormal==a.abnormal)
+    .min_by_key(|(_,b)|b.observed).map(|(&id,_)|id)else{break};
+   s.buffs.remove(&old);
+  }
+ }
 }
 pub fn observe_buff(packet:&[u8],actor:i64,identity:&str){
- if MODES.load(Ordering::Relaxed)&2==0||actor<=0||identity.is_empty(){return}
+ if !tracking_enabled()||actor<=0||identity.is_empty(){return}
  let Some(record)=abnormal::parse(packet)else{return};
  let now=Instant::now();let wall=wall_ms();
  let mut s=live().lock().unwrap_or_else(|p|p.into_inner());reset_if(&mut s,Some(actor),identity);
- if MODES.load(Ordering::Relaxed)&2==0{return}
+ if !tracking_enabled(){return}
  match record{
  Record::Added(a) if i64::from(a.entity)==actor=>{if a.length_ms.is_some_and(|n|n>0&&n<=i64::from(MAX_MS)){note_buff_trigger(&mut s,&a,wall);}note_buff(&mut s,a,now,wall,true);},
  Record::Changed(a) if i64::from(a.entity)==actor=>{if a.restarted&&a.length_ms.is_some_and(|n|n>0&&n<=i64::from(MAX_MS)){note_buff_trigger(&mut s,&a,wall);}note_buff(&mut s,a,now,wall,false);},
@@ -511,3 +599,34 @@ pub fn resources()->(usize,usize){
  (state.rows.len(),state.buffs.len())
 }
 
+
+#[cfg(test)]
+mod hardening_tests {
+ use super::*;
+ #[test] fn brawler_shared_row_preserves_exact_casts() {
+  let mut s=State::default();let now=Instant::now();
+  for (i,id) in [19150000,19160000].into_iter().enumerate(){
+   record_cast(&mut s,Cast{actor:1,skill:id,sequence:i as u8,cooldown:10000,charges:None,recharge:None},now+Duration::from_secs(i as u64));
+  }
+  assert_eq!(s.rows.len(),1);assert_eq!(s.cast_stamps.len(),2);
+ }
+ #[test] fn block_cut_requires_active_buff() {
+  let mut s=State::default();let now=Instant::now();
+  record_update(&mut s,11110000,5000,now);
+  defense(&mut s,true,now);assert_eq!(rows_at(&s,now)[0].remaining,5000);
+  s.buffs.insert(1,Buff{abnormal:111100001,deadline:deadline(now,500),caster:1,observed:now});
+  defense(&mut s,true,now);assert_eq!(rows_at(&s,now)[0].remaining,4900);
+ }
+ #[test] fn game_table_stack_caps(){
+  let mut s=State::default();let now=Instant::now();
+  for instance in 1..=6{
+   note_buff(&mut s,Applied{entity:1,instance,abnormal:163000003,length_ms:Some(10000),end_ms:Some(20000),caster:1,level:1,skill:None,restarted:false},now+Duration::from_millis(instance as u64),10000,true);
+  }
+  assert_eq!(s.buffs.len(),4);assert!(!s.buffs.contains_key(&1));assert!(s.buffs.contains_key(&6));
+ }
+ #[test] fn press_and_partial_bar_validation(){
+  let mut b=vec![0;3];b.extend(19150000u32.to_le_bytes());
+  assert_eq!(skill_press(&b),Some(19150000));assert!(skill_press(&b[..6]).is_none());
+  assert!(parse_bar(&[0x93,0xe2],&[1,1,2]).is_none());
+ }
+}
