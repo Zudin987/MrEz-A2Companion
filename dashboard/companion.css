@@ -513,3 +513,22 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 
 /* Keep PvE controls mounted but show one coherent section at a time. */
 .pve-subpage{display:grid;gap:14px;min-width:0}.pve-subpage[hidden]{display:none}.pve-page #pve-tabs{margin:0}.pve-page #pve-tabs button{flex:1;min-width:0}
+
+
+/* Non-modal, dashboard-only update reminder. Never an in-game overlay. */
+.update-reminder{position:fixed;top:68px;right:16px;z-index:60;width:min(370px,calc(100vw - 32px));max-height:calc(100vh - 84px);overflow:auto;padding:16px;border:1px solid var(--border);border-top:2px solid var(--ok);border-radius:var(--radius);background:var(--panel);box-shadow:0 12px 36px #0008}
+.update-reminder header{display:flex;justify-content:space-between;align-items:center;gap:8px;background:transparent;padding:0;border:0;height:auto;position:static}
+.update-reminder header small{font-size:10px;letter-spacing:.08em;color:var(--ok);font-weight:650}
+#update-reminder-version{color:var(--ok);font-size:13px;font-weight:650;white-space:nowrap}
+.update-notes{list-style:none;padding:0;margin:8px 0;display:grid;gap:7px}
+.update-notes li{border-left:2px solid var(--border);padding-left:10px;line-height:1.35;font-size:13px;overflow-wrap:anywhere}
+.update-notes li b{display:block;color:var(--text);font-size:12px}
+.update-notes li span{color:var(--muted)}
+.update-reminder p{font-size:12px}
+.update-reminder-links{display:flex;justify-content:space-between;gap:8px;margin-top:6px;flex-wrap:wrap}
+.update-reminder-links button{min-height:28px;padding:4px 0;font-size:11px;color:var(--muted);background:transparent;border:none}
+.update-highlights{margin:12px 0;padding:12px;background:var(--inset);border-radius:8px}
+.update-highlights h3{font-size:14px;margin:0}
+.update-history{margin-top:14px;border-top:1px solid var(--border);padding-top:10px}
+.update-history article{margin-top:10px;border-bottom:1px solid var(--border);padding-bottom:7px}
+.update-history article:last-child{border:0}

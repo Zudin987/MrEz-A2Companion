@@ -1,6 +1,6 @@
 # Changelog
 
-Write each release's user-facing changes in `docs/releases/<version>.md` before publication. Existing historical notes are preserved in `docs/release-notes-history.json`. If no dedicated note exists, the release workflow links to the complete comparison with the previous stable release.
+Write each release's user-facing changes in `docs/releases/<version>.md` before publication. Also add up to five short, nontechnical highlights in `docs/update-notes.json` under the exact release version: `where` (feature/menu), `change` (what the user will notice). These are shown in the app and signed with the update feed. Never copy technical PR details or private features into this catalog. Existing historical notes are preserved in `docs/release-notes-history.json`. If no dedicated note exists, the release workflow links to the complete comparison with the previous stable release.
 
 ## 1.15.1
 

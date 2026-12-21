@@ -708,7 +708,7 @@ async function refresh(){
    const connectionText=locked?"Connected":debug.aion2Window?"Waiting for game data":"Game not detected";if(conn.querySelector("span").textContent!==connectionText)conn.querySelector("span").textContent=connectionText;
    setText("character",locked?(capture.characterName||"Identifying…"):"—");
    if(gameState==="error"&&lastNotice==="trueConnection unavailable. Open Troubleshooting to reconnect.")dismissNotice();
-   gameState=locked?"connected":debug.aion2Window?"waiting":"offline";
+   gameState=locked?"connected":debug.aion2Window?"waiting":"offline";if(debug.aion2Window)$("update-reminder").hidden=true;
    const m=locked&&capture.companionMap>0?capture.companionMap:null;
    currentMap=m;updateSessionContext(connectionContext(gameState,m,capture.serverId,capture.characterName));setText("map",m==null?"—":"Map "+m);
    setText("zone",[20,21,22,23].includes(m)?"Abyss":m==null?"Unknown":[600081,600082,600083].includes(m)?"Ludra":[620021,620022].includes(m)?"Sanctuary":m>=600000?"Instance":"Field / town");
@@ -726,7 +726,7 @@ async function refresh(){
   updateConnectionGuide();renderOverlayCheck();
   if(activeTab==="pve-stat")await pveRefresh();
   if(activeTab==="diagnostics")await readProbe();
-  if(activeTab==="preferences")await readUpdate();
+  if(activeTab==="preferences"||Date.now()-lastUpdateRead>=15000)await readUpdate();
  }finally{refreshing=false}
 }
 for(const b of document.querySelectorAll(".rail nav button"))b.addEventListener("click",()=>nav(b.dataset.tab));
@@ -1041,19 +1041,47 @@ async function readProbe(){if(!invoke||probeReading)return;probeReading=true;con
 async function copyDiagnostic(text){try{await navigator.clipboard.writeText(text);say("Copied to clipboard.")}catch{say("Clipboard unavailable. Select and copy the text manually.",true)}}
 $("copy-details").addEventListener("click",()=>{let summary;try{summary=JSON.parse($("details").textContent)}catch{summary={status:$("details").textContent}}if(lastDiagnosticCounts)summary.captureDiagnostics=lastDiagnosticCounts;copyDiagnostic(JSON.stringify({captureLocked:!!summary.captureLocked,gameDetected:!!summary.gameDetected,administrator:!!summary.administrator,error:summary.error?"Connection error":undefined,captureDiagnostics:lastDiagnosticCounts},null,2))});$("copy-probe").addEventListener("click",()=>copyDiagnostic($("probe-result").value));
 setText("installed-version",document.querySelector(".version").textContent.trim());
-let updateBusy=false,updateReading=false,updateEpoch=0;
+const installedUpdateHistory={};
+function updateVersionNumber(v){return String(v).replace(/^v/,"").split(".").map(Number)}
+function updateVersionCompare(a,b){const x=updateVersionNumber(a),y=updateVersionNumber(b);return x[0]-y[0]||x[1]-y[1]||x[2]-y[2]}
+function fillUpdateNotes(node,notes,limit=5){
+ const items=(Array.isArray(notes)?notes:[]).filter(n=>typeof n?.where==="string"&&typeof n?.change==="string").slice(0,limit);
+ const signature=JSON.stringify(items);if(node.dataset.notes===signature)return;node.dataset.notes=signature;node.replaceChildren();
+ for(const n of items){const li=document.createElement("li"),where=document.createElement("b"),change=document.createElement("span");where.textContent=n.where;change.textContent=n.change;li.append(where,change);node.append(li)}
+ if(!items.length){const li=document.createElement("li");li.textContent="No short highlights are available for this version.";node.append(li)}
+}
+function renderUpdateHistory(){
+ const node=$("update-history"),installed=$("installed-version").textContent;
+ const versions=Object.keys(installedUpdateHistory).filter(v=>updateVersionCompare(v,installed)<=0).sort((a,b)=>updateVersionCompare(b,a)).slice(0,5);
+ for(const v of versions){const article=document.createElement("article"),title=document.createElement("b"),notes=document.createElement("ul");notes.className="update-notes";title.textContent="v"+v+(updateVersionCompare(v,installed)===0?" · Installed":"");fillUpdateNotes(notes,installedUpdateHistory[v]);article.append(title,notes);node.append(article)}
+ if(!versions.length)node.textContent="No recent highlights available.";
+}
+let updateReminderVersion=null,updateReminderViewed=null;
+function renderUpdateContent(u){
+ const available=!!u.available,installed=$("installed-version").textContent.replace(/^v/,"");
+ $("update-highlights").hidden=!available&&!installedUpdateHistory[installed];
+ setText("update-highlights-title","What’s new in v"+(available?u.available:installed));
+ if(available||installedUpdateHistory[installed])fillUpdateNotes($("update-notes"),available?u.notes:installedUpdateHistory[installed]);
+ const show=u.prompt===true&&u.available!==updateReminderViewed&&!u.gameOpen&&!workspaceHidden&&!document.hidden&&!document.querySelector("dialog[open]")&&!updateBusy&&!$("update-install").disabled&&!$("update-install").hidden;
+ $("update-reminder").hidden=!show;
+ updateReminderVersion=show?u.available:null;
+ if(show){setText("update-reminder-version","v"+u.available);fillUpdateNotes($("update-reminder-notes"),u.notes,3)}
+}
+renderUpdateHistory();
+let updateBusy=false,updateReading=false,updateEpoch=0,lastUpdateRead=0;
 async function readUpdate(){
  if(!invoke||updateReading)return;
- updateReading=true;const revision=updateEpoch;
+ updateReading=true;lastUpdateRead=Date.now();const revision=updateEpoch;
  try{
   const u=await readNative("companion_update_status");
   if(revision!==updateEpoch)return;
-  setText("update-status",u.message);
+  setText("update-status",u.phase==="error"?"Couldn’t check or install the update. Try again later.":u.message);
+  $("update-status").title=u.phase==="error"?String(u.message||""):"";
   $("update-status").dataset.phase=u.phase;
   $("update-check").textContent=u.phase==="checking"?"Checking…":"Check for updates";
   $("update-install").textContent=u.gameOpen?"Restart Companion and install":u.phase==="retry"||u.phase==="error"?"Retry installation":"Install update";
   $("update-install").title=u.unsignedUpdate&&!u.unsignedOptIn?"Requires explicit unsigned update permission.":u.gameOpen?"Only Companion restarts; AION 2 can stay open.":"";
-  setText("update-version",u.available?"v"+u.available+(u.gameOpen?" · Manual install restarts Companion and interrupts tracking. Automatic installation waits for the game to close.":""):"");
+  setText("update-version",u.available?"v"+u.available:"");
   $("update-auto").checked=!!u.auto;
   $("update-unsigned-row").hidden=u.unsignedInstallation!==true;
   $("update-unsigned").checked=u.unsignedOptIn===true;
@@ -1061,19 +1089,29 @@ async function readUpdate(){
   const running=updateBusy||["checking","downloading","installing"].includes(u.phase);
   $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running||(u.unsignedUpdate===true&&u.unsignedOptIn!==true);
   $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available||u.installable===false;
- }catch(e){if(revision===updateEpoch&&!updateBusy){setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;$("update-check").disabled=false}}
- finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy&&activeTab==="preferences")readUpdate()}
+  renderUpdateContent(u);
+ }catch(e){if(revision===updateEpoch&&!updateBusy){renderUpdateContent({});setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;$("update-check").disabled=false}}
+ finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy)readUpdate()}
 }
 async function updateAction(command,args={}){
  if(!invoke||updateBusy)return;
  updateBusy=true;updateEpoch++;$("update-check").disabled=true;$("update-install").disabled=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;
- if(command==="companion_update_check")setText("update-status","Checking GitHub releases…");
+ if(command==="companion_update_check")setText("update-status","Checking for updates…");
  if(command==="companion_update_install")setText("update-status","Preparing verified installer…");
  try{await invoke(command,args)}
  catch(e){say(String(e),true)}
  finally{updateBusy=false;updateEpoch++;await readUpdate()}
 }
 $("update-check").addEventListener("click",()=>updateAction("companion_update_check"));
+$("update-reminder-now").addEventListener("click",()=>{$("update-reminder").hidden=true;nav("preferences");$("settings-updates").scrollIntoView({block:"start"});confirmSoftwareUpdate()});
+$("update-reminder-details").addEventListener("click",()=>{updateReminderViewed=updateReminderVersion;nav("preferences");$("settings-updates").scrollIntoView({block:"start"});$("update-reminder").hidden=true});
+async function dismissUpdateReminder(skip){
+ if(!updateReminderVersion||updateBusy)return;
+ const v=updateReminderVersion;$("update-reminder").hidden=true;
+ await updateAction("companion_update_remind",{version:v,skip});
+}
+$("update-reminder-later").addEventListener("click",()=>void dismissUpdateReminder(false));
+$("update-reminder-skip").addEventListener("click",()=>void dismissUpdateReminder(true));
 function confirmSoftwareUpdate(){
  const dialog=document.createElement("dialog");dialog.className="panel";dialog.id="software-update-dialog";dialog.setAttribute("aria-labelledby","software-update-title");
  const title=document.createElement("h2");title.id="software-update-title";title.textContent="Companion update";
@@ -1082,10 +1120,10 @@ function confirmSoftwareUpdate(){
  const actions=document.createElement("div");actions.className="update-actions";
  const later=document.createElement("button");later.type="button";later.textContent="Later";later.onclick=()=>dialog.close();
  const install=document.createElement("button");install.type="button";install.className="primary";install.id="software-update-confirm";install.textContent="Download & update";install.disabled=$("update-install").hidden||$("update-install").disabled;install.onclick=()=>{dialog.close();void updateAction("companion_update_install");};
- actions.append(later,install);dialog.append(title,detail,note,actions);document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+ actions.append(later,install);dialog.append(title,detail,note,actions);document.body.append(dialog);dialog.addEventListener("close",()=>{dialog.remove();void readUpdate()},{once:true});dialog.showModal();
 }
 async function openSoftwareUpdate(){
- nav("preferences");await readUpdate();$("settings-updates").scrollIntoView({block:"start"});if(!document.querySelector("dialog[open]"))confirmSoftwareUpdate();
+ nav("preferences");await readUpdate();$("settings-updates").scrollIntoView({block:"start"});if(!$("update-install").hidden&&!$("update-install").disabled&&!document.querySelector("dialog[open]"))confirmSoftwareUpdate();
 }
 $("update-install").addEventListener("click",confirmSoftwareUpdate);
 $("update-auto").addEventListener("change",()=>updateAction("companion_update_auto",{enabled:$("update-auto").checked}));
@@ -1130,8 +1168,9 @@ async function start(){
    try{await invoke("open_settings_window")}catch{}
    openExit();
   }),
-  subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;pveTabEpoch++;if(pveCurrent||pveBaseline)pveClear();syncVisibility()}),
-  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;syncVisibility();lastList=0;refresh()}),
+  subscribe(listenOwn,"companion-update-status",()=>{if(!workspaceHidden&&!document.hidden)void readUpdate()}),
+  subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;$("update-reminder").hidden=true;pveTabEpoch++;if(pveCurrent||pveBaseline)pveClear();syncVisibility()}),
+  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;lastUpdateRead=0;syncVisibility();lastList=0;refresh()}),
   subscribe(listen,"layout-editing",e=>{if(e.payload===false){layoutEpoch++;$("layout-state").hidden=true}}),
   subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":e.payload==="overlays"?"overlay-visibility":"preferences"))
  ]);
