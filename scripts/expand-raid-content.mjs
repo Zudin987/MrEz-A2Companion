@@ -727,7 +727,7 @@ const roadmapActions=[
   "Lovesick: rotate targets; avoid a second stack"
  ]
 ];
-const roadmapPolish={"afflicted-bakarma|cast|1804210":"Stack in the spear's rectangular share","afflicted-bakarma|cast|1804240":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804241":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804290":"Group inside the marked player's safe ring","afflicted-bakarma|cast|1804300":"Spread from the danger marker; stay in safe space","afflicted-bakarma|cast|1804350":"Move together to the green circle under Bakarma","multiverse-veltiras|cast|1802220":"Place your targeted circle on an energy orb; move away","multiverse-veltiras|cast|1802270":"Enter the dome matching your own mark","solemn-valkan|cast|1804100":"Marked: aim the charge through the called-color pillar","broodkeeper-nayatman|use|1605370":"Linked: separate to break tether, then reunite","manager-nasium|cast|1606200":"Hide behind a stone pillar to block the blade","decaying-durvati|cast|1604230":"Drop poison on small eggs; keep rocks clear; return close","decaying-durvati|cast|1604330":"Kill small hatchlings before they destroy shelter","decaying-durvati|cast|1805110":"Climb an intact outer rock","decaying-durvati|cast|1805120":"Climb to the top of a tall rock","nathara|cast|1805490":"Pick up a mirror fragment; guard toward incoming light","nathara|cast|1805530":"Split by number; bring both clones low and kill together","nazarak|cast|1805680":"Lead your ghost into a separate white circle; return close","wise-baumnute|cast|1805940":"Get behind the boss; use stagger skills","expanding-xyrepe|cast|1607970":"Pass through your spore color; dodge the other","awakened-alturadon|use|1806100":"Collect small energy orbs before the boss absorbs them","awakened-alturadon|cast|1806170":"Dodge alternating clone lanes inside the safe arena","awakened-alturadon|use|1806190":"Marked: bait the dash away from crystal pillars"};
+const roadmapPolish={"afflicted-bakarma|cast|1804210":"Stack in the spear's rectangular share","afflicted-bakarma|cast|1804240":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804241":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804290":"Group inside the marked player's safe ring","afflicted-bakarma|cast|1804300":"Move away from the targeted player","afflicted-bakarma|cast|1804350":"Move together to the green circle under Bakarma","multiverse-veltiras|cast|1802220":"Place your targeted circle on an energy orb; move away","multiverse-veltiras|cast|1802270":"Enter the dome matching your own mark","solemn-valkan|cast|1804100":"Marked: aim the charge through the called-color pillar","broodkeeper-nayatman|use|1605370":"Linked: separate to break tether, then reunite","manager-nasium|cast|1606200":"Hide behind a stone pillar to block the blade","decaying-durvati|cast|1604230":"Drop poison on small eggs; keep rocks clear; return close","decaying-durvati|cast|1604330":"Kill small hatchlings before they destroy shelter","decaying-durvati|cast|1805110":"Climb an intact outer rock","decaying-durvati|cast|1805120":"Climb to the top of a tall rock","nathara|cast|1805490":"Pick up a mirror fragment; guard toward incoming light","nathara|cast|1805530":"Split by number; bring both clones low and kill together","nazarak|cast|1805680":"Lead your ghost into a separate white circle; return close","wise-baumnute|cast|1805940":"Get behind the boss; use stagger skills","expanding-xyrepe|cast|1607970":"Pass through your spore color; dodge the other","awakened-alturadon|use|1806100":"Collect small energy orbs before the boss absorbs them","awakened-alturadon|cast|1806170":"Dodge alternating clone lanes inside the safe arena","awakened-alturadon|use|1806190":"Marked: bait the dash away from crystal pillars"};
 const stageThreeTempleActions={"1803570":"Use an outer updraft; glide toward the inner safe area","1803571":"Stay airborne; follow the moving boss","1803610":"Collect assigned souls while avoiding the rotating wall","1804640":"Jump into a teammate's bubble to free them","1804850":"Move sideways and jump each incoming ring","1804853":"Move sideways and jump each incoming ring","1804880":"Follow rotating wall gaps; reverse when the wall reverses","1804890":"Wait for rotation to stop; enter the blue safe cone","1804891":"Wait for rotation to stop; enter the blue safe cone","1804892":"Wait for rotation to stop; enter the blue safe cone","1804893":"Wait for rotation to stop; enter the blue safe cone"};
 function roadmapEntries(){
  const groups={
@@ -803,11 +803,12 @@ function actionableEntries(){
 // Show the known mechanic identity rather than an unsafe direction or quote.
 const templeMechanics=new Map([
  [1803570,'Storm phase — updraft mechanic'],[1803571,'Moving storm phase'],
+ [1803650,'Spin mechanic'],[1804830,'Dodge mechanic'],[1804870,'Rotating attack reverses'],[1804860,'Five-wave mechanic'],[1804810,'Double-line attack'],[1804620,'Inside then outside'],
  [1803600,'Soul-chain mechanic'],[1803610,'Rotating wall and souls'],
  [1803655,'Danger zone and trapped allies'],[1804640,'Bubble rescue mechanic'],
  [1804660,'Safe-circle sequence'],[1804680,'Water-wall mechanic'],
  [1804850,'Incoming waves'],[1804853,'Incoming waves'],
- [1804880,'Rotating wall mechanic'],[1804890,'Blue-stone cover mechanic'],
+ [1804880,'Rotating wall mechanic'],[1804890,'Diamond mechanic'],
  [1804891,'Blue-stone cover mechanic'],[1804892,'Blue-stone cover mechanic'],
  [1804893,'Blue-stone cover mechanic'],
 ]);
@@ -914,6 +915,33 @@ export function expandRaidContent(bundle){
   if(temple)scopeTempleCall(copy,e);
   d.calls.push(copy);used.add(c.k+'|'+c.id);
   for(const id of c.allowedMaps)d.contentKinds[id]=source.mapKinds[id];
+ }
+ // Global capture review (December 17–19): only boss windups, not clone hits.
+ const captureCalls=[
+  ['submerged-emon',1803650,'Spin mechanic'],
+  ['deep-sea-pydeon',1804830,'Dodge the incoming attack'],
+  ['deep-sea-pydeon',1804870,'Rotating attack — watch for reversal'],
+  ['deep-sea-pydeon',1804860,'Five-wave mechanic'],
+  ['deep-sea-pydeon',1804810,'Double-line attack'],
+  ['singing-ellyde',1804620,'Inside, then outside'],
+  ['solemn-valkan',1804010,'Targeted jump — dodge on impact'],
+  ['solemn-valkan',1804060,'Two expanding circle attacks'],
+  ['afflicted-bakarma',1804270,'Cleave — avoid the front'],
+  ['afflicted-bakarma',1804271,'Cleave — avoid the front'],
+  ['afflicted-bakarma',1804273,'Cleave — avoid the front'],
+  ['afflicted-bakarma',1804274,'Cleave — avoid the front'],
+ ];
+ for(const [boss,id,action] of captureCalls){
+  const b=d.bosses[boss];assert(b,'Capture boss missing: '+boss);
+  const temple=b.g===templeGroup;
+  const allowedMaps=temple?[...templeFamily]:[600121,600122,600123].filter(m=>d.groups[b.g].maps.includes(m));
+  if(!allowedMaps.length)continue;
+  if(d.calls.some(c=>c.b===boss&&c.t==='cast'&&Number(c.id)===id))continue;
+  b.s=[...new Set([...(b.s||[]),id])];
+  if(oldBosses.has(boss))intentionallyExtendedBosses.set(boss,JSON.stringify(b));
+  const call={k:'cast:'+id+':'+boss+':december-capture',t:'cast',id,b:boss,allowedMaps,act:addText({en:action})};
+  if(temple){call.templeFallback=addText({en:templeMechanics.get(id)});}
+  d.calls.push(call);
  }
  assert(d.calls.length>initial,'No verified callouts added');
  assert(d.calls.every(c=>!isRetired(c)),'Retired reactor call restored');

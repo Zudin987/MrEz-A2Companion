@@ -9,6 +9,8 @@ const upstream=path.resolve(process.argv[2] || path.join(root,'.upstream'));
 const pin="652a6da5bdf4acfb66135d5aee1db8e7a03c52c7";
 const actual=execFileSync('git',['-C',upstream,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
 if(actual!==pin) throw new Error('Wrong upstream commit: '+actual);
+import {applySeason2Data} from './season2-data.mjs';
+applySeason2Data(upstream);
 const patches={
   "src-tauri/src/capture/abnormal.rs": [
     ["impl Timeline {\n","/// Only current self-stat packets matter to the Companion runtime.\npub(crate) fn is_stat_packet(packet: &[u8]) -> bool {\n    let len = read_varint(packet, 0).length;\n    if len <= 0 { return false; }\n    let at = len as usize;\n    packet.get(at..at + 2).is_some_and(|op| op == STATS_CHANGED || op == ALL_STATS)\n}\n\nimpl Timeline {\n    /// Fold the latest stats directly into the current sheet. No per-entity\n    /// abnormal instances, stat history or copies of framed packets.\n    pub(crate) fn note_companion_stats(&mut self, ms: i64, packet: &[u8]) {\n        if !is_stat_packet(packet) { return; }\n        if let Some(Record::Stats { entity, values }) = parse(packet) {\n            if entity.is_some() { self.own = entity; }\n            if !values.is_empty() {\n                self.stat_base.apply(&StatEvent { ms, entity, whole_sheet: entity.is_none(), values });\n                self.stat_seq += 1;\n            }\n        }\n    }\n\n"],
@@ -655,6 +657,12 @@ prepared.set(dataPath,data);
 const streamPath='src-tauri/src/capture/stream_processor.rs';
 let stream=prepared.get(streamPath)||fs.readFileSync(path.join(upstream,streamPath),'utf8').replace(/\r\n/g,'\n');
 stream=replaceOnce(stream,'                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);','                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);\n                        self.data_storage.note_companion_spawn_hp(real_actor_id,current_hp.value);','actual spawn HP');
+import {season2Capture} from './season2-capture.mjs';
+stream=season2Capture(stream,replaceOnce);
+import {season2CombatAccuracy,season2Roster} from "./season2-combat-accuracy.mjs";
+stream=season2CombatAccuracy(stream,replaceOnce);
+const jobClassPath="src-tauri/src/entity/job_class.rs";
+prepared.set(jobClassPath,season2Roster(fs.readFileSync(path.join(upstream,jobClassPath),"utf8").replace(/\r\n/g,"\n"),replaceOnce));
 prepared.set(streamPath,stream);
 
 // Stage the new native journal alongside the existing plugin host. The frame
@@ -1075,6 +1083,14 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
 
  data=prepared.get(dataPath);
  data=replaceOnce(data,'        inner.mob_current_hp.insert(id, hp);',`        inner.mob_current_hp.insert(id, hp);
+        // A live value exceeding the spawn denominator disproves that denominator.
+        // Never promote an observed HP peak into trusted boss max HP.
+        if inner.spawn_hp_ids.contains(&id)&&inner.mob_hp_data.get(&id).is_none_or(|&max|max<=0||hp>max){
+            inner.spawn_hp_ids.remove(&id);
+            inner.companion_objectives.remove(&id);
+            if inner.companion_objective_focus.is_some_and(|(entity,_)|entity==id){inner.companion_objective_focus=None;}
+            if let Some(m)=inner.companion_meter.as_mut(){m.invalidate_target_hp(id);}
+        }
         if inner.spawn_hp_ids.contains(&id){if let Some(&max)=inner.mob_hp_data.get(&id){if let Some(m)=inner.companion_meter.as_mut(){m.target_hp(id,hp,max,now_ms());}}}`,'meter local HP timestamp');
  prepared.set(dataPath,data);
 
@@ -1153,6 +1169,7 @@ fn last_sent() ->`,"combat view identity");
 // Native local-only cooldown stream. The historical heal-alert ID is a
 // compatibility slot only; the staged invitation manifest and decoder are removed.
 prepared.set('src-tauri/src/plugins/companion_cooldowns.rs',fs.readFileSync(path.join(root,'native/companion_cooldowns.rs'),'utf8'));
+prepared.set('src-tauri/src/plugins/companion_cooldown_data.rs',fs.readFileSync(path.join(root,'native/companion_cooldown_data.rs'),'utf8'));
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_cooldowns;','cooldown native module');
 plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body.len());',[
@@ -1162,7 +1179,7 @@ plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body
  '            if let Some(state)=app.try_state::<AppState>() {',
  '                if let (Some(actor),Some(name))=(state.data_storage.local_player_id(),state.data_storage.local_character_name()) {',
  '                    let identity=format!("{}:{}",state.data_storage.own_server(),name);',
- '                    if opcode == [2,0x38] || opcode == [0x47,0x38] {companion_cooldowns::observe(opcode,body,actor,&identity);} else {companion_cooldowns::observe_buff(packet,actor,&identity);}',
+ '                    if matches!(opcode,[0x2a,0x38]|[0x2b,0x38]|[0x2c,0x38]|[0x33,0x36]) {companion_cooldowns::observe_buff(packet,actor,&identity);} else {companion_cooldowns::observe(opcode,body,actor,&identity);}',
  '                }',
  '            }',
  '        }'
@@ -1750,6 +1767,13 @@ pulseApp=replaceOnce(pulseApp,'            settings.set("dpsMeter.showMeter", "f
             }`,'new floater defaults off');
 prepared.set(appKey,pulseApp);
 let pulseData=prepared.get(dataPath);
+pulseData=replaceOnce(pulseData,'        let companion_skip_abyss_damage=if companion_in_abyss(&inner) {',`        if inner.companion_mode && inner.login_started.is_none() && inner.local_identity_from_game
+            && inner.local_player_id==Some(i64::from(target_id)) && actor_id!=target_id && !pdp.is_dot()
+            && pdp.specials().iter().any(|flag|matches!(flag,crate::entity::special_damage::SpecialDamage::ShieldBlock|crate::entity::special_damage::SpecialDamage::Parry|crate::entity::special_damage::SpecialDamage::PerfectBlock)) {
+            crate::plugins::companion_cooldowns::observe_defense(i64::from(target_id),true);
+        }
+        let companion_skip_abyss_damage=if companion_in_abyss(&inner) {`,'local block cooldown trigger before meter filter');
+
 pulseData=replaceOnce(pulseData,'        if companion_skip_abyss_damage{return;}',`        if inner.companion_mode && crate::plugins::companion_cooldowns::hit_enabled()
             && inner.login_started.is_none() && inner.local_identity_from_game
             && inner.current_map_id.is_some_and(|map|map>0)
