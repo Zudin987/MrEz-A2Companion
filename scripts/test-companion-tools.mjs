@@ -49,6 +49,10 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  const id='boss-telegraph',dir=path.join(bundle,id);
  const voice=vm.createContext({});voice.window=voice;vm.runInContext(read(id,'voice-packs.js'),voice);
  const packs=voice.BOSS_VOICE_PACKS;
+ const preview='Collect only your assigned color orbs.';
+ const catalog=vm.createContext({});catalog.window=catalog;
+ vm.runInContext(read(id,'mechanic-catalog.js'),catalog);
+ assert.equal(catalog.MechanicCatalog.preview,preview,'All voice previews must use the shared audition line');
  const voiceManifest=JSON.parse(read(id,'voice-manifest.json'));
  assert.equal(voiceManifest.schema,1);assert.equal(voiceManifest.count,voiceManifest.generated+voiceManifest.retained.length);assert.match(voiceManifest.catalogSha256,/^[a-f0-9]{64}$/);
  assert.deepEqual(Object.keys(packs),['yandere','demon-lord','sleepy-guardian']);
@@ -59,6 +63,8 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  assert(read(id,'voice-loader.js').includes('yandere|demon-lord|sleepy-guardian'));
  assert.deepEqual(fs.readdirSync(path.join(dir,'clips')).sort(),['demon-lord','sleepy-guardian','yandere']);
  for(const [key,pack] of Object.entries(packs)){
+  assert.match(pack.clips[preview]||'',/^\d{3}$/,'Missing audition clip for '+key);
+  assert(fs.existsSync(path.join(dir,'clips',key,pack.clips[preview]+'.js')),'Missing audition audio for '+key);
   assert.equal(Object.keys(pack.clips).length,voiceManifest.count);
   assert.equal(new Set(Object.values(pack.clips)).size,voiceManifest.count);
   for(const {text,id} of voiceManifest.retained)assert.equal(pack.clips[text],id);
@@ -69,6 +75,8 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  console.log('PASS final packaged '+(voiceManifest.count*voiceManifest.packs.length)+' offline clips in three packs.');
  // Exercise the actual packaged speech admission logic, independently of OS audio.
  const speech=read(id,'plugin.js');
+ assert(speech.includes('stopVoice(); say(MC.preview, "low",()=>engine.canPreview(),true);'),'Play selected voice must use the shared catalogue phrase');
+ assert(speech.includes('[clipId(MC.preview), clipId("Dodge."), clipId("Breath swipe. Dodge.")]'),'Warm the audition clip first');
  const begin=speech.indexOf('const priorities ='),end=speech.indexOf('// The built-in voice',begin);
  assert(begin>=0&&end>begin);
  let now=10000,stops=0;
