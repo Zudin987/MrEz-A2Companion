@@ -149,11 +149,24 @@ fn record_cast(s: &mut State, cast: Cast, now: Instant) {
                 interval = Some(recharge);
             }
         }
+        // A cast from a full charge bank reports one complete recharge interval.
+        if rule.is_some() && old.is_none() && capacity.is_some_and(|max|available==Some(max-1)) {
+            if let Some(ms)=reported_next { interval=Some(ms); }
+        }
         let known_full = capacity.is_some_and(|max| available == Some(max));
+        // Ruinous Blow's last charge locks the bank until the pending recharge
+        // plus one interval. The game's reported next time already includes this
+        // lock: never add the interval again to an authoritative report.
+        let lock_last = s2_charge(cast.skill).is_some_and(|(_,_,lock)|lock)
+            && available == Some(0) && old.is_some_and(|c|c.available==Some(1));
+        let predicted_lock = if lock_last && reported_next.is_none() {
+            old.and_then(|c|c.next).zip(interval).map(|(next,per)|deadline(next.max(now),per))
+        } else { None };
         let next = if known_full {
             None
         } else {
             reported_next.map(|ms| deadline(now, ms))
+                .or(predicted_lock)
                 .or_else(|| old.and_then(|charge| charge.next))
                 .or_else(|| (available == Some(0) && cast.cooldown > 0)
                     .then(|| deadline(now, cast.cooldown)))
@@ -163,7 +176,7 @@ fn record_cast(s: &mut State, cast: Cast, now: Instant) {
             next,
             capacity,
             interval,
-            estimated: cast.charges.is_none() && available.is_some(),
+            estimated: (cast.charges.is_none() && available.is_some()) || predicted_lock.is_some(),
         }
     });
     put(s, id, Skill {
@@ -422,6 +435,21 @@ mod tests{
     fn charge_row(s:&State, now:Instant)->(bool,Option<u8>,Option<u64>,bool) {
         let row=rows_at(s,now).remove(0);
         (row.charge_tracked,row.charges,row.next,row.estimated)
+    }
+
+    #[test]
+    fn ruinous_blow_locked_bank_recovers_one_then_the_other() {
+        let mut s=State::default();
+        let t=Instant::now();
+        let c=|sequence,charges,recharge|Cast{actor:1,skill:11100340,sequence,cooldown:20000,charges,recharge};
+        record_cast(&mut s,c(1,Some(1),Some(20000)),t);
+        record_cast(&mut s,c(2,Some(0),None),deadline(t,10000));
+        assert_eq!(charge_row(&s,deadline(t,21500)).1,Some(0));
+        assert_eq!(charge_row(&s,deadline(t,40000)).1,Some(1));
+        assert_eq!(charge_row(&s,deadline(t,60000)).1,Some(2));
+        record_cast(&mut s,c(3,Some(0),Some(38000)),deadline(t,42000));
+        assert_eq!(charge_row(&s,deadline(t,79999)).1,Some(0));
+        assert_eq!(charge_row(&s,deadline(t,80000)).1,Some(1));
     }
 
     #[test]

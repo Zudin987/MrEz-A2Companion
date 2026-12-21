@@ -156,7 +156,9 @@ const MeterLogic=(()=>{
  function season2Stage(v){const pair=stageRemap[v?.mapId],server=Number(v?.serverId),at=Number(v?.start);if(!pair||!Number.isSafeInteger(server)||server<=0||!Number.isFinite(at)||at<=0)return null;return pair[Math.floor(server/100)%10!==0&&at>=Date.UTC(2026,11,16)?1:0];}
  function encounterLabel(v,fallback="Encounter"){const name=String(v?.targetName||fallback),stage=season2Stage(v);return stage==null?name:/\bStage \d+\b/i.test(name)?name.replace(/\bStage \d+\b/i,"Stage "+stage):name+" · Stage "+stage;}
  function sameStage(a,b){return season2Stage(a)===season2Stage(b);}
- function enrageSeconds(view,durations){if(Number(view?.mapId)===600081)return null;return durations?.[String(view?.mapId??"")+":"+String(view?.npc??"")];}
+ // Dec 16+ verified Global encounter durations; custom exact-map entries win.
+ const season2Enrage={"610011:2300000":300,"610012:2300015":300,"610013:2300030":300,"600122:2311301":300,"600123:2321301":240};
+ function enrageSeconds(view,durations){if(Number(view?.mapId)===600081)return null;const key=String(view?.mapId??"")+":"+String(view?.npc??""),server=Number(view?.serverId),at=Number(view?.start);if(durations&&Object.prototype.hasOwnProperty.call(durations,key))return durations[key];return Number.isSafeInteger(server)&&server>0&&Math.floor(server/100)%10!==0&&at>=Date.UTC(2026,11,16)?season2Enrage[key]:null;}
  function enrage(view,durations){const seconds=enrageSeconds(view,durations);if(!predictionReady(view)||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
  // Linear full-health benchmark, not a forecast of the boss's mechanics.
  function bossIndicators(v,durations,showPace=true){

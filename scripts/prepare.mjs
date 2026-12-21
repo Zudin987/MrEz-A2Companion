@@ -659,6 +659,10 @@ let stream=prepared.get(streamPath)||fs.readFileSync(path.join(upstream,streamPa
 stream=replaceOnce(stream,'                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);','                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);\n                        self.data_storage.note_companion_spawn_hp(real_actor_id,current_hp.value);','actual spawn HP');
 import {season2Capture} from './season2-capture.mjs';
 stream=season2Capture(stream,replaceOnce);
+import {season2CombatAccuracy,season2Roster} from "./season2-combat-accuracy.mjs";
+stream=season2CombatAccuracy(stream,replaceOnce);
+const jobClassPath="src-tauri/src/entity/job_class.rs";
+prepared.set(jobClassPath,season2Roster(fs.readFileSync(path.join(upstream,jobClassPath),"utf8").replace(/\r\n/g,"\n"),replaceOnce));
 prepared.set(streamPath,stream);
 
 // Stage the new native journal alongside the existing plugin host. The frame
@@ -1079,6 +1083,14 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
 
  data=prepared.get(dataPath);
  data=replaceOnce(data,'        inner.mob_current_hp.insert(id, hp);',`        inner.mob_current_hp.insert(id, hp);
+        // A live value exceeding the spawn denominator disproves that denominator.
+        // Never promote an observed HP peak into trusted boss max HP.
+        if inner.spawn_hp_ids.contains(&id)&&inner.mob_hp_data.get(&id).is_none_or(|&max|max<=0||hp>max){
+            inner.spawn_hp_ids.remove(&id);
+            inner.companion_objectives.remove(&id);
+            if inner.companion_objective_focus.is_some_and(|(entity,_)|entity==id){inner.companion_objective_focus=None;}
+            if let Some(m)=inner.companion_meter.as_mut(){m.invalidate_target_hp(id);}
+        }
         if inner.spawn_hp_ids.contains(&id){if let Some(&max)=inner.mob_hp_data.get(&id){if let Some(m)=inner.companion_meter.as_mut(){m.target_hp(id,hp,max,now_ms());}}}`,'meter local HP timestamp');
  prepared.set(dataPath,data);
 

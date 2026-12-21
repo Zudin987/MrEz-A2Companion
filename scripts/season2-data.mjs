@@ -17,6 +17,12 @@ export function applySeason2Data(upstream){
   const updated={...old,...set}; for(const key of remove)delete updated[key];
   fs.writeFileSync(file,JSON.stringify(updated,null,2)+'\n');
  }
+ // December dungeon metadata: Emon is the final encounter, not Pydeon/Ellyde.
+ // Preserve the older Emon ID and add the stage-specific and Bakarma variants.
+ const bossesFile=path.join(upstream,'src/data/dungeon_bosses.json');
+ const bosses=JSON.parse(fs.readFileSync(bossesFile,'utf8'));
+ bosses.finalBosses=[...new Set([...bosses.finalBosses.filter(id=>![2301502,2301503].includes(id)),2301501,2300000,2300015,2300030,2301301,2311301,2321301])].sort((a,b)=>a-b);
+ fs.writeFileSync(bossesFile,JSON.stringify(bosses,null,2)+'\n');
  console.log('Applied Season 2 game data: '+Object.keys(delta.files).length+' tables');
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))applySeason2Data(path.resolve(process.argv[2]));
