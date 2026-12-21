@@ -901,7 +901,7 @@ body>.hud.detail-window.player-report{
 
 /* Both the card editor and the HUD use the same scoped variables. */
 .meter.is-standby{border-radius:var(--standby-radius,9px)}
-#meter.is-standby,.meter.is-standby:is(#standby-preview,#visual-standby-preview){opacity:calc(var(--overall)*var(--standby-idle,.7))}
+#meter.is-standby,.meter.is-standby:is(#standby-preview,#visual-standby-preview){opacity:calc(var(--overall)*var(--standby-idle,.45))}
 .meter.is-standby:is(#meter,#standby-preview,#visual-standby-preview):is(:hover,:focus-within){opacity:calc(var(--overall)*var(--standby-hover,1))}
 .standby-card [hidden],#meter-panel-appearance .setting[hidden]{display:none!important}
 .standby-card{--gold:var(--card-accent)}

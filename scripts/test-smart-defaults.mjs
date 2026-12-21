@@ -15,7 +15,7 @@ assert.equal(hp.visible,4);assert.equal(hp.limit,4);assert.equal(hp.age,true);as
 const meter=read('dps-meter');
 const manage=vm.runInNewContext(slice(meter,'const managedMeter=','let prefs=')+'managed');
 const m=manage({cp:false,showNow:false,record:false,standbyIdleOpacity:99,barFill:'glass',pvpTimeout:30});
-assert.equal(m.cp,true);assert.equal(m.showNow,true);assert.equal(m.record,false);assert.equal(m.standbyIdleOpacity,30);assert.equal(m.barFill,'glass');assert.equal(m.pvpTimeout,5);assert.equal(m.motionProtect,true);
+assert.equal(m.cp,true);assert.equal(m.showNow,true);assert.equal(m.record,false);assert.equal(m.standbyIdleOpacity,45);assert.equal(m.barFill,'glass');assert.equal(m.pvpTimeout,5);assert.equal(m.motionProtect,true);
 const cooldown=read('heal-alert');
 const outputPatch=cooldown.match(/^const outputPatch=.*?;$/m);
 assert.ok(outputPatch,'Cooldown alert output mapper missing from staged plugin');

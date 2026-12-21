@@ -1710,7 +1710,7 @@ try{
   const card=page.locator('.standby-card');
   assert.equal(await card.locator('.standby-wallpaper').evaluate(e=>getComputedStyle(e).opacity),'0.42');
    await page.mouse.move(500,500);
-   await page.waitForFunction(()=>Math.abs(Number(getComputedStyle(document.querySelector('.hud')).opacity)-.24)<.001);
+   await page.waitForFunction(()=>Math.abs(Number(getComputedStyle(document.querySelector('.hud')).opacity)-.36)<.001);
    await card.hover();
    await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.hud')).opacity)===.8);
    await card.getByRole('button',{name:'Open DPS Meter settings'}).click();
@@ -1747,13 +1747,13 @@ try{
   assert(await page.locator('#meter').evaluate(e=>e.classList.contains('has-matched-objective')));
   await fits(page.locator('.hud'),page,'Abyss boss / DPS / PvP stack');
   await preview(page,{path:path.join(output,'abyss-combat-stack.png')});
-  await page.evaluate(({boss,kda})=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,pvp:kda},accessories:{bosses:[boss],pvp:kda},prefs:{width:320,opacity:64,standbyIdleOpacity:30,standbyHoverOpacity:80}}),{boss,kda});
+  await page.evaluate(({boss,kda})=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,pvp:kda},accessories:{bosses:[boss],pvp:kda},prefs:{width:320,opacity:64,standbyIdleOpacity:45,standbyHoverOpacity:100}}),{boss,kda});
   await page.locator('.standby-card .combat-boss-card').getByText('65.4%').waitFor();
   assert(await page.locator('.standby-card .standby-pvp').isVisible());
   assert(!await page.locator('.combat-kda').isVisible());
   assert(await page.locator('#meter').evaluate(e=>e.querySelector('.combat-boss-stack').getBoundingClientRect().bottom<=e.querySelector('.standby-portrait').getBoundingClientRect().top+1));
   await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(510,550);
-  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-.6)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
+  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-.75)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
   const surface=await page.locator('#meter').evaluate(e=>{
    const boss=e.querySelector('.combat-boss-card'),pvp=e.querySelector('.standby-pvp'),stack=e.querySelector('.combat-boss-stack');
    const sides=node=>{const s=getComputedStyle(node);return ['Top','Right','Bottom','Left'].map(side=>parseFloat(s['border'+side+'Width']));};
@@ -1763,11 +1763,22 @@ try{
   assert([...surface.boss,...surface.pvp,...surface.stack].every(v=>v===0),'Nested card borders must be removed: '+JSON.stringify(surface));
   assert([surface.bossLine,surface.pvpLine].every(l=>l.content!=='none'&&l.height>0&&l.height<=2&&l.background!=='transparent'&&l.background!=='rgba(0, 0, 0, 0)'),'Thin independent dividers must remain visible: '+JSON.stringify(surface));
   await page.locator('.standby-portrait').hover();
-  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-.8)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
+  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-1)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
   await page.mouse.move(510,550);
-  await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-.6)<.02);
+  await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-.75)<.02);
   await fits(page.locator('.hud'),page,'standby Boss HP and KDA');
   await preview(page,{path:path.join(output,'standby-boss-kda.png')});
+  // Every stacked combination shares the same resting/hover opacity.
+  for(const [bosses,pvp] of [[[boss],null],[[],kda],[[],null]]){
+   await page.evaluate(({bosses,pvp})=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,pvp},accessories:{bosses,pvp},prefs:{width:320,opacity:64}}),{bosses,pvp});
+   const stacked=bosses.length>0||!!pvp;
+   await page.waitForFunction(stacked=>document.querySelector('#meter').classList.contains('has-combat-accessories')===stacked,stacked);
+   await page.mouse.move(510,550);
+   await page.waitForFunction(expected=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-expected)<.02,stacked?.75:.45);
+   await page.locator('.standby-portrait').hover();
+   await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-1)<.02);
+   await page.mouse.move(510,550);
+  }
   await page.evaluate(v=>emitWidget({...v,wallpaperRevision:0}),portraitFight);
   await page.locator('.combat-boss-stack').waitFor({state:'hidden'});await page.locator('.combat-kda').waitFor({state:'hidden'});
 
