@@ -28,6 +28,7 @@ function raidSnapshot(){
  walk();return hash.digest('hex');
 }
 const raidBefore=raidSnapshot();
+write(cube,'camera-worker.js',fs.readFileSync(new URL('../assistants/shared/camera-worker.js',import.meta.url),'utf8'));
 write(cube,'waypoint.js',fs.readFileSync(new URL('../assistants/shared/cube-waypoint.js',import.meta.url),'utf8'));
 for(const id of [cube]){
  write(id,'navigation.js',engine);
@@ -48,33 +49,35 @@ edit(cube,'panel.js',s=>{
   const navSelector=DirectionNavigation.targetSelector();
   let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0, navDisposed=false, cameraWanted=false;
   const regionInput=document.getElementById("cube-minimap-region"),northInput=document.getElementById("cube-north-up");
-  let region=null, autoRegion=null, nextSearch=0, configEdited=false;
+  let region=null, autoRegion=null, nextSearch=0, configEdited=false, cameraStarted=0;
   const calibration=DirectionNavigation.minimapCalibration();
   const cameraTracker=DirectionNavigation.cameraTracker();
-  function configure(persist=true){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;cameraTracker.reset();autoRegion=null;nextSearch=0;calibration.reset();navEpoch++;if(persist)void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
+  const cameraProcessor=DirectionNavigation.cameraProcessor();
+  function configure(persist=true){const p=regionInput.value.split(",").map(Number);region=p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[1]>=0&&p[2]>=40&&p[3]>=40&&p[2]<=500&&p[3]<=500&&p[0]+p[2]<=1000&&p[1]+p[3]<=1000?p:null;camera=null;cameraTracker.reset();autoRegion=null;nextSearch=0;calibration.reset();cameraProcessor.close();navEpoch++;if(persist)void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:northInput.checked}).catch(()=>{});}
   function editCalibration(){configEdited=true;configure();update();}
   regionInput.addEventListener("change",editCalibration);northInput.addEventListener("change",editCalibration);
   void a2.storage.get("cube-minimap-config").then(v=>{if(v&&!configEdited){regionInput.value=typeof v.region==="string"?v.region:"";northInput.checked=v.north===true;configure(false);update();}}).catch(()=>{});
   function sampleCamera(active){
-   if(navDisposed||!active||!northInput.checked){if(cameraWanted){cameraWanted=false;camera=null;cameraTracker.reset();navEpoch++;clearTimeout(navTimer);navTimer=null;}return;}
+   if(navDisposed||!active||!northInput.checked){if(cameraWanted){cameraWanted=false;camera=null;cameraTracker.reset();cameraProcessor.close();navEpoch++;clearTimeout(navTimer);navTimer=null;}return;}
    cameraWanted=true;
    if(navSampling||navTimer!==null)return;
-   navTimer=setTimeout(async()=>{navTimer=null;navSampling=true;const epoch=navEpoch;
+   navTimer=setTimeout(async()=>{navTimer=null;const live=model.snapshot();if(!navEnabled||!preferences.enabled||!live.running||live.paused||!live.targets.length){refreshNavigation(live);return;}navSampling=true;cameraStarted=Date.now();const epoch=navEpoch;
     try{
      const roi=region||autoRegion;
      if(!roi){
-      if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){calibration.observe(full.rect);autoRegion=calibration.propose(DirectionNavigation.locateMinimap(full.colors,full.rect.width/full.rect.height));if(!autoRegion&&calibration.pending())nextSearch=Date.now()+500;}}
+      if(Date.now()>=nextSearch){nextSearch=Date.now()+1500;const full=await a2.sampleCubeMinimap([0,0,1000,1000]);if(epoch===navEpoch&&full){calibration.observe(full.rect);const located=await cameraProcessor.process("locate",full.colors,full.rect.width/full.rect.height);if(epoch!==navEpoch)return;autoRegion=calibration.propose(located);if(!autoRegion&&calibration.pending())nextSearch=Date.now()+500;}}
      }else{
       const sample=await a2.sampleCubeMinimap(roi);
-      if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();if(!region){autoRegion=null;nextSearch=Date.now();return;}}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const h=sample&&DirectionNavigation.coneHeading(sample.colors,192,192,aspect);
-       camera=cameraTracker.sample(h,Date.now(),!!region);
-       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();nextSearch=Date.now()+500;}
+      if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();cameraProcessor.close();if(!region){autoRegion=null;nextSearch=Date.now();return;}}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const captured=Date.now();if(!sample)cameraProcessor.close();const h=sample&&await cameraProcessor.process("heading",sample.colors,aspect,captured,epoch+":"+roi.join(","));
+       if(epoch!==navEpoch)return;
+       camera=cameraTracker.sample(Date.now()-captured<=250?h:null,captured,!!region);
+       if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();cameraProcessor.close();nextSearch=Date.now()+500;}
       }
      }
     }
-    catch{if(epoch===navEpoch){camera=cameraTracker.sample(null,Date.now(),!!region);if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();nextSearch=Date.now()+500;}}}
+    catch{if(epoch===navEpoch){cameraProcessor.close();camera=cameraTracker.sample(null,Date.now(),!!region);if(!region&&cameraTracker.rediscover(Date.now())){autoRegion=null;calibration.invalidate();cameraTracker.reset();cameraProcessor.close();nextSearch=Date.now()+500;}}}
     finally{navSampling=false;if(!navDisposed)refreshNavigation();}
-   },region||autoRegion?34:250);
+   },region||autoRegion?Math.max(4,34-(Date.now()-cameraStarted)):250);
   }
   function refreshNavigation(state=model.snapshot()){
     if(navDisposed)return;
@@ -82,15 +85,18 @@ edit(cube,'panel.js',s=>{
     if(!navActive)navSelector.reset();
     const target=navActive?navSelector.choose(state.targets):null;
     announceProximity(target,state);
-    const positioned=navEnabled&&target&&!target.uncertain&&state.positionUntil>Date.now();
-    sampleCamera(!!positioned&&!state.positionOld);
+    const positioned=navEnabled&&target&&state.positionUntil>Date.now();
+    // Camera orientation belongs to the camera, not the position stream.
+    // Keep sampling during stationary or missing fixes; stop when no cube or
+    // when game/assistant is inactive. One in-flight capture, no frame backlog.
+    sampleCamera(!!(navEnabled&&navActive&&state.targets.length));
     if(panelVisible){
-      const status=!navEnabled?"Direction compass disabled":!northInput.checked?"North-up confirmation needed for camera tracking":regionInput.value.trim()&&!region?"Invalid override · searching automatically":!positioned?"Waiting for a positioned cube":state.positionOld?"Position stale · north-up fallback":camera?.until>Date.now()?"Camera tracking active":region||autoRegion?"Waiting for reliable camera direction":"Finding minimap · north-up fallback";
+      const status=!navEnabled?"Direction compass disabled":!northInput.checked?"North-up confirmation needed for camera tracking":regionInput.value.trim()&&!region?"Invalid override · searching automatically":!positioned?"Waiting for a positioned cube":state.positionOld?(camera?.until>Date.now()?"Camera tracking · last known position":"Position stale · north-up fallback"):camera?.until>Date.now()?"Camera tracking active":region||autoRegion?"Waiting for reliable camera direction":"Finding minimap · north-up fallback";
       setText("cube-camera-status",status);
     }
-    navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,projection:state.positionOld?null:state.projection,heading:{camera,travel:northInput.checked||state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
+    navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,uncertain:target.uncertain,projection:state.positionOld||target.uncertain?null:state.projection,heading:{camera,travel:northInput.checked||state.travelHeading===null?null:{degrees:state.travelHeading,until:state.headingUntil}}}:null);
   }
-  window.addEventListener("pagehide",()=>{navDisposed=true;navEpoch++;clearTimeout(navTimer);},{once:true});
+  window.addEventListener("pagehide",()=>{navDisposed=true;navEpoch++;cameraProcessor.close();clearTimeout(navTimer);},{once:true});
   const historyClear=document.getElementById("cube-clear-history");
   let discoveryLog=[],historyLoaded=false,historyCutoff=0,lastDiscoveries="";
   function syncDiscoveryHistory(state){
@@ -112,10 +118,10 @@ edit(cube,'panel.js',s=>{
     if(!preferences.enabled||!preferences.sound||!preferences.volume||!proximityVoice||window.companionQuiet||state.positionOld||target?.uncertain||!Number.isFinite(target?.distance)||state.inventoryOld)return;
     const synth=window.speechSynthesis,Speech=window.SpeechSynthesisUtterance;
     if(!synth||!Speech||synth.speaking||synth.pending||Date.now()-voiceAt<2000)return;
-    const milestone=[10,25,50,80].find(n=>target.distance<=n);
+    const cue=DirectionNavigation.proximityCue({...target,until:state.positionUntil},camera,Date.now());const milestone=cue?.milestone;
     const spot=target.spot, key=spot?JSON.stringify([spot.map,spot.cubeType,Math.round(spot.x/200),Math.round(spot.y/200),Math.round(spot.z/200)]):target.id;
     if(milestone===undefined||key==null||milestone>=(spoken.get(key)??Infinity))return;
-    try{const g=camera?.until>Date.now()?DirectionNavigation.guidance({...target,until:state.positionUntil},{camera},Date.now()):null;const direction=g?g.angle<45||g.angle>=315?", ahead":g.angle<135?", right":g.angle<225?", behind":", left":"";const utterance=new Speech((spot?.cubeType==="large"?"Large hidden cube":"Hidden cube")+", "+milestone+" metres"+direction);utterance.volume=preferences.volume/100;utterance.rate=1.1;synth.speak(utterance);spoken.set(key,milestone);voiceAt=Date.now();if(spoken.size>64)spoken.delete(spoken.keys().next().value);}catch{}
+    try{const utterance=new Speech((spot?.cubeType==="large"?"Large hidden cube":"Hidden cube")+", "+cue.text);utterance.volume=preferences.volume/100;utterance.rate=1.1;synth.speak(utterance);spoken.set(key,milestone);voiceAt=Date.now();if(spoken.size>64)spoken.delete(spoken.keys().next().value);}catch{}
   }
   const navToggle=document.getElementById("directional-navigation");
   navToggle.disabled=true;
@@ -132,14 +138,15 @@ edit(cube,'panel.js',s=>{
       refreshNavigation(state);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
- s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
- s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
- s=once(s,'if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());','if(name==="teleport-position"&&changed){viewRevision++;camera=null;cameraTracker.reset();navSelector.reset();navEpoch++;}\n      if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());');
- s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();navSelector.reset();spoken.clear();navEpoch++; }');
+ s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
+ s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
+ s=once(s,'if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());','if(name==="teleport-position"&&changed){viewRevision++;camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();navEpoch++;}\n      if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());');
+ s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; }');
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');
  return s;
 });
 assert.equal(raidSnapshot(),raidBefore,'Navigation must not modify any Boss Telegraph asset or decoder');
 console.log('Staged Hidden Cube navigation; Boss Telegraph bundle unchanged');
+
 
 
