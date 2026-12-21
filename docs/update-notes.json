@@ -1,0 +1,26 @@
+{
+  "1.15.23": [
+    {"where":"Settings → Updates","change":"See short release highlights and recent update history."},
+    {"where":"Companion startup","change":"Get an update reminder when AION 2 is closed. Choose Update now, Later or Skip version."}
+  ],
+  "1.15.22": [
+    {"where":"Raid Assistant → Voice","change":"Try the new Huss Huss Huss voice for boss warnings."},
+    {"where":"Hidden Cube → Calibration","change":"North-up minimaps are recognized automatically; no confirmation needed."}
+  ],
+  "1.15.21": [
+    {"where":"Combat / Raid Assistant","change":"Improved Season 2 tracking, cooldowns and boss warnings."},
+    {"where":"Hidden Cube","change":"Improved direction tracking when standing still or turning the camera."},
+    {"where":"Raid Assistant → Voice","change":"All voice previews now use the same color-orb callout."},
+    {"where":"Standby Card","change":"Adjusted resting transparency for solo and combined overlays."}
+  ],
+  "1.15.20": [
+    {"where":"Event Timers","change":"Icons are easier to see through; move handle appears only when timers are visible."},
+    {"where":"Combat Pulse","change":"Added missing skill icons for personal and party alerts."},
+    {"where":"Training Lab","change":"Simpler practice setup and clearer results."},
+    {"where":"DPS Meter","change":"Fixed a brief duplicate boss HP window."}
+  ],
+  "1.15.19": [
+    {"where":"DPS Meter / Standby Card","change":"Boss HP and PvP stats now blend into the same overlay."},
+    {"where":"Abyss boss HP","change":"Boss tracking prioritizes the enemy you attack."}
+  ]
+}

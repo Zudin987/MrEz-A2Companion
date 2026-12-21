@@ -6,7 +6,7 @@ const section=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert(i>=
 const makeHarness=(code,expose,invoke)=>{
  const fields=new Map(),notices=[];
  const $=id=>{if(!fields.has(id))fields.set(id,{dataset:{},checked:false,disabled:false,hidden:false,textContent:""});return fields.get(id)};
- const api=new Function('$','setText','say','invoke','readNative','updateConnectionGuide','activeTab',code+'\nreturn '+expose)($,(id,v)=>{$(id).textContent=v},(m,e)=>notices.push([m,e]),invoke,invoke,()=>{},'preferences');
+ const api=new Function('$','setText','say','invoke','readNative','updateConnectionGuide','activeTab','renderUpdateContent',code+'\nreturn '+expose)($,(id,v)=>{$(id).textContent=v},(m,e)=>notices.push([m,e]),invoke,invoke,()=>{},'preferences',()=>{});
  return {api,$,notices};
 };
 let releaseOld,reads=0;
@@ -147,3 +147,22 @@ assert.deepEqual(profilesApi.remainingPositionUndo(undoRows,{moved:1,skipped:1,f
 assert.deepEqual(profilesApi.remainingPositionUndo(undoRows,{moved:2,skipped:0,failed:0,skippedLabels:[],failedLabels:[]}),[]);
 assert.deepEqual(profilesApi.remainingPositionUndo(undoRows,{moved:1,skipped:1,failed:0}),undoRows);
 console.log("PASS layout undo preserves unresolved positions and incomplete results");
+
+// Render the real reminder code using a minimal DOM; verify the in-game and modal gates.
+const nodes=new Map();
+function updateNode(){return {dataset:{},children:[],hidden:false,disabled:false,textContent:'',append(...children){this.children.push(...children)},replaceChildren(){this.children=[]}}}
+const field=id=>{if(!nodes.has(id))nodes.set(id,updateNode());return nodes.get(id)};
+field('installed-version').textContent='v1.15.22';
+const updateDoc={hidden:false,modal:false,createElement:updateNode,querySelector(){return this.modal?{}:null}};
+const ui=new Function('$','document','setText',section('const installedUpdateHistory=','let updateBusy=false,')+'let updateBusy=false,workspaceHidden=false;return {renderUpdateContent,fillUpdateNotes,updateVersionCompare,hideWorkspace(){workspaceHidden=true}}')(field,updateDoc,(id,value)=>field(id).textContent=value);
+const available={prompt:true,available:'1.15.23',gameOpen:false,notes:[{where:'Raid Assistant → Voice',change:'Try the new voice.'}]};
+ui.renderUpdateContent(available);
+assert.equal(field('update-reminder').hidden,false);
+assert.equal(field('update-reminder-notes').children[0].children[0].textContent,'Raid Assistant → Voice');
+ui.renderUpdateContent({...available,gameOpen:true});assert.equal(field('update-reminder').hidden,true);
+ui.renderUpdateContent({...available,prompt:false});assert.equal(field('update-reminder').hidden,true);
+updateDoc.modal=true;ui.renderUpdateContent(available);assert.equal(field('update-reminder').hidden,true);
+updateDoc.modal=false;ui.renderUpdateContent(available);assert.equal(field('update-reminder').hidden,false);
+ui.hideWorkspace();ui.renderUpdateContent(available);assert.equal(field('update-reminder').hidden,true);
+assert(ui.updateVersionCompare('v1.15.9','1.15.22')<0);
+console.log('PASS update reminder: plain highlights, modal/game/hidden guards and version ordering.');
