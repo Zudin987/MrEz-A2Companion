@@ -1,4 +1,22 @@
 {
+  "1.15.25": [
+    {
+      "where": "Settings → Notifications → Party & Matchmaking",
+      "change": "New alerts for party and dungeon invitations and party-finder join requests."
+    },
+    {
+      "where": "Party & Matchmaking → Sound",
+      "change": "Choose six short sounds, adjust volume from 0–100%, and preview your selection."
+    },
+    {
+      "where": "Party & Matchmaking",
+      "change": "Transparent notifications with repeat controls, adjustable intervals and manual dismissal."
+    },
+    {
+      "where": "Party & Matchmaking",
+      "change": "Other event types remain inactive until verified in-game."
+    }
+  ],
   "1.15.24": [
     {
       "where": "Raid Assistant → Voice",
