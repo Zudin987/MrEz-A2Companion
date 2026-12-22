@@ -47,7 +47,7 @@ const raid=shell(
  field('Voice', '<select class="voiceName"></select>')+field('Volume',percent('volume'))+field('Playback speed',select('rate',[['0.8','0.8×'],['1','1×'],['1.2','1.2×'],['1.5','1.5×'],['1.8','1.8×']]))+
  '<p class="voiceNote status-line"></p><p class="catalogState status-line"></p>'+tools(btn('previewVoice','Play selected voice',false,true)))+
  section('Offline voice packs','Available without an internet connection.',
- '<div class="voice-list">'+[['Yandere','Female voice'],['Demon Lord','Male voice'],['Sleepy Guardian','Soft anime-style voice'],['Huss Huss Huss','Custom voice']].map(([n,d])=>'<div><span class="voice-icon">♪</span><span><b>'+n+'</b><small>'+d+' · <span data-voice-recordings>Recording count pending</span></small></span></div>').join('')+'</div>')+'</div>',true)+'<p class="saveState status-line" role="status"></p>',
+ '<div class="voice-list">'+[['Playful','Female voice'],['Demon Lord','Male voice'],['Sleepy Guardian','Soft anime-style voice'],['Huss Huss Huss','Custom voice']].map(([n,d])=>'<div><span class="voice-icon">♪</span><span><b>'+n+'</b><small>'+d+' · <span data-voice-recordings>Recording count pending</span></small></span></div>').join('')+'</div>')+'</div>',true)+'<p class="saveState status-line" role="status"></p>',
  scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','bosses.js','actions.js','i18n.js','bingo-board.js','mechanic-catalog.js','logic.js','voice-packs.js','voice-loader.js','plugin.js'])
 );
 const smart=module('smart',

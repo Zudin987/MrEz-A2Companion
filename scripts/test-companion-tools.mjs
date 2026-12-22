@@ -57,7 +57,14 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  assert.equal(voiceManifest.schema,1);assert.equal(voiceManifest.count,voiceManifest.generated+voiceManifest.retained.length);assert.match(voiceManifest.catalogSha256,/^[a-f0-9]{64}$/);
  assert.deepEqual(Object.keys(packs),['yandere','demon-lord','sleepy-guardian','huss-huss-huss']);
  assert.deepEqual(Object.keys(packs),voiceManifest.packs);
- assert.match(voiceManifest.supplementalCatalogSha256,/^[a-f0-9]{64}$/);
+ assert.equal(voiceManifest.count,299);
+ assert.equal(voiceManifest.generated,299);
+ assert.deepEqual(voiceManifest.retained,[]);
+ assert.equal(packs.yandere.label,'Playful');
+ assert(read(id,'index.html').includes('<b>Playful</b>'));
+ assert(!read(id,'index.html').includes('<b>Yandere</b>'));
+ assert.deepEqual(packs['demon-lord'].clips,packs.yandere.clips);
+ for(const phrase of ['Stack up. Jump.','Target red pillar.','Target blue pillar.','Catch blue orbs, Block red','Break the tethered orbs to free your ally.'])assert.match(packs.yandere.clips[phrase]||'',/^\d{3}$/,'Missing new mechanic phrase '+phrase);
  assert.equal(packs['sleepy-guardian'].label,'Sleepy Guardian');
  assert.equal(packs['huss-huss-huss'].label,'Huss Huss Huss');
  assert.deepEqual(packs['huss-huss-huss'].clips,packs.yandere.clips);
@@ -77,6 +84,7 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  console.log('PASS final packaged '+(voiceManifest.count*voiceManifest.packs.length)+' offline clips in four packs.');
  // Exercise the actual packaged speech admission logic, independently of OS audio.
  const speech=read(id,'plugin.js');
+ assert(speech.includes('if (text === "Catch blue orbs. Block red.") text = "Catch blue orbs, Block red";'),'Ludra punctuation variant must use the regenerated clip');
  assert(speech.includes('stopVoice(); say(MC.preview, "low",()=>engine.canPreview(),true);'),'Play selected voice must use the shared catalogue phrase');
  assert(speech.includes('[clipId(MC.preview), clipId("Dodge."), clipId("Breath swipe. Dodge.")]'),'Warm the audition clip first');
  const begin=speech.indexOf('const priorities ='),end=speech.indexOf('// The built-in voice',begin);
