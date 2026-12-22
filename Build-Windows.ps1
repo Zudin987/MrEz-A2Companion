@@ -67,19 +67,11 @@ if($Bundle){
   Run 'node' @((Join-Path $root 'scripts/refine-overlays.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/test-v040.mjs'),$dest)
   Run 'node' @((Join-Path $root 'scripts/stage-navigation.mjs'),$dest)
-  $voiceArchive=Join-Path $root 'Raid-Assistant-S2-Two-Voices-Opus.zip'
-  if((Get-FileHash -LiteralPath $voiceArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'd19ae086d80d3877cc3092a68af694290398731953e0de78a5a43141eafe9ed7'){throw 'Unexpected Season 2 voice archive checksum.'}
+  $voiceArchive=Join-Path $root 'Raid-Assistant-Four-Voices-Opus.zip'
+  if((Get-FileHash -LiteralPath $voiceArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '35b8614173d027741183ad24160697efe75e0cf53b67e4798a9cce028a927508'){throw 'Unexpected regenerated four-voice archive checksum.'}
   $voiceTemp=Join-Path $temp 's2-voices'
   Expand-Archive -LiteralPath $voiceArchive -DestinationPath $voiceTemp
-  $guardianArchive=Join-Path $root 'Raid-Assistant-Sleepy-Guardian-Opus.zip'
-  if((Get-FileHash -LiteralPath $guardianArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7d4d3508c2daf007e06f9955f87f12ea599ffa11258ba0990ae655f41dc7374d'){throw 'Unexpected Sleepy Guardian voice archive checksum.'}
-  $guardianTemp=Join-Path $temp 'sleepy-guardian-voice'
-  Expand-Archive -LiteralPath $guardianArchive -DestinationPath $guardianTemp
-  $hussArchive=Join-Path $root 'Raid-Assistant-Huss-Huss-Huss-Opus.zip'
-  if((Get-FileHash -LiteralPath $hussArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb17a14d36a943292d9cb3978a8f2224e9a2ad5221e6dcdab836cf5a18382a7e'){throw 'Unexpected Huss Huss Huss voice archive checksum.'}
-  $hussTemp=Join-Path $temp 'huss-huss-huss-voice'
-  Expand-Archive -LiteralPath $hussArchive -DestinationPath $hussTemp
-  Run 'node' @((Join-Path $root 'scripts/stage-raid-voices.mjs'),$dest,$voiceTemp,$guardianTemp,$hussTemp)
+  Run 'node' @((Join-Path $root 'scripts/stage-raid-voices.mjs'),$dest,$voiceTemp)
   if(!$SkipSourceChecks){Run 'node' @((Join-Path $root 'scripts/test-navigation.mjs'))}
   $toolArgs=@((Join-Path $root 'scripts/add-companion-tools.mjs'),$dest)
   if($PrivateCombatIcons){

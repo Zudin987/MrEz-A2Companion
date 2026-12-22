@@ -1,15 +1,11 @@
 {
   "schema": 1,
   "packs": {
-    "yandere": "Yandere",
-    "demon-lord": "Demon Lord"
-  },
-  "retainLegacy": [
-    "Lasers up. Watch the floor."
-  ],
-  "retireLegacy": [],
-  "supplementalPacks": {
+    "yandere": "Playful",
+    "demon-lord": "Demon Lord",
     "sleepy-guardian": "Sleepy Guardian",
     "huss-huss-huss": "Huss Huss Huss"
-  }
+  },
+  "count": 299,
+  "catalogSha256": "82c8db9f5d8978b493dad0cdebfe712ef4ea2eac9e0b756283896279714e4d58"
 }
