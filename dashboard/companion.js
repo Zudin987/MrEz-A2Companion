@@ -481,6 +481,45 @@ function makeWorkspacePages(owner,id,anchor,definitions){
  bar.addEventListener("keydown",event=>{const keys=[...entries.keys()],i=keys.indexOf(current),n=event.key==="ArrowRight"||event.key==="ArrowDown"?(i+1)%keys.length:event.key==="ArrowLeft"||event.key==="ArrowUp"?(i+keys.length-1)%keys.length:event.key==="Home"?0:event.key==="End"?keys.length-1:null;if(n===null)return;event.preventDefault();select(keys[n]);entries.get(keys[n]).button.focus();});
  select(definitions[0][0]);workspacePageRoutes.set(owner,{select,reveal(target){for(const [key,{pane}] of entries)if(pane.contains(target)){select(key);return;}}});
 }
+// Global notification preferences are independent of the assistant list.
+function partyNotificationSettings(){
+ const panel=make("section","panel");panel.id="party-notification-settings";
+ panel.innerHTML=`<h2>Party &amp; Matchmaking</h2>
+ <div class="setting"><div><b>Notifications</b><small>Incoming invitations and matchmaking reminders.</small></div><input id="party-notify-master" type="checkbox" aria-label="Enable party notifications"></div>
+ <div class="setting"><b>Sound</b><input id="party-notify-sound" type="checkbox" aria-label="Enable notification sounds"></div>
+ <div class="setting"><label for="party-notify-interval">Repeat interval</label><select id="party-notify-interval"><option value="1">1 second</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></div>
+ <div class="setting"><label for="party-notify-tone">Sound effect</label><div class="party-sound"><select id="party-notify-tone"><option value="doublePing">Double Ping</option><option value="softPop">Soft Pop</option><option value="crystalTap">Crystal Tap</option><option value="digitalChirp">Digital Chirp</option><option value="bellTick">Bell Tick</option><option value="arcadeBlip">Arcade Blip</option></select><button type="button" id="party-notify-preview">Preview</button></div></div>
+ <table class="party-notify-table"><thead><tr><th>Notification</th><th>Enable</th><th>Repeat</th></tr></thead><tbody></tbody></table><p class="muted" id="party-notify-status" role="status">Loading preferences…</p>`;
+ const kinds=["Party invitation","Party join request","Force invitation","Force join request","Dungeon invitation","Party ready check","Force ready check","Arena matchmaking ready","Battlefield matchmaking ready","Matchmaking cancelled"];
+ let prefs=null,writing=false;
+ const q=id=>panel.querySelector("#party-notify-"+id);
+ const rows=kinds.map((name,i)=>{
+  const tr=make("tr"),label=make("td","",name);tr.append(label);
+  if(i!==0&&i!==4){const msg=make("small","party-unverified","Not verified");label.append(msg)}
+  const checks=["Enable","Repeat"].map(action=>{const td=make("td"),input=make("input");input.type="checkbox";input.setAttribute("aria-label",action+" "+name);td.append(input);tr.append(td);return input});
+  panel.querySelector("tbody").append(tr);return checks;
+ });
+ function draw(){
+  const busy=!prefs||writing;
+  for(const e of panel.querySelectorAll("input,select,button"))e.disabled=busy;
+  if(!prefs)return;
+  q("master").checked=prefs.enabled;q("sound").checked=prefs.sound;q("interval").value=String(prefs.interval);q("tone").value=prefs.tone;
+  rows.forEach(([enable,repeat],i)=>{enable.checked=prefs.events[i].enabled;repeat.checked=prefs.events[i].repeat;enable.disabled=busy||!prefs.enabled;repeat.disabled=busy||!prefs.enabled||!enable.checked});
+  for(const id of ["sound","interval","tone"])q(id).disabled=busy||!prefs.enabled;
+ }
+ async function save(change){
+  if(!prefs||writing)return;
+  const next=JSON.parse(JSON.stringify(prefs));change(next);writing=true;draw();
+  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Party and dungeon invitation detection is source-verified; Global S2 live testing pending. Other types are inactive."}
+  catch(e){q("status").textContent="Could not save preferences: "+String(e)}
+  finally{writing=false;draw()}
+ }
+ for(const [id,key] of [["master","enabled"],["sound","sound"],["interval","interval"],["tone","tone"]])q(id).onchange=e=>{const value=e.target.type==="checkbox"?e.target.checked:id==="interval"?Number(e.target.value):e.target.value;void save(p=>p[key]=value)};
+ rows.forEach(([e,r],i)=>{e.onchange=()=>{const v=e.checked;void save(p=>p.events[i].enabled=v)};r.onchange=()=>{const v=r.checked;void save(p=>p.events[i].repeat=v)}});
+ q("preview").onclick=()=>invoke("companion_party_preview").catch(e=>q("status").textContent=String(e));
+ draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Party and dungeon invitation detection is source-verified; Global S2 live testing pending. Other types are inactive.";draw()}).catch(e=>q("status").textContent=String(e));
+ return panel;
+}
 function flatWorkspaceSection(node){
  if(node.tagName!=="DETAILS")return;
  node.open=true;node.classList.add("workspace-flat-section");
@@ -495,7 +534,7 @@ function revealWorkspacePage(owner,target){workspacePageRoutes.get(owner)?.revea
  const settings=$("preferences"),legacy=settings.querySelector(".ux-settings-links"),updates=$("settings-updates"),backup=$("workspace-backup"),general=$("settings-general");
  legacy.hidden=true;flatWorkspaceSection(backup);
  const help=make("section","panel");help.append(make("h2","","Help and diagnostics"),make("p","","Check the game connection, recover off-screen overlays and access support readings."),$("help-page"));
- general.hidden=true;backup.hidden=true;makeWorkspacePages("preferences","preference-pages",legacy,[["updates","Updates",[updates]],["help","Support",[help]]]);
+ general.hidden=true;backup.hidden=true;makeWorkspacePages("preferences","preference-pages",legacy,[["updates","Updates",[updates]],["notifications","Notifications",[partyNotificationSettings()]],["help","Support",[help]]]);
 }
 const expandedHelp=new Set();
 function overlayHelp(panel,s){

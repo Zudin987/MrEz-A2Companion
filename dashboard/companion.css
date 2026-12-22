@@ -532,3 +532,5 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 .update-history{margin-top:14px;border-top:1px solid var(--border);padding-top:10px}
 .update-history article{margin-top:10px;border-bottom:1px solid var(--border);padding-bottom:7px}
 .update-history article:last-child{border:0}
+
+.party-notify-table{width:100%;border-collapse:collapse;margin:12px 0;text-align:left}.party-notify-table th,.party-notify-table td{padding:8px 6px;border-bottom:1px solid #ffffff14}.party-notify-table th:not(:first-child),.party-notify-table td:not(:first-child){text-align:center;width:70px}.party-unverified{display:block;opacity:.65;font-size:11px}.party-sound{display:flex;gap:6px;align-items:center}
