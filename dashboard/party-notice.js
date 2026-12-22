@@ -5,8 +5,11 @@ let current=null, updates=0;
 function show(v){
   current=v?.id??null;$("notice").hidden=current===null;
   if(current===null)return;
-  $("title").textContent=v.kind==="dungeonInvite"?"Dungeon invitation":"Party invitation";
-  $("description").textContent=v.name+" invited you to join.";
+  const request=v.kind==="partyRequest",dungeon=v.kind==="dungeonInvite";
+  $("title").textContent=request?"Party join request":dungeon?"Dungeon invitation":"Party invitation";
+  $("icon").textContent=request?"+":dungeon?"◇":"✦";
+  $("description").textContent=v.name+(request?" requested to join your party.":" invited you to join.");
+  $("description").title=$("description").textContent;
   $("dismiss").hidden=!v.repeat;
 }
 $("dismiss").onclick=async()=>{const id=current;if(id===null)return;try{const rev=updates;const v=await invoke("companion_party_notice",{id});if(rev===updates)show(v);}catch{}};

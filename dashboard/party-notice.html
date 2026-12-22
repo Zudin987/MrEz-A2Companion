@@ -1,3 +1,32 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Party &amp; Matchmaking</title><style>
-*{box-sizing:border-box}body{margin:0;background:#101217;color:#eee;font:13px system-ui,sans-serif}main{height:108px;display:flex;align-items:center;gap:12px;padding:14px 13px;border:1px solid #d9bd8260;border-left:3px solid #d9bd82;border-radius:9px;overflow:hidden}.icon{width:39px;height:39px;border-radius:11px;background:#d9bd821a;color:#e8d5aa;display:grid;place-items:center;font-size:23px;flex:none}.copy{min-width:0;flex:1}h1{font-size:15px;margin:0 0 5px;color:#eedbb1}p{margin:0;color:#b7bdc9;overflow-wrap:anywhere}button{border:1px solid #77705c;color:#f2dfba;background:#282720;border-radius:6px;padding:7px;font:inherit;cursor:pointer}button:focus-visible{outline:2px solid #e8d5aa}button[hidden],main[hidden]{display:none}
-</style><script defer src="party-notice.js"></script></head><body><main id="notice" hidden aria-live="polite"><span class="icon" aria-hidden="true">♟</span><div class="copy"><h1 id="title"></h1><p id="description"></p></div><button id="dismiss" hidden type="button">Dismiss</button></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Party &amp; Matchmaking</title>
+<style>
+:root{color-scheme:dark;font:13px/1.35 "Segoe UI",system-ui,sans-serif;--gold:#e8d5aa;--text:#f5f3ed;--muted:#e2e5ec}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent!important}
+body{color:var(--text)}
+main{position:relative;display:grid;grid-template-columns:35px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:88px;margin:8px 5px;padding:10px 12px;background:transparent;border:1px solid #d9bd8270;border-radius:12px;box-shadow:inset 2px 0 0 #e8d5aa}
+.icon{position:relative;width:35px;height:35px;border:1px solid #d9bd8290;border-radius:10px;display:grid;place-items:center;color:var(--gold);font-size:24px;line-height:1;flex:none;text-shadow:0 1px 3px #000}
+.copy{min-width:0;text-shadow:0 1px 2px #000,0 0 5px #000,0 0 9px #000}
+h1{font-size:15px;line-height:1.2;font-weight:700;margin:0 0 5px;color:var(--gold);white-space:nowrap}
+p{margin:0;color:var(--muted);font-size:12px;line-height:1.3;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+button{align-self:center;min-height:30px;border:1px solid #d9bd82b0;color:#fff2d5;background:transparent;border-radius:7px;padding:6px 8px;font:600 11px/1.2 "Segoe UI",system-ui,sans-serif;cursor:pointer;text-shadow:0 1px 3px #000,0 0 5px #000;white-space:nowrap}
+button:hover{background:#d9bd8224}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button[hidden],main[hidden]{display:none!important}
+main:not(:has(button:not([hidden]))){grid-template-columns:35px minmax(0,1fr)}
+</style>
+<script defer src="party-notice.js"></script>
+</head>
+<body>
+<main id="notice" hidden aria-live="polite">
+<span class="icon" id="icon" aria-hidden="true">✦</span>
+<div class="copy"><h1 id="title"></h1><p id="description"></p></div>
+<button id="dismiss" hidden type="button">Dismiss</button>
+</main>
+</body>
+</html>

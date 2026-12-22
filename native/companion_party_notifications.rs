@@ -1,6 +1,8 @@
 // Read-only incoming Global invitation layouts. No packet injection or raw storage.
 // Evidence: Aion-2-Helper c676d28, Notifications.cs and NotificationVerification.cs;
-// Companion's archived 09 92 decoder. No verified ready-check or matchmaking start.
+// Companion's archived 09 92 decoder. Party-finder requests: TK-open-public e72c6d5
+// StreamProcessor.kt (MIT), corroborated by Glass Cannon 253709f's Global 9707
+// capture catalog. No verified ready-check or matchmaking start.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{collections::VecDeque, sync::{Mutex, OnceLock, atomic::{AtomicBool, AtomicU64, Ordering}}, time::{Instant, Duration}};
@@ -13,18 +15,19 @@ const KINDS: [&str;10] = ["partyInvite","partyRequest","forceInvite","forceReque
 const SOUNDS: [&str;6] = ["doublePing","softPop","crystalTap","digitalChirp","bellTick","arcadeBlip"];
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all="camelCase")]
-struct Prefs { enabled: bool, sound: bool, interval: u64, tone: String, events: [Rule;10] }
+struct Prefs { enabled: bool, sound: bool, volume: u8, interval: u64, tone: String, events: [Rule;10] }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 struct Rule { enabled: bool, repeat: bool }
 impl Default for Prefs {
     fn default()->Self {
         let mut events=[Rule{enabled:true,repeat:false};10];
         events[5].repeat=true; events[6].repeat=true;
-        Self{enabled:true,sound:true,interval:5,tone:SOUNDS[0].into(),events}
+        Self{enabled:true,sound:true,volume:65,interval:5,tone:SOUNDS[0].into(),events}
     }
 }
 impl Prefs {
     fn normalized(mut self)->Self{
+        self.volume=self.volume.min(100);
         if ![1,3,5].contains(&self.interval){self.interval=5}
         if !SOUNDS.contains(&self.tone.as_str()){self.tone=SOUNDS[0].into()}
         self
@@ -35,6 +38,20 @@ impl Prefs {
 struct Invite { kind:usize, key:[u64;3], name:String }
 fn le(data:&[u8])->u64{data.iter().enumerate().fold(0,|n,(i,b)|n|(u64::from(*b)<<(8*i)))}
 fn classify(op:&[u8], b:&[u8])->Option<Invite>{
+    if op==[7,0x97] {
+        // Source layout: room u32, requester u32, four more u32 fields,
+        // length-prefixed nickname, server u16 + four bytes, combat power u32.
+        // Only a bounded, nonempty UTF-8 name and known world ID are accepted.
+        if b.len()<36 || b.len()>160{return None}
+        let room=le(&b[..4]);let requester=le(&b[4..8]);
+        let n=usize::from(b[24]);let t=25+n;
+        if room==0||requester==0||!(1..=72).contains(&n)||t+10>b.len(){return None}
+        let server=le(&b[t..t+2]);
+        if !(1000..=2999).contains(&server){return None}
+        let name=std::str::from_utf8(&b[25..t]).ok()?;
+        if name.trim()!=name||name.is_empty()||name.chars().count()>24||name.chars().any(char::is_control){return None}
+        return Some(Invite{kind:1,key:[room,requester|(server<<48),1],name:name.into()})
+    }
     let (kind,s)=match op{[9,0x92]=>(0,0),[0x0e,0x97]=>(4,1),_=>return None};
     // b excludes opcode. Separate observed layouts, exact length and fixed tail checks.
     if b.len()<53+s || b.len()>124+s || (s==1 && b[8]!=0){return None}
@@ -50,7 +67,7 @@ fn classify(op:&[u8], b:&[u8])->Option<Invite>{
     Some(Invite{kind,key,name:name.into()})
 }
 #[derive(Clone,PartialEq,Eq)]
-struct Session { port:u16, actor:i64, dbid:Option<u64>, server:u16, name:String, party:u64, epoch:u64 }
+struct Session { port:u16, actor:i64, dbid:Option<u64>, server:u16, name:String, party:u64, finder:Option<u32>, epoch:u64 }
 struct Active { invite:Invite, id:u64, shown:Instant, next:Instant }
 #[derive(Default)]
 struct Runtime {
@@ -73,7 +90,11 @@ impl Runtime {
         self.active=Some(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval)});
     }
     fn accept(&mut self,invite:Invite,now:Instant)->bool{
-        if self.session.is_none()||!self.prefs.allows(invite.kind)||self.session.as_ref().is_some_and(|s|s.dbid==Some(invite.key[1])){return false}
+        let Some(session)=self.session.as_ref() else{return false};
+        if !self.prefs.allows(invite.kind)||session.dbid==Some(invite.key[1]){return false}
+        // 9707 may be seen while browsing finder posts. Only our own room,
+        // with the local player confirmed as leader, can yield a request toast.
+        if invite.kind==1 && session.finder.map(u64::from)!=Some(invite.key[0]){return false}
         self.seen.retain(|(_,_,at)|now.saturating_duration_since(*at)<Duration::from_secs(120));
         if self.seen.iter().any(|(k,key,_)|*k==invite.kind&&*key==invite.key)||self.active.as_ref().is_some_and(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key){return false}
         if self.seen.len()>=128{self.seen.pop_front();}
@@ -99,16 +120,19 @@ impl Runtime {
             self.advance(now);return (true,self.active.is_some())
         }
         if self.prefs.events[a.invite.kind].repeat&&now>=a.next{
-            self.active.as_mut().unwrap().next=now+Duration::from_secs(self.prefs.interval);
+            let step=Duration::from_secs(self.prefs.interval);
+            let active=self.active.as_mut().unwrap();
+            let next=active.next+step;active.next=if next>now{next}else{now+step};
             return (false,true)
         }
         (false,false)
     }
     fn set(&mut self,p:Prefs,now:Instant)->bool{
+        let interval_changed=self.prefs.interval!=p.interval;
         self.prefs=p;
         self.pending.retain(|(i,_)|self.prefs.allows(i.kind));
         if !self.prefs.enabled {self.pending.clear();}
-        if let Some(a)=self.active.as_mut(){a.next=now+Duration::from_secs(self.prefs.interval);}
+        if interval_changed{if let Some(a)=self.active.as_mut(){a.next=now+Duration::from_secs(self.prefs.interval);}}
         self.tick(now).0
     }
     fn sound_gate(&mut self,now:Instant)->bool{
@@ -137,24 +161,27 @@ fn init(app:&tauri::AppHandle){
 fn session(app:&tauri::AppHandle)->Option<Session>{
     let s=app.try_state::<AppState>()?;
     if !s.data_storage.companion_pet_identity_ready(){return None}
-    Some(Session{port:s.port_detector.current_port()?,actor:s.data_storage.local_player_id()?,dbid:s.data_storage.local_dbid(),server:s.data_storage.own_server(),name:s.data_storage.local_character_name()?,party:s.data_storage.party_generation(),epoch:SESSION_EPOCH.load(Ordering::Relaxed)})
+    Some(Session{port:s.port_detector.current_port()?,actor:s.data_storage.local_player_id()?,dbid:s.data_storage.local_dbid(),server:s.data_storage.own_server(),name:s.data_storage.local_character_name()?,party:s.data_storage.party_generation(),finder:s.data_storage.companion_notification_finder_leader(),epoch:SESSION_EPOCH.load(Ordering::Relaxed)})
 }
 
 // Original short synthesized PCM, played through the operating system without
-// a new playback process or a persistent audio thread. Six buffers are static.
+// a new playback process or a persistent audio thread. Keep the currently
+// playing PCM alive until the next PlaySound call replaces it.
 #[cfg(windows)]
-fn play(tone:&str){
-    static WAV:OnceLock<Vec<Vec<u8>>>=OnceLock::new();
+fn play(tone:&str,volume:u8){
+    static PCM:OnceLock<Mutex<Option<Vec<u8>>>>=OnceLock::new();
     #[link(name="winmm")]
     unsafe extern "system" {fn PlaySoundW(sound:*const u16,module:isize,flags:u32)->i32;}
-    let samples=WAV.get_or_init(||(0..6).map(wav).collect());
     let i=SOUNDS.iter().position(|s|*s==tone).unwrap_or(0);
-    // SND_MEMORY | SND_ASYNC | SND_NODEFAULT; buffer lives for process lifetime.
-    unsafe{PlaySoundW(samples[i].as_ptr().cast(),0,0x0004|0x0001|0x0002);}
+    let next=wav(i,volume);
+    let mut slot=PCM.get_or_init(||Mutex::new(None)).lock().unwrap_or_else(|e|e.into_inner());
+    // SND_MEMORY | SND_ASYNC | SND_NODEFAULT. The old buffer remains alive
+    // while PlaySound switches away from it; retain the new one on success.
+    if unsafe{PlaySoundW(next.as_ptr().cast(),0,0x0004|0x0001|0x0002)}!=0{*slot=Some(next);}
 }
 #[cfg(not(windows))]
-fn play(_: &str){}
-fn wav(index:usize)->Vec<u8>{
+fn play(_: &str,_:u8){}
+fn wav(index:usize,volume:u8)->Vec<u8>{
     const RATE:u32=22050;
     let count=RATE/4; let bytes=count*2;
     let mut out=Vec::with_capacity((44+bytes) as usize);
@@ -171,13 +198,13 @@ fn wav(index:usize)->Vec<u8>{
         };
         let env=if x>=0.&&x<d{(x/0.006).min(1.)*(1.-x/d).powi(2)}else{0.};
         let phase=std::f32::consts::TAU*f*x;
-        let sample=((phase.sin()+h*(phase*2.01).sin())*env*7500.) as i16;
+        let sample=((phase.sin()+h*(phase*2.01).sin())*env*7500.*(f32::from(volume.min(100))/100.).powi(2)) as i16;
         out.extend(sample.to_le_bytes());
     }
     out
 }
 fn sound(r:&mut Runtime,now:Instant,preview:bool){
-    if (preview||r.prefs.sound)&&r.sound_gate(now){play(&r.prefs.tone)}
+    if r.prefs.volume>0&&(preview||r.prefs.sound)&&r.sound_gate(now){play(&r.prefs.tone,r.prefs.volume)}
 }
 static REV:AtomicU64=AtomicU64::new(0);
 static RENDERING:AtomicBool=AtomicBool::new(false);
@@ -194,12 +221,17 @@ fn render(app:&tauri::AppHandle){
             }else{
                 if app.get_webview_window(LABEL).is_none(){
                     let mut builder=crate::platform::window::share_process(tauri::WebviewWindowBuilder::new(&app,LABEL,tauri::WebviewUrl::App("party-notice.html".into())),crate::platform::ProcessGroup::Plugins)
-                        .title("Party & Matchmaking").inner_size(338.,108.).resizable(false).decorations(false).always_on_top(true).skip_taskbar(true).focused(false).background_color(tauri::window::Color(16,18,23,255));
+                        .title("Party & Matchmaking").inner_size(370.,104.).resizable(false).decorations(false).always_on_top(true).skip_taskbar(true).focused(false).focusable(false).transparent(true).shadow(false).background_color(tauri::window::Color(0,0,0,0));
                     if let Ok(Some(m))=app.primary_monitor(){
                         let scale=m.scale_factor();let p=m.position();let s=m.size();
-                        builder=builder.position((p.x as f64+s.width as f64)/scale-362.,p.y as f64/scale+80.);
+                        builder=builder.position((p.x as f64+s.width as f64)/scale-394.,p.y as f64/scale+80.);
                     }
-                    if let Ok(w)=builder.build(){crate::platform::window::joined(&w,crate::platform::ProcessGroup::Plugins);}
+                    let front=crate::platform::window::front_window();
+                    if let Ok(w)=builder.build(){
+                        if let Err(e)=w.set_background_color(Some(tauri::window::Color(0,0,0,0))){tracing::warn!("Party notification transparency: {e}");}
+                        crate::platform::window::joined(&w,crate::platform::ProcessGroup::Plugins);
+                        crate::platform::window::never_activate(&w,front);
+                    }
                 }
                 let _=app.emit_to(LABEL,"party-notice-changed",view);
             }
@@ -209,7 +241,7 @@ fn render(app:&tauri::AppHandle){
     });
 }
 pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
-    if !matches!(op,[9,0x92]|[0x0e,0x97]){return}
+    if !matches!(op,[9,0x92]|[0x0e,0x97]|[7,0x97]){return}
     init(app);
     if !ENABLED.load(Ordering::Relaxed){return}
     let Some(i)=classify(op,body) else{return};
@@ -277,13 +309,21 @@ mod tests{
         b[0]=1;b[8+s]=2;b[14+s]=3;b[28+s]=n.len() as u8;b[29+s..t].copy_from_slice(n);
         b[t]=3;b[t+14]=1;b[t+15]=4;b
     }
-    fn local()->Session{Session{port:1,actor:7,dbid:Some(7),server:3,name:"Local".into(),party:1,epoch:0}}
+    fn local()->Session{Session{port:1,actor:7,dbid:Some(7),server:3,name:"Local".into(),party:1,finder:Some(1),epoch:0}}
     #[test]fn companion_notification_classification(){
         for (op,d,k) in [([9,0x92],false,0),([0x0e,0x97],true,4)]{
             let mut b=fixture(d);assert_eq!(classify(&op,&b).unwrap().kind,k);
             assert!(classify(&op,&b[..b.len()-1]).is_none());let t=35+usize::from(d);b[t+14]=0;assert!(classify(&op,&b).is_none());
         }
         assert!(classify(&[1,2],&fixture(false)).is_none());
+    }
+    #[test]fn companion_notification_finder_request(){
+        let mut b=vec![0;41];b[0]=1;b[4]=22;b[24]=6;b[25..31].copy_from_slice(b"Player");b[31..33].copy_from_slice(&1301u16.to_le_bytes());
+        let request=classify(&[7,0x97],&b).unwrap();assert_eq!(request.kind,1);
+        assert!(classify(&[7,0x97],&b[..40]).is_none());
+        let mut r=Runtime::default();let now=Instant::now();let mut s=local();s.finder=None;r.sync(Some(s.clone()));assert!(!r.accept(request.clone(),now));
+        s.finder=Some(2);r.sync(Some(s.clone()));assert!(!r.accept(request.clone(),now));
+        s.finder=Some(1);r.sync(Some(s));assert!(r.accept(request.clone(),now));assert!(!r.accept(request,now));
     }
     #[test]fn companion_notification_lifecycle(){
         let now=Instant::now();let i=classify(&[9,0x92],&fixture(false)).unwrap();let mut r=Runtime::default();
@@ -297,9 +337,11 @@ mod tests{
         r.sync(Some(local()));assert!(r.accept(i,now));let mut p=r.prefs.clone();p.enabled=false;r.set(p,now);assert!(r.active.is_none());
     }
     #[test]fn companion_notification_defaults_and_audio(){
-        let p=Prefs::default();assert_eq!(p.events.iter().filter(|r|r.repeat).count(),2);assert_eq!(p.interval,5);
+        let p=Prefs::default();assert_eq!(p.events.iter().filter(|r|r.repeat).count(),2);assert_eq!(p.interval,5);assert_eq!(p.volume,65);
         let saved=serde_json::to_string(&p).unwrap();let p:Prefs=serde_json::from_str(&saved).unwrap();assert!(p.events[5].repeat);
         let mut r=Runtime::default();let now=Instant::now();assert!(r.sound_gate(now));assert!(!r.sound_gate(now+Duration::from_millis(299)));assert!(r.sound_gate(now+Duration::from_millis(300)));
-        for i in 0..6{let w=wav(i);assert_eq!(&w[..4],b"RIFF");assert_eq!(w.len(),44+2*(22050/4));}
+        let mut legacy=serde_json::to_value(Prefs::default()).unwrap();legacy.as_object_mut().unwrap().remove("volume");assert_eq!(serde_json::from_value::<Prefs>(legacy).unwrap().volume,65);
+        let muted=wav(0,0);assert!(muted[44..].iter().all(|b|*b==0));assert_ne!(wav(0,25),wav(0,100));
+        for i in 0..6{let w=wav(i,100);assert_eq!(&w[..4],b"RIFF");assert_eq!(w.len(),44+2*(22050/4));}
     }
 }

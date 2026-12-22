@@ -2027,6 +2027,16 @@ prepared.set(pluginPath,plugins);
  p=replaceOnce(p,'let any_decoders = loaded.iter().any(|l| !l.decoders.is_empty());','// Settings notifications share the existing capture tap even with all assistants disabled.\n        let any_decoders = true;','retain existing frame tap for settings notifications');
  prepared.set(pluginPath,p);
  let d=prepared.get(dataPath);
+ d=replaceOnce(d,'    pub fn party_generation(&self) -> u64 {',`    pub fn companion_notification_finder_leader(&self) -> Option<u32> {
+        let inner=self.inner.read();
+        if !inner.self_in_roster || !inner.local_identity_from_game {return None}
+        let name=inner.local_character_name.as_deref()?;
+        let member=inner.party_members.get(name)?;
+        // Slot one is the finder leader. Require the same authenticated character/server.
+        if member.slot!=1 || member.server_id!=inner.self_server || inner.local_dbid.is_some_and(|dbid|dbid!=member.dbid){return None}
+        inner.own_party_key
+    }
+    pub fn party_generation(&self) -> u64 {`,'local finder leader context');
  d=replaceOnce(d,'crate::plugins::companion_pet_collection::begin_login();','crate::plugins::companion_pet_collection::begin_login();\n        crate::plugins::companion_party_notifications::new_session();','party notification login boundary');
  prepared.set(dataPath,d);
  let a=prepared.get(appKey);

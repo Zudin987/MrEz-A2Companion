@@ -487,6 +487,7 @@ function partyNotificationSettings(){
  panel.innerHTML=`<h2>Party &amp; Matchmaking</h2>
  <div class="setting"><div><b>Notifications</b><small>Incoming invitations and matchmaking reminders.</small></div><input id="party-notify-master" type="checkbox" aria-label="Enable party notifications"></div>
  <div class="setting"><b>Sound</b><input id="party-notify-sound" type="checkbox" aria-label="Enable notification sounds"></div>
+ <div class="setting"><label for="party-notify-volume">Volume</label><div class="party-volume"><input id="party-notify-volume" type="range" min="0" max="100" step="1" aria-describedby="party-notify-volume-value"><output id="party-notify-volume-value" for="party-notify-volume">65%</output></div></div>
  <div class="setting"><label for="party-notify-interval">Repeat interval</label><select id="party-notify-interval"><option value="1">1 second</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></div>
  <div class="setting"><label for="party-notify-tone">Sound effect</label><div class="party-sound"><select id="party-notify-tone"><option value="doublePing">Double Ping</option><option value="softPop">Soft Pop</option><option value="crystalTap">Crystal Tap</option><option value="digitalChirp">Digital Chirp</option><option value="bellTick">Bell Tick</option><option value="arcadeBlip">Arcade Blip</option></select><button type="button" id="party-notify-preview">Preview</button></div></div>
  <table class="party-notify-table"><thead><tr><th>Notification</th><th>Enable</th><th>Repeat</th></tr></thead><tbody></tbody></table><p class="muted" id="party-notify-status" role="status">Loading preferences…</p>`;
@@ -495,7 +496,8 @@ function partyNotificationSettings(){
  const q=id=>panel.querySelector("#party-notify-"+id);
  const rows=kinds.map((name,i)=>{
   const tr=make("tr"),label=make("td","",name);tr.append(label);
-  if(i!==0&&i!==4){const msg=make("small","party-unverified","Not verified");label.append(msg)}
+  if(i===1){label.append(make("small","party-unverified","Party finder · leader only"))}
+  if(i!==0&&i!==1&&i!==4){const msg=make("small","party-unverified","Not verified");label.append(msg)}
   const checks=["Enable","Repeat"].map(action=>{const td=make("td"),input=make("input");input.type="checkbox";input.setAttribute("aria-label",action+" "+name);td.append(input);tr.append(td);return input});
   panel.querySelector("tbody").append(tr);return checks;
  });
@@ -503,21 +505,23 @@ function partyNotificationSettings(){
   const busy=!prefs||writing;
   for(const e of panel.querySelectorAll("input,select,button"))e.disabled=busy;
   if(!prefs)return;
-  q("master").checked=prefs.enabled;q("sound").checked=prefs.sound;q("interval").value=String(prefs.interval);q("tone").value=prefs.tone;
+  q("master").checked=prefs.enabled;q("sound").checked=prefs.sound;q("interval").value=String(prefs.interval);q("tone").value=prefs.tone;q("volume").value=String(prefs.volume??65);q("volume-value").textContent=q("volume").value+"%";
   rows.forEach(([enable,repeat],i)=>{enable.checked=prefs.events[i].enabled;repeat.checked=prefs.events[i].repeat;enable.disabled=busy||!prefs.enabled;repeat.disabled=busy||!prefs.enabled||!enable.checked});
   for(const id of ["sound","interval","tone"])q(id).disabled=busy||!prefs.enabled;
+  q("volume").disabled=busy||!prefs.enabled||!prefs.sound;q("preview").disabled=busy||!prefs.enabled||!prefs.sound||Number(prefs.volume??65)===0;
  }
  async function save(change){
   if(!prefs||writing)return;
   const next=JSON.parse(JSON.stringify(prefs));change(next);writing=true;draw();
-  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Party and dungeon invitation detection is source-verified; Global S2 live testing pending. Other types are inactive."}
+  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Other types are inactive."}
   catch(e){q("status").textContent="Could not save preferences: "+String(e)}
   finally{writing=false;draw()}
  }
- for(const [id,key] of [["master","enabled"],["sound","sound"],["interval","interval"],["tone","tone"]])q(id).onchange=e=>{const value=e.target.type==="checkbox"?e.target.checked:id==="interval"?Number(e.target.value):e.target.value;void save(p=>p[key]=value)};
+ for(const [id,key] of [["master","enabled"],["sound","sound"],["interval","interval"],["tone","tone"],["volume","volume"]])q(id).onchange=e=>{const value=e.target.type==="checkbox"?e.target.checked:(id==="interval"||id==="volume")?Number(e.target.value):e.target.value;void save(p=>p[key]=value)};
+ q("volume").oninput=e=>q("volume-value").textContent=e.target.value+"%";
  rows.forEach(([e,r],i)=>{e.onchange=()=>{const v=e.checked;void save(p=>p.events[i].enabled=v)};r.onchange=()=>{const v=r.checked;void save(p=>p.events[i].repeat=v)}});
  q("preview").onclick=()=>invoke("companion_party_preview").catch(e=>q("status").textContent=String(e));
- draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Party and dungeon invitation detection is source-verified; Global S2 live testing pending. Other types are inactive.";draw()}).catch(e=>q("status").textContent=String(e));
+ draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Other types are inactive.";draw()}).catch(e=>q("status").textContent=String(e));
  return panel;
 }
 function flatWorkspaceSection(node){
