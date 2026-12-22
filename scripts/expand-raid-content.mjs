@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {reconcileRaidGaps,reconcileRaidLogic,testRaidGaps} from './raid-gap-reconciliation.mjs';
 const source=JSON.parse(fs.readFileSync(new URL('./raid-content-reference.json',import.meta.url),'utf8'));
 // Explicit user exclusion: this retired encounter is never eligible for recovery.
 const retiredBosses=new Set(['central-abyss-fusion-reactor']);
@@ -452,7 +453,7 @@ const roadmapActions=[
   [
    610023
   ],
-  "Break the pillar to release your trapped ally"
+  "Break the tethered orbs to free your ally"
  ],
  [
   "mirror",
@@ -943,6 +944,7 @@ export function expandRaidContent(bundle){
   if(temple){call.templeFallback=addText({en:templeMechanics.get(id)});}
   d.calls.push(call);
  }
+ reconcileRaidGaps(d,addText,initial,intentionallyScopedCalls);
  assert(d.calls.length>initial,'No verified callouts added');
  assert(d.calls.every(c=>!isRetired(c)),'Retired reactor call restored');
  assert([...retiredBosses].every(k=>!Object.hasOwn(d.bosses,k)),'Retired reactor boss restored');
@@ -1002,6 +1004,7 @@ export function expandRaidContent(bundle){
  logic=replace(logic,'      bingoInProgress: () => acceptsCombat() && (grid?.active(now()) ?? false),',
   '      bingoStatus: () => acceptsCombat() && ludraScene() && prefs().bingoGrid !== false ? {encounter:Boolean(activeLudra(now())),...grid.status()} : null,\n      bingoInProgress: () => acceptsCombat() && (grid?.active(now()) ?? false),');
  logic=replace(logic,'root.BossLogic = { create, callEnabled, mapKind };','root.BossLogic = { create, callEnabled, mapKind, contentMode, CONTENT_LABELS };');
+ logic=reconcileRaidLogic(logic,replace);
  write('logic.js',logic);
  let plugin=read('plugin.js');
  plugin=replace(plugin,'enabled: true, widget: true, tts: true, bingoGrid: true,','enabled: true, widget: true, tts: true, bingoGrid: true, contentModes: {},');
@@ -1079,6 +1082,7 @@ export function expandRaidContent(bundle){
  // disable and text-only behavior, without needing a running game.
  const ctx=vm.createContext({console,setTimeout,clearTimeout});ctx.window=ctx;
  for(const f of ['bosses.js','actions.js','bingo-board.js','mechanic-catalog.js','logic.js'])vm.runInContext(read(f),ctx);
+ testRaidGaps(d,ctx);
  let prefs={enabled:true,contentModes:{},fixedCalls:{},offBoss:{},offCall:{},waves:{}},now=100000;
  const engine=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>now,prefs:()=>prefs,lang:()=>'en',show:()=>{},say:()=>{},beep:()=>{}});
  for(const [id,kind] of Object.entries(d.contentKinds)){
