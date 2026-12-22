@@ -1,0 +1,347 @@
+// Read-only incoming Global invitation layouts. No packet injection or raw storage.
+// Evidence: Aion-2-Helper c676d28, Notifications.cs and NotificationVerification.cs;
+// Companion's archived 09 92 decoder. Party-finder requests: TK-open-public e72c6d5
+// StreamProcessor.kt (MIT), corroborated by Glass Cannon 253709f's Global 9707
+// capture catalog. No verified ready-check or matchmaking start.
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{collections::VecDeque, sync::{Mutex, OnceLock, atomic::{AtomicBool, AtomicU64, Ordering}}, time::{Instant, Duration}};
+use tauri::{Emitter, Manager};
+use crate::app::AppState;
+
+const LABEL: &str = "party-notice";
+const KEY: &str = "companion.partyNotifications.v1";
+const KINDS: [&str;10] = ["partyInvite","partyRequest","forceInvite","forceRequest","dungeonInvite","partyReady","forceReady","arenaReady","battlefieldReady","matchCancelled"];
+const SOUNDS: [&str;6] = ["doublePing","softPop","crystalTap","digitalChirp","bellTick","arcadeBlip"];
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default, rename_all="camelCase")]
+struct Prefs { enabled: bool, sound: bool, volume: u8, interval: u64, tone: String, events: [Rule;10] }
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Rule { enabled: bool, repeat: bool }
+impl Default for Prefs {
+    fn default()->Self {
+        let mut events=[Rule{enabled:true,repeat:false};10];
+        events[5].repeat=true; events[6].repeat=true;
+        Self{enabled:true,sound:true,volume:65,interval:5,tone:SOUNDS[0].into(),events}
+    }
+}
+impl Prefs {
+    fn normalized(mut self)->Self{
+        self.volume=self.volume.min(100);
+        if ![1,3,5].contains(&self.interval){self.interval=5}
+        if !SOUNDS.contains(&self.tone.as_str()){self.tone=SOUNDS[0].into()}
+        self
+    }
+    fn allows(&self,kind:usize)->bool{self.enabled && self.events[kind].enabled}
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Invite { kind:usize, key:[u64;3], name:String }
+fn le(data:&[u8])->u64{data.iter().enumerate().fold(0,|n,(i,b)|n|(u64::from(*b)<<(8*i)))}
+fn classify(op:&[u8], b:&[u8])->Option<Invite>{
+    if op==[7,0x97] {
+        // Source layout: room u32, requester u32, four more u32 fields,
+        // length-prefixed nickname, server u16 + four bytes, combat power u32.
+        // Only a bounded, nonempty UTF-8 name and known world ID are accepted.
+        if b.len()<36 || b.len()>160{return None}
+        let room=le(&b[..4]);let requester=le(&b[4..8]);
+        let n=usize::from(b[24]);let t=25+n;
+        if room==0||requester==0||!(1..=72).contains(&n)||t+10>b.len(){return None}
+        let server=le(&b[t..t+2]);
+        if !(1000..=2999).contains(&server){return None}
+        let name=std::str::from_utf8(&b[25..t]).ok()?;
+        if name.trim()!=name||name.is_empty()||name.chars().count()>24||name.chars().any(char::is_control){return None}
+        return Some(Invite{kind:1,key:[room,requester|(server<<48),1],name:name.into()})
+    }
+    let (kind,s)=match op{[9,0x92]=>(0,0),[0x0e,0x97]=>(4,1),_=>return None};
+    // b excludes opcode. Separate observed layouts, exact length and fixed tail checks.
+    if b.len()<53+s || b.len()>124+s || (s==1 && b[8]!=0){return None}
+    let n=b[28+s] as usize;
+    let t=29+s+n;
+    if !(1..=72).contains(&n)||t+23!=b.len(){return None}
+    let server=&b[14+s..16+s];
+    if server==[0,0] || &b[t..t+2]!=server || b[t+2..t+6]!=[0;4] || b[t+14]!=1{return None}
+    let key=[le(&b[..8]),le(&b[8+s..14+s]),le(&b[t+15..t+23])];
+    if key.contains(&0){return None}
+    let name=std::str::from_utf8(&b[29+s..t]).ok()?;
+    if name.trim()!=name || name.is_empty() || name.chars().count()>24 || name.chars().any(char::is_control){return None}
+    Some(Invite{kind,key,name:name.into()})
+}
+#[derive(Clone,PartialEq,Eq)]
+struct Session { port:u16, actor:i64, dbid:Option<u64>, server:u16, name:String, party:u64, finder:Option<u32>, epoch:u64 }
+struct Active { invite:Invite, id:u64, shown:Instant, next:Instant }
+#[derive(Default)]
+struct Runtime {
+    prefs:Prefs, session:Option<Session>, active:Option<Active>,
+    seen:VecDeque<(usize,[u64;3],Instant)>, pending:VecDeque<(Invite,Instant)>, serial:u64,
+    last_sound:Option<Instant>,
+}
+impl Runtime {
+    fn sync(&mut self, session:Option<Session>)->bool{
+        if self.session==session{return false}
+        let visible=self.active.take().is_some();
+        self.pending.clear();
+        // Retain dedup across roster changes for the same character/connection.
+        let same=self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.port==b.port&&a.actor==b.actor&&a.server==b.server&&a.name==b.name&&a.epoch==b.epoch);
+        if !same{self.seen.clear()}
+        self.session=session; visible
+    }
+    fn activate(&mut self,invite:Invite,now:Instant){
+        self.serial=self.serial.wrapping_add(1);
+        self.active=Some(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval)});
+    }
+    fn accept(&mut self,invite:Invite,now:Instant)->bool{
+        let Some(session)=self.session.as_ref() else{return false};
+        if !self.prefs.allows(invite.kind)||session.dbid==Some(invite.key[1]){return false}
+        // 9707 may be seen while browsing finder posts. Only our own room,
+        // with the local player confirmed as leader, can yield a request toast.
+        if invite.kind==1 && session.finder.map(u64::from)!=Some(invite.key[0]){return false}
+        self.seen.retain(|(_,_,at)|now.saturating_duration_since(*at)<Duration::from_secs(120));
+        if self.seen.iter().any(|(k,key,_)|*k==invite.kind&&*key==invite.key)||self.active.as_ref().is_some_and(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key){return false}
+        if self.seen.len()>=128{self.seen.pop_front();}
+        self.seen.push_back((invite.kind,invite.key,now));
+        if self.active.is_none(){self.activate(invite,now);return true}
+        if self.pending.len()>=8{self.pending.pop_front();}
+        self.pending.push_back((invite,now));false
+    }
+    fn advance(&mut self,now:Instant){
+        self.active=None;
+        while let Some((i,at))=self.pending.pop_front(){
+            if self.prefs.allows(i.kind)&&now.saturating_duration_since(at)<Duration::from_secs(6){self.activate(i,now);break}
+        }
+    }
+    fn dismiss(&mut self,id:u64,now:Instant)->bool{
+        if self.active.as_ref().is_none_or(|a|a.id!=id){return false}
+        self.advance(now);true
+    }
+    // (visual changed, sound due). Called only from existing shared heartbeat.
+    fn tick(&mut self,now:Instant)->(bool,bool){
+        let Some(a)=self.active.as_ref() else{return (false,false)};
+        if !self.prefs.allows(a.invite.kind)||(!self.prefs.events[a.invite.kind].repeat&&now.saturating_duration_since(a.shown)>=Duration::from_secs(6)){
+            self.advance(now);return (true,self.active.is_some())
+        }
+        if self.prefs.events[a.invite.kind].repeat&&now>=a.next{
+            let step=Duration::from_secs(self.prefs.interval);
+            let active=self.active.as_mut().unwrap();
+            let next=active.next+step;active.next=if next>now{next}else{now+step};
+            return (false,true)
+        }
+        (false,false)
+    }
+    fn set(&mut self,p:Prefs,now:Instant)->bool{
+        let interval_changed=self.prefs.interval!=p.interval;
+        self.prefs=p;
+        self.pending.retain(|(i,_)|self.prefs.allows(i.kind));
+        if !self.prefs.enabled {self.pending.clear();}
+        if interval_changed{if let Some(a)=self.active.as_mut(){a.next=now+Duration::from_secs(self.prefs.interval);}}
+        self.tick(now).0
+    }
+    fn sound_gate(&mut self,now:Instant)->bool{
+        if self.last_sound.is_some_and(|t|now.saturating_duration_since(t)<Duration::from_millis(300)){return false}
+        self.last_sound=Some(now);true
+    }
+    fn view(&self)->Value{
+        self.active.as_ref().map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"repeat":self.prefs.events[a.invite.kind].repeat})).unwrap_or(Value::Null)
+    }
+}
+static STATE:OnceLock<Mutex<Runtime>>=OnceLock::new();
+fn runtime()->&'static Mutex<Runtime>{STATE.get_or_init(||Mutex::new(Runtime::default()))}
+static INIT:OnceLock<()>=OnceLock::new();
+static SESSION_EPOCH:AtomicU64=AtomicU64::new(0);
+pub(crate) fn new_session(){SESSION_EPOCH.fetch_add(1,Ordering::Relaxed);}
+static ENABLED:AtomicBool=AtomicBool::new(true);
+fn init(app:&tauri::AppHandle){
+    INIT.get_or_init(||{
+        if let Some(state)=app.try_state::<AppState>(){
+            let p=state.settings.get(KEY).and_then(|s|serde_json::from_str::<Prefs>(&s).ok()).unwrap_or_default().normalized();
+            ENABLED.store(p.enabled,Ordering::Relaxed);
+            runtime().lock().unwrap_or_else(|e|e.into_inner()).prefs=p;
+        }
+    });
+}
+fn session(app:&tauri::AppHandle)->Option<Session>{
+    let s=app.try_state::<AppState>()?;
+    if !s.data_storage.companion_pet_identity_ready(){return None}
+    Some(Session{port:s.port_detector.current_port()?,actor:s.data_storage.local_player_id()?,dbid:s.data_storage.local_dbid(),server:s.data_storage.own_server(),name:s.data_storage.local_character_name()?,party:s.data_storage.party_generation(),finder:s.data_storage.companion_notification_finder_leader(),epoch:SESSION_EPOCH.load(Ordering::Relaxed)})
+}
+
+// Original short synthesized PCM, played through the operating system without
+// a new playback process or a persistent audio thread. Keep the currently
+// playing PCM alive until the next PlaySound call replaces it.
+#[cfg(windows)]
+fn play(tone:&str,volume:u8){
+    static PCM:OnceLock<Mutex<Option<Vec<u8>>>>=OnceLock::new();
+    #[link(name="winmm")]
+    unsafe extern "system" {fn PlaySoundW(sound:*const u16,module:isize,flags:u32)->i32;}
+    let i=SOUNDS.iter().position(|s|*s==tone).unwrap_or(0);
+    let next=wav(i,volume);
+    let mut slot=PCM.get_or_init(||Mutex::new(None)).lock().unwrap_or_else(|e|e.into_inner());
+    // SND_MEMORY | SND_ASYNC | SND_NODEFAULT. The old buffer remains alive
+    // while PlaySound switches away from it; retain the new one on success.
+    if unsafe{PlaySoundW(next.as_ptr().cast(),0,0x0004|0x0001|0x0002)}!=0{*slot=Some(next);}
+}
+#[cfg(not(windows))]
+fn play(_: &str,_:u8){}
+fn wav(index:usize,volume:u8)->Vec<u8>{
+    const RATE:u32=22050;
+    let count=RATE/4; let bytes=count*2;
+    let mut out=Vec::with_capacity((44+bytes) as usize);
+    out.extend(b"RIFF");out.extend((36+bytes).to_le_bytes());out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());out.extend(1u16.to_le_bytes());out.extend(1u16.to_le_bytes());
+    out.extend(RATE.to_le_bytes());out.extend((RATE*2).to_le_bytes());out.extend(2u16.to_le_bytes());out.extend(16u16.to_le_bytes());out.extend(b"data");out.extend(bytes.to_le_bytes());
+    for i in 0..count{
+        let t=i as f32/RATE as f32;
+        let (f,x,d,h)=match index{
+            0=>if t<0.09{(1450.,t,0.09,0.)}else{(870.,t-0.12,0.10,0.)},
+            1=>(480.,t,0.13,0.20),2=>(1850.,t,0.16,0.35),
+            3=>(900.+t*3000.,t,0.16,0.15),4=>(1150.,t,0.22,0.45),
+            _=>(650.+(t*40.).floor()*100.,t,0.18,0.30)
+        };
+        let env=if x>=0.&&x<d{(x/0.006).min(1.)*(1.-x/d).powi(2)}else{0.};
+        let phase=std::f32::consts::TAU*f*x;
+        let sample=((phase.sin()+h*(phase*2.01).sin())*env*7500.*(f32::from(volume.min(100))/100.).powi(2)) as i16;
+        out.extend(sample.to_le_bytes());
+    }
+    out
+}
+fn sound(r:&mut Runtime,now:Instant,preview:bool){
+    if r.prefs.volume>0&&(preview||r.prefs.sound)&&r.sound_gate(now){play(&r.prefs.tone,r.prefs.volume)}
+}
+static REV:AtomicU64=AtomicU64::new(0);
+static RENDERING:AtomicBool=AtomicBool::new(false);
+fn render(app:&tauri::AppHandle){
+    REV.fetch_add(1,Ordering::SeqCst);
+    if RENDERING.swap(true,Ordering::SeqCst){return}
+    let app=app.clone();
+    tauri::async_runtime::spawn(async move{
+        loop{
+            let revision=REV.load(Ordering::SeqCst);
+            let view=runtime().lock().unwrap_or_else(|e|e.into_inner()).view();
+            if view.is_null(){
+                if let Some(w)=app.get_webview_window(LABEL){let _=w.close();}
+            }else{
+                if app.get_webview_window(LABEL).is_none(){
+                    let mut builder=crate::platform::window::share_process(tauri::WebviewWindowBuilder::new(&app,LABEL,tauri::WebviewUrl::App("party-notice.html".into())),crate::platform::ProcessGroup::Plugins)
+                        .title("Party & Matchmaking").inner_size(370.,104.).resizable(false).decorations(false).always_on_top(true).skip_taskbar(true).focused(false).focusable(false).transparent(true).shadow(false).background_color(tauri::window::Color(0,0,0,0));
+                    if let Ok(Some(m))=app.primary_monitor(){
+                        let scale=m.scale_factor();let p=m.position();let s=m.size();
+                        builder=builder.position((p.x as f64+s.width as f64)/scale-394.,p.y as f64/scale+80.);
+                    }
+                    let front=crate::platform::window::front_window();
+                    if let Ok(w)=builder.build(){
+                        if let Err(e)=w.set_background_color(Some(tauri::window::Color(0,0,0,0))){tracing::warn!("Party notification transparency: {e}");}
+                        crate::platform::window::joined(&w,crate::platform::ProcessGroup::Plugins);
+                        crate::platform::window::never_activate(&w,front);
+                    }
+                }
+                let _=app.emit_to(LABEL,"party-notice-changed",view);
+            }
+            RENDERING.store(false,Ordering::SeqCst);
+            if REV.load(Ordering::SeqCst)==revision||RENDERING.swap(true,Ordering::SeqCst){break}
+        }
+    });
+}
+pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
+    if !matches!(op,[9,0x92]|[0x0e,0x97]|[7,0x97]){return}
+    init(app);
+    if !ENABLED.load(Ordering::Relaxed){return}
+    let Some(i)=classify(op,body) else{return};
+    let session=session(app);
+    let now=Instant::now();
+    let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+    let changed=r.sync(session);
+    let added=r.accept(i,now);
+    if added{sound(&mut r,now,false)}
+    drop(r);
+    if changed||added{render(app)}
+}
+pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
+    init(app);
+    // No work when idle; once active, existing host heartbeat checks context
+    // and schedules repeats without an additional polling loop.
+    if runtime().lock().unwrap_or_else(|e|e.into_inner()).session.is_none(){return}
+    let s=if connected{session(app)}else{None};
+    let now=Instant::now();
+    let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+    let reset=r.sync(s);
+    let (changed,due)=r.tick(now);
+    if due{sound(&mut r,now,false)}
+    drop(r);
+    if reset||changed{render(app)}
+}
+#[tauri::command]
+pub fn companion_party_preferences(app:tauri::AppHandle,window:tauri::WebviewWindow, prefs:Option<Value>)->Result<Value,String>{
+    if window.label()!="settings"{return Err("Settings window required".into())}
+    init(&app);
+    let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+    if let Some(v)=prefs{
+        let p=serde_json::from_value::<Prefs>(v).map_err(|e|e.to_string())?.normalized();
+        let state=app.try_state::<AppState>().ok_or("Not ready")?;
+        state.settings.set(KEY,&serde_json::to_string(&p).map_err(|e|e.to_string())?);
+        ENABLED.store(p.enabled,Ordering::Relaxed);
+        let now=Instant::now();
+        if r.set(p,now)&&r.active.is_some(){sound(&mut r,now,false)}
+    }
+    let value=serde_json::to_value(&r.prefs).map_err(|e|e.to_string())?;
+    drop(r);render(&app);Ok(value)
+}
+#[tauri::command]
+pub fn companion_party_preview(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{
+    if window.label()!="settings"{return Err("Settings window required".into())}
+    init(&app);sound(&mut runtime().lock().unwrap_or_else(|e|e.into_inner()),Instant::now(),true);Ok(())
+}
+#[tauri::command]
+pub fn companion_party_notice(app:tauri::AppHandle,window:tauri::WebviewWindow,id:Option<u64>)->Result<Value,String>{
+    if window.label()!=LABEL{return Err("Notification window required".into())}
+    let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+    let now=Instant::now();
+    let changed=id.is_some_and(|id|r.dismiss(id,now));
+    if changed&&r.active.is_some(){sound(&mut r,now,false)}
+    let view=r.view();drop(r);
+    if changed{render(&app)}
+    Ok(view)
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    fn fixture(d:bool)->Vec<u8>{
+        let s=usize::from(d);let n=b"Player";let t=29+s+n.len();let mut b=vec![0;t+23];
+        b[0]=1;b[8+s]=2;b[14+s]=3;b[28+s]=n.len() as u8;b[29+s..t].copy_from_slice(n);
+        b[t]=3;b[t+14]=1;b[t+15]=4;b
+    }
+    fn local()->Session{Session{port:1,actor:7,dbid:Some(7),server:3,name:"Local".into(),party:1,finder:Some(1),epoch:0}}
+    #[test]fn companion_notification_classification(){
+        for (op,d,k) in [([9,0x92],false,0),([0x0e,0x97],true,4)]{
+            let mut b=fixture(d);assert_eq!(classify(&op,&b).unwrap().kind,k);
+            assert!(classify(&op,&b[..b.len()-1]).is_none());let t=35+usize::from(d);b[t+14]=0;assert!(classify(&op,&b).is_none());
+        }
+        assert!(classify(&[1,2],&fixture(false)).is_none());
+    }
+    #[test]fn companion_notification_finder_request(){
+        let mut b=vec![0;41];b[0]=1;b[4]=22;b[24]=6;b[25..31].copy_from_slice(b"Player");b[31..33].copy_from_slice(&1301u16.to_le_bytes());
+        let request=classify(&[7,0x97],&b).unwrap();assert_eq!(request.kind,1);
+        assert!(classify(&[7,0x97],&b[..40]).is_none());
+        let mut r=Runtime::default();let now=Instant::now();let mut s=local();s.finder=None;r.sync(Some(s.clone()));assert!(!r.accept(request.clone(),now));
+        s.finder=Some(2);r.sync(Some(s.clone()));assert!(!r.accept(request.clone(),now));
+        s.finder=Some(1);r.sync(Some(s));assert!(r.accept(request.clone(),now));assert!(!r.accept(request,now));
+    }
+    #[test]fn companion_notification_lifecycle(){
+        let now=Instant::now();let i=classify(&[9,0x92],&fixture(false)).unwrap();let mut r=Runtime::default();
+        assert!(!r.accept(i.clone(),now));r.sync(Some(local()));let mut own=i.clone();own.key[1]=7;assert!(!r.accept(own,now));assert!(r.accept(i.clone(),now));assert!(!r.accept(i.clone(),now));
+        assert!(!r.dismiss(999,now));let id=r.active.as_ref().unwrap().id;assert!(r.dismiss(id,now));assert!(!r.accept(i.clone(),now));
+        let mut j=i.clone();j.key[2]+=1;assert!(r.accept(j,now));assert!(r.tick(now+Duration::from_secs(6)).0);
+        r.prefs.events[0].repeat=true;r.prefs.interval=1;let mut j=i.clone();j.key[2]+=2;assert!(r.accept(j,now));
+        assert_eq!(r.tick(now+Duration::from_millis(999)),(false,false));assert_eq!(r.tick(now+Duration::from_secs(1)),(false,true));
+        for interval in [3,5]{r.prefs.interval=interval;let mut j=i.clone();j.key[2]+=interval+10;r.active=None;assert!(r.accept(j,now));assert!(!r.tick(now+Duration::from_secs(interval-1)).1);assert!(r.tick(now+Duration::from_secs(interval)).1);}
+        assert!(r.sync(None));assert!(r.active.is_none());assert!(r.pending.is_empty());
+        r.sync(Some(local()));assert!(r.accept(i,now));let mut p=r.prefs.clone();p.enabled=false;r.set(p,now);assert!(r.active.is_none());
+    }
+    #[test]fn companion_notification_defaults_and_audio(){
+        let p=Prefs::default();assert_eq!(p.events.iter().filter(|r|r.repeat).count(),2);assert_eq!(p.interval,5);assert_eq!(p.volume,65);
+        let saved=serde_json::to_string(&p).unwrap();let p:Prefs=serde_json::from_str(&saved).unwrap();assert!(p.events[5].repeat);
+        let mut r=Runtime::default();let now=Instant::now();assert!(r.sound_gate(now));assert!(!r.sound_gate(now+Duration::from_millis(299)));assert!(r.sound_gate(now+Duration::from_millis(300)));
+        let mut legacy=serde_json::to_value(Prefs::default()).unwrap();legacy.as_object_mut().unwrap().remove("volume");assert_eq!(serde_json::from_value::<Prefs>(legacy).unwrap().volume,65);
+        let muted=wav(0,0);assert!(muted[44..].iter().all(|b|*b==0));assert_ne!(wav(0,25),wav(0,100));
+        for i in 0..6{let w=wav(i,100);assert_eq!(&w[..4],b"RIFF");assert_eq!(w.len(),44+2*(22050/4));}
+    }
+}

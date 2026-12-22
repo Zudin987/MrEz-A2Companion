@@ -24,7 +24,7 @@ const server=http.createServer((req,res)=>{
    res.end(host.replace('<script src="/src/js/pluginWidget.js"></script>', '<iframe sandbox="allow-scripts" src="/'+name+'/widget.html"></iframe>'));return;
   }
   if(url.pathname==='/workspace'){res.setHeader('Content-Type','text/html');res.end(fs.readFileSync(path.join(upstream,'public/companion.html'),'utf8'));return}
-  if(url.pathname==='/companion-icon.png'||url.pathname==='/companion.css'||url.pathname==='/companion.js'||url.pathname==='/src/js/pluginFrame.js'){
+  if(url.pathname==='/companion-icon.png'||url.pathname==='/companion.css'||url.pathname==='/companion.js'||url.pathname==='/src/js/pluginFrame.js'||url.pathname==='/party-notice.html'||url.pathname==='/party-notice.js'){
    res.setHeader('Content-Type',mime[path.extname(url.pathname)]);
    res.end(fs.readFileSync(path.join(upstream,'public',url.pathname.slice(1))));return;
   }
@@ -165,6 +165,11 @@ try{
    if(command==='companion_update_install'){window.testUpdateInstallCalls=(window.testUpdateInstallCalls||0)+1;return null;}
    if(command==='companion_probe_result')return {state:'idle'};
    if(command==='companion_workspace_export')return 'MrEz-workspace-123.json';
+   if(command==='companion_party_preferences'){
+    window.partyPrefs??={enabled:true,sound:true,volume:65,interval:5,tone:'doublePing',events:Array.from({length:10},(_,i)=>({enabled:true,repeat:i===5||i===6}))};
+    if(args?.prefs)window.partyPrefs=structuredClone(args.prefs);return structuredClone(window.partyPrefs);
+   }
+   if(command==='companion_party_preview'){window.partyPreviewVolume=window.partyPrefs.volume;return null;}
    if(command==='get_settings')return fresh?{'companion.firstRun.v2':'true'}:{};
    return null;
   }}};
@@ -255,6 +260,15 @@ try{
  await shell.locator('#notice').waitFor({state:'hidden'});
  await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,gameOpen:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
  await route('preferences');
+ await shell.locator('#preference-pages-notifications-tab').click();
+ const partyVolume=shell.locator('#party-notify-volume');
+ await partyVolume.waitFor({state:'visible'});assert.equal(await partyVolume.inputValue(),'65');
+ await partyVolume.evaluate(e=>{e.value='37';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));});
+ await shell.waitForFunction(()=>window.partyPrefs?.volume===37&&!document.querySelector('#party-notify-preview').disabled);
+ assert.equal(await shell.locator('#party-notify-volume-value').textContent(),'37%');
+ await shell.locator('#party-notify-preview').click();await shell.waitForFunction(()=>window.partyPreviewVolume===37);
+ await preview(shell,{path:path.join(output,'party-notification-settings.png')});
+ await shell.locator('#preference-pages-updates-tab').click();
  await shell.locator('#update-unsigned').waitFor({state:'visible'});assert.equal(await shell.locator('#update-unsigned').isChecked(),false);assert.equal(await shell.locator('#update-install').isDisabled(),true);
  await shell.locator('#update-unsigned').check();await shell.waitForFunction(()=>document.querySelector('#update-unsigned').checked&&!document.querySelector('#update-install').disabled);
  await shell.locator('#update-install').click();await shell.locator('#software-update-dialog').waitFor();assert.equal(await shell.evaluate(()=>window.testUpdateInstallCalls||0),0);await shell.locator('#software-update-dialog').getByRole('button',{name:'Later'}).click();assert.equal(await shell.evaluate(()=>window.testUpdateInstallCalls||0),0);await shell.locator('#update-install').click();await shell.locator('#software-update-confirm').click();await shell.waitForFunction(()=>window.testUpdateInstallCalls===1&&!document.querySelector('#update-install').disabled);
@@ -2032,6 +2046,27 @@ try{
   }
 
  });
+ // Notification overlay: actual page, transparency, long names, type labels,
+ // and dismiss action. Native Windows transparency is separately live-tested.
+ {
+  const page=await browser.newPage({viewport:{width:370,height:104}});
+  try{
+   await page.addInitScript(()=>{
+    let value={id:1,kind:'partyRequest',name:'VeryLongCharacterName123',repeat:true};let handler;
+    window.__TAURI__={event:{listen:async(_,cb)=>{handler=cb;return ()=>{}}},core:{invoke:async(_,args)=>{if(args.id){window.dismissed=args.id;value=null;}return value;}}};
+    window.showPartyNotice=v=>{value=v;handler?.({payload:v})};
+   });
+   await page.goto('http://127.0.0.1:'+server.address().port+'/party-notice.html');
+   await page.locator('#title').getByText('Party join request').waitFor();
+   assert(await page.locator('#dismiss').isVisible());
+   assert(await page.evaluate(()=>[document.documentElement,document.body,document.querySelector('main')].every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')));
+   assert(await page.evaluate(()=>['main','h1','p','button'].every(sel=>{const e=document.querySelector(sel);const r=e.getBoundingClientRect();return r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1;})));
+   await preview(page,{path:path.join(output,'party-notification-transparent.png'),omitBackground:true});
+   await page.locator('#dismiss').click();await page.locator('#notice').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.dismissed),1);
+   await page.evaluate(()=>showPartyNotice({id:2,kind:'dungeonInvite',name:'Test player',repeat:false}));
+   await page.locator('#title').getByText('Dungeon invitation').waitFor();assert(await page.locator('#dismiss').isHidden());
+  }catch(error){recordFailure('party-notifications',error);}finally{await page.close();}
+ }
  // Test the real host CSS and sandboxed child composition, not just a
  // transparent CSS declaration on the widget itself.
  for(const id of ['dps-meter','event-timers']){

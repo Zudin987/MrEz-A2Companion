@@ -2015,6 +2015,40 @@ prepared.set(pluginPath,plugins);
  prepared.set(decoderPath,decoder);
 }
 
+
+// Global incoming invitation notification service, independent of assistant enable state.
+{
+ const file='src-tauri/src/plugins/companion_party_notifications.rs';
+ prepared.set(file,fs.readFileSync(path.join(root,'native/companion_party_notifications.rs'),'utf8'));
+ let p=prepared.get(pluginPath);
+ p=replaceOnce(p,'mod companion_policy;','mod companion_policy;\npub(crate) mod companion_party_notifications;','party notifications module');
+ p=replaceOnce(p,'        companion_policy::observe_probe(opcode,body.len());','        companion_policy::observe_probe(opcode,body.len());\n        companion_party_notifications::observe(app,opcode,body);','party invitation frames');
+ p=replaceOnce(p,'                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());','                        let tracker_connected=game && app.try_state::<AppState>().is_some_and(|state|state.port_detector.current_port().is_some());\n                        companion_party_notifications::heartbeat(&app,tracker_connected);','party notification shared heartbeat');
+ p=replaceOnce(p,'let any_decoders = loaded.iter().any(|l| !l.decoders.is_empty());','// Settings notifications share the existing capture tap even with all assistants disabled.\n        let any_decoders = true;','retain existing frame tap for settings notifications');
+ prepared.set(pluginPath,p);
+ let d=prepared.get(dataPath);
+ d=replaceOnce(d,'    pub fn party_generation(&self) -> u64 {',`    pub fn companion_notification_finder_leader(&self) -> Option<u32> {
+        let inner=self.inner.read();
+        if !inner.self_in_roster || !inner.local_identity_from_game {return None}
+        let name=inner.local_character_name.as_deref()?;
+        let member=inner.party_members.get(name)?;
+        // Slot one is the finder leader. Require the same authenticated character/server.
+        if member.slot!=1 || member.server_id!=inner.self_server || inner.local_dbid.is_some_and(|dbid|dbid!=member.dbid){return None}
+        inner.own_party_key
+    }
+    pub fn party_generation(&self) -> u64 {`,'local finder leader context');
+ d=replaceOnce(d,'crate::plugins::companion_pet_collection::begin_login();','crate::plugins::companion_pet_collection::begin_login();\n        crate::plugins::companion_party_notifications::new_session();','party notification login boundary');
+ prepared.set(dataPath,d);
+ let a=prepared.get(appKey);
+ a=replaceOnce(a,'            crate::plugins::companion_probe_start,','            crate::plugins::companion_probe_start,\n            crate::plugins::companion_party_notifications::companion_party_preferences,\n            crate::plugins::companion_party_notifications::companion_party_preview,\n            crate::plugins::companion_party_notifications::companion_party_notice,','party notification commands');
+ prepared.set(appKey,a);
+ const caps='src-tauri/capabilities/default.json';
+ const c=JSON.parse(prepared.get(caps)||fs.readFileSync(path.join(upstream,caps),'utf8'));c.windows.push('party-notice');prepared.set(caps,JSON.stringify(c,null,2));
+ for(const name of ['party-notice.html','party-notice.js'])prepared.set('public/'+name,fs.readFileSync(path.join(root,'dashboard',name),'utf8'));
+ const v=prepared.get(vitePath);
+ prepared.set(vitePath,replaceOnce(v,'"companion-idle.html","companion-icon.png"','"companion-idle.html","companion-icon.png","party-notice.html","party-notice.js"','bundle notification assets'));
+}
+
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
