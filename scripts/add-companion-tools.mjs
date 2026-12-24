@@ -10,7 +10,7 @@ import {buildHistoryContent} from './history-content-catalog.mjs';
 
 const bundle = path.resolve(process.argv[2]);
 const src = new URL('../assistants/', import.meta.url);
-const tools = ['event-timers', 'performance-monitor', 'dps-meter', 'combat-pulse'];
+const tools = ['event-timers', 'performance-monitor', 'dps-meter', 'combat-pulse', 'cleric-helper'];
 
 for (const id of tools) {
  const dest = path.join(bundle, id);
@@ -102,7 +102,7 @@ function fingerprint(dir){
   else throw Error('Unexpected assistant resource '+file);
  }}walk();return hash.digest('hex');
 }
-for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse']){
+for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse','cleric-helper']){
  const dir=path.join(bundle,id);fs.writeFileSync(path.join(dir,'companion-build.sha256'),fingerprint(dir)+'\n');
 }
 

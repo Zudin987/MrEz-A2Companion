@@ -45,10 +45,10 @@ assert(!html.includes('update-token'),'Public updates must not require credentia
 assert(html.includes('data-tab="directory"')&&html.includes('id="cube"'),'Radar and assistant directory missing');
 
 const native=read('src-tauri/src/app.rs');
-const ids=/const COMPANION_ASSISTANT_IDS: \[&str; 9\] = \[([^\]]+)\];/.exec(native);
+const ids=/const COMPANION_ASSISTANT_IDS: \[&str; 10\] = \[([^\]]+)\];/.exec(native);
 assert(ids,'Missing canonical assistant registry');
 const registered=JSON.parse('['+ids[1]+']');
-assert.deepEqual(registered,['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse']);
+assert.deepEqual(registered,['cleric-helper','boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse']);
 assert(native.includes('for id in COMPANION_ASSISTANT_IDS'),'Seeding must use registry');
 assert(native.includes('let folders: Vec<String> = COMPANION_ASSISTANT_IDS.iter()'),'Startup must register every bundled assistant');
 if(fs.existsSync(path.join(root,'src-tauri/companion-bundle')))for(const id of registered){
@@ -57,6 +57,6 @@ if(fs.existsSync(path.join(root,'src-tauri/companion-bundle')))for(const id of r
  assert(fs.existsSync(path.join(root,'src-tauri/companion-bundle',id,'index.html')),'Missing assistant page '+id);
 }
 assert(read('src-tauri/src/plugins/mod.rs').includes('ids.push("black-cloud-cards".into());'),'Shop menu visibility override missing');
-console.log('Verified canonical nine-assistant installer/runtime registry and shop visibility.');
+console.log('Verified canonical ten-assistant installer/runtime registry and shop visibility.');
 
 // Bridge runtime regression runs immediately after prepare.mjs in Build-Windows.ps1.

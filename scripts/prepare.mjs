@@ -2060,6 +2060,40 @@ prepared.set(pluginPath,plugins);
  prepared.set(vitePath,replaceOnce(v,'"companion-idle.html","companion-icon.png"','"companion-idle.html","companion-icon.png","party-notice.html","party-notice.js"','bundle notification assets'));
 }
 
+// Cleric Helper: independent roster snapshot, no inferred range or revival counters.
+{
+ let a=prepared.get(appKey);
+ a=replaceOnce(a,'const COMPANION_ASSISTANT_IDS: [&str; 9] = [','const COMPANION_ASSISTANT_IDS: [&str; 10] = ["cleric-helper", ','cleric registration');
+ a=replaceOnce(a,'            if settings.get("companion.pulse.initialized")',`            if settings.get("companion.cleric.initialized").as_deref()!=Some("true"){
+                for key in [crate::plugins::DISABLED_KEY,"dpsMeter.pluginsHideClosed","dpsMeter.pluginsHideUnfocused"] {
+                    let mut ids:Vec<String>=settings.get(key).and_then(|s|serde_json::from_str(&s).ok()).unwrap_or_default();
+                    if !ids.iter().any(|id|id=="cleric-helper"){ids.push("cleric-helper".into());}
+                    settings.set(key,&serde_json::to_string(&ids).unwrap_or_default());
+                }
+                settings.set("companion.cleric.initialized","true");
+            }
+            if settings.get("companion.pulse.initialized")`,'cleric default off');
+ prepared.set(appKey,a);
+ let p=prepared.get(pluginPath);
+ p=p.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"|"cleric-helper"');
+ p=replaceOnce(p,'                        companion_party_notifications::heartbeat(&app,tracker_connected);',`                        companion_party_notifications::heartbeat(&app,tracker_connected);
+                        if second_due && plugin_on(&app,"cleric-helper") {
+                            let rows=if tracker_connected {app.try_state::<AppState>().map(|s|s.data_storage.companion_cleric_roster()).unwrap_or_default()}else{Vec::new()};
+                            emit_plugin(&app,"cleric-helper",serde_json::json!({"plugin":"cleric-helper","event":"clericRoster","data":rows}));
+                        }`,'cleric independent roster heartbeat');
+ prepared.set(pluginPath,p);
+ let d=prepared.get(dataPath);
+ d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_roster(&self)->Vec<serde_json::Value>{
+        let inner=self.inner.read();
+        if inner.login_started.is_some() || !inner.local_identity_from_game || !inner.self_in_roster || inner.party_members.len()<2 || inner.party_members.len()>6{return Vec::new()}
+        let Some(own)=inner.local_character_name.as_deref() else{return Vec::new()};
+        let mut members:Vec<_>=inner.party_members.iter().filter(|(name,_)|name.as_str()!=own).collect();
+        members.sort_by(|a,b|a.1.slot.cmp(&b.1.slot).then_with(||a.0.cmp(b.0)));
+        members.into_iter().map(|(name,_)|serde_json::json!({"name":name,"position":null,"dead":null,"eligible":null})).collect()
+    }
+    pub fn companion_notification_identity(`,'cleric roster identity');
+ prepared.set(dataPath,d);
+}
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

@@ -1,0 +1,1 @@
+{"id":"cleric-helper","version":"0.1.0","apiVersion":2,"author":"MrEz Companion","name":"Cleric Helper","description":"Independent party roster; range and revival eligibility not yet verified.","permissions":["storage","widgets"],"decoders":[],"ui":{"panel":{"width":680,"height":420}}}
