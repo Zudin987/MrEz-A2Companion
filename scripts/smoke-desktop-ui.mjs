@@ -1436,7 +1436,7 @@ try{
   if(name==='event-timers')await frame.locator('#timer-pages-notifications-tab').click();if(name==='dps-meter')await frame.getByRole('tab',{name:'Settings',exact:true}).click();
   if(name==='objective-tracker')await frame.locator('#objective-pages-tracking-tab').click();
   if(name==='boss-telegraph')await frame.locator('#tab-bosses').click();
-  const toggle=frame.locator({'boss-telegraph':'.enabled','heal-alert':'#overlay','objective-tracker':'#overlay','black-cloud-cards':'#auto','hidden-cube-radar':'#sound','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay','combat-pulse':'#overlay'}[name]);
+  const toggle=frame.locator({'cleric-helper':'#overlay','boss-telegraph':'.enabled','heal-alert':'#overlay','objective-tracker':'#overlay','black-cloud-cards':'#auto','hidden-cube-radar':'#sound','event-timers':'#alerts','performance-monitor':'#overlay','dps-meter':'#overlay','combat-pulse':'#overlay'}[name]);
   if(name==='boss-telegraph'){
    await frame.locator('.allOff').click();
    await frame.getByRole('button',{name:'Undo disable all'}).click();
