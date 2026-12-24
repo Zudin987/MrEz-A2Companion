@@ -113,13 +113,13 @@ function setText(id,text){const e=$(id);text=String(text??"");if(e.textContent!=
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
-const navArt={pulse:"M13 2L4 14h7l-1 8 10-13h-7l1-7",directory:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z","overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
+const navArt={"pve-stat":"M9 3h6M10 3v7l-6 9a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-6-9V3M7 15h10",pulse:"M13 2L4 14h7l-1 8 10-13h-7l1-7",directory:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z","overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 // The shell owns routes, never collection preferences. Preserve previous task IDs.
-const pageOwner=tab=>["pve-stat","objective"].includes(tab)?"meter":tab==="diagnostics"?"preferences":
+const pageOwner=tab=>tab==="objective"?"meter":tab==="diagnostics"?"preferences":
  specs.some(s=>s.tab===tab&&tab!=="meter")?"directory":tab;
-const routeName=tab=>tab==="objective"?"Combat / Boss HP":tab==="pve-stat"?"Combat / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
+const routeName=tab=>tab==="objective"?"Combat / Boss HP":tab==="pve-stat"?"Experimental / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
 let quiet=false,sessionFight="",sessionLive=false,sessionAt=0,sessionTarget=null;
@@ -379,6 +379,7 @@ function syncVisibility(){
   for(const [id,entry] of frames){const active=!workspaceHidden&&!document.hidden&&entry.spec.tab===activeTab;entry.container.hidden=entry.spec.tab!==activeTab;shown||=entry.spec.tab===activeTab;if(entry.visible!==active){entry.visible=active;entry.frame.deliver("visible",active)}}
   stage.hidden=!shown;
 }
+window.addEventListener("message",event=>{const entry=frames.get("dps-meter");const iframe=entry?.container.querySelector("iframe");if(activeTab==="meter"&&iframe&&event.source===iframe.contentWindow&&event.data?.type==="mrez-open-boss-settings")nav("objective");});
 function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){
@@ -677,9 +678,9 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
   const back=make("button","assistant-back",s.tab==="objective"?"← Back to Combat":"← Back to Assistants");back.type="button";back.setAttribute("aria-label",s.tab==="objective"?"Back to Combat":"Back to Assistants");
-  back.onclick=()=>{if(s.tab==="objective"){nav("meter");return;}nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
+  back.onclick=()=>{if(s.tab==="objective"){nav("meter");frames.get("dps-meter")?.frame.deliver("companionOpenSettings",true);return;}nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
   page.append(back,heading);
-  if(s.tab==="meter"){const navRow=make("div","pve-nav"),check=make("button","","PvE Stat Check →");check.type="button";check.onclick=()=>nav("pve-stat");const boss=make("button","","Boss HP →");boss.type="button";boss.onclick=()=>nav("objective");navRow.append(make("span","","DPS Meter"),boss,check);page.append(navRow);}
+
   if(s.tab==="objective")page.append(make("p","page-description","Integrated Boss HP follows the meter size and theme. In Abyss, objectives can appear above live DPS while PvP activity appears below. The independent overlay is a fallback when the meter is closed."));else if(!enabled(s.id))page.append(make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"+(s.id==="boss-telegraph"?" raid-compact-header":"")),toggle=make("label","modulehead"),info=make("span");
   const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
