@@ -1084,11 +1084,13 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
  settingsNav.id="settings-pages";settingsNav.setAttribute("aria-label","DPS Meter settings categories");
  settings.querySelector(".section-head").after(settingsNav,settingsBody);
  const readability=[...settings.querySelectorAll("details")].find(d=>d.querySelector(":scope > summary")?.textContent.includes("Readability"));
+ const bossSettings=MeterRender.el("section","meter-settings-group");const bossTitle=MeterRender.el("h3","","Boss HP");const bossLink=MeterRender.el("button","","Open Boss HP settings");bossLink.type="button";bossLink.onclick=()=>window.parent.postMessage({type:"mrez-open-boss-settings"},"*");bossSettings.append(bossTitle,MeterRender.el("p","","Configure the integrated boss HP tracker and its overlay."),bossLink);
  const preferences=pages(settingsNav,settingsBody,[
   ["general","Overlay & visibility",[$("meter-general"),readability]],
   ["tracking","Combat tracking",[trackingLine,trackingEditor]],
   ["display","Display & columns",[display]],
-  ["history","Recording & history",[$("meter-history-config")]]
+  ["history","Recording & history",[$("meter-history-config")]],
+  ["boss","Boss HP",[bossSettings]]
  ]);
  for(const detail of settingsBody.querySelectorAll("details"))plain(detail);
  window.revealMeterEditor=node=>{if(appearance.reveal(node)){syncPreview();return;}preferences.reveal(node);};
