@@ -322,8 +322,8 @@ try{
 
 
  await shell.setViewportSize({width:1107,height:999});
- assert.equal(await shell.locator('#visibility tbody tr').count(),9);
- assert.equal(await shell.locator('#visibility input').count(),25);
+ assert.equal(await shell.locator('#visibility tbody tr').count(),10);
+ assert.equal(await shell.locator('#visibility input').count(),28);
  assert.equal(await shell.locator('#visibility .managed-note').textContent(),'Automatic');
  const visibilityBefore=await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'));
  await shell.locator('#visibility-reset').click();await shell.locator('#visibility-reset-cancel').click();
@@ -331,7 +331,7 @@ try{
  await shell.locator('#visibility-reset').click();await shell.locator('#visibility-reset-confirm').click();
  await shell.locator('#notice-text, #overlay-visibility .save-feedback').getByText('Overlay visibility restored to defaults.',{exact:true}).waitFor();
  const visibilityAfter=await shell.evaluate(()=>window.__TAURI__.core.invoke('plugin_list'));
- assert.equal(visibilityAfter.hideClosed.length,9);assert.equal(visibilityAfter.hideUnfocused.length,8);
+ assert.equal(visibilityAfter.hideClosed.length,10);assert.equal(visibilityAfter.hideUnfocused.length,9);
  assert.equal(visibilityAfter.showInMenus.filter(x=>x!=='black-cloud-cards').length,3);
  await shell.locator('#visibility-undo').click();
  await shell.locator('#notice-text, #overlay-visibility .save-feedback').getByText('Overlay visibility reset undone.',{exact:true}).waitFor();
