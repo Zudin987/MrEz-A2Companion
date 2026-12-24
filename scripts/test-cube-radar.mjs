@@ -111,13 +111,14 @@ export async function testCubeRadar(bundle) {
   }
   now=end;await settle();
  }
- const node=()=>({handlers:new Map(),value:'',checked:false,valueAsNumber:100,textContent:'',style:{},classList:{toggle(){}},dataset:{},addEventListener(name,fn){this.handlers.set(name,fn);},setAttribute(){},closest(){return null;}});
+ const node=()=>({handlers:new Map(),value:'',checked:false,valueAsNumber:100,textContent:'',style:{},classList:{toggle(){}},dataset:{},addEventListener(name,fn){this.handlers.set(name,fn);},setAttribute(){},closest(){return null;},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:768,height:432};},getContext(){return {createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){}};}});
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
- let opens=0,closes=0,sends=0,ack=false,failOpen=4,captures=0,cameraDegrees=0,lastNavigation=null;const captureRegions=[];const stored=new Map([['discovery-history',[{type:'large',at:100}]],['cube-minimap-config',{region:'',north:false}]]);
+ let opens=0,closes=0,sends=0,ack=false,failOpen=4,captures=0,cameraDegrees=0,cameraConfidence=.9,lastNavigation=null;const captureRegions=[];const stored=new Map([['discovery-history',[{type:'large',at:100}]],['cube-minimap-config',{region:'',north:false}]]);
  const event=(name,...args)=>{for(const fn of listeners.get(name)||[])fn(...args);};
+ const sampleMarker=new Uint32Array(192*192);sampleMarker[95*192+95]=sampleMarker[95*192+96]=0xffffff;
  const a2={
   cubeMinimapCenter:async()=>[875,150],
-  sampleCubeMinimap:async roi=>{captures++;captureRegions.push(Array.from(roi));return {rect:{width:2560,height:1440},colors:[]};},
+  sampleCubeMinimap:async roi=>{captures++;captureRegions.push(Array.from(roi));return {rect:{width:2560,height:1440},colors:roi[2]===1000?new Uint32Array(768*432):sampleMarker};},
   on(name,fn){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn);},
   storage:{get:async key=>stored.get(key)??null,set:async(key,value)=>{stored.set(key,value);}},now:()=>now,ready:async()=>{},
   widgets:{locked:async()=>false,lock:async()=>{},open:async()=>{opens++;if(failOpen-->0)throw Error('transient open');},
@@ -127,7 +128,7 @@ export async function testCubeRadar(bundle) {
  const nav=vm.runInNewContext(fs.readFileSync(path.join(bundle,'hidden-cube-radar/navigation.js'),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout});
  const context={window:win,document,a2,Date:class extends Date{static now(){return now;}},setTimeout:schedule,clearTimeout:cancel,
   setInterval:(fn,ms)=>schedule(fn,ms,ms),clearInterval:cancel,
-  DirectionNavigation:{...nav,locateMinimapAt:()=>[800,50,150,200],controller:()=>({update(value){lastNavigation=value;},active:()=>false,ready(){}}),cameraProcessor:()=>({process:async kind=>kind==="locate"?[800,50,150,200]:({degrees:cameraDegrees,confidence:.9}),close(){}})},
+  DirectionNavigation:{...nav,locateMinimapAt:()=>[800,50,150,200],controller:()=>({update(value){lastNavigation=value;},active:()=>false,ready(){}}),cameraProcessor:()=>({process:async kind=>kind==="locate"?[800,50,150,200]:({degrees:cameraDegrees,confidence:cameraConfidence}),close(){}})},
   CubeWaypoint:{mountPreview(){}},console};
  vm.runInNewContext(panel.slice(0,panel.indexOf('const real=window.a2;'))+'\ncube_panel(document,a2);',context);
  await settle();
@@ -170,6 +171,18 @@ export async function testCubeRadar(bundle) {
  const center=nodes.get('cube-calibrate-center');center.handlers.get('click')();
  await advance(4999);assert.equal(region.value,'');
  await advance(1);assert.equal(stored.get('cube-minimap-config').region,'800,50,150,200');assert.equal(center.disabled,false);
+ const select=nodes.get('cube-select-region'),picker=nodes.get('cube-region-picker');
+ select.handlers.get('click')();await advance(5000);assert.equal(picker.hidden,false);
+ picker.handlers.get('pointerdown')({button:0,clientX:192,clientY:300,pointerId:1});
+ picker.handlers.get('pointerup')({clientX:192,clientY:330});
+ const manual=stored.get('cube-minimap-config').region.split(',').map(Number);
+ assert.ok(nav.validMinimapRegion(manual));assert.equal(picker.hidden,true);assert.equal(picker.width,1,'full screenshot released');
+ assert.ok(Math.abs(manual[0]+manual[2]/2-250)<1,'manual drag preserves player center');
+ select.handlers.get('click')();await advance(5000);nodes.get('cube-cancel-region').handlers.get('click')();
+ assert.equal(stored.get('cube-minimap-config').region,manual.join(','),'cancel preserves last region');
+ cameraConfidence=.1;event('decoded:map-position',{map:7,...point()},{at:now});event('decoded:cube-spawn',spawn(3),{at:now});
+ await advance(3600);assert.equal(lastNavigation,null,'weak cone cannot publish arrow');
+ assert.equal(captureRegions.at(-1).join(','),'0,0,1000,1000','failed manual region automatically searches again');
  console.log('PASS staged Hidden Cube: pose expiry, partial bag, map/collection lifecycle and automatic overlay recovery');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)await testCubeRadar(process.argv[2]);
