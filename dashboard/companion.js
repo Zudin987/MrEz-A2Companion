@@ -892,7 +892,7 @@ $("setup-help").onclick=()=>{setupDialog.close();$("visibility-shortcut").click(
 for(const id of ["setup-close","setup-done"])$(id).onclick=()=>setupDialog.close();
 $("setup-diagnostics").onclick=()=>{setupDialog.close();nav("diagnostics")};$("setup-assistants").onclick=()=>{setupDialog.close();nav("directory");$("cards").scrollIntoView({block:"start"})};
 $("visibility-shortcut").onclick=$("visibility-preferences-shortcut").onclick=()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("visibility-profile"));$("visibility-profile").focus();$("visibility-profile").scrollIntoView({block:"center"})};
-const visibilityDefaults={"hideClosed":["combat-pulse","dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"],"hideUnfocused":["combat-pulse","dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","performance-monitor"],"showInMenus":["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]};
+const visibilityDefaults={"hideClosed":["cleric-helper","combat-pulse","dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"],"hideUnfocused":["cleric-helper","combat-pulse","dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","performance-monitor"],"showInMenus":["objective-tracker","hidden-cube-radar","event-timers","black-cloud-cards"]};
 let visibilityUndo=null;
 let setupProfileReview=null;
 $("setup-profile").onchange=()=>{setupProfileReview=null;setText("setup-profile-note","Only assistant on/off choices change. Your history and settings stay saved.");};
