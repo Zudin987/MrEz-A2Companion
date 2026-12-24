@@ -2078,18 +2078,31 @@ prepared.set(pluginPath,plugins);
  p=p.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"|"cleric-helper"');
  p=replaceOnce(p,'                        companion_party_notifications::heartbeat(&app,tracker_connected);',`                        companion_party_notifications::heartbeat(&app,tracker_connected);
                         if second_due && plugin_on(&app,"cleric-helper") {
-                            let rows=if tracker_connected {app.try_state::<AppState>().map(|s|s.data_storage.companion_cleric_roster()).unwrap_or_default()}else{Vec::new()};
+                            let rows=app.try_state::<AppState>().map(|s|s.data_storage.companion_cleric_roster(tracker_connected)).unwrap_or_default();
                             emit_plugin(&app,"cleric-helper",serde_json::json!({"plugin":"cleric-helper","event":"clericRoster","data":rows}));
-                        }`,'cleric independent roster heartbeat');
+                        } else if second_due { if let Some(s)=app.try_state::<AppState>(){s.data_storage.companion_cleric_disable();} }`,'cleric independent roster heartbeat');
  prepared.set(pluginPath,p);
  let d=prepared.get(dataPath);
- d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_roster(&self)->Vec<serde_json::Value>{
-        let inner=self.inner.read();
+ d=replaceOnce(d,'    companion_meter: Option<companion_meter::Meter>,','    companion_meter: Option<companion_meter::Meter>,\n    companion_cleric_enabled: bool,\n    companion_cleric_health: std::collections::HashMap<i32, (String, u16, u64, bool, u64)>,','cleric health cache');
+ d=replaceOnce(d,'                companion_meter: None,','                companion_meter: None,\n                companion_cleric_enabled: false,\n                companion_cleric_health: std::collections::HashMap::new(),','cleric health default');
+ d=replaceOnce(d,'        companion_player_hp(&mut inner,entity_id,hp as i64);','        companion_player_hp(&mut inner,entity_id,hp as i64);\n        companion_cleric_health(&mut inner,entity_id,hp==0);','cleric HP observation');
+ d=replaceOnce(d,'        companion_health(&mut inner,entity_id,true);','        companion_cleric_health(&mut inner,entity_id,true);\n        companion_health(&mut inner,entity_id,true);','cleric explicit death observation');
+ d=replaceOnce(d,'        let from = inner.current_map_id.replace(map_id);','        inner.companion_cleric_health.clear();\n        let from = inner.current_map_id.replace(map_id);','cleric map boundary');
+ d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_disable(&self){let mut inner=self.inner.write();if inner.companion_cleric_enabled{inner.companion_cleric_enabled=false;inner.companion_cleric_health.clear();}}
+    pub fn companion_cleric_roster(&self,connected:bool)->Vec<serde_json::Value>{
+        let mut inner=self.inner.write();
+        if !connected || inner.login_started.is_some() || !inner.local_identity_from_game || !inner.self_in_roster || inner.party_members.len()<2 || inner.party_members.len()>6{inner.companion_cleric_enabled=false;inner.companion_cleric_health.clear();return Vec::new()}
+        inner.companion_cleric_enabled=true;
         if inner.login_started.is_some() || !inner.local_identity_from_game || !inner.self_in_roster || inner.party_members.len()<2 || inner.party_members.len()>6{return Vec::new()}
         let Some(own)=inner.local_character_name.as_deref() else{return Vec::new()};
         let mut members:Vec<_>=inner.party_members.iter().filter(|(name,_)|name.as_str()!=own).collect();
         members.sort_by(|a,b|a.1.slot.cmp(&b.1.slot).then_with(||a.0.cmp(b.0)));
-        members.into_iter().map(|(name,_)|serde_json::json!({"name":name,"position":null,"dead":null,"eligible":null})).collect()
+        members.into_iter().map(|(name,member)|{
+            let now=now_ms() as u64;
+            let mut samples=inner.companion_cleric_health.iter().filter(|(id,(n,server,dbid,_,at))|n==name&&*server==member.server_id&&*dbid==member.dbid as u64&&now.saturating_sub(*at)<=5000&&companion_member(&inner,**id)==Some(name.as_str()));
+            let first=samples.next();let dead=if samples.next().is_none(){first.map(|(_,(_,_,_,dead,_))|*dead)}else{None};
+            serde_json::json!({"name":name,"position":null,"dead":dead,"eligible":null})
+        }).collect()
     }
     pub fn companion_notification_identity(`,'cleric roster identity');
  prepared.set(dataPath,d);
