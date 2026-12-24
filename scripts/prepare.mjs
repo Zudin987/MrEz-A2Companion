@@ -2135,7 +2135,7 @@ prepared.set(pluginPath,plugins);
             });
             serde_json::json!({"name":name,"position":range,"dead":dead,"eligible":null})`,'cleric experimental range');
  p=prepared.get(pluginPath);
- p=replaceOnce(p,'        companion_party_notifications::observe(app,opcode,body);','        companion_party_notifications::observe(app,opcode,body);\n        if matches!(opcode,[0x1c,0x92]|[0x23,0x36]|[0x1a,0x37]|[0x3c,0x37]|[0x3e,0x37]|[0x3f,0x37]|[0x40,0x37]|[0x2a,0x38]) && plugin_on(app,"cleric-helper"){if let Some(s)=app.try_state::<AppState>(){s.data_storage.companion_cleric_packet(opcode,body);}}','cleric frame tap');
+ p=replaceOnce(p,'        companion_party_notifications::observe(app,opcode,body);','        companion_party_notifications::observe(app,opcode,body);\n        if matches!(opcode,[0x1c,0x92]|[0x23,0x36]|[0x1a,0x37]|[0x3c,0x37]|[0x3e,0x37]|[0x3f,0x37]|[0x40,0x37]|[0x2a,0x38]) && plugin_on(app,"cleric-helper"){if let Some(s)=app.try_state::<AppState>(){if let Ok(op) = <[u8;2]>::try_from(opcode) { s.data_storage.companion_cleric_packet(op,body); }}}','cleric frame tap');
  prepared.set(pluginPath,p);
  prepared.set(dataPath,d);
 }
