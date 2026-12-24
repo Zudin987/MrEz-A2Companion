@@ -181,7 +181,7 @@ try{
  const route=async tab=>{
   if(['overview','meter','overlay-visibility','preferences','directory','pve-stat'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
   if(tab==='diagnostics'){await route('preferences');await shell.locator('#preference-pages-help-tab').click();return shell.locator('#help-page').click()}
-  if(tab==='objective'){await route('meter');return shell.getByRole('button',{name:'Boss HP →',exact:true}).click()}
+  if(tab==='objective'){await route('meter');const frame=shell.locator('.embedded-panel:visible').frameLocator('iframe');await frame.locator('#meter-tab-settings').click();await frame.locator('#settings-pages-boss-tab').click();await frame.getByRole('button',{name:'Open Boss HP settings',exact:true}).click();return shell.locator('#objective:visible').waitFor()}
   await route('directory');return shell.locator('#cards [data-route="'+tab+'"]').click();
  };
  await shell.locator('#session-list .session-row').first().waitFor();
