@@ -4,6 +4,7 @@ const invoke=window.__TAURI__?.core?.invoke;
 const listen=window.__TAURI__?.event?.listen;
 const $=id=>document.getElementById(id);
 const specs=[
+ {id:"cleric-helper",tab:"cleric",name:"Cleric Helper",icon:"✚",desc:"Compact party roster with conservative unknown status."},
  {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."},
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
  {id:"heal-alert",tab:"combat",name:"Combat Tracker",icon:"◉",desc:"Track skill cooldowns, charges, timed buffs and combo windows."},

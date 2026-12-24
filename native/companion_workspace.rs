@@ -9,7 +9,7 @@ use tauri::Manager;
 
 const IDS: &[&str] = &[
     "boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards",
-    "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse",
+    "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse", "cleric-helper",
 ];
 
 pub(super) fn mutation() -> Result<MutexGuard<'static, ()>, String> {
