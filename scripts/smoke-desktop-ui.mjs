@@ -176,12 +176,11 @@ try{
  },{ids:names,manifests});
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('.mark').waitFor();
- assert.equal(await shell.locator('.rail [data-tab]').count(),5);
+ assert.deepEqual(await shell.locator('.rail [data-tab]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tab)),['overview','meter','directory','overlay-visibility','preferences','pve-stat'],'Primary navigation includes Experimental / PvE Stat Check');
  await shell.locator('#activeCount').waitFor({state:'attached'});
  const route=async tab=>{
-  if(['overview','meter','overlay-visibility','preferences','directory'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
+  if(['overview','meter','overlay-visibility','preferences','directory','pve-stat'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
   if(tab==='diagnostics'){await route('preferences');await shell.locator('#preference-pages-help-tab').click();return shell.locator('#help-page').click()}
-  if(tab==='pve-stat'){await route('meter');return shell.getByRole('button',{name:'PvE Stat Check →',exact:true}).click()}
   if(tab==='objective'){await route('meter');return shell.getByRole('button',{name:'Boss HP →',exact:true}).click()}
   await route('directory');return shell.locator('#cards [data-route="'+tab+'"]').click();
  };
