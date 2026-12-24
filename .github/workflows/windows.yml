@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, 'feature/**', 'fix/**']
+    branches: ['**']
     tags: ['v*']
     paths:
       - 'VERSION'
