@@ -355,7 +355,9 @@ mod tests{
         let mut i=classify(&[9,0x92],&fixture(false)).unwrap();i.kind=1;i.cp=Some(123456);
         assert!(r.accept(i.clone(),now));i.key[1]+=1;assert!(r.accept(i.clone(),now));assert!(!r.accept(i,now));
         assert_eq!(r.view().as_array().unwrap().len(),2);let id=r.requests[0].id;assert!(r.dismiss(id,now));assert_eq!(r.requests.len(),1);
-        assert!(r.tick(now+Duration::from_secs(6)).0);assert!(r.view().is_null());
+        assert_eq!(r.tick(now+Duration::from_secs(6)),(false,false));assert_eq!(r.requests.len(),1);
+        assert_eq!(r.tick(now+Duration::from_millis(14_999)),(false,false));assert_eq!(r.requests.len(),1);
+        assert_eq!(r.tick(now+Duration::from_secs(15)),(true,false));assert!(r.view().is_null());
     }
     #[test]fn companion_notification_lifecycle(){
         let now=Instant::now();let i=classify(&[9,0x92],&fixture(false)).unwrap();let mut r=Runtime::default();
