@@ -65,11 +65,26 @@ window.CompanionShopGrid=(()=>{
   const offsets=found.flatMap((v,i)=>v?[{i,dx:v.x-expected[i][0],dy:v.y-expected[i][1]}]:[]);
   if(offsets.length<6)return null;
   const median=ns=>{const a=ns.slice().sort((a,b)=>a-b),m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2;};
-  const dx=median(offsets.map(o=>o.dx)),dy=median(offsets.map(o=>o.dy));
-  const consistent=offsets.filter(o=>Math.abs(o.dx-dx)<=5&&Math.abs(o.dy-dy)<=5);
+  // Card spacing can scale independently of the refresh timer. Fit each
+  // axis from measured pins rather than requiring a uniform translation.
+  function fit(axis,rows){
+   const pairs=rows.map(({i})=>[expected[i][axis],axis===0?found[i].x:found[i].y]);
+   const slopes=[];
+   for(let i=0;i<pairs.length;i++)for(let j=i+1;j<pairs.length;j++){
+    const d=pairs[j][0]-pairs[i][0];if(Math.abs(d)>=30)slopes.push((pairs[j][1]-pairs[i][1])/d);
+   }
+   const scale=slopes.length?median(slopes):1;
+   if(scale<.85||scale>1.15)return null;
+   const shift=median(pairs.map(([x,y])=>y-x*scale));
+   return x=>x*scale+shift;
+  }
+  let fx=fit(0,offsets),fy=fit(1,offsets);
+  if(!fx||!fy)return null;
+  const consistent=offsets.filter(({i})=>Math.abs(found[i].x-fx(expected[i][0]))<=5&&Math.abs(found[i].y-fy(expected[i][1]))<=5);
   if(consistent.length<6)return null;
+  fx=fit(0,consistent);fy=fit(1,consistent);if(!fx||!fy)return null;
   const matched=new Set(consistent.map(o=>o.i));
-  return {count:matched.size,points:expected.map(([x,y],i)=>matched.has(i)?{x:found[i].x,y:found[i].y}:{x:x+dx,y:y+dy})};
+  return {count:matched.size,points:expected.map(([x,y],i)=>matched.has(i)?{x:found[i].x,y:found[i].y}:{x:Math.round(fx(x)),y:Math.round(fy(y))})};
  }
  function refine(layout,rect,detected){
   if(!layout||!validRect(rect)||!detected||detected.count<6||detected.points?.length!==layout.points.length)return layout;
