@@ -149,6 +149,13 @@ impl Runtime {
         if interval_changed{for a in self.active.iter_mut().chain(self.requests.iter_mut()){a.next=now+Duration::from_secs(self.prefs.interval);}}
         self.tick(now).0
     }
+    fn enrich(&mut self,id:u64,job:Option<String>,cp:Option<u32>)->bool{
+        let Some(a)=self.active.iter_mut().chain(self.requests.iter_mut()).find(|a|a.id==id) else{return false};
+        let mut changed=false;
+        if job.is_some() && a.invite.job!=job{a.invite.job=job;changed=true;}
+        if a.invite.cp.is_none() && cp.is_some(){a.invite.cp=cp;changed=true;}
+        changed
+    }
     fn sound_gate(&mut self,now:Instant)->bool{
         if self.last_sound.is_some_and(|t|now.saturating_duration_since(t)<Duration::from_millis(300)){return false}
         self.last_sound=Some(now);true
@@ -265,19 +272,30 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
     if !matches!(op,[9,0x92]|[0x0e,0x97]|[7,0x97]){return}
     init(app);
     if !ENABLED.load(Ordering::Relaxed){return}
-    let Some(mut i)=classify(op,body) else{return};
-    if let Some(state)=app.try_state::<AppState>(){
-        let (job,cp)=state.data_storage.companion_notification_identity(&i.name,i.server);
-        i.job=job;if i.cp.is_none(){i.cp=cp;}
-    }
+    let Some(i)=classify(op,body) else{return};
+    let identity=i.clone();
     let session=session(app);
     let now=Instant::now();
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
     let changed=r.sync(session);
     let added=r.accept(i,now);
     if added{sound(&mut r,now,false)}
+    let enrichment=if added{Some((r.serial,r.session.clone()))}else{None};
     drop(r);
     if changed||added{render(app)}
+    // Identity is cosmetic: never block packet processing or initial delivery.
+    if let Some((id,expected_session))=enrichment{
+        let app=app.clone();
+        tauri::async_runtime::spawn_blocking(move||{
+            let Some(state)=app.try_state::<AppState>() else{return};
+            let (job,cp)=state.data_storage.companion_notification_identity(&identity.name,identity.server);
+            let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+            if r.session!=expected_session{return}
+            let updated=r.enrich(id,job,cp);
+            drop(r);
+            if updated{render(&app)}
+        });
+    }
 }
 pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
     init(app);
@@ -369,6 +387,16 @@ mod tests{
         for interval in [3,5]{r.prefs.interval=interval;let mut j=i.clone();j.key[2]+=interval+10;r.active=None;assert!(r.accept(j,now));assert!(!r.tick(now+Duration::from_secs(interval-1)).1);assert!(r.tick(now+Duration::from_secs(interval)).1);}
         assert!(r.sync(None));assert!(r.active.is_none());assert!(r.pending.is_empty());
         r.sync(Some(local()));assert!(r.accept(i,now));let mut p=r.prefs.clone();p.enabled=false;r.set(p,now);assert!(r.active.is_none());
+    }
+    #[test]fn companion_notification_delivery_without_identity(){
+        let now=Instant::now();let mut r=Runtime::default();r.sync(Some(local()));
+        let i=classify(&[9,0x92],&fixture(false)).unwrap();
+        assert!(r.accept(i,now));assert!(r.sound_gate(now));
+        let id=r.serial;assert_eq!(r.view()[0]["name"],"Player");
+        assert!(!r.enrich(id,None,None));
+        assert!(r.enrich(id,Some("Cleric".into()),Some(123456)));
+        assert_eq!(r.view()[0]["cp"],123456);
+        assert!(r.dismiss(id,now));assert!(!r.enrich(id,Some("Cleric".into()),None));
     }
     #[test]fn companion_notification_defaults_and_audio(){
         let p=Prefs::default();assert_eq!(p.events.iter().filter(|r|r.repeat).count(),2);assert_eq!(p.interval,5);assert_eq!(p.volume,65);
