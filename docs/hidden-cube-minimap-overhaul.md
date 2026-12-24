@@ -1,0 +1,11 @@
+# Hidden Cube minimap overhaul
+
+* Discover compact player markers across the entire foreground game client with physical-aspect-correct multi-scale cone tests. Ambiguous locations are rejected and two consistent region observations are required. Full 768×432 captures are occasional; tracking uses the existing 192×192 crop, one in-flight request, worker and idle shutdown. The search is heuristic, not a game HUD API.
+* Screen coordinates are relative to the actual client, including negative monitor origins. The cube capture and cursor lookup use scoped per-monitor DPI awareness. Shop capture is unchanged.
+* Center calibration searches near the pointed player marker rather than assuming a perfectly positioned cursor. If it cannot verify a cone, select the region manually: click **Select minimap region (5s)**, return to the foreground game, then return to settings and drag from the player marker to the minimap rim. The preview is local and discarded on save, cancel, timeout or page close. Only normalized region coordinates are persisted.
+* Both manual and automatic regions require coherent, fresh cone measurements before camera guidance. Automatic crops also require a central pale marker. If a crop repeatedly fails, rediscover automatically; the saved manual region is not erased. The previously labeled character-facing fallback and arrow/elevation display remain intact. Terrain scale remains independently learned from position baselines; no fixed minimap zoom is assumed.
+
+## Validation
+Synthetic tests cover multiple physical aspect ratios, dimensions, small and large regions, relocated centers, competing candidates, offset cursor calibration, manual drag geometry, low-confidence rejection, expired and collected targets. Staged panel tests cover selection/cancel, screenshot cleanup and failed-override recovery. Native normalized client geometry tests run with the Windows build.
+
+Live Windows/game acceptance is still required: 1080p, 1440p, 4K, 4:3, ultrawide, different Windows DPI values and mixed-DPI monitors, edited HUD locations and sizes, zoom changes, camera rotation, overlay occlusion and exclusive fullscreen. Measure latency and RAM in game; no accuracy or memory ceiling is claimed from synthetic tests.

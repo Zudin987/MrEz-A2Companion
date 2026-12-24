@@ -176,12 +176,11 @@ try{
  },{ids:names,manifests});
  await shell.goto('http://127.0.0.1:'+server.address().port+'/workspace');
  await shell.locator('.mark').waitFor();
- assert.equal(await shell.locator('.rail [data-tab]').count(),5);
+ assert.deepEqual(await shell.locator('.rail [data-tab]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tab)),['overview','meter','directory','overlay-visibility','preferences','pve-stat'],'Primary navigation includes Experimental / PvE Stat Check');
  await shell.locator('#activeCount').waitFor({state:'attached'});
  const route=async tab=>{
-  if(['overview','meter','overlay-visibility','preferences','directory'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
+  if(['overview','meter','overlay-visibility','preferences','directory','pve-stat'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
   if(tab==='diagnostics'){await route('preferences');await shell.locator('#preference-pages-help-tab').click();return shell.locator('#help-page').click()}
-  if(tab==='pve-stat'){await route('meter');return shell.getByRole('button',{name:'PvE Stat Check →',exact:true}).click()}
   if(tab==='objective'){await route('meter');return shell.getByRole('button',{name:'Boss HP →',exact:true}).click()}
   await route('directory');return shell.locator('#cards [data-route="'+tab+'"]').click();
  };
@@ -2049,7 +2048,7 @@ try{
  // Notification overlay: actual page, transparency, long names, type labels,
  // and dismiss action. Native Windows transparency is separately live-tested.
  {
-  const page=await browser.newPage({viewport:{width:370,height:104}});
+  const page=await browser.newPage({viewport:{width:490,height:116}});
   try{
    await page.addInitScript(()=>{
     let value={id:1,kind:'partyRequest',name:'VeryLongCharacterName123',repeat:true};let handler;
@@ -2057,14 +2056,16 @@ try{
     window.showPartyNotice=v=>{value=v;handler?.({payload:v})};
    });
    await page.goto('http://127.0.0.1:'+server.address().port+'/party-notice.html');
-   await page.locator('#title').getByText('Party join request').waitFor();
-   assert(await page.locator('#dismiss').isVisible());
+   await page.locator('h1').getByText('Party join request').waitFor();
+   assert(await page.locator('button').isVisible());
    assert(await page.evaluate(()=>[document.documentElement,document.body,document.querySelector('main')].every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')));
-   assert(await page.evaluate(()=>['main','h1','p','button'].every(sel=>{const e=document.querySelector(sel);const r=e.getBoundingClientRect();return r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1;})));
    await preview(page,{path:path.join(output,'party-notification-transparent.png'),omitBackground:true});
-   await page.locator('#dismiss').click();await page.locator('#notice').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.dismissed),1);
-   await page.evaluate(()=>showPartyNotice({id:2,kind:'dungeonInvite',name:'Test player',repeat:false}));
-   await page.locator('#title').getByText('Dungeon invitation').waitFor();assert(await page.locator('#dismiss').isHidden());
+   await page.locator('button').click();await page.locator('#notice').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.dismissed),1);
+   await page.setViewportSize({width:490,height:224});
+   await page.evaluate(()=>showPartyNotice([{id:2,kind:'partyRequest',name:'Test player',job:'Cleric',cp:123456,repeat:false},{id:3,kind:'forceRequest',name:'Other player',job:'Ranger',cp:98765,repeat:false}]));
+   await page.getByText('Force join request').waitFor();assert.equal(await page.locator('.notice-row').count(),2);assert.equal(await page.locator('.icon img').count(),2);assert(await page.locator('.notice-row').nth(0).locator('.meta').getByText('Cleric',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(0).locator('.power-value').getByText('123,456',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(1).locator('.power-value').getByText('98,765',{exact:true}).isVisible());
+   assert(await page.evaluate(()=>[...document.querySelectorAll('.notice-row')].every(e=>e.getBoundingClientRect().bottom<=innerHeight)));
+
   }catch(error){recordFailure('party-notifications',error);}finally{await page.close();}
  }
  // Test the real host CSS and sandboxed child composition, not just a

@@ -336,9 +336,9 @@ function minimapCalibration(){
   if(changed){candidate=region=null;}
   size={width:rect.width,height:rect.height};return changed;
  },propose(roi){
-  if(!Array.isArray(roi)||roi.length!==4||!roi.every(finite)){candidate=null;return null;}
+  if(!validMinimapRegion(roi)){candidate=null;return null;}
   // Centers and size must agree in normalized client units across separate frames.
-  if(candidate&&roi.every((v,i)=>Math.abs(v-candidate[i])<=30)){region=roi.slice();candidate=null;return region;}
+  if(candidate&&roi.every((v,i)=>Math.abs(v-candidate[i])<=Math.max(5,candidate[i<2?i+2:i]*.12))){region=roi.slice();candidate=null;return region;}
   candidate=roi.slice();return null;
  },invalidate(){candidate=region=null;},region:()=>region,pending:()=>candidate!==null};
 }
@@ -361,52 +361,98 @@ function mergeDiscoveries(previous,observed){
  }
  return out.sort((a,b)=>b.at-a.at).slice(0,32);
 }
-function locateMinimap(colors,aspect){
- const w=480,h=270;if(!colors||colors.length!==w*h||!finite(aspect)||aspect<=0)return null;
- const candidates=[],anchors=[],patch=new Uint32Array(48*48),pixel=(x,y)=>colors[y*w+x]||0;
- for(let y=20;y<h-20;y+=3)for(let x=20;x<w-20;x+=3){
-  let white=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const c=pixel(x+dx,y+dy),r=c>>16&255,g=c>>8&255,b=c&255;if(Math.min(r,g,b)>185&&Math.max(r,g,b)-Math.min(r,g,b)<55)white++;}
-  if(white<3||white>20)continue;
-  anchors.push({x,y,white});
-  for(const radius of [20,28,38,50,65]){
-   const rx=Math.round(radius*w/(h*aspect));if(x-rx<0||x+rx>=w||y-radius<0||y+radius>=h)continue;
-   const n=48;
-   for(let j=0;j<n;j++)for(let i=0;i<n;i++)patch[j*n+i]=pixel(Math.round(x+(i/(n-1)*2-1)*rx),Math.round(y+(j/(n-1)*2-1)*radius));
-   const scaled=patch;
-   const heading=coneHeading(scaled,48,48);if(heading&&heading.confidence>.42)candidates.push({x,y,rx,radius,score:heading.confidence});
-  }
- }
- // Geometric reacquisition is deliberately a bounded fallback, not
- // a second exhaustive screen scan. Prefer compact pale player markers.
- if(!candidates.length){
-  const shortlist=[],image=new Uint32Array(96*96);
-  anchors.sort((a,b)=>Math.abs(a.white-9)-Math.abs(b.white-9));
-  for(const c of anchors){
-   if(shortlist.some(a=>Math.hypot(a.x-c.x,a.y-c.y)<14))continue;
-   shortlist.push(c);if(shortlist.length>=12)break;
-  }
-  for(const {x,y} of shortlist)for(const radius of [20,28,38,50,65]){
-   const rx=Math.round(radius*w/(h*aspect));if(x-rx<0||x+rx>=w||y-radius<0||y+radius>=h)continue;
-   for(let j=0;j<96;j++)for(let i=0;i<96;i++)image[j*96+i]=pixel(Math.round(x+(i/95*2-1)*rx),Math.round(y+(j/95*2-1)*radius));
-   const heading=edgeConeHeading(image,96,96);
-   if(heading&&heading.confidence>=.5)candidates.push({x,y,rx,radius,score:heading.confidence});
-  }
- }
- candidates.sort((a,b)=>b.score-a.score);const best=candidates[0];if(!best)return null;
- if(candidates.some(c=>Math.hypot(c.x-best.x,c.y-best.y)>20&&c.score>best.score-.12))return null;
- return [Math.round((best.x-best.rx)*1000/w),Math.round((best.y-best.radius)*1000/h),Math.round(best.rx*2000/w),Math.round(best.radius*2000/h)];
+// Discovery frames are intentionally bounded; dimensions are independent of
+// physical client aspect. Legacy 480×270 replay frames remain supported.
+function discoveryDimensions(colors){
+ if(colors?.length===768*432)return [768,432];
+ if(colors?.length===480*270)return [480,270];
+ return null;
 }
-function locateMinimapAt(colors,aspect,center){
- const w=480,h=270;if(!colors||colors.length!==w*h||!finite(aspect)||aspect<=0||!Array.isArray(center)||center.length!==2||!center.every(v=>finite(v)&&v>=0&&v<=1000))return null;
- const x=Math.round(center[0]*w/1000),y=Math.round(center[1]*h/1000),patch=new Uint32Array(96*96),candidates=[];
- for(const radius of [20,28,38,50,65]){
-  const rx=Math.round(radius*w/(h*aspect));if(rx<1||x-rx<0||x+rx>=w||y-radius<0||y+radius>=h)continue;
-  for(let j=0;j<96;j++)for(let i=0;i<96;i++)patch[j*96+i]=colors[Math.round(y+(j/95*2-1)*radius)*w+Math.round(x+(i/95*2-1)*rx)];
-  const heading=hybridConeHeading(patch,96,96);if(heading?.confidence>=.45)candidates.push({rx,radius,score:heading.confidence});
+// A previously discovered center must still contain a compact light marker.
+ // This is intentionally only required for automatically discovered regions.
+function centerMarkerPresent(colors){
+ if(colors?.length!==192*192)return false;
+ let hits=0,near=0;
+ for(let y=87;y<=104;y++)for(let x=87;x<=104;x++){
+  const c=colors[y*192+x],r=c>>16&255,g=c>>8&255,b=c&255;
+  if(Math.min(r,g,b)>170&&Math.max(r,g,b)-Math.min(r,g,b)<65){hits++;if(Math.hypot(x-95.5,y-95.5)<=7)near++;}
  }
- candidates.sort((a,b)=>b.score-a.score);const c=candidates[0];if(!c)return null;
- return [Math.round((x-c.rx)*1000/w),Math.round((y-c.radius)*1000/h),Math.round(c.rx*2000/w),Math.round(c.radius*2000/h)];
+ return near>=2&&hits<300;
 }
+function validMinimapRegion(roi){
+ return Array.isArray(roi)&&roi.length===4&&roi.every(Number.isInteger)&&roi[0]>=0&&roi[1]>=0&&roi[2]>=12&&roi[3]>=12&&roi[2]<=800&&roi[3]<=800&&roi[0]+roi[2]<=1000&&roi[1]+roi[3]<=1000;
+}
+// Drag from the actual player marker to the minimap rim. Use physical aspect,
+// not the stretched preview's CSS dimensions, to create a centered square.
+function regionFromCenter(center,edge,aspect){
+ if(!Array.isArray(center)||!Array.isArray(edge)||center.length!==2||edge.length!==2||![...center,...edge,aspect].every(finite)||aspect<=0||[...center,...edge].some(v=>v<0||v>1000))return null;
+ const [x,y]=center;
+ const r=Math.min(Math.hypot((edge[0]-x)*aspect,edge[1]-y),x*aspect,(1000-x)*aspect,y,1000-y,400,400*aspect);
+ const rx=r/aspect;
+ const roi=[Math.round(x-rx),Math.round(y-r),Math.round(2*rx),Math.round(2*r)];
+ return validMinimapRegion(roi)?roi:null;
+}
+function locateMinimap(colors,aspect,center=null){
+ const dims=discoveryDimensions(colors);if(!dims||!finite(aspect)||aspect<.5||aspect>4)return null;
+ const [w,h]=dims,scale=h/270, ratio=w/(h*aspect), pixel=(x,y)=>colors[y*w+x]||0;
+ if(center&&(!Array.isArray(center)||center.length!==2||!center.every(v=>finite(v)&&v>=0&&v<=1000)))return null;
+ const anchors=new Map(),candidates=[],patch=new Uint32Array(48*48),image=new Uint32Array(96*96);
+ const pale=c=>{const r=c>>16&255,g=c>>8&255,b=c&255;return Math.min(r,g,b)>185&&Math.max(r,g,b)-Math.min(r,g,b)<55;};
+ // Compact isolated pale marker candidates, not a fixed screen corner. The
+ // local cursor hint narrows the search but may be several pixels off.
+ const hint=center&&[center[0]*w/1000,center[1]*h/1000], reach=Math.ceil(12*scale);
+ const step=Math.max(1,Math.round(scale)), half=Math.max(2,Math.round(2*scale));
+ for(let y=Math.max(half,hint?Math.floor(hint[1]-reach):half);y<Math.min(h-half,hint?hint[1]+reach+1:h-half);y+=step)
+ for(let x=Math.max(half,hint?Math.floor(hint[0]-reach):half);x<Math.min(w-half,hint?hint[0]+reach+1:w-half);x+=step){
+  if(!pale(pixel(x,y)))continue;
+  let n=0,sx=0,sy=0;
+  for(let dy=-half;dy<=half;dy++)for(let dx=-half;dx<=half;dx++)if(pale(pixel(x+dx,y+dy))){n++;sx+=x+dx;sy+=y+dy;}
+  if(n<2||n>(2*half+1)**2*.86)continue;
+  const cx=Math.round(sx/n),cy=Math.round(sy/n);
+  const rank=hint?Math.hypot((cx-hint[0])/ratio,cy-hint[1]):Math.abs(n/(scale*scale)-9);
+  const key=Math.floor(cx/(4*scale))+":"+Math.floor(cy/(4*scale));
+  if(!anchors.has(key)||rank<anchors.get(key).rank)anchors.set(key,{x:cx,y:cy,rank});
+ }
+ const ranked=[...anchors.values()].sort((a,b)=>a.rank-b.rank);
+ const shortlist=[];
+ for(const a of ranked){if(shortlist.some(b=>Math.hypot((a.x-b.x)/ratio,a.y-b.y)<5*scale))continue;shortlist.push(a);if(shortlist.length>=48)break;}
+ // If the user pointed at the marker, accept the explicit center as a
+ // candidate even when the marker itself is dim or partially obscured.
+ if(hint&&!shortlist.some(a=>Math.hypot(a.x-hint[0],a.y-hint[1])<2))shortlist.unshift({x:Math.round(hint[0]),y:Math.round(hint[1]),rank:0});
+ const radii=[8,11,15,20,26,34,44,57,73,94,115].map(r=>Math.round(r*scale));
+ function scan(list,geometric){
+  const n=geometric?96:48,buffer=geometric?image:patch;
+  for(const {x,y} of list)for(const radius of radii){
+   const rx=Math.round(radius*ratio);if(rx<3||x-rx<0||x+rx>=w||y-radius<0||y+radius>=h)continue;
+   const roi=[Math.round((x-rx)*1000/w),Math.round((y-radius)*1000/h),Math.round(rx*2000/w),Math.round(radius*2000/h)];
+   if(!validMinimapRegion(roi))continue;
+   for(let j=0;j<n;j++)for(let i=0;i<n;i++)buffer[j*n+i]=pixel(Math.round(x+(i/(n-1)*2-1)*rx),Math.round(y+(j/(n-1)*2-1)*radius));
+   const heading=geometric?edgeConeHeading(buffer,n,n):coneHeading(buffer,n,n);
+   if(!heading||heading.confidence<(geometric?.5:.55))continue;
+   // Give preference to candidates whose visible cone extends over multiple
+   // radial bands, rather than a small gold icon close to the player marker.
+   let bands=0;
+   if(!geometric){
+    for(const f of [.22,.38,.56,.72]){
+     let hits=0;for(const off of [-20,-10,0,10,20]){const a=(heading.degrees+off)*Math.PI/180,c=pixel(Math.round(x+Math.sin(a)*rx*f),Math.round(y-Math.cos(a)*radius*f)),r=c>>16&255,g=c>>8&255,b=c&255;if(r>150&&g>125&&r-b>22&&g-b>12)hits++;}
+     if(hits>=3)bands++;
+    }
+    if(bands<2)continue;
+   }
+   const score=heading.confidence+(geometric?0:bands*.055)+(hint?Math.max(0,.12-Math.hypot(x-hint[0],y-hint[1])/(reach*8)):0);
+   candidates.push({x,y,radius,roi,score});
+  }
+ }
+ scan(shortlist,false);
+ if(!candidates.length)scan(shortlist.slice(0,16),true);
+ candidates.sort((a,b)=>b.score-a.score||b.radius-a.radius);
+ const best=candidates[0];if(!best)return null;
+ // Reject competing locations, but not different scale hypotheses around
+ // the same marker. Require the caller to confirm on a second fresh frame.
+ if(candidates.some(c=>Math.hypot((c.x-best.x)/ratio,c.y-best.y)>Math.max(7*scale,best.radius*.25)&&c.score>best.score-.12))return null;
+ return best.roi;
+}
+function locateMinimapAt(colors,aspect,center){return locateMinimap(colors,aspect,center);}
 function coordinate(word){if(!Number.isInteger(word)||word<0||word>0xffffffff)return NaN;bits.setUint32(0,word,true);return bits.getFloat32(0,true);}
 function pose(){
  let current=null,map=null,anchor=null,heading=null,lastAt=-Infinity;
@@ -570,8 +616,9 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateMinimap,locateMinimapAt,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
+
 
 
 

@@ -72,6 +72,30 @@ pub async fn plugin_companion_shop_sample(
     Err("Visual shop detection is available on Windows.".into())
 }
 
+// GDI screen pixels, client origin and mouse coordinates must share the same
+// physical coordinate space even on mixed-DPI monitors. The blocking capture
+// thread restores its previous awareness immediately afterward.
+#[cfg(target_os = "windows")]
+struct PhysicalDpi(isize);
+#[cfg(target_os = "windows")]
+#[link(name = "user32")]
+unsafe extern "system" { fn SetThreadDpiAwarenessContext(value: isize) -> isize; }
+#[cfg(target_os = "windows")]
+impl PhysicalDpi {
+    fn enter() -> Self { Self(unsafe { SetThreadDpiAwarenessContext(-4) }) }
+}
+#[cfg(target_os = "windows")]
+impl Drop for PhysicalDpi {
+    fn drop(&mut self) { if self.0 != 0 { unsafe { SetThreadDpiAwarenessContext(self.0); } } }
+}
+
+#[cfg(any(target_os = "windows",test))]
+fn cube_region_pixels(origin_x:i32, origin_y:i32, width:i32, height:i32, [x,y,w,h]:[i32;4])->(i32,i32,i32,i32) {
+    let left=width*x/1000; let top=height*y/1000;
+    let right=width*(x+w)/1000; let bottom=height*(y+h)/1000;
+    (origin_x+left,origin_y+top,(right-left).max(1),(bottom-top).max(1))
+}
+
 #[cfg(target_os = "windows")]
 fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option<Sample> {
     use windows::Win32::Foundation::{POINT, RECT};
@@ -81,6 +105,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option
         BI_RGB, HALFTONE, DIB_RGB_COLORS, SRCCOPY, SetBrushOrgEx,
     };
     use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetForegroundWindow};
+    let _dpi = cube_roi.map(|_| PhysicalDpi::enter());
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.0.is_null() || !crate::platform::window_detector::is_aion2_foreground()
@@ -112,7 +137,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option
         // Read the foreground game's visible client area through the same
         // screen DC used by Companion's screenshot code, with no layered capture flag.
         let (roi_x,roi_y,roi_width,roi_height,columns,rows)=if let Some([x,y,w,h])=cube_roi {
-            (origin.x+width*x/1000,origin.y+height*y/1000,(width*w/1000).max(1),(height*h/1000).max(1),if w==1000 {480}else{192},if h==1000 {270}else{192})
+            { let (left,top,span_w,span_h)=cube_region_pixels(origin.x,origin.y,width,height,[x,y,w,h]); (left,top,span_w,span_h,if w==1000 {768}else{192},if h==1000 {432}else{192}) }
         } else {(roi_x,roi_y,roi_width,roi_height,COLUMNS,ROWS)};
         let source = GetDC(None);
         if source.0.is_null() {
@@ -145,11 +170,11 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option
             // Reuse only the small frequent timer crop. The much larger card
             // calibration image is intentionally not retained across sessions.
             thread_local! { static TIMER_PIXELS: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) }; }
-            let colors = TIMER_PIXELS.with(|scratch| {
-                let mut pixels = scratch.borrow_mut();
-                read_scaled(columns, rows, roi_x, roi_y, roi_width, roi_height, &mut pixels)?;
+            let read_colors = |pixels: &mut Vec<u8>| -> Option<Vec<u32>> {
+                read_scaled(columns, rows, roi_x, roi_y, roi_width, roi_height, pixels)?;
                 Some(pixels.chunks_exact(4).map(|pixel| u32::from_le_bytes([pixel[0],pixel[1],pixel[2],0])).collect::<Vec<_>>())
-            })?;
+            };
+            let colors = if columns == 768 { read_colors(&mut Vec::new()) } else { TIMER_PIXELS.with(|scratch| read_colors(&mut scratch.borrow_mut())) }?;
             let card_samples = anchors.as_ref().and_then(|points| {
                 let viewport_x = origin.x + (width - sample_width) / 2;
                 let viewport_y = origin.y + (height - sample_height) / 2;
@@ -192,7 +217,7 @@ pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: 
         return Err("Cube sampling unavailable".into());
     }
     let [x,y,w,h]=roi;
-    if roi != [0,0,1000,1000] && (x<0 || y<0 || !(40..=500).contains(&w) || !(40..=500).contains(&h) || x>1000-w || y>1000-h) {return Err("Invalid minimap region".into());}
+    if roi != [0,0,1000,1000] && (x<0 || y<0 || !(12..=800).contains(&w) || !(12..=800).contains(&h) || x>1000-w || y>1000-h) {return Err("Invalid minimap region".into());}
     #[cfg(target_os="windows")]
     {
         use std::sync::Mutex;
@@ -216,6 +241,7 @@ pub fn plugin_companion_cube_center(window: tauri::WebviewWindow, plugin: String
         use windows::Win32::Foundation::{POINT,RECT};
         use windows::Win32::Graphics::Gdi::ClientToScreen;
         use windows::Win32::UI::WindowsAndMessaging::{GetClientRect,GetForegroundWindow,GetCursorPos};
+        let _dpi = PhysicalDpi::enter();
         unsafe {
             let hwnd=GetForegroundWindow();
             if hwnd.0.is_null() || !crate::platform::window_detector::is_aion2_foreground() {return Ok(None);}
@@ -243,7 +269,13 @@ fn cube_navigation_bounds(x:i32,y:i32,w:i32,h:i32)->(i32,i32,u32,u32) {
 
 #[cfg(test)]
 mod cube_navigation_tests {
-    use super::cube_navigation_bounds;
+    use super::{cube_navigation_bounds,cube_region_pixels};
+    #[test]
+    fn normalized_cube_crop_at_different_client_sizes_and_origins() {
+        assert_eq!(cube_region_pixels(-1920,40,1920,1080,[125,500,150,250]),(-1680,580,288,270));
+        assert_eq!(cube_region_pixels(10,20,2560,1440,[125,500,150,250]),(330,740,384,360));
+        assert_eq!(cube_region_pixels(-3440,0,3440,1440,[0,0,1000,1000]),(-3440,0,3440,1440));
+    }
     #[test]
     fn centered_game_client_geometry() {
         assert_eq!(cube_navigation_bounds(0,0,2560,1440),(384,216,1792,1008));
@@ -260,6 +292,7 @@ pub(crate) fn fit_cube_navigation(window: &tauri::WebviewWindow) {
         use windows::Win32::Foundation::{POINT, RECT};
         use windows::Win32::Graphics::Gdi::ClientToScreen;
         use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetForegroundWindow};
+        let _dpi = PhysicalDpi::enter();
         let geometry = unsafe {
             let hwnd = GetForegroundWindow();
             if hwnd.0.is_null() || !crate::platform::window_detector::is_aion2_foreground() || hwnd != GetForegroundWindow() { return; }

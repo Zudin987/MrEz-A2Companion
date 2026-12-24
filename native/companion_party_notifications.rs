@@ -35,7 +35,7 @@ impl Prefs {
     fn allows(&self,kind:usize)->bool{self.enabled && self.events[kind].enabled}
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Invite { kind:usize, key:[u64;3], name:String }
+struct Invite { kind:usize, key:[u64;3], name:String, job:Option<String>, cp:Option<u32>, server:u16 }
 fn le(data:&[u8])->u64{data.iter().enumerate().fold(0,|n,(i,b)|n|(u64::from(*b)<<(8*i)))}
 fn classify(op:&[u8], b:&[u8])->Option<Invite>{
     if op==[7,0x97] {
@@ -50,7 +50,7 @@ fn classify(op:&[u8], b:&[u8])->Option<Invite>{
         if !(1000..=2999).contains(&server){return None}
         let name=std::str::from_utf8(&b[25..t]).ok()?;
         if name.trim()!=name||name.is_empty()||name.chars().count()>24||name.chars().any(char::is_control){return None}
-        return Some(Invite{kind:1,key:[room,requester|(server<<48),1],name:name.into()})
+        return Some(Invite{kind:1,key:[room,requester|(server<<48),1],name:name.into(),job:None,cp:Some(le(&b[t+6..t+10]) as u32).filter(|v|*v>0),server:server as u16})
     }
     let (kind,s)=match op{[9,0x92]=>(0,0),[0x0e,0x97]=>(4,1),_=>return None};
     // b excludes opcode. Separate observed layouts, exact length and fixed tail checks.
@@ -64,7 +64,7 @@ fn classify(op:&[u8], b:&[u8])->Option<Invite>{
     if key.contains(&0){return None}
     let name=std::str::from_utf8(&b[29+s..t]).ok()?;
     if name.trim()!=name || name.is_empty() || name.chars().count()>24 || name.chars().any(char::is_control){return None}
-    Some(Invite{kind,key,name:name.into()})
+    Some(Invite{kind,key,name:name.into(),job:None,cp:None,server:le(server) as u16})
 }
 #[derive(Clone,PartialEq,Eq)]
 struct Session { port:u16, actor:i64, dbid:Option<u64>, server:u16, name:String, party:u64, finder:Option<u32>, epoch:u64 }
@@ -72,13 +72,14 @@ struct Active { invite:Invite, id:u64, shown:Instant, next:Instant }
 #[derive(Default)]
 struct Runtime {
     prefs:Prefs, session:Option<Session>, active:Option<Active>,
-    seen:VecDeque<(usize,[u64;3],Instant)>, pending:VecDeque<(Invite,Instant)>, serial:u64,
+    requests:Vec<Active>, seen:VecDeque<(usize,[u64;3],Instant)>, pending:VecDeque<(Invite,Instant)>, serial:u64,
     last_sound:Option<Instant>,
 }
 impl Runtime {
     fn sync(&mut self, session:Option<Session>)->bool{
         if self.session==session{return false}
-        let visible=self.active.take().is_some();
+        let visible=self.active.take().is_some() || !self.requests.is_empty();
+        self.requests.clear();
         self.pending.clear();
         // Retain dedup across roster changes for the same character/connection.
         let same=self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.port==b.port&&a.actor==b.actor&&a.server==b.server&&a.name==b.name&&a.epoch==b.epoch);
@@ -99,6 +100,12 @@ impl Runtime {
         if self.seen.iter().any(|(k,key,_)|*k==invite.kind&&*key==invite.key)||self.active.as_ref().is_some_and(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key){return false}
         if self.seen.len()>=128{self.seen.pop_front();}
         self.seen.push_back((invite.kind,invite.key,now));
+        if matches!(invite.kind,1|3){
+            if self.requests.len()>=8{self.requests.remove(0);}
+            self.serial=self.serial.wrapping_add(1);
+            self.requests.push(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval)});
+            return true
+        }
         if self.active.is_none(){self.activate(invite,now);return true}
         if self.pending.len()>=8{self.pending.pop_front();}
         self.pending.push_back((invite,now));false
@@ -110,29 +117,36 @@ impl Runtime {
         }
     }
     fn dismiss(&mut self,id:u64,now:Instant)->bool{
+        if let Some(i)=self.requests.iter().position(|a|a.id==id){self.requests.remove(i);return true}
         if self.active.as_ref().is_none_or(|a|a.id!=id){return false}
         self.advance(now);true
     }
     // (visual changed, sound due). Called only from existing shared heartbeat.
     fn tick(&mut self,now:Instant)->(bool,bool){
-        let Some(a)=self.active.as_ref() else{return (false,false)};
+        let before=self.requests.len();
+        let prefs=&self.prefs;
+        self.requests.retain(|a|prefs.allows(a.invite.kind)&&(prefs.events[a.invite.kind].repeat||now.saturating_duration_since(a.shown)<Duration::from_secs(15)));
+        let changed=before!=self.requests.len();
+        let mut due=false;
+        for a in &mut self.requests{if prefs.events[a.invite.kind].repeat&&now>=a.next{a.next=now+Duration::from_secs(prefs.interval);due=true;}}
+        let Some(a)=self.active.as_ref() else{return (changed,due)};
         if !self.prefs.allows(a.invite.kind)||(!self.prefs.events[a.invite.kind].repeat&&now.saturating_duration_since(a.shown)>=Duration::from_secs(6)){
-            self.advance(now);return (true,self.active.is_some())
+            self.advance(now);return (true,due||self.active.is_some())
         }
         if self.prefs.events[a.invite.kind].repeat&&now>=a.next{
             let step=Duration::from_secs(self.prefs.interval);
             let active=self.active.as_mut().unwrap();
             let next=active.next+step;active.next=if next>now{next}else{now+step};
-            return (false,true)
+            return (changed,true)
         }
-        (false,false)
+        (changed,due)
     }
     fn set(&mut self,p:Prefs,now:Instant)->bool{
         let interval_changed=self.prefs.interval!=p.interval;
         self.prefs=p;
         self.pending.retain(|(i,_)|self.prefs.allows(i.kind));
         if !self.prefs.enabled {self.pending.clear();}
-        if interval_changed{if let Some(a)=self.active.as_mut(){a.next=now+Duration::from_secs(self.prefs.interval);}}
+        if interval_changed{for a in self.active.iter_mut().chain(self.requests.iter_mut()){a.next=now+Duration::from_secs(self.prefs.interval);}}
         self.tick(now).0
     }
     fn sound_gate(&mut self,now:Instant)->bool{
@@ -140,7 +154,8 @@ impl Runtime {
         self.last_sound=Some(now);true
     }
     fn view(&self)->Value{
-        self.active.as_ref().map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"repeat":self.prefs.events[a.invite.kind].repeat})).unwrap_or(Value::Null)
+        let rows:Vec<_>=self.active.iter().chain(self.requests.iter()).map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"job":a.invite.job,"cp":a.invite.cp,"repeat":self.prefs.events[a.invite.kind].repeat})).collect();
+        if rows.is_empty(){Value::Null}else{json!(rows)}
     }
 }
 static STATE:OnceLock<Mutex<Runtime>>=OnceLock::new();
@@ -221,10 +236,10 @@ fn render(app:&tauri::AppHandle){
             }else{
                 if app.get_webview_window(LABEL).is_none(){
                     let mut builder=crate::platform::window::share_process(tauri::WebviewWindowBuilder::new(&app,LABEL,tauri::WebviewUrl::App("party-notice.html".into())),crate::platform::ProcessGroup::Plugins)
-                        .title("Party & Matchmaking").inner_size(370.,104.).resizable(false).decorations(false).always_on_top(true).skip_taskbar(true).focused(false).focusable(false).transparent(true).shadow(false).background_color(tauri::window::Color(0,0,0,0));
+                        .title("Party & Matchmaking").inner_size(490.,116.).resizable(false).decorations(false).always_on_top(true).skip_taskbar(true).focused(false).focusable(false).transparent(true).shadow(false).background_color(tauri::window::Color(0,0,0,0));
                     if let Ok(Some(m))=app.primary_monitor(){
                         let scale=m.scale_factor();let p=m.position();let s=m.size();
-                        builder=builder.position((p.x as f64+s.width as f64)/scale-394.,p.y as f64/scale+80.);
+                        builder=builder.position((p.x as f64+s.width as f64)/scale-514.,p.y as f64/scale+80.);
                     }
                     let front=crate::platform::window::front_window();
                     if let Ok(w)=builder.build(){
@@ -232,6 +247,12 @@ fn render(app:&tauri::AppHandle){
                         crate::platform::window::joined(&w,crate::platform::ProcessGroup::Plugins);
                         crate::platform::window::never_activate(&w,front);
                     }
+                }
+                if let Some(w)=app.get_webview_window(LABEL){
+                    let count=view.as_array().map_or(1,Vec::len);
+                    let desired=(count*108+8) as f64;
+                    let height=w.current_monitor().ok().flatten().map(|m|desired.min((m.size().height as f64/m.scale_factor()-100.).max(116.))).unwrap_or(desired);
+                    let _=w.set_size(tauri::LogicalSize::new(490.,height));
                 }
                 let _=app.emit_to(LABEL,"party-notice-changed",view);
             }
@@ -244,7 +265,11 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
     if !matches!(op,[9,0x92]|[0x0e,0x97]|[7,0x97]){return}
     init(app);
     if !ENABLED.load(Ordering::Relaxed){return}
-    let Some(i)=classify(op,body) else{return};
+    let Some(mut i)=classify(op,body) else{return};
+    if let Some(state)=app.try_state::<AppState>(){
+        let (job,cp)=state.data_storage.companion_notification_identity(&i.name,i.server);
+        i.job=job;if i.cp.is_none(){i.cp=cp;}
+    }
     let session=session(app);
     let now=Instant::now();
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
@@ -324,6 +349,15 @@ mod tests{
         let mut r=Runtime::default();let now=Instant::now();let mut s=local();s.finder=None;r.sync(Some(s.clone()));assert!(!r.accept(request.clone(),now));
         s.finder=Some(2);r.sync(Some(s.clone()));assert!(!r.accept(request.clone(),now));
         s.finder=Some(1);r.sync(Some(s));assert!(r.accept(request.clone(),now));assert!(!r.accept(request,now));
+    }
+    #[test]fn companion_notification_request_stack(){
+        let now=Instant::now();let mut r=Runtime::default();r.sync(Some(local()));
+        let mut i=classify(&[9,0x92],&fixture(false)).unwrap();i.kind=1;i.cp=Some(123456);
+        assert!(r.accept(i.clone(),now));i.key[1]+=1;assert!(r.accept(i.clone(),now));assert!(!r.accept(i,now));
+        assert_eq!(r.view().as_array().unwrap().len(),2);let id=r.requests[0].id;assert!(r.dismiss(id,now));assert_eq!(r.requests.len(),1);
+        assert_eq!(r.tick(now+Duration::from_secs(6)),(false,false));assert_eq!(r.requests.len(),1);
+        assert_eq!(r.tick(now+Duration::from_millis(14_999)),(false,false));assert_eq!(r.requests.len(),1);
+        assert_eq!(r.tick(now+Duration::from_secs(15)),(true,false));assert!(r.view().is_null());
     }
     #[test]fn companion_notification_lifecycle(){
         let now=Instant::now();let i=classify(&[9,0x92],&fixture(false)).unwrap();let mut r=Runtime::default();

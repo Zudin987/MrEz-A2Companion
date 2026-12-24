@@ -1,4 +1,26 @@
 {
+  "1.15.26": [
+    {
+      "where": "Hidden Cube → Calibration",
+      "change": "Find minimaps at different HUD positions and sizes, or select your own minimap region."
+    },
+    {
+      "where": "DPS Meter → Skill Details",
+      "change": "More compact skill rows and a readable 90% opacity overlay."
+    },
+    {
+      "where": "Black Cloud Shop",
+      "change": "Improved card alignment for different game resolutions."
+    },
+    {
+      "where": "Party & Matchmaking",
+      "change": "Redesigned notifications with clearer character names, class and combat power when known."
+    },
+    {
+      "where": "Companion navigation",
+      "change": "PvE Stat Check is now accessible from Experimental."
+    }
+  ],
   "1.15.25": [
     {
       "where": "Settings → Notifications → Party & Matchmaking",

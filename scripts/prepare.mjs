@@ -2027,7 +2027,18 @@ prepared.set(pluginPath,plugins);
  p=replaceOnce(p,'let any_decoders = loaded.iter().any(|l| !l.decoders.is_empty());','// Settings notifications share the existing capture tap even with all assistants disabled.\n        let any_decoders = true;','retain existing frame tap for settings notifications');
  prepared.set(pluginPath,p);
  let d=prepared.get(dataPath);
- d=replaceOnce(d,'    pub fn party_generation(&self) -> u64 {',`    pub fn companion_notification_finder_leader(&self) -> Option<u32> {
+ d=replaceOnce(d,'    pub fn party_generation(&self) -> u64 {',`    pub fn companion_notification_identity(&self,name:&str,server:u16)->(Option<String>,Option<u32>){
+        let inner=self.inner.read();
+        if let Some(m)=inner.party_members.get(name).filter(|m|m.server_id==server){
+            return (m.job.map(|j|format!("{j:?}")),u32::try_from(m.combat_power).ok().filter(|v|*v>0));
+        }
+        if inner.player_servers.get(name).copied()!=Some(server){return (None,None)}
+        let mut ids=inner.nickname_storage.iter().filter(|(_,n)|n.as_str()==name);
+        let job=ids.next().and_then(|(id,_)|inner.actor_jobs.get(id)).copied();
+        if ids.next().is_some(){return (None,None)}
+        (job.map(|j|format!("{j:?}")),None)
+    }
+    pub fn companion_notification_finder_leader(&self) -> Option<u32> {
         let inner=self.inner.read();
         if !inner.self_in_roster || !inner.local_identity_from_game {return None}
         let name=inner.local_character_name.as_deref()?;

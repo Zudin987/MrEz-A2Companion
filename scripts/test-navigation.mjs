@@ -392,3 +392,48 @@ console.log('PASS bounded cone optical flow, direct precedence, incoherent motio
  assert.equal(N.guidance({...target,requireCamera:true,estimated:true,heightUnknown:true},{camera:{degrees:0,until:now+100}},now).height,null);
  console.log('PASS terrain registration, two-baseline calibration, corrected position, rejection, expiry and strict camera mode');
 }
+
+
+// Physical client aspect, arbitrary HUD anchors and separate manual center/rim
+// selection. The discovery sample itself remains a fixed-size IPC payload.
+{
+ const make=(aspect,cx,cy,r,other=null)=>{
+  const w=768,h=432,p=new Uint32Array(w*h),ratio=w/(h*aspect);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   let value=0x34393e;
+   for(const [px,py] of [[cx,cy],...(other?[other]:[])]){
+    const dx=(x-px)/ratio,dy=py-y,d=Math.hypot(dx,dy),angle=N.norm(Math.atan2(dx,dy)*180/Math.PI);
+    if(d>=r*.22&&d<=r*.75&&Math.abs(N.delta(30,angle))<=25)value=0xf8d44c;
+    if(d<=2.5)value=0xefefef;
+   }
+   p[y*w+x]=value;
+  }
+  return p;
+ };
+ for(const [aspect,x,y,r] of [[16/9,63,51,17],[16/9,670,350,57],[4/3,180,290,32],[21/9,380,100,40],[32/9,120,300,75]]){
+  const p=make(aspect,x,y,r),roi=N.locateMinimap(p,aspect);
+  assert.ok(roi,'discover at '+[aspect,x,y,r]);
+  assert.ok(N.validMinimapRegion(roi));
+  assert.ok(Math.abs((roi[0]+roi[2]/2)*.768-x)<6);
+  assert.ok(Math.abs((roi[1]+roi[3]/2)*.432-y)<6);
+  const guided=N.locateMinimapAt(p,aspect,[x/.768+4,y/.432-4]);
+  assert.ok(guided,'offset cursor calibration');
+ }
+ assert.equal(N.locateMinimap(make(16/9,150,100,35,[600,300]),16/9),null,'ambiguous competing centers');
+ assert.equal(N.locateMinimap(new Uint32Array(768*432),16/9),null);
+ assert.equal(N.regionFromCenter([500,500],[500,500],16/9),null);
+ for(const aspect of [4/3,16/9,21/9,32/9]){
+  const r=N.regionFromCenter([250,700],[250,760],aspect);
+  assert.ok(N.validMinimapRegion(r));
+  assert.ok(Math.abs(r[2]*aspect-r[3])<4);
+  assert.ok(Math.abs(r[0]+r[2]/2-250)<1);
+ }
+ const pixels=new Uint32Array(192*192);
+ assert.equal(N.centerMarkerPresent(pixels),false);
+ pixels[96*192+96]=pixels[96*192+95]=0xffffff;
+ assert.equal(N.centerMarkerPresent(pixels),true);
+ const c=N.minimapCalibration();assert.equal(c.propose([900,900,200,200]),null);
+ assert.equal(c.propose([70,80,40,60]),null);
+ assert.equal(c.propose([85,80,40,60]),null,'small maps cannot confirm widely displaced centers');
+}
+console.log('PASS multiscale discovery, ultrawide/4:3, offset center, ambiguous frames, manual region and center confidence');

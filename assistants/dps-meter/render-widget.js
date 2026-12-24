@@ -4,7 +4,7 @@ document.documentElement.classList.add("meter-overlay-document");
 const detailWindow=a2.widget.name==="player-details";
 if(detailWindow){
  root.className="hud detail-window analysis";root.setAttribute("aria-label","Player combat details");
- let drag=null,locked=false,manual=false,session=null,width=500,height=760,frame=0,sending=false,pending=null,fitFrame=0,lastRevision=null,disposed=false,lastSize=null,fitFingerprint=null,fitShrink=false,viewportWidth=innerWidth;
+ let drag=null,locked=false,manual=false,session=null,width=460,height=660,frame=0,sending=false,pending=null,fitFrame=0,lastRevision=null,disposed=false,lastSize=null,fitFingerprint=null,fitShrink=false,viewportWidth=innerWidth;
  const grip=document.createElement("span");grip.className="detail-resize";grip.setAttribute("role","button");grip.tabIndex=0;grip.setAttribute("aria-label","Resize player details");grip.title="Drag in either direction · double-click for automatic size";
  const clamp=(v,min)=>Math.max(min,Math.min(4000,Math.round(Number(v)||min)));
  function drain(){if(disposed||sending||!pending)return;sending=true;const size=pending;pending=null;void a2.widget.post({action:"details-size",width:size.width,height:size.height,automatic:size.automatic}).catch(()=>{if(lastSize===size.key){lastSize=null;fitFingerprint=null;}}).finally(()=>{sending=false;drain();});}

@@ -113,13 +113,13 @@ function setText(id,text){const e=$(id);text=String(text??"");if(e.textContent!=
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
-const navArt={pulse:"M13 2L4 14h7l-1 8 10-13h-7l1-7",directory:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z","overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
+const navArt={"pve-stat":"M9 3h6M10 3v7l-6 9a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-6-9V3M7 15h10",pulse:"M13 2L4 14h7l-1 8 10-13h-7l1-7",directory:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z","overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 // The shell owns routes, never collection preferences. Preserve previous task IDs.
-const pageOwner=tab=>["pve-stat","objective"].includes(tab)?"meter":tab==="diagnostics"?"preferences":
+const pageOwner=tab=>tab==="objective"?"meter":tab==="diagnostics"?"preferences":
  specs.some(s=>s.tab===tab&&tab!=="meter")?"directory":tab;
-const routeName=tab=>tab==="objective"?"Combat / Boss HP":tab==="pve-stat"?"Combat / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
+const routeName=tab=>tab==="objective"?"Combat / Boss HP":tab==="pve-stat"?"Experimental / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
 let quiet=false,sessionFight="",sessionLive=false,sessionAt=0,sessionTarget=null;
@@ -379,6 +379,7 @@ function syncVisibility(){
   for(const [id,entry] of frames){const active=!workspaceHidden&&!document.hidden&&entry.spec.tab===activeTab;entry.container.hidden=entry.spec.tab!==activeTab;shown||=entry.spec.tab===activeTab;if(entry.visible!==active){entry.visible=active;entry.frame.deliver("visible",active)}}
   stage.hidden=!shown;
 }
+window.addEventListener("message",event=>{const entry=frames.get("dps-meter");const iframe=entry?.container.querySelector("iframe");if(activeTab==="meter"&&iframe&&event.source===iframe.contentWindow&&event.data?.type==="mrez-open-boss-settings")nav("objective");});
 function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){
@@ -485,8 +486,8 @@ function makeWorkspacePages(owner,id,anchor,definitions){
 function partyNotificationSettings(){
  const panel=make("section","panel");panel.id="party-notification-settings";
  panel.innerHTML=`<h2>Party &amp; Matchmaking</h2>
- <div class="setting"><div><b>Notifications</b><small>Incoming invitations and matchmaking reminders.</small></div><input id="party-notify-master" type="checkbox" aria-label="Enable party notifications"></div>
- <div class="setting"><b>Sound</b><input id="party-notify-sound" type="checkbox" aria-label="Enable notification sounds"></div>
+ <div class="setting"><div><b>Notifications</b><small>Incoming invitations and matchmaking reminders.</small></div><input id="party-notify-master" class="switch" role="switch" type="checkbox" aria-label="Enable party notifications"></div>
+ <div class="setting"><b>Sound</b><input id="party-notify-sound" class="switch" role="switch" type="checkbox" aria-label="Enable notification sounds"></div>
  <div class="setting"><label for="party-notify-volume">Volume</label><div class="party-volume"><input id="party-notify-volume" type="range" min="0" max="100" step="1" aria-describedby="party-notify-volume-value"><output id="party-notify-volume-value" for="party-notify-volume">65%</output></div></div>
  <div class="setting"><label for="party-notify-interval">Repeat interval</label><select id="party-notify-interval"><option value="1">1 second</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></div>
  <div class="setting"><label for="party-notify-tone">Sound effect</label><div class="party-sound"><select id="party-notify-tone"><option value="doublePing">Double Ping</option><option value="softPop">Soft Pop</option><option value="crystalTap">Crystal Tap</option><option value="digitalChirp">Digital Chirp</option><option value="bellTick">Bell Tick</option><option value="arcadeBlip">Arcade Blip</option></select><button type="button" id="party-notify-preview">Preview</button></div></div>
@@ -498,7 +499,7 @@ function partyNotificationSettings(){
   const tr=make("tr"),label=make("td","",name);tr.append(label);
   if(i===1){label.append(make("small","party-unverified","Party finder · leader only"))}
   if(i!==0&&i!==1&&i!==4){const msg=make("small","party-unverified","Not verified");label.append(msg)}
-  const checks=["Enable","Repeat"].map(action=>{const td=make("td"),input=make("input");input.type="checkbox";input.setAttribute("aria-label",action+" "+name);td.append(input);tr.append(td);return input});
+  const checks=["Enable","Repeat"].map(action=>{const td=make("td"),input=make("input");input.type="checkbox";input.className="switch";input.setAttribute("role","switch");input.setAttribute("aria-label",action+" "+name);td.append(input);tr.append(td);return input});
   panel.querySelector("tbody").append(tr);return checks;
  });
  function draw(){
@@ -513,7 +514,7 @@ function partyNotificationSettings(){
  async function save(change){
   if(!prefs||writing)return;
   const next=JSON.parse(JSON.stringify(prefs));change(next);writing=true;draw();
-  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Other types are inactive."}
+  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Ready checks and arena/battlefield matchmaking have no verified decoder. Use Diagnostics → event probe immediately before a ready prompt; export the result for investigation."}
   catch(e){q("status").textContent="Could not save preferences: "+String(e)}
   finally{writing=false;draw()}
  }
@@ -521,7 +522,7 @@ function partyNotificationSettings(){
  q("volume").oninput=e=>q("volume-value").textContent=e.target.value+"%";
  rows.forEach(([e,r],i)=>{e.onchange=()=>{const v=e.checked;void save(p=>p.events[i].enabled=v)};r.onchange=()=>{const v=r.checked;void save(p=>p.events[i].repeat=v)}});
  q("preview").onclick=()=>invoke("companion_party_preview").catch(e=>q("status").textContent=String(e));
- draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Other types are inactive.";draw()}).catch(e=>q("status").textContent=String(e));
+ draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Ready checks and arena/battlefield matchmaking have no verified decoder. Use Diagnostics → event probe immediately before a ready prompt; export the result for investigation.";draw()}).catch(e=>q("status").textContent=String(e));
  return panel;
 }
 function flatWorkspaceSection(node){
@@ -533,7 +534,7 @@ function revealWorkspacePage(owner,target){workspacePageRoutes.get(owner)?.revea
 {
  const root=$("overlay-visibility"),tools=root.querySelector(".session-tools"),positions=$("layout-profiles"),visibility=$("visibility-custom").closest(".panel"),locks=$("overlay-locks").closest("details");
  $("visibility-shortcut").hidden=true;$("profiles-shortcut").hidden=true;
- for(const node of [positions,locks])flatWorkspaceSection(node);$("visibility-custom").open=false;
+ for(const node of [positions,locks])flatWorkspaceSection(node);
  locks.hidden=true; positions.hidden=true; const recovery=make("div","panel");recovery.id="position-recovery";recovery.hidden=true;recovery.append(make("h2","","Recover off-screen windows"),$("profile-recover"),$("recover-review"),$("profile-undo"),$("profile-status"));tools.after(recovery);visibility.querySelector("h2").textContent="Visibility rules";
  const settings=$("preferences"),legacy=settings.querySelector(".ux-settings-links"),updates=$("settings-updates"),backup=$("workspace-backup"),general=$("settings-general");
  legacy.hidden=true;flatWorkspaceSection(backup);
@@ -547,7 +548,7 @@ function overlayHelp(panel,s){
  const copy=make("p","muted");copy.dataset.reason=s.id;copy.setAttribute("role","status");reason.append(copy);
  const add=(label,action)=>{const button=make("button","",label);button.type="button";button.onclick=action;reason.append(button);};
  add("Check again",()=>$("check-overlays").click());
- add("Visibility rules",()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility-custom").open=true;$("visibility").querySelector('tr[data-assistant="'+s.id+'"] input')?.focus();});
+ add("Visibility rules",()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility").querySelector('tr[data-assistant="'+s.id+'"] input')?.focus();});
  if(s.tab!=="utility")add("Recover missing overlays",()=>$("home-recover").click());
  if(enabled(s.id))add("Overlay settings",()=>openResult({tab:s.tab,name:s.name,task:({pulse:"control-id:overlay",meter:"meter-general",combat:"control-id:overlay",raid:"focus:raid-look",objective:"control-id:overlay",timers:"focus:timer-options",cube:"control-id:radar",utility:"focus:shop-align",performance:"control-id:overlay"})[s.tab]}));
  why.onclick=()=>{
@@ -677,9 +678,9 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
   const back=make("button","assistant-back",s.tab==="objective"?"← Back to Combat":"← Back to Assistants");back.type="button";back.setAttribute("aria-label",s.tab==="objective"?"Back to Combat":"Back to Assistants");
-  back.onclick=()=>{if(s.tab==="objective"){nav("meter");return;}nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
+  back.onclick=()=>{if(s.tab==="objective"){nav("meter");frames.get("dps-meter")?.frame.deliver("companionOpenSettings",true);return;}nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
   page.append(back,heading);
-  if(s.tab==="meter"){const navRow=make("div","pve-nav"),check=make("button","","PvE Stat Check →");check.type="button";check.onclick=()=>nav("pve-stat");const boss=make("button","","Boss HP →");boss.type="button";boss.onclick=()=>nav("objective");navRow.append(make("span","","DPS Meter"),boss,check);page.append(navRow);}
+
   if(s.tab==="objective")page.append(make("p","page-description","Integrated Boss HP follows the meter size and theme. In Abyss, objectives can appear above live DPS while PvP activity appears below. The independent overlay is a fallback when the meter is closed."));else if(!enabled(s.id))page.append(make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"+(s.id==="boss-telegraph"?" raid-compact-header":"")),toggle=make("label","modulehead"),info=make("span");
   const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
@@ -898,7 +899,7 @@ const uxProfiles={recommended:["dps-meter","boss-telegraph","objective-tracker",
 $("setup-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const ids=uxProfiles[$("setup-profile").value];if(!ids)return setText("setup-profile-note","Current choices kept.");const plan=workspaceBackup(view,specs.map(s=>s.id)).assistants.flatMap(s=>s.enabled===ids.includes(s.id)?[]:[{id:s.id,key:"enabled",previous:s.enabled,value:ids.includes(s.id)}]);if(!plan.length)return setText("setup-profile-note","Your assistants already match this setup.");const signature=JSON.stringify(plan);if(setupProfileReview!==signature){setupProfileReview=signature;setText("setup-profile-note","Review: "+plan.map(c=>specs.find(x=>x.id===c.id).name+" → "+(c.value?"On":"Off")).join(" · ")+". Click Apply setup again to confirm. Turning off stops live tracking; history and preferences are kept.");return;}setupProfileReview=null;void action(async()=>{try{view=await invoke("companion_workspace_restore",{changes:plan});}
  catch(e){setText("setup-profile-note","Setup failed. "+String(e?.message||e));throw e;}
  setText("setup-profile-note","Setup applied. "+(ids.includes("heal-alert")?"Choose tracked skills or combos under Combat Tracker. ":ids.includes("black-cloud-cards")?"Align your cards in Black Cloud Shop. ":"Go to DPS Meter to choose combat tracking. "));},"Assistant setup applied.");};
-$("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility-custom").open=true;return;}const target=profileTarget(key);const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
+$("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){revealWorkspacePage("overlay-visibility",$("visibility-custom"));return;}const target=profileTarget(key);const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
 for(const id of ["home-recover","diag-recover"])$(id).onclick=()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("layout-profiles"));$("position-recovery").hidden=false;$("profile-recover").focus();profileMessage("Recover repositions off-screen windows. Saved positions stay intact.");};
 $("diag-technical").onclick=()=>{const on=$("diag-technical").getAttribute("aria-expanded")!=="true";$("diag-technical").setAttribute("aria-expanded",String(on));$("diag-technical").textContent=on?"Hide technical readings":"Show technical readings";$("diagnostics").classList.toggle("ux-show-technical",on);};
 function profileTarget(key){
