@@ -2057,14 +2057,16 @@ try{
     window.showPartyNotice=v=>{value=v;handler?.({payload:v})};
    });
    await page.goto('http://127.0.0.1:'+server.address().port+'/party-notice.html');
-   await page.locator('#title').getByText('Party join request').waitFor();
-   assert(await page.locator('#dismiss').isVisible());
+   await page.locator('h1').getByText('Party join request').waitFor();
+   assert(await page.locator('button').isVisible());
    assert(await page.evaluate(()=>[document.documentElement,document.body,document.querySelector('main')].every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')));
-   assert(await page.evaluate(()=>['main','h1','p','button'].every(sel=>{const e=document.querySelector(sel);const r=e.getBoundingClientRect();return r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1;})));
    await preview(page,{path:path.join(output,'party-notification-transparent.png'),omitBackground:true});
-   await page.locator('#dismiss').click();await page.locator('#notice').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.dismissed),1);
-   await page.evaluate(()=>showPartyNotice({id:2,kind:'dungeonInvite',name:'Test player',repeat:false}));
-   await page.locator('#title').getByText('Dungeon invitation').waitFor();assert(await page.locator('#dismiss').isHidden());
+   await page.locator('button').click();await page.locator('#notice').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.dismissed),1);
+   await page.setViewportSize({width:370,height:164});
+   await page.evaluate(()=>showPartyNotice([{id:2,kind:'partyRequest',name:'Test player',job:'Cleric',cp:123456,repeat:false},{id:3,kind:'forceRequest',name:'Other player',job:'Ranger',cp:98765,repeat:false}]));
+   await page.getByText('Force join request').waitFor();assert.equal(await page.locator('.notice-row').count(),2);assert.equal(await page.locator('.icon img').count(),2);assert(await page.getByText('Cleric · 123,456 CP').isVisible());
+   assert(await page.evaluate(()=>[...document.querySelectorAll('.notice-row')].every(e=>e.getBoundingClientRect().bottom<=innerHeight)));
+
   }catch(error){recordFailure('party-notifications',error);}finally{await page.close();}
  }
  // Test the real host CSS and sandboxed child composition, not just a

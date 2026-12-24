@@ -513,7 +513,7 @@ function partyNotificationSettings(){
  async function save(change){
   if(!prefs||writing)return;
   const next=JSON.parse(JSON.stringify(prefs));change(next);writing=true;draw();
-  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Other types are inactive."}
+  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Ready checks and arena/battlefield matchmaking have no verified decoder. Use Diagnostics → event probe immediately before a ready prompt; export the result for investigation."}
   catch(e){q("status").textContent="Could not save preferences: "+String(e)}
   finally{writing=false;draw()}
  }
@@ -521,7 +521,7 @@ function partyNotificationSettings(){
  q("volume").oninput=e=>q("volume-value").textContent=e.target.value+"%";
  rows.forEach(([e,r],i)=>{e.onchange=()=>{const v=e.checked;void save(p=>p.events[i].enabled=v)};r.onchange=()=>{const v=r.checked;void save(p=>p.events[i].repeat=v)}});
  q("preview").onclick=()=>invoke("companion_party_preview").catch(e=>q("status").textContent=String(e));
- draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Other types are inactive.";draw()}).catch(e=>q("status").textContent=String(e));
+ draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Ready checks and arena/battlefield matchmaking have no verified decoder. Use Diagnostics → event probe immediately before a ready prompt; export the result for investigation.";draw()}).catch(e=>q("status").textContent=String(e));
  return panel;
 }
 function flatWorkspaceSection(node){
