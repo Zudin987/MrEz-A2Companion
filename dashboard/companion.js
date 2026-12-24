@@ -485,8 +485,8 @@ function makeWorkspacePages(owner,id,anchor,definitions){
 function partyNotificationSettings(){
  const panel=make("section","panel");panel.id="party-notification-settings";
  panel.innerHTML=`<h2>Party &amp; Matchmaking</h2>
- <div class="setting"><div><b>Notifications</b><small>Incoming invitations and matchmaking reminders.</small></div><input id="party-notify-master" type="checkbox" aria-label="Enable party notifications"></div>
- <div class="setting"><b>Sound</b><input id="party-notify-sound" type="checkbox" aria-label="Enable notification sounds"></div>
+ <div class="setting"><div><b>Notifications</b><small>Incoming invitations and matchmaking reminders.</small></div><input id="party-notify-master" class="switch" role="switch" type="checkbox" aria-label="Enable party notifications"></div>
+ <div class="setting"><b>Sound</b><input id="party-notify-sound" class="switch" role="switch" type="checkbox" aria-label="Enable notification sounds"></div>
  <div class="setting"><label for="party-notify-volume">Volume</label><div class="party-volume"><input id="party-notify-volume" type="range" min="0" max="100" step="1" aria-describedby="party-notify-volume-value"><output id="party-notify-volume-value" for="party-notify-volume">65%</output></div></div>
  <div class="setting"><label for="party-notify-interval">Repeat interval</label><select id="party-notify-interval"><option value="1">1 second</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></div>
  <div class="setting"><label for="party-notify-tone">Sound effect</label><div class="party-sound"><select id="party-notify-tone"><option value="doublePing">Double Ping</option><option value="softPop">Soft Pop</option><option value="crystalTap">Crystal Tap</option><option value="digitalChirp">Digital Chirp</option><option value="bellTick">Bell Tick</option><option value="arcadeBlip">Arcade Blip</option></select><button type="button" id="party-notify-preview">Preview</button></div></div>
@@ -498,7 +498,7 @@ function partyNotificationSettings(){
   const tr=make("tr"),label=make("td","",name);tr.append(label);
   if(i===1){label.append(make("small","party-unverified","Party finder · leader only"))}
   if(i!==0&&i!==1&&i!==4){const msg=make("small","party-unverified","Not verified");label.append(msg)}
-  const checks=["Enable","Repeat"].map(action=>{const td=make("td"),input=make("input");input.type="checkbox";input.setAttribute("aria-label",action+" "+name);td.append(input);tr.append(td);return input});
+  const checks=["Enable","Repeat"].map(action=>{const td=make("td"),input=make("input");input.type="checkbox";input.className="switch";input.setAttribute("role","switch");input.setAttribute("aria-label",action+" "+name);td.append(input);tr.append(td);return input});
   panel.querySelector("tbody").append(tr);return checks;
  });
  function draw(){
@@ -533,7 +533,7 @@ function revealWorkspacePage(owner,target){workspacePageRoutes.get(owner)?.revea
 {
  const root=$("overlay-visibility"),tools=root.querySelector(".session-tools"),positions=$("layout-profiles"),visibility=$("visibility-custom").closest(".panel"),locks=$("overlay-locks").closest("details");
  $("visibility-shortcut").hidden=true;$("profiles-shortcut").hidden=true;
- for(const node of [positions,locks])flatWorkspaceSection(node);$("visibility-custom").open=false;
+ for(const node of [positions,locks])flatWorkspaceSection(node);
  locks.hidden=true; positions.hidden=true; const recovery=make("div","panel");recovery.id="position-recovery";recovery.hidden=true;recovery.append(make("h2","","Recover off-screen windows"),$("profile-recover"),$("recover-review"),$("profile-undo"),$("profile-status"));tools.after(recovery);visibility.querySelector("h2").textContent="Visibility rules";
  const settings=$("preferences"),legacy=settings.querySelector(".ux-settings-links"),updates=$("settings-updates"),backup=$("workspace-backup"),general=$("settings-general");
  legacy.hidden=true;flatWorkspaceSection(backup);
@@ -547,7 +547,7 @@ function overlayHelp(panel,s){
  const copy=make("p","muted");copy.dataset.reason=s.id;copy.setAttribute("role","status");reason.append(copy);
  const add=(label,action)=>{const button=make("button","",label);button.type="button";button.onclick=action;reason.append(button);};
  add("Check again",()=>$("check-overlays").click());
- add("Visibility rules",()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility-custom").open=true;$("visibility").querySelector('tr[data-assistant="'+s.id+'"] input')?.focus();});
+ add("Visibility rules",()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility").querySelector('tr[data-assistant="'+s.id+'"] input')?.focus();});
  if(s.tab!=="utility")add("Recover missing overlays",()=>$("home-recover").click());
  if(enabled(s.id))add("Overlay settings",()=>openResult({tab:s.tab,name:s.name,task:({pulse:"control-id:overlay",meter:"meter-general",combat:"control-id:overlay",raid:"focus:raid-look",objective:"control-id:overlay",timers:"focus:timer-options",cube:"control-id:radar",utility:"focus:shop-align",performance:"control-id:overlay"})[s.tab]}));
  why.onclick=()=>{
@@ -898,7 +898,7 @@ const uxProfiles={recommended:["dps-meter","boss-telegraph","objective-tracker",
 $("setup-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const ids=uxProfiles[$("setup-profile").value];if(!ids)return setText("setup-profile-note","Current choices kept.");const plan=workspaceBackup(view,specs.map(s=>s.id)).assistants.flatMap(s=>s.enabled===ids.includes(s.id)?[]:[{id:s.id,key:"enabled",previous:s.enabled,value:ids.includes(s.id)}]);if(!plan.length)return setText("setup-profile-note","Your assistants already match this setup.");const signature=JSON.stringify(plan);if(setupProfileReview!==signature){setupProfileReview=signature;setText("setup-profile-note","Review: "+plan.map(c=>specs.find(x=>x.id===c.id).name+" → "+(c.value?"On":"Off")).join(" · ")+". Click Apply setup again to confirm. Turning off stops live tracking; history and preferences are kept.");return;}setupProfileReview=null;void action(async()=>{try{view=await invoke("companion_workspace_restore",{changes:plan});}
  catch(e){setText("setup-profile-note","Setup failed. "+String(e?.message||e));throw e;}
  setText("setup-profile-note","Setup applied. "+(ids.includes("heal-alert")?"Choose tracked skills or combos under Combat Tracker. ":ids.includes("black-cloud-cards")?"Align your cards in Black Cloud Shop. ":"Go to DPS Meter to choose combat tracking. "));},"Assistant setup applied.");};
-$("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility-custom").open=true;return;}const target=profileTarget(key);const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
+$("visibility-apply").onclick=()=>{if(!loaded||busy)return say("Wait for assistants to finish loading.");const key=$("visibility-profile").value,ids=specs.map(s=>s.id);if(key==="custom"){revealWorkspacePage("overlay-visibility",$("visibility-custom"));return;}const target=profileTarget(key);const plan=visibilityPlan(target);if(!plan.length)return say("Visibility already matches.");void action(async()=>{view=await invoke("companion_workspace_restore",{changes:plan});visibilityUndo=plan.map(c=>({...c,previous:c.value,value:c.previous}));$("visibility-undo").hidden=false;},"Visibility preset applied.");};
 for(const id of ["home-recover","diag-recover"])$(id).onclick=()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("layout-profiles"));$("position-recovery").hidden=false;$("profile-recover").focus();profileMessage("Recover repositions off-screen windows. Saved positions stay intact.");};
 $("diag-technical").onclick=()=>{const on=$("diag-technical").getAttribute("aria-expanded")!=="true";$("diag-technical").setAttribute("aria-expanded",String(on));$("diag-technical").textContent=on?"Hide technical readings":"Show technical readings";$("diagnostics").classList.toggle("ux-show-technical",on);};
 function profileTarget(key){
