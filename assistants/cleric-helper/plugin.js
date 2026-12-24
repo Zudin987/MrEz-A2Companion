@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 let prefs={overlay:false,lock:false,opacity:90},rows=[],ready=false,timer;
 const feedback=s=>{$("feedback").textContent=s;};
 const overlay=Companion.overlay("party",{width:720,height:30},feedback);
-const save=Companion.preference(v=>a2.storage.set("appearance",v),null);
+const save=Companion.preference(v=>a2.storage.set("appearance",v),$("save-status"));
 function render(){if(ready)void overlay(prefs.overlay&&rows.length?{rows,opacity:prefs.opacity}:null);}
 a2.on("clericRoster",data=>{rows=Array.isArray(data)?data.slice(0,5):[];clearTimeout(timer);timer=setTimeout(()=>{rows=[];render();},2500);render();});
 a2.on("game",data=>{if(data?.running===false){rows=[];render();}});
