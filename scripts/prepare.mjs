@@ -2078,20 +2078,65 @@ prepared.set(pluginPath,plugins);
  p=p.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"|"cleric-helper"');
  p=replaceOnce(p,'                        companion_party_notifications::heartbeat(&app,tracker_connected);',`                        companion_party_notifications::heartbeat(&app,tracker_connected);
                         if second_due && plugin_on(&app,"cleric-helper") {
-                            let rows=if tracker_connected {app.try_state::<AppState>().map(|s|s.data_storage.companion_cleric_roster()).unwrap_or_default()}else{Vec::new()};
+                            let rows=app.try_state::<AppState>().map(|s|s.data_storage.companion_cleric_roster(tracker_connected)).unwrap_or_default();
                             emit_plugin(&app,"cleric-helper",serde_json::json!({"plugin":"cleric-helper","event":"clericRoster","data":rows}));
-                        }`,'cleric independent roster heartbeat');
+                        } else if second_due { if let Some(s)=app.try_state::<AppState>(){s.data_storage.companion_cleric_disable();} }`,'cleric independent roster heartbeat');
  prepared.set(pluginPath,p);
  let d=prepared.get(dataPath);
- d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_roster(&self)->Vec<serde_json::Value>{
-        let inner=self.inner.read();
+ d=replaceOnce(d,'    companion_meter: Option<companion_meter::Meter>,','    companion_meter: Option<companion_meter::Meter>,\n    companion_cleric_enabled: bool,\n    companion_cleric_health: std::collections::HashMap<i32, (String, u16, u64, bool, u64)>,','cleric health cache');
+ d=replaceOnce(d,'                companion_meter: None,','                companion_meter: None,\n                companion_cleric_enabled: false,\n                companion_cleric_health: std::collections::HashMap::new(),','cleric health default');
+ d=replaceOnce(d,'        companion_player_hp(&mut inner,entity_id,hp as i64);','        companion_player_hp(&mut inner,entity_id,hp as i64);\n        companion_cleric_health(&mut inner,entity_id,hp==0);','cleric HP observation');
+ d=replaceOnce(d,'        companion_health(&mut inner,entity_id,true);','        companion_cleric_health(&mut inner,entity_id,true);\n        companion_health(&mut inner,entity_id,true);','cleric explicit death observation');
+ d=replaceOnce(d,'        let from = inner.current_map_id.replace(map_id);','        inner.companion_cleric_health.clear();\n        let from = inner.current_map_id.replace(map_id);','cleric map boundary');
+ d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_disable(&self){let mut inner=self.inner.write();if inner.companion_cleric_enabled{inner.companion_cleric_enabled=false;inner.companion_cleric_health.clear();}}
+    pub fn companion_cleric_roster(&self,connected:bool)->Vec<serde_json::Value>{
+        let mut inner=self.inner.write();
+        if !connected || inner.login_started.is_some() || !inner.local_identity_from_game || !inner.self_in_roster || inner.party_members.len()<2 || inner.party_members.len()>6{inner.companion_cleric_enabled=false;inner.companion_cleric_health.clear();return Vec::new()}
+        inner.companion_cleric_enabled=true;
         if inner.login_started.is_some() || !inner.local_identity_from_game || !inner.self_in_roster || inner.party_members.len()<2 || inner.party_members.len()>6{return Vec::new()}
         let Some(own)=inner.local_character_name.as_deref() else{return Vec::new()};
         let mut members:Vec<_>=inner.party_members.iter().filter(|(name,_)|name.as_str()!=own).collect();
         members.sort_by(|a,b|a.1.slot.cmp(&b.1.slot).then_with(||a.0.cmp(b.0)));
-        members.into_iter().map(|(name,_)|serde_json::json!({"name":name,"position":null,"dead":null,"eligible":null})).collect()
+        members.into_iter().map(|(name,member)|{
+            let now=now_ms() as u64;
+            let mut samples=inner.companion_cleric_health.iter().filter(|(id,(n,server,dbid,_,at))|n==name&&*server==member.server_id&&*dbid==member.dbid as u64&&now.saturating_sub(*at)<=5000&&companion_member(&inner,**id)==Some(name.as_str()));
+            let first=samples.next();let dead=if samples.next().is_none(){first.map(|(_,(_,_,_,dead,_))|*dead)}else{None};
+            serde_json::json!({"name":name,"position":null,"dead":dead,"eligible":null})
+        }).collect()
     }
     pub fn companion_notification_identity(`,'cleric roster identity');
+ // Experimental passive party range, based on AVION2 documented wire layouts.
+ d=replaceOnce(d,'    companion_cleric_enabled: bool,','    companion_cleric_enabled: bool,\n    cleric_positions: std::collections::HashMap<u64,(u32,u32,[f32;3],u64)>,\n    cleric_own_position: Option<([f32;3],u64)>,','cleric range fields');
+ d=replaceOnce(d,'                companion_cleric_enabled: false,','                companion_cleric_enabled: false,\n                cleric_positions: std::collections::HashMap::new(),\n                cleric_own_position: None,','cleric range defaults');
+ d=d.replaceAll('inner.companion_cleric_health.clear();','inner.companion_cleric_health.clear();inner.cleric_positions.clear();inner.cleric_own_position=None;');
+ d=replaceOnce(d,'    pub fn companion_cleric_disable(',`    pub fn companion_cleric_packet(&self,op:[u8;2],body:&[u8]){
+        let mut inner=self.inner.write();
+        if !inner.companion_cleric_enabled{return}
+        let now=now_ms() as u64;
+        let u32at=|i:usize|->Option<u32>{Some(u32::from_le_bytes(body.get(i..i+4)?.try_into().ok()?))};
+        let xyz=|i:usize|->Option<[f32;3]>{let p=[f32::from_bits(u32at(i)?),f32::from_bits(u32at(i+4)?),f32::from_bits(u32at(i+8)?)];p.iter().all(|v|v.is_finite()&&v.abs()<10_000_000.0).then_some(p)};
+        let vi=|at:&mut usize|->Option<u64>{let mut v=0u64;for shift in (0..35).step_by(7){let b=*body.get(*at)?;*at+=1;v|=u64::from(b&127)<<shift;if b&128==0{return Some(v)}}None};
+        match op {
+            [0x1c,0x92]=>{if body.len()<49{return}let key=u64::from_le_bytes(body[..8].try_into().unwrap());if let (Some(map),Some(instance),Some(pos))=(u32at(12),u32at(16),xyz(24)){if inner.cleric_positions.len()>=32&&!inner.cleric_positions.contains_key(&key){return}inner.cleric_positions.insert(key,(map,instance,pos,now));}},
+            [0x23,0x36] if body.first()==Some(&0)=>{inner.cleric_positions.clear();inner.cleric_own_position=None;},
+            [0x1a,0x37]|[0x3c,0x37]|[0x3e,0x37]|[0x3f,0x37]|[0x40,0x37]=>{let mut i=0;let Some(id)=vi(&mut i)else{return};if inner.local_player_id!=Some(id as i64){return}let Some(&flags)=body.get(i)else{return};let offset=if op==[0x1a,0x37]{let expected=16+usize::from(flags&1!=0)+if flags&12!=0{9}else{0};if body.len()-i!=expected{return}2+usize::from(flags&1!=0)}else{if op!=[0x3c,0x37]&&body.len()-i!=16{return}1};if let Some(pos)=xyz(i+offset){inner.cleric_own_position=Some((pos,now));}},
+            [0x2a,0x38]=>{let mut i=0;let Some(id)=vi(&mut i)else{return};if inner.local_player_id!=Some(id as i64)||body.get(i)!=Some(&1){return}i+=1;let Some(&flags)=body.get(i)else{return};i+=1;if vi(&mut i).is_none(){return}i+=20;if vi(&mut i).is_none(){return}i+=2+if flags&2!=0{4}else{0};if let Some(pos)=xyz(i){inner.cleric_own_position=Some((pos,now));}},
+            _=>{}
+        }
+    }
+    pub fn companion_cleric_disable(`,'cleric passive position decoder');
+ d=replaceOnce(d,'            serde_json::json!({"name":name,"position":null,"dead":dead,"eligible":null})',`            let key=(u64::from(member.server_id)<<48)|(member.dbid as u64 & 0x0000_ffff_ffff_ffff);
+            let range=inner.cleric_positions.get(&key).and_then(|(map,_instance,p,at)|{
+                let (own,own_at)=inner.cleric_own_position?;
+                if now.saturating_sub(*at)>8000||now.saturating_sub(own_at)>5000||*map==0{return None}
+                if inner.current_map_id.map(|m|m as u32)!=Some(*map){return Some(false)}
+                let distance=p.iter().zip(own).map(|(a,b)|(*a-b).powi(2)).sum::<f32>().sqrt();
+                Some(distance<=4000.0)
+            });
+            serde_json::json!({"name":name,"position":range,"dead":dead,"eligible":null})`,'cleric experimental range');
+ p=prepared.get(pluginPath);
+ p=replaceOnce(p,'        companion_party_notifications::observe(app,opcode,body);','        companion_party_notifications::observe(app,opcode,body);\n        if matches!(opcode,[0x1c,0x92]|[0x23,0x36]|[0x1a,0x37]|[0x3c,0x37]|[0x3e,0x37]|[0x3f,0x37]|[0x40,0x37]|[0x2a,0x38]) && plugin_on(app,"cleric-helper"){if let Some(s)=app.try_state::<AppState>(){if let Ok(op) = <[u8;2]>::try_from(opcode) { s.data_storage.companion_cleric_packet(op,body); }}}','cleric frame tap');
+ prepared.set(pluginPath,p);
  prepared.set(dataPath,d);
 }
 brandRuntime(upstream,prepared);

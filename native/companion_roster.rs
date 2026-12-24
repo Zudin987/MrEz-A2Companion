@@ -73,3 +73,18 @@ fn companion_group(inner:&Inner,view:&mut serde_json::Value){
     view["groupObserved"]=json!(seen.len());
     view["groupCoverage"]=json!(!duplicate&&seen.len()==size);
 }
+
+// Independent bounded cache: only authenticated current party HP/death observations.
+fn companion_cleric_health(inner:&mut Inner,id:i32,dead:bool){
+    if !inner.companion_cleric_enabled || !inner.self_in_roster || inner.login_started.is_some() || inner.party_members.len()>6{return}
+    if inner.local_player_id==Some(i64::from(id)){return}
+    let Some(name)=companion_member(inner,id).map(str::to_owned)else{return};
+    let Some(member)=inner.party_members.get(&name)else{return};
+    let server=member.server_id;
+    if server==0 || inner.player_servers.get(&name).copied()!=Some(server){return}
+    let dbid=member.dbid as u64;
+    let now=now_ms() as u64;
+    inner.companion_cleric_health.retain(|_,(_,_,_,_,at)|now.saturating_sub(*at)<=5000);
+    if inner.companion_cleric_health.len()>=32&&!inner.companion_cleric_health.contains_key(&id){inner.companion_cleric_health.clear();}
+    inner.companion_cleric_health.insert(id,(name,server,dbid,dead,now));
+}

@@ -1,1 +1,4 @@
 html,body{background:transparent!important;margin:0;padding:0}.hud{display:flex;gap:3px;width:max-content;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important}.hud[hidden]{display:none!important}.tile{box-sizing:border-box;height:26px;max-width:140px;padding:3px 7px;display:flex;align-items:center;gap:5px;border:1px solid #58616c;border-radius:4px;background:#1b222b;color:#a9b1bc;font:12px system-ui,sans-serif;white-space:nowrap}.name{overflow:hidden;text-overflow:ellipsis}.mark{color:#a9b1bc}
+.tile.dead .name,.tile.dead .mark{color:#ff6464}.mark:empty{display:none}
+
+.tile.far{border-color:#f59e0b}.tile.ready{border-color:#22c55e;animation:cleric-ready 1s infinite}@keyframes cleric-ready{50%{border-color:transparent}}
