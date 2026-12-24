@@ -2049,7 +2049,7 @@ try{
  // Notification overlay: actual page, transparency, long names, type labels,
  // and dismiss action. Native Windows transparency is separately live-tested.
  {
-  const page=await browser.newPage({viewport:{width:370,height:104}});
+  const page=await browser.newPage({viewport:{width:490,height:116}});
   try{
    await page.addInitScript(()=>{
     let value={id:1,kind:'partyRequest',name:'VeryLongCharacterName123',repeat:true};let handler;
@@ -2062,9 +2062,9 @@ try{
    assert(await page.evaluate(()=>[document.documentElement,document.body,document.querySelector('main')].every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')));
    await preview(page,{path:path.join(output,'party-notification-transparent.png'),omitBackground:true});
    await page.locator('button').click();await page.locator('#notice').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.dismissed),1);
-   await page.setViewportSize({width:370,height:164});
+   await page.setViewportSize({width:490,height:224});
    await page.evaluate(()=>showPartyNotice([{id:2,kind:'partyRequest',name:'Test player',job:'Cleric',cp:123456,repeat:false},{id:3,kind:'forceRequest',name:'Other player',job:'Ranger',cp:98765,repeat:false}]));
-   await page.getByText('Force join request').waitFor();assert.equal(await page.locator('.notice-row').count(),2);assert.equal(await page.locator('.icon img').count(),2);assert(await page.getByText('Cleric · 123,456 CP').isVisible());
+   await page.getByText('Force join request').waitFor();assert.equal(await page.locator('.notice-row').count(),2);assert.equal(await page.locator('.icon img').count(),2);assert(await page.locator('.notice-row').nth(0).locator('.meta').getByText('Cleric',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(0).locator('.power-value').getByText('123,456',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(1).locator('.power-value').getByText('98,765',{exact:true}).isVisible());
    assert(await page.evaluate(()=>[...document.querySelectorAll('.notice-row')].every(e=>e.getBoundingClientRect().bottom<=innerHeight)));
 
   }catch(error){recordFailure('party-notifications',error);}finally{await page.close();}
