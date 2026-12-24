@@ -255,13 +255,16 @@ fn render(app:&tauri::AppHandle){
                         crate::platform::window::never_activate(&w,front);
                     }
                 }
+                if let Err(e)=app.emit_to(LABEL,"party-notice-changed",view.clone()){tracing::warn!("Party notification emit failed: {e}");}
                 if let Some(w)=app.get_webview_window(LABEL){
                     let count=view.as_array().map_or(1,Vec::len);
-                    let desired=(count*108+8) as f64;
-                    let height=w.current_monitor().ok().flatten().map(|m|desired.min((m.size().height as f64/m.scale_factor()-100.).max(116.))).unwrap_or(desired);
-                    let _=w.set_size(tauri::LogicalSize::new(490.,height));
+                    if count>1 {
+                        let desired=(count*108+8) as f64;
+                        let height=w.current_monitor().ok().flatten().map(|m|desired.min((m.size().height as f64/m.scale_factor()-100.).max(116.))).unwrap_or(desired);
+                        if let Err(e)=w.set_size(tauri::LogicalSize::new(490.,height)){tracing::warn!("Party notification resize failed: {e}");}
+                    }
+                    if let Err(e)=w.show(){tracing::warn!("Party notification show failed: {e}");}
                 }
-                let _=app.emit_to(LABEL,"party-notice-changed",view);
             }
             RENDERING.store(false,Ordering::SeqCst);
             if REV.load(Ordering::SeqCst)==revision||RENDERING.swap(true,Ordering::SeqCst){break}
@@ -272,13 +275,15 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
     if !matches!(op,[9,0x92]|[0x0e,0x97]|[7,0x97]){return}
     init(app);
     if !ENABLED.load(Ordering::Relaxed){return}
-    let Some(i)=classify(op,body) else{return};
+    let Some(i)=classify(op,body) else{tracing::debug!("Party notification packet rejected by classifier: {:?}",op);return};
     let identity=i.clone();
     let session=session(app);
     let now=Instant::now();
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
     let changed=r.sync(session);
+    let kind=i.kind;
     let added=r.accept(i,now);
+    tracing::debug!("Party notification kind={kind} accepted={added} session_ready={} session_changed={changed}",r.session.is_some());
     if added{sound(&mut r,now,false)}
     let enrichment=if added{Some((r.serial,r.session.clone()))}else{None};
     drop(r);
@@ -306,6 +311,7 @@ pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
     let now=Instant::now();
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
     let reset=r.sync(s);
+    if reset{tracing::debug!("Party notification session reset cleared visible notifications");}
     let (changed,due)=r.tick(now);
     if due{sound(&mut r,now,false)}
     drop(r);
