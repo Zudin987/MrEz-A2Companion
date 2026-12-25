@@ -1,4 +1,22 @@
 {
+  "1.15.30": [
+    {
+      "where": "Cleric Helper",
+      "change": "Clearer teammate health and estimated range indicators, with stale information cleared automatically."
+    },
+    {
+      "where": "Cleric Helper → Overlay",
+      "change": "Refined transparent layout and more consistent opacity and readability."
+    },
+    {
+      "where": "Party & Matchmaking",
+      "change": "Improved notification layout, positioning and recovery when the overlay is hidden."
+    },
+    {
+      "where": "Party & Matchmaking → Sound",
+      "change": "Only party ready checks repeat by default; dismissing alerts no longer replays unrelated sounds."
+    }
+  ],
   "1.15.26": [
     {
       "where": "Hidden Cube → Calibration",
