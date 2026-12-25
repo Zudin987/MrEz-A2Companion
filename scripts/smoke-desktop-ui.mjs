@@ -166,7 +166,7 @@ try{
    if(command==='companion_probe_result')return {state:'idle'};
    if(command==='companion_workspace_export')return 'MrEz-workspace-123.json';
    if(command==='companion_party_preferences'){
-    window.partyPrefs??={enabled:true,sound:true,volume:65,interval:5,tone:'doublePing',events:Array.from({length:10},(_,i)=>({enabled:true,repeat:i===5||i===6}))};
+    window.partyPrefs??={enabled:true,sound:true,volume:65,interval:5,tone:'doublePing',events:Array.from({length:10},(_,i)=>({enabled:true,repeat:i===5}))};
     if(args?.prefs)window.partyPrefs=structuredClone(args.prefs);return structuredClone(window.partyPrefs);
    }
    if(command==='companion_party_preview'){window.partyPreviewVolume=window.partyPrefs.volume;return null;}

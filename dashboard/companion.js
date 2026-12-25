@@ -4,7 +4,7 @@ const invoke=window.__TAURI__?.core?.invoke;
 const listen=window.__TAURI__?.event?.listen;
 const $=id=>document.getElementById(id);
 const specs=[
- {id:"cleric-helper",tab:"cleric",name:"Cleric Helper",icon:"✚",desc:"Compact party roster with conservative unknown status."},
+ {id:"cleric-helper",tab:"cleric",name:"Cleric Helper",icon:"✚",desc:"Compact party roster with observed health, death and estimated range."},
  {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."},
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
  {id:"heal-alert",tab:"combat",name:"Combat Tracker",icon:"◉",desc:"Track skill cooldowns, charges, timed buffs and combo windows."},
@@ -492,7 +492,7 @@ function partyNotificationSettings(){
  <div class="setting"><label for="party-notify-volume">Volume</label><div class="party-volume"><input id="party-notify-volume" type="range" min="0" max="100" step="1" aria-describedby="party-notify-volume-value"><output id="party-notify-volume-value" for="party-notify-volume">65%</output></div></div>
  <div class="setting"><label for="party-notify-interval">Repeat interval</label><select id="party-notify-interval"><option value="1">1 second</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></div>
  <div class="setting"><label for="party-notify-tone">Sound effect</label><div class="party-sound"><select id="party-notify-tone"><option value="doublePing">Double Ping</option><option value="softPop">Soft Pop</option><option value="crystalTap">Crystal Tap</option><option value="digitalChirp">Digital Chirp</option><option value="bellTick">Bell Tick</option><option value="arcadeBlip">Arcade Blip</option></select><button type="button" id="party-notify-preview">Preview</button></div></div>
- <table class="party-notify-table"><thead><tr><th>Notification</th><th>Enable</th><th>Repeat</th></tr></thead><tbody></tbody></table><p class="muted" id="party-notify-status" role="status">Loading preferences…</p>`;
+ <table class="party-notify-table"><thead><tr><th>Notification</th><th>Enable</th><th>Repeat</th></tr></thead><tbody></tbody></table><p class="muted">Only the party ready check repeats by default. Other notifications repeat only when their Repeat switch is enabled.</p><p class="muted" id="party-notify-status" role="status">Loading preferences…</p>`;
  const kinds=["Party invitation","Party join request","Force invitation","Force join request","Dungeon invitation","Party ready check","Force ready check","Arena matchmaking ready","Battlefield matchmaking ready","Matchmaking cancelled"];
  let prefs=null,writing=false;
  const q=id=>panel.querySelector("#party-notify-"+id);

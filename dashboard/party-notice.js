@@ -3,13 +3,39 @@ const icons={"ranger": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACA
 const invoke=window.__TAURI__?.core?.invoke,listen=window.__TAURI__?.event?.listen;
 const root=document.getElementById('notice');let updates=0;
 const titles={partyInvite:'Party invitation',partyRequest:'Party join request',forceInvite:'Force invitation',forceRequest:'Force join request',dungeonInvite:'Dungeon invitation',partyReady:'Party ready check',forceReady:'Force ready check',arenaReady:'Arena matchmaking',battlefieldReady:'Battlefield matchmaking',matchCancelled:'Matchmaking cancelled'};
+const alerts=new Set(['partyReady','forceReady','arenaReady','battlefieldReady','matchCancelled']);
 const colors={gladiator:'#e68b77',templar:'#e5c477',assassin:'#bd9be9',ranger:'#91d28a',sorcerer:'#8abcf4',spiritmaster:'#b49ae8',cleric:'#a4e2d6',chanter:'#e6c888',brawler:'#ed927d'};
+const cards=new Map();
 function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-function show(value){const rows=Array.isArray(value)?value:value?[value]:[];root.hidden=!rows.length;root.replaceChildren();
- for(const v of rows){const job=String(v.job||'').toLowerCase();const key=({guardian:'templar',elementalist:'spiritmaster',fighter:'brawler'})[job]||job;const alert=['partyReady','forceReady','arenaReady','battlefieldReady','matchCancelled'].includes(v.kind);const card=el('article','notice-row');card.style.setProperty('--accent',alert?'#ffe1a0':colors[key]||'#e8d5aa');
- const icon=el('span','icon');if(icons[key]&&!alert){const img=el('img','');img.src=icons[key];img.alt='';icon.append(img)}else icon.textContent=alert?'!':'?';
- const copy=el('div',alert?'copy alert-copy':'copy');copy.append(el('h1','',titles[v.kind]||'Notification'));const name=el('p','name',alert?(v.kind==='matchCancelled'?'Match cancelled':'Ready to enter?'):v.name);name.title=name.textContent;copy.append(name);copy.append(el('p','meta',alert?(v.kind==='matchCancelled'?'Queue ended':'Respond in game'):v.job||'Unknown class'));
- const power=el('div','power');power.append(el('p','power-label','COMBAT POWER'));power.append(el('p',v.cp>0?'power-value':'power-value missing',v.cp>0?Number(v.cp).toLocaleString('en-US'):'—'));
- const button=el('button','','×');button.type='button';button.title='Dismiss notification';button.setAttribute('aria-label','Dismiss '+(v.name||titles[v.kind]));button.onclick=async()=>{try{const rev=updates;const next=await invoke('companion_party_notice',{id:v.id});if(rev===updates)show(next)}catch{}};card.append(icon,copy);if(!alert)card.append(power);card.append(button);root.append(card);
- }}
+function build(v){
+ const kind=typeof v.kind==='string'?v.kind:'',alert=alerts.has(kind);
+ const job=String(v.job||'').toLowerCase(),key=({guardian:'templar',elementalist:'spiritmaster',fighter:'brawler'})[job]||job;
+ const card=el('article',alert?'notice-row alert':'notice-row');card.style.setProperty('--accent',alert?'#ffe1a0':colors[key]||'#e8d5aa');
+ const icon=el('span','icon');if(icons[key]&&!alert){const img=el('img');img.src=icons[key];img.alt='';img.decoding='async';icon.append(img)}else icon.textContent=alert?'!':'?';
+ const copy=el('div',alert?'copy alert-copy':'copy');copy.append(el('h1','',titles[kind]||'Notification'));
+ const name=el('p','name',alert?(kind==='matchCancelled'?'Match cancelled':'Ready to enter?'):String(v.name||'Unknown player'));
+ name.title=name.textContent;copy.append(name);
+ copy.append(el('p','meta',alert?(kind==='matchCancelled'?'Queue ended':'Respond in game'):(v.job?String(v.job):'Unknown class')));
+ card.append(icon,copy);
+ if(!alert){const power=el('div','power'),value=Number(v.cp);power.append(el('p','power-label','COMBAT POWER'));power.append(el('p',value>0?'power-value':'power-value missing',value>0?value.toLocaleString('en-US'):'—'));card.append(power);}
+ const button=el('button','','×');button.type='button';button.title='Dismiss notification';button.setAttribute('aria-label','Dismiss '+(v.name||titles[kind]||'notification'));
+ button.onclick=async()=>{if(button.disabled)return;button.disabled=true;try{const rev=updates;const next=await invoke('companion_party_notice',{id:v.id});if(rev===updates)show(next);}catch{button.disabled=false;}};
+ card.append(button);
+ return {node:card,button,signature:JSON.stringify([kind,String(v.name||''),String(v.job||''),Number(v.cp)||0])};
+}
+function show(value){
+ const rows=(Array.isArray(value)?value:value?[value]:[]).filter(v=>v&&typeof v==='object').slice(0,9);
+ const seen=new Set(),ordered=[];
+ rows.forEach((v,i)=>{
+  const key=Number.isFinite(v.id)?String(v.id):'row-'+i;if(seen.has(key))return;seen.add(key);
+  const signature=JSON.stringify([typeof v.kind==='string'?v.kind:'',String(v.name||''),String(v.job||''),Number(v.cp)||0]);
+  let entry=cards.get(key);
+  if(!entry||entry.signature!==signature){const next=build(v);if(entry)entry.node.replaceWith(next.node);entry=next;entry.signature=signature;cards.set(key,entry);}
+  entry.button.disabled=false;ordered.push(entry.node);
+ });
+ for(const [key,entry] of cards){if(!seen.has(key)){entry.node.remove();cards.delete(key);}}
+ const current=Array.from(root.children);
+ if(ordered.length!==current.length||ordered.some((node,i)=>node!==current[i]))root.append(...ordered);
+ root.hidden=ordered.length===0;
+}
 (async()=>{if(!invoke||!listen)return;await listen('party-notice-changed',e=>{updates++;show(e.payload)});const rev=updates;const v=await invoke('companion_party_notice',{id:null});if(rev===updates)show(v)})().catch(()=>{});

@@ -51,6 +51,8 @@ jobs:
       - run: node scripts/test-runtime-lifecycle.mjs
       - run: node scripts/test-roadmap.mjs
       - run: node scripts/test-shop-vision.mjs
+      - run: node scripts/test-cleric-helper.mjs
+      - run: node scripts/test-party-notifications.mjs
   update-key-check:
     if: ${{ github.ref == 'refs/heads/feature/update-reliability-overhaul' || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
