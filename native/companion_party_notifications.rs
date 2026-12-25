@@ -13,20 +13,40 @@ const LABEL: &str = "party-notice";
 const KEY: &str = "companion.partyNotifications.v1";
 const KINDS: [&str;10] = ["partyInvite","partyRequest","forceInvite","forceRequest","dungeonInvite","partyReady","forceReady","arenaReady","battlefieldReady","matchCancelled"];
 const SOUNDS: [&str;6] = ["doublePing","softPop","crystalTap","digitalChirp","bellTick","arcadeBlip"];
+const NOTICE_WIDTH: f64 = 490.0;
+const NOTICE_ROW_STEP: f64 = 108.0;
+const NOTICE_MIN_HEIGHT: f64 = 116.0;
+const NOTICE_TOP: f64 = 80.0;
+const NOTICE_MARGIN_X: f64 = 24.0;
+const NOTICE_MARGIN_BOTTOM: f64 = 12.0;
+const NOTICE_MAX_ROWS: usize = 9;
+const PREFS_SCHEMA: u8 = 1;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all="camelCase")]
-struct Prefs { enabled: bool, sound: bool, volume: u8, interval: u64, tone: String, events: [Rule;10] }
+struct Prefs { schema: u8, enabled: bool, sound: bool, volume: u8, interval: u64, tone: String, events: [Rule;10] }
 #[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
 struct Rule { enabled: bool, repeat: bool }
+impl Default for Rule {
+    fn default()->Self{Rule{enabled:true,repeat:false}}
+}
 impl Default for Prefs {
     fn default()->Self {
-        let mut events=[Rule{enabled:true,repeat:false};10];
-        events[5].repeat=true; events[6].repeat=true;
-        Self{enabled:true,sound:true,volume:65,interval:5,tone:SOUNDS[0].into(),events}
+        let mut events=[Rule::default();10];
+        // Only the party ready check repeats by default.
+        events[5].repeat=true;
+        // schema 0 marks unversioned (legacy) preferences for one-time default repair.
+        Self{schema:0,enabled:true,sound:true,volume:65,interval:5,tone:SOUNDS[0].into(),events}
     }
 }
 impl Prefs {
     fn normalized(mut self)->Self{
+        if self.schema<PREFS_SCHEMA{
+            // Older defaults repeated Force ready checks too. Repair that default
+            // once; a later explicit opt-in is saved with the current schema.
+            self.events[6].repeat=false;
+            self.schema=PREFS_SCHEMA;
+        }
         self.volume=self.volume.min(100);
         if ![1,3,5].contains(&self.interval){self.interval=5}
         if !SOUNDS.contains(&self.tone.as_str()){self.tone=SOUNDS[0].into()}
@@ -230,6 +250,47 @@ fn sound(r:&mut Runtime,now:Instant,preview:bool){
 }
 static REV:AtomicU64=AtomicU64::new(0);
 static RENDERING:AtomicBool=AtomicBool::new(false);
+fn notice_margin_x(work_width:f64)->f64{
+    NOTICE_MARGIN_X.min(((work_width-160.0)/2.0).max(0.0))
+}
+fn notice_top(work_height:f64)->f64{
+    if work_height>=NOTICE_TOP+NOTICE_MIN_HEIGHT+NOTICE_MARGIN_BOTTOM{NOTICE_TOP}else{4.0_f64.min((work_height-NOTICE_MIN_HEIGHT).max(0.0))}
+}
+fn notice_size(count:usize,work_width:f64,work_height:f64)->(f64,f64){
+    let count=count.clamp(1,NOTICE_MAX_ROWS) as f64;
+    let width=NOTICE_WIDTH.min((work_width-notice_margin_x(work_width)*2.0).max(1.0));
+    let desired=(count*NOTICE_ROW_STEP+8.0).max(NOTICE_MIN_HEIGHT);
+    let max_height=(work_height-notice_top(work_height)-NOTICE_MARGIN_BOTTOM).max(1.0);
+    (width,desired.min(max_height).max(1.0))
+}
+fn notice_origin(work:(i32,i32,u32,u32),scale:f64,width:f64,height:f64)->(i32,i32){
+    let (wx,wy,ww,wh)=work;
+    let scale=if scale.is_finite()&&scale>0.0{scale}else{1.0};
+    let ww_i=ww as i32;let wh_i=wh as i32;
+    let wpx=(width*scale).round().max(1.0) as i32;
+    let hpx=(height*scale).round().max(1.0) as i32;
+    let margin=(notice_margin_x(ww as f64/scale)*scale).round() as i32;
+    let top=(notice_top(wh as f64/scale)*scale).round() as i32;
+    let x=if ww_i>wpx{(wx+ww_i-wpx-margin).clamp(wx,wx+ww_i-wpx)}else{wx};
+    let y=if wh_i>hpx{(wy+top).clamp(wy,wy+wh_i-hpx)}else{wy};
+    (x,y)
+}
+fn layout_notice(app:&tauri::AppHandle,w:&tauri::WebviewWindow,count:usize){
+    let monitor=app.primary_monitor().ok().flatten().or_else(||w.current_monitor().ok().flatten());
+    if let Some(m)=monitor{
+        let scale=m.scale_factor();
+        let scale=if scale.is_finite()&&scale>0.0{scale}else{1.0};
+        let area=m.work_area();
+        let work=(area.position.x,area.position.y,area.size.width,area.size.height);
+        let (width,height)=notice_size(count,area.size.width as f64/scale,area.size.height as f64/scale);
+        let (x,y)=notice_origin(work,scale,width,height);
+        if let Err(e)=w.set_position(tauri::PhysicalPosition::new(x,y)){tracing::warn!("Party notification position failed: {e}");}
+        if let Err(e)=w.set_size(tauri::LogicalSize::new(width,height)){tracing::warn!("Party notification resize failed: {e}");}
+    }else{
+        let height=notice_size(count,1920.0,1080.0).1;
+        if let Err(e)=w.set_size(tauri::LogicalSize::new(NOTICE_WIDTH,height)){tracing::warn!("Party notification resize failed: {e}");}
+    }
+}
 fn render(app:&tauri::AppHandle){
     REV.fetch_add(1,Ordering::SeqCst);
     if RENDERING.swap(true,Ordering::SeqCst){return}
@@ -242,12 +303,8 @@ fn render(app:&tauri::AppHandle){
                 if let Some(w)=app.get_webview_window(LABEL){let _=w.close();}
             }else{
                 if app.get_webview_window(LABEL).is_none(){
-                    let mut builder=crate::platform::window::share_process(tauri::WebviewWindowBuilder::new(&app,LABEL,tauri::WebviewUrl::App("party-notice.html".into())),crate::platform::ProcessGroup::Plugins)
-                        .title("Party & Matchmaking").inner_size(490.,116.).resizable(false).decorations(false).always_on_top(true).skip_taskbar(true).focused(false).focusable(false).transparent(true).shadow(false).background_color(tauri::window::Color(0,0,0,0));
-                    if let Ok(Some(m))=app.primary_monitor(){
-                        let scale=m.scale_factor();let p=m.position();let s=m.size();
-                        builder=builder.position((p.x as f64+s.width as f64)/scale-514.,p.y as f64/scale+80.);
-                    }
+                    let builder=crate::platform::window::share_process(tauri::WebviewWindowBuilder::new(&app,LABEL,tauri::WebviewUrl::App("party-notice.html".into())),crate::platform::ProcessGroup::Plugins)
+                        .title("Party & Matchmaking").inner_size(NOTICE_WIDTH,NOTICE_MIN_HEIGHT).resizable(false).decorations(false).always_on_top(true).skip_taskbar(true).focused(false).focusable(false).transparent(true).shadow(false).visible(false).background_color(tauri::window::Color(0,0,0,0));
                     let front=crate::platform::window::front_window();
                     if let Ok(w)=builder.build(){
                         if let Err(e)=w.set_background_color(Some(tauri::window::Color(0,0,0,0))){tracing::warn!("Party notification transparency: {e}");}
@@ -255,14 +312,12 @@ fn render(app:&tauri::AppHandle){
                         crate::platform::window::never_activate(&w,front);
                     }
                 }
+                // Deliver before resizing/showing so an already-open webview never
+                // misses the latest stack while the window changes size.
                 if let Err(e)=app.emit_to(LABEL,"party-notice-changed",view.clone()){tracing::warn!("Party notification emit failed: {e}");}
                 if let Some(w)=app.get_webview_window(LABEL){
                     let count=view.as_array().map_or(1,Vec::len);
-                    if count>1 {
-                        let desired=(count*108+8) as f64;
-                        let height=w.current_monitor().ok().flatten().map(|m|desired.min((m.size().height as f64/m.scale_factor()-100.).max(116.))).unwrap_or(desired);
-                        if let Err(e)=w.set_size(tauri::LogicalSize::new(490.,height)){tracing::warn!("Party notification resize failed: {e}");}
-                    }
+                    layout_notice(&app,&w,count);
                     if let Err(e)=w.show(){tracing::warn!("Party notification show failed: {e}");}
                 }
             }
@@ -314,8 +369,10 @@ pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
     if reset{tracing::debug!("Party notification session reset cleared visible notifications");}
     let (changed,due)=r.tick(now);
     if due{sound(&mut r,now,false)}
+    let active=r.active.is_some()||!r.requests.is_empty();
+    let recover=active&&app.get_webview_window(LABEL).is_none_or(|w|!w.is_visible().unwrap_or(false));
     drop(r);
-    if reset||changed{render(app)}
+    if reset||changed||recover{render(app)}
 }
 #[tauri::command]
 pub fn companion_party_preferences(app:tauri::AppHandle,window:tauri::WebviewWindow, prefs:Option<Value>)->Result<Value,String>{
@@ -343,8 +400,10 @@ pub fn companion_party_notice(app:tauri::AppHandle,window:tauri::WebviewWindow,i
     if window.label()!=LABEL{return Err("Notification window required".into())}
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
     let now=Instant::now();
+    let was_active=r.active.as_ref().map(|a|a.id);
     let changed=id.is_some_and(|id|r.dismiss(id,now));
-    if changed&&r.active.is_some(){sound(&mut r,now,false)}
+    // Only a newly promoted pending invitation gets a fresh sound cue.
+    if changed&&r.active.as_ref().map(|a|a.id)!=was_active&&r.active.is_some(){sound(&mut r,now,false)}
     let view=r.view();drop(r);
     if changed{render(&app)}
     Ok(view)
@@ -405,11 +464,38 @@ mod tests{
         assert!(r.dismiss(id,now));assert!(!r.enrich(id,Some("Cleric".into()),None));
     }
     #[test]fn companion_notification_defaults_and_audio(){
-        let p=Prefs::default();assert_eq!(p.events.iter().filter(|r|r.repeat).count(),2);assert_eq!(p.interval,5);assert_eq!(p.volume,65);
-        let saved=serde_json::to_string(&p).unwrap();let p:Prefs=serde_json::from_str(&saved).unwrap();assert!(p.events[5].repeat);
+        let p=Prefs::default();assert_eq!(p.events.iter().filter(|r|r.repeat).count(),1);assert!(p.events[5].repeat);assert!(!p.events[6].repeat);assert_eq!(p.interval,5);assert_eq!(p.volume,65);
+        let p=p.normalized();assert_eq!(p.schema,PREFS_SCHEMA);
+        let saved=serde_json::to_string(&p).unwrap();let p:Prefs=serde_json::from_str::<Prefs>(&saved).unwrap().normalized();assert!(p.events[5].repeat);assert!(!p.events[6].repeat);
         let mut r=Runtime::default();let now=Instant::now();assert!(r.sound_gate(now));assert!(!r.sound_gate(now+Duration::from_millis(299)));assert!(r.sound_gate(now+Duration::from_millis(300)));
-        let mut legacy=serde_json::to_value(Prefs::default()).unwrap();legacy.as_object_mut().unwrap().remove("volume");assert_eq!(serde_json::from_value::<Prefs>(legacy).unwrap().volume,65);
+        let mut legacy=serde_json::to_value(Prefs::default()).unwrap();legacy.as_object_mut().unwrap().remove("volume");let legacy=serde_json::from_value::<Prefs>(legacy).unwrap().normalized();assert_eq!(legacy.volume,65);assert_eq!(legacy.schema,PREFS_SCHEMA);
+        let partial:Prefs=serde_json::from_str::<Prefs>("{\"volume\":40}").unwrap().normalized();assert_eq!(partial.volume,40);assert!(partial.events[5].repeat);assert!(!partial.events[6].repeat);
+        let rules:Prefs=serde_json::from_str::<Prefs>("{\"events\":[{},{},{},{},{},{},{},{},{},{}]}").unwrap().normalized();assert!(rules.events[0].enabled);assert!(!rules.events[5].repeat);
+        let old=serde_json::from_str::<Prefs>("{\"events\":[{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":true},{\"enabled\":true,\"repeat\":true},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false}]}").unwrap().normalized();assert!(old.events[5].repeat);assert!(!old.events[6].repeat);
+        let mut opt_in=old.clone();opt_in.events[6].repeat=true;let opt_in=serde_json::from_str::<Prefs>(&serde_json::to_string(&opt_in).unwrap()).unwrap().normalized();assert!(opt_in.events[6].repeat,"explicit opt-in survives after schema upgrade");
         let muted=wav(0,0);assert!(muted[44..].iter().all(|b|*b==0));assert_ne!(wav(0,25),wav(0,100));
         for i in 0..6{let w=wav(i,100);assert_eq!(&w[..4],b"RIFF");assert_eq!(w.len(),44+2*(22050/4));}
+    }
+    #[test]fn only_party_ready_repeats_by_default(){
+        let now=Instant::now();let mut r=Runtime::default();r.sync(Some(local()));
+        let mut ready=classify(&[9,0x92],&fixture(false)).unwrap();ready.kind=5;
+        assert!(r.accept(ready,now));
+        assert_eq!(r.tick(now+Duration::from_secs(5)),(false,true));
+        let id=r.active.as_ref().unwrap().id;assert!(r.dismiss(id,now));
+        let mut force=classify(&[9,0x92],&fixture(false)).unwrap();force.kind=6;force.key[2]+=1;
+        assert!(r.accept(force,now));
+        assert_eq!(r.tick(now+Duration::from_secs(5)),(false,false));
+        assert_eq!(r.tick(now+Duration::from_secs(6)),(true,false));assert!(r.active.is_none());
+    }
+    #[test]fn companion_notification_window_layout(){
+        assert_eq!(notice_size(1,1920.0,1040.0),(490.0,116.0));
+        assert_eq!(notice_size(2,1920.0,1040.0),(490.0,224.0));
+        let (w,h)=notice_size(9,1366.0,728.0);assert_eq!(w,490.0);assert!(h>0.0&&h<=728.0-80.0-12.0+0.001);
+        let (w,h)=notice_size(2,400.0,250.0);assert!(w<=400.0);assert!(h<=250.0-80.0-12.0+0.001);assert!(h>0.0);
+        assert_eq!(notice_size(3,400.0,250.0).1,notice_size(2,400.0,250.0).1);
+        assert_eq!(notice_origin((0,0,1920,1040),1.0,490.0,116.0),(1920-490-24,80));
+        assert_eq!(notice_origin((0,0,1920,1040),1.5,490.0,116.0),(1920-735-36,120));
+        assert_eq!(notice_origin((-1920,0,1920,1040),1.0,490.0,116.0),(-514,80));
+        let (w,h)=notice_size(2,300.0,200.0);let (x,y)=notice_origin((0,0,300,200),1.0,w,h);assert!(x>=0&&y>=0&&x as f64+w<=300.0&&y as f64+h<=200.0);
     }
 }
