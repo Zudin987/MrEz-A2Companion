@@ -466,7 +466,7 @@ mod tests{
     #[test]fn companion_notification_defaults_and_audio(){
         let p=Prefs::default();assert_eq!(p.events.iter().filter(|r|r.repeat).count(),1);assert!(p.events[5].repeat);assert!(!p.events[6].repeat);assert_eq!(p.interval,5);assert_eq!(p.volume,65);
         let p=p.normalized();assert_eq!(p.schema,PREFS_SCHEMA);
-        let saved=serde_json::to_string(&p).unwrap();let p:Prefs=serde_json::from_str(&saved).unwrap().normalized();assert!(p.events[5].repeat);assert!(!p.events[6].repeat);
+        let saved=serde_json::to_string(&p).unwrap();let p:Prefs=serde_json::from_str::<Prefs>(&saved).unwrap().normalized();assert!(p.events[5].repeat);assert!(!p.events[6].repeat);
         let mut r=Runtime::default();let now=Instant::now();assert!(r.sound_gate(now));assert!(!r.sound_gate(now+Duration::from_millis(299)));assert!(r.sound_gate(now+Duration::from_millis(300)));
         let mut legacy=serde_json::to_value(Prefs::default()).unwrap();legacy.as_object_mut().unwrap().remove("volume");let legacy=serde_json::from_value::<Prefs>(legacy).unwrap().normalized();assert_eq!(legacy.volume,65);assert_eq!(legacy.schema,PREFS_SCHEMA);
         let partial:Prefs=serde_json::from_str("{\"volume\":40}").unwrap().normalized();assert_eq!(partial.volume,40);assert!(partial.events[5].repeat);assert!(!partial.events[6].repeat);

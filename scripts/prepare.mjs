@@ -2100,7 +2100,7 @@ prepared.set(pluginPath,plugins);
             return Vec::new()
         }
         inner.companion_cleric_enabled=true;
-        let Some(own)=inner.local_character_name.as_deref() else{return Vec::new()};
+        if inner.local_character_name.is_none(){return Vec::new()};
         let now=now_ms() as u64;
         let (party_gen,zone_gen,inst_gen,current_map)=(inner.party_generation,inner.zone_generation,inner.instance_generation,inner.current_map_id);
         // Drop observations from a previous party, map load or instance boundary.
@@ -2108,6 +2108,7 @@ prepared.set(pluginPath,plugins);
         inner.cleric_positions.retain(|_,(_,_,_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=8000);
         if inner.cleric_own_position.is_some_and(|(_,at,party,zone,inst)|party!=party_gen||zone!=zone_gen||inst!=inst_gen||now.saturating_sub(at)>5000){inner.cleric_own_position=None;}
         let own_position=inner.cleric_own_position.filter(|(_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000);
+        let Some(own)=inner.local_character_name.as_deref() else{return Vec::new()};
         let mut members:Vec<_>=inner.party_members.iter().filter(|(name,_)|name.as_str()!=own).collect();
         members.sort_by(|a,b|a.1.slot.cmp(&b.1.slot).then_with(||a.0.cmp(b.0)));
         members.into_iter().map(|(name,member)|{
