@@ -1,4 +1,26 @@
 {
+  "1.15.31": [
+    {
+      "where": "Party & Matchmaking",
+      "change": "See applicant classes and CP in arrival order; the highest known CP is highlighted in gold with a crown."
+    },
+    {
+      "where": "Cleric Helper",
+      "change": "A compact transparent party strip with clearer range and death states and better stale-data protection."
+    },
+    {
+      "where": "Raid Assistant",
+      "change": "Updated Pydeon blue-stone warnings and enabled rectangle and tornado callouts across Ludra difficulties."
+    },
+    {
+      "where": "Companion → Updates",
+      "change": "A centered startup update reminder with version comparison, release highlights and expanded update history."
+    },
+    {
+      "where": "Event Timers",
+      "change": "Timer icons, countdowns, notices and the move anchor now use 50% opacity."
+    }
+  ],
   "1.15.30": [
     {
       "where": "Cleric Helper",

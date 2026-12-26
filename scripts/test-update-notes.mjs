@@ -22,7 +22,7 @@ assert.equal(root.children.at(-1).textContent,'Show older releases');
 root.children.at(-1).click();
 assert.equal(versions().length,10);
 while(root.children.at(-1)?.tag==='button')root.children.at(-1).click();
-assert.equal(versions().length,Object.keys(catalog).length);
+assert.equal(versions().length,Object.keys(catalog).filter(v=>v.localeCompare('1.15.30',undefined,{numeric:true})<=0).length);
 assert.equal(new Set(versions()).size,versions().length);
 assert.equal(versions().at(-1),'v1.0.0');
 assert(!versions().some(v=>v.includes('99.0.0')));
