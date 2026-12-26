@@ -10,6 +10,8 @@ const ROWS: i32 = 90;
 pub struct Sample {
     rect: Rect,
     colors: Vec<u32>,
+    #[serde(skip)]
+    dimensions: [i32;2],
     #[serde(skip_serializing_if = "Option::is_none")]
     card_samples: Option<Vec<CardSample>>,
 }
@@ -65,7 +67,7 @@ pub async fn plugin_companion_shop_sample(
             }
             *last = Some(now);
         }
-        return tauri::async_runtime::spawn_blocking(move || capture(anchors, None))
+        return tauri::async_runtime::spawn_blocking(move || capture(anchors, None, false))
             .await.map_err(|_| "Could not sample the AION 2 window.".into());
     }
     #[cfg(not(target_os = "windows"))]
@@ -97,7 +99,7 @@ fn cube_region_pixels(origin_x:i32, origin_y:i32, width:i32, height:i32, [x,y,w,
 }
 
 #[cfg(target_os = "windows")]
-fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option<Sample> {
+fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>, party: bool) -> Option<Sample> {
     use windows::Win32::Foundation::{POINT, RECT};
     use windows::Win32::Graphics::Gdi::{
         ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
@@ -105,7 +107,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option
         BI_RGB, HALFTONE, DIB_RGB_COLORS, SRCCOPY, SetBrushOrgEx,
     };
     use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetForegroundWindow};
-    let _dpi = cube_roi.map(|_| PhysicalDpi::enter());
+    let _dpi = (party || cube_roi.is_some()).then(PhysicalDpi::enter);
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.0.is_null() || !crate::platform::window_detector::is_aion2_foreground()
@@ -136,7 +138,10 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option
         let roi_height = sample_height / 5;
         // Read the foreground game's visible client area through the same
         // screen DC used by Companion's screenshot code, with no layered capture flag.
-        let (roi_x,roi_y,roi_width,roi_height,columns,rows)=if let Some([x,y,w,h])=cube_roi {
+        let (roi_x,roi_y,roi_width,roi_height,columns,rows)=if party {
+            let scale=(2560.0/width as f64).min(1440.0/height as f64).min(1.0);
+            (origin.x,origin.y,width,height,(width as f64*scale).round() as i32,(height as f64*scale).round() as i32)
+        } else if let Some([x,y,w,h])=cube_roi {
             { let (left,top,span_w,span_h)=cube_region_pixels(origin.x,origin.y,width,height,[x,y,w,h]); (left,top,span_w,span_h,if w==1000 {768}else{192},if h==1000 {432}else{192}) }
         } else {(roi_x,roi_y,roi_width,roi_height,COLUMNS,ROWS)};
         let source = GetDC(None);
@@ -174,7 +179,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option
                 read_scaled(columns, rows, roi_x, roi_y, roi_width, roi_height, pixels)?;
                 Some(pixels.chunks_exact(4).map(|pixel| u32::from_le_bytes([pixel[0],pixel[1],pixel[2],0])).collect::<Vec<_>>())
             };
-            let colors = if columns == 768 { read_colors(&mut Vec::new()) } else { TIMER_PIXELS.with(|scratch| read_colors(&mut scratch.borrow_mut())) }?;
+            let colors = if party || columns == 768 { read_colors(&mut Vec::new()) } else { TIMER_PIXELS.with(|scratch| read_colors(&mut scratch.borrow_mut())) }?;
             let card_samples = anchors.as_ref().and_then(|points| {
                 let viewport_x = origin.x + (width - sample_width) / 2;
                 let viewport_y = origin.y + (height - sample_height) / 2;
@@ -199,6 +204,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>) -> Option
             Some(Sample {
                 rect: Rect { x: origin.x, y: origin.y, width, height },
                 colors,
+                dimensions:[columns,rows],
                 card_samples,
             })
         }).flatten();
@@ -224,7 +230,7 @@ pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: 
         use std::time::{Instant,Duration};
         static LAST:Mutex<Option<Instant>>=Mutex::new(None);
         {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();if last.is_some_and(|t|now.duration_since(t)<Duration::from_millis(33)){return Ok(None);}*last=Some(now);}
-        return tauri::async_runtime::spawn_blocking(move || capture(None,Some(roi))).await.map_err(|_|"Cube capture failed".into());
+        return tauri::async_runtime::spawn_blocking(move || capture(None,Some(roi),false)).await.map_err(|_|"Cube capture failed".into());
     }
     #[cfg(not(target_os="windows"))]
     Ok(None)
@@ -315,4 +321,111 @@ pub(crate) fn fit_cube_navigation(window: &tauri::WebviewWindow) {
     }
     #[cfg(not(target_os="windows"))]
     let _ = window;
+}
+
+// The native party overlay is read-only. OCR runs locally on the foreground
+// client, never retains images and returns only exact requested party names.
+#[tauri::command]
+pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:String,names:Vec<String>,manual:Option<Vec<[f64;4]>>) -> Result<Option<serde_json::Value>,String> {
+    if window.label()!="settings" || plugin!="cleric-helper" || !super::plugin_on(window.app_handle(),&plugin) {return Err("Party alignment unavailable".into());}
+    if super::companion_memory::pressured(){return Ok(None);}
+    if names.is_empty() || names.len()>5 || names.iter().any(|n|n.is_empty()||n.chars().count()>48) {return Ok(None);}
+    if manual.as_ref().is_some_and(|v|v.len()!=names.len() || v.iter().any(|r|r.iter().any(|n|!n.is_finite()||*n<0.0||*n>1.0)||r[2]<=0.0||r[3]<=0.0||r[0]+r[2]>1.0||r[1]+r[3]>1.0)){return Ok(None);}
+    #[cfg(target_os="windows")]
+    {
+        use std::sync::{Mutex,atomic::{AtomicBool,Ordering}};
+        use std::time::{Duration,Instant};
+        static LAST:Mutex<Option<Instant>>=Mutex::new(None);
+        static BUSY:AtomicBool=AtomicBool::new(false);
+        {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();if last.is_some_and(|t|now.duration_since(t)<Duration::from_millis(750)){return Ok(None);}*last=Some(now);}
+        if BUSY.swap(true,Ordering::AcqRel){return Ok(None);}
+        struct Release;impl Drop for Release{fn drop(&mut self){BUSY.store(false,Ordering::Release);}}
+        return tauri::async_runtime::spawn_blocking(move || {let _release=Release;let sample=capture(None,None,true)?;party_alignment(sample,&names,manual)}).await.map_err(|_|"Party alignment failed".into());
+    }
+    #[cfg(not(target_os="windows"))]
+    Ok(None)
+}
+
+#[cfg(target_os="windows")]
+fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->Option<serde_json::Value>{
+    use serde_json::json;
+    let [w,h]=sample.dimensions;
+    // Verify the characteristic red HP / cyan MP bars immediately below a name.
+    // At least one row must still have both colors: otherwise fail closed.
+    let bars=|r:[f64;4]|->bool{
+        let x=(r[0]*w as f64) as i32;let y=((r[1]+r[3])*h as f64) as i32;
+        let span=(r[3]*h as f64).max(8.0) as i32;
+        let x0=(x-span*3).max(0);let x1=(x+span*12).min(w);
+        let mut red_at=None;
+        for py in y.max(0)..(y+span*2).min(h){let mut red=0;let mut cyan=0;
+            for px in x0..x1{let c=sample.colors[(py*w+px) as usize];let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
+                if r>120&&r>g+45&&r>b+25{red+=1;}if b>100&&g>100&&r+40<g&&r+40<b{cyan+=1;}
+            }
+            if red>=span*3{red_at=Some(py);}
+            if cyan>=span*3&&red_at.is_some_and(|p|py-p<=span){return true;}
+        }false
+    };
+    let positions:Vec<(String,[f64;4])>=if let Some(rects)=manual {
+        if !rects.iter().copied().any(bars){return None;}
+        names.iter().cloned().zip(rects).collect()
+    }else{
+        use windows::{Graphics::Imaging::{BitmapPixelFormat,SoftwareBitmap},Media::Ocr::OcrEngine,Storage::Streams::DataWriter};
+        use windows::Win32::System::WinRT::{RoInitialize,RoUninitialize,RO_INIT_MULTITHREADED};
+        unsafe{RoInitialize(RO_INIT_MULTITHREADED).ok()?;}
+        struct Apartment;impl Drop for Apartment{fn drop(&mut self){unsafe{RoUninitialize();}}}
+        let _apartment=Apartment;
+        let engine=OcrEngine::TryCreateFromUserProfileLanguages().ok()?;
+        let writer=DataWriter::new().ok()?;
+        let pixels:Vec<u8>=sample.colors.iter().flat_map(|c|[(*c&255) as u8,((*c>>8)&255) as u8,((*c>>16)&255) as u8,255]).collect();
+        writer.WriteBytes(&pixels).ok()?;drop(pixels);
+        let buffer=writer.DetachBuffer().ok()?;
+        let bitmap=SoftwareBitmap::CreateCopyFromBuffer(&buffer,BitmapPixelFormat::Bgra8,w,h).ok()?;
+        let result=engine.RecognizeAsync(&bitmap).ok()?.get().ok()?;
+        let lines=result.Lines().ok()?;
+        let mut found:Vec<(String,[f64;4])>=Vec::new();
+        for i in 0..lines.Size().ok()?{let words=lines.GetAt(i).ok()?.Words().ok()?;
+            for j in 0..words.Size().ok()?{let word=words.GetAt(j).ok()?;let text=word.Text().ok()?.to_string();
+                let Some(name)=names.iter().find(|n|n.as_str()==text.as_str()) else{continue};
+                let b=word.BoundingRect().ok()?;let r=[b.X as f64/w as f64,b.Y as f64/h as f64,b.Width as f64/w as f64,b.Height as f64/h as f64];
+                if r[3]>0.0&&r[3]<0.06 {found.push((name.clone(),r));}
+            }
+        }
+        // Don't guess at names/positions when the same label appears twice or
+        // OCR fails. Other teammates, including dead ones, use the strip fallback.
+        if names.iter().any(|n|found.iter().filter(|(name,_)|name==n).count()!=1){return None;}
+        found
+    };
+    if positions.is_empty()||!positions.iter().any(|(_,r)|bars(*r)){return None;}
+    let first=positions[0].1;
+    if positions.iter().any(|(_,r)|(r[0]-first[0]).abs()>0.025){return None;}
+    let mut ys:Vec<_>=positions.iter().map(|(_,r)|r[1]).collect();ys.sort_by(f64::total_cmp);
+    if ys.windows(2).any(|v|v[1]-v[0]<first[3] || v[1]-v[0]>first[3]*9.0){return None;}
+    let rect=sample.rect;
+    Some(json!({"rect":{"x":rect.x,"y":rect.y,"width":rect.width,"height":rect.height},"positions":positions.into_iter().map(|(name,r)|json!({"name":name,"rect":r})).collect::<Vec<_>>() }))
+}
+
+// Apply only a bounded rectangle within the real foreground game client.
+// Physical placement never updates the standalone strip's saved anchor.
+pub(crate) fn fit_cleric_party(window:&tauri::WebviewWindow,data:&serde_json::Value)->bool{
+    #[cfg(target_os="windows")]
+    {
+        use windows::Win32::Foundation::{POINT,RECT};
+        use windows::Win32::Graphics::Gdi::ClientToScreen;
+        use windows::Win32::UI::WindowsAndMessaging::{GetClientRect,GetForegroundWindow};
+        let _dpi=PhysicalDpi::enter();
+        let Some(r)=data.as_array().filter(|r|r.len()==4) else{return false};
+        let vals:Vec<_>=r.iter().filter_map(|v|v.as_i64().and_then(|v|i32::try_from(v).ok())).collect();
+        let [x,y,w,h]=vals.as_slice() else{return false};
+        if !(24..=1600).contains(w)||!(24..=1600).contains(h){return false;}
+        unsafe{let hwnd=GetForegroundWindow();if hwnd.0.is_null()||!crate::platform::window_detector::is_aion2_foreground(){return false;}
+            let mut rect=RECT::default();let mut origin=POINT::default();
+            if GetClientRect(hwnd,&mut rect).is_err()||!ClientToScreen(hwnd,&mut origin).as_bool()||hwnd!=GetForegroundWindow(){return false;}
+            if *x<origin.x||*y<origin.y||x.saturating_add(*w)>origin.x.saturating_add(rect.right)||y.saturating_add(*h)>origin.y.saturating_add(rect.bottom){return false;}
+        }
+        if window.inner_size().map(|s|s.width!=*w as u32||s.height!=*h as u32).unwrap_or(true){crate::platform::window::set_size(window,tauri::PhysicalSize::new(*w as u32,*h as u32).into());}
+        if window.outer_position().map(|p|p.x!=*x||p.y!=*y).unwrap_or(true){if window.set_position(tauri::PhysicalPosition::new(*x,*y)).is_err(){return false;}}
+        true
+    }
+    #[cfg(not(target_os="windows"))]
+    {let _=(window,data);false}
 }

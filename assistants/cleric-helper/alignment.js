@@ -1,0 +1,30 @@
+// Client-relative geometry; no screen capture or cached names in the renderer.
+const ClericAlignment=(()=>{
+ const finite=n=>typeof n==='number'&&Number.isFinite(n);
+ const key=rows=>JSON.stringify(rows.map(r=>r.name));
+ function manualRects(config,rows){
+  if(!config||config.roster!==key(rows)||!Array.isArray(config.order)||config.order.length!==rows.length||new Set(config.order).size!==rows.length)return null;
+  const {x,y,pitch,height,width}=config;
+  if(![x,y,pitch,height,width].every(finite)||x<0||y<0||pitch<height||height<=0||width<=0||x+width>1||y+(rows.length-1)*pitch+height>1)return null;
+  return rows.map(r=>{const at=config.order.indexOf(r.name);return at<0?null:[x,y+at*pitch,width,height];}).every(Boolean)?rows.map(r=>[x,y+config.order.indexOf(r.name)*pitch,width,height]):null;
+ }
+ function payload(sample,rows,opacity){
+  const r=sample?.rect,points=sample?.positions;
+  if(!r||![r.x,r.y,r.width,r.height].every(finite)||r.width<600||r.height<340||!Array.isArray(points)||points.length!==rows.length||new Set(points.map(p=>p.name)).size!==rows.length)return null;
+  const mapped=[];
+  for(const row of rows){const p=points.find(p=>p.name===row.name),a=p?.rect;
+   if(!Array.isArray(a)||a.length!==4||!a.every(finite)||a[0]<0||a[1]<0||a[2]<=0||a[3]<=0||a[0]+a[2]>1||a[1]+a[3]>1)return null;
+   const [x,y,w,h]=[a[0]*r.width,a[1]*r.height,a[2]*r.width,a[3]*r.height];
+   // Leave room beside the native label for the resurrection/range marker.
+   mapped.push({...row,x,y,w,h});
+  }
+  const left=Math.max(0,Math.floor(Math.min(...mapped.map(p=>p.x))-2));
+  const top=Math.max(0,Math.floor(Math.min(...mapped.map(p=>p.y))-2));
+  const right=Math.min(r.width,Math.ceil(Math.max(...mapped.map(p=>p.x+p.w+p.h*12))+4));
+  const bottom=Math.min(r.height,Math.max(top+24,Math.ceil(Math.max(...mapped.map(p=>p.y+p.h*1.5))+4)));
+  const width=right-left,height=bottom-top;
+  if(width<24||height<24||width>1600||height>1600)return null;
+  return {mode:'native',opacity,bounds:[Math.round(r.x+left),Math.round(r.y+top),Math.round(width),Math.round(height)],rows:mapped.map(({x,y,w,h,...row})=>({...row,anchor:[(x-left)/width,(y-top)/height,w/width,h/height]}))};
+ }
+ return {key,manualRects,payload};
+})();

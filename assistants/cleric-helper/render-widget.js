@@ -18,14 +18,20 @@ function createTile(){
  tile.append(name,mark);
  return {tile,name,mark};
 }
-function updateTile(t,row){
+function updateTile(t,row,native){
  const raw=typeof row?.name==="string"?row.name.trim():"";
  const name=raw?raw.slice(0,MAX_NAME):"Unknown";
  const health=healthOf(row),range=rangeOf(row);
- const signature=name+"|"+health+"|"+range;
+ const res=row?.eligible===true?"yes":row?.eligible===false?"no":"unknown";
+ const signature=name+"|"+health+"|"+range+"|"+native+"|"+res+"|"+JSON.stringify(row.anchor);
  if(t.signature===signature)return;
  t.signature=signature;
- put(t.name,name);put(t.mark,HEALTH_TEXT[health]);
+ put(t.name,name);
+ const status=native&&health==="dead"?(range==="far"?"FAR":res==="no"?"NO RES":range==="near"?(res==="yes"?"CAN RES":"IN RANGE"):""):HEALTH_TEXT[health];
+ put(t.mark,status);t.tile.classList.toggle("res-near",native&&health==="dead"&&range==="near"&&res!=="no");
+ if(native&&Array.isArray(row.anchor)){
+  const [x,y,w,h]=row.anchor;t.tile.style.left=(x*100)+"%";t.tile.style.top=(y*100)+"%";t.tile.style.fontSize=(h*100)+"vh";
+ }else{t.tile.style.left="";t.tile.style.top="";t.tile.style.fontSize="";}
  t.tile.classList.toggle("dead",health==="dead");
  t.tile.classList.toggle("alive",health==="alive");
  t.tile.classList.toggle("far",range==="far");
@@ -37,14 +43,16 @@ function updateTile(t,row){
 }
 a2.on("widget",v=>{
  const rows=Array.isArray(v?.rows)?v.rows.slice(0,MAX_ROWS):[];
+ const native=v?.mode==="native";hud.classList.toggle("native",native);
  const seen=new Set(),ordered=[];
  for(const row of rows){
   const key=typeof row?.name==="string"?row.name.trim().slice(0,MAX_NAME):"";
   if(!key||seen.has(key))continue;
+  if(native&&(!Array.isArray(row.anchor)||row.anchor.length!==4||!row.anchor.every(n=>Number.isFinite(n)&&n>=0&&n<=1)||(row.dead!==true&&row.position!==false)))continue;
   seen.add(key);
   let t=tiles.get(key);
   if(!t){t=createTile();tiles.set(key,t);}
-  updateTile(t,row);
+  updateTile(t,row,native);
   ordered.push(t.tile);
  }
  for(const [key,t] of tiles){if(!seen.has(key)){t.tile.remove();tiles.delete(key);}}
