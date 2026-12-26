@@ -1968,8 +1968,32 @@ try{
   assert.equal(await activeBar.evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
   await fits(roundedRoot,page,'Rounded Combat overlay');
   await preview(roundedRoot,{path:path.join(output,'rounded-combat-preview.png'),omitBackground:true});
+  // An aura must use the meter's own fill rather than a rectangular track mask.
+  const auraOwner=page.locator('.meter-row.own .meter-bar');
+  const ownerName=page.locator('.meter-row.own .name');
+  const originalName=await ownerName.textContent();
+  const classColor=await auraOwner.evaluate(bar=>getComputedStyle(bar).getPropertyValue('--job'));
+  for(const barShape of ['rounded','soft','capsule','bevel','angle','original']){
+   const barDirection=barShape==='angle'?'right':'left';
+   await page.evaluate(v=>emitWidget(v),{...rounded,prefs:{...rounded.prefs,barShape,barDirection,auraTheme:'dragon'}});
+   await page.locator('.meter-row.own .meter-bar > .aura-layer').waitFor();
+   assert.equal(await page.locator('.aura-layer').count(),1);
+   assert(await auraOwner.evaluate(bar=>{
+    const layer=bar.querySelector('.aura-layer');
+    const fill=bar.getBoundingClientRect(),art=layer.getBoundingClientRect();
+    return getComputedStyle(layer).borderTopRightRadius===getComputedStyle(bar).borderTopRightRadius
+     && getComputedStyle(layer).overflow==='hidden' && art.left>=fill.left-1 && art.right<=fill.right+1;
+   }),'Aura must stay inside '+barShape+' fill');
+   assert.equal(await ownerName.textContent(),originalName);
+   assert(await ownerName.evaluate(n=>n.clientWidth>0 && n.getBoundingClientRect().right<=n.parentElement.getBoundingClientRect().right+1));
+   assert.equal(await auraOwner.evaluate(bar=>getComputedStyle(bar).getPropertyValue('--job').trim()),'#973728');
+   assert.equal(await auraOwner.evaluate(bar=>getComputedStyle(bar).animationName),'none');
+   if(barShape==='rounded')await preview(roundedRoot,{path:path.join(output,'dynamic-aura-rounded.png'),omitBackground:true});
+  }
   await page.evaluate(v=>emitWidget(v),{...rounded,prefs:{...rounded.prefs,metric:'damage',width:320}});
   assert.equal(await roundedRoot.getAttribute('data-metric'),'damage');
+  assert.equal(await auraOwner.evaluate(bar=>getComputedStyle(bar).getPropertyValue('--job')),classColor);
+  assert.equal(await page.locator('.aura-layer').count(),0);
   assert(await page.locator('.meter-row .metric').first().evaluate(e=>getComputedStyle(e,'::after').content==='none'));
   await fits(roundedRoot,page,'Rounded Combat damage overlay at 320 px');
   const full=fixture(5,false,100,80,false,'dps');

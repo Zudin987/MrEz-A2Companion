@@ -43,6 +43,14 @@ const MeterLogic=(()=>{
  function motionPreset(key){if(!Object.hasOwn(motionPresets,key))return null;const out={...Object.fromEntries(Object.entries(motionSpecs).map(([k,[v]])=>[k,v])),...motionPresets[key]};return {...out,motion:out.animation!=="instant"};}
  function motionAllowed(p,v,hidden=false){return !hidden&&v?.memoryPressure!==true&&p.animation!=="instant"&&p.motion!==false&&(!p.motionProtect||(!(Number.isFinite(v?.fps)&&v.fps>0&&v.fps<30)&&v?.captureScope!=="nearby"&&Number(v?.mapId)!==20));}
  function motionDuration(base,p){return Math.round(base*100/Math.max(25,Math.min(200,Number(p.motionSpeed)||100)));}
+ Object.assign(visualSpecs,{
+  auraTheme:["off","off dragon divine thunder void frost astral phoenix jade tide"],
+  auraIntensity:[82,0,100],auraSpeed:[100,0,200],
+  auraPlateStyle:["silk","silk signature precision edge frost"],
+  auraPlateOpacity:[50,0,100],auraPlateMotion:["subtle","off subtle enhanced"],
+  auraPlateTint:["theme","theme neutral custom"],auraPlateColor:["#e8cc9c"],
+  auraPlate:[true],auraTexture:[true],auraFrame:[true],auraParticles:[true]
+ });
  const appearanceDefaults={...Object.fromEntries(Object.entries(visualSpecs).map(([key,[value]])=>[key,value])),
  meterStyle:"standard",barShape:"original",barBasis:"share",percentBasis:"share",barDirection:"left",barOpacity:-1,rowHeight:0,barFill:"original",numberFormat:"original",ownHighlight:"original",animation:"smooth",showHeader:true,showColumnLabels:true,showPerformance:true,compact:true,motion:true};
  const appearanceKeys=[...Object.keys(appearanceDefaults),"opacity","overall","scale"];
@@ -57,7 +65,7 @@ const MeterLogic=(()=>{
   return {...appearanceDefaults,opacity:64,overall:100,scale:110,...safe};
  }
  // Explicit opt-in list: new keys never become cosmetic just by being added to defaults.
- const cosmeticKeys=Object.freeze("meterStyle barShape barFill ownHighlight gradientDirection barColorMode barBrightness barSaturation barContrast barIntensity barTexture barSheen barBorder barRadius barEdge edgeIntensity edgeOpacity customGradient gradientStart gradientEnd singleColor fontFamily numberFont fontWeight numberWeight nameSize numberSize smallSize headerSize letterSpacing textShadow textContrast iconSize highlightColor highlightStrength highlightAnimation rowStyle rowOpacity rowGap rowRadius rowBorder hoverBrightness deadStyle panelColor panelTint panelRadius panelBorder panelBorderColor panelShadow accentColor accentStrength backgroundDarkness lowOpacityProtection headerStyle groupDpsSize hpLayout footerStyle color_templar color_gladiator color_assassin color_ranger color_sorcerer color_elementalist color_cleric color_chanter color_fighter barDirection barOpacity rowHeight numberFormat animation compact motion motionBar motionRank motionNumbers motionEntry motionSpeed motionIntensity motionRankFlash motionBurst motionFirst motionLife motionBoss motionBest motionProtect panelSurfaceOpacity relayHeaderOpacity relayHpHeight relayHpOpacity relayHpColor columnSpacing cpPresentation rateSuffix gaugeFade customTrack trackColor trackOpacity customTextColors nameColor ownNameColor dpsColor cpColor shareColor clockColor totalColor".split(" "));
+ const cosmeticKeys=Object.freeze("meterStyle barShape barFill ownHighlight auraTheme auraIntensity auraSpeed auraPlate auraPlateStyle auraPlateOpacity auraPlateMotion auraPlateTint auraPlateColor auraTexture auraFrame auraParticles gradientDirection barColorMode barBrightness barSaturation barContrast barIntensity barTexture barSheen barBorder barRadius barEdge edgeIntensity edgeOpacity customGradient gradientStart gradientEnd singleColor fontFamily numberFont fontWeight numberWeight nameSize numberSize smallSize headerSize letterSpacing textShadow textContrast iconSize highlightColor highlightStrength highlightAnimation rowStyle rowOpacity rowGap rowRadius rowBorder hoverBrightness deadStyle panelColor panelTint panelRadius panelBorder panelBorderColor panelShadow accentColor accentStrength backgroundDarkness lowOpacityProtection headerStyle groupDpsSize hpLayout footerStyle color_templar color_gladiator color_assassin color_ranger color_sorcerer color_elementalist color_cleric color_chanter color_fighter barDirection barOpacity rowHeight numberFormat animation compact motion motionBar motionRank motionNumbers motionEntry motionSpeed motionIntensity motionRankFlash motionBurst motionFirst motionLife motionBoss motionBest motionProtect panelSurfaceOpacity relayHeaderOpacity relayHpHeight relayHpOpacity relayHpColor columnSpacing cpPresentation rateSuffix gaugeFade customTrack trackColor trackOpacity customTextColors nameColor ownNameColor dpsColor cpColor shareColor clockColor totalColor".split(" "));
  function cosmeticPatch(input){const clean=appearance(input);return Object.fromEntries(cosmeticKeys.filter(k=>Object.hasOwn(clean,k)).map(k=>[k,clean[k]]));}
  const standbyCosmeticKeys=Object.freeze("standbyBrightness standbyTint standbyTintAmount standbyImageOpacity standbyPanel standbyRadius standbyNameFont standbyNameSize standbyPowerFont standbyPowerSize standbyIcon standbyAccent".split(" "));
  function activityPatch(input,scope,full=false){const clean=appearance(input||{});if(full)return clean;const keys=scope==="standby"?standbyCosmeticKeys:cosmeticKeys;return Object.fromEntries(keys.filter(k=>Object.hasOwn(clean,k)).map(k=>[k,clean[k]]));}
@@ -108,12 +116,12 @@ const MeterLogic=(()=>{
    fps:144,ping:38,rollingPerformance:{fps:132,ping:42,windows:{30:{fps:140,ping:39},60:{fps:138,ping:40},300:{fps:135,ping:41}}},rows};
  }
  // Deterministic, synthetic fight snapshots for the appearance editor only.
- function motionDemo(tick=0,count=8,scene="normal"){
+ function motionDemo(tick=0,count=8,scene="normal",steadyOwner=false){
   tick=Math.max(0,Math.floor(Number(tick)||0));count=[3,8,16].includes(count)?count:8;
   const cycle=Math.floor(tick/20),phase=tick%20,step=Math.min(phase,17),base=demo();
   const seeds=count===3?[base.rows[0],base.rows[1],base.rows.find(r=>r.own)]:base.rows.slice();
   for(let i=seeds.length;i<count;i++){const row=base.rows[i%base.rows.length];seeds.push({...row,id:100+i,name:"Sample "+(i+1),own:false,dps:row.dps*.48,cp:Math.round(row.cp*.85)});}
-  const deadAt=(r,k)=>scene==="dead"&&r.own||r.own&&k>=6&&k<=7||r.id===2&&k>=10&&k<=11;
+  const deadAt=(r,k)=>scene==="dead"&&r.own||!steadyOwner&&r.own&&k>=6&&k<=7||r.id===2&&k>=10&&k<=11;
   const rate=(r,i,k)=>{if(deadAt(r,k))return 0;const swing=1+.32*Math.sin(k*1.65+i*1.7)+.19*Math.cos(k*.71-i*2);const burst=(k+i*3)%5===2?1.42:1;return Math.max(0,Math.round(r.dps*swing*burst));};
   const seconds=6+step*2;
   const rows=seeds.map((r,i)=>{let damage=Math.round(r.dps*4);for(let k=0;k<=step;k++)damage+=2*rate(r,i,k);const dead=deadAt(r,step);

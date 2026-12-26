@@ -19,7 +19,7 @@ const MeterRender=(()=>{
   const prev=entry.motionPrevious,cur={fight:ctx.fight,metric,place:i,dead:!!r.dead,damage:r.damage,dps:r.currentDps??r.dps,fill,value:r[metric]};
   entry.motionPrevious=cur;
   const eligible=ctx.active&&p.motionIntensity>0&&!r.dead,old=prev&&prev.fight===cur.fight&&prev.metric===metric?prev:null;
-  if(!ctx.active||!p.motionIntensity){for(const node of [entry.line,entry.flare,entry.trail,entry.metric,entry.rank])for(const k of ["effect","numberFx"])node[k]?.cancel();return;}
+  if(entry.aura||!ctx.active||!p.motionIntensity){for(const node of [entry.line,entry.flare,entry.trail,entry.metric,entry.rank])for(const k of ["effect","numberFx"])node[k]?.cancel();return;}
   if(!old)return;
   const strength=p.motionIntensity/100,delta=Number.isFinite(old.dps)&&old.dps>0&&Number.isFinite(cur.dps)?(cur.dps-old.dps)/old.dps:0;
   const hit=Number.isFinite(old.damage)&&Number.isFinite(cur.damage)&&cur.damage>old.damage,burst=hit&&delta>=.18;
@@ -146,13 +146,67 @@ const MeterRender=(()=>{
   const track=el("span","meter-track"),bar=el("span","meter-bar"),trail=el("span","meter-motion-trail"),flareMask=el("span","meter-motion-mask"),flare=el("span","meter-motion-flare");flareMask.append(flare);const edge=el("span","meter-elemental-edge");edge.setAttribute("aria-hidden","true");bar.append(edge);track.append(trail,bar,flareMask);const rank=el("span","rank"),player=el("span","player"),icon=el("span","class-icon"),name=el("span","name"),power=el("span","power"),metric=numberCell("metric"),share=el("span","share");const death=el("span","player-deaths");player.append(icon,name,power,death);const now=numberCell("now-dps"),damage=numberCell("damage-col");line.append(track,rank,player,damage,now,metric,share);
   const entry={line,bar,edge,trail,flareMask,flare,rank,icon,name,power,death,metric,share,now,damage,job:null,data:r};return entry;
  }
+ // The native bar owns geometry, direction, opacity and fill interpolation.
+ // Shared by the actual owner and the theme swatches. Never fade the text itself.
+ function stylePlate(line,p){
+  if(!p?.auraPlate||!p.auraPlateOpacity){
+   line.classList.remove("aura-plate");
+   delete line.dataset.plate;
+   delete line.dataset.plateMotion;
+   line.style.removeProperty("--plate-alpha");
+   line.style.removeProperty("--plate-accent");
+   return;
+  }
+  line.classList.toggle("aura-plate",true);
+  line.dataset.plate=p.auraPlateStyle;
+  line.dataset.plateMotion=p.auraPlateMotion;
+  line.style.setProperty("--plate-alpha",String(p.auraPlateOpacity/100));
+  line.style.setProperty("--plate-accent",p.auraPlateTint==="custom"?p.auraPlateColor:
+   p.auraPlateTint==="neutral"?"#dde5ee":"var(--glint)");
+ }
+ function syncAura(entry,row,p,active){
+  const {line}=entry;
+  const enabled=row.own===true&&!row.dead&&p.auraTheme!=="off"&&p.auraIntensity>0
+   &&((p.auraPlate&&p.auraPlateOpacity>0)||p.auraTexture||p.auraFrame||p.auraParticles);
+  if(!enabled){
+   if(entry.aura){
+    entry.aura.remove();
+    entry.aura=null;
+    entry.auraStyle=null;
+    delete line.dataset.aura;
+    stylePlate(line,null);
+    line.classList.remove("aura-plate","aura-frame","aura-motion","aura-particles","aura-paint");
+    line.style.removeProperty("--aura-strength");
+    line.style.removeProperty("--aura-cycle");
+   }
+   return;
+  }
+  if(!entry.aura){
+   const layer=el("span","aura-layer");
+   layer.setAttribute("aria-hidden","true");
+   layer.append(el("span","aura-art"),el("span","aura-light"),el("span","aura-sparks"));
+   entry.bar.append(layer);
+   entry.aura=layer;
+  }
+  line.classList.toggle("aura-motion",active&&p.auraSpeed>0);
+  if(entry.auraStyle===p)return;
+  entry.auraStyle=p;
+  if(line.dataset.aura!==p.auraTheme)line.dataset.aura=p.auraTheme;
+  stylePlate(line,p);
+  line.classList.toggle("aura-frame",p.auraFrame);
+  line.classList.toggle("aura-paint",p.auraTexture);
+  line.classList.toggle("aura-particles",p.auraParticles);
+  line.style.setProperty("--aura-strength",String(p.auraIntensity/100));
+  line.style.setProperty("--aura-cycle",400/Math.max(1,p.auraSpeed)+"s");
+ }
  function updateRow(entry,r,i,metric,leader,prefs,ctx){
   entry.data=r;entry.line.classList.toggle("own",r.own===true);entry.line.classList.toggle("dead",r.dead===true);entry.line.title=r.dead?"Dead · "+(r.deaths||0)+" deaths":(r.deaths||0)+" deaths";
   const job=MeterLogic.job(r.job);
   const key=Object.hasOwn(iconFiles,job)?job:"unknown";
   const visual=prefs.palette[key]??=MeterLogic.visualColor(key,prefs);if(entry.visual!==visual){entry.visual=visual;entry.line.style.setProperty("--job",visual);}if(job!==entry.job){entry.job=job;entry.icon.title=MeterLogic.displayJob(job)||"Unknown class";entry.icon.textContent=MeterLogic.displayJob(job).slice(0,1)||"?";
    if(iconFiles[job]&&!missing.has(job)){const img=el("img");img.alt=MeterLogic.displayJob(job)||job;img.decoding="async";img.onload=()=>{if(entry.job===job)entry.icon.replaceChildren(img)};img.onerror=()=>missing.add(job);img.src="assets/classes/"+iconFiles[job]+".png";}}
-  if(r.dead||!r.own||!ctx.active||prefs.ownHighlight==="off"||prefs.highlightAnimation!=="rank")entry.flash?.cancel();
+  if(entry.aura||r.own===true)syncAura(entry,r,prefs,ctx.active);
+  if(entry.aura||r.dead||!r.own||!ctx.active||prefs.ownHighlight==="off"||prefs.highlightAnimation!=="rank")entry.flash?.cancel();
   else if(entry.place!==undefined&&entry.place!==i&&r.own){
    entry.flash?.cancel();
    entry.flash=entry.line.animate([{outline:"2px solid var(--mark)",outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],{duration:400});
@@ -374,7 +428,14 @@ const MeterRender=(()=>{
   if(e.anim)e.anim.cancel();
   if(active&&style.motionEntry!=="off"&&state.ghosts.size<8){const y=e.line.offsetTop;e.line.classList.add("is-exiting");e.line.style.top=y+"px";e.line.setAttribute("aria-hidden","true");e.line.tabIndex=-1;state.ghosts.add(e.line);const a=e.line.animate(entryFrames(style.motionEntry,true),{duration:time(style.animation==="gentle"?300:150,style),easing:"ease-out",fill:"forwards"});a.onfinish=()=>{e.line.remove();state.ghosts.delete(e.line);};}else e.line.remove();state.rows.delete(id);}
  rows.forEach(r=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(active&&style.motionEntry!=="off")e.anim=e.line.animate(entryFrames(style.motionEntry),{duration:time(style.animation==="gentle"?380:190,style),easing:"ease-out"});}updateRow(e,r,places.get(r.id),metric,leader,style,ctx);});
- if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);state.list.append(...nodes);state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate(style.motionRank==="fade"?[{opacity:.4},{opacity:1}]:[{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:time(style.animation==="gentle"?560:280,style),easing:style.motionRank==="spring"?"cubic-bezier(.2,.85,.3,1.18)":"cubic-bezier(.2,.7,.2,1)"});}}}
+ if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);// Keep the animated owner attached when ranks change. Moving it restarts CSS timelines.
+  const anchor=nodes.findIndex(node=>node.dataset.aura);
+  if(anchor<0)state.list.append(...nodes);
+  else{
+   for(const node of nodes.slice(0,anchor))state.list.insertBefore(node,nodes[anchor]);
+   state.list.append(...nodes.slice(anchor+1));
+  }
+  state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate(style.motionRank==="fade"&&!e.aura?[{opacity:.4},{opacity:1}]:[{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:time(style.animation==="gentle"?560:280,style),easing:style.motionRank==="spring"?"cubic-bezier(.2,.85,.3,1.18)":"cubic-bezier(.2,.7,.2,1)"});}}}
  if(!active)for(const e of state.rows.values())if(e.anim){e.anim.cancel();e.anim=null;}state.empty.hidden=rows.length>0;
  if(!rows.length)put(state.empty,view&&prefs.playerFilter==="mine"?"No identified damage from your character":view?.unresolvedActors>0?"Waiting for player identities":"Waiting for damage on a tracked target");
  if(state.metric!==null&&state.metric!==metric&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="gentle"?360:180,easing:"ease-out"});}if(!animate)state.metricAnim?.cancel();state.metric=metric;
@@ -402,7 +463,7 @@ const MeterRender=(()=>{
   if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
- return {fonts,render,el,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
+ return {fonts,render,el,stylePlate,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
 })();
 const MeterDetails=(()=>{
  const E=MeterRender.el,fmt=MeterLogic.fmt,rate=x=>Number.isFinite(x)?x.toFixed(1)+"%":"—",num=x=>Number.isFinite(x)?Math.round(x).toLocaleString("en-US"):"—";

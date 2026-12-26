@@ -588,3 +588,95 @@ assert.equal(m.enrage({...s2Pace,start:Date.UTC(2026,11,15)},{}),null);
 assert.equal(m.enrage({...s2Pace,npc:2301502},{}),null);
 assert.equal(m.enrage({...s2Pace,mapId:600123,npc:2321301},{}).remaining,140000);
 console.log("PASS Global Season 2 boss enrage defaults");
+
+// Dynamic Aura uses the shared renderer and appearance sanitizer.
+{
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const css=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
+ const element=()=>({
+  dataset:{},children:[],classes:new Set(),
+  classList:{toggle(key,on){if(on)this.owner.add(key);else this.owner.delete(key)},remove(...keys){keys.forEach(k=>this.owner.delete(k))}},
+  style:{setProperty(k,v){this[k]=v},getPropertyValue(k){return this[k]},removeProperty(k){delete this[k]}},
+  setAttribute(){},append(...nodes){this.children.push(...nodes);for(const node of nodes)node.parentElement=this},
+  remove(){this.parentElement.children=this.parentElement.children.filter(n=>n!==this)}
+ });
+ const sync=vm.runInNewContext(source.slice(source.indexOf("function stylePlate("),source.indexOf("function updateRow("))+"\nsyncAura",{el:element});
+ const line=element(),bar=element(),e={line,bar};
+ line.classList.owner=line.classes;
+ const self={own:true},defaults=m.appearanceDefaults;
+ assert.equal(defaults.auraTheme,"off");
+ assert.equal(m.appearance({auraTheme:"url(bad)"}).auraTheme,undefined);
+ assert.equal(m.appearance({auraSpeed:900}).auraSpeed,200);
+ assert.equal(m.appearance({auraIntensity:-1}).auraIntensity,0);
+ sync(e,self,defaults,true);
+ assert.equal(bar.children.length,0);
+ for(const theme of "dragon divine thunder void frost astral phoenix jade tide".split(" ")){
+  const look=m.completeLook({auraTheme:theme,auraSpeed:75,auraParticles:false});
+  assert.equal(m.activityLook(defaults,look,"dungeon").auraTheme,theme);
+  assert.ok(meterHtml.includes('value="'+theme+'"'));
+  assert.ok(css.includes("[data-aura="+theme+"]"));
+  sync(e,self,look,true);
+  assert.equal(bar.children.length,1);
+  assert.equal(line.dataset.aura,theme);
+  assert.equal(e.aura.parentElement,bar);
+  assert.ok(line.classes.has("aura-motion")&&!line.classes.has("aura-particles"));
+  const layer=e.aura;
+  sync(e,self,look,false);
+  assert.equal(e.aura,layer);
+  assert.equal(layer.style["--aura-cut"],undefined);
+  assert.ok(!line.classes.has("aura-motion"));
+  sync(e,{own:true,dead:true},look,true);
+  assert.equal(bar.children.length,0);
+  sync(e,self,look,true);
+  assert.equal(line.dataset.aura,theme);
+  sync(e,{own:false},look,true);
+  assert.equal(bar.children.length,0);
+  assert.equal(line.classes.size,0);
+ }
+ const pairs={
+  rounded:["frost","frost"],combat:["divine","precision"],aurora:["astral","signature"],
+  "ember-atelier":["phoenix","edge"],tideglass:["tide","silk"]
+ };
+ for(const [key,look] of Object.entries(looks)){
+  const [theme,style]=pairs[key]||["off","silk"];
+  assert.equal(look.auraTheme,theme,key);
+  assert.equal(look.auraPlateStyle,style,key);
+  assert.equal(m.builtinPatch(look,"dungeon").auraTheme,theme);
+  assert.equal(m.builtinPatch(look,"standby").auraTheme,undefined);
+ }
+ const legacy=m.completeLook({auraTheme:"dragon",auraPlate:false});
+ assert.equal(legacy.auraPlate,false);
+ assert.equal(legacy.auraPlateStyle,"silk");
+ for(const style of ["silk","signature","precision","edge","frost"]){
+  const custom={...looks.aurora,auraPlateStyle:style,auraPlateOpacity:63,
+   auraPlateMotion:"enhanced",auraPlateTint:"custom",auraPlateColor:"#fea678"};
+  const saved=m.completeLook(JSON.parse(JSON.stringify(m.appearance(custom))));
+  const look=m.activityLook(looks.original,saved,"combat");
+  sync(e,self,look,true);
+  assert.equal(line.dataset.plate,style);
+  assert.equal(line.dataset.plateMotion,"enhanced");
+  assert.equal(line.style["--plate-alpha"],"0.63");
+  assert.equal(line.style["--plate-accent"],"#fea678");
+  const layer=e.aura;
+  sync(e,self,{...look,auraPlateOpacity:0},true);
+  assert.equal(line.dataset.plate,undefined);
+  assert.equal(line.style["--plate-accent"],undefined);
+  assert.equal(e.aura,layer);
+  sync(e,self,looks.original,true);
+  assert.equal(line.dataset.aura,undefined);
+ }
+ assert.equal(m.appearance({auraPlateColor:"url(fake)"}).auraPlateColor,undefined);
+ assert.equal(m.appearance({auraPlateStyle:"unknown"}).auraPlateStyle,undefined);
+ assert.equal(m.appearance({auraPlateOpacity:120}).auraPlateOpacity,100);
+ console.log("PASS nameplate styles, custom look round trips, cleanup and selective preset pairings");
+ console.log("PASS Dynamic Aura themes, activity appearance, motion gating, owner and death lifecycle");
+}
+
+// Aura preview should stay equipped during automatic cycles. Explicit Death still wins.
+for(const size of [3,8,16]){
+ for(let tick=0;tick<40;tick++){
+  assert.equal(m.motionDemo(tick,size,"normal",true).rows.find(r=>r.own).dead,false);
+ }
+ assert.equal(m.motionDemo(6,size,"dead",true).rows.find(r=>r.own).dead,true);
+}
+console.log("PASS steady Dynamic Aura preview and explicit death scene");
