@@ -11,7 +11,7 @@ const CombatAccessories=(()=>{
   for(const event of ["pointerdown","dblclick"])close.addEventListener(event,e=>e.stopPropagation());
   head.append(label,close);
   const grid=el("div","combat-kda-grid"),counts={};
-  for(const [key,title] of [["kill","Kills"],["death","Deaths"],["assist","Assists"]]){
+  for(const [key,title] of [["kill","Kills"],["death","Deaths"],["assist","Est. assists"]]){
    const item=el("div","combat-kda-stat "+key),count=el("strong","","0"),total=el("small","","0 total");
    item.append(el("span","",title),count,total);grid.append(item);counts[key]={count,total};
   }

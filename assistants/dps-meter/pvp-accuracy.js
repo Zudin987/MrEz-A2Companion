@@ -38,7 +38,8 @@ const PvpAccuracy=(()=>{
   }
   function view(){const official=baseline&&last?delta(last.official,baseline.official):null,local=baseline&&last?delta(last.local,baseline.local):null;
    return {status,samples,rejected,baselineAt:baseline?.at??null,lastAt:last?.at??null,server:last?.official??null,official,local,difference:official&&local?delta(local,official):null};}
-  return {reset,observe,view};
+  function officialFor(character){return last&&last.key===key(character)?{...last.official}:null;}
+  return {reset,observe,view,officialFor};
  }
  return {create,decode};
 })();

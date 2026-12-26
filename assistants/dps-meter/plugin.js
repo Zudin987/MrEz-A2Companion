@@ -65,11 +65,11 @@ function renderPvpAccuracy(){
  const rows=[["Official total",v.server],["Official change",v.official],["Companion change",v.local],["Difference (Companion − official)",v.difference]];
  $("pvp-accuracy-rows").replaceChildren(...rows.map(([label,values])=>{const tr=document.createElement("tr"),th=document.createElement("th");th.scope="row";th.textContent=label;tr.append(th);for(const k of PvpSessions.kinds){const td=document.createElement("td");td.textContent=fmt(values?.[k]);tr.append(td);}return tr;}));
 }
-$("pvp-accuracy-reset").onclick=()=>{pvpAccuracy.reset();renderPvpAccuracy();};
+$("pvp-accuracy-reset").onclick=()=>{pvpAccuracy.reset();renderPvp();};
 a2.on("decoded:own-ranking-kda",(row,meta)=>{
  if(!gameRunning||pvpLoading||!pvp||!pvp.key()||pvp.key()!==PvpSessions.identity(character))return;
  const total=pvp.data().profiles.find(p=>p.key===pvp.key())?.total||{kill:0,death:0,assist:0};
- if(pvpAccuracy.observe(row,meta,character,total,Date.now()))renderPvpAccuracy();
+ if(pvpAccuracy.observe(row,meta,character,total,Date.now()))renderPvp();
 });
 function renderPvp(){
  renderPvpAccuracy();
@@ -78,11 +78,11 @@ function renderPvp(){
  const options=[...new Set([selected,...profiles.map(p=>p.key)].filter(Boolean))];
  const sig=JSON.stringify(options);if(select.dataset.signature!==sig){select.dataset.signature=sig;select.replaceChildren(...options.map(key=>{const [server,name]=JSON.parse(key);return new Option(name+" · "+server,key);}));}
  select.value=selected;
- const current=pvp?.view(),paintSig=JSON.stringify([selected,current,profiles.find(p=>p.key===selected)?.total]);
+ const current=pvp?.view(),official=selected===pvp?.key()?pvpAccuracy.officialFor(character):null,paintSig=JSON.stringify([selected,current,profiles.find(p=>p.key===selected)?.total,official]);
  if(pvpHistorySig===paintSig)return;pvpHistorySig=paintSig;
  const total=profiles.find(p=>p.key===selected)?.total||{};
- totals.replaceChildren(...PvpSessions.kinds.map(k=>{const box=MeterRender.el("div","pvp-history-stat "+k);box.append(MeterRender.el("small","",k==="kill"?"Kills":k==="death"?"Deaths":"Assists"),MeterRender.el("strong","",Number(total[k]||0).toLocaleString()));return box;}));
- $("pvp-current").textContent=current?"Active · "+current.location+" · "+PvpSessions.kinds.map(k=>current.counts[k]).join(" / "):"No active session.";$("pvp-end").disabled=!current;
+ totals.replaceChildren(...PvpSessions.kinds.map(k=>{const box=MeterRender.el("div","pvp-history-stat "+k);box.append(MeterRender.el("small","",k==="kill"?"Observed kills":k==="death"?"Observed deaths":"Official Abyss assists"),MeterRender.el("strong","",k==="assist"?(official?.assist?.toLocaleString()??"—"):Number(total[k]||0).toLocaleString()));return box;}));
+ $("pvp-current").textContent=current?"Active · "+current.location+" · "+PvpSessions.kinds.map(k=>current.counts[k]).join(" / ")+" est. A":"No active session.";$("pvp-end").disabled=!current;
  const rows=(data?.sessions||[]).filter(s=>s.key===selected);
  list.replaceChildren(...rows.map(s=>{const row=MeterRender.el("div","pvp-history-row");const info=MeterRender.el("div","");info.append(MeterRender.el("strong","",PvpSessions.location(s.map)),MeterRender.el("small","muted",new Date(s.start).toLocaleString()+" · "+MeterLogic.elapsed(Math.max(0,s.last-s.start))));row.append(info,MeterRender.el("strong","pvp-history-score",PvpSessions.kinds.map(k=>s.counts[k]).join(" / ")));return row;}));
  if(!rows.length)list.append(MeterRender.el("p","muted","No recorded PvP sessions for this character."));
@@ -352,7 +352,7 @@ a2.on("companionStandby",value=>{
 });
 a2.on("game",value=>{
  gameRunning=value?.running===true;if(!gameRunning)combatMenuOpen=false;
- if(!gameRunning){pvpAccuracy.reset();pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false},true);buffSample=null;standbyTelemetry=null;forgetEncounter();}
+ if(!gameRunning){pvpAccuracy.reset();pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false},true);buffSample=null;standbyTelemetry=null;forgetEncounter();renderPvp();}
  paint();
 });
 function paintAppearance(overrides={}){
