@@ -1226,9 +1226,13 @@ prepared.set('src-tauri/src/plugins/companion_shop_vision.rs',fs.readFileSync(pa
 plugins=prepared.get(pluginPath);
 prepared.set(pluginPath,replaceOnce(plugins,'pub(crate) mod companion_standby_photo;','pub(crate) mod companion_standby_photo;\npub(crate) mod companion_shop_vision;','shop visibility module'));
 mainApp=prepared.get(appKey);
-prepared.set(appKey,replaceOnce(mainApp,'            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,','            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,\n            crate::plugins::companion_shop_vision::plugin_companion_shop_sample,\n            crate::plugins::companion_shop_vision::plugin_companion_cube_sample,\n            crate::plugins::companion_shop_vision::plugin_companion_cube_center,','register shop visibility sampler'));
+prepared.set(appKey,replaceOnce(mainApp,'            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,','            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,\n            crate::plugins::companion_shop_vision::plugin_companion_shop_sample,\n            crate::plugins::companion_shop_vision::plugin_companion_cube_sample,\n            crate::plugins::companion_shop_vision::plugin_companion_cube_center,\n            crate::plugins::companion_shop_vision::plugin_companion_cleric_align,','register shop visibility sampler'));
 frame=prepared.get(framePath);
-prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`      "cube.center": () => {
+prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`      "cleric.align": ([names,manual]) => {
+        if(id!=="cleric-helper" || !docked || !allowed("widgets")) throw Error("Party alignment unavailable");
+        return call("plugin_companion_cleric_align",{names,manual:manual??null});
+      },
+      "cube.center": () => {
         if(id!=="hidden-cube-radar" || !docked) throw Error("Cube calibration unavailable");
         return call("plugin_companion_cube_center");
       },
@@ -1242,7 +1246,7 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
         return call("plugin_companion_shop_sample",{anchors:anchors??null});
       },
       "standby.photo": () => {`,'shop visibility bridge'));
-prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: anchors => call("shop.sample", [anchors??null]),\n    sampleCubeMinimap: roi => call("cube.sample", [roi]),\n    cubeMinimapCenter: () => call("cube.center", []),','shop visibility SDK'));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: anchors => call("shop.sample", [anchors??null]),\n    sampleCubeMinimap: roi => call("cube.sample", [roi]),\n    cubeMinimapCenter: () => call("cube.center", []),\n    clericAlign: (names,manual) => call("cleric.align", [names,manual??null]),','shop visibility SDK'));
 
 // Build decoder indices with the loaded manifest and retain the existing permission/map checks.
 plugins=prepared.get(pluginPath);
@@ -1724,7 +1728,7 @@ prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins
 // Memory budget sampling is independent of capture, telemetry and history.
 const memoryCargoPath="src-tauri/Cargo.toml";
 const memoryCargo=prepared.get(memoryCargoPath)||fs.readFileSync(path.join(upstream,memoryCargoPath),"utf8").replace(/\r\n/g,"\n");
-prepared.set(memoryCargoPath,replaceOnce(memoryCargo,'    "Win32_System_Diagnostics_Etw",','    "Win32_System_Diagnostics_Etw",\n    "Win32_System_Diagnostics_ToolHelp",\n    "Win32_System_ProcessStatus",','memory process-tree APIs'));
+prepared.set(memoryCargoPath,replaceOnce(memoryCargo,'    "Win32_System_Diagnostics_Etw",','    "Win32_System_Diagnostics_Etw",\n    "Win32_System_Diagnostics_ToolHelp",\n    "Win32_System_ProcessStatus",\n    "Win32_System_WinRT",\n    "Foundation_Collections",\n    "Graphics_Imaging",\n    "Media_Ocr",\n    "Storage_Streams",','memory process-tree APIs'));
 prepared.set("src-tauri/src/plugins/companion_memory.rs",fs.readFileSync(path.join(root,"native/companion_memory.rs"),"utf8"));
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\nmod companion_memory;','memory sampler module');
@@ -1893,7 +1897,7 @@ pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_conne
                         } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"generation":companion_pulse::generation(),"hits":[],"memoryPressure":companion_memory::pressured()}}));}`,'bounded floater stream');
 prepared.set(pluginPath,pulsePlugins);
 let pulseWidgets=prepared.get(profilePath);
-pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"|"party-pulse"))','floater recovery');
+pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"|"party-pulse") | ("cleric-helper","native-party"))','floater recovery');
 
 pulseWidgets=replaceOnce(pulseWidgets,'fn widget_locked(app:&tauri::AppHandle,id:&str,name:&str)->bool{',`fn party_pulse_locked(app:&tauri::AppHandle)->bool {
     app.try_state::<AppState>().and_then(|s|s.settings.get("companion.party-pulse.lock.v1")).as_deref()!=Some("false")
@@ -1928,7 +1932,7 @@ prepared.set(profilePath,pulseWidgets);
  let cloudWidgets=prepared.get(profilePath);
  cloudWidgets=replaceOnce(cloudWidgets,'let size = |v: f64| if v.is_finite() { v.clamp(24.0, 800.0) } else { 64.0 };','let limit=if id=="black-cloud-cards"&&name=="cloud-shop-grid"{4096.0}else{800.0};\n    let size = |v: f64| if v.is_finite() { v.clamp(24.0, limit) } else { 64.0 };','Black Cloud grid size');
  cloudWidgets=replaceOnce(cloudWidgets,'fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {','fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {\n    if window.label()=="pw_event-timers_event-timers"{\n        let locked=locked||crate::app::screenshot_tool_in_front();\n        let area=areas().lock().unwrap_or_else(|p|p.into_inner()).get(window.label()).cloned();\n        let keep=if locked{None}else{area.as_ref().map(|(rects,scale)|(rects.as_slice(),*scale))};\n        if !crate::platform::window::widget_click_through(window,true,keep)&&!cfg!(target_os="linux"){let _=window.set_ignore_cursor_events(true);}\n        return;\n    }\n    if parse_label(window.label()).is_some_and(|(id,name)|(id=="black-cloud-cards"&&name=="cloud-shop-grid")||(id=="hidden-cube-radar"&&name=="navigation")){\n        if !crate::platform::window::widget_click_through(window,true,None)&&!cfg!(target_os="linux"){let _=window.set_ignore_cursor_events(true);}\n        return;\n    }','Black Cloud grid always click-through');
- cloudWidgets=replaceOnce(cloudWidgets,'    crate::platform::window::never_activate(&widget, front);','    crate::platform::window::never_activate(&widget, front);\n    if (id=="black-cloud-cards"&&name=="cloud-shop-grid")||(id=="hidden-cube-radar"&&name=="navigation")||(id=="event-timers"&&name=="event-timers"){apply_lock(&widget,true);}','Black Cloud initial click-through');
+ cloudWidgets=replaceOnce(cloudWidgets,'    crate::platform::window::never_activate(&widget, front);','    crate::platform::window::never_activate(&widget, front);\n    if (id=="black-cloud-cards"&&name=="cloud-shop-grid")||(id=="hidden-cube-radar"&&name=="navigation")||(id=="event-timers"&&name=="event-timers")||(id=="cleric-helper"&&name=="native-party"){apply_lock(&widget,true);}','Black Cloud initial click-through');
  cloudWidgets=replaceOnce(cloudWidgets,'    if id=="combat-pulse"&&name=="party-pulse"{return party_pulse_locked(app);}',
     '    if id=="hidden-cube-radar"&&name=="navigation"{return true;}\n    if id=="combat-pulse"&&name=="party-pulse"{return party_pulse_locked(app);}','navigation always locked');
  // Fit only the hidden cube navigation widget; no arbitrary position or size input.
@@ -2086,6 +2090,15 @@ prepared.set(pluginPath,plugins);
 {
  const widgetPath="src-tauri/src/plugins/widgets.rs";
  let widgets=prepared.get(widgetPath);
+ widgets=replaceOnce(widgets,'fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {','fn apply_lock(window: &tauri::WebviewWindow, locked: bool) {\n    if window.label()=="pw_cleric-helper_native-party"{if !crate::platform::window::widget_click_through(window,true,None)&&!cfg!(target_os="linux"){let _=window.set_ignore_cursor_events(true);}return;}','native party always click-through');
+ widgets=replaceOnce(widgets,'     let seq = next_seq();\n     let mut data=data;',`    if id=="cleric-helper"&&name=="native-party"{
+        let Some(w)=app.get_webview_window(&label(&id,&name)) else{return Err("Native party not open".into())};
+        apply_lock(&w,true);
+        if !super::companion_shop_vision::fit_cleric_party(&w,&data["bounds"]){crate::platform::window::hide_in_place(&w);return Err("Party alignment no longer valid".into());}
+        if !super::game_hides(&app,&id)&&!crate::game_menus::menu_hides(&app,w.label())&&!crate::app::widget_needs_focus_hold(&app,w.label()){crate::platform::window::show_on_top_without_focus(&w);}
+    }
+    let seq = next_seq();
+     let mut data=data;`,'native party fit');
  widgets=replaceOnce(widgets,'    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));',`    if id=="cleric-helper" && name=="party" {
         if let Some(w)=app.get_webview_window(&label(&id,&name)){
             if data.get("preview").and_then(Value::as_bool)==Some(true){

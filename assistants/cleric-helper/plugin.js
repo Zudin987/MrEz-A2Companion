@@ -1,7 +1,9 @@
 const $=id=>document.getElementById(id);
-let prefs={overlay:false,lock:false,opacity:90},rows=[],ready=false,timer=0,previewTimer=0,previewRequested=false;
+let prefs={overlay:false,lock:false,opacity:90,mode:"strip",alignment:"auto",manual:null},rows=[],ready=false,timer=0,previewTimer=0,previewRequested=false;
 const feedback=s=>{$("feedback").textContent=s;};
 const overlay=Companion.overlay("party",{width:600,height:28},feedback);
+const nativeOverlay=Companion.overlay("native-party",{width:300,height:300},feedback);
+let alignBusy=false,alignEpoch=0;
 const save=Companion.preference(v=>a2.storage.set("appearance",v),$("save-status"));
 const sampleRows=[
  {name:"Preview · Ally",position:true,dead:false},
@@ -9,13 +11,48 @@ const sampleRows=[
  {name:"Unknown range",position:null,dead:null},
  {name:"Dead ally",position:true,dead:true}
 ];
-function render(){if(ready)void overlay(previewTimer?{rows:sampleRows,opacity:prefs.opacity,preview:true}:prefs.overlay&&rows.length?{rows,opacity:prefs.opacity}:null);}
+function render(){
+ if(!ready)return;
+ const active=prefs.overlay&&rows.length&&!previewTimer;
+ if(!active||prefs.mode!=="native"){
+  alignEpoch++;void nativeOverlay(null);
+  void overlay(previewTimer?{rows:sampleRows,opacity:prefs.opacity,preview:true}:active?{rows,opacity:prefs.opacity}:null);return;
+ }
+ if(!rows.some(r=>r.dead===true||r.position===false)){alignEpoch++;void nativeOverlay(null);void overlay(null);$("align-status").textContent="No teammate needs a highlight.";return;}
+ if(alignBusy)return;
+ void align();
+}
+async function align(){
+ alignBusy=true;const epoch=alignEpoch,signature=ClericAlignment.key(rows),names=rows.map(r=>r.name);
+ const valid=()=>ready&&epoch===alignEpoch&&prefs.overlay&&prefs.mode==="native"&&!previewTimer&&ClericAlignment.key(rows)===signature;
+ try{
+  const manual=prefs.alignment==="manual"?ClericAlignment.manualRects(prefs.manual,rows):null;
+  const sample=prefs.alignment==="manual"&&!manual?null:await a2.clericAlign(names,manual);
+  if(!valid())return;
+  const view=ClericAlignment.payload(sample,rows,prefs.opacity);
+  if(view){void overlay(null);void nativeOverlay(view);$("align-status").textContent="Aligned with native party names.";}
+  else{void nativeOverlay(null);void overlay({rows,opacity:prefs.opacity});$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party. Showing standalone strip.":"Party panel not confidently located. Showing standalone strip.";}
+ }catch(e){if(valid()){void nativeOverlay(null);void overlay({rows,opacity:prefs.opacity});$("align-status").textContent="Alignment unavailable. Showing standalone strip.";}}
+ finally{alignBusy=false;if(epoch!==alignEpoch&&ready&&prefs.overlay&&prefs.mode==="native"&&rows.length&&!previewTimer)render();}
+}
+function syncMode(){
+ $("mode").value=prefs.mode;$("alignment").value=prefs.alignment;$("native-settings").hidden=prefs.mode!=="native";$("manual-settings").hidden=prefs.alignment!=="manual";
+}
+$("mode").onchange=()=>{alignEpoch++;prefs.mode=$("mode").value==="native"?"native":"strip";syncMode();void save({...prefs});render();};
+$("alignment").onchange=()=>{alignEpoch++;void nativeOverlay(null);prefs.alignment=$("alignment").value==="manual"?"manual":"auto";syncMode();void save({...prefs});render();};
+$("calibrate").onclick=()=>{
+ const order=$("order").value.split(",").map(s=>s.trim()).filter(Boolean);
+ const n=id=>Number($(id).value)/100;
+ const manual={roster:ClericAlignment.key(rows),order,x:n("manual-x"),y:n("manual-y"),pitch:n("manual-pitch"),height:n("manual-height"),width:n("manual-height")*5};
+ if(!rows.length||!ClericAlignment.manualRects(manual,rows)){$("align-status").textContent="Enter each current teammate once and valid percentages.";return;}
+ prefs.manual=manual;alignEpoch++;void nativeOverlay(null);void save({...prefs});render();
+};
 function stopPreview(){if(!previewTimer)return;clearTimeout(previewTimer);previewTimer=0;$("preview").textContent="Preview / position";$("preview-status").textContent="Preview ended. Overlay position is saved automatically.";render();}
 function startPreview(){
  if(!ready){previewRequested=true;return;}
  if(previewTimer){stopPreview();return;}
  if(prefs.lock){$("preview-status").textContent="Unlock the overlay before dragging.";return;}
- if(rows.length&&prefs.overlay){$("preview-status").textContent="Live roster is already visible. Drag it to move.";return;}
+ if(rows.length&&prefs.overlay&&prefs.mode==="strip"){$("preview-status").textContent="Live roster is already visible. Drag it to move.";return;}
  previewTimer=setTimeout(stopPreview,30000);
  $("preview").textContent="Close preview";$("preview-status").textContent="Drag the sample roster to move it. Preview closes after 30 seconds.";render();
 }
@@ -23,11 +60,11 @@ $("preview").onclick=startPreview;
 a2.on("companionTask",task=>{if(task==="preview")startPreview();});
 a2.on("companionPreview",value=>{if(value===true&&!previewTimer)startPreview();});
 function clearRows(){clearTimeout(timer);timer=0;rows=[];render();}
-a2.on("clericRoster",data=>{rows=Array.isArray(data)?data.slice(0,5):[];if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;render();});
+a2.on("clericRoster",data=>{const next=Array.isArray(data)?data.slice(0,5):[];if(ClericAlignment.key(next)!==ClericAlignment.key(rows)){alignEpoch++;void nativeOverlay(null);}rows=next;if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;render();});
 a2.on("game",data=>{if(data?.running===false)clearRows();});
 $("overlay").onchange=()=>{prefs.overlay=$("overlay").checked;void save({...prefs});render();};
 $("opacity").oninput=()=>{prefs.opacity=Number($("opacity").value);$("percent").textContent=prefs.opacity+"%";render();};
 $("opacity").onchange=()=>void save({...prefs});
 $("lock").onchange=async()=>{const v=await Companion.lock($("lock"),prefs.lock,feedback);if(v!==null){prefs.lock=v;void save({...prefs});if(v&&previewTimer)stopPreview();}};
-(async()=>{for(const id of ["overlay","lock","opacity","preview"])$(id).disabled=true;await a2.ready();const v=await a2.storage.get("appearance");const stored=Number(v?.opacity);prefs={overlay:v?.overlay===true,lock:v?.lock===true,opacity:Number.isFinite(stored)?Math.max(20,Math.min(100,stored)):90};await a2.widgets.lock(prefs.lock);$("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("percent").textContent=prefs.opacity+"%";for(const id of ["overlay","lock","opacity","preview"])$(id).disabled=false;ready=true;render();if(previewRequested){previewRequested=false;startPreview();}})().catch(e=>feedback(String(e)));
-window.addEventListener("pagehide",()=>{clearTimeout(timer);clearTimeout(previewTimer);timer=0;previewTimer=0;},{once:true});
+(async()=>{for(const id of ["overlay","lock","opacity","preview","mode","alignment","calibrate"])$(id).disabled=true;await a2.ready();const v=await a2.storage.get("appearance");const stored=Number(v?.opacity);prefs={overlay:v?.overlay===true,lock:v?.lock===true,opacity:Number.isFinite(stored)?Math.max(20,Math.min(100,stored)):90,mode:v?.mode==="native"?"native":"strip",alignment:v?.alignment==="manual"?"manual":"auto",manual:v?.manual??null};syncMode();if(prefs.manual){$("order").value=Array.isArray(prefs.manual.order)?prefs.manual.order.join(", "):"";for(const id of ["x","y","pitch","height"])if(Number.isFinite(prefs.manual[id]))$("manual-"+id).value=prefs.manual[id]*100;}await a2.widgets.lock(prefs.lock);$("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("percent").textContent=prefs.opacity+"%";for(const id of ["overlay","lock","opacity","preview","mode","alignment","calibrate"])$(id).disabled=false;ready=true;render();if(previewRequested){previewRequested=false;startPreview();}})().catch(e=>feedback(String(e)));
+window.addEventListener("pagehide",()=>{ready=false;alignEpoch++;clearTimeout(timer);clearTimeout(previewTimer);timer=0;previewTimer=0;},{once:true});

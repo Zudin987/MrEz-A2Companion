@@ -147,37 +147,38 @@ function widgetHarness() {
 }
 
 function pluginHarness(stored, options = {}) {
-  const nodes = new Map(), handlers = new Map(), overlayCalls = [], lockCalls = [], saves = [], widgetLocks = [], windowEvents = new Map();
+  const nodes = new Map(), handlers = new Map(), overlayCalls = [], nativeCalls = [], lockCalls = [], saves = [], widgetLocks = [], windowEvents = new Map();
   const make = id => {
     const node = { id, value: '', checked: false, disabled: false, textContent: '', oninput: null, onchange: null };
     nodes.set(id, node);
     return node;
   };
-  for (const id of ['overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status']) make(id);
+  for (const id of ['overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','mode','alignment','native-settings','manual-settings','align-status','calibrate','order','manual-x','manual-y','manual-pitch','manual-height']) make(id);
   nodes.get('opacity').value = '90';
   nodes.get('percent').textContent = '90%';
   let timerId = 0;
   const timers = new Map();
   const Companion = {
-    overlay(name, size, status) { overlayCalls.push({ name, size, status }); return payload => overlayCalls.push(payload); },
+    overlay(name, size, status) { const calls=name==='native-party'?nativeCalls:overlayCalls;calls.push({ name, size, status }); return payload => calls.push(payload); },
     preference(write, root) { assert.equal(typeof write, 'function'); return async value => { saves.push(value); await write(value); }; },
     async lock(control, previous, report) { lockCalls.push({ control, previous }); return options.lockResult === null ? null : control.checked; }
   };
   const a2 = {
     on(name, fn) { handlers.set(name, fn); },
     ready: async () => {},
+    clericAlign: options.align|| (async()=>null),
     storage: { get: async key => { assert.equal(key, 'appearance'); return stored; }, set: async (key, value) => { assert.equal(key, 'appearance'); } },
     widgets: { lock: async value => { widgetLocks.push(value); } }
   };
   const document = { getElementById: id => { assert(nodes.has(id), 'missing element #' + id); return nodes.get(id); } };
   const window = { addEventListener: (name, fn) => windowEvents.set(name, fn) };
-  vm.runInNewContext(read('assistants/cleric-helper/plugin.js'), {
+  vm.runInNewContext(read('assistants/cleric-helper/alignment.js')+'\n'+read('assistants/cleric-helper/plugin.js'), {
     Companion, a2, document, window, Number, Math, String, Error, Promise, JSON,
     setTimeout(fn, ms) { const id = ++timerId; timers.set(id, { fn, ms }); return id; },
     clearTimeout(id) { timers.delete(id); }
   });
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-  return { nodes, handlers, overlayCalls, lockCalls, saves, widgetLocks, windowEvents, timers, flush };
+  return { nodes, handlers, overlayCalls, nativeCalls, lockCalls, saves, widgetLocks, windowEvents, timers, flush };
 }
 
 {
@@ -220,7 +221,7 @@ function pluginHarness(stored, options = {}) {
   p.nodes.get('overlay').checked = false;
   p.nodes.get('overlay').onchange();
   assert.equal(p.overlayCalls.at(-1), null);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: false, lock: true, opacity: 42 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: false, lock: true, opacity: 42, mode:"strip",alignment:"auto",manual:null });
 
   p.nodes.get('overlay').checked = true;
   p.nodes.get('overlay').onchange();
@@ -230,13 +231,13 @@ function pluginHarness(stored, options = {}) {
   assert.equal(p.nodes.get('percent').textContent, '77%');
   assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 77 });
   p.nodes.get('opacity').onchange();
-  assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: true, lock: true, opacity: 77 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: true, lock: true, opacity: 77, mode:"strip",alignment:"auto",manual:null });
 
   p.nodes.get('lock').checked = false;
   await p.nodes.get('lock').onchange();
   await p.flush();
   assert.equal(p.lockCalls.at(-1).previous, true);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: true, lock: false, opacity: 77 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: true, lock: false, opacity: 77, mode:"strip",alignment:"auto",manual:null });
 
   p.handlers.get('clericRoster')(rows);
   assert.equal(p.timers.size, 1);
@@ -325,11 +326,38 @@ for (const [stored, expected] of [
   assert.match(block, /cleric_positions\.remove\(&key\)/);
   assert.match(block, /own_party_sample/);
   assert.match(block, /if matches!\(opcode,\[0x1c,0x92\]\|\[0x23,0x36\]/);
-  assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /eligible/);
+  assert.match(read('assistants/cleric-helper/render-widget.js'), /eligible===true/);
   assert.doesNotMatch(read('assistants/cleric-helper/plugin.js'), /eligible/);
   const ui = read('assistants/cleric-helper/index.html');
   assert.match(ui, /estimated indicator/);
   assert.match(ui, /revival availability remains unknown/i);
+}
+{
+  const w=widgetHarness();
+  const anchor=[.1,.1,.2,.05];
+  w.emit({mode:'native',opacity:90,rows:[{name:'Normal',dead:false,position:true,anchor},{name:'Far',dead:false,position:false,anchor},{name:'Dead near',dead:true,position:true,eligible:null,anchor},{name:'Dead far',dead:true,position:false,anchor},{name:'Unknown',dead:null,position:null,anchor}]});
+  assert.equal(w.hud.children.length,3,'normal and unknown native names are untouched');
+  assert.equal(w.hud.children[0].children[0].textContent,'Far');
+  assert.equal(w.hud.children[1].children[1].textContent,'IN RANGE');
+  assert.equal(w.hud.children[2].children[1].textContent,'FAR');
+  w.emit({mode:'native',rows:[{name:'Dead near',dead:true,position:true,eligible:true,anchor}]});
+  assert.equal(w.hud.children[0].children[1].textContent,'CAN RES');
+  w.emit({mode:'native',rows:[{name:'Dead near',dead:true,position:true,eligible:false,anchor}]});
+  assert.equal(w.hud.children[0].children[1].textContent,'NO RES');
+  w.emit({mode:'native',rows:[{name:'Invalid',dead:true,anchor:[1,2,3,4]}]});assert(w.hud.hidden);
+}
+{
+ const a=vm.runInNewContext(read('assistants/cleric-helper/alignment.js')+'\nClericAlignment');
+ const rows=[{name:'A',position:false},{name:'B',dead:true,position:true}];
+ const sample={rect:{x:-1920,y:100,width:1920,height:1080},positions:[{name:'B',rect:[.1,.3,.04,.012]},{name:'A',rect:[.1,.25,.04,.012]}]};
+ const view=a.payload(sample,rows,70);assert(view);assert(view.bounds[0]<0);assert.equal(view.rows[0].name,'A');assert(view.rows[0].anchor[1]<view.rows[1].anchor[1]);
+ assert.equal(a.payload({...sample,positions:[sample.positions[0],sample.positions[0]]},rows,90),null);
+ const config={roster:a.key(rows),order:['B','A'],x:.1,y:.25,pitch:.05,width:.04,height:.012};
+ assert.equal(a.manualRects(config,rows)[0][1],.3);
+ assert.equal(a.manualRects(config,[rows[1],rows[0]]),null,'manual mapping invalidated on roster order change');
+ const p=pluginHarness({overlay:true,mode:'native'},{align:async()=>sample});await p.flush();p.handlers.get('clericRoster')(rows);await p.flush();assert.equal(p.nativeCalls.at(-1).mode,'native');assert.equal(p.overlayCalls.at(-1),null);
+ p.handlers.get('clericRoster')([]);await p.flush();assert.equal(p.nativeCalls.at(-1),null);
+ const fallback=pluginHarness({overlay:true,mode:'native'});await fallback.flush();fallback.handlers.get('clericRoster')(rows);await fallback.flush();assert.equal(fallback.nativeCalls.at(-1),null);assert.equal(fallback.overlayCalls.at(-1).rows.length,2);
 }
 console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded native cache and fixed preferences.');
 

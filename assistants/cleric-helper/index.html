@@ -5,7 +5,19 @@
 <section class="surface">
   <div class="tool-intro"><div><h2>Party overlay</h2><p>Compact teammate health and estimated range.</p></div><button id="preview" type="button">Preview / position</button></div>
   <label class="setting"><span><b>Show party overlay</b><small>Display when a fresh party roster is available.</small></span><input id="overlay" type="checkbox" role="switch"></label>
-  <label class="setting"><span><b>Lock overlay</b><small>Unlock to drag; lock to pass clicks through.</small></span><input id="lock" type="checkbox" role="switch"></label>
+  <label class="setting"><span><b>Display mode</b><small>Native mode follows game party names and is always click-through.</small></span><select id="mode"><option value="strip">Standalone strip</option><option value="native">Native party names (experimental)</option></select></label>
+  <div id="native-settings" hidden>
+    <label class="setting"><span><b>Alignment</b><small>Automatic uses local Windows text recognition.</small></span><select id="alignment"><option value="auto">Automatic</option><option value="manual">Manual</option></select></label>
+    <div id="manual-settings" hidden>
+      <p>Enter teammate names in the exact top-to-bottom HUD order (exclude yourself). Use game-client percentages for the first teammate's name and row spacing. Reconfirm after any roster or HUD change.</p>
+      <label class="setting"><span>Names (comma separated)</span><input id="order" type="text" maxlength="250"></label>
+      <label class="setting"><span>First name X / Y (%)</span><span><input id="manual-x" type="number" min="0" max="95" step="0.1" value="10"><input id="manual-y" type="number" min="0" max="95" step="0.1" value="20"></span></label>
+      <label class="setting"><span>Row spacing / text height (%)</span><span><input id="manual-pitch" type="number" min="0.5" max="20" step="0.1" value="4"><input id="manual-height" type="number" min="0.3" max="5" step="0.1" value="1.1"></span></label>
+      <button id="calibrate" type="button">Save manual alignment for current party</button>
+    </div>
+    <p id="align-status" role="status">Native alignment starts when AION 2 is in front.</p>
+  </div>
+  <label class="setting"><span><b>Lock standalone strip</b><small>Unlock to drag; lock to pass clicks through.</small></span><input id="lock" type="checkbox" role="switch"></label>
   <label class="setting"><span><b>Opacity</b></span><span class="cleric-opacity"><input id="opacity" type="range" min="20" max="100" value="90"><output id="percent" for="opacity">90%</output></span></label>
   <div id="save-status" data-state="idle"><span data-save-status role="status">Settings saved locally</span><button type="button" data-save-retry hidden>Retry save</button></div>
   <p id="preview-status" role="status">Preview with sample teammates, then drag to move. Position is saved automatically.</p>
@@ -14,6 +26,6 @@
 <section class="surface">
   <h2>Overlay indicators</h2>
   <div class="cleric-legend" aria-label="Party state legend"><span>In range</span><span class="far">Out of range</span><span class="unknown">Range unknown</span><span class="dead">☠ Dead</span></div>
-  <p>Range is an estimated indicator based on fresh observations. Revival availability remains unknown.</p>
+  <p>Range is an estimated indicator based on fresh observations. Revival availability remains unknown. Native mode shows red names for dead allies, amber for far allies, green IN RANGE for nearby dead allies and red FAR for distant dead allies.</p>
 </section>
-<script src="/_sdk/a2.js"></script><script src="runtime.js"></script><script src="plugin.js"></script></body></html>
+<script src="/_sdk/a2.js"></script><script src="runtime.js"></script><script src="alignment.js"></script><script src="plugin.js"></script></body></html>
