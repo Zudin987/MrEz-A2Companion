@@ -1117,10 +1117,10 @@ function renderUpdateContent(u){
  $("update-highlights").hidden=!available&&!installedUpdateHistory[installed];
  setText("update-highlights-title","What’s new in v"+(available?u.available:installed));
  if(available||installedUpdateHistory[installed])fillUpdateNotes($("update-notes"),available?u.notes:installedUpdateHistory[installed]);
- const show=u.prompt===true&&u.available!==updateReminderViewed&&!u.gameOpen&&!workspaceHidden&&!document.hidden&&!document.querySelector("dialog[open]")&&!updateBusy&&!$("update-install").disabled&&!$("update-install").hidden;
+ const show=available&&u.prompt===true&&u.available!==updateReminderViewed&&!u.gameOpen&&!workspaceHidden&&!document.hidden&&!document.querySelector("dialog[open]")&&!updateBusy&&!$("update-install").disabled&&!$("update-install").hidden;
  $("update-reminder").hidden=!show;
  updateReminderVersion=show?u.available:null;
- if(show){setText("update-reminder-version","v"+u.available);fillUpdateNotes($("update-reminder-notes"),u.notes,3)}
+ if(show){setText("update-reminder-current","v"+installed);setText("update-reminder-version","v"+u.available);fillUpdateNotes($("update-reminder-notes"),u.notes,3)}
 }
 renderUpdateHistory();
 let updateBusy=false,updateReading=false,updateEpoch=0,lastUpdateRead=0;

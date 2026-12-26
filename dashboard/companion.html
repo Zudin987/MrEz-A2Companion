@@ -49,9 +49,9 @@
   <div class="exit-actions"><button id="exit-cancel" type="button" autofocus>Cancel</button><button id="exit-tray" type="button">Minimize to tray</button><button id="exit-confirm" class="primary" type="button">Exit Companion</button></div>
 </dialog>
 <aside id="update-reminder" class="update-reminder" aria-labelledby="update-reminder-title" hidden>
-<header><div><small>SOFTWARE UPDATE</small><h2 id="update-reminder-title">Update available</h2></div><span id="update-reminder-version"></span></header>
-<ul id="update-reminder-notes" class="update-notes"></ul>
-<p>Only Companion restarts.</p>
+<header class="update-reminder-header"><span class="update-reminder-icon" aria-hidden="true">↑</span><div class="update-reminder-title"><h2 id="update-reminder-title">Update available</h2><div class="update-reminder-versions"><span id="update-reminder-current"></span><span aria-hidden="true">→</span><span id="update-reminder-version" role="status"></span></div></div></header>
+<section class="update-reminder-changes" aria-label="Release highlights"><h3>What’s new</h3><ul id="update-reminder-notes" class="update-notes"></ul></section>
+<p class="update-reminder-restart">Only Companion restarts.</p>
 <div class="update-actions"><button id="update-reminder-now" type="button" class="primary">Update now</button><button id="update-reminder-later" type="button">Later</button></div>
 <div class="update-reminder-links"><button id="update-reminder-details" type="button" class="quiet">View details</button><button id="update-reminder-skip" type="button" class="quiet">Skip this version</button></div>
 </aside></body></html>

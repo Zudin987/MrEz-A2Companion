@@ -276,6 +276,11 @@ try{
  await shell.evaluate(()=>{window.testGameState='offline';window.testUpdateStatus={phase:'available',message:'Update available',available:'9.0.0',auto:false,gameOpen:false,installable:true,prompt:true,notes:[{where:'Raid Assistant → Voice',change:'Try the new voice.'}]};});
  await shell.locator('#update-reminder').waitFor({state:'visible',timeout:15000});
  await shell.locator('#update-reminder-notes').getByText('Try the new voice.').waitFor();
+ assert.equal(await shell.locator('#update-reminder-version').textContent(),'v9.0.0');
+ assert.match(await shell.locator('#update-reminder-current').textContent(),/^v\d+\.\d+\.\d+$/);
+ assert(await shell.locator('#update-reminder-now').isVisible());
+ assert(await shell.locator('#update-reminder-later').isVisible());
+ await preview(shell,{path:path.join(output,'startup-update-reminder.png')});
  await shell.locator('#update-reminder-later').click();
  await shell.locator('#update-reminder').waitFor({state:'hidden'});
  assert.deepEqual(await shell.evaluate(()=>window.testReminder),{version:'9.0.0',skip:false});
