@@ -146,9 +146,8 @@ const MeterRender=(()=>{
   const track=el("span","meter-track"),bar=el("span","meter-bar"),trail=el("span","meter-motion-trail"),flareMask=el("span","meter-motion-mask"),flare=el("span","meter-motion-flare");flareMask.append(flare);const edge=el("span","meter-elemental-edge");edge.setAttribute("aria-hidden","true");bar.append(edge);track.append(trail,bar,flareMask);const rank=el("span","rank"),player=el("span","player"),icon=el("span","class-icon"),name=el("span","name"),power=el("span","power"),metric=numberCell("metric"),share=el("span","share");const death=el("span","player-deaths");player.append(icon,name,power,death);const now=numberCell("now-dps"),damage=numberCell("damage-col");line.append(track,rank,player,damage,now,metric,share);
   const entry={line,bar,edge,trail,flareMask,flare,rank,icon,name,power,death,metric,share,now,damage,job:null,data:r};return entry;
  }
- // One optional layer per owner. The art stays registered to the track
- // while the original bar, damage boundary and all hit targets remain intact.
- function syncAura(entry,row,p,active,fill){
+ // The native bar owns geometry, direction, opacity and fill interpolation.
+ function syncAura(entry,row,p,active){
   const {line}=entry;
   const enabled=row.own===true&&!row.dead&&p.auraTheme!=="off"&&p.auraIntensity>0
    &&(p.auraPlate||p.auraTexture||p.auraFrame||p.auraParticles);
@@ -168,11 +167,9 @@ const MeterRender=(()=>{
    const layer=el("span","aura-layer");
    layer.setAttribute("aria-hidden","true");
    layer.append(el("span","aura-art"),el("span","aura-light"),el("span","aura-sparks"));
-   entry.bar.parentElement.append(layer);
+   entry.bar.append(layer);
    entry.aura=layer;
   }
-  const cut=(1-fill)*100+"%";
-  if(entry.aura.style.getPropertyValue("--aura-cut")!==cut)entry.aura.style.setProperty("--aura-cut",cut);
   line.classList.toggle("aura-motion",active&&p.auraSpeed>0);
   if(entry.auraStyle===p)return;
   entry.auraStyle=p;
@@ -210,7 +207,7 @@ const MeterRender=(()=>{
   put(entry.share,MeterLogic.percentage(r,metric,leader,prefs.percentBasis));
   entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Share of tracked damage";
   const fill=String(MeterLogic.ratio(r,metric,leader,prefs.barBasis));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);const edgeActive=Number(fill)>0&&!r.dead;if(entry.edgeActive!==edgeActive){entry.edgeActive=edgeActive;entry.edge.hidden=!edgeActive;}rowEffects(entry,r,i,metric,prefs,ctx,Number(fill));
-  if(entry.aura||r.own===true)syncAura(entry,r,prefs,ctx.active,Number(fill));
+  if(entry.aura||r.own===true)syncAura(entry,r,prefs,ctx.active);
  }
  const fonts={default:'"Segoe UI Variable","Segoe UI",system-ui,sans-serif',segoe:'"Segoe UI",sans-serif',arial:'Arial,sans-serif',bahnschrift:'Bahnschrift,"Segoe UI",sans-serif',trebuchet:'"Trebuchet MS",sans-serif',georgia:'Georgia,serif',verdana:'Verdana,sans-serif',tahoma:'Tahoma,sans-serif',consolas:'Consolas,monospace'};
  const layout=new WeakMap();
