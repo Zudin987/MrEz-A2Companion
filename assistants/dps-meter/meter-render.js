@@ -147,16 +147,34 @@ const MeterRender=(()=>{
   const entry={line,bar,edge,trail,flareMask,flare,rank,icon,name,power,death,metric,share,now,damage,job:null,data:r};return entry;
  }
  // The native bar owns geometry, direction, opacity and fill interpolation.
+ // Shared by the actual owner and the theme swatches. Never fade the text itself.
+ function stylePlate(line,p){
+  if(!p?.auraPlate||!p.auraPlateOpacity){
+   line.classList.remove("aura-plate");
+   delete line.dataset.plate;
+   delete line.dataset.plateMotion;
+   line.style.removeProperty("--plate-alpha");
+   line.style.removeProperty("--plate-accent");
+   return;
+  }
+  line.classList.toggle("aura-plate",true);
+  line.dataset.plate=p.auraPlateStyle;
+  line.dataset.plateMotion=p.auraPlateMotion;
+  line.style.setProperty("--plate-alpha",String(p.auraPlateOpacity/100));
+  line.style.setProperty("--plate-accent",p.auraPlateTint==="custom"?p.auraPlateColor:
+   p.auraPlateTint==="neutral"?"#dde5ee":"var(--glint)");
+ }
  function syncAura(entry,row,p,active){
   const {line}=entry;
   const enabled=row.own===true&&!row.dead&&p.auraTheme!=="off"&&p.auraIntensity>0
-   &&(p.auraPlate||p.auraTexture||p.auraFrame||p.auraParticles);
+   &&((p.auraPlate&&p.auraPlateOpacity>0)||p.auraTexture||p.auraFrame||p.auraParticles);
   if(!enabled){
    if(entry.aura){
     entry.aura.remove();
     entry.aura=null;
     entry.auraStyle=null;
     delete line.dataset.aura;
+    stylePlate(line,null);
     line.classList.remove("aura-plate","aura-frame","aura-motion","aura-particles","aura-paint");
     line.style.removeProperty("--aura-strength");
     line.style.removeProperty("--aura-cycle");
@@ -174,7 +192,7 @@ const MeterRender=(()=>{
   if(entry.auraStyle===p)return;
   entry.auraStyle=p;
   if(line.dataset.aura!==p.auraTheme)line.dataset.aura=p.auraTheme;
-  line.classList.toggle("aura-plate",p.auraPlate);
+  stylePlate(line,p);
   line.classList.toggle("aura-frame",p.auraFrame);
   line.classList.toggle("aura-paint",p.auraTexture);
   line.classList.toggle("aura-particles",p.auraParticles);
@@ -445,7 +463,7 @@ const MeterRender=(()=>{
   if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
- return {fonts,render,el,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
+ return {fonts,render,el,stylePlate,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
 })();
 const MeterDetails=(()=>{
  const E=MeterRender.el,fmt=MeterLogic.fmt,rate=x=>Number.isFinite(x)?x.toFixed(1)+"%":"—",num=x=>Number.isFinite(x)?Math.round(x).toLocaleString("en-US"):"—";

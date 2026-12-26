@@ -600,7 +600,7 @@ console.log("PASS Global Season 2 boss enrage defaults");
   setAttribute(){},append(...nodes){this.children.push(...nodes);for(const node of nodes)node.parentElement=this},
   remove(){this.parentElement.children=this.parentElement.children.filter(n=>n!==this)}
  });
- const sync=vm.runInNewContext("("+source.slice(source.indexOf("function syncAura("),source.indexOf("function updateRow("))+")",{el:element});
+ const sync=vm.runInNewContext(source.slice(source.indexOf("function stylePlate("),source.indexOf("function updateRow("))+"\nsyncAura",{el:element});
  const line=element(),bar=element(),e={line,bar};
  line.classList.owner=line.classes;
  const self={own:true},defaults=m.appearanceDefaults;
@@ -610,7 +610,7 @@ console.log("PASS Global Season 2 boss enrage defaults");
  assert.equal(m.appearance({auraIntensity:-1}).auraIntensity,0);
  sync(e,self,defaults,true);
  assert.equal(bar.children.length,0);
- for(const theme of "dragon divine thunder void frost astral phoenix jade".split(" ")){
+ for(const theme of "dragon divine thunder void frost astral phoenix jade tide".split(" ")){
   const look=m.completeLook({auraTheme:theme,auraSpeed:75,auraParticles:false});
   assert.equal(m.activityLook(defaults,look,"dungeon").auraTheme,theme);
   assert.ok(meterHtml.includes('value="'+theme+'"'));
@@ -633,6 +633,42 @@ console.log("PASS Global Season 2 boss enrage defaults");
   assert.equal(bar.children.length,0);
   assert.equal(line.classes.size,0);
  }
+ const pairs={
+  rounded:["frost","frost"],combat:["divine","precision"],aurora:["astral","signature"],
+  "ember-atelier":["phoenix","edge"],tideglass:["tide","silk"]
+ };
+ for(const [key,look] of Object.entries(looks)){
+  const [theme,style]=pairs[key]||["off","silk"];
+  assert.equal(look.auraTheme,theme,key);
+  assert.equal(look.auraPlateStyle,style,key);
+  assert.equal(m.builtinPatch(look,"dungeon").auraTheme,theme);
+  assert.equal(m.builtinPatch(look,"standby").auraTheme,undefined);
+ }
+ const legacy=m.completeLook({auraTheme:"dragon",auraPlate:false});
+ assert.equal(legacy.auraPlate,false);
+ assert.equal(legacy.auraPlateStyle,"silk");
+ for(const style of ["silk","signature","precision","edge","frost"]){
+  const custom={...looks.aurora,auraPlateStyle:style,auraPlateOpacity:63,
+   auraPlateMotion:"enhanced",auraPlateTint:"custom",auraPlateColor:"#fea678"};
+  const saved=m.completeLook(JSON.parse(JSON.stringify(m.appearance(custom))));
+  const look=m.activityLook(looks.original,saved,"combat");
+  sync(e,self,look,true);
+  assert.equal(line.dataset.plate,style);
+  assert.equal(line.dataset.plateMotion,"enhanced");
+  assert.equal(line.style["--plate-alpha"],"0.63");
+  assert.equal(line.style["--plate-accent"],"#fea678");
+  const layer=e.aura;
+  sync(e,self,{...look,auraPlateOpacity:0},true);
+  assert.equal(line.dataset.plate,undefined);
+  assert.equal(line.style["--plate-accent"],undefined);
+  assert.equal(e.aura,layer);
+  sync(e,self,looks.original,true);
+  assert.equal(line.dataset.aura,undefined);
+ }
+ assert.equal(m.appearance({auraPlateColor:"url(fake)"}).auraPlateColor,undefined);
+ assert.equal(m.appearance({auraPlateStyle:"unknown"}).auraPlateStyle,undefined);
+ assert.equal(m.appearance({auraPlateOpacity:120}).auraPlateOpacity,100);
+ console.log("PASS nameplate styles, custom look round trips, cleanup and selective preset pairings");
  console.log("PASS Dynamic Aura themes, activity appearance, motion gating, owner and death lifecycle");
 }
 
