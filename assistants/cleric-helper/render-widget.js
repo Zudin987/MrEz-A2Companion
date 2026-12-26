@@ -1,8 +1,7 @@
 const hud=document.querySelector(".hud");
 const MAX_ROWS=5,MAX_NAME=48;
 const tiles=new Map();
-const HEALTH_TEXT={dead:"†",alive:"●",unknown:"?"};
-const RANGE_TEXT={near:"~",far:"FAR",unknown:""};
+const HEALTH_TEXT={dead:"☠",alive:"",unknown:""};
 function opacity(v){const n=Number(v);return Number.isFinite(n)?Math.max(20,Math.min(100,n)):90;}
 function healthOf(r){return r?.dead===true?"dead":r?.dead===false?"alive":"unknown";}
 function rangeOf(r){return r?.position===true?"near":r?.position===false?"far":"unknown";}
@@ -13,21 +12,25 @@ function describe(name,health,range){
 }
 function put(node,value){if(node.textContent!==value)node.textContent=value;}
 function createTile(){
- const tile=document.createElement("div"),name=document.createElement("span"),mark=document.createElement("span"),range=document.createElement("span");
+ const tile=document.createElement("div"),name=document.createElement("span"),mark=document.createElement("span");
  tile.className="tile";tile.setAttribute("role","listitem");
- name.className="name";mark.className="mark";mark.setAttribute("aria-hidden","true");range.className="range";range.setAttribute("aria-hidden","true");
- tile.append(name,mark,range);
- return {tile,name,mark,range};
+ name.className="name";mark.className="mark";mark.setAttribute("aria-hidden","true");
+ tile.append(name,mark);
+ return {tile,name,mark};
 }
 function updateTile(t,row){
  const raw=typeof row?.name==="string"?row.name.trim():"";
  const name=raw?raw.slice(0,MAX_NAME):"Unknown";
  const health=healthOf(row),range=rangeOf(row);
- put(t.name,name);put(t.mark,HEALTH_TEXT[health]);put(t.range,RANGE_TEXT[range]);
+ const signature=name+"|"+health+"|"+range;
+ if(t.signature===signature)return;
+ t.signature=signature;
+ put(t.name,name);put(t.mark,HEALTH_TEXT[health]);
  t.tile.classList.toggle("dead",health==="dead");
  t.tile.classList.toggle("alive",health==="alive");
  t.tile.classList.toggle("far",range==="far");
  t.tile.classList.toggle("near",range==="near");
+ t.tile.classList.toggle("range-unknown",range==="unknown");
  const label=describe(name,health,range);
  if(t.tile.title!==label)t.tile.title=label;
  if(t.tile.getAttribute("aria-label")!==label)t.tile.setAttribute("aria-label",label);
@@ -47,6 +50,7 @@ a2.on("widget",v=>{
  for(const [key,t] of tiles){if(!seen.has(key)){t.tile.remove();tiles.delete(key);}}
  const current=Array.from(hud.children);
  if(ordered.length!==current.length||ordered.some((node,i)=>node!==current[i]))hud.append(...ordered);
- hud.style.opacity=String(opacity(v?.opacity)/100);
- hud.hidden=ordered.length===0;
+ const alpha=String(opacity(v?.opacity)/100);
+ if(hud.style.opacity!==alpha)hud.style.opacity=alpha;
+ if(hud.hidden!==(ordered.length===0))hud.hidden=ordered.length===0;
 });

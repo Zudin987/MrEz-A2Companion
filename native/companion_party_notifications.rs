@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use std::{collections::VecDeque, sync::{Mutex, OnceLock, atomic::{AtomicBool, AtomicU64, Ordering}}, time::{Instant, Duration}};
 use tauri::{Emitter, Manager};
 use crate::app::AppState;
+use crate::entity::job_class::JobClass;
 
 const LABEL: &str = "party-notice";
 const KEY: &str = "companion.partyNotifications.v1";
@@ -19,7 +20,7 @@ const NOTICE_MIN_HEIGHT: f64 = 116.0;
 const NOTICE_TOP: f64 = 80.0;
 const NOTICE_MARGIN_X: f64 = 24.0;
 const NOTICE_MARGIN_BOTTOM: f64 = 12.0;
-const NOTICE_MAX_ROWS: usize = 9;
+const MAX_REQUESTS: usize = 128;
 const PREFS_SCHEMA: u8 = 1;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all="camelCase")]
@@ -59,7 +60,7 @@ struct Invite { kind:usize, key:[u64;3], name:String, job:Option<String>, cp:Opt
 fn le(data:&[u8])->u64{data.iter().enumerate().fold(0,|n,(i,b)|n|(u64::from(*b)<<(8*i)))}
 fn classify(op:&[u8], b:&[u8])->Option<Invite>{
     if op==[7,0x97] {
-        // Source layout: room u32, requester u32, four more u32 fields,
+        // Source layout: room u32, requester u32, unknown u32, class u32, two more u32 fields,
         // length-prefixed nickname, server u16 + four bytes, combat power u32.
         // Only a bounded, nonempty UTF-8 name and known world ID are accepted.
         if b.len()<36 || b.len()>160{return None}
@@ -70,7 +71,7 @@ fn classify(op:&[u8], b:&[u8])->Option<Invite>{
         if !(1000..=2999).contains(&server){return None}
         let name=std::str::from_utf8(&b[25..t]).ok()?;
         if name.trim()!=name||name.is_empty()||name.chars().count()>24||name.chars().any(char::is_control){return None}
-        return Some(Invite{kind:1,key:[room,requester|(server<<48),1],name:name.into(),job:None,cp:Some(le(&b[t+6..t+10]) as u32).filter(|v|*v>0),server:server as u16})
+        return Some(Invite{kind:1,key:[room,requester|(server<<48),1],name:name.into(),job:JobClass::from_roster_class(le(&b[12..16]) as u32).map(|j|format!("{j:?}")),cp:Some(le(&b[t+6..t+10]) as u32).filter(|v|*v>0),server:server as u16})
     }
     let (kind,s)=match op{[9,0x92]=>(0,0),[0x0e,0x97]=>(4,1),_=>return None};
     // b excludes opcode. Separate observed layouts, exact length and fixed tail checks.
@@ -93,17 +94,24 @@ struct Active { invite:Invite, id:u64, shown:Instant, next:Instant }
 struct Runtime {
     prefs:Prefs, session:Option<Session>, active:Option<Active>,
     requests:Vec<Active>, seen:VecDeque<(usize,[u64;3],Instant)>, pending:VecDeque<(Invite,Instant)>, serial:u64,
-    last_sound:Option<Instant>,
+    last_sound:Option<Instant>, identity_checked:Option<Instant>,
 }
 impl Runtime {
     fn sync(&mut self, session:Option<Session>)->bool{
         if self.session==session{return false}
-        let visible=self.active.take().is_some() || !self.requests.is_empty();
-        self.requests.clear();
+        let mut visible=self.active.take().is_some();
         self.pending.clear();
-        // Retain dedup across roster changes for the same character/connection.
-        let same=self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.port==b.port&&a.actor==b.actor&&a.server==b.server&&a.name==b.name&&a.epoch==b.epoch);
-        if !same{self.seen.clear()}
+        // A roster change is not a new finder listing. Keep applicants for the
+        // same authenticated leader/room, but never carry them to another room.
+        let same=self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.port==b.port&&a.actor==b.actor&&a.server==b.server&&a.name==b.name&&a.epoch==b.epoch&&a.dbid.zip(b.dbid).is_none_or(|(x,y)|x==y));
+        let same_room=same&&self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.finder.is_some()&&a.finder==b.finder);
+        let before=self.requests.len();
+        self.requests.retain(|a|same_room&&a.invite.kind==1);
+        visible|=before!=self.requests.len();
+        if !same{self.seen.clear();self.last_sound=None;}
+        else if !same_room{self.seen.retain(|(kind,_,_)|*kind!=1);}
+
+        self.identity_checked=None;
         self.session=session; visible
     }
     fn activate(&mut self,invite:Invite,now:Instant){
@@ -117,11 +125,13 @@ impl Runtime {
         // with the local player confirmed as leader, can yield a request toast.
         if invite.kind==1 && session.finder.map(u64::from)!=Some(invite.key[0]){return false}
         self.seen.retain(|(_,_,at)|now.saturating_duration_since(*at)<Duration::from_secs(120));
+        // The short packet dedup window must not expire a live applicant.
+        if self.requests.iter().any(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key){return false}
+        if matches!(invite.kind,1|3)&&self.requests.len()>=MAX_REQUESTS{return false}
         if self.seen.iter().any(|(k,key,_)|*k==invite.kind&&*key==invite.key)||self.active.as_ref().is_some_and(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key){return false}
         if self.seen.len()>=128{self.seen.pop_front();}
         self.seen.push_back((invite.kind,invite.key,now));
         if matches!(invite.kind,1|3){
-            if self.requests.len()>=8{self.requests.remove(0);}
             self.serial=self.serial.wrapping_add(1);
             self.requests.push(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval)});
             return true
@@ -130,6 +140,13 @@ impl Runtime {
         if self.pending.len()>=8{self.pending.pop_front();}
         self.pending.push_back((invite,now));false
     }
+    // Retransmissions can supply missing packet fields but must not add rows,
+    // change arrival order, or play the initial sound again.
+    fn refresh_request(&mut self,invite:&Invite)->bool{
+        if !matches!(invite.kind,1|3){return false}
+        let Some(id)=self.requests.iter().find(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key).map(|a|a.id) else{return false};
+        self.enrich(id,invite.job.clone(),invite.cp)
+    }
     fn advance(&mut self,now:Instant){
         self.active=None;
         while let Some((i,at))=self.pending.pop_front(){
@@ -137,7 +154,15 @@ impl Runtime {
         }
     }
     fn dismiss(&mut self,id:u64,now:Instant)->bool{
-        if let Some(i)=self.requests.iter().position(|a|a.id==id){self.requests.remove(i);return true}
+        if let Some(i)=self.requests.iter().position(|a|a.id==id){
+            let a=self.requests.remove(i);
+            // Suppress delayed retransmissions after a local dismissal, even
+            // when the original request arrived more than two minutes ago.
+            self.seen.retain(|(k,key,_)|*k!=a.invite.kind||*key!=a.invite.key);
+            if self.seen.len()>=128{self.seen.pop_front();}
+            self.seen.push_back((a.invite.kind,a.invite.key,now));
+            return true
+        }
         if self.active.as_ref().is_none_or(|a|a.id!=id){return false}
         self.advance(now);true
     }
@@ -145,7 +170,7 @@ impl Runtime {
     fn tick(&mut self,now:Instant)->(bool,bool){
         let before=self.requests.len();
         let prefs=&self.prefs;
-        self.requests.retain(|a|prefs.allows(a.invite.kind)&&(prefs.events[a.invite.kind].repeat||now.saturating_duration_since(a.shown)<Duration::from_secs(15)));
+        self.requests.retain(|a|prefs.allows(a.invite.kind));
         let changed=before!=self.requests.len();
         let mut due=false;
         for a in &mut self.requests{if prefs.events[a.invite.kind].repeat&&now>=a.next{a.next=now+Duration::from_secs(prefs.interval);due=true;}}
@@ -172,8 +197,8 @@ impl Runtime {
     fn enrich(&mut self,id:u64,job:Option<String>,cp:Option<u32>)->bool{
         let Some(a)=self.active.iter_mut().chain(self.requests.iter_mut()).find(|a|a.id==id) else{return false};
         let mut changed=false;
-        if job.is_some() && a.invite.job!=job{a.invite.job=job;changed=true;}
-        if a.invite.cp.is_none() && cp.is_some(){a.invite.cp=cp;changed=true;}
+        if a.invite.job.is_none() && job.is_some(){a.invite.job=job;changed=true;}
+        if a.invite.cp.is_none() && cp.is_some_and(|v|v>0){a.invite.cp=cp;changed=true;}
         changed
     }
     fn sound_gate(&mut self,now:Instant)->bool{
@@ -257,7 +282,7 @@ fn notice_top(work_height:f64)->f64{
     if work_height>=NOTICE_TOP+NOTICE_MIN_HEIGHT+NOTICE_MARGIN_BOTTOM{NOTICE_TOP}else{4.0_f64.min((work_height-NOTICE_MIN_HEIGHT).max(0.0))}
 }
 fn notice_size(count:usize,work_width:f64,work_height:f64)->(f64,f64){
-    let count=count.clamp(1,NOTICE_MAX_ROWS) as f64;
+    let count=count.max(1) as f64;
     let width=NOTICE_WIDTH.min((work_width-notice_margin_x(work_width)*2.0).max(1.0));
     let desired=(count*NOTICE_ROW_STEP+8.0).max(NOTICE_MIN_HEIGHT);
     let max_height=(work_height-notice_top(work_height)-NOTICE_MARGIN_BOTTOM).max(1.0);
@@ -337,12 +362,13 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
     let changed=r.sync(session);
     let kind=i.kind;
+    let refreshed=r.refresh_request(&i);
     let added=r.accept(i,now);
     tracing::debug!("Party notification kind={kind} accepted={added} session_ready={} session_changed={changed}",r.session.is_some());
     if added{sound(&mut r,now,false)}
     let enrichment=if added{Some((r.serial,r.session.clone()))}else{None};
     drop(r);
-    if changed||added{render(app)}
+    if changed||added||refreshed{render(app)}
     // Identity is cosmetic: never block packet processing or initial delivery.
     if let Some((id,expected_session))=enrichment{
         let app=app.clone();
@@ -369,10 +395,27 @@ pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
     if reset{tracing::debug!("Party notification session reset cleared visible notifications");}
     let (changed,due)=r.tick(now);
     if due{sound(&mut r,now,false)}
+    // An invitation may arrive before the sender's identity is observed. Retry
+    // unresolved cosmetics on the existing heartbeat, including promoted invites.
+    let missing:Vec<_>=if r.identity_checked.is_none_or(|at|now.saturating_duration_since(at)>=Duration::from_secs(1)){
+        r.identity_checked=Some(now);
+        r.active.iter().chain(r.requests.iter()).filter(|a|a.invite.job.is_none()||a.invite.cp.is_none()).map(|a|(a.id,a.invite.name.clone(),a.invite.server)).collect()
+    }else{Vec::new()};
+    let expected_session=r.session.clone();
     let active=r.active.is_some()||!r.requests.is_empty();
     let recover=active&&app.get_webview_window(LABEL).is_none_or(|w|!w.is_visible().unwrap_or(false));
     drop(r);
-    if reset||changed||recover{render(app)}
+    let mut enriched=false;
+    if !missing.is_empty(){if let Some(state)=app.try_state::<AppState>(){
+        for (id,name,server) in missing{
+            let (job,cp)=state.data_storage.companion_notification_identity(&name,server);
+            if job.is_none()&&cp.is_none(){continue}
+            let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+            if r.session!=expected_session{break}
+            enriched|=r.enrich(id,job,cp);
+        }
+    }}
+    if reset||changed||recover||enriched{render(app)}
 }
 #[tauri::command]
 pub fn companion_party_preferences(app:tauri::AppHandle,window:tauri::WebviewWindow, prefs:Option<Value>)->Result<Value,String>{
@@ -427,11 +470,26 @@ mod tests{
     }
     #[test]fn companion_notification_finder_request(){
         let mut b=vec![0;41];b[0]=1;b[4]=22;b[24]=6;b[25..31].copy_from_slice(b"Player");b[31..33].copy_from_slice(&1301u16.to_le_bytes());
+        b[12..16].copy_from_slice(&32u32.to_le_bytes());b[37..41].copy_from_slice(&185420u32.to_le_bytes());
         let request=classify(&[7,0x97],&b).unwrap();assert_eq!(request.kind,1);
+        assert_eq!(request.job.as_deref(),Some("Cleric"));assert_eq!(request.cp,Some(185420));
+        for (code,expected) in [(5,"Gladiator"),(12,"Templar"),(14,"Ranger"),(17,"Assassin"),(22,"Elementalist"),(28,"Sorcerer"),(36,"Chanter")]{
+            b[12..16].copy_from_slice(&(code as u32).to_le_bytes());assert_eq!(classify(&[7,0x97],&b).unwrap().job.as_deref(),Some(expected));
+        }
+        b[12..16].copy_from_slice(&999u32.to_le_bytes());assert!(classify(&[7,0x97],&b).unwrap().job.is_none());
         assert!(classify(&[7,0x97],&b[..40]).is_none());
         let mut r=Runtime::default();let now=Instant::now();let mut s=local();s.finder=None;r.sync(Some(s.clone()));assert!(!r.accept(request.clone(),now));
         s.finder=Some(2);r.sync(Some(s.clone()));assert!(!r.accept(request.clone(),now));
         s.finder=Some(1);r.sync(Some(s));assert!(r.accept(request.clone(),now));assert!(!r.accept(request,now));
+        let id=r.requests[0].id;assert!(!r.enrich(id,Some("Ranger".into()),Some(1)));
+        assert_eq!(r.requests[0].invite.job.as_deref(),Some("Cleric"));assert_eq!(r.requests[0].invite.cp,Some(185420));
+    }
+    #[test]fn companion_notification_late_identity(){
+        let now=Instant::now();let mut r=Runtime::default();r.sync(Some(local()));
+        let invite=classify(&[9,0x92],&fixture(false)).unwrap();assert!(r.accept(invite,now));
+        let id=r.serial;assert!(r.enrich(id,Some("Fighter".into()),Some(123456)));
+        assert_eq!(r.view()[0]["job"],"Fighter");assert_eq!(r.view()[0]["cp"],123456);
+        assert!(r.dismiss(id,now));assert!(!r.enrich(id,Some("Cleric".into()),None));
     }
     #[test]fn companion_notification_request_stack(){
         let now=Instant::now();let mut r=Runtime::default();r.sync(Some(local()));
@@ -440,7 +498,36 @@ mod tests{
         assert_eq!(r.view().as_array().unwrap().len(),2);let id=r.requests[0].id;assert!(r.dismiss(id,now));assert_eq!(r.requests.len(),1);
         assert_eq!(r.tick(now+Duration::from_secs(6)),(false,false));assert_eq!(r.requests.len(),1);
         assert_eq!(r.tick(now+Duration::from_millis(14_999)),(false,false));assert_eq!(r.requests.len(),1);
-        assert_eq!(r.tick(now+Duration::from_secs(15)),(true,false));assert!(r.view().is_null());
+        assert_eq!(r.tick(now+Duration::from_secs(15)),(false,false));assert_eq!(r.requests.len(),1);
+    }
+    #[test]fn companion_notification_queue_overflow_and_session(){
+        let now=Instant::now();let mut r=Runtime::default();let mut s=local();r.sync(Some(s.clone()));
+        let mut i=classify(&[9,0x92],&fixture(false)).unwrap();i.kind=1;
+        for n in 0..MAX_REQUESTS{
+            i.key[1]=100+n as u64;i.name=format!("Player {n}");
+            assert!(r.accept(i.clone(),now));
+        }
+        let first=r.requests[0].id;let last=r.requests[MAX_REQUESTS-1].id;
+        i.key[1]+=1;assert!(!r.accept(i.clone(),now));assert_eq!(r.requests.len(),MAX_REQUESTS);
+        assert_eq!(r.requests[0].id,first);assert_eq!(r.requests[MAX_REQUESTS-1].id,last);
+        assert_eq!(r.tick(now+Duration::from_secs(121)),(false,false));
+        let mut repeated=r.requests[0].invite.clone();repeated.cp=Some(245800);
+        assert!(r.refresh_request(&repeated));assert!(!r.accept(repeated.clone(),now+Duration::from_secs(121)));
+        assert_eq!(r.requests[0].id,first);assert_eq!(r.requests[0].invite.cp,Some(245800));
+        assert!(!r.enrich(first,None,Some(1)));
+        s.party+=1;assert!(!r.sync(Some(s.clone())));assert_eq!(r.requests.len(),MAX_REQUESTS);
+        assert!(r.dismiss(first,now+Duration::from_secs(122)));
+        assert!(!r.accept(repeated.clone(),now+Duration::from_secs(123)));
+        assert!(!r.enrich(first,Some("Cleric".into()),None));
+        assert!(r.accept(i,now+Duration::from_secs(123)));
+        assert_eq!(r.requests[0].invite.name,"Player 1");
+        s.finder=Some(2);assert!(r.sync(Some(s.clone())));assert!(r.requests.is_empty());
+        repeated.key[0]=2;assert!(r.accept(repeated.clone(),now+Duration::from_secs(124)));
+        s.epoch+=1;assert!(r.sync(Some(s.clone())));assert!(r.requests.is_empty());
+        assert!(r.accept(repeated.clone(),now+Duration::from_secs(125)));
+        assert!(r.sync(None));assert!(r.view().is_null());
+        r.sync(Some(s));assert!(r.accept(repeated,now+Duration::from_secs(126)));
+        let mut p=r.prefs.clone();p.events[1].enabled=false;assert!(r.set(p,now+Duration::from_secs(127)));assert!(r.view().is_null());
     }
     #[test]fn companion_notification_lifecycle(){
         let now=Instant::now();let i=classify(&[9,0x92],&fixture(false)).unwrap();let mut r=Runtime::default();
@@ -490,7 +577,7 @@ mod tests{
     #[test]fn companion_notification_window_layout(){
         assert_eq!(notice_size(1,1920.0,1040.0),(490.0,116.0));
         assert_eq!(notice_size(2,1920.0,1040.0),(490.0,224.0));
-        let (w,h)=notice_size(9,1366.0,728.0);assert_eq!(w,490.0);assert!(h>0.0&&h<=728.0-80.0-12.0+0.001);
+        let (w,h)=notice_size(128,1366.0,728.0);assert_eq!(w,490.0);assert!(h>0.0&&h<=728.0-80.0-12.0+0.001);
         let (w,h)=notice_size(2,400.0,250.0);assert!(w<=400.0);assert!(h<=250.0-80.0-12.0+0.001);assert!(h>0.0);
         assert_eq!(notice_size(3,400.0,250.0).1,notice_size(2,400.0,250.0).1);
         assert_eq!(notice_origin((0,0,1920,1040),1.0,490.0,116.0),(1920-490-24,80));

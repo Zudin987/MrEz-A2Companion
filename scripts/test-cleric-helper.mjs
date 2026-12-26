@@ -53,8 +53,7 @@ function widgetHarness() {
   assert.equal(w.hud.children.length, 3);
   const [alice, bob, cara] = w.hud.children;
   assert.equal(alice.children[0].textContent, 'Alice');
-  assert.equal(alice.children[1].textContent, '●');
-  assert.equal(alice.children[2].textContent, '~');
+  assert.equal(alice.children[1].textContent, '');
   assert(alice.classList.contains('alive') && alice.classList.contains('near'));
   assert(!alice.classList.contains('dead') && !alice.classList.contains('far') && !alice.classList.contains('ready'));
   assert.match(alice.title, /recently observed alive/);
@@ -62,14 +61,12 @@ function widgetHarness() {
   assert.match(alice.title, /Revival availability unknown/);
   assert.equal(alice.getAttribute('aria-label'), alice.title);
   assert.equal(alice.children[1].getAttribute('aria-hidden'), 'true');
-  assert.equal(alice.children[2].getAttribute('aria-hidden'), 'true');
-  assert.equal(bob.children[1].textContent, '†');
-  assert.equal(bob.children[2].textContent, 'FAR');
+  assert.equal(bob.children[1].textContent, '☠');
   assert(bob.classList.contains('dead') && bob.classList.contains('far') && !bob.classList.contains('alive') && !bob.classList.contains('near'));
   assert.match(bob.title, /recently observed dead/);
   assert.match(bob.title, /outside estimated range/);
-  assert.equal(cara.children[1].textContent, '?');
-  assert.equal(cara.children[2].textContent, '');
+  assert.equal(cara.children[1].textContent, '');
+  assert(cara.classList.contains('range-unknown'));
   assert(!cara.classList.contains('dead') && !cara.classList.contains('alive') && !cara.classList.contains('far') && !cara.classList.contains('near'));
   assert.match(cara.title, /health unknown/);
   assert.match(cara.title, /range unknown/);
@@ -100,7 +97,7 @@ function widgetHarness() {
   assert.equal(w.hud.children.length, 2);
   assert.equal(w.hud.children[0], cara);
   assert.equal(w.hud.children[1], alice);
-  assert.equal(cara.children[1].textContent, '●', 'first duplicate wins');
+  assert.equal(cara.children[1].textContent, '', 'first duplicate wins');
   assert.equal(w.hud.style.opacity, '1');
 
   // Six distinct rows are capped at five; markup is text-only.
@@ -131,6 +128,8 @@ function widgetHarness() {
   assert.match(css, /html,body\{background:transparent!important/);
   assert.match(css, /\.hud\{[^}]*background:transparent!important/);
   assert.match(css, /\.hud\[hidden\]\{display:none!important\}/);
+  assert.match(css, /\.tile\{[^}]*background:transparent/);
+  assert.match(css, /\.tile\.far\{border-color:#f0b35a/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
   assert.doesNotMatch(css, /\.ready\b|@keyframes/);
   assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /\.ready\b|HEALTH_TEXT=\{[^}]*ready/i);
@@ -185,8 +184,8 @@ function pluginHarness(stored, options = {}) {
   const p = pluginHarness({ overlay: true, lock: true, opacity: 42 });
   await p.flush();
   assert.equal(p.overlayCalls[0].name, 'party');
-  assert.equal(p.overlayCalls[0].size.width, 720);
-  assert.equal(p.overlayCalls[0].size.height, 32);
+  assert.equal(p.overlayCalls[0].size.width, 600);
+  assert.equal(p.overlayCalls[0].size.height, 28);
   assert.equal(p.nodes.get('overlay').disabled, false);
   assert.equal(p.nodes.get('overlay').checked, true);
   assert.equal(p.nodes.get('lock').checked, true);
@@ -211,6 +210,9 @@ function pluginHarness(stored, options = {}) {
   assert.equal(p.timers.size, 1);
   p.handlers.get('game')({ running: true });
   assert.equal(p.timers.size, 1, 'game still running keeps roster');
+  p.handlers.get('clericRoster')([]);
+  assert.equal(p.timers.size, 0, 'empty snapshot does not schedule stale timer');
+  p.handlers.get('clericRoster')(rows);
   p.handlers.get('game')({ running: false });
   assert.equal(p.timers.size, 0);
   assert.equal(p.overlayCalls.at(-1), null);
@@ -293,6 +295,9 @@ for (const [stored, expected] of [
   assert.match(block, /party!=party_gen\|\|zone!=zone_gen\|\|inst!=inst_gen\|\|own_party!=party_gen\|\|own_zone!=zone_gen\|\|own_inst!=inst_gen/);
   assert.match(block, /map==0\|\|current_map\.and_then\(\|m\|u32::try_from\(m\)\.ok\(\)\)!=Some\(map\)/);
   assert.match(block, /distance\.is_finite\(\)/);
+  assert.match(block, /own_instance!=instance/);
+  assert.match(block, /cleric_positions\.remove\(&key\)/);
+  assert.match(block, /own_party_sample/);
   assert.match(block, /if matches!\(opcode,\[0x1c,0x92\]\|\[0x23,0x36\]/);
   assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /eligible/);
   assert.doesNotMatch(read('assistants/cleric-helper/plugin.js'), /eligible/);

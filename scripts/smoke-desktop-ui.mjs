@@ -2065,6 +2065,14 @@ try{
    await page.evaluate(()=>showPartyNotice([{id:2,kind:'partyRequest',name:'Test player',job:'Cleric',cp:123456,repeat:false},{id:3,kind:'forceRequest',name:'Other player',job:'Ranger',cp:98765,repeat:false}]));
    await page.getByText('Force join request').waitFor();assert.equal(await page.locator('.notice-row').count(),2);assert.equal(await page.locator('.icon img').count(),2);assert(await page.locator('.notice-row').nth(0).locator('.meta').getByText('Cleric',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(0).locator('.power-value').getByText('123,456',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(1).locator('.power-value').getByText('98,765',{exact:true}).isVisible());
    assert(await page.evaluate(()=>[...document.querySelectorAll('.notice-row')].every(e=>e.getBoundingClientRect().bottom<=innerHeight)));
+   await page.evaluate(()=>showPartyNotice(Array.from({length:12},(_,i)=>({id:10+i,kind:'partyRequest',name:'Applicant '+i,cp:i===4||i===10?250000:i===0?null:100000+i}))));
+   await page.locator('.notice-row').nth(11).waitFor({state:'attached'});
+   assert.equal(await page.locator('.notice-row').count(),12);
+   assert.equal(await page.locator('.highest-cp').count(),2);
+   assert(await page.evaluate(()=>{const m=document.getElementById('notice');return m.scrollHeight>m.clientHeight;}));
+   await page.locator('.notice-row').nth(11).scrollIntoViewIfNeeded();
+   assert(await page.locator('.notice-row').nth(11).locator('button').isVisible());
+
 
   }catch(error){recordFailure('party-notifications',error);}finally{await page.close();}
  }
