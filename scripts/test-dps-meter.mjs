@@ -323,6 +323,7 @@ assert.equal(Accuracy.decode({...ranking(1,2,3),type:5}),null);
 assert.equal(Accuracy.decode({...ranking(1,2,3),recordBytes:rankingBytes('{"kill_count":-1,"death_count":2,"assist_count":3}')}),null);
 assert(accuracy.observe(ranking(10,5,20),{character:who,at:t},who,local(1,1,2),t));
 assert.equal(accuracy.view().official.assist,0);
+assert.equal(accuracy.officialFor(who).assist,20);assert.equal(accuracy.officialFor({...who,serverId:1302}),null);
 assert(accuracy.observe(ranking(10,5,21),{character:who,at:t+1000},who,local(1,1,2),t+1000));
 assert.equal(accuracy.view().difference.assist,-1);
 assert(accuracy.observe(ranking(10,5,21),{character:who,at:t+2000},who,local(1,1,3),t+2000));
@@ -334,7 +335,7 @@ assert(accuracy.observe(ranking(10,5,22),{character:who,at:t},who,local(1,1,3),t
 assert.equal(accuracy.view().samples,3);
 assert(accuracy.observe(ranking(0,0,0),{character:who,at:t+31000},who,local(1,1,3),t+31000));
 assert.equal(accuracy.view().official.assist,0);assert.equal(accuracy.view().difference.assist,0);
-accuracy.reset();assert.equal(accuracy.view().server,null);assert.equal(accuracy.view().samples,0);
+accuracy.reset();assert.equal(accuracy.officialFor(who),null);assert.equal(accuracy.view().server,null);assert.equal(accuracy.view().samples,0);
 console.log("PASS personal ranking KDA diagnostic validation, deltas, replay, identity, and reset");
 
 assert.equal(m.appearance({barFill:"ink"}).barFill,"ink");assert.equal(m.cosmeticPatch({barFill:"ink",opacity:88}).barFill,"ink");assert.equal(m.cosmeticPatch({barFill:"ink",opacity:88}).opacity,undefined);
