@@ -12,6 +12,7 @@ use crate::entity::job_class::JobClass;
 
 const LABEL: &str = "party-notice";
 const KEY: &str = "companion.partyNotifications.v1";
+const POSITION_KEY: &str = "companion.partyNotificationPosition.v1";
 const KINDS: [&str;10] = ["partyInvite","partyRequest","forceInvite","forceRequest","dungeonInvite","partyReady","forceReady","arenaReady","battlefieldReady","matchCancelled"];
 const SOUNDS: [&str;6] = ["doublePing","softPop","crystalTap","digitalChirp","bellTick","arcadeBlip"];
 const NOTICE_WIDTH: f64 = 490.0;
@@ -94,7 +95,7 @@ struct Active { invite:Invite, id:u64, shown:Instant, next:Instant }
 struct Runtime {
     prefs:Prefs, session:Option<Session>, active:Option<Active>,
     requests:Vec<Active>, seen:VecDeque<(usize,[u64;3],Instant)>, pending:VecDeque<(Invite,Instant)>, serial:u64,
-    last_sound:Option<Instant>, identity_checked:Option<Instant>,
+    last_sound:Option<Instant>, identity_checked:Option<Instant>, preview_until:Option<Instant>,
 }
 impl Runtime {
     fn sync(&mut self, session:Option<Session>)->bool{
@@ -209,6 +210,14 @@ impl Runtime {
         let rows:Vec<_>=self.active.iter().chain(self.requests.iter()).map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"job":a.invite.job,"cp":a.invite.cp,"repeat":self.prefs.events[a.invite.kind].repeat})).collect();
         if rows.is_empty(){Value::Null}else{json!(rows)}
     }
+    // Sample content is never inserted into the live queue or sound lifecycle.
+    fn display_view(&mut self)->Value{
+        let live=self.view();
+        if !live.is_null(){self.preview_until=None;return live}
+        if self.preview_until.is_some_and(|until|Instant::now()<until){
+            json!([{"id":0,"kind":"partyRequest","name":"Preview player","job":"Cleric","cp":245800,"preview":true}])
+        }else{Value::Null}
+    }
 }
 static STATE:OnceLock<Mutex<Runtime>>=OnceLock::new();
 fn runtime()->&'static Mutex<Runtime>{STATE.get_or_init(||Mutex::new(Runtime::default()))}
@@ -301,14 +310,19 @@ fn notice_origin(work:(i32,i32,u32,u32),scale:f64,width:f64,height:f64)->(i32,i3
     (x,y)
 }
 fn layout_notice(app:&tauri::AppHandle,w:&tauri::WebviewWindow,count:usize){
-    let monitor=app.primary_monitor().ok().flatten().or_else(||w.current_monitor().ok().flatten());
+    let saved=app.try_state::<AppState>().and_then(|s|s.settings.get(POSITION_KEY)).and_then(|s|serde_json::from_str::<(i32,i32)>(&s).ok());
+    let monitor=saved.and_then(|(x,y)|app.available_monitors().ok()?.into_iter().find(|m|{let a=m.work_area();x>=a.position.x&&y>=a.position.y&&(x as i64)<a.position.x as i64+a.size.width as i64&&(y as i64)<a.position.y as i64+a.size.height as i64}))
+        .or_else(||app.primary_monitor().ok().flatten()).or_else(||w.current_monitor().ok().flatten());
     if let Some(m)=monitor{
         let scale=m.scale_factor();
         let scale=if scale.is_finite()&&scale>0.0{scale}else{1.0};
         let area=m.work_area();
         let work=(area.position.x,area.position.y,area.size.width,area.size.height);
         let (width,height)=notice_size(count,area.size.width as f64/scale,area.size.height as f64/scale);
-        let (x,y)=notice_origin(work,scale,width,height);
+        let (x,y)=saved.map(|(x,y)|{
+            let (wx,wy,ww,wh)=work;
+            (x.clamp(wx,wx+(ww as i32-(width*scale).round() as i32).max(0)),y.clamp(wy,wy+(wh as i32-(height*scale).round() as i32).max(0)))
+        }).unwrap_or_else(||notice_origin(work,scale,width,height));
         if let Err(e)=w.set_position(tauri::PhysicalPosition::new(x,y)){tracing::warn!("Party notification position failed: {e}");}
         if let Err(e)=w.set_size(tauri::LogicalSize::new(width,height)){tracing::warn!("Party notification resize failed: {e}");}
     }else{
@@ -323,11 +337,12 @@ fn render(app:&tauri::AppHandle){
     tauri::async_runtime::spawn(async move{
         loop{
             let revision=REV.load(Ordering::SeqCst);
-            let view=runtime().lock().unwrap_or_else(|e|e.into_inner()).view();
+            let view=runtime().lock().unwrap_or_else(|e|e.into_inner()).display_view();
             if view.is_null(){
                 if let Some(w)=app.get_webview_window(LABEL){let _=w.close();}
             }else{
-                if app.get_webview_window(LABEL).is_none(){
+                let creating=app.get_webview_window(LABEL).is_none();
+                if creating{
                     let builder=crate::platform::window::share_process(tauri::WebviewWindowBuilder::new(&app,LABEL,tauri::WebviewUrl::App("party-notice.html".into())),crate::platform::ProcessGroup::Plugins)
                         .title("Party & Matchmaking").inner_size(NOTICE_WIDTH,NOTICE_MIN_HEIGHT).resizable(false).decorations(false).always_on_top(true).skip_taskbar(true).focused(false).focusable(false).transparent(true).shadow(false).visible(false).background_color(tauri::window::Color(0,0,0,0));
                     let front=crate::platform::window::front_window();
@@ -342,7 +357,7 @@ fn render(app:&tauri::AppHandle){
                 if let Err(e)=app.emit_to(LABEL,"party-notice-changed",view.clone()){tracing::warn!("Party notification emit failed: {e}");}
                 if let Some(w)=app.get_webview_window(LABEL){
                     let count=view.as_array().map_or(1,Vec::len);
-                    layout_notice(&app,&w,count);
+                    if creating||!view.get(0).and_then(|v|v.get("preview")).and_then(Value::as_bool).unwrap_or(false){layout_notice(&app,&w,count);}
                     if let Err(e)=w.show(){tracing::warn!("Party notification show failed: {e}");}
                 }
             }
@@ -438,6 +453,41 @@ pub fn companion_party_preview(app:tauri::AppHandle,window:tauri::WebviewWindow)
     if window.label()!="settings"{return Err("Settings window required".into())}
     init(&app);sound(&mut runtime().lock().unwrap_or_else(|e|e.into_inner()),Instant::now(),true);Ok(())
 }
+fn save_preview_position(app:&tauri::AppHandle,window:&tauri::WebviewWindow){
+    if let (Ok(p),Some(state))=(window.outer_position(),app.try_state::<AppState>()){
+        if let Ok(value)=serde_json::to_string(&(p.x,p.y)){state.settings.set(POSITION_KEY,&value);}
+    }
+}
+#[tauri::command]
+pub fn companion_party_overlay_preview(app:tauri::AppHandle,window:tauri::WebviewWindow,action:String)->Result<(),String>{
+    init(&app);
+    match (window.label(),action.as_str()){
+        ("settings","start")=>{
+            let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+            if !r.view().is_null(){return Err("Dismiss live notifications before previewing their position.".into())}
+            if r.preview_until.is_some_and(|until|Instant::now()<until){return Ok(())}
+            let until=Instant::now()+Duration::from_secs(30);
+            r.preview_until=Some(until);drop(r);render(&app);
+            tauri::async_runtime::spawn(async move{
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+                if r.preview_until!=Some(until){return}
+                r.preview_until=None;
+                // Expiry never dismisses or changes a live notification.
+                drop(r);render(&app);
+            });
+            Ok(())
+        },
+        (LABEL,"drag"|"finish")=>{
+            let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+            if !r.view().is_null()||!r.preview_until.is_some_and(|until|Instant::now()<until){return Err("Preview is no longer active.".into())}
+            if action=="drag"{drop(r);crate::platform::window::start_drag(&window);}
+            else{r.preview_until=None;drop(r);save_preview_position(&app,&window);render(&app);}
+            Ok(())
+        },
+        _=>Err("Invalid notification preview action".into())
+    }
+}
 #[tauri::command]
 pub fn companion_party_notice(app:tauri::AppHandle,window:tauri::WebviewWindow,id:Option<u64>)->Result<Value,String>{
     if window.label()!=LABEL{return Err("Notification window required".into())}
@@ -447,7 +497,7 @@ pub fn companion_party_notice(app:tauri::AppHandle,window:tauri::WebviewWindow,i
     let changed=id.is_some_and(|id|r.dismiss(id,now));
     // Only a newly promoted pending invitation gets a fresh sound cue.
     if changed&&r.active.as_ref().map(|a|a.id)!=was_active&&r.active.is_some(){sound(&mut r,now,false)}
-    let view=r.view();drop(r);
+    let view=r.display_view();drop(r);
     if changed{render(&app)}
     Ok(view)
 }
@@ -573,6 +623,20 @@ mod tests{
         assert!(r.accept(force,now));
         assert_eq!(r.tick(now+Duration::from_secs(5)),(false,false));
         assert_eq!(r.tick(now+Duration::from_secs(6)),(true,false));assert!(r.active.is_none());
+    }
+    #[test]fn companion_notification_preview_is_not_a_live_request(){
+        let mut r=Runtime::default();
+        r.preview_until=Some(Instant::now()+Duration::from_secs(30));
+        assert!(r.view().is_null());
+        assert_eq!(r.display_view()[0]["preview"],true);
+        assert!(r.active.is_none()&&r.requests.is_empty());
+        let now=Instant::now();r.sync(Some(local()));
+        assert!(r.accept(classify(&[9,0x92],&fixture(false)).unwrap(),now));
+        assert!(r.display_view()[0].get("preview").is_none());
+        assert!(r.preview_until.is_none());
+        let id=r.active.as_ref().unwrap().id;assert!(r.dismiss(id,now));
+        r.preview_until=Some(Instant::now()-Duration::from_secs(1));
+        assert!(r.display_view().is_null());
     }
     #[test]fn companion_notification_window_layout(){
         assert_eq!(notice_size(1,1920.0,1040.0),(490.0,116.0));

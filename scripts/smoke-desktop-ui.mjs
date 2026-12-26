@@ -170,6 +170,7 @@ try{
     if(args?.prefs)window.partyPrefs=structuredClone(args.prefs);return structuredClone(window.partyPrefs);
    }
    if(command==='companion_party_preview'){window.partyPreviewVolume=window.partyPrefs.volume;return null;}
+   if(command==='companion_party_overlay_preview'){window.partyOverlayPreview=args.action;return null;}
    if(command==='get_settings')return fresh?{'companion.firstRun.v2':'true'}:{};
    return null;
   }}};
@@ -266,6 +267,7 @@ try{
  await shell.waitForFunction(()=>window.partyPrefs?.volume===37&&!document.querySelector('#party-notify-preview').disabled);
  assert.equal(await shell.locator('#party-notify-volume-value').textContent(),'37%');
  await shell.locator('#party-notify-preview').click();await shell.waitForFunction(()=>window.partyPreviewVolume===37);
+ await shell.locator('#party-notify-overlay-preview').click();await shell.waitForFunction(()=>window.partyOverlayPreview==='start');
  await preview(shell,{path:path.join(output,'party-notification-settings.png')});
  await shell.locator('#preference-pages-updates-tab').click();
  await shell.locator('#update-unsigned').waitFor({state:'visible'});assert.equal(await shell.locator('#update-unsigned').isChecked(),false);assert.equal(await shell.locator('#update-install').isDisabled(),true);
@@ -1209,6 +1211,13 @@ try{
    assert.deepEqual(errors,[],name+' runtime errors');
   };
   await check();
+  if(name==='cleric-helper'){
+   await frame.locator('#preview').click();
+   await frame.locator('#preview-status').filter({hasText:'Drag the sample roster'}).waitFor();
+   await frame.locator('#preview').click();
+   await frame.locator('#preview-status').filter({hasText:'Preview ended'}).waitFor();
+   await preview(page,{path:path.join(output,'cleric-helper-settings.png')});
+  }
   if(name==='combat-pulse'){
    await frame.locator('body[data-pulse-ready=true]').waitFor();
    const toggle=frame.locator('#overlay');
@@ -2070,7 +2079,7 @@ try{
   try{
    await page.addInitScript(()=>{
     let value={id:1,kind:'partyRequest',name:'VeryLongCharacterName123',repeat:true};let handler;
-    window.__TAURI__={event:{listen:async(_,cb)=>{handler=cb;return ()=>{}}},core:{invoke:async(_,args)=>{if(args.id){window.dismissed=args.id;value=null;}return value;}}};
+    window.__TAURI__={event:{listen:async(_,cb)=>{handler=cb;return ()=>{}}},core:{invoke:async(command,args)=>{if(command==='companion_party_overlay_preview'){window.previewAction=args.action;if(args.action==='finish')value=null;return null;}if(args.id){window.dismissed=args.id;value=null;}return value;}}};
     window.showPartyNotice=v=>{value=v;handler?.({payload:v})};
    });
    await page.goto('http://127.0.0.1:'+server.address().port+'/party-notice.html');
@@ -2079,6 +2088,14 @@ try{
    assert(await page.evaluate(()=>[document.documentElement,document.body,document.querySelector('main')].every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')));
    await preview(page,{path:path.join(output,'party-notification-transparent.png'),omitBackground:true});
    await page.locator('button').click();await page.locator('#notice').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.dismissed),1);
+   await page.evaluate(()=>showPartyNotice([{id:0,kind:'partyRequest',name:'Preview player',job:'Cleric',cp:245800,preview:true}]));
+   await page.locator('.notice-row.preview').waitFor();
+   await page.locator('.notice-row.preview .name').click();
+   await page.waitForFunction(()=>window.previewAction==='drag');
+   await page.getByRole('button',{name:'Save position and close preview'}).click();
+   await page.locator('#notice').waitFor({state:'hidden'});
+   assert.equal(await page.evaluate(()=>window.previewAction),'finish');
+
    await page.setViewportSize({width:490,height:224});
    await page.evaluate(()=>showPartyNotice([{id:2,kind:'partyRequest',name:'Test player',job:'Cleric',cp:123456,repeat:false},{id:3,kind:'forceRequest',name:'Other player',job:'Ranger',cp:98765,repeat:false}]));
    await page.getByText('Force join request').waitFor();assert.equal(await page.locator('.notice-row').count(),2);assert.equal(await page.locator('.icon img').count(),2);assert(await page.locator('.notice-row').nth(0).locator('.meta').getByText('Cleric',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(0).locator('.power-value').getByText('123,456',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(1).locator('.power-value').getByText('98,765',{exact:true}).isVisible());

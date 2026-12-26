@@ -9,7 +9,7 @@ const cards=new Map(),requests=new Set(['partyRequest','forceRequest']);
 const knownCP=v=>Number.isFinite(v)&&v>0?v:0;
 function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function build(v){
- const kind=typeof v.kind==='string'?v.kind:'',alert=alerts.has(kind);
+ const kind=typeof v.kind==='string'?v.kind:'',alert=alerts.has(kind),preview=v.preview===true;
  const job=typeof v.job==='string'?v.job.trim().toLowerCase():'',key=({guardian:'templar',elementalist:'spiritmaster',fighter:'brawler'})[job]||job;
  const known=Object.hasOwn(icons,key),label=known?(job==='fighter'?'Brawler':job[0].toUpperCase()+job.slice(1)):'';
  const card=el('article',alert?'notice-row alert':'notice-row');card.style.setProperty('--accent',alert?'#ffe1a0':colors[key]||'#e8d5aa');
@@ -20,10 +20,11 @@ function build(v){
  copy.append(el('p','meta',alert?(kind==='matchCancelled'?'Queue ended':'Respond in game'):(label||'Unknown class')));
  card.append(icon,copy);
  if(!alert){const power=el('div','power'),value=knownCP(v.cp);power.append(el('p','power-label','COMBAT POWER'));power.append(el('p',value>0?'power-value':'power-value missing',value>0?value.toLocaleString('en-US'):'—'));card.append(power);}
- const button=el('button','','×');button.type='button';button.title='Dismiss notification';button.setAttribute('aria-label','Dismiss '+(v.name||titles[kind]||'notification'));
- button.onclick=async()=>{if(button.disabled)return;button.disabled=true;try{const rev=updates;const next=await invoke('companion_party_notice',{id:v.id});if(rev===updates)show(next);}catch{button.disabled=false;}};
+ if(preview){card.classList.add('preview');card.title='Drag to position the notification';card.onpointerdown=e=>{if(e.button===0&&!e.target.closest('button'))void invoke('companion_party_overlay_preview',{action:'drag'}).catch(()=>{});};}
+ const button=el('button','',preview?'✓':'×');button.type='button';button.title=preview?'Save position and close preview':'Dismiss notification';button.setAttribute('aria-label',preview?button.title:'Dismiss '+(v.name||titles[kind]||'notification'));
+ button.onclick=async()=>{if(button.disabled)return;button.disabled=true;try{const rev=updates;const next=preview?await invoke('companion_party_overlay_preview',{action:'finish'}):await invoke('companion_party_notice',{id:v.id});if(rev===updates)show(next);}catch{button.disabled=false;}};
  card.append(button);
- return {node:card,button,heading:copy.children[0],powerLabel:alert?null:card.children[2].children[0],signature:JSON.stringify([kind,String(v.name||''),String(v.job||''),Number(v.cp)||0])};
+ return {node:card,button,heading:copy.children[0],powerLabel:alert?null:card.children[2].children[0],signature:JSON.stringify([kind,String(v.name||''),String(v.job||''),Number(v.cp)||0,v.preview===true])};
 }
 function show(value){
  const rows=(Array.isArray(value)?value:value?[value]:[]).filter(v=>v&&typeof v==='object');
@@ -34,13 +35,13 @@ function show(value){
   if(requests.has(v.kind))highest.set(v.kind,Math.max(highest.get(v.kind)||0,knownCP(v.cp)));
  });
  for(const [key,v] of unique){
-  const signature=JSON.stringify([typeof v.kind==='string'?v.kind:'',String(v.name||''),String(v.job||''),Number(v.cp)||0]);
+  const signature=JSON.stringify([typeof v.kind==='string'?v.kind:'',String(v.name||''),String(v.job||''),Number(v.cp)||0,v.preview===true]);
   let entry=cards.get(key);
   if(!entry||entry.signature!==signature){const next=build(v);if(entry)entry.node.replaceWith(next.node);entry=next;entry.signature=signature;cards.set(key,entry);}
   if(requests.has(v.kind)){
    const position=(positions.get(v.kind)||0)+1;positions.set(v.kind,position);
    const best=knownCP(v.cp)>0&&knownCP(v.cp)===highest.get(v.kind);
-   entry.heading.textContent=titles[v.kind]+' · #'+position;
+   entry.heading.textContent=v.preview?'Preview · drag to move':titles[v.kind]+' · #'+position;
    if(best)entry.node.classList.add('highest-cp');else entry.node.classList.remove('highest-cp');
    entry.powerLabel.textContent=best?'♛ TOP CP':'COMBAT POWER';
   }

@@ -293,6 +293,18 @@ function cardParts(card) {
 }
 
 {
+  const h=noticeHarness(async()=>null);await h.flush();
+  h.emit([{id:0,kind:'partyRequest',name:'Preview player',job:'Cleric',cp:245800,preview:true}]);
+  const card=h.root.children[0];assert(card.classList.contains('preview'));
+  assert.equal(card.children[1].children[0].textContent,'Preview · drag to move');
+  card.onpointerdown({button:0,target:{closest:()=>null}});await h.flush();
+  assert.equal(h.invokeCalls.at(-1).command,'companion_party_overlay_preview');
+  assert.equal(h.invokeCalls.at(-1).args.action,'drag');
+  await card.children.at(-1).onclick();
+  assert.equal(h.invokeCalls.at(-1).args.action,'finish');
+  assert.equal(h.root.hidden,true);
+}
+{
   const html = read('dashboard/party-notice.html');
   assert.match(html, /<html lang="en">/);
   assert.match(html, /<meta name="viewport" content="width=device-width,initial-scale=1">/);
