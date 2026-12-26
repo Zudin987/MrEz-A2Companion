@@ -276,6 +276,25 @@ try{
  await shell.evaluate(()=>{window.testGameState='offline';window.testUpdateStatus={phase:'available',message:'Update available',available:'9.0.0',auto:false,gameOpen:false,installable:true,prompt:true,notes:[{where:'Raid Assistant → Voice',change:'Try the new voice.'}]};});
  await shell.locator('#update-reminder').waitFor({state:'visible',timeout:15000});
  await shell.locator('#update-reminder-notes').getByText('Try the new voice.').waitFor();
+ assert.equal(await shell.locator('#update-reminder-version').textContent(),'v9.0.0');
+ assert.match(await shell.locator('#update-reminder-current').textContent(),/^v\d+\.\d+\.\d+$/);
+ assert(await shell.locator('#update-reminder-now').isVisible());
+ assert(await shell.locator('#update-reminder-later').isVisible());
+ await preview(shell,{path:path.join(output,'startup-update-reminder.png')});
+ // Keep the non-modal reminder centred inside the usable workspace, not the screen edge.
+ for(const [width,height] of [[1107,999],[760,540],[480,480],[360,360],[520,320]]){
+  await shell.setViewportSize({width,height});
+  const bounds=await shell.locator('#update-reminder').evaluate(e=>{
+   const r=e.getBoundingClientRect(),w=document.querySelector('.workspace').getBoundingClientRect(),h=document.querySelector('.workspace > header').getBoundingClientRect();
+   return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,workspaceLeft:w.left,workspaceRight:w.right,workspaceBottom:w.bottom,headerBottom:h.bottom};
+  });
+  assert(bounds.left>=bounds.workspaceLeft+7&&bounds.right<=bounds.workspaceRight-7,'Update reminder overlaps navigation or window edge');
+  assert(bounds.top>=bounds.headerBottom&&bounds.bottom<=bounds.workspaceBottom-7,'Update reminder overlaps header or window edge');
+  assert(Math.abs((bounds.left+bounds.right)-(bounds.workspaceLeft+bounds.workspaceRight))<=2,'Update reminder is not centred');
+  await shell.locator('#update-reminder-skip').scrollIntoViewIfNeeded();
+  assert(await shell.locator('#update-reminder-skip').evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest('#update-reminder').getBoundingClientRect();return r.top>=p.top&&r.bottom<=p.bottom&&r.left>=p.left&&r.right<=p.right}),'Update reminder actions are inaccessible');
+ }
+ await shell.setViewportSize({width:1107,height:999});
  await shell.locator('#update-reminder-later').click();
  await shell.locator('#update-reminder').waitFor({state:'hidden'});
  assert.deepEqual(await shell.evaluate(()=>window.testReminder),{version:'9.0.0',skip:false});
@@ -1596,8 +1615,7 @@ try{
   await page.getByText('Daily reset',{exact:true}).waitFor();
   await fits(page.locator('.hud'),page,'timer overlay');assert.equal(await page.locator('.event-tile').count(),4);await page.waitForFunction(()=>[...document.querySelectorAll('.event-tile img:not([hidden])')].length===3&&[...document.querySelectorAll('.event-tile img:not([hidden])')].every(i=>i.complete&&i.naturalWidth>0));assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   await page.getByRole('button',{name:'Drag to move Event Timers'}).waitFor();
-  assert.equal(await page.locator('.event-strip').evaluate(e=>getComputedStyle(e).opacity),'0.75');
-  assert.equal(await page.locator('.event-notice').evaluate(e=>getComputedStyle(e).opacity),'0.75');
+  for(const selector of ['.event-strip','.event-notice','#event-anchor'])assert.equal(await page.locator(selector).evaluate(e=>getComputedStyle(e).opacity),'0.5');
   await page.waitForFunction(()=>window.testEvents.some(e=>e.areas?.length===2));
   const hit=await page.evaluate(()=>{const a=window.testEvents.filter(e=>e.areas?.length===2).at(-1).areas,r=document.querySelector('#event-anchor').getBoundingClientRect();return {full:a[0],handle:a[1],button:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}};});
   assert(hit.handle.x<=hit.button.left&&hit.handle.y<=hit.button.top&&hit.handle.x+hit.handle.width>=hit.button.right&&hit.handle.y+hit.handle.height>=hit.button.bottom&&hit.handle.width<hit.full.width,'Native handle area only: '+JSON.stringify(hit));

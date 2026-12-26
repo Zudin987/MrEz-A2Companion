@@ -150,7 +150,12 @@ console.log("PASS layout undo preserves unresolved positions and incomplete resu
 
 // Render the real reminder code using a minimal DOM; verify the in-game and modal gates.
 const nodes=new Map();
-function updateNode(){return {dataset:{},children:[],hidden:false,disabled:false,textContent:'',append(...children){this.children.push(...children)},replaceChildren(){this.children=[]}}}
+function updateNode(){return {dataset:{},children:[],hidden:false,disabled:false,textContent:'',parent:null,
+ append(...children){for(const child of children){child.remove();child.parent=this;this.children.push(child)}},
+ replaceChildren(){for(const child of this.children)child.parent=null;this.children=[]},
+ remove(){if(this.parent){this.parent.children=this.parent.children.filter(child=>child!==this);this.parent=null}},
+ addEventListener(name,handler){assert.equal(name,'click');this.click=handler}
+}}
 const field=id=>{if(!nodes.has(id))nodes.set(id,updateNode());return nodes.get(id)};
 field('installed-version').textContent='v1.15.22';
 const updateDoc={hidden:false,modal:false,createElement:updateNode,querySelector(){return this.modal?{}:null}};
@@ -158,6 +163,8 @@ const ui=new Function('$','document','setText',section('const installedUpdateHis
 const available={prompt:true,available:'1.15.23',gameOpen:false,notes:[{where:'Raid Assistant → Voice',change:'Try the new voice.'}]};
 ui.renderUpdateContent(available);
 assert.equal(field('update-reminder').hidden,false);
+assert.equal(field('update-reminder-current').textContent,'v1.15.22');
+assert.equal(field('update-reminder-version').textContent,'v1.15.23');
 assert.equal(field('update-reminder-notes').children[0].children[0].textContent,'Raid Assistant → Voice');
 ui.renderUpdateContent({...available,gameOpen:true});assert.equal(field('update-reminder').hidden,true);
 ui.renderUpdateContent({...available,prompt:false});assert.equal(field('update-reminder').hidden,true);

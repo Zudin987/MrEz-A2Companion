@@ -44,6 +44,7 @@ jobs:
           node-version: '22'
       - run: node --check scripts/ux-settings-index.mjs
       - run: node scripts/update-signing.mjs self-test
+      - run: node scripts/test-update-notes.mjs
       - run: node scripts/test-pve-stat-check.mjs
       - run: node scripts/test-dps-meter.mjs
       - run: node scripts/test-combat-pulse.mjs
@@ -355,10 +356,10 @@ jobs:
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
           $notesPath="docs/releases/$version.md"
-          $history=Get-Content -LiteralPath 'docs/release-notes-history.json' -Raw | ConvertFrom-Json
+          $history=Get-Content -LiteralPath 'docs/release-notes-history.json' -Raw -Encoding UTF8 | ConvertFrom-Json
           $oldNote=$history.PSObject.Properties[$version]
           if(Test-Path -LiteralPath $notesPath){
-            $notes=(Get-Content -LiteralPath $notesPath -Raw).Trim()
+            $notes=(Get-Content -LiteralPath $notesPath -Raw -Encoding UTF8).Trim()
             if(!$notes){throw 'Release notes file is empty'}
           }elseif($oldNote){
             $notes=[string]$oldNote.Value

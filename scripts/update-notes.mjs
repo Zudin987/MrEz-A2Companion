@@ -14,6 +14,13 @@ for(const [version,notes] of Object.entries(catalog)){
  assert.match(version,/^\d+\.\d+\.\d+$/);
  validateNotes(notes);
 }
+// Every documented release needs in-app highlights; catch missing notes before
+// signed feed generation. Existing previously published installers are immutable.
+const history=JSON.parse(fs.readFileSync(new URL('../docs/release-notes-history.json',import.meta.url),'utf8'));
+const dedicated=fs.readdirSync(new URL('../docs/releases/',import.meta.url)).filter(f=>/^\d+\.\d+\.\d+\.md$/.test(f)).map(f=>f.slice(0,-3));
+for(const version of new Set([...Object.keys(history),...dedicated])){
+ assert(catalog[version]?.length,'Missing curated highlights for '+version);
+}
 if(process.argv[2]==='attach'){
  const file=process.argv[3],manifest=JSON.parse(fs.readFileSync(file,'utf8'));
  const notes=catalog[manifest.tag_name.slice(1)];

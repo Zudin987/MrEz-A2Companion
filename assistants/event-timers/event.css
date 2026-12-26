@@ -39,8 +39,8 @@ html.event-overlay-document,html.event-overlay-document body{margin:0;overflow:h
 .timer-preset-panel{margin:10px 0 14px}.timer-preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.timer-preset-grid button{text-align:left;white-space:normal;min-width:0;padding:8px 10px;border-radius:10px}.timer-preset-grid small{display:block;opacity:.75;font-size:11px;margin-top:3px}.timer-preset-grid button[aria-pressed=true]{outline:1px solid #77bba2;background:rgba(100,180,150,.13)}
 
 /* Native hit region is the Move anchor only; the event content stays visible and click-through. */
-.event-hud .event-strip,.event-hud .event-notice{opacity:.75;pointer-events:none}
-.event-hud .event-anchor{display:grid;place-items:center;margin:0 0 2px auto;padding:0;width:24px;height:24px;min-width:24px;min-height:24px;border:1px solid #dce5f046;border-radius:6px;background:#17212ccc;color:#e7edf5;cursor:grab;touch-action:none;pointer-events:auto}
+.event-hud .event-strip,.event-hud .event-notice{opacity:.5;pointer-events:none}
+.event-hud .event-anchor{display:grid;place-items:center;margin:0 0 2px auto;padding:0;width:24px;height:24px;min-width:24px;min-height:24px;border:1px solid #dce5f046;border-radius:6px;background:#17212ccc;color:#e7edf5;opacity:.5;cursor:grab;touch-action:none;pointer-events:auto}
 .event-hud .event-anchor svg{width:18px;height:18px;display:block;pointer-events:none;filter:drop-shadow(0 1px 2px #0008)}
 .event-hud .event-anchor:hover,.event-hud .event-anchor:focus-visible{background:#304258;border-color:#e9ce95;color:#fff0c5}
 .event-hud .event-anchor:active{cursor:grabbing}

@@ -804,12 +804,12 @@ function actionableEntries(){
 // Show the known mechanic identity rather than an unsafe direction or quote.
 const templeMechanics=new Map([
  [1803570,'Storm phase — updraft mechanic'],[1803571,'Moving storm phase'],
- [1803650,'Spin mechanic'],[1804830,'Dodge mechanic'],[1804870,'Rotating attack reverses'],[1804860,'Five-wave mechanic'],[1804810,'Double-line attack'],[1804620,'Inside then outside'],
+ [1803650,'Spin mechanic'],[1804830,'Dodge mechanic'],[1804860,'Five-wave mechanic'],[1804620,'Inside then outside'],
  [1803600,'Soul-chain mechanic'],[1803610,'Rotating wall and souls'],
  [1803655,'Danger zone and trapped allies'],[1804640,'Bubble rescue mechanic'],
  [1804660,'Safe-circle sequence'],[1804680,'Water-wall mechanic'],
  [1804850,'Incoming waves'],[1804853,'Incoming waves'],
- [1804880,'Rotating wall mechanic'],[1804890,'Diamond mechanic'],
+ [1804880,'Rotating wall mechanic'],[1804890,'Blue-stone cover mechanic'],
  [1804891,'Blue-stone cover mechanic'],[1804892,'Blue-stone cover mechanic'],
  [1804893,'Blue-stone cover mechanic'],
 ]);
@@ -921,9 +921,7 @@ export function expandRaidContent(bundle){
  const captureCalls=[
   ['submerged-emon',1803650,'Spin mechanic'],
   ['deep-sea-pydeon',1804830,'Dodge the incoming attack'],
-  ['deep-sea-pydeon',1804870,'Rotating attack — watch for reversal'],
   ['deep-sea-pydeon',1804860,'Five-wave mechanic'],
-  ['deep-sea-pydeon',1804810,'Double-line attack'],
   ['singing-ellyde',1804620,'Inside, then outside'],
   ['solemn-valkan',1804010,'Targeted jump — dodge on impact'],
   ['solemn-valkan',1804060,'Two expanding circle attacks'],
@@ -943,6 +941,17 @@ export function expandRaidContent(bundle){
   const call={k:'cast:'+id+':'+boss+':december-capture',t:'cast',id,b:boss,allowedMaps,act:addText({en:action})};
   if(temple){call.templeFallback=addText({en:templeMechanics.get(id)});}
   d.calls.push(call);
+ }
+ // Promote the two existing Ludra warnings to standard calls in all three
+ // difficulties. Keep their IDs, words, caster verification and user overrides.
+ for(const id of [1803350,1803380]){
+  const matches=d.calls.map((call,index)=>({call,index})).filter(({call})=>call.b==='eternal-ludra'&&call.t==='cast'&&call.id===id);
+  assert.equal(matches.length,1,'Missing or duplicate Ludra warning '+id);
+  const {call,index}=matches[0];
+  delete call.optIn;
+  delete call.normalLudra;
+  call.allowedMaps=Object.values(d.ludraBingo.modes).map(mode=>mode.map);
+  intentionallyScopedCalls.set(index,JSON.stringify(call));
  }
  reconcileRaidGaps(d,addText,initial,intentionallyScopedCalls);
  assert(d.calls.length>initial,'No verified callouts added');
@@ -1083,6 +1092,43 @@ export function expandRaidContent(bundle){
  const ctx=vm.createContext({console,setTimeout,clearTimeout});ctx.window=ctx;
  for(const f of ['bosses.js','actions.js','bingo-board.js','mechanic-catalog.js','logic.js'])vm.runInContext(read(f),ctx);
  testRaidGaps(d,ctx);
+ // Verify the exact removed triggers and the renamed fallback, including voice.
+ for(const id of [1804810,1804870])assert(!d.calls.some(c=>c.b==='deep-sea-pydeon'&&c.id===id),'Removed Pydeon warning '+id);
+ for(const map of templeFamily){
+  let clock=400000,spoken=[];
+  const settings={enabled:true,contentModes:{},fixedCalls:{},offBoss:{},offCall:{},waves:{}};
+  const replay=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>clock,prefs:()=>settings,lang:()=>'en',show:()=>{},say:text=>spoken.push(text),beep:()=>{}});
+  replay.mapLoaded({map},++clock);
+  for(const skill of [1804810,1804870])replay.cast({caster:101,skill},++clock);
+  assert.equal(replay.items().length,0,'Removed Pydeon warning on '+map);
+  assert.equal(spoken.length,0);
+  const expected=map===610010||map===610011?'Get behind the blue stone.':map===610012?'Wait for rotation to stop; enter the blue safe cone':'Blue-stone cover mechanic';
+  replay.cast({caster:101,skill:1804890},++clock);
+  assert(replay.items().some(item=>item.text===expected),'Incorrect blue-stone call on '+map);
+  assert(spoken.includes(expected),'Incorrect blue-stone voice on '+map);
+ }
+ for(const mode of Object.values(d.ludraBingo.modes)){
+  let clock=500000,spoken=[];
+  const settings={enabled:true,contentModes:{},fixedCalls:{},offBoss:{},offCall:{},waves:{}};
+  const replay=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>clock,prefs:()=>settings,lang:()=>'en',show:()=>{},say:text=>spoken.push(text),beep:()=>{}});
+  replay.mapLoaded({map:mode.map},++clock);
+  replay.npcSpawn({entity:101,npc:mode.npc},++clock);
+  for(const [skill,expected] of [[1803350,'Watch for tornadoes.'],[1803380,'Rectangle. Dodge twice.']]){
+   const call=d.calls.find(c=>c.b==='eternal-ludra'&&c.id===skill);
+   assert(ctx.BossLogic.callEnabled(call,{}),'Ludra warning not enabled by default');
+   replay.cast({caster:101,skill},++clock);
+   assert(spoken.includes(expected),'Missing Ludra voice '+skill+' on '+mode.map);
+   assert(replay.items().some(item=>item.text===expected));
+   settings.offCall[call.k]=true;
+   const count=spoken.length;clock+=10000;
+   replay.cast({caster:101,skill},++clock);
+   assert.equal(spoken.length,count,'Explicit disabled Ludra warning spoke');
+  }
+  settings.offCall={};replay.mapLoaded({map:20},++clock);
+  spoken=[];replay.cast({caster:101,skill:1803380},++clock);
+  assert.equal(spoken.length,0,'Ludra warning leaked outside encounter');
+ }
+ console.log('PASS Pydeon removals and blue-stone variants; default Ludra warnings in all three difficulties.');
  let prefs={enabled:true,contentModes:{},fixedCalls:{},offBoss:{},offCall:{},waves:{}},now=100000;
  const engine=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>now,prefs:()=>prefs,lang:()=>'en',show:()=>{},say:()=>{},beep:()=>{}});
  for(const [id,kind] of Object.entries(d.contentKinds)){
