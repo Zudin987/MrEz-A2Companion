@@ -114,11 +114,12 @@ function cardParts(card) {
   assert.match(first.img.src, /^data:image\/png;base64,/);
   assert.equal(first.img.alt, '');
   assert.equal(first.img.decoding, 'async');
-  assert.equal(first.h1.textContent, 'Party join request');
+  assert.equal(first.h1.textContent, 'Party join request · #1');
   assert.equal(first.name.textContent, 'Alice');
   assert.equal(first.name.title, 'Alice');
   assert.equal(first.meta.textContent, 'Cleric');
-  assert.equal(first.power.children[0].textContent, 'COMBAT POWER');
+  assert.equal(first.power.children[0].textContent, '♛ TOP CP');
+  assert(h.root.children[0].classList.contains('highest-cp'));
   assert.equal(first.power.children[1].textContent, '123,456');
   assert.equal(first.power.children[1].className, 'power-value');
   assert.equal(first.button.textContent, '×');
@@ -194,11 +195,28 @@ function cardParts(card) {
   assert.equal(late.meta.textContent,'Brawler');
   assert.equal(late.power.children[1].textContent,'185,420');
 
-  // Eleven rows collapse to the bounded nine-card stack; clearing hides the root.
-  const many = Array.from({ length: 11 }, (_, i) => ({ id: 100 + i, kind: 'partyInvite', name: 'Player ' + i, job: 'Ranger', cp: (i + 1) * 1000 }));
-  h.emit(many);
-  assert.equal(h.root.children.length, 9);
-  assert.equal(cardParts(h.root.children[8]).power.children[1].textContent, '9,000');
+  // Keep all applicants in arrival order, independent of CP and other notices.
+  const many = Array.from({ length: 12 }, (_, i) => ({
+    id: 100 + i, kind: 'partyRequest', name: 'Player ' + i, job: 'Ranger',
+    cp: i===0 ? null : i===4||i===8 ? 245800 : (i+1)*1000
+  }));
+  const ordinary={id:90,kind:'partyInvite',name:'Invite',cp:999999};
+  h.emit([ordinary,...many,many[4]]);
+  assert.equal(h.root.children.length,13);
+  assert.deepEqual(h.root.children.slice(1).map(c=>cardParts(c).name.textContent),many.map(v=>v.name));
+  assert.equal(cardParts(h.root.children.at(-1)).h1.textContent,'Party join request · #12');
+  const winners=()=>h.root.children.filter(c=>c.classList.contains('highest-cp')).map(c=>cardParts(c).name.textContent);
+  assert.deepEqual(winners(),['Player 4','Player 8'],'ties both win; ordinary invites are excluded');
+  assert.equal(cardParts(h.root.children[1]).power.children[1].textContent,'—');
+  const oldWinner=h.root.children[5];
+  many[0]={...many[0],cp:300000,job:'Cleric'};
+  h.emit([ordinary,...many]);
+  assert.deepEqual(winners(),['Player 0'],'late CP enrichment updates the highlight');
+  assert.equal(h.root.children[5],oldWinner,'unchanged rows retain their DOM identity');
+  h.emit([ordinary,...many.slice(1)]);
+  assert.deepEqual(winners(),['Player 4','Player 8'],'dismissing top restores the next best');
+  h.emit([{id:200,kind:'partyRequest',name:'Unknown',cp:null},{id:201,kind:'partyRequest',name:'Zero',cp:0}]);
+  assert.deepEqual(winners(),[],'unknown and zero CP never win');
   h.emit([]);
   assert.equal(h.root.hidden, true);
   assert.equal(h.root.children.length, 0);
@@ -284,6 +302,7 @@ function cardParts(card) {
   assert.match(html, /main\[hidden\]\{display:none\}/);
   assert.match(html, /overflow-x:hidden;overflow-y:auto/);
   assert.match(html, /@keyframes notice-in/);
+  assert.match(html, /\.notice-row\.highest-cp\{border-color:#e2b957/);
   assert.doesNotMatch(html, /infinite/);
   assert.match(html, /@media\(max-width:430px\)/);
   assert.match(html, /@media\(prefers-reduced-motion:reduce\)/);

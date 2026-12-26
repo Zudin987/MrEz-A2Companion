@@ -20,7 +20,7 @@ const NOTICE_MIN_HEIGHT: f64 = 116.0;
 const NOTICE_TOP: f64 = 80.0;
 const NOTICE_MARGIN_X: f64 = 24.0;
 const NOTICE_MARGIN_BOTTOM: f64 = 12.0;
-const NOTICE_MAX_ROWS: usize = 9;
+const MAX_REQUESTS: usize = 128;
 const PREFS_SCHEMA: u8 = 1;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all="camelCase")]
@@ -99,12 +99,18 @@ struct Runtime {
 impl Runtime {
     fn sync(&mut self, session:Option<Session>)->bool{
         if self.session==session{return false}
-        let visible=self.active.take().is_some() || !self.requests.is_empty();
-        self.requests.clear();
+        let mut visible=self.active.take().is_some();
         self.pending.clear();
-        // Retain dedup across roster changes for the same character/connection.
-        let same=self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.port==b.port&&a.actor==b.actor&&a.server==b.server&&a.name==b.name&&a.epoch==b.epoch);
-        if !same{self.seen.clear()}
+        // A roster change is not a new finder listing. Keep applicants for the
+        // same authenticated leader/room, but never carry them to another room.
+        let same=self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.port==b.port&&a.actor==b.actor&&a.server==b.server&&a.name==b.name&&a.epoch==b.epoch&&a.dbid.zip(b.dbid).is_none_or(|(x,y)|x==y));
+        let same_room=same&&self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.finder.is_some()&&a.finder==b.finder);
+        let before=self.requests.len();
+        self.requests.retain(|a|same_room&&a.invite.kind==1);
+        visible|=before!=self.requests.len();
+        if !same{self.seen.clear();self.last_sound=None;}
+        else if !same_room{self.seen.retain(|(kind,_,_)|*kind!=1);}
+
         self.identity_checked=None;
         self.session=session; visible
     }
@@ -119,11 +125,13 @@ impl Runtime {
         // with the local player confirmed as leader, can yield a request toast.
         if invite.kind==1 && session.finder.map(u64::from)!=Some(invite.key[0]){return false}
         self.seen.retain(|(_,_,at)|now.saturating_duration_since(*at)<Duration::from_secs(120));
+        // The short packet dedup window must not expire a live applicant.
+        if self.requests.iter().any(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key){return false}
+        if matches!(invite.kind,1|3)&&self.requests.len()>=MAX_REQUESTS{return false}
         if self.seen.iter().any(|(k,key,_)|*k==invite.kind&&*key==invite.key)||self.active.as_ref().is_some_and(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key){return false}
         if self.seen.len()>=128{self.seen.pop_front();}
         self.seen.push_back((invite.kind,invite.key,now));
         if matches!(invite.kind,1|3){
-            if self.requests.len()>=8{self.requests.remove(0);}
             self.serial=self.serial.wrapping_add(1);
             self.requests.push(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval)});
             return true
@@ -132,6 +140,13 @@ impl Runtime {
         if self.pending.len()>=8{self.pending.pop_front();}
         self.pending.push_back((invite,now));false
     }
+    // Retransmissions can supply missing packet fields but must not add rows,
+    // change arrival order, or play the initial sound again.
+    fn refresh_request(&mut self,invite:&Invite)->bool{
+        if !matches!(invite.kind,1|3){return false}
+        let Some(id)=self.requests.iter().find(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key).map(|a|a.id) else{return false};
+        self.enrich(id,invite.job.clone(),invite.cp)
+    }
     fn advance(&mut self,now:Instant){
         self.active=None;
         while let Some((i,at))=self.pending.pop_front(){
@@ -139,7 +154,15 @@ impl Runtime {
         }
     }
     fn dismiss(&mut self,id:u64,now:Instant)->bool{
-        if let Some(i)=self.requests.iter().position(|a|a.id==id){self.requests.remove(i);return true}
+        if let Some(i)=self.requests.iter().position(|a|a.id==id){
+            let a=self.requests.remove(i);
+            // Suppress delayed retransmissions after a local dismissal, even
+            // when the original request arrived more than two minutes ago.
+            self.seen.retain(|(k,key,_)|*k!=a.invite.kind||*key!=a.invite.key);
+            if self.seen.len()>=128{self.seen.pop_front();}
+            self.seen.push_back((a.invite.kind,a.invite.key,now));
+            return true
+        }
         if self.active.as_ref().is_none_or(|a|a.id!=id){return false}
         self.advance(now);true
     }
@@ -147,7 +170,7 @@ impl Runtime {
     fn tick(&mut self,now:Instant)->(bool,bool){
         let before=self.requests.len();
         let prefs=&self.prefs;
-        self.requests.retain(|a|prefs.allows(a.invite.kind)&&(prefs.events[a.invite.kind].repeat||now.saturating_duration_since(a.shown)<Duration::from_secs(15)));
+        self.requests.retain(|a|prefs.allows(a.invite.kind));
         let changed=before!=self.requests.len();
         let mut due=false;
         for a in &mut self.requests{if prefs.events[a.invite.kind].repeat&&now>=a.next{a.next=now+Duration::from_secs(prefs.interval);due=true;}}
@@ -175,7 +198,7 @@ impl Runtime {
         let Some(a)=self.active.iter_mut().chain(self.requests.iter_mut()).find(|a|a.id==id) else{return false};
         let mut changed=false;
         if a.invite.job.is_none() && job.is_some(){a.invite.job=job;changed=true;}
-        if a.invite.cp.is_none() && cp.is_some(){a.invite.cp=cp;changed=true;}
+        if a.invite.cp.is_none() && cp.is_some_and(|v|v>0){a.invite.cp=cp;changed=true;}
         changed
     }
     fn sound_gate(&mut self,now:Instant)->bool{
@@ -259,7 +282,7 @@ fn notice_top(work_height:f64)->f64{
     if work_height>=NOTICE_TOP+NOTICE_MIN_HEIGHT+NOTICE_MARGIN_BOTTOM{NOTICE_TOP}else{4.0_f64.min((work_height-NOTICE_MIN_HEIGHT).max(0.0))}
 }
 fn notice_size(count:usize,work_width:f64,work_height:f64)->(f64,f64){
-    let count=count.clamp(1,NOTICE_MAX_ROWS) as f64;
+    let count=count.max(1) as f64;
     let width=NOTICE_WIDTH.min((work_width-notice_margin_x(work_width)*2.0).max(1.0));
     let desired=(count*NOTICE_ROW_STEP+8.0).max(NOTICE_MIN_HEIGHT);
     let max_height=(work_height-notice_top(work_height)-NOTICE_MARGIN_BOTTOM).max(1.0);
@@ -339,12 +362,13 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
     let changed=r.sync(session);
     let kind=i.kind;
+    let refreshed=r.refresh_request(&i);
     let added=r.accept(i,now);
     tracing::debug!("Party notification kind={kind} accepted={added} session_ready={} session_changed={changed}",r.session.is_some());
     if added{sound(&mut r,now,false)}
     let enrichment=if added{Some((r.serial,r.session.clone()))}else{None};
     drop(r);
-    if changed||added{render(app)}
+    if changed||added||refreshed{render(app)}
     // Identity is cosmetic: never block packet processing or initial delivery.
     if let Some((id,expected_session))=enrichment{
         let app=app.clone();
@@ -474,7 +498,36 @@ mod tests{
         assert_eq!(r.view().as_array().unwrap().len(),2);let id=r.requests[0].id;assert!(r.dismiss(id,now));assert_eq!(r.requests.len(),1);
         assert_eq!(r.tick(now+Duration::from_secs(6)),(false,false));assert_eq!(r.requests.len(),1);
         assert_eq!(r.tick(now+Duration::from_millis(14_999)),(false,false));assert_eq!(r.requests.len(),1);
-        assert_eq!(r.tick(now+Duration::from_secs(15)),(true,false));assert!(r.view().is_null());
+        assert_eq!(r.tick(now+Duration::from_secs(15)),(false,false));assert_eq!(r.requests.len(),1);
+    }
+    #[test]fn companion_notification_queue_overflow_and_session(){
+        let now=Instant::now();let mut r=Runtime::default();let mut s=local();r.sync(Some(s.clone()));
+        let mut i=classify(&[9,0x92],&fixture(false)).unwrap();i.kind=1;
+        for n in 0..MAX_REQUESTS{
+            i.key[1]=100+n as u64;i.name=format!("Player {n}");
+            assert!(r.accept(i.clone(),now));
+        }
+        let first=r.requests[0].id;let last=r.requests[MAX_REQUESTS-1].id;
+        i.key[1]+=1;assert!(!r.accept(i.clone(),now));assert_eq!(r.requests.len(),MAX_REQUESTS);
+        assert_eq!(r.requests[0].id,first);assert_eq!(r.requests[MAX_REQUESTS-1].id,last);
+        assert_eq!(r.tick(now+Duration::from_secs(121)),(false,false));
+        let mut repeated=r.requests[0].invite.clone();repeated.cp=Some(245800);
+        assert!(r.refresh_request(&repeated));assert!(!r.accept(repeated.clone(),now+Duration::from_secs(121)));
+        assert_eq!(r.requests[0].id,first);assert_eq!(r.requests[0].invite.cp,Some(245800));
+        assert!(!r.enrich(first,None,Some(1)));
+        s.party+=1;assert!(!r.sync(Some(s.clone())));assert_eq!(r.requests.len(),MAX_REQUESTS);
+        assert!(r.dismiss(first,now+Duration::from_secs(122)));
+        assert!(!r.accept(repeated.clone(),now+Duration::from_secs(123)));
+        assert!(!r.enrich(first,Some("Cleric".into()),None));
+        assert!(r.accept(i,now+Duration::from_secs(123)));
+        assert_eq!(r.requests[0].invite.name,"Player 1");
+        s.finder=Some(2);assert!(r.sync(Some(s.clone())));assert!(r.requests.is_empty());
+        repeated.key[0]=2;assert!(r.accept(repeated.clone(),now+Duration::from_secs(124)));
+        s.epoch+=1;assert!(r.sync(Some(s.clone())));assert!(r.requests.is_empty());
+        assert!(r.accept(repeated.clone(),now+Duration::from_secs(125)));
+        assert!(r.sync(None));assert!(r.view().is_null());
+        r.sync(Some(s));assert!(r.accept(repeated,now+Duration::from_secs(126)));
+        let mut p=r.prefs.clone();p.events[1].enabled=false;assert!(r.set(p,now+Duration::from_secs(127)));assert!(r.view().is_null());
     }
     #[test]fn companion_notification_lifecycle(){
         let now=Instant::now();let i=classify(&[9,0x92],&fixture(false)).unwrap();let mut r=Runtime::default();
@@ -524,7 +577,7 @@ mod tests{
     #[test]fn companion_notification_window_layout(){
         assert_eq!(notice_size(1,1920.0,1040.0),(490.0,116.0));
         assert_eq!(notice_size(2,1920.0,1040.0),(490.0,224.0));
-        let (w,h)=notice_size(9,1366.0,728.0);assert_eq!(w,490.0);assert!(h>0.0&&h<=728.0-80.0-12.0+0.001);
+        let (w,h)=notice_size(128,1366.0,728.0);assert_eq!(w,490.0);assert!(h>0.0&&h<=728.0-80.0-12.0+0.001);
         let (w,h)=notice_size(2,400.0,250.0);assert!(w<=400.0);assert!(h<=250.0-80.0-12.0+0.001);assert!(h>0.0);
         assert_eq!(notice_size(3,400.0,250.0).1,notice_size(2,400.0,250.0).1);
         assert_eq!(notice_origin((0,0,1920,1040),1.0,490.0,116.0),(1920-490-24,80));

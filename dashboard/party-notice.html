@@ -4,6 +4,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 main{display:flex;flex-direction:column;gap:8px;width:100%;height:100%;max-height:100vh;padding:8px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#465160 transparent}
 main[hidden]{display:none}
 .notice-row{position:relative;flex:0 0 auto;height:100px;min-width:0;display:grid;grid-template-columns:56px minmax(0,1fr) minmax(72px,142px) 28px;gap:12px;align-items:center;padding:12px 12px 12px 14px;border:1px solid #ffffff22;border-radius:12px;background:linear-gradient(110deg,#1d2634f7,#111722f7 68%);box-shadow:0 8px 24px #0007,inset 3px 0 var(--accent);animation:notice-in .2s ease-out both}
+.notice-row.highest-cp{border-color:#e2b957;box-shadow:0 8px 24px #0007,inset 3px 0 var(--accent),inset 0 0 0 1px #e2b95755}
+.highest-cp .power-label,.highest-cp .power-value{color:#ffda72}
 @keyframes notice-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .icon{width:56px;height:56px;display:grid;place-items:center;border:1px solid var(--accent);border-radius:12px;color:var(--accent);font:700 26px/1 "Segoe UI",system-ui,sans-serif;background:#ffffff0b;box-shadow:inset 0 0 0 1px #ffffff08}
 .icon.unknown{visibility:hidden}
