@@ -1,4 +1,4 @@
-/* Minimal combat overlay. All sizes scale together, no external ornament assets. */
+/* Minimal combat overlay. All sizes scale together, local ornament assets. */
 @font-face{font-family:AionLocal;src:url("assets/fonts/aion2.woff2") format("woff2"),url("assets/fonts/aion2.ttf") format("truetype");font-display:swap}
 .meter,.meter.hud{--alpha:.64;--overall:1;--scale:1;--width:420px;--cp:48px;--share:52px;--row:30px;--gold:#ead4a3;position:relative;isolation:isolate;box-sizing:border-box;width:var(--width);min-width:0;max-width:100%;padding:2px 4px 4px;border:0;border-radius:0;background:transparent!important;box-shadow:none;color:#f4f6f8;font:13px/1.25 AionLocal,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;opacity:var(--overall);text-shadow:0 1px 2px #000,0 0 3px #000}
 body>.meter.hud{zoom:var(--scale);max-width:none;overflow:hidden}
@@ -1867,3 +1867,114 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .detail-window.player-report .analysis-skills .skill-row{min-height:32px;padding:3px 5px;row-gap:2px;font-size:13px}
 .detail-window.player-report .skill-row .skill-symbol,.detail-window.player-report .skill-row .skill-symbol[data-combat-icon=true]{width:23px;height:23px}
 .detail-window.player-report .skill-row .skill-rail{height:2px}
+
+/* Dynamic Aura. Sprite positions account for the black gutters between plates.
+   Keep the fill mask on a separate plane so portraits never stretch with DPS. */
+.meter-row[data-aura=dragon]  {--scene:0%;--plate:0.4%;--fire:#ff752d;--glint:#ffda93;--pulse:aura-breathe;--drift:aura-cinders}
+.meter-row[data-aura=divine]  {--scene:14.286%;--plate:15.1%;--fire:#ffce70;--glint:#fff7d7;--pulse:aura-rays;--drift:aura-dust}
+.meter-row[data-aura=thunder] {--scene:28.571%;--plate:29.5%;--fire:#538cff;--glint:#c6faff;--pulse:aura-storm;--drift:aura-rain}
+.meter-row[data-aura=void]    {--scene:42.857%;--plate:43%;--fire:#e05aff;--glint:#f6baff;--pulse:aura-rift;--drift:aura-pull}
+.meter-row[data-aura=frost]   {--scene:57.143%;--plate:56.9%;--fire:#4acfef;--glint:#d8ffff;--pulse:aura-glacier;--drift:aura-snow}
+.meter-row[data-aura=astral]  {--scene:71.429%;--plate:70.6%;--fire:#bc8aff;--glint:#ffe0c1;--pulse:aura-orbit;--drift:aura-stars}
+.meter-row[data-aura=phoenix] {--scene:85.714%;--plate:83.9%;--fire:#ff5b12;--glint:#ffed84;--pulse:aura-plume;--drift:aura-feather}
+.meter-row[data-aura=jade]    {--scene:100%;--plate:97.6%;--fire:#65ecac;--glint:#ffde92;--pulse:aura-mist;--drift:aura-wisp}
+
+.aura-layer,.aura-layer>span,.aura-frame .aura-layer::after{
+ position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;
+}
+.aura-layer{opacity:var(--aura-strength);isolation:isolate}
+.aura-layer>span{display:none}
+.aura-paint .aura-art,.aura-paint .aura-light{
+ display:block;clip-path:inset(0 var(--aura-cut) 0 0);
+ opacity:var(--bar-opacity,.82);
+}
+[data-bar-direction=right] .aura-paint :is(.aura-art,.aura-light){clip-path:inset(0 0 0 var(--aura-cut))}
+.aura-art::before,.aura-light::before,.aura-sparks::before,.aura-sparks::after{
+ content:"";position:absolute;inset:0;
+}
+.aura-art::before{
+ background:url("assets/aura-bars.webp") center calc(0.45% + var(--scene)*.991)/100% 824% no-repeat;
+ mask-image:linear-gradient(90deg,#0008,#000 56%,#000 77%,#0005);
+}
+.aura-light{mix-blend-mode:screen}
+.aura-light::before{
+ background:radial-gradient(ellipse 14% 90% at 70% 50%,var(--fire),transparent);
+ opacity:.24;
+}
+[data-aura=divine] .aura-light::before{background:conic-gradient(from 209deg at 69% 42%,transparent 0deg,#ffe19980 6deg,transparent 11deg,#ffcf7f4d 24deg,transparent 28deg 360deg)}
+[data-aura=thunder] .aura-light::before,
+[data-aura=void] .aura-light::before{
+ background:url("assets/aura-bars.webp") center calc(0.45% + var(--scene)*.991)/100% 824% no-repeat;
+ filter:contrast(1.65);opacity:.15
+}
+[data-aura=frost] .aura-light::before{background:linear-gradient(115deg,transparent 40%,#acfaff73 48%,white 50%,transparent 51%)}
+[data-aura=astral] .aura-light::before{background:radial-gradient(ellipse 7% 56% at 70% 50%,transparent 62%,#ffdfad 80%,transparent)}
+[data-aura=phoenix] .aura-light::before{background:radial-gradient(ellipse 48% 100% at 62% 100%,#ff8020,transparent)}
+[data-aura=jade] .aura-light::before{background:radial-gradient(ellipse 34% 70% at 62% 90%,#8bffbc,transparent)}
+.aura-frame .aura-layer::after{
+ content:"";box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fire) 65%,transparent);
+ background:linear-gradient(90deg,transparent 30%,var(--glint),transparent 70%) 0 0/46% 1px no-repeat,
+ linear-gradient(90deg,transparent 25%,var(--fire),transparent 75%) 100% 100%/39% 1px no-repeat;
+}
+.aura-particles .aura-sparks{display:block}
+.aura-sparks::before,.aura-sparks::after{
+ background:radial-gradient(circle at 15% 22%,var(--glint) .7px,transparent 1.4px),
+ radial-gradient(circle at 43% 78%,var(--fire) .8px,transparent 1.8px),
+ radial-gradient(circle at 77% 46%,var(--glint) .5px,transparent 1px);
+ background-size:109px 23px;opacity:.73;
+}
+.aura-sparks::after{background-size:167px 31px;background-position:23px 9px;opacity:.5}
+[data-aura=thunder] .aura-sparks::before{background:repeating-linear-gradient(112deg,transparent 0 43px,#abdfff55 44px,transparent 45px 69px)}
+[data-aura=phoenix] .aura-sparks::before{background:radial-gradient(ellipse 1px 4px at 40% 65%,#ffbd57,transparent) 0 0/47px 26px}
+
+/* End caps flex with available player space. At narrow widths keep the name,
+   CP and death indicator in the existing flex layout without allocating caps. */
+.meter .meter-row.aura-plate .player{container-type:inline-size}
+@container (min-width:116px){
+ .meter .meter-row.aura-plate .player .name{
+  --cap:clamp(11px,10cqi,25px);
+  position:relative;padding-inline:var(--cap);
+  line-height:1.5;box-sizing:border-box;
+  background:linear-gradient(#090810be,#090810be) center / calc(100% - 2 * var(--cap) + 4px) 77% no-repeat,
+   linear-gradient(var(--fire),transparent 12% 88%,var(--fire)) center / calc(100% - 2 * var(--cap) + 4px) 84% no-repeat;
+ }
+ .meter-row.aura-plate .name::before,.meter-row.aura-plate .name::after{
+  content:"";position:absolute;inset:0 auto 0 0;width:var(--cap);
+  background:url("assets/aura-plates.webp") left var(--plate)/360% 875% no-repeat;
+  mix-blend-mode:screen;transform-origin:right center;opacity:var(--aura-strength);pointer-events:none;
+ }
+ .meter-row.aura-plate .name::after{left:auto;right:0;background-position-x:right;transform-origin:left center}
+}
+@media (prefers-reduced-motion:no-preference){
+ .meter:not(.no-motion,.collapsed,.is-standby) .aura-motion:not(.is-exiting){
+  & .aura-art::before{animation:aura-pan calc(var(--aura-cycle)*2.7) ease-in-out infinite alternate}
+  & .aura-light::before{animation:var(--pulse) var(--aura-cycle) ease-in-out infinite}
+  & .aura-layer::after{animation:aura-rim var(--aura-cycle) ease-in-out infinite alternate}
+  & .aura-sparks::before,& .aura-sparks::after{animation:var(--drift) var(--aura-cycle) linear infinite}
+  & .aura-sparks::after{animation-delay:calc(var(--aura-cycle)*-.43);animation-duration:calc(var(--aura-cycle)*1.6);animation-direction:alternate}
+  &.aura-plate .name::before,&.aura-plate .name::after{animation:aura-jewel var(--aura-cycle) ease-in-out infinite}
+  &:is([data-aura=dragon],[data-aura=phoenix],[data-aura=divine]) .name::before{animation-name:aura-left}
+  &:is([data-aura=dragon],[data-aura=phoenix],[data-aura=divine]) .name::after{animation-name:aura-right}
+ }
+}
+@keyframes aura-pan{from{transform:scaleX(1.035) translateX(-1.5%)}to{transform:scaleX(1.035) translateX(1.5%)}}
+@keyframes aura-rim{to{background-position:100% 0,0 100%}}
+@keyframes aura-jewel{50%{filter:brightness(1.4)}}
+@keyframes aura-left{50%{transform:rotate(5deg) scaleY(.9);filter:brightness(1.28)}}
+@keyframes aura-right{50%{transform:rotate(-5deg) scaleY(.9);filter:brightness(1.28)}}
+@keyframes aura-breathe{48%{opacity:.68}54%{opacity:.1;transform:scaleY(.12)}64%{opacity:.55}}
+@keyframes aura-rays{50%{transform:skewX(30deg);opacity:.75}}
+@keyframes aura-storm{0%,65%,77%,100%{opacity:.04}68%{opacity:.84}71%{opacity:.12}73%{opacity:.55}}
+@keyframes aura-rift{50%{opacity:.64;transform:scaleY(1.14)}}
+@keyframes aura-glacier{0%,100%{opacity:0}15%{opacity:0;transform:translateX(-50%)}45%{opacity:.33}75%{opacity:0;transform:translateX(50%)}}
+@keyframes aura-orbit{50%{opacity:.7;transform:scale(1.05);transform-origin:70% center}}
+@keyframes aura-plume{35%,72%{opacity:.58;transform:scaleY(1.6)}55%{opacity:.22}}
+@keyframes aura-mist{50%{transform:translate(-19%,-25%);opacity:.63}}
+@keyframes aura-cinders{to{background-position:109px -46px}}
+@keyframes aura-dust{50%{opacity:.23}to{background-position:0 -23px}}
+@keyframes aura-rain{to{background-position:-109px 92px}}
+@keyframes aura-pull{0%,100%{opacity:0}0%{transform:scale(1.3)}42%{opacity:.8}100%{transform:scale(.22);transform-origin:70% center}}
+@keyframes aura-snow{50%{transform:translateX(4px)}to{background-position:0 46px}}
+@keyframes aura-stars{35%{opacity:.14}75%{opacity:.94}to{background-position:109px 0}}
+@keyframes aura-feather{0%,100%{opacity:0}30%{opacity:.9}to{background-position:94px -52px}}
+@keyframes aura-wisp{0%,100%{opacity:0}50%{opacity:.9;transform:translate(9px,-3px)}to{background-position:42px -9px}}

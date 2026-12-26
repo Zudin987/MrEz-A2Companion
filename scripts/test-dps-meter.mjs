@@ -588,3 +588,50 @@ assert.equal(m.enrage({...s2Pace,start:Date.UTC(2026,11,15)},{}),null);
 assert.equal(m.enrage({...s2Pace,npc:2301502},{}),null);
 assert.equal(m.enrage({...s2Pace,mapId:600123,npc:2321301},{}).remaining,140000);
 console.log("PASS Global Season 2 boss enrage defaults");
+
+// Dynamic Aura uses the shared renderer and appearance sanitizer.
+{
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const css=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
+ const element=()=>({
+  dataset:{},children:[],classes:new Set(),
+  classList:{toggle(key,on){if(on)this.owner.add(key);else this.owner.delete(key)},remove(...keys){keys.forEach(k=>this.owner.delete(k))}},
+  style:{setProperty(k,v){this[k]=v},getPropertyValue(k){return this[k]},removeProperty(k){delete this[k]}},
+  setAttribute(){},append(...nodes){this.children.push(...nodes);for(const node of nodes)node.parentElement=this},
+  remove(){this.parentElement.children=this.parentElement.children.filter(n=>n!==this)}
+ });
+ const sync=vm.runInNewContext("("+source.slice(source.indexOf("function syncAura("),source.indexOf("function updateRow("))+")",{el:element});
+ const line=element(),track=element(),e={line,bar:{parentElement:track}};
+ line.classList.owner=line.classes;
+ const self={own:true},defaults=m.appearanceDefaults;
+ assert.equal(defaults.auraTheme,"off");
+ assert.equal(m.appearance({auraTheme:"url(bad)"}).auraTheme,undefined);
+ assert.equal(m.appearance({auraSpeed:900}).auraSpeed,200);
+ assert.equal(m.appearance({auraIntensity:-1}).auraIntensity,0);
+ sync(e,self,defaults,true,.5);
+ assert.equal(track.children.length,0);
+ for(const theme of "dragon divine thunder void frost astral phoenix jade".split(" ")){
+  const look=m.completeLook({auraTheme:theme,auraSpeed:75,auraParticles:false});
+  assert.equal(m.activityLook(defaults,look,"dungeon").auraTheme,theme);
+  assert.ok(meterHtml.includes('value="'+theme+'"'));
+  assert.ok(css.includes("[data-aura="+theme+"]"));
+  sync(e,self,look,true,.25);
+  assert.equal(track.children.length,1);
+  assert.equal(line.dataset.aura,theme);
+  assert.equal(e.aura.style["--aura-cut"],"75%");
+  assert.ok(line.classes.has("aura-motion")&&!line.classes.has("aura-particles"));
+  const layer=e.aura;
+  sync(e,self,look,false,1);
+  assert.equal(e.aura,layer);
+  assert.equal(layer.style["--aura-cut"],"0%");
+  assert.ok(!line.classes.has("aura-motion"));
+  sync(e,{own:true,dead:true},look,true,.3);
+  assert.equal(track.children.length,0);
+  sync(e,self,look,true,0);
+  assert.equal(line.dataset.aura,theme);
+  sync(e,{own:false},look,true,.3);
+  assert.equal(track.children.length,0);
+  assert.equal(line.classes.size,0);
+ }
+ console.log("PASS Dynamic Aura themes, activity appearance, motion gating, owner and death lifecycle");
+}
