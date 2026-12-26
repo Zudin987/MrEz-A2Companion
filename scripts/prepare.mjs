@@ -2029,14 +2029,15 @@ prepared.set(pluginPath,plugins);
  let d=prepared.get(dataPath);
  d=replaceOnce(d,'    pub fn party_generation(&self) -> u64 {',`    pub fn companion_notification_identity(&self,name:&str,server:u16)->(Option<String>,Option<u32>){
         let inner=self.inner.read();
-        if let Some(m)=inner.party_members.get(name).filter(|m|m.server_id==server){
-            return (m.job.map(|j|format!("{j:?}")),u32::try_from(m.combat_power).ok().filter(|v|*v>0));
-        }
-        if inner.player_servers.get(name).copied()!=Some(server){return (None,None)}
-        let mut ids=inner.nickname_storage.iter().filter(|(_,n)|n.as_str()==name);
+        if server==0{return (None,None)}
+        let roster=inner.party_members.get(name).filter(|m|m.server_id==server);
+        let cp=roster.and_then(|m|u32::try_from(m.combat_power).ok()).filter(|v|*v>0);
+        if let Some(job)=roster.and_then(|m|m.job){return (Some(format!("{job:?}")),cp)}
+        if inner.player_servers.get(name).copied()!=Some(server){return (None,cp)}
+        let mut ids=inner.nickname_storage.iter().filter(|(id,n)|n.as_str()==name&&inner.known_player_ids.contains(*id)&&inner.authoritative_name_ids.contains(*id));
         let job=ids.next().and_then(|(id,_)|inner.actor_jobs.get(id)).copied();
-        if ids.next().is_some(){return (None,None)}
-        (job.map(|j|format!("{j:?}")),None)
+        if ids.next().is_some(){return (None,cp)}
+        (job.map(|j|format!("{j:?}")),cp)
     }
     pub fn companion_notification_finder_leader(&self) -> Option<u32> {
         let inner=self.inner.read();
@@ -2107,8 +2108,15 @@ prepared.set(pluginPath,plugins);
         inner.companion_cleric_health.retain(|_,(_,_,_,_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000);
         inner.cleric_positions.retain(|_,(_,_,_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=8000);
         if inner.cleric_own_position.is_some_and(|(_,at,party,zone,inst)|party!=party_gen||zone!=zone_gen||inst!=inst_gen||now.saturating_sub(at)>5000){inner.cleric_own_position=None;}
-        let own_position=inner.cleric_own_position.filter(|(_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000);
+        let mut own_position=inner.cleric_own_position.filter(|(_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000);
         let Some(own)=inner.local_character_name.as_deref() else{return Vec::new()};
+        // The periodic party position feed can also contain our own stable roster identity.
+        // Prefer the freshest same-context sample; it helps when the player is stationary.
+        let own_party_sample=inner.party_members.get(own).filter(|m|m.server_id!=0&&m.dbid!=0).and_then(|m|inner.cleric_positions.get(&((u64::from(m.server_id)<<48)|(m.dbid&0x0000_ffff_ffff_ffff)))).copied()
+            .filter(|(map,_,_,at,_,_,_)|current_map.and_then(|m|u32::try_from(m).ok())==Some(*map)&&now.saturating_sub(*at)<=5000);
+        if let Some((_,_,pos,at,party,zone,inst))=own_party_sample{
+            if own_position.is_none_or(|(_,old,_,_,_)|at>old){own_position=Some((pos,at,party,zone,inst));}
+        }
         let mut members:Vec<_>=inner.party_members.iter().filter(|(name,_)|name.as_str()!=own).collect();
         members.sort_by(|a,b|a.1.slot.cmp(&b.1.slot).then_with(||a.0.cmp(b.0)));
         members.into_iter().map(|(name,member)|{
@@ -2116,7 +2124,8 @@ prepared.set(pluginPath,plugins);
             let first=samples.next();let dead=if samples.next().is_none(){first.map(|(_,(_,_,_,dead,_,_,_,_))|*dead)}else{None};
             let key=if member.server_id!=0&&member.dbid!=0{Some((u64::from(member.server_id)<<48)|(member.dbid&0x0000_ffff_ffff_ffff))}else{None};
             let range=key.and_then(|key|{
-                let (map,_instance,pos,at,party,zone,inst)=*inner.cleric_positions.get(&key)?;
+                let (map,instance,pos,at,party,zone,inst)=*inner.cleric_positions.get(&key)?;
+                if own_party_sample.is_some_and(|(_,own_instance,_,_,_,_,_)|own_instance!=instance){return None}
                 let (own_pos,own_at,own_party,own_zone,own_inst)=own_position?;
                 if party!=party_gen||zone!=zone_gen||inst!=inst_gen||own_party!=party_gen||own_zone!=zone_gen||own_inst!=inst_gen{return None}
                 if map==0||current_map.and_then(|m|u32::try_from(m).ok())!=Some(map){return None}
@@ -2147,7 +2156,7 @@ prepared.set(pluginPath,plugins);
                 let Some(map)=u32at(12)else{return};
                 let Some(instance)=u32at(16)else{return};
                 let Some(pos)=xyz(24)else{return};
-                if map==0||current_map!=Some(map){return}
+                if map==0||current_map!=Some(map){inner.cleric_positions.remove(&key);return}
                 let known=inner.party_members.values().any(|m|m.server_id!=0&&m.dbid!=0&&((u64::from(m.server_id)<<48)|(m.dbid&0x0000_ffff_ffff_ffff))==key);
                 if !known{return}
                 inner.cleric_positions.retain(|_,(_,_,_,at,party,zone,inst)|now.saturating_sub(*at)<=8000&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen);

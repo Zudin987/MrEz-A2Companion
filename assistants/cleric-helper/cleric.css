@@ -1,16 +1,12 @@
 html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
-.hud{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;height:30px;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important}
+.hud{display:flex;align-items:center;gap:3px;width:max-content;max-width:100%;height:26px;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important}
 .hud[hidden]{display:none!important}
-.tile{box-sizing:border-box;height:28px;min-width:0;max-width:140px;padding:0 8px;display:flex;align-items:center;gap:6px;border:1px solid #3b4654;border-radius:6px;background:#131a24eb;color:#e7edf5;font:600 12px/1.2 "Segoe UI",system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 8px #0007;transition:border-color .18s ease,background-color .18s ease,color .18s ease}
-.name{min-width:0;overflow:hidden;text-overflow:ellipsis;letter-spacing:.1px;text-shadow:0 1px 2px #000c}
-.mark{flex:0 0 auto;width:14px;text-align:center;font-size:12px;font-weight:700;color:#a8b3c2;text-shadow:0 1px 2px #000c}
-.tile.alive .mark{font-size:10px;color:#7fe0b4}
-.tile.dead{background:#2a171bf2;border-color:#7a3a42;color:#ffdcdc}
-.tile.dead .mark{color:#ff8a8a}
-.range{flex:0 0 auto;font-size:9px;font-weight:700;letter-spacing:.5px;color:#a9bfd7;text-shadow:0 1px 2px #000c}
-.range:empty{display:none}
-.tile.near .range{color:#9fc3e8}
-.tile.far{border-color:#f0b35a;background:#221c12f2}
-.tile.dead.far{border-color:#f0b35a}
-.tile.far .range{color:#ffd18a}
+.tile{box-sizing:border-box;height:24px;min-width:0;max-width:116px;padding:0 6px;display:flex;align-items:center;gap:4px;border:1px solid #8190a365;border-radius:4px;background:transparent;color:#e7edf5;font:600 12px/1.2 "Segoe UI",system-ui,sans-serif;white-space:nowrap}
+.name{min-width:0;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000,0 0 4px #000}
+.mark{flex:0 0 auto;font-size:13px;color:#ff7979;text-shadow:0 1px 3px #000}
+.mark:empty{display:none}
+.tile.range-unknown{border-style:dashed;border-color:#8190a38a}
+.tile.dead{color:#ff7979;border-color:#ba575f}
+.tile.dead.range-unknown{border-color:#ba575f}
+.tile.far{border-color:#f0b35a}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

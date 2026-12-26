@@ -9,13 +9,14 @@ const cards=new Map();
 function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function build(v){
  const kind=typeof v.kind==='string'?v.kind:'',alert=alerts.has(kind);
- const job=String(v.job||'').toLowerCase(),key=({guardian:'templar',elementalist:'spiritmaster',fighter:'brawler'})[job]||job;
+ const job=typeof v.job==='string'?v.job.trim().toLowerCase():'',key=({guardian:'templar',elementalist:'spiritmaster',fighter:'brawler'})[job]||job;
+ const known=Object.hasOwn(icons,key),label=known?(job==='fighter'?'Brawler':job[0].toUpperCase()+job.slice(1)):'';
  const card=el('article',alert?'notice-row alert':'notice-row');card.style.setProperty('--accent',alert?'#ffe1a0':colors[key]||'#e8d5aa');
- const icon=el('span','icon');if(icons[key]&&!alert){const img=el('img');img.src=icons[key];img.alt='';img.decoding='async';icon.append(img)}else icon.textContent=alert?'!':'?';
+ const icon=el('span','icon');if(known&&!alert){const img=el('img');img.src=icons[key];img.alt='';img.decoding='async';icon.append(img)}else icon.textContent=alert?'!':'';if(!alert&&!known)icon.className='icon unknown';
  const copy=el('div',alert?'copy alert-copy':'copy');copy.append(el('h1','',titles[kind]||'Notification'));
  const name=el('p','name',alert?(kind==='matchCancelled'?'Match cancelled':'Ready to enter?'):String(v.name||'Unknown player'));
  name.title=name.textContent;copy.append(name);
- copy.append(el('p','meta',alert?(kind==='matchCancelled'?'Queue ended':'Respond in game'):(v.job?String(v.job):'Unknown class')));
+ copy.append(el('p','meta',alert?(kind==='matchCancelled'?'Queue ended':'Respond in game'):(label||'Unknown class')));
  card.append(icon,copy);
  if(!alert){const power=el('div','power'),value=Number(v.cp);power.append(el('p','power-label','COMBAT POWER'));power.append(el('p',value>0?'power-value':'power-value missing',value>0?value.toLocaleString('en-US'):'—'));card.append(power);}
  const button=el('button','','×');button.type='button';button.title='Dismiss notification';button.setAttribute('aria-label','Dismiss '+(v.name||titles[kind]||'notification'));

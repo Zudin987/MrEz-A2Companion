@@ -178,11 +178,21 @@ function cardParts(card) {
   assert.equal(cancelled.meta.textContent, 'Queue ended');
   assert.equal(cancelled.icon.textContent, '!');
   const fallback = cardParts(h.root.children[1]);
-  assert.equal(fallback.icon.textContent, '?');
+  assert.equal(fallback.icon.textContent, '');
+  assert.equal(fallback.img, null);
   assert.equal(fallback.h1.textContent, 'Notification');
   assert.equal(fallback.name.textContent, 'Unknown player');
   assert.equal(fallback.meta.textContent, 'Unknown class');
   assert.equal(fallback.power.children[1].textContent, '—');
+
+  // A live invite may initially have CP only, then receive class enrichment.
+  h.emit([{id: 42, kind:'partyInvite', name:'Late', cp: 185420}]);
+  assert.equal(cardParts(h.root.children[0]).img, null);
+  h.emit([{id: 42, kind:'partyInvite', name:'Late', cp: 185420, job:' Fighter '}]);
+  const late=cardParts(h.root.children[0]);
+  assert.match(late.img.src,/^data:image\/png;base64,/);
+  assert.equal(late.meta.textContent,'Brawler');
+  assert.equal(late.power.children[1].textContent,'185,420');
 
   // Eleven rows collapse to the bounded nine-card stack; clearing hides the root.
   const many = Array.from({ length: 11 }, (_, i) => ({ id: 100 + i, kind: 'partyInvite', name: 'Player ' + i, job: 'Ranger', cp: (i + 1) * 1000 }));
@@ -321,7 +331,7 @@ function cardParts(card) {
   assert(emit > 0 && relayout > emit && show > relayout, 'deliver content before resizing and showing the window');
   const heartbeat = rust.slice(rust.indexOf('pub(super) fn heartbeat'), rust.indexOf('#[tauri::command]'));
   assert.match(heartbeat, /is_visible\(\)\.unwrap_or\(false\)/);
-  assert.match(heartbeat, /if reset\|\|changed\|\|recover\{render\(app\)\}/);
+  assert.match(heartbeat, /if reset\|\|changed\|\|recover\|\|enriched\{render\(app\)\}/);
   const command = rust.slice(rust.indexOf('pub fn companion_party_notice'), rust.indexOf('#[cfg(test)]'));
   assert.match(command, /let was_active=r\.active\.as_ref\(\)\.map\(\|a\|a\.id\);/);
   assert.match(command, /r\.active\.as_ref\(\)\.map\(\|a\|a\.id\)!=was_active/);
