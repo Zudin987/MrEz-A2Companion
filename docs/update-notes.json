@@ -17,6 +17,32 @@
       "change": "Only party ready checks repeat by default; dismissing alerts no longer replays unrelated sounds."
     }
   ],
+  "1.15.29": [
+    {
+      "where": "Party & Matchmaking",
+      "change": "Improved notification delivery before resizing and showing the overlay; added recovery diagnostics."
+    }
+  ],
+  "1.15.28": [
+    {
+      "where": "Cleric Helper",
+      "change": "Added observed teammate health and death indicators; range and revival availability remain unknown."
+    },
+    {
+      "where": "Cleric Helper → Overlay",
+      "change": "Refined the compact party strip and opacity controls."
+    }
+  ],
+  "1.15.27": [
+    {
+      "where": "Cleric Helper",
+      "change": "Introduced an optional party roster overlay. Health, range, death and revival states were not yet verified."
+    },
+    {
+      "where": "Party & Matchmaking",
+      "change": "Show incoming alerts immediately, then fill class and CP if identity information becomes available."
+    }
+  ],
   "1.15.26": [
     {
       "where": "Hidden Cube → Calibration",
@@ -151,6 +177,656 @@
     {
       "where": "Abyss boss HP",
       "change": "Boss tracking prioritizes the enemy you attack."
+    }
+  ],
+  "1.15.18": [
+    {
+      "where": "DPS Meter",
+      "change": "Keep party DPS visible after your death and retain encounter results during clear or wipe voting."
+    },
+    {
+      "where": "Boss HP / PvP",
+      "change": "Integrated Boss HP and PvP stats into the DPS Meter and standby layout."
+    }
+  ],
+  "1.15.17": [
+    {
+      "where": "Raid Assistant",
+      "change": "Added the Sleepy Guardian offline voice."
+    },
+    {
+      "where": "Hidden Cube",
+      "change": "Replaced the framed navigation card with a floating arrow and elevation indicator."
+    }
+  ],
+  "1.15.16": [
+    {
+      "where": "Combat Tracker",
+      "change": "Color-coded tabs, buff and skill selections, clearer readiness indicators and improved overlay text."
+    }
+  ],
+  "1.15.15": [
+    {
+      "where": "DPS Meter → Appearance",
+      "change": "Refreshed nine looks and added adjustable headers, HP strips and group DPS sizing."
+    },
+    {
+      "where": "Combat Tracker",
+      "change": "Added multi-condition combo windows, charge-aware readiness, buff expiry and manual timers."
+    },
+    {
+      "where": "Hidden Cube",
+      "change": "Improved the floating navigation marker and its visibility."
+    }
+  ],
+  "1.15.14": [
+    {
+      "where": "Raid Assistant",
+      "change": "Improved compatibility with larger game event bundles and added diagnostics for missing raid warnings."
+    }
+  ],
+  "1.15.13": [
+    {
+      "where": "Combat Pulse",
+      "change": "Accumulated hits show cyan hit counts and red CRIT labels; party highlights are more frequent and balanced."
+    },
+    {
+      "where": "Hidden Cube",
+      "change": "Improved stationary tracking, minimap calibration and recovery when direction becomes uncertain."
+    }
+  ],
+  "1.15.12": [
+    {
+      "where": "Settings",
+      "change": "Simplified settings with automatic recommended defaults while retaining layout and appearance controls."
+    },
+    {
+      "where": "Combat Pulse",
+      "change": "Simplified setup and changed built-in defaults for glow, effects, shake and skill subtitles."
+    }
+  ],
+  "1.15.11": [
+    {
+      "where": "Event Timers",
+      "change": "Added Minmax Elyos and Minmax Asmo presets with recommended and three- and six-hour field bosses."
+    }
+  ],
+  "1.15.10": [
+    {
+      "where": "Combat Pulse",
+      "change": "Added sustained skill totals and improved teammate highlight fairness."
+    },
+    {
+      "where": "DPS Meter → Appearance",
+      "change": "Refreshed Relay and other presets with clearer CP, class gauges and compact boss HP."
+    }
+  ],
+  "1.15.9": [
+    {
+      "where": "DPS Meter → Appearance",
+      "change": "Refreshed the Relay look, header styles and smooth bar motion."
+    }
+  ],
+  "1.15.8": [
+    {
+      "where": "Combat Pulse",
+      "change": "Added three curated looks, simpler Personal and Party settings, and automatic readability protections."
+    }
+  ],
+  "1.15.7": [
+    {
+      "where": "Party Pulse",
+      "change": "Bolder teammate names, clearer icons and more meaningful damage highlights."
+    },
+    {
+      "where": "Standby Card",
+      "change": "Improved recovery of saved custom photos."
+    }
+  ],
+  "1.15.6": [
+    {
+      "where": "Combat Pulse",
+      "change": "Separate movable Personal and Party overlays, with independent animation, size and opacity."
+    }
+  ],
+  "1.15.5": [
+    {
+      "where": "Hidden Cube",
+      "change": "Improved camera tracking, stationary position retention and overlay recovery."
+    },
+    {
+      "where": "Combat Pulse",
+      "change": "Added adaptive teammate highlights and simpler quick styles."
+    }
+  ],
+  "1.15.4": [
+    {
+      "where": "Combat Pulse",
+      "change": "Halved base damage display durations while preserving existing appearance settings."
+    }
+  ],
+  "1.15.3": [
+    {
+      "where": "Event Timers",
+      "change": "Added quick presets and three-minute Abyss boss expiry."
+    },
+    {
+      "where": "Combat Pulse",
+      "change": "Added Clean Combat fixed positioning and shortened default hit duration by 30%."
+    }
+  ],
+  "1.15.2": [
+    {
+      "where": "Hidden Cube",
+      "change": "Experimental camera-cone tracking, automatic minimap search and manual calibration."
+    },
+    {
+      "where": "Black Cloud Shop",
+      "change": "Corrected Brawler skin classification."
+    }
+  ],
+  "1.15.1": [
+    {
+      "where": "Event Timers",
+      "change": "Corrected Ariel siege, Executor and Nahma schedules using observed local timing."
+    }
+  ],
+  "1.15.0": [
+    {
+      "where": "DPS History",
+      "change": "Increased saved encounter capacity to 1,000, with recovery after restart and storage safeguards."
+    },
+    {
+      "where": "Companion",
+      "change": "Improved overlay recovery, shop badge freshness and workspace layout reliability."
+    }
+  ],
+  "1.14.3": [
+    {
+      "where": "Performance",
+      "change": "Improved ping freshness and connection recovery."
+    }
+  ],
+  "1.14.2": [
+    {
+      "where": "Black Cloud Shop",
+      "change": "Improved sale badge behavior and filtering."
+    }
+  ],
+  "1.14.1": [
+    {
+      "where": "Companion",
+      "change": "Improved overlay stability, settings navigation and strict shop sale-tier filtering."
+    }
+  ],
+  "1.14.0": [
+    {
+      "where": "Raid Assistant",
+      "change": "Use mechanic actions rather than boss dialogue in callouts."
+    }
+  ],
+  "1.13.0": [
+    {
+      "where": "DPS Meter",
+      "change": "Improved performance and live Skill Details stability."
+    }
+  ],
+  "1.12.3": [
+    {
+      "where": "Raid Assistant",
+      "change": "Expanded Season 2 Transcendence mechanic callout coverage."
+    }
+  ],
+  "1.12.2": [
+    {
+      "where": "Black Cloud Shop",
+      "change": "Unified the sale overlay, improved hiding and highlighted sales of 50% or higher."
+    },
+    {
+      "where": "Companion",
+      "change": "Improved responsive overlay sizing and history rendering."
+    }
+  ],
+  "1.12.1": [
+    {
+      "where": "Updates",
+      "change": "Added update indicators in DPS Meter and standby, cached checks and resumable downloads."
+    },
+    {
+      "where": "Companion",
+      "change": "Simplified assistant settings and fitted training dummy details automatically."
+    }
+  ],
+  "1.12.0": [
+    {
+      "where": "Companion",
+      "change": "Improved cross-assistant reliability and responsiveness."
+    },
+    {
+      "where": "DPS Meter",
+      "change": "Fixed CP display in compact layouts and protected finalized encounters."
+    }
+  ],
+  "1.10.26": [
+    {
+      "where": "Raid Assistant",
+      "change": "Restored the earlier compatible raid warning runtime."
+    }
+  ],
+  "1.10.25": [
+    {
+      "where": "Hidden Cube",
+      "change": "Added camera-relative waypoint projection and preview."
+    },
+    {
+      "where": "Combat Pulse",
+      "change": "Prioritized major hits and improved skill icon coverage."
+    }
+  ],
+  "1.10.24": [
+    {
+      "where": "Hidden Cube",
+      "change": "Added directional navigation."
+    },
+    {
+      "where": "Combat Pulse",
+      "change": "Improved impact shake and Brawler skill icons."
+    }
+  ],
+  "1.10.23": [
+    {
+      "where": "DPS Meter",
+      "change": "Added Nightmare and Ascension Trial tracking to the recommended dungeon preset."
+    }
+  ],
+  "1.10.22": [
+    {
+      "where": "Combat Pulse",
+      "change": "Improved continuous hit delivery, effects, collision handling and presets."
+    }
+  ],
+  "1.10.21": [
+    {
+      "where": "Companion",
+      "change": "Initial Season 2 Global data and dungeon compatibility update."
+    }
+  ],
+  "1.10.20": [
+    {
+      "where": "Combat Pulse",
+      "change": "Simplified the floater settings."
+    }
+  ],
+  "1.10.19": [
+    {
+      "where": "Combat Pulse",
+      "change": "Added floating combat damage feedback."
+    },
+    {
+      "where": "DPS Meter",
+      "change": "Added compact appearance controls."
+    }
+  ],
+  "1.10.18": [
+    {
+      "where": "DPS Meter",
+      "change": "Refined built-in looks and the Apply Look flow."
+    }
+  ],
+  "1.10.17": [
+    {
+      "where": "Standby Card",
+      "change": "Added configurable readings and shared rolling statistics options."
+    }
+  ],
+  "1.10.16": [
+    {
+      "where": "DPS Meter",
+      "change": "Improved boss pace and stagger information."
+    }
+  ],
+  "1.10.15": [
+    {
+      "where": "DPS Meter",
+      "change": "Improved standby, PvP and training dummy details."
+    }
+  ],
+  "1.10.14": [
+    {
+      "where": "DPS Meter",
+      "change": "Reuse a custom Standby Card photo in the combat portrait header."
+    }
+  ],
+  "1.10.13": [
+    {
+      "where": "DPS Meter",
+      "change": "Added Standby Silk, quick overlay controls and automatic application of tracking settings."
+    }
+  ],
+  "1.10.12": [
+    {
+      "where": "Raid Assistant",
+      "change": "Expanded boss mechanic coverage and added the Raid Focus overlay."
+    }
+  ],
+  "1.10.11": [
+    {
+      "where": "DPS Meter",
+      "change": "Improved Player Details and performance; updated skill icon assets."
+    }
+  ],
+  "1.10.10": [
+    {
+      "where": "DPS Meter",
+      "change": "Added Premium Graphite and enhanced motion effects."
+    },
+    {
+      "where": "Black Cloud Shop",
+      "change": "Improved Abyss responsiveness."
+    }
+  ],
+  "1.10.9": [
+    {
+      "where": "DPS Meter",
+      "change": "Improved tracking controls, history filters and training dummy information."
+    },
+    {
+      "where": "Companion",
+      "change": "Refined assistant layouts and update handling."
+    }
+  ],
+  "1.10.8": [
+    {
+      "where": "PvP KDA",
+      "change": "Personal PvP KDA sessions activate automatically on observed kills, deaths or assists in any map."
+    }
+  ],
+  "1.10.7": [
+    {
+      "where": "PvE Stat Check",
+      "change": "Keep public gear imports locally across menus and restarts with last-import date and manual refresh."
+    }
+  ],
+  "1.10.6": [
+    {
+      "where": "Black Cloud Shop",
+      "change": "Improved Black Cloud timer recognition using a real timer screenshot and smoother high-resolution capture."
+    }
+  ],
+  "1.10.5": [
+    {
+      "where": "Standby Card",
+      "change": "Standby card is available in dungeons, Abyss and open world by default, with optional area exclusions."
+    }
+  ],
+  "1.10.4": [
+    {
+      "where": "Black Cloud Shop",
+      "change": "Replaced generic Black Cloud pixel calibration with automatic refresh-timer matching."
+    }
+  ],
+  "1.10.3": [
+    {
+      "where": "PvE Stat Check",
+      "change": "PvE Stat Check: automatic pet and mount direct rating attribution from synced collection data, with a manual fallback."
+    }
+  ],
+  "1.10.2": [
+    {
+      "where": "DPS Meter",
+      "change": "Redesigned DPS Meter settings and appearance with direct category pages and live previews."
+    }
+  ],
+  "1.10.1": [
+    {
+      "where": "Appearance",
+      "change": "Refined desktop colors, spacing and assistant identity accents."
+    }
+  ],
+  "1.10.0": [
+    {
+      "where": "Companion",
+      "change": "Start with the meter or pick assistants. Existing profiles keep their choices."
+    }
+  ],
+  "1.9.6": [
+    {
+      "where": "Black Cloud Shop",
+      "change": "Simplified Black Cloud pixel setup with a visible capture countdown."
+    }
+  ],
+  "1.9.5": [
+    {
+      "where": "Experimental",
+      "change": "Removed the Experimental automation feature, including profiles and keyboard/mouse input."
+    }
+  ],
+  "1.9.4": [
+    {
+      "where": "Experimental",
+      "change": "Added a selectable comparison of standard Windows keyboard input APIs."
+    }
+  ],
+  "1.9.3": [
+    {
+      "where": "Experimental",
+      "change": "Improved standard Windows keyboard compatibility for Experimental rules."
+    }
+  ],
+  "1.9.2": [
+    {
+      "where": "Experimental",
+      "change": "Redesigned Experimental profiles, rules, controls and live diagnostics."
+    }
+  ],
+  "1.9.1": [
+    {
+      "where": "Updates",
+      "change": "Manually update Companion without closing AION 2."
+    }
+  ],
+  "1.9.0": [
+    {
+      "where": "Experimental",
+      "change": "Added Experimental skill cooldown and buff input rules, with up to five simultaneous events per profile."
+    }
+  ],
+  "1.8.0": [
+    {
+      "where": "Settings",
+      "change": "Choose a quick setup, find settings with Ctrl+K and troubleshoot missing overlays."
+    }
+  ],
+  "1.7.2": [
+    {
+      "where": "Training dummy",
+      "change": "Timed dummy trials show time remaining and ignore misses and deaths after the cutoff."
+    }
+  ],
+  "1.7.1": [
+    {
+      "where": "DPS Meter",
+      "change": "Improved live DPS timing, direct hit accuracy and enrage predictions."
+    }
+  ],
+  "1.7.0": [
+    {
+      "where": "Visuals",
+      "change": "Customize combat and standby in Visuals with seven presets and automatic profiles."
+    }
+  ],
+  "1.6.0": [
+    {
+      "where": "Companion",
+      "change": "See the original release notes for this historical version."
+    }
+  ],
+  "1.5.3": [
+    {
+      "where": "DPS Meter / Event Timers",
+      "change": "Updated default DPS Meter and Event Timer settings."
+    }
+  ],
+  "1.5.2": [
+    {
+      "where": "Player Details",
+      "change": "Player details stay open across pulls and standby."
+    }
+  ],
+  "1.5.1": [
+    {
+      "where": "DPS Meter",
+      "change": "Added combat analysis, training sessions, build notes and encounter comparisons."
+    }
+  ],
+  "1.4.3": [
+    {
+      "where": "DPS Meter",
+      "change": "Added DPS retention, hide delays and standby controls."
+    }
+  ],
+  "1.4.2": [
+    {
+      "where": "Boss HP",
+      "change": "Fixed duplicate Ludra objectives after a wipe and respawn."
+    }
+  ],
+  "1.4.1": [
+    {
+      "where": "DPS Meter",
+      "change": "Added crit, Double, Perfect, positional and other observed combat statistics."
+    }
+  ],
+  "1.4.0": [
+    {
+      "where": "DPS Meter",
+      "change": "Added optional open-world and Abyss PvE tracking."
+    }
+  ],
+  "1.3.4": [
+    {
+      "where": "Event Timers",
+      "change": "Corrected Asia Artifact Siege and Executor start times by five minutes."
+    }
+  ],
+  "1.3.3": [
+    {
+      "where": "Updates",
+      "change": "Added opt-in unsigned updates for compatible installations."
+    }
+  ],
+  "1.3.2": [
+    {
+      "where": "DPS Meter / Raid Assistant",
+      "change": "Improved player and skill analysis, encounter comparisons and raid callouts."
+    }
+  ],
+  "1.3.1": [
+    {
+      "where": "Workspace",
+      "change": "Added workspace backups and layout profiles."
+    }
+  ],
+  "1.3.0": [
+    {
+      "where": "Companion",
+      "change": "Redesigned navigation, quick setup and overlay arrangement."
+    }
+  ],
+  "1.2.18": [
+    {
+      "where": "Companion",
+      "change": "Updated app branding and exit dialog."
+    }
+  ],
+  "1.2.17": [
+    {
+      "where": "Companion",
+      "change": "Improved timer caching, idle performance and encounter filters."
+    }
+  ],
+  "1.2.16": [
+    {
+      "where": "Settings",
+      "change": "Simplified settings and navigation."
+    }
+  ],
+  "1.2.15": [
+    {
+      "where": "Black Cloud Shop",
+      "change": "Added Black Cloud Shop pixel detection to hide badges during purchases."
+    }
+  ],
+  "1.2.14": [
+    {
+      "where": "DPS Meter",
+      "change": "Added the optional Rounded Combat DPS Meter preset."
+    }
+  ],
+  "1.2.13": [
+    {
+      "where": "Cooldown Tracker / Idle",
+      "change": "Fixed skill charge tracking and standby photo selection."
+    }
+  ],
+  "1.2.12": [
+    {
+      "where": "Cooldown & Buff Tracker",
+      "change": "Replaced invitations with the Cooldown & Buff Tracker."
+    }
+  ],
+  "1.2.11": [
+    {
+      "where": "Standby Card",
+      "change": "Added standby image cropping and customizable DPS bars."
+    }
+  ],
+  "1.2.10": [
+    {
+      "where": "Standby Card",
+      "change": "Improved standby artwork, class icons and hover behavior."
+    }
+  ],
+  "1.2.9": [
+    {
+      "where": "DPS Meter",
+      "change": "Added compact DPS Meter, standby character card and custom wallpaper."
+    }
+  ],
+  "1.2.8": [
+    {
+      "where": "Performance / DPS Meter",
+      "change": "Added color-coded performance readings and dedicated DPS Meter tabs."
+    }
+  ],
+  "1.2.7": [
+    {
+      "where": "DPS Meter",
+      "change": "Added boss-only PvE DPS Meter, fight history and skill analysis."
+    }
+  ],
+  "1.1.3": [
+    {
+      "where": "Updates",
+      "change": "Enabled Companion updates while AION 2 is running."
+    }
+  ],
+  "1.1.2": [
+    {
+      "where": "Updates",
+      "change": "Fixed updater installation, elevation and error handling."
+    }
+  ],
+  "1.1.1": [
+    {
+      "where": "Event Timers",
+      "change": "Added regional event and boss timers."
+    }
+  ],
+  "1.0.0": [
+    {
+      "where": "Companion",
+      "change": "First public Windows release."
     }
   ]
 }

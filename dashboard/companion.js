@@ -1097,9 +1097,19 @@ function fillUpdateNotes(node,notes,limit=5){
 }
 function renderUpdateHistory(){
  const node=$("update-history"),installed=$("installed-version").textContent;
- const versions=Object.keys(installedUpdateHistory).filter(v=>updateVersionCompare(v,installed)<=0).sort((a,b)=>updateVersionCompare(b,a)).slice(0,5);
- for(const v of versions){const article=document.createElement("article"),title=document.createElement("b"),notes=document.createElement("ul");notes.className="update-notes";title.textContent="v"+v+(updateVersionCompare(v,installed)===0?" · Installed":"");fillUpdateNotes(notes,installedUpdateHistory[v]);article.append(title,notes);node.append(article)}
- if(!versions.length)node.textContent="No recent highlights available.";
+ const versions=Object.keys(installedUpdateHistory).filter(v=>updateVersionCompare(v,installed)<=0).sort((a,b)=>updateVersionCompare(b,a));
+ node.replaceChildren();
+ if(!versions.length){node.textContent="No release highlights available.";return}
+ let offset=0;
+ const more=document.createElement("button");more.type="button";more.textContent="Show older releases";
+ function appendPage(){
+  more.remove();
+  for(const v of versions.slice(offset,offset+5)){const article=document.createElement("article"),title=document.createElement("b"),notes=document.createElement("ul");notes.className="update-notes";title.textContent="v"+v+(updateVersionCompare(v,installed)===0?" · Installed":"");fillUpdateNotes(notes,installedUpdateHistory[v]);article.append(title,notes);node.append(article)}
+  offset+=5;
+  if(offset<versions.length)node.append(more);
+ }
+ more.addEventListener("click",appendPage);
+ appendPage();
 }
 let updateReminderVersion=null,updateReminderViewed=null;
 function renderUpdateContent(u){

@@ -1,0 +1,28 @@
+name: Backfill published release descriptions
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/releases/**'
+      - 'docs/release-notes-history.json'
+      - 'scripts/backfill-release-notes.mjs'
+      - '.github/workflows/backfill-release-notes.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release-description-backfill
+  cancel-in-progress: false
+jobs:
+  backfill:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/test-update-notes.mjs
+      - run: node scripts/backfill-release-notes.mjs --apply
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
