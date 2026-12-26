@@ -281,6 +281,20 @@ try{
  assert(await shell.locator('#update-reminder-now').isVisible());
  assert(await shell.locator('#update-reminder-later').isVisible());
  await preview(shell,{path:path.join(output,'startup-update-reminder.png')});
+ // Keep the non-modal reminder centred inside the usable workspace, not the screen edge.
+ for(const [width,height] of [[1107,999],[760,540],[480,480],[360,360],[520,320]]){
+  await shell.setViewportSize({width,height});
+  const bounds=await shell.locator('#update-reminder').evaluate(e=>{
+   const r=e.getBoundingClientRect(),w=document.querySelector('.workspace').getBoundingClientRect(),h=document.querySelector('.workspace > header').getBoundingClientRect();
+   return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,workspaceLeft:w.left,workspaceRight:w.right,workspaceBottom:w.bottom,headerBottom:h.bottom};
+  });
+  assert(bounds.left>=bounds.workspaceLeft+7&&bounds.right<=bounds.workspaceRight-7,'Update reminder overlaps navigation or window edge');
+  assert(bounds.top>=bounds.headerBottom&&bounds.bottom<=bounds.workspaceBottom-7,'Update reminder overlaps header or window edge');
+  assert(Math.abs((bounds.left+bounds.right)-(bounds.workspaceLeft+bounds.workspaceRight))<=2,'Update reminder is not centred');
+  await shell.locator('#update-reminder-skip').scrollIntoViewIfNeeded();
+  assert(await shell.locator('#update-reminder-skip').evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest('#update-reminder').getBoundingClientRect();return r.top>=p.top&&r.bottom<=p.bottom&&r.left>=p.left&&r.right<=p.right}),'Update reminder actions are inaccessible');
+ }
+ await shell.setViewportSize({width:1107,height:999});
  await shell.locator('#update-reminder-later').click();
  await shell.locator('#update-reminder').waitFor({state:'hidden'});
  assert.deepEqual(await shell.evaluate(()=>window.testReminder),{version:'9.0.0',skip:false});

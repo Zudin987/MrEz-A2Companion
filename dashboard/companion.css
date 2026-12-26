@@ -87,7 +87,7 @@ h1:focus, main:focus { outline: none; }
 .version { padding: 0 9px; color: var(--muted); font-size: 12px; }
 #quit { text-align: left; }
 #quit span:first-child { margin-right: 7px; }
-.workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.workspace { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .workspace > header { display: flex; align-items: center; justify-content: space-between; flex: none; min-height: 52px; padding: 8px var(--gutter); gap: 10px; border-bottom: 1px solid var(--border); background: var(--rail); }
 .current-page { min-width: 0; color: var(--muted); font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
 .header-actions { display: flex; align-items: center; gap: 10px; }
@@ -516,7 +516,7 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 
 
 /* Non-modal, dashboard-only update reminder. Never an in-game overlay. */
-.update-reminder{position:fixed;top:68px;right:16px;z-index:60;width:min(410px,calc(100vw - 32px));max-height:calc(100vh - 84px);overflow:auto;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--panel);box-shadow:0 16px 44px #0009,inset 0 2px 0 var(--accent)}
+.update-reminder{position:absolute;inset:64px 16px 16px;margin:auto;z-index:60;width:min(410px,calc(100% - 32px));height:fit-content;max-height:calc(100% - 80px);overflow:auto;overscroll-behavior:contain;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--panel);box-shadow:0 16px 44px #0009,inset 0 2px 0 var(--accent)}
 .update-reminder .update-reminder-header{display:flex;align-items:center;justify-content:flex-start;gap:12px;background:transparent;padding:0 0 14px;border:0;height:auto;position:static}
 .update-reminder-icon{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:12px;border:1px solid #7795f85c;background:#7795f818;color:var(--accent);font-size:28px;font-weight:650;line-height:1}
 .update-reminder-title{min-width:0;flex:1}
@@ -538,7 +538,7 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 .update-reminder-links{display:flex;justify-content:space-between;gap:8px;margin-top:7px;flex-wrap:wrap}
 .update-reminder-links button{min-height:28px;padding:4px 0;font-size:11px;color:var(--muted);background:transparent;border:none}
 .update-reminder-links button:hover{color:var(--text)}
-@media(max-width:380px){.update-reminder{right:8px;width:calc(100vw - 16px);padding:12px}.update-reminder-title h2{font-size:16px}.update-reminder-icon{width:36px;height:36px;flex-basis:36px;font-size:24px}}
+@media(max-width:380px){.update-reminder{inset-inline:8px;width:calc(100% - 16px);padding:12px}.update-reminder-title h2{font-size:16px}.update-reminder-icon{width:36px;height:36px;flex-basis:36px;font-size:24px}}
 
 .update-highlights{margin:12px 0;padding:12px;background:var(--inset);border-radius:8px}
 .update-highlights h3{font-size:14px;margin:0}
