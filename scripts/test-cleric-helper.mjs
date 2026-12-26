@@ -153,7 +153,7 @@ function pluginHarness(stored, options = {}) {
     nodes.set(id, node);
     return node;
   };
-  for (const id of ['overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback']) make(id);
+  for (const id of ['overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status']) make(id);
   nodes.get('opacity').value = '90';
   nodes.get('percent').textContent = '90%';
   let timerId = 0;
@@ -242,6 +242,32 @@ function pluginHarness(stored, options = {}) {
   assert.equal(p.timers.size, 1);
   p.windowEvents.get('pagehide')();
   assert.equal(p.timers.size, 0, 'pagehide clears pending timer');
+}
+
+{
+  const p=pluginHarness({overlay:false,lock:false,opacity:55});await p.flush();
+  p.handlers.get('companionTask')('preview');
+  assert.equal(p.overlayCalls.at(-1).preview,true);
+  assert.equal(p.overlayCalls.at(-1).rows.length,4);
+  assert.equal(p.overlayCalls.at(-1).opacity,55);
+  assert.equal(p.saves.length,0,'Preview must not enable or change saved preferences');
+  assert.equal(p.timers.size,1);
+  p.nodes.get('preview').onclick();
+  assert.equal(p.overlayCalls.at(-1),null);
+  assert.equal(p.timers.size,0);
+  p.nodes.get('preview').onclick();
+  const expiry=[...p.timers.values()][0];assert.equal(expiry.ms,30000);expiry.fn();
+  assert.equal(p.overlayCalls.at(-1),null);
+  const locked=pluginHarness({overlay:false,lock:true,opacity:55});await locked.flush();
+  locked.nodes.get('preview').onclick();assert.equal(locked.overlayCalls.at(-1),null);
+  assert.match(locked.nodes.get('preview-status').textContent,/Unlock/);
+}
+{
+  const p=pluginHarness({overlay:true,lock:false,opacity:55});await p.flush();
+  p.nodes.get('preview').onclick();
+  p.handlers.get('clericRoster')([{name:'Live player',dead:false,position:true}]);
+  assert.equal(p.overlayCalls.at(-1).preview,undefined);
+  assert.equal(p.overlayCalls.at(-1).rows[0].name,'Live player');
 }
 
 for (const [stored, expected] of [

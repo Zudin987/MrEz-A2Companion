@@ -2052,7 +2052,7 @@ prepared.set(pluginPath,plugins);
  d=replaceOnce(d,'crate::plugins::companion_pet_collection::begin_login();','crate::plugins::companion_pet_collection::begin_login();\n        crate::plugins::companion_party_notifications::new_session();','party notification login boundary');
  prepared.set(dataPath,d);
  let a=prepared.get(appKey);
- a=replaceOnce(a,'            crate::plugins::companion_probe_start,','            crate::plugins::companion_probe_start,\n            crate::plugins::companion_party_notifications::companion_party_preferences,\n            crate::plugins::companion_party_notifications::companion_party_preview,\n            crate::plugins::companion_party_notifications::companion_party_notice,','party notification commands');
+ a=replaceOnce(a,'            crate::plugins::companion_probe_start,','            crate::plugins::companion_probe_start,\n            crate::plugins::companion_party_notifications::companion_party_preferences,\n            crate::plugins::companion_party_notifications::companion_party_preview,\n            crate::plugins::companion_party_notifications::companion_party_overlay_preview,\n            crate::plugins::companion_party_notifications::companion_party_notice,','party notification commands');
  prepared.set(appKey,a);
  const caps='src-tauri/capabilities/default.json';
  const c=JSON.parse(prepared.get(caps)||fs.readFileSync(path.join(upstream,caps),'utf8'));c.windows.push('party-notice');prepared.set(caps,JSON.stringify(c,null,2));
@@ -2064,6 +2064,23 @@ prepared.set(pluginPath,plugins);
 // Cleric Helper: independent roster snapshot; observed health/death and
 // context-bound estimated range, with revival availability unknown.
 {
+ const widgetPath="src-tauri/src/plugins/widgets.rs";
+ let widgets=prepared.get(widgetPath);
+ widgets=replaceOnce(widgets,'    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));',`    if id=="cleric-helper" && name=="party" {
+        if let Some(w)=app.get_webview_window(&label(&id,&name)){
+            if data.get("preview").and_then(Value::as_bool)==Some(true){
+                // User-requested sample can be positioned even when the game is closed.
+                crate::platform::window::show_on_top_without_focus(&w);
+            }else if last_sent().lock().unwrap_or_else(|p|p.into_inner()).get(&label(&id,&name)).is_some_and(|(_,v)|v.get("preview").and_then(Value::as_bool)==Some(true)){
+                if super::game_hides(&app,&id){super::hold_for_game(&w);}
+                else if crate::game_menus::menu_hides(&app,w.label()){crate::game_menus::hold_for_menu(&w);}
+                else if crate::app::widget_needs_focus_hold(&app,w.label()){crate::app::hold_widget_for_focus(&w);}
+            }
+        }
+    }
+    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));`,'cleric explicit overlay preview');
+ prepared.set(widgetPath,widgets);
+
  let a=prepared.get(appKey);
  a=replaceOnce(a,'const COMPANION_ASSISTANT_IDS: [&str; 9] = [','const COMPANION_ASSISTANT_IDS: [&str; 10] = ["cleric-helper", ','cleric registration');
  a=replaceOnce(a,'            if settings.get("companion.pulse.initialized")',`            if settings.get("companion.cleric.initialized").as_deref()!=Some("true"){
