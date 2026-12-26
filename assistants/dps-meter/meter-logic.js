@@ -113,12 +113,12 @@ const MeterLogic=(()=>{
    fps:144,ping:38,rollingPerformance:{fps:132,ping:42,windows:{30:{fps:140,ping:39},60:{fps:138,ping:40},300:{fps:135,ping:41}}},rows};
  }
  // Deterministic, synthetic fight snapshots for the appearance editor only.
- function motionDemo(tick=0,count=8,scene="normal"){
+ function motionDemo(tick=0,count=8,scene="normal",steadyOwner=false){
   tick=Math.max(0,Math.floor(Number(tick)||0));count=[3,8,16].includes(count)?count:8;
   const cycle=Math.floor(tick/20),phase=tick%20,step=Math.min(phase,17),base=demo();
   const seeds=count===3?[base.rows[0],base.rows[1],base.rows.find(r=>r.own)]:base.rows.slice();
   for(let i=seeds.length;i<count;i++){const row=base.rows[i%base.rows.length];seeds.push({...row,id:100+i,name:"Sample "+(i+1),own:false,dps:row.dps*.48,cp:Math.round(row.cp*.85)});}
-  const deadAt=(r,k)=>scene==="dead"&&r.own||r.own&&k>=6&&k<=7||r.id===2&&k>=10&&k<=11;
+  const deadAt=(r,k)=>scene==="dead"&&r.own||!steadyOwner&&r.own&&k>=6&&k<=7||r.id===2&&k>=10&&k<=11;
   const rate=(r,i,k)=>{if(deadAt(r,k))return 0;const swing=1+.32*Math.sin(k*1.65+i*1.7)+.19*Math.cos(k*.71-i*2);const burst=(k+i*3)%5===2?1.42:1;return Math.max(0,Math.round(r.dps*swing*burst));};
   const seconds=6+step*2;
   const rows=seeds.map((r,i)=>{let damage=Math.round(r.dps*4);for(let k=0;k<=step;k++)damage+=2*rate(r,i,k);const dead=deadAt(r,step);

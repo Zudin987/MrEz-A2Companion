@@ -635,3 +635,12 @@ console.log("PASS Global Season 2 boss enrage defaults");
  }
  console.log("PASS Dynamic Aura themes, activity appearance, motion gating, owner and death lifecycle");
 }
+
+// Aura preview should stay equipped during automatic cycles. Explicit Death still wins.
+for(const size of [3,8,16]){
+ for(let tick=0;tick<40;tick++){
+  assert.equal(m.motionDemo(tick,size,"normal",true).rows.find(r=>r.own).dead,false);
+ }
+ assert.equal(m.motionDemo(6,size,"dead",true).rows.find(r=>r.own).dead,true);
+}
+console.log("PASS steady Dynamic Aura preview and explicit death scene");

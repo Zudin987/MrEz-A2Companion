@@ -31,6 +31,7 @@ const PREVIEW_INTERVAL=700;
 function previewCanAnimate(){return ready&&visible&&activeMeterTab==="appearance"&&!document.hidden&&!previewPaused&&$("visual-preview-state").value!=="standby"&&!$("meter-appearance").querySelector(".editor-standby-mode");}
 function syncPreviewLoop(){
  const running=previewCanAnimate(),button=$("appearance-auto");
+ $("appearance-live-preview").classList.toggle("pause-aura",!running);
  button.disabled=$("visual-preview-state").value==="standby";
  Companion.put(button,previewPaused?"Resume preview":"Pause preview");
  button.setAttribute("aria-pressed",String(previewPaused));
@@ -355,12 +356,46 @@ a2.on("game",value=>{
  if(!gameRunning){pvpAccuracy.reset();pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false},true);buffSample=null;standbyTelemetry=null;forgetEncounter();renderPvp();}
  paint();
 });
+// The select remains the single preference binding (including reset/import).
+const auraChoices=new Map();
+function setupAuraChoices(){
+ const select=$("auraTheme"),grid=document.createElement("div");
+ grid.className="aura-choices";
+ grid.setAttribute("role","group");
+ grid.setAttribute("aria-label","Dynamic Aura collection");
+ for(const option of select.options){
+  if(option.value==="off")continue;
+  const button=document.createElement("button");
+  button.type="button";
+  button.dataset.aura=option.value;
+  button.className="aura-choice";
+  const sample=document.createElement("span");
+  sample.className="aura-sample";
+  sample.setAttribute("aria-hidden","true");
+  const tag=document.createElement("span");
+  tag.className="aura-tag";
+  tag.textContent="MrEz";
+  const motif=document.createElement("span");
+  motif.className="aura-motif";
+  sample.append(motif,tag);
+  button.append(sample,option.text);
+  button.addEventListener("click",()=>{
+   select.value=option.value;
+   select.dispatchEvent(new Event("change",{bubbles:true}));
+  });
+  grid.append(button);
+  auraChoices.set(option.value,button);
+ }
+ select.closest(".setting").after(grid);
+}
+setupAuraChoices();
 function paintAppearance(overrides={}){
  const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look=managed({...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...previewOverrides,...overrides});
+ for(const [theme,button] of auraChoices)button.setAttribute("aria-pressed",String(theme===look.auraTheme));
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
  $("effective-theme").textContent=(comparing?"Previewing previous look · ":lookDraft?"Previewing changes to base · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,""))+" ("+themeScopeText(scope).toLowerCase()+" override; overridden base edits may not appear in game)":"base appearance");
  const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,fps:144,averageFps:132,jitter:4,performanceWindow:look.performanceWindow},MeterLogic.standbyLook({...look,standbyInfo:prefs.standbyInfo}));StandbyCard.setWallpaper(preview,wallpaper);return;}
- const count=Number($("visual-preview-size").value),scene=$("visual-preview-state").value,demo=MeterLogic.motionDemo(previewFrame,count,scene),root=$("appearance-live-preview");
+ const count=Number($("visual-preview-size").value),scene=$("visual-preview-state").value,demo=MeterLogic.motionDemo(previewFrame,count,scene,look.auraTheme!=="off"),root=$("appearance-live-preview");
  root.dataset.previewTick=String(previewFrame);
  // Synthetic raid fixture only; shared layout and real warning logic, no effect on capture.
  const raidDemo={...demo,mapId:600081,boss:true,groupSize:count,groupCoverage:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,initialHpPercent:100,staggerPercent:(previewFrame%10)*10};
