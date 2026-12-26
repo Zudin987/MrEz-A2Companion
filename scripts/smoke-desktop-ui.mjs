@@ -1615,8 +1615,7 @@ try{
   await page.getByText('Daily reset',{exact:true}).waitFor();
   await fits(page.locator('.hud'),page,'timer overlay');assert.equal(await page.locator('.event-tile').count(),4);await page.waitForFunction(()=>[...document.querySelectorAll('.event-tile img:not([hidden])')].length===3&&[...document.querySelectorAll('.event-tile img:not([hidden])')].every(i=>i.complete&&i.naturalWidth>0));assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   await page.getByRole('button',{name:'Drag to move Event Timers'}).waitFor();
-  assert.equal(await page.locator('.event-strip').evaluate(e=>getComputedStyle(e).opacity),'0.75');
-  assert.equal(await page.locator('.event-notice').evaluate(e=>getComputedStyle(e).opacity),'0.75');
+  for(const selector of ['.event-strip','.event-notice','#event-anchor'])assert.equal(await page.locator(selector).evaluate(e=>getComputedStyle(e).opacity),'0.5');
   await page.waitForFunction(()=>window.testEvents.some(e=>e.areas?.length===2));
   const hit=await page.evaluate(()=>{const a=window.testEvents.filter(e=>e.areas?.length===2).at(-1).areas,r=document.querySelector('#event-anchor').getBoundingClientRect();return {full:a[0],handle:a[1],button:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}};});
   assert(hit.handle.x<=hit.button.left&&hit.handle.y<=hit.button.top&&hit.handle.x+hit.handle.width>=hit.button.right&&hit.handle.y+hit.handle.height>=hit.button.bottom&&hit.handle.width<hit.full.width,'Native handle area only: '+JSON.stringify(hit));
