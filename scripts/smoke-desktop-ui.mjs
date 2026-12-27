@@ -1927,6 +1927,32 @@ try{
   await page.evaluate(v=>emitWidget(v),fixture(1,false,75,50,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);await fits(page.locator('.hud'),page,'solo at 75%');
   await preview(page,{path:path.join(output,'overlay-meter-minimal-solo.png')});
   await page.evaluate(()=>document.body.style.background='transparent');await page.setViewportSize({width:520,height:560});await page.evaluate(v=>emitWidget(v),fixture(8,false,100,72,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===8);await fits(page.locator('.hud'),page,'standard eight players');
+
+  // Protected nearby capture must still interpolate the actual fill; expensive effects stay off.
+  for(const barShape of ['original','rounded']){
+   const live=fixture(3,false,100,80,true,'dps');
+   live.view={...live.view,id:'protected-fill-'+barShape,captureScope:'nearby',fps:24};
+   live.prefs={...live.prefs,animation:'smooth',motionBar:'smooth',motionProtect:true,barBasis:'share',barShape,barDirection:'left',barFill:'solid',barEdge:'off',barBorder:0,barRadius:-1,auraTheme:'off'};
+   live.view.rows[0].share=25;
+   await page.evaluate(v=>emitWidget(v),live);
+   await page.locator('.meter.no-motion.smooth-fill').waitFor();
+   await page.waitForTimeout(450);
+   live.view.rows[0].share=70;
+   const result=await page.evaluate(v=>{
+    const bar=document.querySelector('.meter-row .meter-bar');
+    const start=bar.getBoundingClientRect().width;
+    emitWidget(v);
+    const transition=bar.getAnimations().find(a=>a.transitionProperty===(v.prefs.barShape==='rounded'?'width':'transform'));
+    if(!transition)return {animated:false};
+    transition.pause();transition.currentTime=transition.effect.getTiming().duration/2;
+    const halfway=bar.getBoundingClientRect().width;
+    transition.finish();
+    return {animated:true,start,halfway,end:bar.getBoundingClientRect().width};
+   },live);
+   assert(result.animated&&result.start<result.halfway&&result.halfway<result.end,barShape+' protected live fill '+JSON.stringify(result));
+   await page.evaluate(v=>emitWidget(v),{...live,view:{...live.view,memoryPressure:true}});
+   assert.equal(await page.locator('.meter-bar').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
+  }
   const compact=fixture(10,false,100,80,false,'dps');compact.prefs={...compact.prefs,compact:true,width:520,playerFilter:'top5',showNow:true,showDamage:true,quickHistory:[{id:'saved:1',targetName:'Old boss',ownDps:30000}],enrageDurations:{'600002:7':300}};compact.view.mapId=600002;compact.view.npc=7;compact.view.duration=83000;compact.view.killEta=60000;compact.view.hpPercent=50;compact.view.hpCurrent=3400000;compact.view.hpMax=6800000;compact.view.attempt=2;compact.view.partyCurrentDps=123000;compact.view.partyAverageDps=110000;compact.view.rows.forEach((r,i)=>{r.own=i===9;r.currentDps=10000-i*100;r.deaths=0;});
   await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===5);assert.equal(await page.locator('.meter-row.own').count(),1);assert.equal(await page.locator('.player-deaths').first().textContent(),'');await page.getByText('HP 3.40M / 6.80M',{exact:true}).waitFor();await page.getByText('Try 2',{exact:true}).waitFor();await page.getByText('ETA 01:00',{exact:true}).waitFor();await page.getByText('Enrage 03:37',{exact:true}).waitFor();assert.equal(await page.locator('.meter-head .damage-col').isVisible(),true);await page.getByRole('combobox',{name:'Quick encounter history'}).selectOption('saved:1');await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='history'&&e.value==='saved:1'));
   assert(await page.locator('.meter-header').evaluate(e=>e.getBoundingClientRect().height<=32));

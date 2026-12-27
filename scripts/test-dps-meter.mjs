@@ -745,3 +745,22 @@ console.log("Live meter animation architecture checks passed");
  assert.equal(calls,2,"unchanged or non-finite values must not animate");
  assert.ok(source.includes("ctx.active&&motion(prefs)"),"number animation must remain gated by live motion/accessibility state");
 }
+
+
+// Performance protection must not make live fills snap while expensive effects are suppressed.
+{
+ const prefs={...m.motionPreset("premium"),motionProtect:true};
+ for(const view of [{captureScope:"nearby",fps:60},{fps:20},{mapId:20}]){
+  assert.equal(m.motionAllowed(prefs,view),false);
+  assert.equal(m.fillMotionAllowed(prefs,view),true);
+ }
+ for(const view of [null,{retained:true},{memoryPressure:true}])assert.equal(m.fillMotionAllowed(prefs,view),false);
+ assert.equal(m.fillMotionAllowed(prefs,{fps:60},true),false);
+ for(const patch of [{motion:false},{animation:"instant"},{motionBar:"off"}])assert.equal(m.fillMotionAllowed({...prefs,...patch},{fps:60}),false);
+ const renderer=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const css=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
+ assert.ok(renderer.includes('toggle("smooth-fill",motion(prefs)&&MeterLogic.fillMotionAllowed'));
+ assert.ok(css.includes(":not(.smooth-fill .meter-bar){transition:none!important}"));
+ assert.ok(css.includes(".meter.no-motion:not(.smooth-fill) .meter-bar"));
+ console.log("PASS protected live fill interpolation and motion opt-outs");
+}

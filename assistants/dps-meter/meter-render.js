@@ -306,7 +306,9 @@ const MeterRender=(()=>{
   root.style.setProperty("--bar-duration",duration+"ms");
   }
   root.classList.toggle("has-actions",!!onAction);
-  root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs)||!MeterLogic.motionAllowed(style,view,document.hidden||!root.getClientRects().length));
+  root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);const hidden=document.hidden||!root.getClientRects().length;
+   root.classList.toggle("no-motion",!motion(prefs)||!MeterLogic.motionAllowed(style,view,hidden));
+   root.classList.toggle("smooth-fill",motion(prefs)&&MeterLogic.fillMotionAllowed(style,view,hidden||root.classList.contains("collapsed")||prefs.historyView===true));
   // Dynamic Aura has its own speed control. Keep it animated in live combat even
   // when ordinary DPS-row motion is disabled by the global performance guard.
   // The stylesheet still honours the OS reduced-motion accessibility setting.
