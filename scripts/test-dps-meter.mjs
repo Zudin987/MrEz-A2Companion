@@ -577,6 +577,15 @@ console.log("PASS Training Lab matched duration personal best, consistency, and 
  assert.equal(m.encounterLabel({...after,serverId:0}),"Boss");
  assert.equal(m.encounterLabel({...after,targetName:"Boss Stage 3"}),"Boss Stage 2");
 }
+// Global Dramata stage 1–10, with explicit region and date gating.
+for(const [stage,mapId] of [600043,600044,600045,600046,600047,600048,600049,610041,610042,610043].entries()){
+ const v={mapId,serverId:1506,start:Date.UTC(2026,11,26),targetName:"Durvati"};
+ assert.equal(m.season2Stage(v),stage+1);
+ assert.equal(m.encounterLabel(v),"Durvati · Stage "+(stage+1));
+ assert.equal(m.historyContent(v),"transcendence");
+ assert.equal(m.season2Stage({...v,serverId:2006}),null);
+ assert.equal(m.season2Stage({...v,start:Date.UTC(2026,11,15)}),null);
+}
 console.log("PASS Season 2 stage renumbering by date, region and saved record");
 
 // Global-only enrage defaults, exact boss identity and user override.
