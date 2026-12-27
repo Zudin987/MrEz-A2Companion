@@ -50,19 +50,23 @@ const MeterRender=(()=>{
   cell.append(el("span","number-full"),el("span","number-short"));
   return cell;
  }
+ function animateNumber(cell,previous,value){
+  if(!Number.isFinite(previous)||!Number.isFinite(value)||previous===value||typeof cell.animate!=="function")return;
+  // Do not restart on every combat packet: let the current 170 ms transition finish.
+  if(cell._valueMotion?.playState==="running")return;
+  cell._valueMotion?.cancel();
+  cell._valueMotion=cell.animate(
+   [{opacity:.58,transform:"translateY("+ (value>previous?"3px":"-3px") +")"},{opacity:1,transform:"translateY(0)"}],
+   {duration:170,easing:"cubic-bezier(.2,.7,.2,1)"}
+  );
+ }
  function updateNumber(cell,value,format,rate=false,animate=false){
   if(cell.lastNumber===value&&cell.lastFormat===format&&cell.lastRate===rate)return;
   const previous=cell.lastNumber;
   cell.lastNumber=value;cell.lastFormat=format;cell.lastRate=rate;
   const label=MeterLogic.numberLabel(value,format,rate);
   // Animate presentation only: the source value and all DPS calculations stay untouched.
-  if(animate&&Number.isFinite(previous)&&Number.isFinite(value)&&previous!==value&&typeof cell.animate==="function"){
-   cell._valueMotion?.cancel();
-   cell._valueMotion=cell.animate(
-    [{opacity:.58,transform:"translateY("+ (value>previous?"3px":"-3px") +")"},{opacity:1,transform:"translateY(0)"}],
-    {duration:170,easing:"cubic-bezier(.2,.7,.2,1)"}
-   );
-  }
+  if(animate)animateNumber(cell,previous,value);
   const long=format==="full"&&label.length>7;
   put(cell.firstChild,label);
   put(cell.lastChild,long?MeterLogic.numberLabel(value,"original",rate):"");
