@@ -16,8 +16,9 @@
       <button id="calibrate" type="button">Save manual alignment for current party</button>
     </div>
     <p id="align-status" role="status">Native alignment starts when AION 2 is in front.</p>
+    <button type="button" id="retry-alignment">Retry automatic alignment</button>
   </div>
-  <label class="setting"><span><b>Lock standalone strip</b><small>Unlock to drag; lock to pass clicks through.</small></span><input id="lock" type="checkbox" role="switch"></label>
+  <label class="setting" id="strip-lock"><span><b>Lock standalone strip</b><small>Unlock to drag; lock to pass clicks through.</small></span><input id="lock" type="checkbox" role="switch"></label>
   <label class="setting"><span><b>Opacity</b></span><span class="cleric-opacity"><input id="opacity" type="range" min="20" max="100" value="90"><output id="percent" for="opacity">90%</output></span></label>
   <div id="save-status" data-state="idle"><span data-save-status role="status">Settings saved locally</span><button type="button" data-save-retry hidden>Retry save</button></div>
   <p id="preview-status" role="status">Preview with sample teammates, then drag to move. Position is saved automatically.</p>

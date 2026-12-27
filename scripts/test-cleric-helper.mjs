@@ -153,7 +153,7 @@ function pluginHarness(stored, options = {}) {
     nodes.set(id, node);
     return node;
   };
-  for (const id of ['overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','mode','alignment','native-settings','manual-settings','align-status','calibrate','order','manual-x','manual-y','manual-pitch','manual-height']) make(id);
+  for (const id of ['overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','mode','alignment','native-settings','manual-settings','strip-lock','retry-alignment','align-status','calibrate','order','manual-x','manual-y','manual-pitch','manual-height']) make(id);
   nodes.get('opacity').value = '90';
   nodes.get('percent').textContent = '90%';
   let timerId = 0;

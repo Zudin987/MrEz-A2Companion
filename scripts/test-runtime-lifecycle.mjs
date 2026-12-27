@@ -35,6 +35,21 @@ function fixture(overrides={}){
  assert.equal(f.calls.filter(x=>Array.isArray(x)).length,2);
  f.windowEvents.get("pagehide")();assert.equal(f.timers.size,0);const count=f.calls.length;await overlay({value:2});assert.equal(f.calls.length,count,"destroyed iframe cannot restart overlays");
 }
+{
+ const f=fixture(),overlay=f.Companion.overlay("meter",{width:100,height:100});
+ await overlay({value:1});
+ f.events.get("companionComfort")({hidden:true});await f.tick();
+ assert.equal(f.calls.at(-1),"close");
+ const count=f.calls.length;
+ await overlay({value:2});await overlay({value:3});
+ assert.equal(f.calls.length,count);
+ f.events.get("companionComfort")({hidden:false});await f.tick();
+ assert.equal(f.calls.at(-1)[1].value,3,"restore only the latest eligible view");
+ f.events.get("companionComfort")({hidden:true});await f.tick();
+ await overlay(null);
+ f.events.get("companionComfort")({hidden:false});await f.tick();
+ assert.equal(f.calls.at(-1),"close","do not resurrect expired views");
+}
 console.log("PASS shared runtime: acknowledgement, deduplication, off-during-open, failed recovery retry and teardown");
 
 {

@@ -11,6 +11,15 @@ const MeterRender=(()=>{
   if(!node||typeof node.animate!=="function")return;
   node[key]?.cancel();node[key]=node.animate(frames,{duration:time(ms,p),easing:"ease-out"});
  }
+ // Preserve CSS transitions and Aura timelines when a rank changes. Older WebViews
+ // fall back to moving only the nodes that are actually out of order.
+ function reorderRows(list,nodes){
+  const place=(node,before)=>{if(node.nextElementSibling===before)return;if(typeof list.moveBefore==="function")list.moveBefore(node,before);else list.insertBefore(node,before);};
+  const anchor=nodes.findIndex(node=>node.dataset.aura);
+  let before=null;
+  for(let i=nodes.length-1;i>anchor;i--){place(nodes[i],before);before=nodes[i];}
+  if(anchor>=0){before=nodes[anchor];for(let i=anchor-1;i>=0;i--){place(nodes[i],before);before=nodes[i];}}
+ }
  function entryFrames(mode,exit=false){
   const from=mode==="slide"?{opacity:0,transform:"translateX(8px)"}:mode==="scale"?{opacity:0,transform:"scale(.97)"}:{opacity:0},to={opacity:1,transform:"none"};
   return exit?[to,from]:[from,to];
@@ -253,9 +262,6 @@ const MeterRender=(()=>{
   return width;
  }
  function render(root,view,prefs={},onPlayer,onAction){
-  if(prefs.motionProtect!==false&&(view?.memoryPressure||view?.captureScope==="nearby"||Number(view?.mapId)===20||view?.fps>0&&view.fps<30)){
-   prefs={...prefs,auraParticles:false};
-  }
   const state=states.get(root)||init(root,onPlayer,onAction);state.onPlayer=onPlayer;state.onAction=onAction;state.lastView=view;state.lastPrefs=prefs;
   const width=applyAppearance(root,prefs);
   root.classList.toggle("strong-ink",prefs.inkContrast===true);
@@ -309,14 +315,13 @@ const MeterRender=(()=>{
   root.style.setProperty("--bar-duration",duration+"ms");
   }
   root.classList.toggle("has-actions",!!onAction);
-  // Suppress expensive accents first. Crowded maps alone should never snap bar widths.
-  const guarded=style.motionProtect!==false&&!MeterLogic.motionAllowed(style,view,false)&&motion(prefs);
-  const critical=view?.memoryPressure===true||(guarded&&view?.fps>0&&view.fps<15);
-  root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs)||critical||document.hidden||!root.getClientRects().length);
+  root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);const hidden=document.hidden||!root.getClientRects().length;
+   root.classList.toggle("no-motion",!motion(prefs)||!MeterLogic.motionAllowed(style,view,hidden));
+   root.classList.toggle("smooth-fill",motion(prefs)&&MeterLogic.fillMotionAllowed(style,view,hidden||root.classList.contains("collapsed")||prefs.historyView===true));
   // Dynamic Aura has its own speed control. Keep it animated in live combat even
   // when ordinary DPS-row motion is disabled by the global performance guard.
   // The stylesheet still honours the OS reduced-motion accessibility setting.
-  const auraActive=!document.hidden&&!!root.getClientRects().length&&!critical&&!reduced.matches&&!root.classList.contains("collapsed")&&prefs.historyView!==true&&!!view&&!view.retained;
+  const auraActive=!document.hidden&&!!root.getClientRects().length&&!root.classList.contains("collapsed")&&prefs.historyView!==true&&!!view&&!view.retained;
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
   const historical=prefs.historyView===true;const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);
   root.classList.toggle("low-panel",prefs.opacity<45&&style.lowOpacityProtection);
@@ -444,24 +449,31 @@ const MeterRender=(()=>{
   put(state.partyNow,historical?"—":MeterLogic.numberLabel(view?.partyCurrentDps,"original",rate));
   put(state.partyAvg,MeterLogic.numberLabel(average,"original",rate));
   for(const [btn,k,label] of [[state.metricHead,"metric",metric==="damage"?"Damage":"Avg DPS"],[state.shareHead,"share",style.percentBasis==="leader"?"Lead %":"Share"],[state.nowHead,"currentDps","Now"],[state.damageHead,"damage","Dmg"]]){put(btn,label);btn.dataset.sort=state.sortKey===k?(state.descending?"descending":"ascending"):"none";btn.setAttribute("aria-label","Sort by "+label+(state.sortKey===k?(state.descending?", descending":", ascending"):""));}
-  const order=rows.map(r=>r.id).join(","),changed=order!==state.order,active=!root.classList.contains("no-motion")&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;const ctx={active,auraActive,fight:String(view?.id??"")+":"+String(view?.target??""),budget:guarded?0:8};const animate=active&&style.motionRank!=="off";
+  const order=rows.map(r=>r.id).join(","),changed=order!==state.order,active=!root.classList.contains("no-motion")&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;const ctx={active,auraActive,fight:String(view?.id??"")+":"+String(view?.target??""),budget:8};const animate=motion(prefs)&&MeterLogic.rankMotionAllowed(style,view,hidden||root.classList.contains("collapsed")||historical);
  const old=new Map();if(changed&&animate)for(const [id,e] of state.rows)old.set(id,e.line.getBoundingClientRect().top);
  if(changed||!animate){for(const ghost of state.ghosts){for(const animation of ghost.getAnimations())animation.cancel();ghost.remove();}state.ghosts.clear();}
  const ids=new Set(rows.map(r=>r.id));for(const [id,e] of state.rows)if(!ids.has(id)){
-  if(e.anim)e.anim.cancel();
+  e.anim?.cancel();e.rankAnim?.cancel();
   if(active&&style.motionEntry!=="off"&&state.ghosts.size<8){const y=e.line.offsetTop;e.line.classList.add("is-exiting");e.line.style.top=y+"px";e.line.setAttribute("aria-hidden","true");e.line.tabIndex=-1;state.ghosts.add(e.line);const a=e.line.animate(entryFrames(style.motionEntry,true),{duration:time(style.animation==="gentle"?300:150,style),easing:"ease-out",fill:"forwards"});a.onfinish=()=>{e.line.remove();state.ghosts.delete(e.line);};}else e.line.remove();state.rows.delete(id);}
  rows.forEach(r=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(active&&style.motionEntry!=="off")e.anim=e.line.animate(entryFrames(style.motionEntry),{duration:time(style.animation==="gentle"?380:190,style),easing:"ease-out"});}updateRow(e,r,places.get(r.id),metric,leader,style,ctx);});
- if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);// Keep the animated owner attached when ranks change. Moving it restarts CSS timelines.
-  const anchor=nodes.findIndex(node=>node.dataset.aura);
-  if(anchor<0)state.list.append(...nodes);
-  else{
-   for(const node of nodes.slice(0,anchor))state.list.insertBefore(node,nodes[anchor]);
-   state.list.append(...nodes.slice(anchor+1));
+ if(changed){
+  reorderRows(state.list,rows.map(r=>state.rows.get(r.id).line));
+  state.order=order;
+  if(animate){
+   const zoom=parseFloat(getComputedStyle(root).zoom)||1,existing=rows.filter(r=>old.has(r.id)).map(r=>[r,state.rows.get(r.id)]);
+   // Read the current visual positions before canceling, then batch layout reads.
+   // A second rank change during a slide starts exactly where the first left off.
+   for(const [,e] of existing){e.anim?.cancel();e.anim=null;e.rankAnim?.cancel();e.rankAnim=null;}
+   const offsets=existing.map(([r,e])=>[e,(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom]);
+   for(const [e,dy] of offsets)if(Math.abs(dy)>.5)e.rankAnim=e.line.animate(style.motionRank==="fade"&&!e.aura?[{opacity:.4},{opacity:1}]:[{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:time(style.animation==="gentle"?560:280,style),easing:style.motionRank==="spring"?"cubic-bezier(.2,.85,.3,1.18)":"cubic-bezier(.2,.7,.2,1)"});
   }
-  state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate(style.motionRank==="fade"&&!e.aura?[{opacity:.4},{opacity:1}]:[{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:time(style.animation==="gentle"?560:280,style),easing:style.motionRank==="spring"?"cubic-bezier(.2,.85,.3,1.18)":"cubic-bezier(.2,.7,.2,1)"});}}}
- if(!active)for(const e of state.rows.values())if(e.anim){e.anim.cancel();e.anim=null;}state.empty.hidden=rows.length>0;
+ }
+ if(!active||!animate)for(const e of state.rows.values()){
+  if(!active&&e.anim){e.anim.cancel();e.anim=null;}
+  if(!animate&&e.rankAnim){e.rankAnim.cancel();e.rankAnim=null;}
+ }state.empty.hidden=rows.length>0;
  if(!rows.length)put(state.empty,view&&prefs.playerFilter==="mine"?"No identified damage from your character":view?.unresolvedActors>0?"Waiting for player identities":"Waiting for damage on a tracked target");
- if(state.metric!==null&&state.metric!==metric&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="gentle"?360:180,easing:"ease-out"});}if(!animate)state.metricAnim?.cancel();state.metric=metric;
+ if(state.metric!==null&&state.metric!==metric&&active&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="gentle"?360:180,easing:"ease-out"});}if(!active||!animate)state.metricAnim?.cancel();state.metric=metric;
   const hpNow=hp?.percent,previous=state.motionHeader;state.motionHeader={fight:ctx.fight,hp:hpNow,outcome:view?.outcome,best:view?.personalBest};if(active&&style.motionIntensity>0&&previous?.fight===ctx.fight){const low=Number.isFinite(previous.hp)&&previous.hp>25&&Number.isFinite(hpNow)&&hpNow<=25&&hpNow>0&&!stale,ended=view?.outcome!==previous.outcome&&["kill","wipe"].includes(view?.outcome),best=view?.personalBest===true&&!previous.best;if((style.motionBoss&&(low||ended))||(style.motionBest&&best)){const color=best||view?.outcome==="kill"?"#f0ce89":view?.outcome==="wipe"?"#a0aab8":"#ef8888";effect(state.hp,[{outline:"2px solid "+color,outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],650,style);}}else if(!active)state.hp.effect?.cancel();
   const avg=historical?view?.performance:MeterLogic.rollingPerformance(view,prefs.performanceWindow);
   const ping=historical?null:view?.ping,fps=historical?null:view?.fps;

@@ -721,7 +721,7 @@ assert(renderer.includes("cell.animate("),"Live DPS values should animate betwee
 assert(renderer.includes("ctx.active&&motion(prefs)"),"Number transitions must respect live motion/accessibility settings");
 assert(styles.includes("transition:transform .42s"),"DPS bars should use smooth transform interpolation");
 assert(!styles.includes("will-change:transform"),"DPS bars must not pin a GPU layer for every row");
-assert(renderer.includes("e.anim=e.line.animate("),"Rank movement should use Web Animations API interpolation");
+assert(renderer.includes("e.rankAnim=e.line.animate("),"Rank movement should use Web Animations API interpolation");
 console.log("Live meter animation architecture checks passed");
 
 {
@@ -744,4 +744,43 @@ console.log("Live meter animation architecture checks passed");
  animateNumber(cell,NaN,150);
  assert.equal(calls,2,"unchanged or non-finite values must not animate");
  assert.ok(source.includes("ctx.active&&motion(prefs)"),"number animation must remain gated by live motion/accessibility state");
+}
+
+
+// Performance protection must not make live fills snap while expensive effects are suppressed.
+{
+ const prefs={...m.motionPreset("premium"),motionProtect:true};
+ for(const view of [{captureScope:"nearby",fps:60},{fps:20},{mapId:20}]){
+  assert.equal(m.motionAllowed(prefs,view),false);
+  assert.equal(m.fillMotionAllowed(prefs,view),true);
+  assert.equal(m.rankMotionAllowed(prefs,view),true);
+ }
+ for(const view of [null,{retained:true},{memoryPressure:true}]){assert.equal(m.fillMotionAllowed(prefs,view),false);assert.equal(m.rankMotionAllowed(prefs,view),false);}
+ assert.equal(m.fillMotionAllowed(prefs,{fps:60},true),false);
+ assert.equal(m.rankMotionAllowed(prefs,{fps:60},true),false);
+ for(const patch of [{motion:false},{animation:"instant"},{motionRank:"off"}])assert.equal(m.rankMotionAllowed({...prefs,...patch},{fps:60}),false);
+ for(const patch of [{motion:false},{animation:"instant"},{motionBar:"off"}])assert.equal(m.fillMotionAllowed({...prefs,...patch},{fps:60}),false);
+ const renderer=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const css=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
+ assert.ok(renderer.includes('toggle("smooth-fill",motion(prefs)&&MeterLogic.fillMotionAllowed'));
+ assert.ok(css.includes(":not(.smooth-fill .meter-bar){transition:none!important}"));
+ assert.ok(css.includes(".meter.no-motion:not(.smooth-fill) .meter-bar"));
+ console.log("PASS protected live fill interpolation and motion opt-outs");
+}
+
+{
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const reorder=vm.runInNewContext(source.slice(source.indexOf("function reorderRows("),source.indexOf("function entryFrames("))+"\nreorderRows");
+ for(const modern of [true,false]){
+  const nodes=["A","B","C","D"].map(id=>({id,dataset:id==="B"?{aura:"dragon"}:{}}));
+  let order=[...nodes],moves=[];
+  for(const n of nodes)Object.defineProperty(n,"nextElementSibling",{get:()=>order[order.indexOf(n)+1]||null});
+  const move=(node,before)=>{moves.push(node.id);order.splice(order.indexOf(node),1);order.splice(before===null?order.length:order.indexOf(before),0,node);};
+  const list=modern?{moveBefore:move,insertBefore(){throw Error("state-preserving move preferred");}}:{insertBefore:move};
+  reorder(list,[nodes[2],nodes[1],nodes[0],nodes[3]]);
+  assert.equal(order.map(n=>n.id).join(""),"CBAD");
+  assert.ok(!moves.includes("B"),"animated owner must stay attached");
+  moves=[];reorder(list,order.slice());assert.equal(moves.length,0,"unchanged order must not move nodes");
+ }
+ console.log("PASS state-preserving rank reorder");
 }

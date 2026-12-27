@@ -42,6 +42,10 @@ const MeterLogic=(()=>{
  };
  function motionPreset(key){if(!Object.hasOwn(motionPresets,key))return null;const out={...Object.fromEntries(Object.entries(motionSpecs).map(([k,[v]])=>[k,v])),...motionPresets[key]};return {...out,motion:out.animation!=="instant"};}
  function motionAllowed(p,v,hidden=false){return !hidden&&v?.memoryPressure!==true&&p.animation!=="instant"&&p.motion!==false&&(!p.motionProtect||(!(Number.isFinite(v?.fps)&&v.fps>0&&v.fps<30)&&v?.captureScope!=="nearby"&&Number(v?.mapId)!==20));}
+ // Basic fill interpolation is cheap; nearby capture and the FPS guard still disable heavier effects.
+ function basicMotionAllowed(p,v,hidden=false){return !hidden&&!!v&&!v.retained&&v.memoryPressure!==true&&p.animation!=="instant"&&p.motion!==false;}
+ function fillMotionAllowed(p,v,hidden=false){return basicMotionAllowed(p,v,hidden)&&p.motionBar!=="off";}
+ function rankMotionAllowed(p,v,hidden=false){return basicMotionAllowed(p,v,hidden)&&p.motionRank!=="off";}
  function motionDuration(base,p){return Math.round(base*100/Math.max(25,Math.min(200,Number(p.motionSpeed)||100)));}
  Object.assign(visualSpecs,{
   auraTheme:["off","off dragon divine thunder void frost astral phoenix jade tide sakura slipstream"],
@@ -468,6 +472,6 @@ function objectiveCards(source,map,now=Date.now()){
   if(view?.history)return {bosses:[],pvp:null};
   return {bosses:(!view||abyss)?objectiveCards(source,map,now):[],pvp:(!view||abyss)?pvp||null:null};
  }
-return {season2Stage,encounterLabel,objectiveCards,abyssAccessories,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {season2Stage,encounterLabel,objectiveCards,abyssAccessories,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
 

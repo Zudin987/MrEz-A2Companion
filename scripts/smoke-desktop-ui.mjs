@@ -778,6 +778,21 @@ try{
  await meter.locator('#playerFilter').selectOption('top5');
  assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),captureBefore,'Display filtering must not write capture policy');
  await meter.locator('#playerFilter').selectOption('all');
+ await meter.locator('#settings-pages-display-tab').click();
+ await meter.locator('#information-preset').selectOption('detailed');
+ assert(await meter.locator('#showDamage').isChecked());
+ await meter.locator('#display-fit').click();
+ assert(await meter.locator('#display-fit').isHidden());
+ await meter.locator('#display-undo').click();
+ assert(await meter.locator('#display-fit').isVisible());
+ await meter.locator('#information-preset').selectOption('balanced');
+ assert(!await meter.locator('#showDamage').isChecked());
+ await meter.locator('#display-fields summary').click();
+ await meter.locator('#showNow').check();
+ assert.equal(await meter.locator('#information-preset').inputValue(),'custom');
+ await meter.locator('#display-undo').click();
+ assert.equal(await meter.locator('#information-preset').inputValue(),'balanced');
+ assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),captureBefore);
  await meter.locator('#settings-pages-tracking-tab').click();
  assert.equal(await meter.locator('#capture-save,#capture-cancel').count(),0);
  await meter.locator('#capture-preset').selectOption('all');
@@ -827,7 +842,7 @@ try{
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();await meter.locator('#settings-pages-general-tab').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'details',id:1}}}));
  await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric');
- assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);assert(await meter.locator('#preserveEncounter').isDisabled()&&await meter.locator('#preserveEncounter').isHidden());await meter.locator('#visibilityMode').selectOption('always');
+ assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);assert(await meter.locator('#preserveEncounter').isEnabled()&&await meter.locator('#preserveEncounter').isVisible());await meter.locator('#visibilityMode').selectOption('always');
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',serverId:1301,class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
@@ -1927,6 +1942,60 @@ try{
   await page.evaluate(v=>emitWidget(v),fixture(1,false,75,50,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);await fits(page.locator('.hud'),page,'solo at 75%');
   await preview(page,{path:path.join(output,'overlay-meter-minimal-solo.png')});
   await page.evaluate(()=>document.body.style.background='transparent');await page.setViewportSize({width:520,height:560});await page.evaluate(v=>emitWidget(v),fixture(8,false,100,72,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===8);await fits(page.locator('.hud'),page,'standard eight players');
+
+  // Protected nearby capture must still interpolate the actual fill; expensive effects stay off.
+  for(const barShape of ['original','rounded']){
+   const live=fixture(3,false,100,80,true,'dps');
+   live.view={...live.view,id:'protected-fill-'+barShape,captureScope:'nearby',fps:24};
+   live.prefs={...live.prefs,animation:'smooth',motionBar:'smooth',motionProtect:true,barBasis:'share',barShape,barDirection:'left',barFill:'solid',barEdge:'off',barBorder:0,barRadius:-1,auraTheme:'off'};
+   live.view.rows[0].share=25;
+   await page.evaluate(v=>emitWidget(v),live);
+   await page.locator('.meter.no-motion.smooth-fill').waitFor();
+   await page.waitForTimeout(450);
+   live.view.rows[0].share=70;
+   const result=await page.evaluate(v=>{
+    const bar=document.querySelector('.meter-row .meter-bar');
+    const start=bar.getBoundingClientRect().width;
+    emitWidget(v);
+    const transition=bar.getAnimations().find(a=>a.transitionProperty===(v.prefs.barShape==='rounded'?'width':'transform'));
+    if(!transition)return {animated:false};
+    transition.pause();transition.currentTime=transition.effect.getTiming().duration/2;
+    const halfway=bar.getBoundingClientRect().width;
+    transition.finish();
+    return {animated:true,start,halfway,end:bar.getBoundingClientRect().width};
+   },live);
+   assert(result.animated&&result.start<result.halfway&&result.halfway<result.end,barShape+' protected live fill '+JSON.stringify(result));
+   // Retarget during an in-flight fill AND reorder the rows twice before settling.
+   live.prefs.motionRank='slide';
+   live.view.rows[0].share=25;
+   await page.evaluate(v=>emitWidget(v),live);
+   await page.waitForTimeout(450);
+   const continuity=await page.evaluate(async v=>{
+    const row=document.querySelector('.meter-row'),bar=row.querySelector('.meter-bar');
+    const prop=v.prefs.barShape==='rounded'?'width':'transform';
+    const fill=()=>bar.getAnimations().find(a=>a.transitionProperty===prop);
+    const rank=()=>row.getAnimations().find(a=>a.effect.getKeyframes().some(k=>String(k.transform).startsWith('translateY(')));
+    v.view.rows[0].share=70;emitWidget(v);
+    const first=fill();if(!first)return {error:'initial fill'};
+    first.pause();first.currentTime=first.effect.getTiming().duration/2;
+    const width=bar.getBoundingClientRect().width,top=row.getBoundingClientRect().top;
+    v.view.rows[1].dps=v.view.rows[0].dps+1;v.view.rows[0].share=45;emitWidget(v);
+    const second=fill(),slide=rank();if(!second||!slide)return {error:'retarget or rank slide'};
+    second.pause();second.currentTime=0;slide.pause();slide.currentTime=0;
+    const startWidth=bar.getBoundingClientRect().width,startTop=row.getBoundingClientRect().top;
+    second.currentTime=second.effect.getTiming().duration/2;slide.currentTime=slide.effect.getTiming().duration/2;
+    const currentWidth=bar.getBoundingClientRect().width,currentTop=row.getBoundingClientRect().top;
+    v.view.rows[0].dps=v.view.rows[1].dps+1;v.view.rows[0].share=65;emitWidget(v);
+    const third=fill(),slide2=rank();if(!third||!slide2)return {error:'second retarget or slide'};
+    third.pause();third.currentTime=0;slide2.pause();slide2.currentTime=0;
+    const nextWidth=bar.getBoundingClientRect().width,nextTop=row.getBoundingClientRect().top;
+    third.finish();slide2.finish();
+    return {width,top,startWidth,startTop,currentWidth,currentTop,nextWidth,nextTop,endWidth:bar.getBoundingClientRect().width,endTop:row.getBoundingClientRect().top};
+   },live);
+   assert(!continuity.error&&Math.abs(continuity.width-continuity.startWidth)<2&&Math.abs(continuity.top-continuity.startTop)<2&&Math.abs(continuity.currentWidth-continuity.nextWidth)<2&&Math.abs(continuity.currentTop-continuity.nextTop)<2&&continuity.endWidth>continuity.nextWidth,barShape+' interrupted transition '+JSON.stringify(continuity));
+   await page.evaluate(v=>emitWidget(v),{...live,view:{...live.view,memoryPressure:true}});
+   assert.equal(await page.locator('.meter-bar').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
+  }
   const compact=fixture(10,false,100,80,false,'dps');compact.prefs={...compact.prefs,compact:true,width:520,playerFilter:'top5',showNow:true,showDamage:true,quickHistory:[{id:'saved:1',targetName:'Old boss',ownDps:30000}],enrageDurations:{'600002:7':300}};compact.view.mapId=600002;compact.view.npc=7;compact.view.duration=83000;compact.view.killEta=60000;compact.view.hpPercent=50;compact.view.hpCurrent=3400000;compact.view.hpMax=6800000;compact.view.attempt=2;compact.view.partyCurrentDps=123000;compact.view.partyAverageDps=110000;compact.view.rows.forEach((r,i)=>{r.own=i===9;r.currentDps=10000-i*100;r.deaths=0;});
   await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===5);assert.equal(await page.locator('.meter-row.own').count(),1);assert.equal(await page.locator('.player-deaths').first().textContent(),'');await page.getByText('HP 3.40M / 6.80M',{exact:true}).waitFor();await page.getByText('Try 2',{exact:true}).waitFor();await page.getByText('ETA 01:00',{exact:true}).waitFor();await page.getByText('Enrage 03:37',{exact:true}).waitFor();assert.equal(await page.locator('.meter-head .damage-col').isVisible(),true);await page.getByRole('combobox',{name:'Quick encounter history'}).selectOption('saved:1');await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='history'&&e.value==='saved:1'));
   assert(await page.locator('.meter-header').evaluate(e=>e.getBoundingClientRect().height<=32));
