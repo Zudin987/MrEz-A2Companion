@@ -11,6 +11,15 @@ const MeterRender=(()=>{
   if(!node||typeof node.animate!=="function")return;
   node[key]?.cancel();node[key]=node.animate(frames,{duration:time(ms,p),easing:"ease-out"});
  }
+ // Preserve CSS transitions and Aura timelines when a rank changes. Older WebViews
+ // fall back to moving only the nodes that are actually out of order.
+ function reorderRows(list,nodes){
+  const place=(node,before)=>{if(node.nextElementSibling===before)return;if(typeof list.moveBefore==="function")list.moveBefore(node,before);else list.insertBefore(node,before);};
+  const anchor=nodes.findIndex(node=>node.dataset.aura);
+  let before=null;
+  for(let i=nodes.length-1;i>anchor;i--){place(nodes[i],before);before=nodes[i];}
+  if(anchor>=0){before=nodes[anchor];for(let i=anchor-1;i>=0;i--){place(nodes[i],before);before=nodes[i];}}
+ }
  function entryFrames(mode,exit=false){
   const from=mode==="slide"?{opacity:0,transform:"translateX(8px)"}:mode==="scale"?{opacity:0,transform:"scale(.97)"}:{opacity:0},to={opacity:1,transform:"none"};
   return exit?[to,from]:[from,to];
@@ -281,7 +290,7 @@ const MeterRender=(()=>{
 
  const rtl=style.barDirection==="right";
  const weights={normal:400,medium:500,semibold:600,bold:750},angles={horizontal:rtl?"270deg":"90deg",reverse:rtl?"90deg":"270deg",vertical:"180deg",diagonal:rtl?"225deg":"135deg"};
- const vars={"--v-panel-surface":style.panelSurfaceOpacity<0?"":style.panelSurfaceOpacity/100,"--v-relay-header":style.relayHeaderOpacity<0?"":style.relayHeaderOpacity/100,"--v-relay-hp-height":style.relayHpHeight+"px","--v-relay-hp-opacity":style.relayHpOpacity/100,"--v-relay-hp-color":style.relayHpColor,"--v-column-space":style.columnSpacing<0?"":style.columnSpacing+"px","--v-edge-intensity":style.edgeIntensity/100,"--v-edge-opacity":style.edgeOpacity/100,"--v-gauge-end":style.gaugeFade/100,"--v-track-color":style.trackColor,"--v-track-opacity":style.trackOpacity+"%","--v-nameColor":style.nameColor,"--v-ownNameColor":style.ownNameColor,"--v-dpsColor":style.dpsColor,"--v-cpColor":style.cpColor,"--v-shareColor":style.shareColor,"--v-clockColor":style.clockColor,"--v-totalColor":style.totalColor, "--v-font":style.fontFamily==="default"?"":fonts[style.fontFamily],"--v-number-font":style.numberFont==="default"?"":fonts[style.numberFont],"--v-weight":weights[style.fontWeight]||"","--v-num-weight":weights[style.numberWeight]||"","--v-name-size":style.nameSize/100,"--v-number-size":style.numberSize/100,"--v-small-size":style.smallSize/100,"--v-header-size":style.headerSize/100,"--v-letter":style.letterSpacing/100+"em","--v-text":style.textContrast/100,"--v-angle":angles[style.gradientDirection],"--v-intensity":style.barIntensity/100,"--v-texture":style.barTexture/100,"--v-sheen":style.barSheen/100,"--v-border":style.barBorder+"px","--v-bar-radius":style.barRadius<0?"":style.barRadius+"px","--v-row-opacity":style.rowOpacity/100,"--v-row-gap":style.rowGap<0?"":style.rowGap+"px","--v-row-radius":style.rowRadius<0?"":style.rowRadius+"px","--v-row-border":style.rowBorder+"px","--v-hover":style.hoverBrightness/100,"--v-highlight":style.highlightColor,"--v-highlight-strength":style.highlightStrength+"%","--v-panel":style.panelColor,"--v-panel-tint":style.panelTint+"%","--v-panel-radius":style.panelRadius<0?"":style.panelRadius+"px","--v-panel-border":style.panelBorder<0?"":style.panelBorder+"px","--v-panel-edge":style.panelBorderColor,"--v-accent":style.accentColor,"--v-accent-strength":style.accentStrength+"%","--v-darkness":Math.abs(style.backgroundDarkness-100)*2+"%","--v-dark-target":style.backgroundDarkness>100?"black":"#d7e0e8","--v-icon":style.iconSize/100,"--v-gradient-start":MeterLogic.visualColor("",style,style.gradientStart),"--v-gradient-end":MeterLogic.visualColor("",style,style.gradientEnd)};
+ const vars={"--bar-light":style.barIntensity===100?"none":"brightness(var(--v-intensity,1))","--v-panel-surface":style.panelSurfaceOpacity<0?"":style.panelSurfaceOpacity/100,"--v-relay-header":style.relayHeaderOpacity<0?"":style.relayHeaderOpacity/100,"--v-relay-hp-height":style.relayHpHeight+"px","--v-relay-hp-opacity":style.relayHpOpacity/100,"--v-relay-hp-color":style.relayHpColor,"--v-column-space":style.columnSpacing<0?"":style.columnSpacing+"px","--v-edge-intensity":style.edgeIntensity/100,"--v-edge-opacity":style.edgeOpacity/100,"--v-gauge-end":style.gaugeFade/100,"--v-track-color":style.trackColor,"--v-track-opacity":style.trackOpacity+"%","--v-nameColor":style.nameColor,"--v-ownNameColor":style.ownNameColor,"--v-dpsColor":style.dpsColor,"--v-cpColor":style.cpColor,"--v-shareColor":style.shareColor,"--v-clockColor":style.clockColor,"--v-totalColor":style.totalColor, "--v-font":style.fontFamily==="default"?"":fonts[style.fontFamily],"--v-number-font":style.numberFont==="default"?"":fonts[style.numberFont],"--v-weight":weights[style.fontWeight]||"","--v-num-weight":weights[style.numberWeight]||"","--v-name-size":style.nameSize/100,"--v-number-size":style.numberSize/100,"--v-small-size":style.smallSize/100,"--v-header-size":style.headerSize/100,"--v-letter":style.letterSpacing/100+"em","--v-text":style.textContrast/100,"--v-angle":angles[style.gradientDirection],"--v-intensity":style.barIntensity/100,"--v-texture":style.barTexture/100,"--v-sheen":style.barSheen/100,"--v-border":style.barBorder+"px","--v-bar-radius":style.barRadius<0?"":style.barRadius+"px","--v-row-opacity":style.rowOpacity/100,"--v-row-gap":style.rowGap<0?"":style.rowGap+"px","--v-row-radius":style.rowRadius<0?"":style.rowRadius+"px","--v-row-border":style.rowBorder+"px","--v-hover":style.hoverBrightness/100,"--v-highlight":style.highlightColor,"--v-highlight-strength":style.highlightStrength+"%","--v-panel":style.panelColor,"--v-panel-tint":style.panelTint+"%","--v-panel-radius":style.panelRadius<0?"":style.panelRadius+"px","--v-panel-border":style.panelBorder<0?"":style.panelBorder+"px","--v-panel-edge":style.panelBorderColor,"--v-accent":style.accentColor,"--v-accent-strength":style.accentStrength+"%","--v-darkness":Math.abs(style.backgroundDarkness-100)*2+"%","--v-dark-target":style.backgroundDarkness>100?"black":"#d7e0e8","--v-icon":style.iconSize/100,"--v-gradient-start":MeterLogic.visualColor("",style,style.gradientStart),"--v-gradient-end":MeterLogic.visualColor("",style,style.gradientEnd)};
  for(const [key,value] of Object.entries(vars))root.style.setProperty(key,String(value));root.classList.toggle("v-panel-radius",style.panelRadius>=0);root.classList.toggle("v-panel-border",style.panelBorder>=0);root.classList.toggle("v-row-gap",style.rowGap>=0);root.classList.toggle("v-custom-gradient",style.customGradient);root.classList.toggle("v-panel-tinted",style.panelTint>0);root.classList.toggle("v-protect",style.lowOpacityProtection);root.classList.toggle("v-typography",style.fontFamily!=="default"||style.numberFont!=="default"||style.fontWeight!=="original"||style.numberWeight!=="original"||style.nameSize!==100||style.numberSize!==100||style.smallSize!==100||style.headerSize!==100||style.letterSpacing!==0);root.classList.toggle("v-custom-font",style.fontFamily!=="default");root.classList.toggle("v-custom-number",style.numberFont!=="default");root.classList.toggle("v-custom-accent",style.accentColor!=="#dcc896"||style.accentStrength!==100);root.classList.toggle("v-dark-panel",style.backgroundDarkness!==100);root.classList.toggle("v-adjusted-text",style.textContrast!==100);root.classList.toggle("v-bar-border",style.barBorder>0);root.classList.toggle("v-bar-radius",style.barRadius>=0&&!["angle","bevel"].includes(style.barShape));
   root.classList.toggle("v-gauge-fade",style.gaugeFade<100);root.classList.toggle("v-custom-track",style.customTrack);root.classList.toggle("v-text-palette",style.customTextColors);
   root.classList.toggle("custom-edge",style.panelBorderColor!=="#68778a");
@@ -306,7 +315,9 @@ const MeterRender=(()=>{
   root.style.setProperty("--bar-duration",duration+"ms");
   }
   root.classList.toggle("has-actions",!!onAction);
-  root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs)||!MeterLogic.motionAllowed(style,view,document.hidden||!root.getClientRects().length));
+  root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);const hidden=document.hidden||!root.getClientRects().length;
+   root.classList.toggle("no-motion",!motion(prefs)||!MeterLogic.motionAllowed(style,view,hidden));
+   root.classList.toggle("smooth-fill",motion(prefs)&&MeterLogic.fillMotionAllowed(style,view,hidden||root.classList.contains("collapsed")||prefs.historyView===true));
   // Dynamic Aura has its own speed control. Keep it animated in live combat even
   // when ordinary DPS-row motion is disabled by the global performance guard.
   // The stylesheet still honours the OS reduced-motion accessibility setting.
@@ -348,8 +359,9 @@ const MeterRender=(()=>{
   }
   const target=MeterLogic.encounterLabel(view,"Waiting for combat");
   const partyCount=view?.partySize?ranked.length+"/"+view.partySize:ranked.length;
-  put(state.target,target);
-  state.target.title=view?target+" · "+partyCount+" players":target;
+  const gap=historical?"":MeterLogic.groupGap(view);
+  put(state.target,gap?"Self only · "+target:target);
+  state.target.title=gap==="roster"?"Party or Force roster missing. Open DPS Meter → Training Lab.":gap?"Waiting for teammate hits on this target.":view?target+" · "+partyCount+" players":target;
   put(state.attempt,Number.isFinite(view?.attempt)&&!view.dummy?"Try "+view.attempt:"");
   state.attempt.hidden=!state.attempt.textContent;
   const left=historical?null:MeterLogic.trialRemaining(view);
@@ -438,24 +450,31 @@ const MeterRender=(()=>{
   put(state.partyNow,historical?"—":MeterLogic.numberLabel(view?.partyCurrentDps,"original",rate));
   put(state.partyAvg,MeterLogic.numberLabel(average,"original",rate));
   for(const [btn,k,label] of [[state.metricHead,"metric",metric==="damage"?"Damage":"Avg DPS"],[state.shareHead,"share",style.percentBasis==="leader"?"Lead %":"Share"],[state.nowHead,"currentDps","Now"],[state.damageHead,"damage","Dmg"]]){put(btn,label);btn.dataset.sort=state.sortKey===k?(state.descending?"descending":"ascending"):"none";btn.setAttribute("aria-label","Sort by "+label+(state.sortKey===k?(state.descending?", descending":", ascending"):""));}
-  const order=rows.map(r=>r.id).join(","),changed=order!==state.order,active=!root.classList.contains("no-motion")&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;const ctx={active,auraActive,fight:String(view?.id??"")+":"+String(view?.target??""),budget:8};const animate=active&&style.motionRank!=="off";
+  const order=rows.map(r=>r.id).join(","),changed=order!==state.order,active=!root.classList.contains("no-motion")&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;const ctx={active,auraActive,fight:String(view?.id??"")+":"+String(view?.target??""),budget:8};const animate=motion(prefs)&&MeterLogic.rankMotionAllowed(style,view,hidden||root.classList.contains("collapsed")||historical);
  const old=new Map();if(changed&&animate)for(const [id,e] of state.rows)old.set(id,e.line.getBoundingClientRect().top);
  if(changed||!animate){for(const ghost of state.ghosts){for(const animation of ghost.getAnimations())animation.cancel();ghost.remove();}state.ghosts.clear();}
  const ids=new Set(rows.map(r=>r.id));for(const [id,e] of state.rows)if(!ids.has(id)){
-  if(e.anim)e.anim.cancel();
+  e.anim?.cancel();e.rankAnim?.cancel();
   if(active&&style.motionEntry!=="off"&&state.ghosts.size<8){const y=e.line.offsetTop;e.line.classList.add("is-exiting");e.line.style.top=y+"px";e.line.setAttribute("aria-hidden","true");e.line.tabIndex=-1;state.ghosts.add(e.line);const a=e.line.animate(entryFrames(style.motionEntry,true),{duration:time(style.animation==="gentle"?300:150,style),easing:"ease-out",fill:"forwards"});a.onfinish=()=>{e.line.remove();state.ghosts.delete(e.line);};}else e.line.remove();state.rows.delete(id);}
  rows.forEach(r=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(active&&style.motionEntry!=="off")e.anim=e.line.animate(entryFrames(style.motionEntry),{duration:time(style.animation==="gentle"?380:190,style),easing:"ease-out"});}updateRow(e,r,places.get(r.id),metric,leader,style,ctx);});
- if(changed){const nodes=rows.map(r=>state.rows.get(r.id).line);// Keep the animated owner attached when ranks change. Moving it restarts CSS timelines.
-  const anchor=nodes.findIndex(node=>node.dataset.aura);
-  if(anchor<0)state.list.append(...nodes);
-  else{
-   for(const node of nodes.slice(0,anchor))state.list.insertBefore(node,nodes[anchor]);
-   state.list.append(...nodes.slice(anchor+1));
+ if(changed){
+  reorderRows(state.list,rows.map(r=>state.rows.get(r.id).line));
+  state.order=order;
+  if(animate){
+   const zoom=parseFloat(getComputedStyle(root).zoom)||1,existing=rows.filter(r=>old.has(r.id)).map(r=>[r,state.rows.get(r.id)]);
+   // Read the current visual positions before canceling, then batch layout reads.
+   // A second rank change during a slide starts exactly where the first left off.
+   for(const [,e] of existing){e.anim?.cancel();e.anim=null;e.rankAnim?.cancel();e.rankAnim=null;}
+   const offsets=existing.map(([r,e])=>[e,(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom]);
+   for(const [e,dy] of offsets)if(Math.abs(dy)>.5)e.rankAnim=e.line.animate(style.motionRank==="fade"&&!e.aura?[{opacity:.4},{opacity:1}]:[{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:time(style.animation==="gentle"?560:280,style),easing:style.motionRank==="spring"?"cubic-bezier(.2,.85,.3,1.18)":"cubic-bezier(.2,.7,.2,1)"});
   }
-  state.order=order;if(animate){const zoom=parseFloat(getComputedStyle(root).zoom)||1;for(const r of rows){const e=state.rows.get(r.id);if(!old.has(r.id))continue;if(e.anim)e.anim.cancel();const dy=(old.get(r.id)-e.line.getBoundingClientRect().top)/zoom;if(Math.abs(dy)>.5)e.anim=e.line.animate(style.motionRank==="fade"&&!e.aura?[{opacity:.4},{opacity:1}]:[{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:time(style.animation==="gentle"?560:280,style),easing:style.motionRank==="spring"?"cubic-bezier(.2,.85,.3,1.18)":"cubic-bezier(.2,.7,.2,1)"});}}}
- if(!active)for(const e of state.rows.values())if(e.anim){e.anim.cancel();e.anim=null;}state.empty.hidden=rows.length>0;
+ }
+ if(!active||!animate)for(const e of state.rows.values()){
+  if(!active&&e.anim){e.anim.cancel();e.anim=null;}
+  if(!animate&&e.rankAnim){e.rankAnim.cancel();e.rankAnim=null;}
+ }state.empty.hidden=rows.length>0;
  if(!rows.length)put(state.empty,view&&prefs.playerFilter==="mine"?"No identified damage from your character":view?.unresolvedActors>0?"Waiting for player identities":"Waiting for damage on a tracked target");
- if(state.metric!==null&&state.metric!==metric&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="gentle"?360:180,easing:"ease-out"});}if(!animate)state.metricAnim?.cancel();state.metric=metric;
+ if(state.metric!==null&&state.metric!==metric&&active&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="gentle"?360:180,easing:"ease-out"});}if(!active||!animate)state.metricAnim?.cancel();state.metric=metric;
   const hpNow=hp?.percent,previous=state.motionHeader;state.motionHeader={fight:ctx.fight,hp:hpNow,outcome:view?.outcome,best:view?.personalBest};if(active&&style.motionIntensity>0&&previous?.fight===ctx.fight){const low=Number.isFinite(previous.hp)&&previous.hp>25&&Number.isFinite(hpNow)&&hpNow<=25&&hpNow>0&&!stale,ended=view?.outcome!==previous.outcome&&["kill","wipe"].includes(view?.outcome),best=view?.personalBest===true&&!previous.best;if((style.motionBoss&&(low||ended))||(style.motionBest&&best)){const color=best||view?.outcome==="kill"?"#f0ce89":view?.outcome==="wipe"?"#a0aab8":"#ef8888";effect(state.hp,[{outline:"2px solid "+color,outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],650,style);}}else if(!active)state.hp.effect?.cancel();
   const avg=historical?view?.performance:MeterLogic.rollingPerformance(view,prefs.performanceWindow);
   const ping=historical?null:view?.ping,fps=historical?null:view?.fps;

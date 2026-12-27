@@ -249,7 +249,7 @@ edit(cube,'panel.js',s=>{
     const cue=DirectionNavigation.proximityCue({...target,until:state.positionUntil},camera,Date.now());const milestone=cue?.milestone;
     const spot=target.spot, key=spot?JSON.stringify([spot.map,spot.cubeType,Math.round(spot.x/200),Math.round(spot.y/200),Math.round(spot.z/200)]):target.id;
     if(milestone===undefined||key==null||milestone>=(spoken.get(key)??Infinity))return;
-    try{const utterance=new Speech((spot?.cubeType==="large"?"Large hidden cube":"Hidden cube")+", "+cue.text);utterance.volume=preferences.volume/100;utterance.rate=1.1;synth.speak(utterance);spoken.set(key,milestone);voiceAt=Date.now();if(spoken.size>64)spoken.delete(spoken.keys().next().value);}catch{}
+    try{const utterance=new Speech((spot?.cubeType==="large"?"Large hidden cube":"Hidden cube")+", "+cue.text);utterance.volume=preferences.volume/100*(window.companionVolume??1);utterance.rate=1.1;synth.speak(utterance);spoken.set(key,milestone);voiceAt=Date.now();if(spoken.size>64)spoken.delete(spoken.keys().next().value);}catch{}
   }
   const navToggle=document.getElementById("directional-navigation");
   navToggle.disabled=true;

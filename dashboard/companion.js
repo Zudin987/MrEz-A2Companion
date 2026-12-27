@@ -120,10 +120,147 @@ for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".n
 // The shell owns routes, never collection preferences. Preserve previous task IDs.
 const pageOwner=tab=>tab==="objective"?"meter":tab==="diagnostics"?"preferences":
  specs.some(s=>s.tab===tab&&tab!=="meter")?"directory":tab;
-const routeName=tab=>tab==="objective"?"Combat / Boss HP":tab==="pve-stat"?"Experimental / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
+const routeName=tab=>tab==="objective"?"DPS Meter / Boss HP":tab==="pve-stat"?"Experimental / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
 let quiet=false,sessionFight="",sessionLive=false,sessionAt=0,sessionTarget=null;
+const comfort={hidden:false,reduceMotion:false,volume:100};
+try{
+ const saved=JSON.parse(localStorage.getItem("mrez.masterVolume"));
+ if(Number.isInteger(saved)&&saved>=0&&saved<=100)comfort.volume=saved;
+}catch{}
+try{comfort.reduceMotion=localStorage.getItem("mrez.reduceMotion")==="true";}catch{}
+function shareComfort(){
+ for(const entry of frames.values())entry.frame.deliver("companionComfort",{...comfort});
+}
+const loginRow=make("label","setting"),login=make("input","switch");
+login.type="checkbox";login.disabled=true;
+loginRow.append(make("span","","Start Companion when I sign in to Windows"),login);
+const minimizeRow=make("label","setting"),startInTray=make("input","switch");
+startInTray.type="checkbox";
+try{startInTray.checked=localStorage.getItem("mrez.startInTray")==="true";}catch{}
+startInTray.onchange=()=>{
+ try{localStorage.setItem("mrez.startInTray",String(startInTray.checked));}
+ catch{startInTray.checked=!startInTray.checked;say("Could not save startup preference.",true);}
+};
+minimizeRow.append(make("span","","Start minimized to the system tray"),startInTray);
+$("settings-general").append(loginRow,minimizeRow);
+async function setLogin(enabled){
+ if(!invoke)return;
+ login.disabled=true;
+ try{
+  const actual=await invoke("companion_launch_at_login",{enabled});
+  if(typeof actual!=="boolean")throw Error("Windows startup unavailable.");
+  login.checked=actual;login.disabled=false;
+ }catch(e){
+  if(enabled!==null){login.checked=!enabled;login.disabled=false;say(String(e),true);}
+  else loginRow.hidden=true;
+ }
+}
+login.onchange=()=>void setLogin(login.checked);
+void setLogin(null);
+const masterRow=make("label","setting"),masterVolume=make("input"),masterLabel=make("span");
+masterVolume.type="range";masterVolume.min=0;masterVolume.max=100;
+masterVolume.value=String(comfort.volume);
+masterVolume.oninput=()=>{masterLabel.textContent="Master volume · "+masterVolume.value+"%";};
+masterVolume.oninput();
+masterRow.append(masterLabel,masterVolume);
+$("settings-general").append(masterRow);
+const restoreHome=make("button","primary","Restore hidden overlays");
+restoreHome.hidden=true;$("arrange").after(restoreHome);
+const hideTools=make("button","","Hide overlays");
+hideTools.title="Hide in-game overlays for this session. Tracking and audio continue.";
+async function present(hidden,volume){
+ if(!invoke||hideTools.disabled)return;
+ hideTools.disabled=restoreHome.disabled=masterVolume.disabled=true;
+ try{
+  await invoke("companion_presentation",{hidden,volume});
+  comfort.hidden=hidden;comfort.volume=volume;
+  try{localStorage.setItem("mrez.masterVolume",String(volume));}catch{}
+  restoreHome.hidden=!hidden;
+  hideTools.textContent=hidden?"Restore overlays":"Hide overlays";
+  hideTools.setAttribute("aria-pressed",String(hidden));shareComfort();
+ }catch(e){say("Could not apply display or audio settings. "+String(e),true);}
+ finally{
+  masterVolume.value=String(comfort.volume);masterVolume.oninput();
+  hideTools.disabled=restoreHome.disabled=masterVolume.disabled=false;
+ }
+}
+masterVolume.onchange=()=>void present(comfort.hidden,Number(masterVolume.value));
+hideTools.onclick=restoreHome.onclick=()=>void present(!comfort.hidden,comfort.volume);
+if(invoke)void present(false,comfort.volume);
+$("overlay-arrange").after(hideTools);
+const accessible=make("label","setting"),reduce=make("input","switch");
+reduce.type="checkbox";reduce.checked=comfort.reduceMotion;
+reduce.onchange=()=>{
+ comfort.reduceMotion=reduce.checked;
+ try{localStorage.setItem("mrez.reduceMotion",String(reduce.checked));}catch{say("Motion preference applies for this session.",true);}
+ shareComfort();
+};
+accessible.append(make("span","","Reduce motion in DPS Meter, Combat Pulse and Event Timers"),reduce);
+const zoomRow=make("label","setting"),zoom=make("select");
+zoom.id="dashboard-scale";
+for(const n of [90,100,110,120])zoom.add(new Option(n+"%",String(n)));
+zoom.value="100";
+try{const saved=localStorage.getItem("mrez.dashboardScale");if(["90","100","110","120"].includes(saved))zoom.value=saved;}catch{}
+function applyZoom(){document.documentElement.style.zoom=zoom.value==="100"?"":zoom.value+"%";}
+zoom.onchange=()=>{
+ applyZoom();
+ try{localStorage.setItem("mrez.dashboardScale",zoom.value);}catch{say("Scale applies for this session.");}
+};
+applyZoom();
+zoomRow.append(make("span","","Dashboard size"),zoom);
+const keys=make("details","advanced"),reset=make("button","","Reset accessibility"),undo=make("button","","Undo reset");
+keys.append(make("summary","","Dashboard shortcuts"),make("p","","Ctrl+K · Search settings   /   Ctrl+Shift+H · Hide or restore overlays   /   Ctrl+0 · Reset dashboard size"));
+undo.hidden=true;
+reset.onclick=()=>{
+ const prior=[zoom.value,reduce.checked];
+ zoom.value="100";zoom.onchange();reduce.checked=false;reduce.onchange();
+ undo.hidden=false;
+ undo.onclick=()=>{[zoom.value,reduce.checked]=prior;zoom.onchange();reduce.onchange();undo.hidden=true;reset.focus();};
+};
+keys.append(reset,undo);
+$("settings-general").append(accessible,zoomRow,keys);
+for(const [name,target] of [["Meter shortcuts","meterKeys"],["Text contrast","inkContrast"],["Accessible pace colors","accessiblePace"]]){
+ const link=make("button","",name);
+ link.onclick=()=>openResult({tab:"meter",name,task:"control-id:"+target});
+ $("settings-general").append(link);
+}
+const resetAll=make("button","","Reset all Companion settings…");
+resetAll.id="reset-companion";resetAll.type="button";
+$("settings-general").append(resetAll);
+const resetDialog=make("dialog","exit-dialog");
+resetDialog.id="reset-companion-dialog";
+const resetTitle=make("h2","","Restore Companion defaults?");
+resetTitle.id="reset-companion-title";resetDialog.setAttribute("aria-labelledby",resetTitle.id);
+const keepSettings=make("button","","Cancel"),confirmDefaults=make("button","","Reset and restart");
+const resetError=make("p","statusbad");
+resetError.setAttribute("role","alert");
+const resetActions=make("div","actions");resetActions.append(keepSettings,confirmDefaults);
+resetDialog.append(resetTitle,
+ make("p","","This restarts Companion, stops current tracking and resets all assistants, overlays, positions, alerts, shortcuts and startup preferences."),
+ make("p","","Fight history, saved presets and saved layouts stay available. A local copy of previous app and assistant settings is kept in the app data folder."),
+ resetError,resetActions);
+document.body.append(resetDialog);
+resetAll.onclick=()=>{resetError.textContent="";resetDialog.showModal();keepSettings.focus();};
+keepSettings.onclick=()=>resetDialog.close();
+resetDialog.oncancel=e=>{if(confirmDefaults.disabled)e.preventDefault();};
+confirmDefaults.onclick=async()=>{
+ if(confirmDefaults.disabled)return;
+ if(busy||!loaded||sessionLive&&Date.now()-sessionAt<12000){
+  resetError.textContent="Wait for combat and any settings changes to finish.";return;
+ }
+ confirmDefaults.disabled=keepSettings.disabled=true;
+ const wasEnabled=login.checked;
+ try{
+  if(wasEnabled)await invoke("companion_launch_at_login",{enabled:false});
+  await invoke("companion_reset_defaults");
+ }catch(error){
+  if(wasEnabled)await setLogin(true);
+  resetError.textContent="Reset could not start. "+String(error);
+  confirmDefaults.disabled=keepSettings.disabled=false;
+ }
+};
 const sessionPins=new Set();
 try{
  const saved=JSON.parse(localStorage.getItem("mrez.home.pins")||"[]");
@@ -143,6 +280,7 @@ const examples={
 function rankSession(active,pins){const byId=new Map(active.map(s=>[s.id,s]));return [...[...pins].filter(id=>byId.has(id)).map(id=>byId.get(id)),...active.filter(s=>!pins.has(s.id))];}
 function sessionRows(){
  const active=specs.filter(s=>enabled(s.id));
+ $("browse").textContent=loaded?"All assistants · "+active.length+" active":"All assistants";
  const ranked=rankSession(active,sessionPins);
  const showStart=loaded&&!enabled("dps-meter")&&!!plugin("dps-meter")&&!plugin("dps-meter").error;
  const showQuiet=quiet||active.some(s=>["timers","cube","combat"].includes(s.tab));
@@ -411,7 +549,7 @@ function syncFrames(){
   }});
   entry={spec:s,container,frame,visible:false,failed:false};frames.set(s.id,entry);
    if(s.id==="dps-meter"&&meterSettingsPending){meterSettingsPending=false;frame.deliver("companionOpenSettings",true)}
-  frame.start().then(()=>{if(frames.get(s.id)!==entry||entry.failed)return;entry.visible=null;entry.frame.deliver("companionQuiet",quiet);if(s.id==="dps-meter"&&wantsMeterProof)entry.frame.deliver("companionReportBoss",true);syncVisibility()}).catch(e=>fail(String(e)));
+  frame.start().then(()=>{if(frames.get(s.id)!==entry||entry.failed)return;entry.visible=null;entry.frame.deliver("companionQuiet",quiet);entry.frame.deliver("companionComfort",comfort);if(s.id==="dps-meter"&&wantsMeterProof)entry.frame.deliver("companionReportBoss",true);syncVisibility()}).catch(e=>fail(String(e)));
  }
  syncVisibility();
 }
@@ -504,11 +642,63 @@ function partyNotificationSettings(){
   const checks=["Enable","Repeat"].map(action=>{const td=make("td"),input=make("input");input.type="checkbox";input.className="switch";input.setAttribute("role","switch");input.setAttribute("aria-label",action+" "+name);td.append(input);tr.append(td);return input});
   panel.querySelector("tbody").append(tr);return checks;
  });
+ const table=panel.querySelector("table");
+ const groups=[["Invitations",[0,2,4]],["Join requests",[1,3]],["Ready checks",[5,6]],["Matchmaking",[7,8,9]]];
+ const groupInputs=groups.map(([name,ids],index)=>{
+  const wrap=make("section","notify-category"),bar=make("div","setting");
+  const toggle=make("input","switch"),expand=make("button","",name);
+  toggle.type="checkbox";toggle.setAttribute("aria-label","Enable "+name);
+  const events=table.cloneNode(false);
+  events.id="event-group-"+ids[0];events.hidden=true;
+  events.append(table.tHead.cloneNode(true));
+  const body=events.createTBody();
+  for(const i of ids)body.append(rows[i][0].closest("tr"));
+  expand.type="button";expand.setAttribute("aria-controls",events.id);
+  expand.setAttribute("aria-expanded","false");
+  expand.onclick=()=>{events.hidden=!events.hidden;expand.setAttribute("aria-expanded",String(!events.hidden));};
+  toggle.onchange=()=>{const value=toggle.checked;void save(p=>{for(const i of ids)p.events[i].enabled=value;});};
+  bar.append(expand,toggle);wrap.append(bar,events);table.before(wrap);
+  const level=make("select"),footer=events.createTFoot().insertRow();
+  footer.insertCell().textContent="Volume";
+  const cell=footer.insertCell();cell.colSpan=2;cell.append(level);
+  level.setAttribute("aria-label",name+" volume");
+  level.add(new Option("Default",""));
+  for(const n of [0,25,50,75,100])level.add(new Option(n?n+"%":"Mute",String(n)));
+  level.onchange=()=>{
+   const value=level.value===""?null:Number(level.value);
+   void save(p=>{p.categoryVolumes??=[null,null,null,null];p.categoryVolumes[index]=value;});
+  };
+  return {name,ids,toggle,expand,index,level,footer};
+ });
+ const repeatRow=make("label","setting","Repeat"),repeat=make("select");
+ repeat.id="party-notify-repeat";
+ for(const [label,value] of [["Off","off"],["Ready checks only","ready"],["Custom","custom"]])repeat.add(new Option(label,value));
+ repeat.onchange=()=>{
+  if(repeat.value==="custom"){for(const {expand} of groupInputs)if(expand.getAttribute("aria-expanded")==="false")expand.click();return;}
+  const ready=repeat.value==="ready";
+  void save(p=>p.events.forEach((e,i)=>{e.repeat=ready&&(i===5||i===6);}));
+ };
+ repeatRow.append(repeat);q("interval").closest(".setting").before(repeatRow);
+ table.nextElementSibling.textContent="Expand a category to change individual events. Some alerts still need in-game verification.";
+ table.remove();
  function draw(){
   const busy=!prefs||writing;
   for(const e of panel.querySelectorAll("input,select,button"))e.disabled=busy;
   if(!prefs)return;
   q("master").checked=prefs.enabled;q("sound").checked=prefs.sound;q("interval").value=String(prefs.interval);q("tone").value=prefs.tone;q("volume").value=String(prefs.volume??65);q("volume-value").textContent=q("volume").value+"%";
+  for(const {name,ids,toggle,expand,index,level,footer} of groupInputs){
+   level.value=String(prefs.categoryVolumes?.[index]??"");
+   footer.hidden=!prefs.enabled||!prefs.sound||!ids.some(i=>prefs.events[i].enabled);
+   level.disabled=busy||footer.hidden;
+   const count=ids.filter(i=>prefs.events[i].enabled).length;
+   toggle.checked=count===ids.length;toggle.indeterminate=count>0&&count<ids.length;
+   toggle.disabled=busy||!prefs.enabled;
+   expand.textContent=name+" · "+count+"/"+ids.length;
+  }
+  repeat.disabled=busy||!prefs.enabled;
+  repeat.value=!prefs.events.some(e=>e.repeat)?"off":prefs.events.every((e,i)=>e.repeat===(i===5||i===6))?"ready":"custom";
+  q("interval").closest(".setting").hidden=!prefs.enabled||!prefs.sound||!prefs.events.some(e=>e.enabled&&e.repeat);
+  for(const id of ["tone","volume"])q(id).closest(".setting").hidden=!prefs.enabled||!prefs.sound;
   rows.forEach(([enable,repeat],i)=>{enable.checked=prefs.events[i].enabled;repeat.checked=prefs.events[i].repeat;enable.disabled=busy||!prefs.enabled;repeat.disabled=busy||!prefs.enabled||!enable.checked});
   for(const id of ["sound","interval","tone"])q(id).disabled=busy||!prefs.enabled;
   q("volume").disabled=busy||!prefs.enabled||!prefs.sound;q("preview").disabled=busy||!prefs.enabled||!prefs.sound||Number(prefs.volume??65)===0;
@@ -516,7 +706,7 @@ function partyNotificationSettings(){
  async function save(change){
   if(!prefs||writing)return;
   const next=JSON.parse(JSON.stringify(prefs));change(next);writing=true;draw();
-  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Ready checks and arena/battlefield matchmaking have no verified decoder. Use Diagnostics → event probe immediately before a ready prompt; export the result for investigation."}
+  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Ready checks and matchmaking detection remain unverified. Test sounds and placement separately."}
   catch(e){q("status").textContent="Could not save preferences: "+String(e)}
   finally{writing=false;draw()}
  }
@@ -525,7 +715,7 @@ function partyNotificationSettings(){
  rows.forEach(([e,r],i)=>{e.onchange=()=>{const v=e.checked;void save(p=>p.events[i].enabled=v)};r.onchange=()=>{const v=r.checked;void save(p=>p.events[i].repeat=v)}});
  q("overlay-preview").onclick=()=>invoke("companion_party_overlay_preview",{action:"start"}).catch(e=>q("status").textContent=String(e));
  q("preview").onclick=()=>invoke("companion_party_preview").catch(e=>q("status").textContent=String(e));
- draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Ready checks and arena/battlefield matchmaking have no verified decoder. Use Diagnostics → event probe immediately before a ready prompt; export the result for investigation.";draw()}).catch(e=>q("status").textContent=String(e));
+ draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Ready checks and matchmaking detection remain unverified. Test sounds and placement separately.";draw()}).catch(e=>q("status").textContent=String(e));
  return panel;
 }
 function flatWorkspaceSection(node){
@@ -538,11 +728,21 @@ function revealWorkspacePage(owner,target){workspacePageRoutes.get(owner)?.revea
  const root=$("overlay-visibility"),tools=root.querySelector(".session-tools"),positions=$("layout-profiles"),visibility=$("visibility-custom").closest(".panel"),locks=$("overlay-locks").closest("details");
  $("visibility-shortcut").hidden=true;$("profiles-shortcut").hidden=true;
  for(const node of [positions,locks])flatWorkspaceSection(node);
- locks.hidden=true; positions.hidden=true; const recovery=make("div","panel");recovery.id="position-recovery";recovery.hidden=true;recovery.append(make("h2","","Recover off-screen windows"),$("profile-recover"),$("recover-review"),$("profile-undo"),$("profile-status"));tools.after(recovery);visibility.querySelector("h2").textContent="Visibility rules";
+ const layoutTools=make("div","session-tools");
+ for(const [node,label] of [[positions,"Saved layouts"],[locks,"Overlay locks"]]){
+  const button=make("button","",label);
+  node.hidden=true;button.setAttribute("aria-expanded","false");
+  button.onclick=()=>{
+   node.hidden=!node.hidden;button.setAttribute("aria-expanded",String(!node.hidden));
+   if(!node.hidden){node.open=true;node.scrollIntoView({block:"nearest"});}
+  };
+  layoutTools.append(button);
+ }
+ tools.after(layoutTools); const recovery=make("div","panel");recovery.id="position-recovery";recovery.hidden=true;recovery.append(make("h2","","Recover off-screen windows"),$("profile-recover"),$("recover-review"),$("profile-undo"),$("profile-status"));tools.after(recovery);visibility.querySelector("h2").textContent="Visibility rules";
  const settings=$("preferences"),legacy=settings.querySelector(".ux-settings-links"),updates=$("settings-updates"),backup=$("workspace-backup"),general=$("settings-general");
  legacy.hidden=true;flatWorkspaceSection(backup);
  const help=make("section","panel");help.append(make("h2","","Help and diagnostics"),make("p","","Check the game connection, recover off-screen overlays and access support readings."),$("help-page"));
- general.hidden=true;backup.hidden=true;makeWorkspacePages("preferences","preference-pages",legacy,[["updates","Updates",[updates]],["notifications","Notifications",[partyNotificationSettings()]],["help","Support",[help]]]);
+ general.hidden=false;backup.hidden=false;makeWorkspacePages("preferences","preference-pages",legacy,[["updates","Updates",[updates]],["notifications","Notifications",[partyNotificationSettings()]],["general","General",[general]],["backup","Backup & restore",[backup]],["help","Support",[help]]]);
 }
 const expandedHelp=new Set();
 function overlayHelp(panel,s){
@@ -551,6 +751,11 @@ function overlayHelp(panel,s){
  const copy=make("p","muted");copy.dataset.reason=s.id;copy.setAttribute("role","status");reason.append(copy);
  const add=(label,action)=>{const button=make("button","",label);button.type="button";button.onclick=action;reason.append(button);};
  add("Check again",()=>$("check-overlays").click());
+ if(enabled(s.id)&&s.tab!=="utility"){
+  add("Arrange overlays",()=>void arrange());
+  const lockKey=({meter:"lock",timers:"lock",objective:"locked",performance:"lock",combat:"lock",cube:"lock"})[s.tab];
+  if(lockKey)add("Position lock",()=>openResult({tab:s.tab,name:s.name,task:"control-id:"+lockKey}));
+ }
  add("Visibility rules",()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility").querySelector('tr[data-assistant="'+s.id+'"] input')?.focus();});
  if(s.tab!=="utility")add("Recover missing overlays",()=>$("home-recover").click());
  if(enabled(s.id))add("Overlay settings",()=>openResult({tab:s.tab,name:s.name,task:({pulse:"control-id:overlay",meter:"meter-general",combat:"control-id:overlay",raid:"focus:raid-look",objective:"control-id:overlay",timers:"focus:timer-options",cube:"control-id:radar",utility:"focus:shop-align",performance:"control-id:overlay"})[s.tab]}));
@@ -680,7 +885,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   const helpOpen=page.querySelector(".assistant-guide")?.open;
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
-  const back=make("button","assistant-back",s.tab==="objective"?"← Back to Combat":"← Back to Assistants");back.type="button";back.setAttribute("aria-label",s.tab==="objective"?"Back to Combat":"Back to Assistants");
+  const back=make("button","assistant-back",s.tab==="objective"?"← Back to DPS Meter":"← Back to Assistants");back.type="button";back.setAttribute("aria-label",s.tab==="objective"?"Back to Combat":"Back to Assistants");
   back.onclick=()=>{if(s.tab==="objective"){nav("meter");frames.get("dps-meter")?.frame.deliver("companionOpenSettings",true);return;}nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
   page.append(back,heading);
 
@@ -824,7 +1029,7 @@ function openResult(s){
  if(s.task==="recovery"){nav("overlay-visibility");$("position-recovery").hidden=false;$("profile-recover").focus({preventScroll:true});$("position-recovery").scrollIntoView({block:"start"});return;}
  if(s.task==="backup"||s.tab==="preferences"){
   const panel=$(s.task==="backup"?"workspace-backup":"layout-profiles");if(panel.id==="layout-profiles")nav("overlay-visibility");revealWorkspacePage(panel.id==="layout-profiles"?"overlay-visibility":"preferences",panel);
-  panel.open=true;
+  panel.hidden=false;panel.open=true;
   const heading=s.task==="recovery"?$("profile-recover"):panel.querySelector("h2,summary:not([hidden])");if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
   panel.scrollIntoView({block:"start"});
   return;
@@ -869,6 +1074,12 @@ document.addEventListener("keydown",e=>{
  const i=items.indexOf(e.target);
  if(i<0||!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;
  e.preventDefault();items[e.key==="Home"?0:e.key==="End"?items.length-1:(i+(e.key==="ArrowDown"?1:-1)+items.length)%items.length].focus();
+});
+document.addEventListener("keydown",e=>{
+ if(e.defaultPrevented||!e.ctrlKey||e.altKey||e.repeat||document.querySelector("dialog[open]")||
+    e.target?.closest?.("input,textarea,select,[contenteditable]"))return;
+ if(e.shiftKey&&e.key.toLowerCase()==="h"){e.preventDefault();hideTools.click();}
+ if(!e.shiftKey&&e.key==="0"){e.preventDefault();zoom.value="100";zoom.onchange();}
 });
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openQuick();}});
 $("setup-open").onclick=()=>{
@@ -952,8 +1163,105 @@ $("visibility-undo").onclick=()=>{
  if(!visibilityUndo||busy||!loaded)return;
  void action(async()=>{view=await invoke("companion_workspace_restore",{changes:visibilityUndo});visibilityUndo=null;$("visibility-undo").hidden=true;},"Overlay visibility reset undone.");
 };
+let profileTicket=0;
+const displayRequests=new Map();
+window.addEventListener("message",event=>{
+ const ticket=event.data?.companionDisplayReply;
+ if(!Number.isSafeInteger(ticket))return;
+ const pending=displayRequests.get(ticket);
+ if(!pending||pending.source!==event.source)return;
+ pending.finish(event.data.values);
+});
+function displayRequest(entry,layout,patch){
+ return new Promise(resolve=>{
+  const source=entry.container.querySelector("iframe")?.contentWindow;
+  if(!source||entry.failed)return resolve(null);
+  const ticket=++profileTicket;
+  const finish=data=>{
+   clearTimeout(timer);displayRequests.delete(ticket);
+   resolve(data&&typeof data==="object"&&!Array.isArray(data)?data:null);
+  };
+  const timer=setTimeout(()=>finish(null),1500);
+  displayRequests.set(ticket,{source,finish});
+  entry.frame.deliver("companionDisplayProfile",{ticket,layout,patch});
+ });
+}
+async function displaySnapshot(positions,patch){
+ const results=[];
+ await Promise.all([...frames].map(async ([id,entry])=>{
+  if(positions&&!positions.some(p=>p.label.startsWith("pw_"+id+"_")))return;
+  if(patch&&(!Object.hasOwn(patch,id)||!patch[id]||typeof patch[id]!=="object"))return;
+  const values=await displayRequest(entry,!!positions,patch?.[id]);
+  if(patch&&values)for(const key of Object.keys(values))if(!Object.hasOwn(patch[id],key))delete values[key];
+  if(values&&Object.keys(values).length)results.push([id,values]);
+ }));
+ return Object.fromEntries(results);
+}
+const extraLayout=make("label","setting"),withSize=make("input","switch");
+withSize.type="checkbox";
+extraLayout.append(make("span","","Include available size and lock controls"),withSize);
+$("profile-save").parentElement.before(extraLayout);
+let undoGeometry=null;
+const transferBox=make("details","advanced");
+transferBox.classList.add("display-transfer");
+const transferMessage=make("p","muted","Copy display settings from enabled assistants. Excludes tracking, private data and calibration.");
+transferMessage.setAttribute("role","status");
+const exportDisplay=make("button","","Copy display settings"),reviewDisplay=make("button","","Review import");
+const applyDisplay=make("button","primary","Apply reviewed display settings"),revertDisplay=make("button","","Undo import");
+const transferText=make("textarea");transferText.setAttribute("aria-label","Display settings JSON");transferText.rows=4;transferText.maxLength=32768;
+let reviewed=null,previousDisplay=null;
+applyDisplay.hidden=revertDisplay.hidden=true;
+transferBox.append(make("summary","","Transfer display settings"),transferMessage,exportDisplay,transferText,reviewDisplay,applyDisplay,revertDisplay);
+$("workspace-backup").append(transferBox);
+function clearDisplayReview(){reviewed=null;applyDisplay.hidden=true;}
+transferText.oninput=clearDisplayReview;
+exportDisplay.onclick=async()=>{
+ clearDisplayReview();
+ const data=await displaySnapshot();
+ if(!Object.keys(data).length){transferMessage.textContent="No supported assistants are active.";return;}
+ transferText.value=JSON.stringify({format:"mrez-display-v1",data});
+ try{await navigator.clipboard.writeText(transferText.value);transferMessage.textContent="Copied display settings. Paste them into this section on the other PC.";}
+ catch{transferText.select();transferMessage.textContent="Press Ctrl+C to copy the selected settings.";}
+};
+reviewDisplay.onclick=async()=>{
+ clearDisplayReview();
+ const raw=transferText.value;
+ try{
+  const {format,data}=JSON.parse(raw);
+  if(format!=="mrez-display-v1"||!data||typeof data!=="object"||Array.isArray(data))throw Error();
+  const current=await displaySnapshot();
+  if(transferText.value!==raw)return;
+  const patch={},changes=[];
+  for(const [id,values] of Object.entries(current)){
+   if(!Object.hasOwn(data,id))continue;
+   for(const [key,previous] of Object.entries(values)){
+    const next=data[id]?.[key];
+    if(typeof previous!==typeof next||previous===next||String(next).length>80)continue;
+    (patch[id]??={})[key]=next;
+    changes.push((specs.find(s=>s.id===id)?.name||id)+" · "+key+" "+previous+" → "+next);
+   }
+  }
+  if(!changes.length){transferMessage.textContent="No matching changes. Enable the relevant assistant first.";return;}
+  reviewed={raw,patch};applyDisplay.hidden=false;
+  transferMessage.textContent=changes.join("\n");
+ }catch{transferMessage.textContent="Paste a valid Companion display export.";}
+};
+applyDisplay.onclick=async()=>{
+ if(!reviewed||reviewed.raw!==transferText.value)return;
+ const {patch}=reviewed;clearDisplayReview();
+ previousDisplay=await displaySnapshot(null,patch);
+ revertDisplay.hidden=!Object.keys(previousDisplay).length;
+ transferMessage.textContent="Sent supported values to active assistants. Check each assistant for save errors. Unsupported options stay unchanged.";
+};
+revertDisplay.onclick=async()=>{
+ if(!previousDisplay)return;
+ revertDisplay.hidden=true;
+ const restore=previousDisplay;previousDisplay=null;
+ await displaySnapshot(null,restore);
+ transferMessage.textContent="Sent previous display values to active assistants.";
+};
 const layoutProfileKey="mrez.workspace.layouts.v1";
-const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_heal-alert_combos","pw_heal-alert_combo-1","pw_heal-alert_combo-2","pw_heal-alert_combo-3","pw_heal-alert_combo-4","pw_heal-alert_combo-5","pw_heal-alert_combo-6","pw_heal-alert_combo-7","pw_heal-alert_combo-8","pw_heal-alert_combo-9","pw_heal-alert_combo-10","pw_heal-alert_combo-11","pw_heal-alert_combo-12","pw_heal-alert_combo-13","pw_heal-alert_combo-14","pw_heal-alert_combo-15","pw_heal-alert_combo-16","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_hidden-cube-radar_navigation","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater"]);
+const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_heal-alert_combos","pw_heal-alert_combo-1","pw_heal-alert_combo-2","pw_heal-alert_combo-3","pw_heal-alert_combo-4","pw_heal-alert_combo-5","pw_heal-alert_combo-6","pw_heal-alert_combo-7","pw_heal-alert_combo-8","pw_heal-alert_combo-9","pw_heal-alert_combo-10","pw_heal-alert_combo-11","pw_heal-alert_combo-12","pw_heal-alert_combo-13","pw_heal-alert_combo-14","pw_heal-alert_combo-15","pw_heal-alert_combo-16","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_hidden-cube-radar_navigation","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater","pw_combat-pulse_party-pulse","pw_cleric-helper_party"]);
 function validPositions(rows){
  return Array.isArray(rows)&&rows.length>=1&&rows.length<=layoutLabels.size&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000&&(
   r.anchor===undefined||r.anchor!==null&&typeof r.anchor.monitor==="string"&&new TextEncoder().encode(r.anchor.monitor).length<=256&&
@@ -974,7 +1282,7 @@ function safeProfiles(raw){
 let profiles=[];try{profiles=safeProfiles(localStorage.getItem(layoutProfileKey))}catch{}
 let profileBusy=false;
 function selectedLayout(){const index=$("profile-select").value;return index===""?null:profiles[Number(index)]||null;}
-const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Combos","Combo 1","Combo 2","Combo 3","Combo 4","Combo 5","Combo 6","Combo 7","Combo 8","Combo 9","Combo 10","Combo 11","Combo 12","Combo 13","Combo 14","Combo 15","Combo 16","Objectives","Cube radar","Cube compass","Event timers","Performance","Combat Pulse"];
+const overlayNames=["DPS Meter","Raid callout","Ludra Bingo","Cooldowns","Buffs","Combos","Combo 1","Combo 2","Combo 3","Combo 4","Combo 5","Combo 6","Combo 7","Combo 8","Combo 9","Combo 10","Combo 11","Combo 12","Combo 13","Combo 14","Combo 15","Combo 16","Objectives","Cube radar","Cube compass","Event timers","Performance","Combat Pulse","Party highlights","Cleric Helper"];
 const labelNames=new Map([...layoutLabels].map((key,i)=>[key,overlayNames[i]]));
 let pendingLayoutDelete=null,pendingRecovery=null,positionUndo=null;
 function cancelRecovery(){pendingRecovery=null;$("recover-review").hidden=true;}
@@ -996,7 +1304,7 @@ async function layoutAction(fn){
  try{await fn();}catch(e){profileMessage(String(e?.message||e));}
  finally{profileBusy=false;profileControls($("profile-select").value);}
 }
-$("profile-select").onchange=()=>{const p=selectedLayout();if(p)$("profile-name").value=p.name;profileControls($("profile-select").value);};
+$("profile-select").onchange=()=>{const p=selectedLayout();if(p)$("profile-name").value=p.name;withSize.checked=!!p?.geometry;profileControls($("profile-select").value);};
 async function visiblePositions(){
  const rows=await invoke("companion_layout_snapshot");
  if(!validPositions(rows))throw Error("No eligible overlays are visible. Show the overlays you want and try again.");
@@ -1007,7 +1315,8 @@ $("profile-save").onclick=()=>void layoutAction(async()=>{
  const i=profiles.findIndex(p=>p.name===name);if(i<0&&profiles.length>=8)throw Error("Maximum eight profiles. Delete one first.");
  if(i>=0)throw Error("This name is already saved. Choose a new name or delete the old profile first.");
  const positions=await visiblePositions();
- persistProfiles([...profiles,{name,positions}]);profileControls(String(profiles.length-1));profileMessage(name+" saved · "+positions.length+" overlay positions.");
+ const geometry=withSize.checked?await displaySnapshot(positions):undefined;
+ persistProfiles([...profiles,{name,positions,geometry}]);profileControls(String(profiles.length-1));profileMessage(name+" saved · "+positions.length+" overlay positions.");
 });
 $("profile-update").onclick=()=>void layoutAction(async()=>{
  const selected=selectedLayout();
@@ -1015,7 +1324,8 @@ $("profile-update").onclick=()=>void layoutAction(async()=>{
  const current=await visiblePositions();
  const positions=new Map(selected.positions.map(pos=>[pos.label,pos]));
  for(const pos of current)positions.set(pos.label,pos);
- persistProfiles(profiles.map(profile=>profile===selected?{...profile,positions:[...positions.values()]}:profile));
+ const geometry=withSize.checked?{...selected.geometry,...await displaySnapshot(current)}:undefined;
+ persistProfiles(profiles.map(profile=>profile===selected?{...profile,geometry,positions:[...positions.values()]}:profile));
  profileMessage(selected.name+" updated · "+current.length+" visible overlay positions.");
 });
 $("profile-delete").onclick=()=>{
@@ -1029,17 +1339,24 @@ $("profile-confirm").onclick=()=>{
  void layoutAction(async()=>{persistProfiles(profiles.filter(x=>x!==p));profileControls();profileMessage(p.name+" deleted. Current layout unchanged.");}).then(()=>$("profile-select").focus());
 };
 $("layout-profiles").addEventListener("toggle",()=>{if(!$("layout-profiles").open){cancelLayoutDelete();cancelRecovery();}});
-$("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const before=(await visiblePositions()).filter(row=>p.positions.some(saved=>saved.label===row.label));const r=await invoke("companion_layout_apply",{positions:p.positions});if(r.moved>0&&before.length)positionUndo=before;const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
+$("profile-apply").onclick=()=>void layoutAction(async()=>{const p=selectedLayout();if(!p)return;const before=(await visiblePositions()).filter(row=>p.positions.some(saved=>saved.label===row.label));const r=await invoke("companion_layout_apply",{positions:p.positions});if(r.moved>0&&before.length){
+ positionUndo=before;
+ const moved=before.filter(row=>![...(r.failedLabels||[]),...(r.skippedLabels||[])].includes(row.label));
+ undoGeometry=p.geometry&&withSize.checked?await displaySnapshot(moved,p.geometry):null;
+ }const names=labels=>labels?.length?" ("+labels.map(id=>labelNames.get(id)||id).join(", ")+")":"";
  profileMessage("Applied "+r.moved+" · not visible "+r.skipped+names(r.skippedLabels)+" · failed "+r.failed+names(r.failedLabels)+"."+(r.skipped?" Show those overlays and apply again.":""));});
 $("profile-recover").onclick=()=>void layoutAction(async()=>{cancelRecovery();const rows=await visiblePositions();pendingRecovery=rows;setText("recover-preview","Check "+rows.map(r=>labelNames.get(r.label)||r.label).join(", ")+". Only these eligible visible windows can be moved. Shop calibration and saved profiles stay unchanged.");$("recover-review").hidden=false;$("recover-confirm").focus();});
 $("recover-cancel").onclick=()=>{cancelRecovery();profileMessage("Recovery cancelled. No windows moved.");$("profile-recover").focus();};
-$("recover-confirm").onclick=()=>void layoutAction(async()=>{const before=pendingRecovery;if(!before)return;cancelRecovery();const current=await visiblePositions();if(JSON.stringify(before)!==JSON.stringify(current))throw Error("Visible windows or positions changed. Review recovery again.");const r=await invoke("companion_layout_recover",{reviewed:before});if(r.moved>0)positionUndo=before;profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened. Undo restores previous positions within available displays.");});
-$("profile-undo").onclick=()=>void layoutAction(async()=>{if(!positionUndo)return;const before=positionUndo;const r=await invoke("companion_layout_apply",{positions:before});const remaining=remainingPositionUndo(before,r);positionUndo=remaining.length?remaining:null;profileMessage("Restored "+r.moved+" positions within available displays · not visible "+r.skipped+" · failed "+r.failed+"."+(remaining.length?" Undo remains available for "+remaining.length+" unresolved windows.":""));});
+$("recover-confirm").onclick=()=>void layoutAction(async()=>{const before=pendingRecovery;if(!before)return;cancelRecovery();const current=await visiblePositions();if(JSON.stringify(before)!==JSON.stringify(current))throw Error("Visible windows or positions changed. Review recovery again.");const r=await invoke("companion_layout_recover",{reviewed:before});if(r.moved>0){undoGeometry=null;positionUndo=before;}profileMessage("Checked "+r.moved+" visible overlays · failed "+r.failed+". Hidden overlays recover when reopened. Undo restores previous positions within available displays.");});
+$("profile-undo").onclick=()=>void layoutAction(async()=>{if(!positionUndo)return;const before=positionUndo;const r=await invoke("companion_layout_apply",{positions:before});const remaining=remainingPositionUndo(before,r);
+ if(undoGeometry&&r.moved>0)await displaySnapshot(before.filter(row=>!remaining.includes(row)),undoGeometry);
+ if(!remaining.length)undoGeometry=null;
+ positionUndo=remaining.length?remaining:null;profileMessage("Restored "+r.moved+" positions within available displays · not visible "+r.skipped+" · failed "+r.failed+"."+(remaining.length?" Undo remains available for "+remaining.length+" unresolved windows.":""));});
 for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{const panel=$(b.dataset.settingsJump);revealWorkspacePage("preferences",panel);if(panel.tagName==="DETAILS")panel.open=true;const heading=panel.querySelector("h2,summary");heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:"start"});};
 $("profiles-shortcut").onclick=()=>{nav("overlay-visibility");$("overlay-arrange").focus();};
 profileControls();
 let arranging=false,layoutEpoch=0;
-async function arrange(){if(arranging)return;arranging=true;$("arrange").disabled=true;$("setup-arrange").disabled=true;const stamp=++layoutEpoch;
+async function arrange(){if(comfort.hidden){say("Restore hidden overlays before arranging them.");return;}if(arranging)return;arranging=true;$("arrange").disabled=true;$("setup-arrange").disabled=true;const stamp=++layoutEpoch;
  try{if(!invoke)throw Error("Companion engine is unavailable.");await invoke("layout_edit_start");if(stamp===layoutEpoch){setText("layout-state","Move your recently used overlays, then choose Done or Cancel on the floating toolbar.");$("layout-state").hidden=false;}}
  catch(e){say("Unable to arrange overlays: "+String(e?.message||e),true)}
  finally{arranging=false;$("arrange").disabled=false;$("setup-arrange").disabled=false}}
@@ -1242,8 +1559,17 @@ async function start(){
   try{
    const currentSettings=await settings;
    const recovery=currentSettings?.["companion.settingsRecovery.v1"];
+   const stamp=currentSettings?.["companion.resetCompleted"];
+   if(!recovery&&stamp&&localStorage.getItem("mrez.resetCompleted")!==stamp){
+    for(const key of ["masterVolume","reduceMotion","startInTray","dashboardScale","home.pins","workspace.uxWelcome.v1","workspace.lastPage"])
+     localStorage.removeItem("mrez."+key);
+    localStorage.setItem("mrez.resetCompleted",stamp);
+    location.reload();return;
+   }
+   if(currentSettings?.["companion.resetFailed"]==="true")say("Reset could not finish. Check write access and free disk space before retrying.",true);
    if(recovery==="review")say("Settings recovery: saved values were recovered when available. Assistants, daily recording, automatic updates and unsigned-update permission are off until you review them. Damaged and previous settings are archived locally.",true);
    else if(recovery==="blocked")say("Settings could not be safely archived. Persistent settings writes are blocked. Close Companion and preserve or restore settings.json before restarting.",true);
+   if(startInTray.checked&&loaded&&!closed&&currentSettings&&!recovery&&!document.querySelector("dialog[open]")&&(localStorage.getItem("mrez.workspace.uxWelcome.v1")||localStorage.getItem("mrez.workspace.lastPage")||currentSettings["companion.firstRun.v2"]!=="true"))minimize();
    if(currentSettings?.["companion.firstRun.v2"]==="true"&&loaded&&!closed&&
       !localStorage.getItem("mrez.workspace.uxWelcome.v1")&&!localStorage.getItem("mrez.workspace.lastPage")&&
       !specs.some(s=>enabled(s.id))&&!document.querySelector("dialog[open]"))welcome.showModal();

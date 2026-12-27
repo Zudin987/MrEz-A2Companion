@@ -81,7 +81,7 @@ function buildTracking(){
  trackingFields={};
  const send=(key,value)=>{void a2.widget.post({action:"quick-tracking",value:{key,value}}).catch(()=>{trackingFields.status.textContent="Could not change tracking.";trackingFields.status.dataset.state="error";});};
  function addSelect(key,label,options,wide=false){const row=make("label",wide?"tracking-select tracking-preset":"tracking-select"),name=make("span","",label),select=make("select");select.setAttribute("aria-label",label);for(const [v,t] of options)select.add(new Option(t,v));row.append(name,select);trackingPanel.append(row);trackingFields[key]=select;select.onchange=()=>send(key,select.value);}
- addSelect("preset","What do you want to track?",[["party","Dungeon / raid bosses & dummy"],["all","All targets excluding Abyss"],["abyss","All targets including Abyss"],["custom","Custom"]],true);
+ addSelect("preset","What do you want to track?",[["party","Dungeon / raid bosses & dummy"],["all","All targets excluding Abyss"],["abyss","All targets including Abyss"],["personal","Personal · bosses and dummies"],["custom","Custom"]],true);
  trackingPanel.append(make("div","tracking-section","Players & targets"));
  addSelect("scope","Track players",[["self","Self only"],["party","Self and party"],["nearby","Observed nearby players"]]);
  addSelect("targets","Track targets",[["boss","Bosses only"],["current","Current target"],["all","All PvE targets"]]);

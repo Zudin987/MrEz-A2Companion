@@ -10,6 +10,28 @@ fn companion_member(inner:&Inner,id:i32)->Option<&str>{
     Some(name.as_str())
 }
 
+// A roster can arrive before the local membership flag on a mid-instance launch.
+// Only a matching local character, server and nonzero character ID may bridge it.
+fn companion_roster_ready(inner:&Inner)->bool{
+    if inner.self_in_roster{return true}
+    if !inner.local_identity_from_game||inner.login_started.is_some()||inner.self_server==0{return false}
+    inner.local_character_name.as_ref().and_then(|n|inner.party_members.get(n))
+        .is_some_and(|m|m.server_id==inner.self_server&&m.dbid!=0&&inner.local_dbid==Some(m.dbid))
+}
+
+// Some party spawns have a roster-backed name before the authoritative name
+// packet arrives. Reject guesses, duplicates, stale servers and unrelated actors.
+fn companion_dummy_actor(inner:&Inner,id:i32)->bool{
+    if !inner.known_player_ids.contains(&id){return false}
+    let Some(name)=inner.nickname_storage.get(&id).filter(|n|!n.trim().is_empty()) else{return false};
+    if inner.authoritative_name_ids.contains(&id){return true}
+    if inner.companion_meter_policy.scope!=1||!companion_roster_ready(inner)
+        ||inner.local_character_name.as_ref()==Some(name){return false}
+    let Some(member)=inner.party_members.get(name) else{return false};
+    member.server_id!=0&&inner.player_servers.get(name).copied()==Some(member.server_id)
+        &&!inner.nickname_storage.iter().any(|(other,n)|*other!=id&&n==name&&inner.known_player_ids.contains(other))
+}
+
 fn companion_player_hp(inner:&mut Inner,id:i32,hp:i64){
     if !inner.companion_meter_policy.frames||!inner.self_in_roster||inner.party_members.len()>32||!inner.current_map_id.is_some_and(|m|(600_000..700_000).contains(&m)){return}
     let Some(name)=companion_member(inner,id).map(str::to_owned)else{return};
@@ -38,9 +60,11 @@ fn companion_group(inner:&Inner,view:&mut serde_json::Value){
         inner.local_character_name.as_ref().and_then(|n|inner.player_servers.get(n)).copied().unwrap_or(0)
     };
     view["serverId"]=json!(server);
+    let confirmed=companion_roster_ready(inner);
+    view["rosterConfirmed"]=json!(confirmed);
     view["partySize"]=json!(inner.party_members.len().max(1));
     let size=inner.party_members.len();
-    if !inner.self_in_roster||size<2||!inner.current_map_id.is_some_and(|m|(600_000..700_000).contains(&m)){return}
+    if !confirmed||size<2||!inner.current_map_id.is_some_and(|m|(600_000..700_000).contains(&m)){return}
     let (mut current,mut average,mut duplicate)=(0.0,0.0,false);
     let mut seen=std::collections::BTreeSet::new();
     if let Some(rows)=view["rows"].as_array(){

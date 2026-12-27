@@ -33,7 +33,7 @@ const supported=Object.values(calls.groups).map(group=>{
 const raid=shell(
  '<section class="callout-options"><h2 class="raid-section-title">Live callouts</h2><div class="compact-settings raid-quick-toggles">'+
  check('enabled','Live mechanic detection','Controls live alerts and callout tests.').replace('class="setting"','class="setting" hidden')+check('widget','On-screen mechanic text')+check('tts','Spoken callouts')+check('bingoGrid','Ludra Bingo grid')+
- '</div><p class="mapStatus status-line" role="status"></p></section>' +
+ '</div><p class="mapStatus status-line" role="status"></p><small id="raid-coverage">Waiting for an encounter</small></section>' +
  '<div class="raid-quick"><div><strong>Test raid alerts</strong><p><span class="testStatus" role="status">Preview alerts with your current settings.</span></p></div>'+tools(btn('test','Test callout',false,true)+btn('bingoPreview','Test Bingo grid'))+'</div>'+
  tabs([['bosses','Mechanics'],['look','Overlay'],['voice','Voice & audio']],true)+
  pane('bosses',section('Mechanic library','Search for an encounter or mechanic. Advanced users can also search by skill ID. Expand an encounter below to inspect available mechanics.',
@@ -138,7 +138,11 @@ adjustRuntime("hidden-cube-radar/panel.js",[
     // Ignore obsolete opt-outs; the assistant master switch remains available.
     Object.assign(preferences,{enabled:true,radar:true});
     if (Array.isArray(dismissed)) model.dismiss(dismissed, false);`],
- ['function chime() {','function chime() { if(window.companionQuiet)return;']
+ ['function chime() {',`function chime() {
+    if(window.companionQuiet||window.companionVolume===0)return;
+    return playCubeChime({...preferences,volume:preferences.volume*(window.companionVolume??1)});
+  }
+  function playCubeChime(preferences) {`]
 ]);
 adjustRuntime("boss-telegraph/plugin.js",[
  ['prefs = {...DEFAULTS};','prefs = stored==null?{...DEFAULTS,tts:true,volume:65}:{...DEFAULTS};'],

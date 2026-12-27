@@ -25,7 +25,7 @@ const MAX_REQUESTS: usize = 128;
 const PREFS_SCHEMA: u8 = 1;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all="camelCase")]
-struct Prefs { schema: u8, enabled: bool, sound: bool, volume: u8, interval: u64, tone: String, events: [Rule;10] }
+struct Prefs { schema: u8, enabled: bool, sound: bool, volume: u8, category_volumes:[Option<u8>;4], interval: u64, tone: String, events: [Rule;10] }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(default)]
 struct Rule { enabled: bool, repeat: bool }
@@ -38,10 +38,14 @@ impl Default for Prefs {
         // Only the party ready check repeats by default.
         events[5].repeat=true;
         // schema 0 marks unversioned (legacy) preferences for one-time default repair.
-        Self{schema:0,enabled:true,sound:true,volume:65,interval:5,tone:SOUNDS[0].into(),events}
+        Self{schema:0,enabled:true,sound:true,volume:65,interval:5,tone:SOUNDS[0].into(),events,category_volumes:[None;4]}
     }
 }
 impl Prefs {
+    fn level(&self,kind:usize)->u8{
+        let index=match kind{0|2|4=>0,1|3=>1,5|6=>2,7..=9=>3,_=>return self.volume};
+        self.category_volumes[index].unwrap_or(self.volume).min(100)
+    }
     fn normalized(mut self)->Self{
         if self.schema<PREFS_SCHEMA{
             // Older defaults repeated Force ready checks too. Repair that default
@@ -95,7 +99,7 @@ struct Active { invite:Invite, id:u64, shown:Instant, next:Instant }
 struct Runtime {
     prefs:Prefs, session:Option<Session>, active:Option<Active>,
     requests:Vec<Active>, seen:VecDeque<(usize,[u64;3],Instant)>, pending:VecDeque<(Invite,Instant)>, serial:u64,
-    last_sound:Option<Instant>, identity_checked:Option<Instant>, preview_until:Option<Instant>,
+    repeat_kind:Option<usize>, last_sound:Option<Instant>, identity_checked:Option<Instant>, preview_until:Option<Instant>,
 }
 impl Runtime {
     fn sync(&mut self, session:Option<Session>)->bool{
@@ -173,17 +177,18 @@ impl Runtime {
         let prefs=&self.prefs;
         self.requests.retain(|a|prefs.allows(a.invite.kind));
         let changed=before!=self.requests.len();
+        self.repeat_kind=None;
         let mut due=false;
-        for a in &mut self.requests{if prefs.events[a.invite.kind].repeat&&now>=a.next{a.next=now+Duration::from_secs(prefs.interval);due=true;}}
+        for a in &mut self.requests{if prefs.events[a.invite.kind].repeat&&now>=a.next{a.next=now+Duration::from_secs(prefs.interval);due=true;self.repeat_kind=Some(a.invite.kind);}}
         let Some(a)=self.active.as_ref() else{return (changed,due)};
         if !self.prefs.allows(a.invite.kind)||(!self.prefs.events[a.invite.kind].repeat&&now.saturating_duration_since(a.shown)>=Duration::from_secs(6)){
-            self.advance(now);return (true,due||self.active.is_some())
+            self.advance(now);if self.active.is_some(){self.repeat_kind=None;}return (true,due||self.active.is_some())
         }
         if self.prefs.events[a.invite.kind].repeat&&now>=a.next{
             let step=Duration::from_secs(self.prefs.interval);
             let active=self.active.as_mut().unwrap();
             let next=active.next+step;active.next=if next>now{next}else{now+step};
-            return (changed,true)
+            self.repeat_kind=Some(active.invite.kind);return (changed,true)
         }
         (changed,due)
     }
@@ -279,8 +284,18 @@ fn wav(index:usize,volume:u8)->Vec<u8>{
     }
     out
 }
+// Session controls never change alert subscriptions or repeat deadlines.
+static MASTER_VOLUME:AtomicU64=AtomicU64::new(100);
+static OVERLAYS_HIDDEN:AtomicBool=AtomicBool::new(false);
+pub(crate) fn overlays_hidden()->bool{OVERLAYS_HIDDEN.load(Ordering::Relaxed)}
 fn sound(r:&mut Runtime,now:Instant,preview:bool){
-    if r.prefs.volume>0&&(preview||r.prefs.sound)&&r.sound_gate(now){play(&r.prefs.tone,r.prefs.volume)}
+    let kind=if preview{None}else{r.active.as_ref().map(|a|a.invite.kind)};
+    play_alert(r,now,preview,kind);
+}
+fn play_alert(r:&mut Runtime,now:Instant,preview:bool,kind:Option<usize>){
+    let level=kind.map_or(r.prefs.volume,|k|r.prefs.level(k));
+    let volume=((u64::from(level)*MASTER_VOLUME.load(Ordering::Relaxed)+50)/100) as u8;
+    if volume>0&&(preview||r.prefs.sound)&&r.sound_gate(now){play(&r.prefs.tone,volume)}
 }
 static REV:AtomicU64=AtomicU64::new(0);
 static RENDERING:AtomicBool=AtomicBool::new(false);
@@ -337,7 +352,7 @@ fn render(app:&tauri::AppHandle){
     tauri::async_runtime::spawn(async move{
         loop{
             let revision=REV.load(Ordering::SeqCst);
-            let view=runtime().lock().unwrap_or_else(|e|e.into_inner()).display_view();
+            let view=if overlays_hidden(){Value::Null}else{runtime().lock().unwrap_or_else(|e|e.into_inner()).display_view()};
             if view.is_null(){
                 if let Some(w)=app.get_webview_window(LABEL){let _=w.close();}
             }else{
@@ -380,7 +395,7 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
     let refreshed=r.refresh_request(&i);
     let added=r.accept(i,now);
     tracing::debug!("Party notification kind={kind} accepted={added} session_ready={} session_changed={changed}",r.session.is_some());
-    if added{sound(&mut r,now,false)}
+    if added{play_alert(&mut r,now,false,Some(kind))}
     let enrichment=if added{Some((r.serial,r.session.clone()))}else{None};
     drop(r);
     if changed||added||refreshed{render(app)}
@@ -409,7 +424,7 @@ pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
     let reset=r.sync(s);
     if reset{tracing::debug!("Party notification session reset cleared visible notifications");}
     let (changed,due)=r.tick(now);
-    if due{sound(&mut r,now,false)}
+    if due{let kind=r.repeat_kind.or_else(||r.active.as_ref().map(|a|a.invite.kind));play_alert(&mut r,now,false,kind)}
     // An invitation may arrive before the sender's identity is observed. Retry
     // unresolved cosmetics on the existing heartbeat, including promoted invites.
     let missing:Vec<_>=if r.identity_checked.is_none_or(|at|now.saturating_duration_since(at)>=Duration::from_secs(1)){
@@ -418,7 +433,7 @@ pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
     }else{Vec::new()};
     let expected_session=r.session.clone();
     let active=r.active.is_some()||!r.requests.is_empty();
-    let recover=active&&app.get_webview_window(LABEL).is_none_or(|w|!w.is_visible().unwrap_or(false));
+    let recover=active&&!overlays_hidden()&&app.get_webview_window(LABEL).is_none_or(|w|!w.is_visible().unwrap_or(false));
     drop(r);
     let mut enriched=false;
     if !missing.is_empty(){if let Some(state)=app.try_state::<AppState>(){
@@ -431,6 +446,16 @@ pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
         }
     }}
     if reset||changed||recover||enriched{render(app)}
+}
+#[tauri::command]
+pub fn companion_presentation(app:tauri::AppHandle,window:tauri::WebviewWindow,volume:u8,hidden:bool)->Result<(),String>{
+    if window.label()!="settings"{return Err("Settings window required".into())}
+    MASTER_VOLUME.store(u64::from(volume.min(100)),Ordering::Relaxed);
+    if OVERLAYS_HIDDEN.swap(hidden,Ordering::Relaxed)!=hidden{
+        crate::game_menus::apply(&app);
+        render(&app);
+    }
+    Ok(())
 }
 #[tauri::command]
 pub fn companion_party_preferences(app:tauri::AppHandle,window:tauri::WebviewWindow, prefs:Option<Value>)->Result<Value,String>{
@@ -606,7 +631,12 @@ mod tests{
         let saved=serde_json::to_string(&p).unwrap();let p:Prefs=serde_json::from_str::<Prefs>(&saved).unwrap().normalized();assert!(p.events[5].repeat);assert!(!p.events[6].repeat);
         let mut r=Runtime::default();let now=Instant::now();assert!(r.sound_gate(now));assert!(!r.sound_gate(now+Duration::from_millis(299)));assert!(r.sound_gate(now+Duration::from_millis(300)));
         let mut legacy=serde_json::to_value(Prefs::default()).unwrap();legacy.as_object_mut().unwrap().remove("volume");let legacy=serde_json::from_value::<Prefs>(legacy).unwrap().normalized();assert_eq!(legacy.volume,65);assert_eq!(legacy.schema,PREFS_SCHEMA);
-        let partial:Prefs=serde_json::from_str::<Prefs>("{\"volume\":40}").unwrap().normalized();assert_eq!(partial.volume,40);assert!(partial.events[5].repeat);assert!(!partial.events[6].repeat);
+        let partial:Prefs=serde_json::from_str::<Prefs>("{\"volume\":40}").unwrap().normalized();assert_eq!(partial.volume,40);
+        assert_eq!(partial.level(9),40);
+        let mut custom=partial.clone();custom.category_volumes=[Some(0),None,Some(75),Some(100)];
+        let saved:Prefs=serde_json::from_value(serde_json::to_value(custom).unwrap()).unwrap();
+        assert_eq!((0..10).map(|i|saved.level(i)).collect::<Vec<_>>(),vec![0,40,0,40,0,75,75,100,100,100]);
+        assert!(partial.events[5].repeat);assert!(!partial.events[6].repeat);
         let rules:Prefs=serde_json::from_str::<Prefs>("{\"events\":[{},{},{},{},{},{},{},{},{},{}]}").unwrap().normalized();assert!(rules.events[0].enabled);assert!(!rules.events[5].repeat);
         let old=serde_json::from_str::<Prefs>("{\"events\":[{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":true},{\"enabled\":true,\"repeat\":true},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false},{\"enabled\":true,\"repeat\":false}]}").unwrap().normalized();assert!(old.events[5].repeat);assert!(!old.events[6].repeat);
         let mut opt_in=old.clone();opt_in.events[6].repeat=true;let opt_in=serde_json::from_str::<Prefs>(&serde_json::to_string(&opt_in).unwrap()).unwrap().normalized();assert!(opt_in.events[6].repeat,"explicit opt-in survives after schema upgrade");

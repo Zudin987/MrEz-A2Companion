@@ -5,7 +5,20 @@ const engine=P.renderer($("personal-preview"),(id,name,job)=>CombatIcons.resolve
 const previewRate=P.rateDisplay($("personal-preview"));
 const partyPreview=P.partyRenderer($("party-preview"),(id,name,job)=>CombatIcons.resolvePulse(id,name,job));
 let previewFrame=0,sliderFrame=0;
-function previewPrefs(){return {...prefs,adaptive:false};}
+let workspaceReduced=false;
+function effectivePulse(){return workspaceReduced?{...prefs,reducedMotion:true}:prefs;}
+a2.on("companionComfort",value=>{
+ workspaceReduced=value?.reduceMotion===true;
+ if(ready){update();send();syncPreview();}
+});
+function previewPrefs(){return {...effectivePulse(),adaptive:false};}
+function describeImpact(key,v,node){
+ if(!["shakeStrength","partyShake"].includes(key))return v+"%";
+ const label=v===0?"Off":v<=25?"Subtle":v<=50?"Light":v<=100?"Strong":v<=150?"Heavy":"Extreme";
+ node.setAttribute("aria-valuetext",v+" · "+label);
+ node.title=label;
+ return String(v);
+}
 function clearPreviewQueue(){previewRate.clear();partyPreview.clear();cancelAnimationFrame(previewFrame);previewFrame=0;previewQueue.clear();buffer.clear();}
 function previewEnqueue(hit){previewQueue.push({...hit,received:Date.now()},performance.now(),P.groupMode(prefs)==="Accumulating");if(previewQueue.length&&!previewFrame)previewFrame=requestAnimationFrame(renderPreview);}
 function renderPreview(now){previewFrame=0;const {hits,pressure}=previewQueue.take(now);const scene=previewPrefs();for(const hit of hits)engine.hit(hit,scene,pressure);if(previewQueue.length)previewFrame=requestAnimationFrame(renderPreview);}
@@ -26,7 +39,7 @@ const groups={
  Customize:[["Placement","Drag the preview marker when using fixed placement.",["displayMode","layout","stackSpacing","transition","showRate"]],["Appearance","",["format","font","colorTheme","normalColor","criticalColor","strongColor","heavyColor"]],["Animation & accessibility","",["effect","reducedMotion"]]]
 };
 const styleSummary={Precision:"Single hit · minimal",Impact:"Punchy · electric",Ascendant:"Layered · cinematic"};
-const notes={shakeStrength:"0 off · 100 strong · 200 maximum",partyMode:"Rare: standout damage. Balanced: strong hits and skill totals. Frequent: more sustained highlights.",reducedMotion:"Gentle transitions; disables shake and impact art.",colorTheme:"Select Custom to edit individual colors."};
+const notes={shakeStrength:"0 Off · 25 Subtle · 50 Light · 100 Strong · 150 Heavy · 200 Extreme",partyMode:"Rare: standout damage. Balanced: strong hits and skill totals. Frequent: more sustained highlights.",reducedMotion:"Gentle transitions; disables shake and impact art.",colorTheme:"Select Custom to edit individual colors."};
 const rangeKeys=new Set(["partyScale","partyOpacity","partyShake","shakeStrength","scale","opacity"]);
 function getValue(key){return prefs[key];}
 function syncPreviewVisibility(){
@@ -43,15 +56,16 @@ function syncPreviewVisibility(){
  $("preview-title").textContent=isParty?"Party preview":"Personal preview";
 }
 function update(){
+ controls.get("reducedMotion").disabled=workspaceReduced;
  partyPreview.configure(prefs);syncPreviewVisibility();
- for(const [key,node] of controls){const v=getValue(key);if(node.type==="checkbox")node.checked=!!v;else node.value=v;const out=node.parentElement.querySelector("output");if(out)out.textContent=v+"%";}
+ for(const [key,node] of controls){const v=key==="reducedMotion"?effectivePulse().reducedMotion:getValue(key);if(node.type==="checkbox")node.checked=!!v;else node.value=v;const out=node.parentElement.querySelector("output");if(out)out.textContent=describeImpact(key,v,node);}
  for(const b of document.querySelectorAll("[data-preset]"))b.setAttribute("aria-pressed",String(b.dataset.preset===prefs.preset));$("combat-flow").setAttribute("aria-pressed",String(prefs.displayMode==="Fixed — Stack"&&prefs.flowAnchor));
  const customNote=$("pulse-custom-active");if(customNote)customNote.hidden=prefs.preset!=="Custom";
  const relevant=[["layout",!P.fixed(prefs)],["normalColor",prefs.colorTheme==="Custom"],["criticalColor",prefs.colorTheme==="Custom"],["strongColor",prefs.colorTheme==="Custom"],["heavyColor",prefs.colorTheme==="Custom"]];
- for(const key of ["partyMotion","partyScale","partyOpacity","partyShake","partyLock"])relevant.push([key,prefs.partyMode!=="Off"&&(key!=="partyShake"||!prefs.reducedMotion)]);
+ for(const key of ["partyMotion","partyScale","partyOpacity","partyShake","partyLock"])relevant.push([key,prefs.partyMode!=="Off"&&(key!=="partyShake"||!effectivePulse().reducedMotion)]);
  const stack=prefs.displayMode==="Fixed — Stack";
- relevant.push(["stackSpacing",stack],["transition",stack&&!prefs.reducedMotion],["showRate",stack]);
- relevant.push(["shakeStrength",!prefs.reducedMotion],["effect",!prefs.reducedMotion]);
+ relevant.push(["stackSpacing",stack],["transition",stack&&!effectivePulse().reducedMotion],["showRate",stack]);
+ relevant.push(["shakeStrength",!effectivePulse().reducedMotion],["effect",!effectivePulse().reducedMotion]);
  for(const [key,on] of relevant){const node=controls.get(key);if(node){node.disabled=!on;node.closest(".pulse-control").hidden=!on;}}
  for(const section of panels.values())for(const group of section.querySelectorAll(".pulse-group[data-controls]"))group.hidden=![...group.querySelectorAll(".pulse-control")].some(row=>!row.hidden);
 
@@ -77,7 +91,7 @@ function control(parent,spec){
  else if(typeof kind==="number"){node.type=rangeKeys.has(key)?"range":"number";node.min=kind;node.max=max;node.step=step;}
  else {node.type=kind==="bool"?"checkbox":kind;if(kind==="bool")node.setAttribute("role","switch");}
  if(node.type==="range"){const wrap=document.createElement("span"),out=document.createElement("output");wrap.className="pulse-range";out.setAttribute("for",node.id);wrap.append(node,out);l.append(wrap);node.addEventListener("input",()=>{
-  out.textContent=node.value+"%";
+  out.textContent=describeImpact(key,Number(node.value),node);
   if(!ready||!visible||document.hidden||paused)return;
   cancelAnimationFrame(sliderFrame);
   sliderFrame=requestAnimationFrame(()=>{
@@ -206,7 +220,7 @@ let memoryPressure=false,lastSentPressure=false,lastSentSeq=0,epochSerial=0,last
  if(!ready)return;
  if(!game){history=[];void overlay(null);void partyOverlay(null);return;}
  const now=Date.now();history=retainHistory(history.filter(h=>h.seq>(h.party?partyAck:acknowledged)&&P.freshHit(h,now)));
- const common={epoch,prefs,clear:false,memoryPressure};
+ const common={epoch,prefs:effectivePulse(),clear:false,memoryPressure};
  void overlay(prefs.overlay?{...common,channel:"personal",hits:history.filter(h=>!h.party)}:null);
  void partyOverlay(prefs.partyMode!=="Off"?{...common,channel:"party",hits:history.filter(h=>h.party)}:null);
  lastDelivery=now;lastSentSeq=seq;lastSentPressure=memoryPressure;

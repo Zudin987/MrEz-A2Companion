@@ -35,7 +35,14 @@ async function align(){
  }catch(e){if(valid()){void nativeOverlay(null);void overlay({rows,opacity:prefs.opacity});$("align-status").textContent="Alignment unavailable. Showing standalone strip.";}}
  finally{alignBusy=false;if(epoch!==alignEpoch&&ready&&prefs.overlay&&prefs.mode==="native"&&rows.length&&!previewTimer)render();}
 }
+const retryAlignment=$("retry-alignment");
+retryAlignment.onclick=()=>{
+ if(!ready)return;
+ alignEpoch++;void nativeOverlay(null);render();
+};
 function syncMode(){
+ retryAlignment.hidden=prefs.mode!=="native"||prefs.alignment==="manual";
+ $("strip-lock").hidden=prefs.mode==="native";
  $("mode").value=prefs.mode;$("alignment").value=prefs.alignment;$("native-settings").hidden=prefs.mode!=="native";$("manual-settings").hidden=prefs.alignment!=="manual";
 }
 $("mode").onchange=()=>{alignEpoch++;prefs.mode=$("mode").value==="native"?"native":"strip";syncMode();void save({...prefs});render();};

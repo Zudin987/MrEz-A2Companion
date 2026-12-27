@@ -1,8 +1,8 @@
 // Included in plugins/widgets.rs; only the trusted settings window can invoke these commands.
-const PROFILE_WIDGETS: [(&str, &str); 27] = [
+const PROFILE_WIDGETS: [(&str, &str); 29] = [
     ("dps-meter","meter"), ("boss-telegraph","callout"), ("boss-telegraph","bingo"),
     ("heal-alert","cooldowns"), ("heal-alert","buffs"), ("heal-alert","combos"), ("heal-alert","combo-1"), ("heal-alert","combo-2"), ("heal-alert","combo-3"), ("heal-alert","combo-4"), ("heal-alert","combo-5"), ("heal-alert","combo-6"), ("heal-alert","combo-7"), ("heal-alert","combo-8"), ("heal-alert","combo-9"), ("heal-alert","combo-10"), ("heal-alert","combo-11"), ("heal-alert","combo-12"), ("heal-alert","combo-13"), ("heal-alert","combo-14"), ("heal-alert","combo-15"), ("heal-alert","combo-16"), ("objective-tracker","tracked-objectives"),
-    ("hidden-cube-radar","radar"), ("hidden-cube-radar","navigation"), ("event-timers","event-timers"), ("combat-pulse","floater"),
+    ("hidden-cube-radar","radar"), ("hidden-cube-radar","navigation"), ("event-timers","event-timers"), ("combat-pulse","floater"), ("combat-pulse","party-pulse"), ("cleric-helper","party"),
 ];
 const PROFILE_PERFORMANCE: (&str,&str) = ("performance-monitor","performance");
 
@@ -80,7 +80,7 @@ fn profile_visible(window:&tauri::WebviewWindow) -> bool {
 #[tauri::command]
 pub fn companion_overlay_status(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<Value,String>{
     profile_guard(&window)?;
-    const IDS:[&str;9]=["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor","combat-pulse"];
+    const IDS:[&str;10]=["cleric-helper","dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor","combat-pulse"];
     let widgets=app.webview_windows();
     let mut result=Vec::new();
     for id in IDS {

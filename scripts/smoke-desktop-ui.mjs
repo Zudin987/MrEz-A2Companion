@@ -165,6 +165,8 @@ try{
    if(command==='companion_update_install'){window.testUpdateInstallCalls=(window.testUpdateInstallCalls||0)+1;return null;}
    if(command==='companion_probe_result')return {state:'idle'};
    if(command==='companion_workspace_export')return 'MrEz-workspace-123.json';
+   if(command==='companion_launch_at_login')return args.enabled??false;
+   if(command==='companion_presentation'){window.presentation=args;return null;}
    if(command==='companion_party_preferences'){
     window.partyPrefs??={enabled:true,sound:true,volume:65,interval:5,tone:'doublePing',events:Array.from({length:10},(_,i)=>({enabled:true,repeat:i===5}))};
     if(args?.prefs)window.partyPrefs=structuredClone(args.prefs);return structuredClone(window.partyPrefs);
@@ -261,6 +263,29 @@ try{
  await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,gameOpen:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
  await route('preferences');
  await shell.locator('#preference-pages-notifications-tab').click();
+ const general=shell.locator('#preference-pages-general-tab');
+ await general.click();
+ await shell.locator('#reset-companion').click();
+ const resetDialog=shell.locator('#reset-companion-dialog');
+ await resetDialog.waitFor({state:'visible'});
+ assert(await resetDialog.getByRole('button',{name:'Cancel'}).evaluate(el=>el===document.activeElement));
+ await resetDialog.getByRole('button',{name:'Cancel'}).click();
+ await resetDialog.waitFor({state:'hidden'});
+ const dashboardScale=shell.locator('#dashboard-scale');
+ for(const scale of ['110','120','100']){
+  await dashboardScale.selectOption(scale);
+  assert(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Dashboard overflow at '+scale+'%');
+ }
+ await shell.locator('#preference-pages-notifications-tab').click();
+ const invites=shell.locator('[aria-controls="event-group-0"]');
+ await invites.click();
+ const override=shell.getByLabel('Invitations volume',{exact:true});
+ await override.selectOption('0');
+ await shell.waitForFunction(()=>window.partyPrefs?.categoryVolumes?.[0]===0);
+ assert.equal(await shell.evaluate(()=>window.partyPrefs.volume),65);
+ await override.selectOption('');
+ await shell.waitForFunction(()=>window.partyPrefs.categoryVolumes[0]===null);
+ await invites.click();
  const partyVolume=shell.locator('#party-notify-volume');
  await partyVolume.waitFor({state:'visible'});assert.equal(await partyVolume.inputValue(),'65');
  await partyVolume.evaluate(e=>{e.value='37';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));});
@@ -309,7 +334,7 @@ try{
  await shell.locator('#update-reminder').waitFor({state:'hidden'});
  assert.deepEqual(await shell.evaluate(()=>window.testReminder),{version:'9.0.1',skip:true});
  await shell.evaluate(()=>{window.testGameState='connected';window.testUpdateStatus={phase:'current',message:'Signed installation',auto:false,unsignedInstallation:false,unsignedOptIn:false,unsignedUpdate:false};});await shell.locator('#update-unsigned-row').waitFor({state:'hidden',timeout:15000});
- assert(!await shell.locator('#workspace-backup').isVisible());assert.equal(await shell.locator('#preference-pages-backup-tab').count(),0);assert.equal(await shell.locator('#preference-pages-general-tab').count(),0);
+ assert(!await shell.locator('#workspace-backup').isVisible());assert.equal(await shell.locator('#preference-pages-backup-tab').count(),1);assert.equal(await shell.locator('#preference-pages-general-tab').count(),1);
  await route('overlay-visibility');assert(await shell.locator('#visibility-custom').isVisible());assert(!await shell.locator('#layout-profiles').isVisible());assert(!await shell.locator('#overlay-locks').isVisible());
  await shell.locator('#home-recover').click();await shell.locator('#profile-recover').click();await shell.locator('#recover-preview').getByText('DPS Meter',{exact:false}).waitFor();await shell.locator('#recover-cancel').click();assert.equal(await shell.evaluate(()=>window.recoveryCalls||0),0);
  await shell.locator('#profile-recover').click();await shell.locator('#recover-confirm').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();assert.equal(await shell.evaluate(()=>window.recoveryCalls),1);
@@ -778,6 +803,21 @@ try{
  await meter.locator('#playerFilter').selectOption('top5');
  assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),captureBefore,'Display filtering must not write capture policy');
  await meter.locator('#playerFilter').selectOption('all');
+ await meter.locator('#settings-pages-display-tab').click();
+ await meter.locator('#information-preset').selectOption('detailed');
+ assert(await meter.locator('#showDamage').isChecked());
+ await meter.locator('#display-fit').click();
+ assert(await meter.locator('#display-fit').isHidden());
+ await meter.locator('#display-undo').click();
+ assert(await meter.locator('#display-fit').isVisible());
+ await meter.locator('#information-preset').selectOption('balanced');
+ assert(!await meter.locator('#showDamage').isChecked());
+ await meter.locator('#display-fields summary').click();
+ await meter.locator('#showNow').check();
+ assert.equal(await meter.locator('#information-preset').inputValue(),'custom');
+ await meter.locator('#display-undo').click();
+ assert.equal(await meter.locator('#information-preset').inputValue(),'balanced');
+ assert.equal(await shell.evaluate(()=>window.capturePolicyWrites||0),captureBefore);
  await meter.locator('#settings-pages-tracking-tab').click();
  assert.equal(await meter.locator('#capture-save,#capture-cancel').count(),0);
  await meter.locator('#capture-preset').selectOption('all');
@@ -827,7 +867,7 @@ try{
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();await meter.locator('#settings-pages-general-tab').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'details',id:1}}}));
  await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric');
- assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);assert(await meter.locator('#preserveEncounter').isDisabled()&&await meter.locator('#preserveEncounter').isHidden());await meter.locator('#visibilityMode').selectOption('always');
+ assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);await meter.locator('#after-combat-more > summary').click();assert(await meter.locator('#preserveEncounter').isEnabled()&&await meter.locator('#preserveEncounter').isVisible());await meter.locator('#visibilityMode').selectOption('always');
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',serverId:1301,class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
@@ -1927,6 +1967,82 @@ try{
   await page.evaluate(v=>emitWidget(v),fixture(1,false,75,50,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===1);await fits(page.locator('.hud'),page,'solo at 75%');
   await preview(page,{path:path.join(output,'overlay-meter-minimal-solo.png')});
   await page.evaluate(()=>document.body.style.background='transparent');await page.setViewportSize({width:520,height:560});await page.evaluate(v=>emitWidget(v),fixture(8,false,100,72,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===8);await fits(page.locator('.hud'),page,'standard eight players');
+
+  // Report synthetic renderer cost separately from native CPU and working set.
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const metrics=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
+  const stress=fixture(32,false,100,80,true,'dps');
+  Object.assign(stress.prefs,{auraTheme:'dragon',animation:'smooth',motionBar:'smooth',motionProtect:true,playerFilter:'all'});
+  Object.assign(stress.view,{id:'force-stress',captureScope:'party'});
+  const beforeStress=await metrics();
+  const samples=await page.evaluate(async v=>{
+   const intervals=[];let last=performance.now();
+   for(let i=0;i<60;i++){
+    for(const row of v.view.rows){row.dps+=((i+row.id)%5)*1e9;row.damage+=row.dps/10;}
+    emitWidget(v);
+    await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+    const now=performance.now();intervals.push(now-last);last=now;
+   }
+   return {rows:document.querySelectorAll('.meter-row').length,frameP95ms:intervals.sort((a,b)=>a-b)[56]};
+  },stress);
+  const afterStress=await metrics();
+  await cdp.detach();
+  assert(samples.rows>0&&samples.rows<=32);
+  console.log('Synthetic 32-player renderer',JSON.stringify({...samples,taskMs:(afterStress.TaskDuration-beforeStress.TaskDuration)*1000,heapMiB:afterStress.JSHeapUsedSize/1048576}));
+  // Protected nearby capture must still interpolate the actual fill; expensive effects stay off.
+  for(const barShape of ['original','rounded']){
+   const live=fixture(3,false,100,80,true,'dps');
+   live.view={...live.view,id:'protected-fill-'+barShape,captureScope:'nearby',fps:24};
+   live.prefs={...live.prefs,animation:'smooth',motionBar:'smooth',motionProtect:true,barBasis:'share',barShape,barDirection:'left',barFill:'solid',barEdge:'off',barBorder:0,barRadius:-1,auraTheme:'off'};
+   live.view.rows[0].share=25;
+   await page.evaluate(v=>emitWidget(v),live);
+   await page.locator('.meter.no-motion.smooth-fill').waitFor();
+   await page.waitForTimeout(450);
+   live.view.rows[0].share=70;
+   const result=await page.evaluate(v=>{
+    const bar=document.querySelector('.meter-row .meter-bar');
+    const start=bar.getBoundingClientRect().width;
+    emitWidget(v);
+    const transition=bar.getAnimations().find(a=>a.transitionProperty===(v.prefs.barShape==='rounded'?'width':'transform'));
+    if(!transition)return {animated:false};
+    transition.pause();transition.currentTime=transition.effect.getTiming().duration/2;
+    const halfway=bar.getBoundingClientRect().width;
+    transition.finish();
+    return {animated:true,start,halfway,end:bar.getBoundingClientRect().width};
+   },live);
+   assert(result.animated&&result.start<result.halfway&&result.halfway<result.end,barShape+' protected live fill '+JSON.stringify(result));
+   // Retarget during an in-flight fill AND reorder the rows twice before settling.
+   live.prefs.motionRank='slide';
+   live.view.rows[0].share=25;
+   await page.evaluate(v=>emitWidget(v),live);
+   await page.waitForTimeout(450);
+   const continuity=await page.evaluate(async v=>{
+    const row=document.querySelector('.meter-row'),bar=row.querySelector('.meter-bar');
+    const prop=v.prefs.barShape==='rounded'?'width':'transform';
+    const fill=()=>bar.getAnimations().find(a=>a.transitionProperty===prop);
+    const rank=()=>row.getAnimations().find(a=>a.effect.getKeyframes().some(k=>String(k.transform).startsWith('translateY(')));
+    v.view.rows[0].share=70;emitWidget(v);
+    const first=fill();if(!first)return {error:'initial fill'};
+    first.pause();first.currentTime=first.effect.getTiming().duration/2;
+    const width=bar.getBoundingClientRect().width,top=row.getBoundingClientRect().top;
+    v.view.rows[1].dps=v.view.rows[0].dps+1;v.view.rows[0].share=45;emitWidget(v);
+    const second=fill(),slide=rank();if(!second||!slide)return {error:'retarget or rank slide'};
+    second.pause();second.currentTime=0;slide.pause();slide.currentTime=0;
+    const startWidth=bar.getBoundingClientRect().width,startTop=row.getBoundingClientRect().top;
+    second.currentTime=second.effect.getTiming().duration/2;slide.currentTime=slide.effect.getTiming().duration/2;
+    const currentWidth=bar.getBoundingClientRect().width,currentTop=row.getBoundingClientRect().top;
+    v.view.rows[0].dps=v.view.rows[1].dps+1;v.view.rows[0].share=65;emitWidget(v);
+    const third=fill(),slide2=rank();if(!third||!slide2)return {error:'second retarget or slide'};
+    third.pause();third.currentTime=0;slide2.pause();slide2.currentTime=0;
+    const nextWidth=bar.getBoundingClientRect().width,nextTop=row.getBoundingClientRect().top;
+    third.finish();slide2.finish();
+    return {width,top,startWidth,startTop,currentWidth,currentTop,nextWidth,nextTop,endWidth:bar.getBoundingClientRect().width,endTop:row.getBoundingClientRect().top};
+   },live);
+   assert(!continuity.error&&Math.abs(continuity.width-continuity.startWidth)<2&&Math.abs(continuity.top-continuity.startTop)<2&&Math.abs(continuity.currentWidth-continuity.nextWidth)<2&&Math.abs(continuity.currentTop-continuity.nextTop)<2&&continuity.endWidth>continuity.nextWidth,barShape+' interrupted transition '+JSON.stringify(continuity));
+   await page.evaluate(v=>emitWidget(v),{...live,view:{...live.view,memoryPressure:true}});
+   assert.equal(await page.locator('.meter-bar').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
+  }
   const compact=fixture(10,false,100,80,false,'dps');compact.prefs={...compact.prefs,compact:true,width:520,playerFilter:'top5',showNow:true,showDamage:true,quickHistory:[{id:'saved:1',targetName:'Old boss',ownDps:30000}],enrageDurations:{'600002:7':300}};compact.view.mapId=600002;compact.view.npc=7;compact.view.duration=83000;compact.view.killEta=60000;compact.view.hpPercent=50;compact.view.hpCurrent=3400000;compact.view.hpMax=6800000;compact.view.attempt=2;compact.view.partyCurrentDps=123000;compact.view.partyAverageDps=110000;compact.view.rows.forEach((r,i)=>{r.own=i===9;r.currentDps=10000-i*100;r.deaths=0;});
   await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===5);assert.equal(await page.locator('.meter-row.own').count(),1);assert.equal(await page.locator('.player-deaths').first().textContent(),'');await page.getByText('HP 3.40M / 6.80M',{exact:true}).waitFor();await page.getByText('Try 2',{exact:true}).waitFor();await page.getByText('ETA 01:00',{exact:true}).waitFor();await page.getByText('Enrage 03:37',{exact:true}).waitFor();assert.equal(await page.locator('.meter-head .damage-col').isVisible(),true);await page.getByRole('combobox',{name:'Quick encounter history'}).selectOption('saved:1');await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='history'&&e.value==='saved:1'));
   assert(await page.locator('.meter-header').evaluate(e=>e.getBoundingClientRect().height<=32));
