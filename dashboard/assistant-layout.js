@@ -293,7 +293,7 @@
    if(parent){target=parent;message=why;}
   }
   if(target.closest(".pulse-panel")&&target.closest(".pulse-control")?.hidden){
-   const dependency={"pulse-layout":"pulse-displayMode","pulse-motion":"pulse-displayMode","pulse-heavyMotion":"pulse-displayMode","pulse-effect":"pulse-reducedMotion","pulse-shakeStrength":"pulse-reducedMotion","pulse-partyShake":"pulse-partyMode","pulse-partyMotion":"pulse-partyMode","pulse-partyScale":"pulse-partyMode","pulse-partyOpacity":"pulse-partyMode","pulse-partyLock":"pulse-partyMode","pulse-normalColor":"pulse-colorTheme","pulse-criticalColor":"pulse-colorTheme","pulse-strongColor":"pulse-colorTheme","pulse-heavyColor":"pulse-colorTheme"};
+   const dependency={"pulse-layout":"pulse-displayMode","pulse-stackSpacing":"pulse-displayMode","pulse-transition":"pulse-displayMode","pulse-showRate":"pulse-displayMode","pulse-effect":"pulse-reducedMotion","pulse-shakeStrength":"pulse-reducedMotion","pulse-partyShake":"pulse-partyMode","pulse-partyMotion":"pulse-partyMode","pulse-partyScale":"pulse-partyMode","pulse-partyOpacity":"pulse-partyMode","pulse-partyLock":"pulse-partyMode","pulse-normalColor":"pulse-colorTheme","pulse-criticalColor":"pulse-colorTheme","pulse-strongColor":"pulse-colorTheme","pulse-heavyColor":"pulse-colorTheme"};
    const key=dependency[target.id];
    if(key&&find(key))guide(key,"This control depends on the highlighted option. Your settings are unchanged.");
   }

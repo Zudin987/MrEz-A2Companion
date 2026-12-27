@@ -1223,10 +1223,10 @@ try{
    const toggle=frame.locator('#overlay');
    const size=await toggle.boundingBox();
    assert(size&&size.width>=35&&size.height>=20,'Floater switch must not collapse');
-   assert.equal(await frame.locator('#pulse-shakeStrength').inputValue(),'200');
+   assert.equal(await frame.locator('#pulse-shakeStrength').inputValue(),'100');
    assert.equal(await toggle.getAttribute('role'),'switch');
    assert.deepEqual(await frame.locator('.pulse-tabs [role=tab]').allTextContents(),['Personal','Party','Customize']);
-   assert.deepEqual(await frame.locator('#preview-mode option').allTextContents(),['Normal combat','Fast rotation','Sustained damage','Heavy hits','Manual']);
+   assert.deepEqual(await frame.locator('#preview-mode option').allTextContents(),['Normal combat','Fast rotation','Sustained damage','Critical hits','Heavy hits','Exceptional hits','Manual']);
    await frame.getByRole('tab',{name:'Party',exact:true}).click();
    // Opt-in teammate lane: a fresh user gets personal-only feedback, and
    // the party preview runs independently and follows all teammates.
@@ -1235,7 +1235,7 @@ try{
    assert.equal(await frame.locator('#pulse-partyName').count(),0);
    assert(await frame.locator('#personal-preview').isHidden());
    await frame.locator('#pulse-partyMode').selectOption('Balanced');
-   assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'200');
+   assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'55');
    await frame.locator('#preview-mode').selectOption('Manual');
    await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
    await frame.locator('#party-preview .party-pulse-hit').first().waitFor();
@@ -1273,13 +1273,13 @@ try{
    assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'165','Personal reset must preserve party shake');
    await frame.getByRole('tab',{name:'Personal',exact:true}).click();
    assert.equal(await frame.locator('.pulse-preset').count(),3);
-   assert.deepEqual(await frame.locator('.pulse-preset').evaluateAll(nodes=>nodes.map(n=>n.dataset.preset)),['Clean Combat','Battle Flow','Aether Impact']);
-   await frame.locator('[data-preset="Battle Flow"]').click();
+   assert.deepEqual(await frame.locator('.pulse-preset').evaluateAll(nodes=>nodes.map(n=>n.dataset.preset)),['Precision','Impact','Ascendant']);
+   await frame.locator('[data-preset="Impact"]').click();
    await frame.locator('#pulse-shakeStrength').fill('110');await frame.locator('#pulse-shakeStrength').dispatchEvent('change');
    await frame.getByRole('tab',{name:'Party',exact:true}).click();
    await frame.locator('#reset-party').click();
    assert.equal(await frame.locator('#pulse-partyMode').inputValue(),'Balanced');
-   assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'200');
+   assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'55');
    assert.equal(await frame.locator('#pulse-shakeStrength').inputValue(),'110','Party reset must preserve personal shake');
    await frame.locator('#pulse-partyMode').selectOption('Off');assert(await frame.locator('#party-preview').isHidden());
    await frame.getByRole('tab',{name:'Customize',exact:true}).click();
@@ -1289,8 +1289,14 @@ try{
    await frame.locator('#pulse-colorTheme').selectOption('High contrast');assert(await frame.locator('#pulse-normalColor').isHidden());
    await frame.locator('#pulse-colorTheme').selectOption('Custom');assert(await frame.locator('#pulse-normalColor').isVisible());
    await frame.getByRole('tab',{name:'Personal',exact:true}).click();
-   await frame.locator('[data-preset="Aether Impact"]').click();
-   assert.equal(await frame.locator('#pulse-shakeStrength').inputValue(),'200');
+   await frame.locator('#combat-flow').click();
+   await frame.getByRole('tab',{name:'Customize',exact:true}).click();
+   assert.equal(await frame.locator('#pulse-displayMode').inputValue(),'Fixed — Stack');
+   assert.equal(await frame.locator('#pulse-stackSpacing').inputValue(),'Spacious');
+   assert(await frame.locator('#pulse-showRate').isChecked());
+   await frame.getByRole('tab',{name:'Personal',exact:true}).click();
+   await frame.locator('[data-preset="Ascendant"]').click();
+   assert.equal(await frame.locator('#pulse-shakeStrength').inputValue(),'125');
    assert(await frame.locator('#party-preview').isHidden());
    assert.equal(await frame.locator('#preview').getAttribute('data-preview-channel'),'personal');
    await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
@@ -1307,6 +1313,39 @@ try{
    await frame.locator('#preview .pulse-fx').first().evaluate(img=>img.decode());
    await page.waitForTimeout(190);
    await preview(frame.locator('.pulse-preview-card'),{path:path.join(output,'combat-pulse-impact-art.png')});
+   const stackResult=await frame.locator('#preview').evaluate(async()=>{
+    const P=globalThis.CombatPulse,stage=document.createElement('div');
+    stage.className='pulse-stage personal-lane';
+    stage.style.cssText='position:fixed;width:420px;height:240px;min-height:0;visibility:hidden';
+    document.body.append(stage);
+    const r=P.renderer(stage,()=>null),p={...P.combatFlow(P.preset("Impact")),adaptive:false};
+    const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const show=i=>r.hit({amount:11500+i,at:Date.now(),crit:i%2===0,skill:i,name:"Condemnation",kind:"damage"},p);
+    try{
+     show(1);show(2);await tick();
+     const first=stage.querySelector('.pulse-hit'),before=r.active();
+     const mark=stage.querySelector('[data-critical=true] .pulse-critical');
+     const readable=!!mark&&parseFloat(getComputedStyle(mark).fontSize)>=10;
+     stage.style.height="760px";await tick();
+     const survived=stage.contains(first);
+     for(let i=3;i<=8;i++)show(i);
+     const sliding=stage.getAnimations({subtree:true}).some(a=>a.effect.getKeyframes().some(k=>k.translate));
+     const after=r.active();
+     stage.style.height="200px";await tick();
+     const shrunk=r.active();
+     r.clear();
+     const elemental=new Set();
+     for(const effect of P.effects.slice(1)){
+      r.hit({amount:543210,at:Date.now(),crit:true,skill:1,kind:"damage"},{...P.preset('Ascendant'),effect});
+      const shape=stage.querySelector('.pulse-burst i');
+      if(shape?.getAnimations().length)elemental.add(shape.className);
+      r.clear();
+     }
+     return {before,after,survived,sliding,readable,shrunk,elements:elemental.size};
+    }finally{r.destroy();stage.remove();}
+   });
+   assert(stackResult.before===2&&stackResult.survived&&stackResult.after>stackResult.before&&stackResult.shrunk>0&&stackResult.shrunk<stackResult.after,JSON.stringify(stackResult));
+   assert(stackResult.sliding&&stackResult.readable&&stackResult.elements===6,JSON.stringify(stackResult));
    const motionSafety=await frame.locator('#preview').evaluate(async ()=>{
     const P=globalThis.CombatPulse,stage=document.createElement('div');stage.className='pulse-stage';stage.style.cssText='position:fixed;left:0;top:0;width:520px;height:270px;visibility:hidden;pointer-events:none';document.body.append(stage);
     const renderer=P.renderer(stage,()=>null);let peak=0,overlaps=0;
