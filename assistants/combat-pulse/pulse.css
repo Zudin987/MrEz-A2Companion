@@ -120,8 +120,8 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .pulse-look-minor{font-size:12px;color:var(--sample-normal);opacity:.84}
 .pulse-look-major{font-size:clamp(16px,2.5vw,22px);color:var(--sample-critical)}
 .pulse-look-sample img{position:absolute;pointer-events:none;z-index:0;inset:auto 0 0;width:100%;height:44px;object-fit:contain;opacity:.72}
-[data-preset="Battle Flow"] .pulse-look-sample{border-left:2px solid #a9e0e46b;padding-left:8px;box-sizing:border-box}
-[data-preset="Aether Impact"] .pulse-look-major{font-size:clamp(20px,3vw,26px);text-shadow:0 1px 3px #000,0 0 7px #c68a44a8}
+[data-preset="Impact"] .pulse-look-sample{border-left:2px solid #a9e0e46b;padding-left:8px;box-sizing:border-box}
+[data-preset="Ascendant"] .pulse-look-major{font-size:clamp(20px,3vw,26px);text-shadow:0 1px 3px #000,0 0 7px #c68a44a8}
 .pulse-custom-active{margin:8px 0 0;color:#b4c2d7;font-size:11px;line-height:1.4}
 @media(max-width:400px){.pulse-look-sample{min-height:42px}.pulse-look-major{font-size:21px}}
 
@@ -161,3 +161,51 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .party-pulse-hit .party-amount-line .party-hit-count{font-size:.38em;color:#65dfef;font-weight:800;overflow:visible}
 .party-pulse-hit .party-amount-line .party-crit{font-size:.25em;color:#ff4d55;font-weight:800;overflow:visible;text-shadow:0 1px 2px #000,0 0 .2em #ff4d5580}
 .party-pulse-hit .party-skill{font-size:calc(12.88px * var(--party-scale,1))}
+
+/* Keep numbers readable in front of a bright scene. */
+.pulse-hit .pulse-badges .pulse-critical,.party-pulse-hit .party-amount-line .party-crit{
+ font:900 max(10px,.42em)/1.08 "Segoe UI",sans-serif;letter-spacing:.025em;color:#ff626a;
+ -webkit-text-stroke:2px #330b14;paint-order:stroke fill;text-shadow:0 2px 2px #000,0 0 5px #ed263766;
+}
+.pulse-hit .pulse-text>small{font-size:max(10px,.48em);font-weight:600;text-shadow:0 1px 2px #000,0 0 3px #000}
+.pulse-hit[data-style=Precision] .pulse-number{font-variant-numeric:tabular-nums}
+.pulse-hit[data-critical=true] .pulse-number{font-weight:900}
+.pulse-hit[data-stack=true]{padding-bottom:max(13px,.62em)}
+.party-amount-line{padding-right:1.5em}
+.party-pulse-hit .party-amount-line .pulse-badges{width:1.35em}
+.personal-lane{container-type:size}
+.pulse-rate{position:absolute;bottom:4px;transform:translateX(-50%);color:#f0f5ff;font:600 14px/20px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000,0 0 4px #000;pointer-events:none;white-space:nowrap}
+@container (height < 130px){.pulse-rate{display:none}}
+.pulse-burst{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;overflow:hidden;z-index:0}
+.pulse-burst i{position:absolute;left:50%;top:50%;width:5px;height:5px;background:currentColor;box-shadow:0 0 5px currentColor}
+.pulse-burst .star{width:10px;height:10px;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
+.pulse-burst .ember{width:3px;height:10px;border-radius:80% 10% 60% 30%}
+.pulse-burst .drop{border-radius:50%;background:#f3ffff}
+.pulse-burst .shard{height:12px;clip-path:polygon(50% 0,100% 65%,50% 100%,0 65%)}
+.pulse-burst .bolt{width:27px;height:9px;clip-path:polygon(0 65%,53% 0,46% 56%,100% 25%,35% 100%,41% 39%)}
+.pulse-burst .plume{width:16px;height:4px;border-radius:100% 0;background:linear-gradient(90deg,transparent,currentColor)}
+/* Graphite settings. Keep the primary controls in view on wider panels. */
+.pulse-page .surface{padding:14px;margin:0 0 10px;min-width:0}
+.pulse-page .pulse-group{padding:12px 0;margin:0;background:none;border:0;border-radius:0}
+.pulse-page .pulse-group+.pulse-group{border-top:1px solid var(--pulse-line)}
+.pulse-page .pulse-tabs{margin-bottom:0;padding-bottom:8px}
+.pulse-page .pulse-control{min-height:44px;border:0;padding:6px 0}
+.pulse-page .pulse-label small{display:block}
+.pulse-page .pulse-control:has(input[type=range]){flex-wrap:wrap;gap:4px}
+.pulse-page .pulse-control .pulse-range{flex:1 0 100%}
+.pulse-page .pulse-range output{font-size:12px}
+.pulse-page .pulse-preview-tools{margin:10px 0 0;gap:8px}
+.pulse-page .pulse-preview-actions{gap:5px}
+.pulse-page .pulse-preset{padding:9px;gap:3px}
+.pulse-page .pulse-preset b{font-size:14px}
+.pulse-page .pulse-preset small{font-size:11px}
+.pulse-page #combat-flow{width:100%;margin-top:8px;color:#c1e5df;background:#182629;border:1px solid #355054;font-size:12px}
+.pulse-page #combat-flow:hover{background:#24393e}
+.pulse-page :is(button,input,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pulse-page .pulse-advanced{margin-top:10px!important}
+@media(min-width:570px){.pulse-page .pulse-settings{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:960px){
+ body.pulse-page{display:grid;grid-template-columns:minmax(345px, .9fr) minmax(500px,1.1fr);align-items:start;gap:12px}
+ .pulse-page .pulse-preview-card{position:sticky;top:10px}
+ .pulse-page .pulse-preview{height:clamp(280px,46vh,500px)}
+}

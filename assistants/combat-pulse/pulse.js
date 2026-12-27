@@ -9,7 +9,7 @@ const effects=["Clean","Divine","Fire","Water","Crystal","Lightning","Wing"];
 const legacyEffects=Object.freeze({"Brush Stroke":"Divine","Holy Light":"Divine","Shadow":"Lightning","Shockwave":"Lightning","Wind":"Wing"});
 const layouts=["Central","Left Wing","Right Wing","Dual Wing","Wide Scatter","Vertical Lane"];
 const layoutAliases={Horizontal:"Wide Scatter","Arc Halo":"Central","Custom Region":"Central"};
-const fonts={"Modern":"Segoe UI, sans-serif","Classic RPG":"Georgia, serif","Action":"Impact, sans-serif","Elegant":"Georgia, serif","Technical":"Consolas, monospace","Heavy":"Arial Black, sans-serif"};
+const fonts={Arena:'"Segoe UI Black", "Arial Black", system-ui, sans-serif',Radiant:'Cambria, Georgia, serif',"Modern":"Segoe UI, sans-serif","Classic RPG":"Georgia, serif","Action":"Impact, sans-serif","Elegant":"Georgia, serif","Technical":"Consolas, monospace","Heavy":"Arial Black, sans-serif"};
 const tiers=["Minor","Normal","Strong","Heavy","Exceptional"];
 const iconModes=["Match damage number size","Fixed icon size","Independent scaling"];
 const durationModes=["Short","Normal","Long"],effectModes=["All hits","Heavy & exceptional","Exceptional only"];
@@ -17,12 +17,15 @@ const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overla
 const colorThemes={"Warm gold":["#f0f3f8","#ffc98a","#f0f3f8","#ffe1ac"],"Cool cyan":["#e9f0f8","#ffe1a6","#a9e0e4","#ffdb8d"],"Aether gold":["#e7edf7","#ffda8b","#c5d9ee","#ffe4ad"],"High contrast":["#ffffff","#ffe063","#d4eeff","#fff6c7"]};
 const colorKeys=["normalColor","criticalColor","strongColor","heavyColor"];
 const hitFilters=["All damage","Critical hits","Heavy hits","Critical & heavy"];
-const base={settingsVersion:2,partyMode:"Off",partyMotion:"Spotlight",partyScale:100,partyOpacity:90,partyShake:200,partyLock:true,partyWidth:340,partyHeight:180,personalWidth:520,personalHeight:340,shakeStrength:200,partySource:"All party",partyName:"",preset:"Signature",colorTheme:"Custom",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:100,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:false,hitBreakdown:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:true,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:100,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
+const base={settingsVersion:3,style:"Impact",stackSpacing:"Balanced",transition:"Smooth",showRate:false,partyMode:"Off",partyMotion:"Spotlight",partyScale:100,partyOpacity:90,partyShake:55,partyLock:true,partyWidth:340,partyHeight:180,personalWidth:520,personalHeight:340,shakeStrength:100,partySource:"All party",partyName:"",preset:"Signature",colorTheme:"Custom",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:100,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:false,hitBreakdown:false,scale:100,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Modern",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:true,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:100,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
+Precision:{displayMode:"Fixed — Replace",font:"Modern",weight:700,scale:95,motion:"Still",heavyMotion:"Still",effect:"Clean",duration:"Short",shakeStrength:20,normalColor:"#eff5ff",criticalColor:"#ffe05e",strongColor:"#b1e6fa",heavyColor:"#ffecc3",transition:"Snappy"},
+Impact:{font:"Arena",weight:850,format:"Compact",motion:"Rise",heavyMotion:"Impact",effect:"Lightning",shakeStrength:100,normalColor:"#d7f5ed",criticalColor:"#ffdc51",strongColor:"#9ce9ee",heavyColor:"#ffb98f"},
+Ascendant:{layout:"Dual Wing",font:"Radiant",weight:800,motion:"Arc",heavyMotion:"Impact",effect:"Divine",duration:"Long",shakeStrength:125,normalColor:"#ecedff",criticalColor:"#ffdf75",strongColor:"#c5c4ff",heavyColor:"#ffbfce"},
 Signature:{},"Clean Combat":{displayMode:"Fixed — Replace",motion:"Still",heavyMotion:"Still",effect:"Clean",scale:95,weight:700,normalColor:"#f0f3f8",strongColor:"#f0f3f8",criticalColor:"#ffc98a",heavyColor:"#ffe1ac",criticalMark:false,maxVisible:4},
 // Original curated styles: stationary precision, orderly scrolling, and a major-hit spectacle.
 "Battle Flow":{displayMode:"Dynamic",layout:"Vertical Lane",motion:"Rise",heavyMotion:"Still",effect:"Clean",scale:95,font:"Modern",weight:750,normalColor:"#e9f0f8",strongColor:"#a9e0e4",criticalColor:"#ffe1a6",heavyColor:"#ffdb8d",format:"Compact",criticalMark:true,duration:"Normal",speed:105,distance:75,maxVisible:6},
-"Aether Impact":{displayMode:"Dynamic",layout:"Central",motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectTier:"Heavy & exceptional",scale:100,font:"Action",weight:800,normalColor:"#e7edf7",strongColor:"#c5d9ee",criticalColor:"#ffda8b",heavyColor:"#ffe4ad",format:"Full",criticalMark:true,duration:"Long",speed:100,distance:85,maxVisible:6},Precision:{motion:"Stream",heavyMotion:"Sticky",effect:"Clean",scale:85,layout:"Vertical Lane",format:"Compact"},
+"Aether Impact":{displayMode:"Dynamic",layout:"Central",motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectTier:"Heavy & exceptional",scale:100,font:"Action",weight:800,normalColor:"#e7edf7",strongColor:"#c5d9ee",criticalColor:"#ffda8b",heavyColor:"#ffe4ad",format:"Full",criticalMark:true,duration:"Long",speed:100,distance:85,maxVisible:6},
 "Classic RPG":{font:"Classic RPG",motion:"Rise",heavyMotion:"Rise",effect:"Clean",criticalColor:"#ffdd73"},
 Overdrive:{motion:"Scatter",heavyMotion:"Impact",effect:"Lightning",weight:700,heavyColor:"#d3c5ff",criticalColor:"#eee5ff"},
 Seraph:{font:"Elegant",weight:650,italic:true,motion:"Drift",heavyMotion:"Impact",effect:"Wing",heavyColor:"#f2dfbe",criticalColor:"#fff0d2"},
@@ -50,7 +53,7 @@ function normalize(value={}){
  if(Object.hasOwn(motionAliases,out.motion))out.motion=motionAliases[out.motion];if(Object.hasOwn(motionAliases,out.heavyMotion))out.heavyMotion=motionAliases[out.heavyMotion];if(Object.hasOwn(layoutAliases,out.layout))out.layout=layoutAliases[out.layout];
  const limits={partyScale:[50,200],partyOpacity:[20,100],partyShake:[0,200],shakeStrength:[0,200],partyWidth:[180,800],partyHeight:[90,800],personalWidth:[180,800],personalHeight:[90,800],emphasis:[0,100],glow:[0,100],anchorX:[5,95],anchorY:[5,95],criticalScale:[75,160],criticalWeight:[400,900],criticalLife:[75,160],scale:[50,200],iconScale:[60,140],iconOpacity:[20,100],iconGap:[0,20],weight:[400,900],spacing:[-1,4],outline:[0,4],shadow:[0,5],opacity:[20,100],precision:[0,3],effectIntensity:[0,100],speed:[50,180],distance:[25,180],fadeIn:[0,30],fadeOut:[10,70],hold:[0,60],regionWidth:[30,100],regionHeight:[30,100],gap:[0,30],maxVisible:[3,24],groupMs:[30,300],minDamage:[1,1e9]};
  for(const [k,[a,b]] of Object.entries(limits))out[k]=clamp(out[k],a,b);
- for(const [k,opts] of Object.entries({partyMode:["Off","Rare","Balanced","Frequent"],partyMotion:["Fade","Rise","Impact","Spotlight"],partySource:["All party","Selected teammate"],impactShake:shakeModes,overlapMode:overlapModes,duration:durationModes,effectTier:effectModes,iconMode:iconModes,displayMode:displayModes,criticalFont:["Same",...Object.keys(fonts)],motion:motions,heavyMotion:motions,effect:effects,layout:layouts,font:Object.keys(fonts),iconSide:["Left","Right"],iconShape:["Rounded","Square","Circle"],format:["Full","Compact","Precise"],group:["Individual","Combined","Accumulating","Largest hit"]}))if(!opts.includes(out[k]))out[k]=base[k];
+ for(const [k,opts] of Object.entries({style:featuredPresets,transition:["Smooth","Snappy"],stackSpacing:["Compact","Balanced","Spacious"],partyMode:["Off","Rare","Balanced","Frequent"],partyMotion:["Fade","Rise","Impact","Spotlight"],partySource:["All party","Selected teammate"],impactShake:shakeModes,overlapMode:overlapModes,duration:durationModes,effectTier:effectModes,iconMode:iconModes,displayMode:displayModes,criticalFont:["Same",...Object.keys(fonts)],motion:motions,heavyMotion:motions,effect:effects,layout:layouts,font:Object.keys(fonts),iconSide:["Left","Right"],iconShape:["Rounded","Square","Circle"],format:["Full","Compact","Precise"],group:["Individual","Combined","Accumulating","Largest hit"]}))if(!opts.includes(out[k]))out[k]=base[k];
  for(const k of colorKeys)if(!/^#[0-9a-f]{6}$/i.test(out[k]))out[k]=base[k];
  if(out.colorTheme!=="Custom"&&!Object.hasOwn(colorThemes,out.colorTheme))out.colorTheme="Custom";
  if(value?.colorTheme===undefined||out.colorTheme!=="Custom"&&!colorKeys.every((k,i)=>out[k]===colorThemes[out.colorTheme][i]))out.colorTheme=Object.keys(colorThemes).find(name=>colorKeys.every((k,i)=>out[k]===colorThemes[name][i]))||"Custom";
@@ -69,17 +72,28 @@ function normalize(value={}){
 // Glow is a bounded static shadow, not a continuously animated filter. Spread follows rendered size.
 function glowGeometry(size,icon,tier,intensity){const strength=clamp(intensity/100,0,1),factor=[.28,.44,.66,.85,1][tier]||0;return {text:Math.min(16,size*.32)*strength*factor,icon:Math.min(13,icon*.30)*strength*factor,alpha:strength*(.30+.46*factor)};}
 function iconSize(p,tier,critical=false){const baseSize=24*p.scale/100*p.iconScale/100;if(p.iconMode===iconModes[1])return baseSize;if(p.iconMode===iconModes[2])return 24*p.iconScale/100*p.tierIcon[tier]/100;return baseSize*p.tierScale[tier]/100*(critical?p.criticalScale/100:1);}
-function preset(name){const theme={"Clean Combat":"Warm gold","Battle Flow":"Cool cyan","Aether Impact":"Aether gold"}[name];return simplifyLook({...base,...presets[name],preset:name,colorTheme:theme,glow:100,effectIntensity:100,shakeStrength:200,impactShake:"Adaptive",skillName:true});}
+function preset(name){
+ const style=featuredPresets.includes(name)?name:legacyStyles[name]||"Impact";
+ const colorTheme={"Clean Combat":"Warm gold","Battle Flow":"Cool cyan","Aether Impact":"Aether gold"}[name];
+ return simplifyLook({...base,...presets[name],style,preset:name,colorTheme});
+}
+function combatFlow(p){
+ return simplifyLook({...p,preset:"Custom",displayMode:"Fixed — Stack",stackSpacing:"Spacious",transition:"Smooth",font:"Arena",weight:850,italic:false,format:"Full",duration:"Long",anchorY:90,showRate:true,colorTheme:"Custom",normalColor:"#abe5d5",criticalColor:"#ffdc52",strongColor:"#f2a6d1",heavyColor:"#ffb18c"});
+}
 function setColorTheme(value,name){if(name==="Custom")return {...value,colorTheme:"Custom"};if(!Object.hasOwn(colorThemes,name))return value;return {...value,colorTheme:name,...Object.fromEntries(colorKeys.map((k,i)=>[k,colorThemes[name][i]]))};}
 function filterMode(p){return p.critOnly?(p.heavyOnly?hitFilters[3]:hitFilters[1]):p.heavyOnly?hitFilters[2]:hitFilters[0];}
 function setFilterMode(p,mode){if(!hitFilters.includes(mode))return p;return {...p,critOnly:mode===hitFilters[1]||mode===hitFilters[3],heavyOnly:mode===hitFilters[2]||mode===hitFilters[3]};}
-function resetChannel(value,channel){const p=normalize(value),defaults=channel==="party"?normalize():preset("Clean Combat");const keep=channel==="party"?new Set(["partyMode","partyLock","partyWidth","partyHeight"]):new Set(["overlay","lock","personalWidth","personalHeight","anchorX","anchorY","reducedMotion"]);for(const k of Object.keys(base)){if((channel==="party")===k.startsWith("party")&&!keep.has(k))p[k]=structuredClone(defaults[k]);}return simplifyLook(p);}
-function visibleCapacity(p,w,h){const scale=clamp(p.scale/100,.5,2),cellH=54*scale,cellW=145*scale;const rows=Math.max(1,Math.floor(h/cellH)),columns=p.displayMode==="Fixed — Stack"?1:Math.max(1,Math.floor(w/cellW));return Math.min(p.maxVisible,clamp(rows*columns,2,12));}
-function emphasisCriticalSize(n){return Math.round(100+clamp(n,0,100)*.27);}
-function fontWeightFor(font){return ({"Modern":700,"Classic RPG":650,"Action":800,"Elegant":650,"Technical":700,"Heavy":800})[font]||700;}
+function resetChannel(value,channel){const p=normalize(value),defaults=channel==="party"?normalize():preset("Impact");const keep=channel==="party"?new Set(["partyMode","partyLock","partyWidth","partyHeight"]):new Set(["overlay","lock","personalWidth","personalHeight","anchorX","anchorY","reducedMotion"]);for(const k of Object.keys(base)){if((channel==="party")===k.startsWith("party")&&!keep.has(k))p[k]=structuredClone(defaults[k]);}return simplifyLook(p);}
+function stackGap(p){return ({Compact:5,Balanced:11,Spacious:20})[p.stackSpacing]*p.scale/100;}
+function visibleCapacity(p,w,h){
+ // Exact row bounds are checked during placement.
+ if(p.displayMode==="Fixed — Stack")return clamp(Math.floor(h/(26*p.scale/100+stackGap(p))),1,18);
+ const scale=clamp(p.scale/100,.5,2),cellH=54*scale,cellW=145*scale;const rows=Math.max(1,Math.floor(h/cellH)),columns=Math.max(1,Math.floor(w/cellW));return Math.min(p.maxVisible,clamp(rows*columns,2,12));}
+function emphasisCriticalSize(n){return Math.round(118+clamp(n,0,100)*.12);}
+function fontWeightFor(font){return ({Arena:850,Radiant:800,"Modern":700,"Classic RPG":650,"Action":800,"Elegant":650,"Technical":700,"Heavy":800})[font]||700;}
 function fixed(p){return p.displayMode!=="Dynamic";}
 function groupMode(p){return p.displayMode==="Fixed — Accumulate"?"Accumulating":p.group;}
-function cleanCustom(value){if(!Array.isArray(value))return [];const seen=new Set();return value.filter(x=>x&&typeof x.name==="string"&&x.name.trim()&&x.name.length<=32&&x.prefs&&typeof x.prefs==="object").filter(x=>!seen.has(x.name)&&seen.add(x.name)).slice(0,16).map(x=>({name:x.name,prefs:normalize(x.prefs)}));}
+function cleanCustom(value){if(!Array.isArray(value))return [];const seen=new Set();return value.filter(x=>x&&typeof x.name==="string"&&x.name.trim()&&x.name.length<=32&&x.prefs&&typeof x.prefs==="object").filter(x=>!seen.has(x.name)&&seen.add(x.name)).slice(0,16).map(x=>({name:x.name,prefs:restorePreferences(x.prefs)}));}
 function fixedAnchor(p,w,h){return {x:w*p.anchorX/100,y:h*p.anchorY/100};}
 function amountText(n,p){if(p.format!=="Full"&&Math.abs(n)>=1000){const u=Math.abs(n)>=1e9?[1e9,"B"]:Math.abs(n)>=1e6?[1e6,"M"]:[1e3,"K"];return (n/u[0]).toFixed(p.format==="Precise"?Math.max(2,p.precision):p.precision)+u[1];}return p.separator?Math.round(n).toLocaleString("en-US"):String(Math.round(n));}
 class Impact{
@@ -159,7 +173,8 @@ function previewWakeDelay(nextSample,buffer,prefs,now){
 // Keep the first hit immediate. Preserve short capture-time gaps in a delivered
 // burst, compress long gaps rather than replaying old combat, and bound pressure.
 const STREAM_MAX_AGE=750, STREAM_MAX_DELAY=48;
-const featuredPresets=["Clean Combat","Battle Flow","Aether Impact"];
+const featuredPresets=["Precision","Impact","Ascendant"];
+const legacyStyles={"Clean Combat":"Precision","Battle Flow":"Impact","Aether Impact":"Ascendant"};
 // These settings are independent of visual style. Choosing a look never changes
 // scope, filtering, grouping, positioning, party preferences or privacy.
 const preserveAcrossLook=["partyMotion","partyScale","partyOpacity","partyShake","partyLock","partyWidth","partyHeight","personalWidth","personalHeight","partyMode","reducedMotion","anchorX","anchorY","overlay","lock"];
@@ -175,8 +190,15 @@ function simplifyLook(value={}){
  const out=normalize(value);
  Object.assign(out,{criticalFont:"Same",criticalWeight:Math.min(900,out.weight+50),criticalLife:110,fadeIn:6,fadeOut:30,hold:35,adaptive:true,groupMs:100,iconShape:"Rounded",gap:8,regionWidth:100,regionHeight:100,outline:1,shadow:2,
   healing:false,incoming:false,abyss:false,pvp:false,dot:true,summon:true,exclude:"",minDamage:1,critOnly:false,heavyOnly:false,partySource:"All party",partyName:"",
-  skillName:true,backMark:false,iconScale:100,iconMode:iconModes[0],glow:100,effectIntensity:100,group:out.displayMode==="Fixed — Accumulate"?"Accumulating":"Individual",settingsVersion:2});
- out.emphasis=out.displayMode==="Fixed — Replace"?40:out.effect==="Clean"?55:95;
+  skillName:true,backMark:false,iconScale:100,iconMode:iconModes[0],glow:100,effectIntensity:100,group:out.displayMode==="Fixed — Accumulate"?"Accumulating":"Individual",settingsVersion:3});
+ out.emphasis={Precision:34,Impact:62,Ascendant:85}[out.style];
+ out.glow={Precision:14,Impact:54,Ascendant:87}[out.style];
+ out.effectIntensity={Precision:40,Impact:74,Ascendant:100}[out.style];
+ out.criticalLife=118;out.outline=out.style==="Precision"?2:2.5;out.shadow=3;
+ if(out.displayMode==="Fixed — Stack"){
+  out.iconMode=iconModes[1];out.iconScale=86;
+  out.emphasis=Math.min(55,out.emphasis);
+ }
  out.tierScale=[-22,0,18,38,58].map(delta=>Math.round(100+delta*out.emphasis/65));
  out.criticalScale=emphasisCriticalSize(out.emphasis);
  out.overlapMode=overlapModes[0];out.iconSide="Left";out.hitBreakdown=false;out.effectTier="Heavy & exceptional";out.tierEffect=[false,false,false,true,true];
@@ -184,15 +206,17 @@ function simplifyLook(value={}){
  if(!featuredPresets.includes(out.preset))out.preset="Custom";
  return out;
 }
-// Upgrade only the previous factory shake values; retain explicitly adjusted
-// strengths, especially 0 for players who disabled shake. New profiles use 200.
+// Keep actual fonts, palette and placement. Old factory 200 and an explicit
+// choice of 200 are indistinguishable, so apply a conservative ceiling once.
 function restorePreferences(saved){
- if(!saved||typeof saved!=="object")return preset("Clean Combat");
+ if(!saved||typeof saved!=="object")return preset("Impact");
  const value={...saved};
- if(value.settingsVersion!==2){
-  const previous={"Clean Combat":0,"Battle Flow":35,"Aether Impact":125};
-  if(value.preset!=="Clean Combat"&&Number.isFinite(previous[value.preset])&&value.shakeStrength===previous[value.preset])value.shakeStrength=200;
-  if(value.partyShake===25)value.partyShake=200;
+ if(value.settingsVersion!==3){
+  const style=legacyStyles[value.preset]||"Impact";
+  value.style=style;value.preset="Custom";
+  const remap=(n,limit)=>Number.isFinite(n)?Math.min(limit,Math.max(0,Math.round(n*.65/5)*5)):limit;
+  value.shakeStrength=value.impactShake==="Off"?0:remap(value.shakeStrength,presets[style].shakeStrength);
+  value.partyShake=remap(value.partyShake,55);
  }
  return simplifyLook(value);
 }
@@ -200,7 +224,8 @@ function animationProfile(p,tier,critical,pressure,active){
  const busy=pressure>=8||active>=Math.max(3,Math.ceil(p.maxVisible*.6));
  const heavy=tier>=3||critical;
  const duration=p.tierLife[tier]/(p.speed/100)*(critical?p.criticalLife/100:1);
- const life=Math.min(4500,duration*(busy&&!heavy?.64:1));
+ const stack=p.displayMode==="Fixed — Stack";
+ const life=Math.min(4500,stack?Math.max(duration,Math.min(2800,900+p.personalHeight*2.2)):duration*(busy&&!heavy?.64:1));
  return {life,enter:clamp(Math.min(p.fadeIn/100,(heavy?65:35)/life),.01,.30),opacityStart:p.reducedMotion?1:.72};
 }
 // Display-only priority. Never modify the captured damage or DPS totals.
@@ -225,9 +250,16 @@ function shakeProfile(p,tier,hit,pressure=0,active=0,systemReduced=false){
  const crowded=pressure>=8||active>=Math.max(3,Math.ceil(p.maxVisible*.6)),extreme=pressure>=24||active>=Math.min(8,p.maxVisible);
  if(extreme&&tier<4)return {amplitude:0,duration:0};
  const strength=mode==="Subtle"?.5:mode==="Cinematic"?1.3:Number.isFinite(p.shakeStrength)?p.shakeStrength/100:1;
- const amplitude=Math.min(16,(tier>=4?8:tier===3?4:2)*strength*(extreme?.25:crowded?.45:1));
+ const gain=strength<=1?Math.pow(strength,.8):1+.42*Math.sqrt(strength-1);
+ const scale=clamp(Math.sqrt((p.scale||100)/100),.78,1.2);
+ const amplitude=Math.min(16,[1.8,3.2,5,8,12][tier]*gain*scale*(extreme?.32:crowded?.56:1));
  if(!amplitude)return {amplitude:0,duration:0};
- return {amplitude,duration:tier>=4?160:tier===3?120:80};
+ return {amplitude,duration:[86,104,126,158,192][tier]+Math.round(18*(Math.min(1,strength)-1))};
+}
+function recoil(amplitude,tier,direction){
+ const wave=tier>=3?[0,1,-.65,.37,-.19,.08,0]:[0,1,-.45,.14,0];
+ const times=tier>=3?[0,.10,.24,.40,.58,.77,1]:[0,.14,.37,.66,1];
+ return wave.map((v,i)=>({offset:times[i],translate:(v*amplitude*direction).toFixed(2)+"px 0px",easing:"ease-out"}));
 }
 function shakeRoom(rect,occupied,w,gap,mode,amplitude){
  // Reserve the swept horizontal footprint, respecting the selected overlap policy.
@@ -317,11 +349,84 @@ function choosePlacement({w,h,width,height,x,y,motion,dir,travel,distance,peak,g
  }
  return null;
 }
+function footerHeight(p,h){return p.showRate&&p.displayMode==="Fixed — Stack"&&h>=130?26:0;}
+// Three seconds of observed personal events, before grouping or eviction.
+// Time buckets bound work regardless of the number of incoming hits.
+function rateDisplay(stage){
+ let label,timer=0;
+ const buckets=new Map();
+ function clear(){clearTimeout(timer);timer=0;buckets.clear();label?.remove();label=null;}
+ function tick(){
+  timer=0;const t=Math.floor(Date.now()/200);let sum=0;
+  for(const [stamp,n] of buckets){if(t-stamp>=15)buckets.delete(stamp);else sum+=n;}
+  if(!sum){clear();return;}
+  label.textContent=amountText(sum/3,{format:"Compact",separator:true})+" /s";
+  timer=setTimeout(tick,200);
+ }
+ function add(h,p){
+  if(!p.showRate||p.displayMode!=="Fixed — Stack"||h.party||h.total||!accepted(h,p))return;
+  const t=Math.floor(Date.now()/200);buckets.set(t,(buckets.get(t)||0)+h.amount);
+  if(!label){label=document.createElement("span");label.className="pulse-rate";stage.append(label);}
+  label.style.left=clamp(p.anchorX,25,75)+"%";
+  if(!timer)tick();
+ }
+ return {add,clear};
+}
+// One short-lived burst per major hit. Clip decorative motion to the
+// reserved art envelope so adjacent labels retain their own reading space.
+const accents={
+ Divine:{color:"#ffe8a4",shape:"star",path:[.55,-.92],turn:45},
+ Fire:{color:"#ff9852",shape:"ember",path:[.34,-1],turn:25},
+ Water:{color:"#87eaff",shape:"drop",path:[.92,.48],turn:-35},
+ Crystal:{color:"#d7baff",shape:"shard",path:[.8,-.68],turn:135},
+ Lightning:{color:"#bdefff",shape:"bolt",path:[1,-.2],turn:0},
+ Wing:{color:"#ffefd9",shape:"plume",path:[.94,-.62],turn:60}
+};
+function burst(item,art,p,tier){
+ const spec=accents[p.effect],layer=document.createElement("span");
+ layer.className="pulse-burst";layer.setAttribute("aria-hidden","true");
+ layer.style.cssText="width:"+art.width+"px;height:"+art.height+"px;color:"+spec.color;
+ item.el.prepend(layer);
+ const count=p.style==="Ascendant"?(tier===4?10:6):4;
+ for(let i=0;i<count;i++){
+  const part=document.createElement("i"),side=i%2?1:-1,spread=(i%5)/5;
+  part.className=spec.shape;layer.append(part);
+  const x=side*art.width*.42*(.5+spread*.5),y=art.height*(spread-.5)*.6;
+  const dx=x*spec.path[0]*.55,dy=art.height*.46*spec.path[1];
+  const transform=(a,b,r)=>"translate("+a+"px,"+b+"px) rotate("+r*side+"deg)";
+  const mid=spec.shape==="bolt"?-dy:spec.shape==="drop"?-art.height*.24:dy*.42;
+  item.anims.push(part.animate([
+   {opacity:0,transform:transform(x*.56,y,0)},
+   {offset:.24,opacity:1,transform:transform(x*.82,y+mid,spec.turn*.4)},
+   {opacity:0,transform:transform(x+dx,y+dy,spec.turn)}
+  ],{duration:(spec.shape==="bolt"?245:510)+i*19,delay:i*17,easing:"ease-out",fill:"both"}));
+ }
+}
 function renderer(stage,resolveIcon){
  const active=[],pool=[],measureCache=new Map(),imageCache=new Map(),failedImages=new Set();let memoryPressure=false,limits=visualCacheLimits(false);let seq=0,minorSeq=0,shown=0,suppressed=0,evicted=0;const impact=new Impact();
  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
- let dimensions={w:stage.clientWidth,h:stage.clientHeight};const observer=typeof ResizeObserver==="function"?new ResizeObserver(()=>{const next={w:stage.clientWidth,h:stage.clientHeight};if(next.w!==dimensions.w||next.h!==dimensions.h){dimensions=next;clear();}}):null;observer?.observe(stage);
+ let dimensions={w:stage.clientWidth,h:stage.clientHeight};const observer=typeof ResizeObserver==="function"?new ResizeObserver(()=>{const next={w:stage.clientWidth,h:stage.clientHeight};if(next.w!==dimensions.w||next.h!==dimensions.h){
+  dimensions=next;
+  if(active.length&&active.every(a=>a.stack)&&next.w&&next.h)reflow(next.w,next.h);
+  else clear();
+ }}):null;observer?.observe(stage);
  const dim=()=>dimensions.w&&dimensions.h?dimensions:(dimensions={w:stage.clientWidth,h:stage.clientHeight});
+ // Keep the running lifetime, animations and DOM nodes during a resize.
+ function reflow(w,h){
+  const p=active.at(-1).stack,anchor=fixedAnchor(p,w,h),gap=stackGap(p);
+  let bottom=h-footerHeight(p,h)-6,first=true;
+  for(const a of [...active].reverse()){
+   const limit=(bottom-5)/(a.height*a.peak);
+   const k=Math.min(1,(2*Math.min(anchor.x,w-anchor.x)-10)/(a.width*a.peak),first?limit:1);
+   if(k<=0||k>limit){remove(a);continue;}
+   const half=a.height*a.peak*k/2;
+   a.slide?.cancel();a.slide=null;
+   a.x=anchor.x;a.y=first?clamp(anchor.y,half+5,bottom-half):bottom-half;
+   a.extent=k;a.el.style.left=a.x+"px";a.el.style.top=a.y+"px";a.el.style.scale=String(k);
+   bottom=a.y-half-gap;first=false;
+   a.rect=sweptRect(a.x,a.y,a.width*k,a.height*k,[[0,0]],a.peak);
+  }
+ }
  function failedImage(url){if(!url)return;if(failedImages.size>=128)failedImages.delete(failedImages.values().next().value);failedImages.add(url);imageCache.delete(url);}
  function warmImage(url){if(!url||failedImages.has(url))return null;let img=imageCache.get(url);if(img)return img;img=new Image();img.onerror=()=>failedImage(url);img.src=url;img.decode?.().catch(()=>{});if(imageCache.size>=limits.images)imageCache.delete(imageCache.keys().next().value);imageCache.set(url,img);return img;}
  for(const name of Object.values(effectAssets))warmImage("assets/impact/"+name);
@@ -352,7 +457,7 @@ function renderer(stage,resolveIcon){
  function hit(h,p,pressure=0){
   if(!p.reducedMotion&&globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)p={...p,reducedMotion:true};
   if(!accepted(h,p))return false;
-  const group=groupMode(p),{w,h:hh}=dim();if(w<40||hh<35){suppressed++;return false;}
+  const stack=p.displayMode==="Fixed — Stack",group=groupMode(p),{w,h:hh}=dim();if(w<40||hh<35){suppressed++;return false;}
   const capacity=fixed(p)&&p.displayMode!=="Fixed — Stack"?p.maxVisible:visibleCapacity(p,w,hh);
   if(group!==p.group||p.overlapMode!==overlapModes[0]||capacity!==p.maxVisible)p={...p,group,overlapMode:overlapModes[0],maxVisible:capacity};
   const tier=Math.max(h.total?2:0,impact.classify(h.amount,p,!h.total&&!h.dot&&h.kind!=="heal"&&h.kind!=="incoming"&&(h.count||1)===1));
@@ -363,18 +468,17 @@ function renderer(stage,resolveIcon){
   const number=(h.kind==="heal"?"+":h.kind==="incoming"?"−":"")+amountText(h.amount,p);
   const mark=h.crit?"CRIT":"",hits=h.total?(h.hitCount||h.count||1):Math.max(h.count||1,(h.multi||0)+1),count=hits>1?(p.group==="Largest hit"?"PEAK":"×"+hits):"";
   const details=[p.backMark&&h.back?"BACK":null,p.hitBreakdown&&Array.isArray(h.parts)&&h.parts.length>1?h.parts.slice(0,4).map(v=>amountText(v,p)).join(" + "):null,(p.skillName||h.total)?(h.name||(h.skill?"Skill "+h.skill:null)):null].filter(Boolean).join(" · ");
-  const text=number+mark+(count?" "+count:"");
-  const weight=Math.min(900,(h.crit?p.criticalWeight:p.weight)+(tier>=3?50:0)),font=fonts[h.crit&&p.criticalFont!=="Same"?p.criticalFont:p.font];
+  const weight=Math.min(900,(h.crit?900:p.weight)+(tier>=3?50:0)),font=fonts[h.crit&&p.criticalFont!=="Same"?p.criticalFont:p.font];
   function measure(s,size){if(!ctx)return s.length*size*.68;const f=(p.italic?"italic ":"")+weight+" "+size+"px "+font,key=f+"|"+s+"|"+p.spacing;if(measureCache.has(key))return measureCache.get(key);ctx.font=f;const width=ctx.measureText(s).width+Math.max(0,p.spacing)*s.length;if(measureCache.size>=limits.measurements)measureCache.delete(measureCache.keys().next().value);measureCache.set(key,width);return width;}
   const desiredSize=24*p.scale/100*p.tierScale[tier]/100*(h.crit?p.criticalScale/100:1),desiredIcon=iconSize(p,tier,!!h.crit);
   const reservedText=p.group==="Accumulating"?number+"88":number;
-  const desiredWidth=measure(reservedText,desiredSize)+Math.max(measure(mark||"CRIT",desiredSize*.25),measure(count||"×88",desiredSize*.38))*2+desiredSize*.24+desiredIcon+p.iconGap+16;
+  const desiredWidth=measure(reservedText,desiredSize)+Math.max(measure(mark||"CRIT",Math.max(10,desiredSize*.43)),measure(count||"×88",desiredSize*.38))*2+desiredSize*.24+desiredIcon+p.iconGap+16;
   const anchor=fixed(p)?fixedAnchor(p,w,hh):null;
-  const fitW=anchor?Math.max(1,2*Math.min(anchor.x,w-anchor.x)-24):w-22,fitH=anchor?Math.max(1,2*Math.min(anchor.y,hh-anchor.y)-24):hh-24;
+  const fitW=anchor?Math.max(1,2*Math.min(anchor.x,w-anchor.x)-24):w-22,fitH=stack?hh-footerHeight(p,hh)-12:anchor?Math.max(1,2*Math.min(anchor.y,hh-anchor.y)-24):hh-24;
   const fit=Math.min(1,fitW/Math.max(1,desiredWidth*1.35),fitH/(Math.max(desiredSize,desiredIcon)*1.35+(details?Math.max(14,desiredSize*.55):0)));
   if(fit<=0){suppressed++;return false;}
-  let size=desiredSize*fit,ic=desiredIcon*fit;const peak=p.reducedMotion?1:tier>=3?1.08:1.025;
-  let labelWidth=Math.min(w-16,desiredWidth*fit+5),labelHeight=Math.max(size*1.18,ic)+8+(details?Math.max(15,size*.55):0);
+  let size=desiredSize*fit,ic=desiredIcon*fit;const peak=p.reducedMotion?1:p.style==="Precision"?1.018:[1,1.02,1.045,1.085,1.12][tier]+(h.crit?.035:0);
+  let labelWidth=Math.min(w-16,desiredWidth*fit+5),labelHeight=Math.max(size*1.18,ic)+8+(details?Math.max(15,size*.68):0);
   let glow=glowGeometry(size,ic,tier,p.glow);
   const busy=pressure>=24||active.length>=Math.min(8,p.maxVisible),extreme=pressure>=64||active.length>=12;
   const artUrl=p.tierEffect[tier]&&!p.reducedMotion&&p.effectIntensity>0&&(!busy||tier>=3)&&(!extreme||tier>=4)&&(!memoryPressure||tier>=4)?effectUrl(p.effect):null;
@@ -388,7 +492,9 @@ function renderer(stage,resolveIcon){
   // cannot evict a stronger one merely because the display is full.
   const limit=!fixed(p)&&tier<3?Math.max(2,p.maxVisible-1):p.maxVisible;
   while(remaining().length>=limit){
-   const victim=remaining().filter(a=>canDisplace(tier,h.amount,a,now)).sort(victimOrder)[0];
+   const victim=remaining().filter(a=>canDisplace(tier,h.amount,a,now)||
+    stack&&(a.tier<3||now-a.born>=480)||h.crit&&!a.crit&&a.tier===tier&&tier<3)
+    .sort((a,b)=>stack?a.born-b.born:victimOrder(a,b))[0];
    if(!victim){suppressed++;return false;}victims.add(victim);
   }
   // A new stronger major hit supersedes the current major hit of its kind.
@@ -405,12 +511,15 @@ function renderer(stage,resolveIcon){
   if(p.layout==="Vertical Lane"){x=w*.74;y=hh*.76;}
   if(p.layout==="Wide Scatter")x=w*(.5+dir*.17);
   x=w*.5+(x-w*.5)*p.regionWidth/100;y=hh*.5+(y-hh*.5)*p.regionHeight/100;
-  const travel=Math.min(hh*.31,86*p.distance/100),gap=Math.max(3,p.gap*.65);
+  const travel=Math.min(hh*.31,86*p.distance/100),gap=stack?stackGap(p):Math.max(3,p.gap*.65);
   if(!fixed(p)&&(h.kind==="heal"||h.kind==="incoming")&&(p.healing||p.incoming)){x=w*(h.kind==="heal"?.78:.22);}
   const request={w,h:hh,width,height,x,y,motion,dir,travel,distance:p.distance,peak,gap,reduced:p.reducedMotion,overlapMode:p.overlapMode};
   let placement;
   if(fixed(p)){
-   const points=[[0,0],[0,0],[0,0]],cx=anchor.x,cy=anchor.y;
+   const points=[[0,0],[0,0],[0,0]],cx=anchor.x;
+   const bottom=hh-footerHeight(p,hh)-5;
+   const half=(height*peak+10<=bottom?height:labelHeight)*peak/2;
+   const cy=stack?clamp(anchor.y,half+5,bottom-half):anchor.y;
    const fits=(ww,hhit)=>cx-ww*peak/2>=3&&cx+ww*peak/2<=w-3&&cy-hhit*peak/2>=3&&cy+hhit*peak/2<=hh-3;
    const noArt=!fits(width,height);if(noArt&&!fits(labelWidth,labelHeight)){suppressed++;return false;}
    const fixedWidth=noArt?labelWidth:width,fixedHeight=noArt?labelHeight:height;
@@ -419,13 +528,27 @@ function renderer(stage,resolveIcon){
     // push a protected major hit off the visible region.
     let probe=cy-fixedHeight*peak/2-gap;
     for(const old of [...remaining()].reverse()){
-     const oldH=old.height*old.peak;
-     if(probe-oldH<5){if(!canDisplace(tier,h.amount,old,now)){suppressed++;return false;}victims.add(old);continue;}
+     const oldH=old.height*old.peak*(old.extent||1);
+     if(probe-oldH<5){if(old.tier>=3&&now-old.born<480&&!canDisplace(tier,h.amount,old,now)){suppressed++;return false;}
+      victims.add(old);continue;}
      probe-=oldH+gap;
     }
     for(const old of victims){evicted++;remove(old);}victims.clear();
     let nextY=cy-fixedHeight*peak/2-gap;
-    for(const old of [...active].reverse()){const oldH=old.height*old.peak,oldY=nextY-oldH/2;if(oldY-oldH/2<5){evicted++;remove(old);continue;}const previousY=old.y,offset=old.slide&&old.slide.playState==="running"?(parseFloat(getComputedStyle(old.el).translate.split(" ")[1])||0):0;old.slide?.cancel();old.el.style.top=oldY+"px";old.y=oldY;if(!p.reducedMotion&&!busy&&Number.isFinite(previousY)&&previousY+offset!==oldY){old.slide=old.el.animate([{translate:"0 "+(previousY+offset-oldY)+"px"},{translate:"0 0px"}],{duration:120,easing:EASE_IN});}old.rect=sweptRect(old.x,oldY,old.width,old.height,points,old.peak);nextY=oldY-oldH/2-gap;}
+    const rows=[...active].reverse();
+    // Move as one column. A small starting offset keeps the new row clear
+    // even when consecutive hits arrive during the last slide.
+    const duration=p.transition==="Smooth"?185:105;
+    for(const old of rows){
+     const k=old.extent||1,oldH=old.height*old.peak*k,oldY=nextY-oldH/2;
+     const delta=old.y-oldY;
+     old.slide?.cancel();old.el.style.top=oldY+"px";old.y=oldY;
+     if(!p.reducedMotion&&!extreme&&Math.abs(delta)>.5){
+      const start=clamp(delta,-gap,Math.min(gap+14,32));
+      old.slide=old.el.animate([{translate:"0 "+start+"px"},{translate:"0 0px"}],{duration,easing:"cubic-bezier(.22,.72,.2,1)"});
+     }
+     old.rect=sweptRect(old.x,oldY,old.width*k,old.height*k,points,old.peak);nextY=oldY-oldH/2-gap;
+    }
    }else{clear();victims.clear();}
    placement={x:cx,y:cy,points,noArt,rect:sweptRect(cx,cy,fixedWidth,fixedHeight,points,peak)};
   }else{
@@ -462,7 +585,7 @@ function renderer(stage,resolveIcon){
   const room=shakeRoom(placement.rect,fixed(p)?[]:active.map(a=>a.rect),w,gap,p.overlapMode,placement.compactScale?0:shake.amplitude);
   placement.rect=room.rect;
   const nodes=take(),{el,icon,num,suffix,counter,cluster}=nodes;
-  el.className="pulse-hit";el.dataset.tier=String(tier);el.dataset.total=String(!!h.total||h.multi>0);icon.className="pulse-icon";num.className="pulse-number";suffix.className="pulse-critical";counter.className="pulse-count";cluster.className="pulse-text";
+  el.className="pulse-hit";el.dataset.stack=String(stack);el.dataset.style=p.style;el.dataset.critical=String(!!h.crit);el.dataset.tier=String(tier);el.dataset.total=String(!!h.total||h.multi>0);icon.className="pulse-icon";num.className="pulse-number";suffix.className="pulse-critical";counter.className="pulse-count";cluster.className="pulse-text";
   el.style.cssText="left:"+placement.x+"px;top:"+placement.y+"px;font-size:"+size+"px;color:"+color+";font-family:"+font+";font-weight:"+weight+";font-style:"+(p.italic?"italic":"normal")+";letter-spacing:"+p.spacing+"px;gap:"+p.iconGap+"px;--ic:"+ic+"px;--outline:"+p.outline+"px;--shadow:"+p.shadow+"px;--glow-text:"+(glow.text*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-icon:"+(glow.icon*(extreme&&tier<3?.5:1)).toFixed(2)+"px;--glow-alpha:"+glow.alpha.toFixed(3)+";--effect:"+p.effectIntensity/100+";z-index:"+(tier+1);
   icon.style.cssText="opacity:"+p.iconOpacity/100+";border-radius:"+(p.iconShape==="Circle"?"50%":p.iconShape==="Rounded"?"5px":"0")+";border:"+(p.iconBorder?"1px solid currentColor":"none");
   const url=resolveIcon?.(h.skill,h.name,h.job),img=imageFor(url);icon.title=url?.startsWith("assets/classes/")?"Class icon — skill artwork unavailable":"";if(img){img.alt="";img.onerror=()=>{failedImage(url);if(img.parentNode===icon){img.remove();icon.textContent="✦";icon.title="Skill artwork unavailable";}};icon.append(img);}else{icon.textContent="✦";icon.title="Skill artwork unavailable";}
@@ -470,22 +593,29 @@ function renderer(stage,resolveIcon){
   let fx=null;
   if(artUrl&&art&&!placement.noArt&&(fx=imageFor(artUrl))){fx.className="pulse-fx";fx.alt="";fx.setAttribute("aria-hidden","true");fx.style.width=art.width+"px";fx.style.height=art.height+"px";fx.onerror=()=>{failedImage(artUrl);fx.remove();};el.append(fx);}
   el.append(...(p.iconSide==="Left"?[icon,cluster]:[cluster,icon]));let label=null;if(details){label=document.createElement("small");label.textContent=details;cluster.append(label);}
+  if(label)label.style.maxWidth=Math.max(20,labelWidth-ic-p.iconGap)+"px";
   stage.append(el);
-  const item={el,nodes,num,mark:suffix,count:counter,label,born:now,tier,amount:h.amount,kind,crit:!!h.crit,accKey:h.accKey,width:placement.noArt?labelWidth:width,height:placement.noArt?labelHeight:height,peak,x:placement.x,y:placement.y,fit,rect:placement.rect,anims:[]};active.push(item);
+  const item={stack:stack?p:null,el,nodes,num,mark:suffix,count:counter,label,born:now,tier,amount:h.amount,kind,crit:!!h.crit,accKey:h.accKey,width:placement.noArt?labelWidth:width,height:placement.noArt?labelHeight:height,peak,x:placement.x,y:placement.y,fit,rect:placement.rect,anims:[]};active.push(item);
   const profile=animationProfile(p,tier,!!h.crit,pressure,active.length),[,mid,last]=placement.points,life=profile.life,opacity=p.opacity/100,t=timing({...p,fadeIn:profile.enter*100});
   const pos=(v,s=1)=>"translate(calc(-50% + "+v[0]+"px),calc(-50% + "+v[1]+"px)) scale("+s+")";
-  const stackDelay=0; // New hits enter immediately; old stack rows slide independently.
-  const totalLife=life+stackDelay,offsetAt=v=>(stackDelay+v*life)/totalLife;
-  const frames=[{offset:0,opacity:opacity*profile.opacityStart,transform:pos([0,0],p.reducedMotion?1:tier>=3?.84:.94),easing:EASE_IN},...(stackDelay?[{offset:stackDelay/totalLife,opacity:0,transform:pos([0,0],.94),easing:EASE_IN}]:[]),{offset:offsetAt(t.enter),opacity,transform:pos([0,0],peak),easing:EASE_IN},{offset:offsetAt(t.hold),opacity,transform:pos(mid),easing:"ease-in-out"},{offset:offsetAt(t.exit),opacity,transform:pos(mid),easing:EASE_OUT},{offset:1,opacity:0,transform:pos(last,p.reducedMotion?1:.98)}];
+  if(stack&&!p.reducedMotion&&!extreme&&active.length>1){
+   item.slide=el.animate([{translate:"0 14px"},{translate:"0 0px"}],{duration:p.transition==="Smooth"?185:105,easing:"cubic-bezier(.22,.72,.2,1)"});
+  }
+  const totalLife=life;
+  const frames=[{offset:0,opacity:opacity*profile.opacityStart,transform:pos([0,0],p.reducedMotion||p.style==="Precision"?1:h.crit?.76:[1,.96,.9,.84,.78][tier]),easing:EASE_IN},{offset:t.enter,opacity,transform:pos([0,0],peak),easing:EASE_IN},{offset:t.hold,opacity,transform:pos(mid),easing:"ease-in-out"},{offset:t.exit,opacity,transform:pos(mid),easing:EASE_OUT},{offset:1,opacity:0,transform:pos(last,p.reducedMotion?1:.98)}];
   const anim=el.animate(frames,{duration:totalLife,easing:"linear",fill:"both"});item.main=anim;item.life=totalLife;item.baseLife=totalLife;item.anims.push(anim);anim.onfinish=()=>remove(item);anim.oncancel=()=>remove(item);
+  if(h.crit&&!p.reducedMotion&&!busy){
+   item.anims.push(suffix.animate([{opacity:.55,scale:".88"},{offset:.36,opacity:1,scale:"1.14"},{opacity:1,scale:"1"}],{duration:210,easing:"ease-out"}));
+  }
   if(room.amplitude>=.4){
-   const amplitude=room.amplitude,frames=[0,1,-.72,.42,-.18,0].map((v,i)=>({offset:i/5,translate:(v*amplitude).toFixed(2)+"px 0px"}));
+   const amplitude=room.amplitude,frames=recoil(amplitude,tier,seq%2?1:-1);
    // Separate translate animations leave the parent float, stack slide and scale punch intact.
    const opts={duration:Math.min(shake.duration,life*.35),easing:"linear"};
    item.anims.push(icon.animate(frames,opts),cluster.animate(frames,opts));
   }
   shown++;
-  if(fx){const strength=p.effectIntensity/100*(tier>=4?.94:tier===3?.62:.40)*(extreme?.55:busy?.75:1);item.anims.push(fx.animate([{opacity:0,transform:"translate(-50%,-50%) scale(.88)"},{offset:.14,opacity:strength,transform:"translate(-50%,-50%) scale(1)"},{offset:.50,opacity:strength*.72,transform:"translate(-50%,-50%) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) scale(.99)"}],{delay:stackDelay,duration:Math.min(life,tier>=4?1250:980),easing:"ease-out",fill:"both"}));}
+  if(fx&&!busy&&!memoryPressure&&p.style!=="Precision"&&active.filter(a=>a.el.querySelector(".pulse-burst")).length<2)burst(item,art,p,tier);
+  if(fx){const strength=p.effectIntensity/100*(tier>=4?.94:tier===3?.62:.40)*(extreme?.55:busy?.75:1);item.anims.push(fx.animate([{opacity:0,transform:"translate(-50%,-50%) scale(.88)"},{offset:.14,opacity:strength,transform:"translate(-50%,-50%) scale(1)"},{offset:.50,opacity:strength*.72,transform:"translate(-50%,-50%) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) scale(.99)"}],{duration:Math.min(life,tier>=4?1250:980),easing:"ease-out",fill:"both"}));}
   return true;
  }
  return {hit,prewarm,setMemoryPressure,clear,reset,destroy,active:()=>active.length,stats:()=>({shown,suppressed,evicted,active:active.length,pooled:pool.length,measurements:measureCache.size,images:imageCache.size})};
@@ -592,14 +722,16 @@ function partyRenderer(container,resolveIcon){
   if(!reduced&&typeof el.animate==="function"){
    const motion=pressure?"Fade":p.partyMotion, start=motion==="Rise"?"translateY(12px)":motion==="Impact"?"scale(.8)":motion==="Spotlight"?"scale(.92)":"none";
    const duration=row.until-Date.now();el.animate([{opacity:0,transform:start},{offset:.1,opacity:alpha,transform:"none"},{offset:.85,opacity:alpha,transform:"none"},{opacity:0,transform:"none"}],{duration:Math.max(200,duration),fill:"both",easing:"ease-out"});
-   const strength=Math.min(16,(row.tier===4?8:row.tier===3?4:2)*p.partyShake/100)*(row.dot&&!row.total?0:row.total?.45:1);if(strength&&!pressure){el.animate([0,1,-.7,.45,-.2,0].map(x=>({translate:(x*strength)+"px 0"})),{duration:row.tier===4?180:110});}
+   const impulse=shakeProfile({...p,impactShake:"Adaptive",shakeStrength:p.partyShake,scale:p.partyScale},row.tier,{crit:true,dot:row.dot&&!row.total});
+   const strength=Math.min(10,impulse.amplitude*(row.total?.35:.68));
+   if(strength&&!pressure)el.animate(recoil(strength,row.tier,-1),{duration:impulse.duration});
   }else el.style.opacity=String(alpha);
   schedule();return true;
  }
  return {hit,clear,configure,model};
 }
 
-const api={restorePreferences,colorThemes,hitFilters,setColorTheme,filterMode,setFilterMode,resetChannel,visibleCapacity,emphasisCriticalSize,fontWeightFor,SkillTotals,PartyHighlights,partyRenderer,visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,selectLook,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
+const api={rateDisplay,combatFlow,stackGap,restorePreferences,colorThemes,hitFilters,setColorTheme,filterMode,setFilterMode,resetChannel,visibleCapacity,emphasisCriticalSize,fontWeightFor,SkillTotals,PartyHighlights,partyRenderer,visualCacheLimits,previewWakeDelay,canDisplace,skipMinor,shakeModes,shakeProfile,shakeRoom,featuredPresets,selectLook,simplifyLook,animationProfile,StreamQueue,freshHit,STREAM_MAX_AGE,STREAM_MAX_DELAY,base,presets,motions,effects,layouts,fonts,tiers,iconModes,iconSize,overlapModes,collision,durationModes,effectModes,glowGeometry,displayModes,fixed,groupMode,cleanCustom,fixedAnchor,normalize,preset,amountText,Impact,HitBuffer,accepted,timing,effectAssets,effectUrl,effectGeometry,overlaps,trajectory,sweptRect,choosePlacement,renderer};
 if(typeof module!=="undefined")module.exports=api;else root.CombatPulse=api;
 })(globalThis);
 
