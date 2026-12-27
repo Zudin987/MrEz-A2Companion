@@ -44,7 +44,7 @@ const patches={
     ],
     [
       "        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {",
-      "        if inner.companion_mode { let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);let own=inner.local_player_id==Some(i64::from(actor));let party=companion_member(&inner,actor).is_some()&&!own;let known=inner.known_player_ids.contains(&actor)&&inner.nickname_storage.contains_key(&actor);let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);let policy=inner.companion_meter_policy;if dummy&&!own&&(!inner.authoritative_name_ids.contains(&actor)||!known||policy.scope==1&&!inner.self_in_roster){return false;}if !inner.mob_storage.contains_key(&target_id)||inner.known_player_ids.contains(&target_id)||inner.summon_storage.contains_key(&target_id)||!policy.eligible(inner.current_map_id,dummy,inner.boss_entity_ids.contains(&target_id))||!policy.actor(own,party,known,dummy){return false;}return inner.companion_meter.as_mut().is_some_and(|m|m.note_no_damage(target_id,actor,skill_code,matches!(kind,NoDamageHit::Resist),now_ms())); }\n        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {"
+      "        if inner.companion_mode { let actor=summon_resolver::resolve(actor_id,&inner.summon_storage);let own=inner.local_player_id==Some(i64::from(actor));let party=companion_member(&inner,actor).is_some()&&!own;let known=inner.known_player_ids.contains(&actor)&&inner.nickname_storage.contains_key(&actor);let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);let policy=inner.companion_meter_policy;if dummy&&!own&&(!companion_dummy_actor(&inner,actor)||!known||policy.scope==1&&!companion_roster_ready(&inner)){return false;}if !inner.mob_storage.contains_key(&target_id)||inner.known_player_ids.contains(&target_id)||inner.summon_storage.contains_key(&target_id)||!policy.eligible(inner.current_map_id,dummy,inner.boss_entity_ids.contains(&target_id))||!policy.actor(own,party,known,dummy){return false;}return inner.companion_meter.as_mut().is_some_and(|m|m.note_no_damage(target_id,actor,skill_code,matches!(kind,NoDamageHit::Resist),now_ms())); }\n        let Some(actor) = inner.target_combat.get_mut(&target_id).and_then(|t| t.actors.get_mut(&actor_id)) else {"
     ],
     [
       "        let from = inner.current_map_id.replace(map_id);",
@@ -828,8 +828,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             // A class guess or a roster seen before joining cannot establish dummy ownership.
             let known=inner.known_player_ids.contains(&resolved)
                 && inner.nickname_storage.get(&resolved).is_some_and(|name|!name.trim().is_empty())
-                && (!dummy||inner.authoritative_name_ids.contains(&resolved));
-            let party=!own&&(!dummy||(known&&inner.self_in_roster))&&companion_member(&inner,resolved).is_some();
+                && (!dummy||companion_dummy_actor(&inner,resolved));
+            let party=!own&&(!dummy||(known&&companion_roster_ready(&inner)))&&companion_member(&inner,resolved).is_some();
             let boss=inner.boss_entity_ids.contains(&target_id);let policy=inner.companion_meter_policy;
             let abyss=matches!(inner.current_map_id,Some(20..=23));
             if policy.eligible(inner.current_map_id,dummy,boss) && policy.actor(own,party,known,dummy) {
@@ -1361,6 +1361,22 @@ settingsSource=replaceOnce(settingsSource,'        let generation = values.gener
 settingsSource=replaceOnce(settingsSource,'    pub fn set(&self, key: &str, value: &str) -> bool {','    pub fn set(&self, key: &str, value: &str) -> bool {\n        if self.inner.recovery_blocked{return false;}','guard setter');
 settingsSource=replaceOnce(settingsSource,'    pub fn remove(&self, key: &str) {','    pub fn remove(&self, key: &str) {\n        if self.inner.recovery_blocked{return;}','guard removal');
 settingsSource=replaceOnce(settingsSource,'    pub fn clear(&self) {','    pub fn clear(&self) {\n        if self.inner.recovery_blocked{return;}','guard reset');
+settingsSource=replaceOnce(settingsSource,'        let recovery_blocked=values.get("companion.settingsRecovery.v1")',`        if values.contains_key("companion.resetPending") {
+            let defaults={
+                let mut values:HashMap<String,String>=HashMap::new();
+${freshVisibility}
+                values.insert("dpsMeter.pluginsDisabled".into(),COMPANION_ALL_DISABLED.into());
+                values.insert("companion.firstRun.v2".into(),"true".into());
+                values.insert("companion.performance.daily".into(),"false".into());
+                values
+            };
+            if let Err(error)=companion_reset_on_boot(&file_path,&mut values,defaults){
+                tracing::error!("Could not restore Companion defaults: {error}");
+                values.insert("companion.resetFailed".into(),"true".into());
+            }
+            values.remove("companion.resetPending");
+        }
+        let recovery_blocked=values.get("companion.settingsRecovery.v1")`,'restore defaults before loading assistants');
 prepared.set(settingsPath,settingsSource+"\n"+fs.readFileSync(path.join(root,"native/companion_settings.rs"),"utf8"));
 prepared.set("src-tauri/src/plugins/companion_workspace.rs",fs.readFileSync(path.join(root,"native/companion_workspace.rs"),"utf8"));
 plugins=prepared.get(pluginPath);
@@ -1390,7 +1406,7 @@ plugins=replaceOnce(plugins,"pub fn plugin_set_hide(app: tauri::AppHandle, id: S
 plugins=replaceOnce(plugins,'    state.settings.set(key, &serde_json::to_string(&ids).unwrap_or_default());\n    sync_game_hiding(&app);','    let value = serde_json::to_string(&ids).map_err(|e| e.to_string())?;\n    state.settings.set_batch_durable(&[(key,value)]).map_err(|e| format!("Could not save visibility. Previous settings retained. {e}"))?;\n    sync_game_hiding(&app);\n    crate::game_menus::apply(&app);',"durable visibility switch");
 prepared.set(pluginPath,plugins);
 mainApp=prepared.get(appKey);
-prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::companion_layout_snapshot,","            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::companion_workspace::companion_workspace_restore,\n            crate::plugins::companion_workspace::companion_workspace_export,\n            crate::plugins::companion_workspace::companion_launch_at_login,","register transactional restore"));
+prepared.set(appKey,replaceOnce(mainApp,"            crate::plugins::widgets::companion_layout_snapshot,","            crate::plugins::widgets::companion_layout_snapshot,\n            crate::plugins::companion_workspace::companion_workspace_restore,\n            crate::plugins::companion_workspace::companion_workspace_export,\n            crate::plugins::companion_workspace::companion_launch_at_login,\n            crate::plugins::companion_workspace::companion_reset_defaults,","register transactional restore"));
 // Distinguish an absent fight file from an unreadable one during journal recovery.
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,`    Ok(std::fs::read_to_string(data_file(&app, &id, &key)?).ok())`,`    let file=data_file(&app,&id,&key)?;

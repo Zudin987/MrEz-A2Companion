@@ -226,6 +226,41 @@ for(const [name,target] of [["Meter shortcuts","meterKeys"],["Text contrast","in
  link.onclick=()=>openResult({tab:"meter",name,task:"control-id:"+target});
  $("settings-general").append(link);
 }
+const resetAll=make("button","","Reset all Companion settings…");
+resetAll.id="reset-companion";resetAll.type="button";
+$("settings-general").append(resetAll);
+const resetDialog=make("dialog","exit-dialog");
+resetDialog.id="reset-companion-dialog";
+const resetTitle=make("h2","","Restore Companion defaults?");
+resetTitle.id="reset-companion-title";resetDialog.setAttribute("aria-labelledby",resetTitle.id);
+const keepSettings=make("button","","Cancel"),confirmDefaults=make("button","","Reset and restart");
+const resetError=make("p","statusbad");
+resetError.setAttribute("role","alert");
+const resetActions=make("div","actions");resetActions.append(keepSettings,confirmDefaults);
+resetDialog.append(resetTitle,
+ make("p","","This restarts Companion, stops current tracking and resets all assistants, overlays, positions, alerts, shortcuts and startup preferences."),
+ make("p","","Fight history, saved presets and saved layouts stay available. A local copy of previous app and assistant settings is kept in the app data folder."),
+ resetError,resetActions);
+document.body.append(resetDialog);
+resetAll.onclick=()=>{resetError.textContent="";resetDialog.showModal();keepSettings.focus();};
+keepSettings.onclick=()=>resetDialog.close();
+resetDialog.oncancel=e=>{if(confirmDefaults.disabled)e.preventDefault();};
+confirmDefaults.onclick=async()=>{
+ if(confirmDefaults.disabled)return;
+ if(busy||!loaded||sessionLive&&Date.now()-sessionAt<12000){
+  resetError.textContent="Wait for combat and any settings changes to finish.";return;
+ }
+ confirmDefaults.disabled=keepSettings.disabled=true;
+ const wasEnabled=login.checked;
+ try{
+  if(wasEnabled)await invoke("companion_launch_at_login",{enabled:false});
+  await invoke("companion_reset_defaults");
+ }catch(error){
+  if(wasEnabled)await setLogin(true);
+  resetError.textContent="Reset could not start. "+String(error);
+  confirmDefaults.disabled=keepSettings.disabled=false;
+ }
+};
 const sessionPins=new Set();
 try{
  const saved=JSON.parse(localStorage.getItem("mrez.home.pins")||"[]");
@@ -1524,6 +1559,14 @@ async function start(){
   try{
    const currentSettings=await settings;
    const recovery=currentSettings?.["companion.settingsRecovery.v1"];
+   const stamp=currentSettings?.["companion.resetCompleted"];
+   if(!recovery&&stamp&&localStorage.getItem("mrez.resetCompleted")!==stamp){
+    for(const key of ["masterVolume","reduceMotion","startInTray","dashboardScale","home.pins","workspace.uxWelcome.v1","workspace.lastPage"])
+     localStorage.removeItem("mrez."+key);
+    localStorage.setItem("mrez.resetCompleted",stamp);
+    location.reload();return;
+   }
+   if(currentSettings?.["companion.resetFailed"]==="true")say("Reset could not finish. Check write access and free disk space before retrying.",true);
    if(recovery==="review")say("Settings recovery: saved values were recovered when available. Assistants, daily recording, automatic updates and unsigned-update permission are off until you review them. Damaged and previous settings are archived locally.",true);
    else if(recovery==="blocked")say("Settings could not be safely archived. Persistent settings writes are blocked. Close Companion and preserve or restore settings.json before restarting.",true);
    if(startInTray.checked&&loaded&&!closed&&currentSettings&&!recovery&&!document.querySelector("dialog[open]")&&(localStorage.getItem("mrez.workspace.uxWelcome.v1")||localStorage.getItem("mrez.workspace.lastPage")||currentSettings["companion.firstRun.v2"]!=="true"))minimize();

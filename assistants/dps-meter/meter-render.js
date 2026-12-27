@@ -359,8 +359,9 @@ const MeterRender=(()=>{
   }
   const target=MeterLogic.encounterLabel(view,"Waiting for combat");
   const partyCount=view?.partySize?ranked.length+"/"+view.partySize:ranked.length;
-  put(state.target,target);
-  state.target.title=view?target+" · "+partyCount+" players":target;
+  const gap=historical?"":MeterLogic.groupGap(view);
+  put(state.target,gap?"Self only · "+target:target);
+  state.target.title=gap==="roster"?"Party or Force roster missing. Open DPS Meter → Training Lab.":gap?"Waiting for teammate hits on this target.":view?target+" · "+partyCount+" players":target;
   put(state.attempt,Number.isFinite(view?.attempt)&&!view.dummy?"Try "+view.attempt:"");
   state.attempt.hidden=!state.attempt.textContent;
   const left=historical?null:MeterLogic.trialRemaining(view);

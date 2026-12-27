@@ -250,3 +250,16 @@ pub(crate) async fn companion_launch_at_login(window:tauri::WebviewWindow, enabl
         }else{Ok(current.status.success())}
     }).await.map_err(|e|e.to_string())?
 }
+
+#[tauri::command]
+pub(crate) async fn companion_reset_defaults(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{
+    if window.label()!="settings"{return Err("Open Companion Settings first.".into())}
+    let handle=app.clone();
+    tauri::async_runtime::spawn_blocking(move ||{
+        let _guard=mutation()?;
+        let state=handle.try_state::<AppState>().ok_or("Engine is not ready.")?;
+        if state.settings.get("companion.settingsRecovery.v1").is_some(){return Err("Resolve settings recovery before resetting.".to_string())}
+        state.settings.set_batch_durable(&[("companion.resetPending","true".to_string())]).map_err(|e|e.to_string())
+    }).await.map_err(|e|e.to_string())??;
+    app.restart()
+}

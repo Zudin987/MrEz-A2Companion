@@ -784,3 +784,15 @@ console.log("Live meter animation architecture checks passed");
  }
  console.log("PASS state-preserving rank reorder");
 }
+
+{
+ const view={targetName:"Ludra",captureScope:"party",partySize:1,rosterConfirmed:false,rows:[{own:true,damage:200}]};
+ assert.equal(m.groupGap(view),"roster");
+ assert.equal(m.coverage(view),"Partial");
+ assert.equal(m.groupGap({...view,partySize:6,rosterConfirmed:true}),"hits");
+ assert.equal(m.groupGap({...view,rows:[...view.rows,{own:false,damage:10}]}),"");
+ assert.equal(m.groupGap({...view,captureScope:"self"}),"");
+ assert.equal(m.groupGap({...view,targetName:"Dummy",dummy:true}),"");
+ assert.equal(m.groupGap({...view,targetName:"Dummy",dummy:true,rosterConfirmed:true,partySize:2}),"hits");
+ console.log("PASS late Force start and same-dummy group warnings");
+}

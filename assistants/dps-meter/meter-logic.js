@@ -145,10 +145,16 @@ const MeterLogic=(()=>{
   return Math.max(0,v.dummySeconds-Math.floor(Math.max(0,v.elapsed)/1000));
  }
  function lateStart(v){return !v.dummy&&Number.isFinite(v.initialHpPercent)&&v.initialHpPercent<95;}
+ function groupGap(v){
+  if(!v||v.captureScope!=="party"||v.retained||v.idle||v.ended||v.rows?.length!==1||!v.rows[0]?.own)return "";
+  if(v.rosterConfirmed===false&&(v.partySize>1||lateStart(v)||/ludra/i.test(v.targetName||"")))return "roster";
+  if(v.partySize>1)return "hits";
+  return "";
+ }
  function coverage(v){
   if(!v)return "Unknown";
   if(v.truncated||v.skillDetailsComplete===false||v.detailsLimited||rows(v).some(r=>r.omitted>0||r.partialSkills))return "Limited";
-  if(lateStart(v)||v.unresolvedActors>0||v.groupCoverage===false||v.observedOnly||v.captureScope==="nearby")return "Partial";
+  if(groupGap(v)||lateStart(v)||v.unresolvedActors>0||v.groupCoverage===false||v.observedOnly||v.captureScope==="nearby")return "Partial";
   if(!Number.isSafeInteger(v.serverId)||v.serverId<=0||!v.captureScope||!v.mapId||!v.npc)return "Unknown";
   if(v.captureScope==="party"&&v.partySize>1&&v.groupCoverage!==true){
    const observed=Array.isArray(v.rows)?rows(v).length:v.observedCount;
@@ -472,6 +478,6 @@ function objectiveCards(source,map,now=Date.now()){
   if(view?.history)return {bosses:[],pvp:null};
   return {bosses:(!view||abyss)?objectiveCards(source,map,now):[],pvp:(!view||abyss)?pvp||null:null};
  }
-return {season2Stage,encounterLabel,objectiveCards,abyssAccessories,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {groupGap,season2Stage,encounterLabel,objectiveCards,abyssAccessories,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
 

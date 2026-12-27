@@ -265,6 +265,12 @@ try{
  await shell.locator('#preference-pages-notifications-tab').click();
  const general=shell.locator('#preference-pages-general-tab');
  await general.click();
+ await shell.locator('#reset-companion').click();
+ const resetDialog=shell.locator('#reset-companion-dialog');
+ await resetDialog.waitFor({state:'visible'});
+ assert(await resetDialog.getByRole('button',{name:'Cancel'}).evaluate(el=>el===document.activeElement));
+ await resetDialog.getByRole('button',{name:'Cancel'}).click();
+ await resetDialog.waitFor({state:'hidden'});
  const dashboardScale=shell.locator('#dashboard-scale');
  for(const scale of ['110','120','100']){
   await dashboardScale.selectOption(scale);

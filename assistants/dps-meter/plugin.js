@@ -803,7 +803,7 @@ resetStandby.onclick=()=>{
   const value=priorReadings;priorReadings=null;standbySelect.applyReadings(value);
  }else{
   priorReadings=MeterLogic.standbyMode(prefs.standbyInfo,prefs);
-  changePreference("standbyInfo","full");
+  changePreference("standbyInfo",defaults.standbyInfo);
  }
  resetStandby.textContent=priorReadings===null?"Reset readings":"Undo reset";
 };
@@ -1398,6 +1398,10 @@ function transfer(action){
 $("transfer-in").disabled=true;
 $("transfer-out").disabled=true;
 
+const groupHelp=MeterRender.el("button","","Review tracking options");
+groupHelp.type="button";groupHelp.hidden=true;
+groupHelp.onclick=()=>jumpToSettings("meter-tracking");
+$("tracking-reason").after(groupHelp);
 const showGroup=document.createElement("button");
 showGroup.type="button";showGroup.hidden=true;
 $("tracking-reason").after(showGroup);
@@ -1408,14 +1412,16 @@ showGroup.onclick=()=>{
  trackingEvidence();
 };
 function trackingEvidence(){
- const p=practiceState.active?{...captureDefaults,scope:practiceState.scope,targets:"all",dungeon:false,dummy:true,world:false,abyss:false}:appliedPolicy||captureDefaults,v=practiceViewForLab();
+ const p=practiceState.active?{...captureDefaults,scope:practiceState.scope,targets:"all",dungeon:false,dummy:true,world:false,abyss:false}:appliedPolicy||captureDefaults,v=(!practiceState.active&&!previewMode&&live&&!live.idle?live:practiceViewForLab());
  const reason=$("tracking-reason");
  const mine=prefs.playerFilter==="mine",personal=p.scope==="self";
  showGroup.hidden=!!(previewMode||practiceState.active||(!mine&&!personal));
  Companion.put(showGroup,mine?"Show all tracked players":"Use party tracking preset");
- const onlyOwn=v?.rows?.length===1&&v.rows[0].own&&!v.dummy&&p.scope==="party";
+ const onlyOwn=v?.rows?.length===1&&v.rows[0].own&&p.scope==="party";
+ groupHelp.hidden=!!(!onlyOwn||mine||previewMode||practiceState.active||v.idle||v.ended);
  const issue=mine?"My DPS hides other players.":personal?"Personal tracking records only your hits.":
-  onlyOwn&&v.rosterConfirmed===false?"No confirmed party or Force roster. Check group membership and reconnect the meter outside combat.":
+  onlyOwn&&v.rosterConfirmed===false?"Only your hits are confirmed. If you joined mid-run, wait for a roster refresh or rejoin the group when safe. Nearby tracking can include outsiders. Earlier hits cannot be recovered.":
+  onlyOwn&&v.dummy?"Waiting for confirmed teammates hitting this exact dummy. Check that you are grouped and using the same target.":
   onlyOwn&&v.partySize>1?"Roster detected. No teammate hits matched this target yet.":"";
  const warning=previewMode?"Sample encounter · return to live to see your combat.":issue?issue:!v?"":v.unresolvedActors>0?"Some player identities are still pending.":v.groupCoverage===false?"Incomplete party data. Only observed members are shown.":v.truncated?"Actor limit reached. The ranking is incomplete.":v.idle?"Showing the previous encounter.":"";
  if(v||previewMode){Companion.put(reason,warning);reason.hidden=!warning||practiceState.active;}else{reason.hidden=true;}
