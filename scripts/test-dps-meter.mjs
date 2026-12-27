@@ -607,6 +607,7 @@ console.log("PASS Global Season 2 boss enrage defaults");
  assert.ok(source.includes("syncAura(entry,r,prefs,ctx.auraActive)"));
  assert.ok(css.includes(".meter:not(.collapsed,.is-standby) .aura-motion:not(.is-exiting)"));
  assert.ok(!css.includes(".meter:not(.no-motion,.collapsed,.is-standby) .aura-motion"));
+ assert.ok(css.includes(".meter.no-motion *:not(.aura-motion):not(.aura-motion *):not(.aura-plate .name)"),"global no-motion reset must not cancel Aura descendants");
  assert.ok(css.includes("@media (prefers-reduced-motion:no-preference)"),"OS reduced-motion preference must remain respected");
  const element=()=>({
   dataset:{},children:[],classes:new Set(),
