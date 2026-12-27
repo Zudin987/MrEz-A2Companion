@@ -50,10 +50,19 @@ const MeterRender=(()=>{
   cell.append(el("span","number-full"),el("span","number-short"));
   return cell;
  }
- function updateNumber(cell,value,format,rate=false){
+ function updateNumber(cell,value,format,rate=false,animate=false){
   if(cell.lastNumber===value&&cell.lastFormat===format&&cell.lastRate===rate)return;
+  const previous=cell.lastNumber;
   cell.lastNumber=value;cell.lastFormat=format;cell.lastRate=rate;
   const label=MeterLogic.numberLabel(value,format,rate);
+  // Animate presentation only: the source value and all DPS calculations stay untouched.
+  if(animate&&Number.isFinite(previous)&&Number.isFinite(value)&&previous!==value&&typeof cell.animate==="function"){
+   cell._valueMotion?.cancel();
+   cell._valueMotion=cell.animate(
+    [{opacity:.58,transform:"translateY("+ (value>previous?"3px":"-3px") +")"},{opacity:1,transform:"translateY(0)"}],
+    {duration:170,easing:"cubic-bezier(.2,.7,.2,1)"}
+   );
+  }
   const long=format==="full"&&label.length>7;
   put(cell.firstChild,label);
   put(cell.lastChild,long?MeterLogic.numberLabel(value,"original",rate):"");
@@ -220,9 +229,9 @@ const MeterRender=(()=>{
   put(entry.death,deaths===null||deaths===0?"":"· D-"+deaths);
   entry.death.classList.toggle("has-deaths",deaths>0);
   entry.death.title=deaths===null?"":deaths+" recorded deaths";
-  updateNumber(entry.now,r.currentDps,prefs.numberFormat,prefs.rateSuffix);
-  updateNumber(entry.damage,r.damage,prefs.numberFormat);
-  updateNumber(entry.metric,r[metric],prefs.numberFormat,prefs.rateSuffix&&metric==="dps");
+  updateNumber(entry.now,r.currentDps,prefs.numberFormat,prefs.rateSuffix,ctx.active&&motion(prefs));
+  updateNumber(entry.damage,r.damage,prefs.numberFormat,false,ctx.active&&motion(prefs));
+  updateNumber(entry.metric,r[metric],prefs.numberFormat,prefs.rateSuffix&&metric==="dps",ctx.active&&motion(prefs));
   put(entry.share,MeterLogic.percentage(r,metric,leader,prefs.percentBasis));
   entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Share of tracked damage";
   const fill=String(MeterLogic.ratio(r,metric,leader,prefs.barBasis));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);const edgeActive=Number(fill)>0&&!r.dead;if(entry.edgeActive!==edgeActive){entry.edgeActive=edgeActive;entry.edge.hidden=!edgeActive;}rowEffects(entry,r,i,metric,prefs,ctx,Number(fill));
