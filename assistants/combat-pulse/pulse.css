@@ -209,3 +209,4 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
  .pulse-page .pulse-preview-card{position:sticky;top:10px}
  .pulse-page .pulse-preview{height:clamp(280px,46vh,500px)}
 }
+.pulse-page #combat-flow[aria-pressed=true]{color:#c7fff4;border-color:#72d8c5;background:#20403c}
