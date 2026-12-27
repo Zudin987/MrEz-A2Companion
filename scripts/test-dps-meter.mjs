@@ -702,7 +702,8 @@ const renderer=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js"
 const styles=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
 assert(renderer.includes("cell.animate("),"Live DPS values should animate between packet updates");
 assert(renderer.includes("ctx.active&&motion(prefs)"),"Number transitions must respect live motion/accessibility settings");
-assert(styles.includes("will-change:transform;transition:transform .42s"),"DPS bars should use smooth compositor-friendly interpolation");
+assert(styles.includes("transition:transform .42s"),"DPS bars should use smooth transform interpolation");
+assert(!styles.includes("will-change:transform"),"DPS bars must not pin a GPU layer for every row");
 assert(renderer.includes("e.anim=e.line.animate("),"Rank movement should use Web Animations API interpolation");
 console.log("Live meter animation architecture checks passed");
 
