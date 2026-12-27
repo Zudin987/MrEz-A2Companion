@@ -11,6 +11,7 @@ const layouts=["Central","Left Wing","Right Wing","Dual Wing","Wide Scatter","Ve
 const layoutAliases={Horizontal:"Wide Scatter","Arc Halo":"Central","Custom Region":"Central"};
 const fonts={Arena:'"Segoe UI Black", "Arial Black", system-ui, sans-serif',Radiant:'Cambria, Georgia, serif',"Modern":"Segoe UI, sans-serif","Classic RPG":"Georgia, serif","Action":"Impact, sans-serif","Elegant":"Georgia, serif","Technical":"Consolas, monospace","Heavy":"Arial Black, sans-serif"};
 const tiers=["Minor","Normal","Strong","Heavy","Exceptional"];
+// Keep skill artwork tracking the rendered hit size; fixed and independent modes remain opt-in.
 const iconModes=["Match damage number size","Fixed icon size","Independent scaling"];
 const durationModes=["Short","Normal","Long"],effectModes=["All hits","Heavy & exceptional","Exceptional only"];
 const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overlap"];
