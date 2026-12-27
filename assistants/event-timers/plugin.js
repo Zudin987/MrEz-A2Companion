@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:true, communityVersion:1, visualVersion:1, leadMinutes:5, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos"]};
+const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chime", volume:65, community:true, communityVersion:1, visualVersion:1, leadMinutes:5, horizon:0, manualServer:0, motion:true, size:"normal", autoFactionPins:true, pins:["festival-elyos","invasion-elyos"]};
 const presetNames={minimal:"Minimal",elyos:"Recommended · Elyos",asmodian:"Recommended · Asmo","minmax-elyos":"Minmax Elyos","minmax-asmodian":"Minmax Asmo",all:"Enable All"};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
@@ -46,6 +46,7 @@ function restore(raw) {
   return {
     ...raw,preset:Object.hasOwn(presetNames,raw.preset)?raw.preset:"custom",overlay:raw.visualVersion===1?raw.overlay!==false:true, visualVersion:1, lock:raw.lock === true, alerts:raw.alerts !== false,
     sound:raw.sound === true, chime:Object.hasOwn(CHIMES,raw.chime)?raw.chime:"chime",volume:Number.isFinite(raw.volume)?Math.max(0,Math.min(100,raw.volume)):65, community:true, communityVersion:1, manualServer:validServer(Number(raw.manualServer))?Number(raw.manualServer):0, motion:true, size:["small","normal","large"].includes(raw.size)?raw.size:"normal",
+    horizon:[0,5,10,15,30].includes(raw.horizon)?raw.horizon:0,
     leadMinutes:[1,3,5,10,15].includes(Number(raw.leadMinutes))?Number(raw.leadMinutes):5,
     autoFactionPins:raw.autoFactionPins===true,
     pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.flatMap(id=>id==="boss-tamasa-argo-kaira"?["boss-executor-tamasa","boss-executor-argo","boss-executor-kaira"]:[id]).filter(id => byId.has(id)) : [])].slice(0, items.length)
@@ -188,7 +189,18 @@ function star(item) {
   row.append(icon, head, time, pin);
   return {row, info, time, pin, icon, reminder};
 }
+let mutedUntil=0,reducedByWorkspace=false;
+a2.on("companionComfort",value=>{reducedByWorkspace=value?.reduceMotion===true;});
+const muteButton=document.createElement("button");
+muteButton.type="button";muteButton.textContent="Mute for one hour";
+$("test").after(muteButton);
+muteButton.onclick=()=>{mutedUntil=Date.now()<mutedUntil?0:Date.now()+3600000;tick();};
+const horizon=document.createElement("label");
+horizon.className="setting";
+horizon.innerHTML='<span><b>Show pinned events within</b><small>Overlay only. Reminder times stay unchanged.</small></span><select id="horizon"><option value="0">Automatic</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select>';
+$("size").closest("label").after(horizon);
 function render(list, now) {
+  muteButton.textContent=Date.now()<mutedUntil?"Resume reminders":"Mute for one hour";
   let next=null;
   for(const {item,state} of list){
    if(!isPinned(item.id))continue;
@@ -198,6 +210,12 @@ function render(list, now) {
   }
   Companion.put($("reminder-summary"),effectivePins().length+" pinned · "+(prefs.alerts?"Reminders "+prefs.leadMinutes+" min before and at start":"Reminders off"));
   Companion.put($("next-event"),next?"Next pinned · "+next.item.name+next.phase+" · "+TimerLogic.countdown(next.at,now)+" · "+next.state.source:"No upcoming pinned time. Browse events to add a pin.");
+  if(prefs.alerts&&next){
+    const lead=next.at-prefs.leadMinutes*60000;
+    const at=lead>now?lead:next.at;
+    const action=mutedUntil>Date.now()?"Muted until "+when.format(mutedUntil):"Scheduled reminder · "+when.format(Date.now()+at-now);
+    Companion.put($("reminder-summary"),effectivePins().length+" pinned · "+action);
+  }
   const words = $("search").value.trim().toLowerCase();
   const selected = $("view").value;
   const shown = list.filter(({item, state}) => {
@@ -271,7 +289,7 @@ function checkAlerts(pinned, now) {
     fired.set(key,now);
     const label=item.id==="artifact"?(phase==="before"?state.label:deadline===state.prepAt?"Preparation begins": "Battle begins"):phase==="before"?TimerLogic.countdown(state.at,now):state.source==="Possible window"?"May open now":state.source.includes("awaiting")?"Due · unconfirmed":"Starting now";
     notices.set(item.id,{end:phase==="before"?deadline:Math.max(now+7000,state.end||0),at:deadline,phase});
-    if(!window.companionQuiet)remind(item.name+" · "+label,now);
+    if(!window.companionQuiet&&Date.now()>=mutedUntil)remind(item.name+" · "+label,now);
   }
 }
 function confidence(state){
@@ -303,12 +321,12 @@ function tick() {
   for(const [id,notice] of notices)if(notice.end<=now||!isPinned(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
   const isBoss=item=>mapBosses.has(item.id)||!!scheduledSpawns[item.id];
   const deadline=({item,state})=>TimerLogic.countdownDeadline(state,isBoss(item),now);
-  const due=pinned.filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):(item.id==="artifact"&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
+  const due=pinned.filter(({state})=>!prefs.horizon||state.active||!Number.isFinite(state.at)||state.at-now<=prefs.horizon*60000).filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):(item.id==="artifact"&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
     .sort((a,b)=>deadline(a)-deadline(b)||a.item.name.localeCompare(b.item.name));
   const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {
     rows: testing?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,confidence:confidence(state),icon:EventArt.icon(item,state.active===true),time:(mapBosses.has(item.id)||scheduledSpawns[item.id])&&state.active?"":state.label ?? TimerLogic.countdown(state.at, now),teleport:EventArt.teleport(item,server),active:state.active===true})) : [],
-    notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion,size:prefs.size
+    notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion&&!reducedByWorkspace,size:prefs.size
   } : null);
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
   void fetchCommunity();
@@ -337,7 +355,7 @@ a2.on("decoded:timed-event", raw => {
   if (invasion?.id === id && invasion.at === at) return;
   invasion = {id, at, end:at + 180_000};
   if (prefs.alerts && game && isPinned(id)) {
-    const key=`${id}@${at}:start`;if(!fired.has(key)){fired.set(key,now);if(!window.companionQuiet)remind("Dimensional Invasion · opening confirmed", now);}notices.set(id,{end:at+180000,at,phase:"start"});
+    const key=`${id}@${at}:start`;if(!fired.has(key)){fired.set(key,now);if(!window.companionQuiet&&Date.now()>=mutedUntil)remind("Dimensional Invasion · opening confirmed", now);}notices.set(id,{end:at+180000,at,phase:"start"});
   }
   tick();
 });
@@ -371,7 +389,7 @@ $("options").addEventListener("click", event => {
   if (!settings.hidden) $("show-overlay").focus();
 });
 a2.on("companionTask",task=>{if(task!=="preview")return;const page=$("timer-pages-notifications-tab");if(page)page.click();else if($("settings").hidden)$("options").click();$("test").focus({preventScroll:true});$("test").dispatchEvent(new Event("companion-reveal",{bubbles:true}));});
-const fields = {"show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound",size:"size",chime:"chime",volume:"volume","lead-minutes":"leadMinutes"};
+const fields = {horizon:"horizon","show-overlay":"overlay", lock:"lock", alerts:"alerts", sound:"sound",size:"size",chime:"chime",volume:"volume","lead-minutes":"leadMinutes"};
 for (const [id, key] of Object.entries(fields)) {
   $(id).addEventListener("change", async event => {
     const control = event.target;
@@ -384,7 +402,7 @@ for (const [id, key] of Object.entries(fields)) {
   });
 }
 $("reset-display").onclick=()=>{
-  prefs.size=defaults.size;prefs.motion=defaults.motion;
+  prefs.horizon=0;$("horizon").value="0";prefs.size=defaults.size;prefs.motion=defaults.motion;
   $("size").value=prefs.size;$("motion").checked=prefs.motion;
   void savePrefs(prefs);tick();
 };

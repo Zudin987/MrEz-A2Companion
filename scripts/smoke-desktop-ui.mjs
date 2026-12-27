@@ -309,7 +309,7 @@ try{
  await shell.locator('#update-reminder').waitFor({state:'hidden'});
  assert.deepEqual(await shell.evaluate(()=>window.testReminder),{version:'9.0.1',skip:true});
  await shell.evaluate(()=>{window.testGameState='connected';window.testUpdateStatus={phase:'current',message:'Signed installation',auto:false,unsignedInstallation:false,unsignedOptIn:false,unsignedUpdate:false};});await shell.locator('#update-unsigned-row').waitFor({state:'hidden',timeout:15000});
- assert(!await shell.locator('#workspace-backup').isVisible());assert.equal(await shell.locator('#preference-pages-backup-tab').count(),0);assert.equal(await shell.locator('#preference-pages-general-tab').count(),0);
+ assert(!await shell.locator('#workspace-backup').isVisible());assert.equal(await shell.locator('#preference-pages-backup-tab').count(),1);assert.equal(await shell.locator('#preference-pages-general-tab').count(),1);
  await route('overlay-visibility');assert(await shell.locator('#visibility-custom').isVisible());assert(!await shell.locator('#layout-profiles').isVisible());assert(!await shell.locator('#overlay-locks').isVisible());
  await shell.locator('#home-recover').click();await shell.locator('#profile-recover').click();await shell.locator('#recover-preview').getByText('DPS Meter',{exact:false}).waitFor();await shell.locator('#recover-cancel').click();assert.equal(await shell.evaluate(()=>window.recoveryCalls||0),0);
  await shell.locator('#profile-recover').click();await shell.locator('#recover-confirm').click();await shell.locator('#profile-status').getByText('Checked 1',{exact:false}).waitFor();assert.equal(await shell.evaluate(()=>window.recoveryCalls),1);

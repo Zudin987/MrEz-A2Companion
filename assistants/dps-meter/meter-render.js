@@ -253,6 +253,9 @@ const MeterRender=(()=>{
   return width;
  }
  function render(root,view,prefs={},onPlayer,onAction){
+  if(prefs.motionProtect!==false&&(view?.memoryPressure||view?.captureScope==="nearby"||Number(view?.mapId)===20||view?.fps>0&&view.fps<30)){
+   prefs={...prefs,auraParticles:false};
+  }
   const state=states.get(root)||init(root,onPlayer,onAction);state.onPlayer=onPlayer;state.onAction=onAction;state.lastView=view;state.lastPrefs=prefs;
   const width=applyAppearance(root,prefs);
   root.classList.toggle("strong-ink",prefs.inkContrast===true);
@@ -306,11 +309,14 @@ const MeterRender=(()=>{
   root.style.setProperty("--bar-duration",duration+"ms");
   }
   root.classList.toggle("has-actions",!!onAction);
-  root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs)||!MeterLogic.motionAllowed(style,view,document.hidden||!root.getClientRects().length));
+  // Suppress expensive accents first. Crowded maps alone should never snap bar widths.
+  const guarded=style.motionProtect!==false&&!MeterLogic.motionAllowed(style,view,false)&&motion(prefs);
+  const critical=view?.memoryPressure===true||(guarded&&view?.fps>0&&view.fps<15);
+  root.classList.toggle("compact",prefs.compact!==false);root.classList.toggle("hide-cp",prefs.cp===false);root.classList.toggle("hide-share",prefs.share===false);root.classList.toggle("no-motion",!motion(prefs)||critical||document.hidden||!root.getClientRects().length);
   // Dynamic Aura has its own speed control. Keep it animated in live combat even
   // when ordinary DPS-row motion is disabled by the global performance guard.
   // The stylesheet still honours the OS reduced-motion accessibility setting.
-  const auraActive=!document.hidden&&!!root.getClientRects().length&&!root.classList.contains("collapsed")&&prefs.historyView!==true&&!!view&&!view.retained;
+  const auraActive=!document.hidden&&!!root.getClientRects().length&&!critical&&!reduced.matches&&!root.classList.contains("collapsed")&&prefs.historyView!==true&&!!view&&!view.retained;
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
   const historical=prefs.historyView===true;const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);
   root.classList.toggle("low-panel",prefs.opacity<45&&style.lowOpacityProtection);
@@ -438,7 +444,7 @@ const MeterRender=(()=>{
   put(state.partyNow,historical?"—":MeterLogic.numberLabel(view?.partyCurrentDps,"original",rate));
   put(state.partyAvg,MeterLogic.numberLabel(average,"original",rate));
   for(const [btn,k,label] of [[state.metricHead,"metric",metric==="damage"?"Damage":"Avg DPS"],[state.shareHead,"share",style.percentBasis==="leader"?"Lead %":"Share"],[state.nowHead,"currentDps","Now"],[state.damageHead,"damage","Dmg"]]){put(btn,label);btn.dataset.sort=state.sortKey===k?(state.descending?"descending":"ascending"):"none";btn.setAttribute("aria-label","Sort by "+label+(state.sortKey===k?(state.descending?", descending":", ascending"):""));}
-  const order=rows.map(r=>r.id).join(","),changed=order!==state.order,active=!root.classList.contains("no-motion")&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;const ctx={active,auraActive,fight:String(view?.id??"")+":"+String(view?.target??""),budget:8};const animate=active&&style.motionRank!=="off";
+  const order=rows.map(r=>r.id).join(","),changed=order!==state.order,active=!root.classList.contains("no-motion")&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;const ctx={active,auraActive,fight:String(view?.id??"")+":"+String(view?.target??""),budget:guarded?0:8};const animate=active&&style.motionRank!=="off";
  const old=new Map();if(changed&&animate)for(const [id,e] of state.rows)old.set(id,e.line.getBoundingClientRect().top);
  if(changed||!animate){for(const ghost of state.ghosts){for(const animation of ghost.getAnimations())animation.cancel();ghost.remove();}state.ghosts.clear();}
  const ids=new Set(rows.map(r=>r.id));for(const [id,e] of state.rows)if(!ids.has(id)){

@@ -124,6 +124,33 @@ const routeName=tab=>tab==="objective"?"Combat / Boss HP":tab==="pve-stat"?"Expe
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
 let quiet=false,sessionFight="",sessionLive=false,sessionAt=0,sessionTarget=null;
+const comfort={hidden:false,reduceMotion:false};
+try{comfort.reduceMotion=localStorage.getItem("mrez.reduceMotion")==="true";}catch{}
+function shareComfort(){
+ for(const entry of frames.values())entry.frame.deliver("companionComfort",{...comfort});
+}
+const hideTools=make("button","","Hide assistant overlays");
+hideTools.title="Temporarily hide overlays using the shared display service. Native notifications and independent tools can still appear.";
+hideTools.onclick=()=>{
+ comfort.hidden=!comfort.hidden;
+ hideTools.textContent=comfort.hidden?"Restore assistant overlays":"Hide assistant overlays";
+ hideTools.setAttribute("aria-pressed",String(comfort.hidden));shareComfort();
+};
+$("overlay-arrange").after(hideTools);
+const accessible=make("label","setting"),reduce=make("input","switch");
+reduce.type="checkbox";reduce.checked=comfort.reduceMotion;
+reduce.onchange=()=>{
+ comfort.reduceMotion=reduce.checked;
+ try{localStorage.setItem("mrez.reduceMotion",String(reduce.checked));}catch{say("Motion preference applies for this session.",true);}
+ shareComfort();
+};
+accessible.append(make("span","","Reduce motion in DPS Meter, Combat Pulse and Event Timers"),reduce);
+$("settings-general").append(accessible);
+for(const [name,target] of [["Meter shortcuts","meterKeys"],["Text contrast","inkContrast"],["Accessible pace colors","accessiblePace"]]){
+ const link=make("button","",name);
+ link.onclick=()=>openResult({tab:"meter",name,task:"control-id:"+target});
+ $("settings-general").append(link);
+}
 const sessionPins=new Set();
 try{
  const saved=JSON.parse(localStorage.getItem("mrez.home.pins")||"[]");
@@ -143,6 +170,7 @@ const examples={
 function rankSession(active,pins){const byId=new Map(active.map(s=>[s.id,s]));return [...[...pins].filter(id=>byId.has(id)).map(id=>byId.get(id)),...active.filter(s=>!pins.has(s.id))];}
 function sessionRows(){
  const active=specs.filter(s=>enabled(s.id));
+ $("browse").textContent=loaded?"All assistants · "+active.length+" active":"All assistants";
  const ranked=rankSession(active,sessionPins);
  const showStart=loaded&&!enabled("dps-meter")&&!!plugin("dps-meter")&&!plugin("dps-meter").error;
  const showQuiet=quiet||active.some(s=>["timers","cube","combat"].includes(s.tab));
@@ -411,7 +439,7 @@ function syncFrames(){
   }});
   entry={spec:s,container,frame,visible:false,failed:false};frames.set(s.id,entry);
    if(s.id==="dps-meter"&&meterSettingsPending){meterSettingsPending=false;frame.deliver("companionOpenSettings",true)}
-  frame.start().then(()=>{if(frames.get(s.id)!==entry||entry.failed)return;entry.visible=null;entry.frame.deliver("companionQuiet",quiet);if(s.id==="dps-meter"&&wantsMeterProof)entry.frame.deliver("companionReportBoss",true);syncVisibility()}).catch(e=>fail(String(e)));
+  frame.start().then(()=>{if(frames.get(s.id)!==entry||entry.failed)return;entry.visible=null;entry.frame.deliver("companionQuiet",quiet);entry.frame.deliver("companionComfort",comfort);if(s.id==="dps-meter"&&wantsMeterProof)entry.frame.deliver("companionReportBoss",true);syncVisibility()}).catch(e=>fail(String(e)));
  }
  syncVisibility();
 }
@@ -504,11 +532,50 @@ function partyNotificationSettings(){
   const checks=["Enable","Repeat"].map(action=>{const td=make("td"),input=make("input");input.type="checkbox";input.className="switch";input.setAttribute("role","switch");input.setAttribute("aria-label",action+" "+name);td.append(input);tr.append(td);return input});
   panel.querySelector("tbody").append(tr);return checks;
  });
+ const table=panel.querySelector("table");
+ const groups=[["Invitations",[0,2,4]],["Join requests",[1,3]],["Ready checks",[5,6]],["Matchmaking",[7,8,9]]];
+ const groupInputs=groups.map(([name,ids])=>{
+  const wrap=make("section","notify-category"),bar=make("div","setting");
+  const toggle=make("input","switch"),expand=make("button","",name);
+  toggle.type="checkbox";toggle.setAttribute("aria-label","Enable "+name);
+  const events=table.cloneNode(false);
+  events.id="event-group-"+ids[0];events.hidden=true;
+  events.append(table.tHead.cloneNode(true));
+  const body=events.createTBody();
+  for(const i of ids)body.append(rows[i][0].closest("tr"));
+  expand.type="button";expand.setAttribute("aria-controls",events.id);
+  expand.setAttribute("aria-expanded","false");
+  expand.onclick=()=>{events.hidden=!events.hidden;expand.setAttribute("aria-expanded",String(!events.hidden));};
+  toggle.onchange=()=>{const value=toggle.checked;void save(p=>{for(const i of ids)p.events[i].enabled=value;});};
+  bar.append(expand,toggle);wrap.append(bar,events);table.before(wrap);
+  return {name,ids,toggle,expand};
+ });
+ const repeatRow=make("label","setting","Repeat"),repeat=make("select");
+ repeat.id="party-notify-repeat";
+ for(const [label,value] of [["Off","off"],["Ready checks only","ready"],["Custom","custom"]])repeat.add(new Option(label,value));
+ repeat.onchange=()=>{
+  if(repeat.value==="custom"){for(const {expand} of groupInputs)if(expand.getAttribute("aria-expanded")==="false")expand.click();return;}
+  const ready=repeat.value==="ready";
+  void save(p=>p.events.forEach((e,i)=>{e.repeat=ready&&(i===5||i===6);}));
+ };
+ repeatRow.append(repeat);q("interval").closest(".setting").before(repeatRow);
+ table.nextElementSibling.textContent="Expand a category to change individual events. Some alerts still need in-game verification.";
+ table.remove();
  function draw(){
   const busy=!prefs||writing;
   for(const e of panel.querySelectorAll("input,select,button"))e.disabled=busy;
   if(!prefs)return;
   q("master").checked=prefs.enabled;q("sound").checked=prefs.sound;q("interval").value=String(prefs.interval);q("tone").value=prefs.tone;q("volume").value=String(prefs.volume??65);q("volume-value").textContent=q("volume").value+"%";
+  for(const {name,ids,toggle,expand} of groupInputs){
+   const count=ids.filter(i=>prefs.events[i].enabled).length;
+   toggle.checked=count===ids.length;toggle.indeterminate=count>0&&count<ids.length;
+   toggle.disabled=busy||!prefs.enabled;
+   expand.textContent=name+" · "+count+"/"+ids.length;
+  }
+  repeat.disabled=busy||!prefs.enabled;
+  repeat.value=!prefs.events.some(e=>e.repeat)?"off":prefs.events.every((e,i)=>e.repeat===(i===5||i===6))?"ready":"custom";
+  q("interval").closest(".setting").hidden=!prefs.events.some(e=>e.enabled&&e.repeat);
+  for(const id of ["tone","volume"])q(id).closest(".setting").hidden=!prefs.sound;
   rows.forEach(([enable,repeat],i)=>{enable.checked=prefs.events[i].enabled;repeat.checked=prefs.events[i].repeat;enable.disabled=busy||!prefs.enabled;repeat.disabled=busy||!prefs.enabled||!enable.checked});
   for(const id of ["sound","interval","tone"])q(id).disabled=busy||!prefs.enabled;
   q("volume").disabled=busy||!prefs.enabled||!prefs.sound;q("preview").disabled=busy||!prefs.enabled||!prefs.sound||Number(prefs.volume??65)===0;
@@ -516,7 +583,7 @@ function partyNotificationSettings(){
  async function save(change){
   if(!prefs||writing)return;
   const next=JSON.parse(JSON.stringify(prefs));change(next);writing=true;draw();
-  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Ready checks and arena/battlefield matchmaking have no verified decoder. Use Diagnostics → event probe immediately before a ready prompt; export the result for investigation."}
+  try{prefs=await invoke("companion_party_preferences",{prefs:next});q("status").textContent="Ready checks and matchmaking detection remain unverified. Test sounds and placement separately."}
   catch(e){q("status").textContent="Could not save preferences: "+String(e)}
   finally{writing=false;draw()}
  }
@@ -525,7 +592,7 @@ function partyNotificationSettings(){
  rows.forEach(([e,r],i)=>{e.onchange=()=>{const v=e.checked;void save(p=>p.events[i].enabled=v)};r.onchange=()=>{const v=r.checked;void save(p=>p.events[i].repeat=v)}});
  q("overlay-preview").onclick=()=>invoke("companion_party_overlay_preview",{action:"start"}).catch(e=>q("status").textContent=String(e));
  q("preview").onclick=()=>invoke("companion_party_preview").catch(e=>q("status").textContent=String(e));
- draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Party and dungeon invitations, plus party-finder join requests, are source-verified; Global S2 live testing pending. Ready checks and arena/battlefield matchmaking have no verified decoder. Use Diagnostics → event probe immediately before a ready prompt; export the result for investigation.";draw()}).catch(e=>q("status").textContent=String(e));
+ draw();if(invoke)invoke("companion_party_preferences",{prefs:null}).then(v=>{prefs=v;q("status").textContent="Ready checks and matchmaking detection remain unverified. Test sounds and placement separately.";draw()}).catch(e=>q("status").textContent=String(e));
  return panel;
 }
 function flatWorkspaceSection(node){
@@ -538,11 +605,21 @@ function revealWorkspacePage(owner,target){workspacePageRoutes.get(owner)?.revea
  const root=$("overlay-visibility"),tools=root.querySelector(".session-tools"),positions=$("layout-profiles"),visibility=$("visibility-custom").closest(".panel"),locks=$("overlay-locks").closest("details");
  $("visibility-shortcut").hidden=true;$("profiles-shortcut").hidden=true;
  for(const node of [positions,locks])flatWorkspaceSection(node);
- locks.hidden=true; positions.hidden=true; const recovery=make("div","panel");recovery.id="position-recovery";recovery.hidden=true;recovery.append(make("h2","","Recover off-screen windows"),$("profile-recover"),$("recover-review"),$("profile-undo"),$("profile-status"));tools.after(recovery);visibility.querySelector("h2").textContent="Visibility rules";
+ const layoutTools=make("div","session-tools");
+ for(const [node,label] of [[positions,"Saved layouts"],[locks,"Overlay locks"]]){
+  const button=make("button","",label);
+  node.hidden=true;button.setAttribute("aria-expanded","false");
+  button.onclick=()=>{
+   node.hidden=!node.hidden;button.setAttribute("aria-expanded",String(!node.hidden));
+   if(!node.hidden){node.open=true;node.scrollIntoView({block:"nearest"});}
+  };
+  layoutTools.append(button);
+ }
+ tools.after(layoutTools); const recovery=make("div","panel");recovery.id="position-recovery";recovery.hidden=true;recovery.append(make("h2","","Recover off-screen windows"),$("profile-recover"),$("recover-review"),$("profile-undo"),$("profile-status"));tools.after(recovery);visibility.querySelector("h2").textContent="Visibility rules";
  const settings=$("preferences"),legacy=settings.querySelector(".ux-settings-links"),updates=$("settings-updates"),backup=$("workspace-backup"),general=$("settings-general");
  legacy.hidden=true;flatWorkspaceSection(backup);
  const help=make("section","panel");help.append(make("h2","","Help and diagnostics"),make("p","","Check the game connection, recover off-screen overlays and access support readings."),$("help-page"));
- general.hidden=true;backup.hidden=true;makeWorkspacePages("preferences","preference-pages",legacy,[["updates","Updates",[updates]],["notifications","Notifications",[partyNotificationSettings()]],["help","Support",[help]]]);
+ general.hidden=false;backup.hidden=false;makeWorkspacePages("preferences","preference-pages",legacy,[["updates","Updates",[updates]],["notifications","Notifications",[partyNotificationSettings()]],["general","General",[general]],["backup","Backup & restore",[backup]],["help","Support",[help]]]);
 }
 const expandedHelp=new Set();
 function overlayHelp(panel,s){
@@ -680,7 +757,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   const helpOpen=page.querySelector(".assistant-guide")?.open;
   page.replaceChildren();
   const heading=make("h1","",s.name);heading.tabIndex=-1;
-  const back=make("button","assistant-back",s.tab==="objective"?"← Back to Combat":"← Back to Assistants");back.type="button";back.setAttribute("aria-label",s.tab==="objective"?"Back to Combat":"Back to Assistants");
+  const back=make("button","assistant-back",s.tab==="objective"?"← Back to DPS Meter":"← Back to Assistants");back.type="button";back.setAttribute("aria-label",s.tab==="objective"?"Back to Combat":"Back to Assistants");
   back.onclick=()=>{if(s.tab==="objective"){nav("meter");frames.get("dps-meter")?.frame.deliver("companionOpenSettings",true);return;}nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
   page.append(back,heading);
 
@@ -824,7 +901,7 @@ function openResult(s){
  if(s.task==="recovery"){nav("overlay-visibility");$("position-recovery").hidden=false;$("profile-recover").focus({preventScroll:true});$("position-recovery").scrollIntoView({block:"start"});return;}
  if(s.task==="backup"||s.tab==="preferences"){
   const panel=$(s.task==="backup"?"workspace-backup":"layout-profiles");if(panel.id==="layout-profiles")nav("overlay-visibility");revealWorkspacePage(panel.id==="layout-profiles"?"overlay-visibility":"preferences",panel);
-  panel.open=true;
+  panel.hidden=false;panel.open=true;
   const heading=s.task==="recovery"?$("profile-recover"):panel.querySelector("h2,summary:not([hidden])");if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
   panel.scrollIntoView({block:"start"});
   return;

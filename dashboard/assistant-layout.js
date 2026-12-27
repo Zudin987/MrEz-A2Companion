@@ -109,8 +109,8 @@
   }else if(get("server-select")&&get("options")){
    const settings=get("settings"),list=get("timers").closest(".surface"),intro=get("options").closest(".surface");
    const display=make("section","");display.className="surface";
-   display.append(...["show-overlay","size","lock","motion"].map(field),get("reset-display"),make("p","Restores size and animation only; pins, reminders and server stay unchanged."));
-   const advanced=settings.querySelector("details.advanced");plain(advanced);
+   display.append(...["show-overlay","size","horizon","lock","motion"].map(field).filter(Boolean),get("reset-display"),make("p","Restores size, time window and animation; pins, reminders and server stay unchanged."));
+   const advanced=settings.querySelector("details.advanced");if(advanced)advanced.open=false;
    // Preserve the runtime's settings toggle for compatibility, but expose the real pages instead.
    get("options").hidden=true;settings.hidden=false;
    pages("timer-pages",intro,[["upcoming","Upcoming & pinned",[intro,list]],["notifications","Notifications & server",[settings]],["appearance","Appearance",[display]]]);
