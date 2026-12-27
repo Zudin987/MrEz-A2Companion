@@ -605,7 +605,7 @@ const dataPath='src-tauri/src/combat/data_storage.rs';
 let data=prepared.get(dataPath);
 data=replaceOnce(data,'    companion_mode: bool,','    companion_mode: bool,\n    // At most 32 known objectives; only current confirmed HP and timestamp.\n    companion_objectives: HashMap<i32,(i32,i64,i64,i64)>,\n    companion_objective_focus: Option<(i32,i64)>,','objective state');
 data=replaceOnce(data,'                companion_mode: false,','                companion_mode: false,\n                companion_objectives: HashMap::new(),\n                companion_objective_focus: None,','objective initialization');
-data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {','    pub fn note_companion_spawn_hp(&self,id:i32,hp:i64) {\n        let eligible={ let inner=self.inner.read(); inner.companion_mode && inner.current_map_id.is_some_and(|map|inner.mob_storage.get(&id).is_some_and(|&npc|companion_objective_allowed(map,npc)||companion_objective_map(map)&&inner.boss_entity_ids.contains(&id)&&!inner.training_dummy_ids.contains(&id))) };\n        if eligible { self.set_mob_current_hp(id,hp); }\n    }\n    pub fn companion_objective_snapshot(&self) -> (Option<i32>,Vec<(i32,i32,i64,i64,i64,Option<String>)>) {\n        let inner=self.inner.read();\n        let now=now_ms();\n        let rows=inner.companion_objectives.iter().filter(|(_,(_,_,_,at))| now.saturating_sub(*at)<=15_000).map(|(&entity,&(npc,hp,max,at))|(entity,npc,hp,max,at,inner.companion_meter.as_ref().and_then(|m|m.encounter(entity)))).collect();\n        (inner.current_map_id,rows)\n    }\n    pub fn companion_objective_focus(&self,map:Option<i32>)->Option<i32>{\n        let inner=self.inner.read();\n        if map!=inner.current_map_id||!matches!(map,Some(20..=23)){return None;}\n        inner.companion_objective_focus.filter(|(id,at)|now_ms().saturating_sub(*at)<=15_000&&inner.companion_objectives.get(id).is_some_and(|row|row.1>0&&now_ms().saturating_sub(row.3)<=15_000)).map(|(id,_)|id)\n    }\n\n    pub fn companion_map_id(&self) -> Option<i32> {','objective snapshot');
+data=replaceOnce(data,'    pub fn companion_map_id(&self) -> Option<i32> {','    pub fn note_companion_spawn_hp(&self,id:i32,hp:i64) {\n        let eligible={ let inner=self.inner.read(); inner.companion_mode && inner.current_map_id.is_some_and(|map|inner.mob_storage.get(&id).is_some_and(|&npc|{let classified=inner.boss_entity_ids.contains(&id)&&!inner.training_dummy_ids.contains(&id); (inner.companion_objectives_enabled&&(companion_objective_allowed(map,npc)||companion_objective_map(map)&&classified)) || (inner.companion_meter.is_some()&&companion_meter_raid_spawn_hp(map,npc,classified))})) };\n        if eligible { self.set_mob_current_hp(id,hp); }\n    }\n    pub fn companion_objective_snapshot(&self) -> (Option<i32>,Vec<(i32,i32,i64,i64,i64,Option<String>)>) {\n        let inner=self.inner.read();\n        let now=now_ms();\n        if !inner.current_map_id.is_some_and(companion_objective_map){return (inner.current_map_id,Vec::new());}\n        let rows=inner.companion_objectives.iter().filter(|(_,(_,_,_,at))| now.saturating_sub(*at)<=15_000).map(|(&entity,&(npc,hp,max,at))|(entity,npc,hp,max,at,inner.companion_meter.as_ref().and_then(|m|m.encounter(entity)))).collect();\n        (inner.current_map_id,rows)\n    }\n    pub fn companion_objective_focus(&self,map:Option<i32>)->Option<i32>{\n        let inner=self.inner.read();\n        if map!=inner.current_map_id||!matches!(map,Some(20..=23)){return None;}\n        inner.companion_objective_focus.filter(|(id,at)|now_ms().saturating_sub(*at)<=15_000&&inner.companion_objectives.get(id).is_some_and(|row|row.1>0&&now_ms().saturating_sub(row.3)<=15_000)).map(|(id,_)|id)\n    }\n\n    pub fn companion_map_id(&self) -> Option<i32> {','objective snapshot');
 data=replaceOnce(data,'            inner.held_dot_ticks.clear();\n        }\n        self.kda.lock().map_loaded','            inner.held_dot_ticks.clear();\n            inner.companion_objectives.clear();\n        }\n        self.kda.lock().map_loaded','clear on map transition');
 data=replaceOnce(data,'        let before = inner.mob_storage.insert(mid, code);','        let before = inner.mob_storage.insert(mid, code);\n        if before!=Some(code) { inner.companion_objectives.remove(&mid); if inner.companion_objective_focus.is_some_and(|(id,_)|id==mid){inner.companion_objective_focus=None;} }','entity reuse');
 data=replaceOnce(data,'            inner.spawn_hp_ids.insert(mid);','            inner.spawn_hp_ids.insert(mid);\n            inner.companion_objectives.remove(&mid);','new spawn max');
@@ -629,10 +629,17 @@ data=replaceOnce(data,'        inner.boss_hp_now.remove(&entity_id);\n        in
 // mapping are included as local-only rows. No guesses from NPC HP or damage.
 data+=[
 '',
-'fn companion_objective_map(map:i32)->bool { matches!(map,20..=23|600081..=600083|620021..=620022) }',
+'fn companion_objective_map(map:i32)->bool { matches!(map,20..=23) }',
 'fn companion_objective_allowed(map:i32,npc:i32)->bool {',
 '    match map {',
 '        20..=23 => matches!(npc,2600068|2600084|2600089|2600093|2600094|2600096|2600097|2600098|2600150|2600156|2600478|2600479|2600480|2600078|2600079|2600080|2600081|2600082|2600083|2600151|2600152|2600153|2600516|2600517|2600518),',
+'        _=>false,',
+'    }',
+'}',
+// Preserve raid spawn HP for the separate DPS encounter header, never the objective cache.
+'fn companion_meter_raid_spawn_hp(map:i32,npc:i32,classified:bool)->bool {',
+'    if !matches!(map,600081..=600083|620021..=620022){return false;}',
+'    classified || match map {',
 '        600081 => matches!(npc,2301030|2301031|2301032|2301038),',
 '        600082 => matches!(npc,2301006|2301007|2301008|2301014),',
 '        600083 => matches!(npc,2300282|2300283|2300284|2300290),',
@@ -645,12 +652,18 @@ data+=[
 'mod companion_objective_tests {',
 '    use super::*;',
 '    #[test] fn companion_policy_objective_scope_and_bound() {',
-'        for (map,npc) in [(20,2600068),(23,2600480),(20,2600152),(600081,2301038),(600082,2301014),(600083,2300290),(620021,2301059),(620022,2301090)] { assert!(companion_objective_allowed(map,npc)); }',
+'        for (map,npc) in [(20,2600068),(23,2600480),(20,2600152)] { assert!(companion_objective_allowed(map,npc)); }',
+'        for (map,npc) in [(600081,2301038),(600082,2301014),(600083,2300290),(620021,2301059),(620022,2301090)] { assert!(!companion_objective_map(map));assert!(!companion_objective_allowed(map,npc));assert!(companion_meter_raid_spawn_hp(map,npc,false)); }',
 '        assert!(!companion_objective_allowed(20,2100003));assert!(!companion_objective_allowed(600082,2301038));',
 '        let s=DataStorage::new();s.enable_companion_mode();s.note_map_load(20);',
 '        for id in 1..1000 { s.append_mob(id,2600068);s.append_mob_hp(id,100_000);s.set_mob_current_hp(id,80_000); }',
 '        let (map,rows)=s.companion_objective_snapshot();assert_eq!(map,Some(20));assert_eq!(rows.len(),32);assert!(rows.iter().all(|r|r.2==80_000&&r.3==100_000));',
-'        s.note_map_load(600081);assert!(s.companion_objective_snapshot().1.is_empty());',
+'        for (map,npc) in [(600081,2301038),(600082,2301014),(600083,2300290),(620021,2301059),(620022,2301090),(600001,2300104),(101,2600068)] {',
+'            s.note_map_load(map);s.append_mob(1200,npc);s.register_boss(1200);s.append_mob_hp(1200,100_000);s.set_mob_current_hp(1200,80_000);',
+'            assert!(s.inner.read().companion_objectives.is_empty());assert!(s.companion_objective_snapshot().1.is_empty());',
+'            assert_eq!(s.get_mob_current_hp(1200),Some(80_000));',
+'        }',
+'        s.note_map_load(21);s.append_mob(1201,2600068);s.append_mob_hp(1201,100_000);s.set_mob_current_hp(1201,80_000);assert_eq!(s.companion_objective_snapshot().1.len(),1);',
 '    }',
 '}',''
 ].join('\n');
@@ -927,7 +940,6 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         if !enabled{inner.companion_objectives=HashMap::new();inner.companion_objective_focus=None;}
     }
     pub fn set_companion_meter(&self, enabled:bool) {`,'drop objective cache immediately');
- data=replaceOnce(data,'inner.companion_mode && inner.current_map_id.is_some_and','inner.companion_mode && inner.companion_objectives_enabled && inner.current_map_id.is_some_and','objective spawn gate');
  data=replaceOnce(data,'if inner.companion_mode && inner.spawn_hp_ids.contains(&id)','if inner.companion_mode && inner.companion_objectives_enabled && inner.spawn_hp_ids.contains(&id)','objective HP gate');
  data=replaceOnce(data,'let s=DataStorage::new();s.enable_companion_mode();s.note_map_load(20);','let s=DataStorage::new();s.enable_companion_mode();s.set_companion_objectives_enabled(true);s.note_map_load(20);','objective test opts in');
  prepared.set(dataPath,data);

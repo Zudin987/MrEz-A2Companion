@@ -459,7 +459,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   return {coverage:coverage(v),duration:value(v?.duration),players:rows(v).slice(0,32).map((r,i)=>({label:r.own?"Self":"Player "+(i+1),damage:value(r.damage),dps:value(r.dps),hps:value(r.hps),deaths:value(r.deaths)}))};
  }
 function objectiveCards(source,map,now=Date.now()){
-  if(!source||!Number.isSafeInteger(map)||map!==source.map||!Number.isFinite(source.sentAt)||now<source.sentAt||now-source.sentAt>15000||!Array.isArray(source.rows))return [];
+  if(!source||!Number.isSafeInteger(map)||map<20||map>23||map!==source.map||!Number.isFinite(source.sentAt)||now<source.sentAt||now-source.sentAt>15000||!Array.isArray(source.rows))return [];
   const preferred=Number.isSafeInteger(source.preferred)?source.preferred:null;
   return source.rows.slice(0,4).flatMap(r=>{
    if(!r||typeof r.name!=="string"||!r.name.trim()||!Number.isFinite(r.percent)||r.percent<=0||r.percent>100||/preview|defeated|dead|waiting|unknown/i.test(String(r.status||"")))return [];
@@ -476,7 +476,7 @@ function objectiveCards(source,map,now=Date.now()){
   const abyss=Number.isSafeInteger(map)&&map>=20&&map<=23;
   // Never show a live boss or KDA overlay on an archived fight.
   if(view?.history)return {bosses:[],pvp:null};
-  return {bosses:(!view||abyss)?objectiveCards(source,map,now):[],pvp:(!view||abyss)?pvp||null:null};
+  return {bosses:abyss?objectiveCards(source,map,now):[],pvp:(!view||abyss)?pvp||null:null};
  }
 return {groupGap,season2Stage,encounterLabel,objectiveCards,abyssAccessories,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();

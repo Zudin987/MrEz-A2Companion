@@ -18,7 +18,7 @@ export function buildSettingsIndex(bundle){
  function add(tab,module,label,target,kind="id",desc=""){
   const managed={
     meter:["pvpTimeout","motionProtect","lowOpacityProtection","standbyIdleOpacity","standbyHoverOpacity","capture-protect","standbyPerformanceWindow"],
-    objective:["autoBoss","type-corridor","type-abyss","type-dungeon","visible"],
+    objective:["autoBoss","type-corridor","type-abyss","visible"],
     cube:["compact"],utility:["auto","allow-abyss","badge-filter","hide-after"],timers:["motion"]
   };
   if(managed[tab]?.includes(target))return;

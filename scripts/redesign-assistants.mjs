@@ -72,9 +72,9 @@ const smart=module('smart',
  '<details class="maintenance"><summary>Reset notification settings</summary><p>Restore the default sound, reminder and overlay settings.</p>'+btn('reset','Restore defaults',true)+'</details><p id="save-status" role="status"></p>');
 const combat=shell('<section id="host-smart"></section>'+smart,scripts(['/_sdk/a2.js','diagnostics.js','latest-writer.js','panel.js']));
 const objective=shell(
- section('Boss HP','Live local HP · automatic fallback while the combat meter is hidden.','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
+ section('Boss HP','Abyss only · automatic fallback while the combat meter is hidden.','<p id="session-status" class="status-line"></p><section id="rows" tabindex="-1" aria-label="Tracked objectives"></section>')+
  '<div class="layout-grid">'+section('Live tracking','',
- check('autoBoss','Automatically track nearby bosses','Track nearby bosses when their HP is observed.',true)+
+ check('autoBoss','Automatically track nearby bosses','Track nearby Abyss bosses when their HP is observed.',true)+
  '<details><summary>Manual tracking</summary><p>Pin a known Abyss objective. HP is only updated when your game receives nearby boss data; pinning does not track it remotely.</p><div class="objective-picker">'+field('Pin an Abyss objective','<select id="pins" aria-label="Abyss objective"></select>')+btn('pin','Pin',true,true)+'</div>'+'<div hidden>'+tools(btn('refresh-feed','Refresh reports',true))+'</div>'+'</details>'+tools(btn('clear-all','Dismiss current bosses',true)+btn('resume-discovery','Show dismissed bosses again',true)))+
  section('Overlay controls','',
  check('overlay','Show overlay','',true)+'<span hidden style="display:none"><input id="avoidDuplicate" type="checkbox" checked disabled><input id="age" type="checkbox" checked disabled></span>'+check('locked','Lock overlay','Unlock to drag. Lock to pass clicks to the game.',true)+tools(btn('preview','Test overlay',true,true)+btn('reset-overlay','Reset position',true)))+'</div>'+
@@ -84,7 +84,7 @@ const objective=shell(
  field('Size','<span class="range-value">'+range('scale',.8,1.4,.05,true)+'<output aria-live="off" id="scale-value"></output></span>')+
  field('Background opacity','<span class="range-value">'+range('opacity',0,1,.05,true)+'<output aria-live="off" id="opacity-value"></output></span>')+field('Accent',color('accent',true))+tools(btn('reset-settings','Reset appearance',true)))+
  section('Tracking scope','',
- check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+check('type-dungeon','Ludra and Sanctuary bosses','',true)+'<div hidden>'+check('feed','Community reports','Disabled in local-only mode.',true)+'</div>'+
+ check('type-corridor','Corridor Cores','',true)+check('type-abyss','Abyss bosses','',true)+'<div hidden>'+check('feed','Community reports','Disabled in local-only mode.',true)+'</div>'+
  '<details><summary>Advanced tracking & prediction</summary>'+field('Tracking limit',num('limit',1,8))+field('Short trend (s)',num('short',5,30))+field('Long trend (s)',num('medium',5,60))+'</details>')+'</div><p id="save-status" role="status"></p>',
  scripts(['/_sdk/a2.js','diagnostics.js','ui.js','catalog.js','logic.js','render.js','plugin.js'])
 );
