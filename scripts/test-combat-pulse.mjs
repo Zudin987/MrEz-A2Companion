@@ -382,7 +382,7 @@ console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive
   assert.deepEqual(P.restorePreferences(v),v);
  }
  const a=[0,25,50,100,150,200].map(shakeStrength=>P.shakeProfile({...p,shakeStrength},3,crit).amplitude);
- assert.equal(a[0],0);assert.equal(a[3],8);assert(a.every((x,i)=>!i||x>a[i-1]));
+ assert.equal(a[0],0);assert(Math.abs(a[3]-8*Math.sqrt(p.scale/100))<1e-9);assert(a.every((x,i)=>!i||x>a[i-1]));
  assert(a[5]<2*a[3]);assert(P.shakeProfile(p,4,crit).amplitude>a[3]);
  console.log("PASS Combat Flow, one-time v3 migration, nonlinear recoil and opt-in party defaults");
 }
