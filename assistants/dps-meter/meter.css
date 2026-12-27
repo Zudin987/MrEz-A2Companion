@@ -2167,7 +2167,8 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .meter.pause-aura .aura-motion :is(.aura-layer,.aura-layer>span,.name)::before,
 .meter.pause-aura .aura-motion :is(.aura-layer,.aura-layer>span,.name)::after{animation-play-state:paused!important}
 @media (prefers-reduced-motion:no-preference){
- .meter:not(.no-motion,.collapsed,.is-standby) .aura-motion:not(.is-exiting){
+ /* Aura motion is independent of ordinary row motion/performance protection. */
+.meter:not(.collapsed,.is-standby) .aura-motion:not(.is-exiting){
   & .aura-art::before{animation:aura-pan calc(var(--aura-cycle)*2.7) ease-in-out infinite alternate}
   & .aura-light::before{animation:var(--pulse) calc(var(--aura-cycle)*var(--rate,1)*.87) ease-in-out infinite}
   & .aura-layer::after{animation:aura-rim calc(var(--aura-cycle)*1.23) ease-in-out infinite alternate}
