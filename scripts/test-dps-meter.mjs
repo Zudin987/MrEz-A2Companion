@@ -691,7 +691,7 @@ console.log("PASS Global Season 2 boss enrage defaults");
  assert.ok(auraBarRule.includes("opacity:var(--fill-opacity)!important"),"Aura bar must consume shared effective opacity");
  assert.ok(!auraBarRule.includes("animation:none!important"),"Aura styling must not cancel live bar animation");
  assert.ok(css.includes("--fill-opacity:clamp(0,calc(var(--bar-opacity)*var(--v-intensity)),1)"),"shared opacity must include bar opacity and bar intensity");
- const effectiveBarOpacity=(barOpacity,panelOpacity,intensity)=>Math.max(0,Math.min(1,(barOpacity<0?panelOpacity*.84:barOpacity/100)*(intensity/100)));
+ const effectiveBarOpacity=(barOpacity,panelOpacity,intensity)=>Math.max(0,Math.min(1,(barOpacity<0?(panelOpacity/100)*.84:barOpacity/100)*(intensity/100)));
  for(const theme of "dragon divine thunder void frost astral phoenix jade tide sakura slipstream".split(" ")){
   assert.ok(css.includes("[data-aura="+theme+"]"),"theme CSS exists: "+theme);
   for(const opacity of [25,50,75,100])for(const intensity of [25,60,100]){
