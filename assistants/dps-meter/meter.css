@@ -937,18 +937,15 @@ body>.hud.detail-window.player-report{
 .meter.v-custom-gradient[data-bar-fill=gradient] .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--v-angle),var(--v-gradient-start),var(--v-gradient-end))}
 .meter[data-bar-fill=outline] .meter-row .meter-bar{background:transparent;box-shadow:inset 0 0 0 1px var(--job)}
 .meter[data-bar-fill=outline] .meter-row.dead .meter-bar{box-shadow:inset 0 0 0 1px #818894}
-.meter[data-bar-fill=pulse] .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--v-angle),#121b29,var(--job));animation:visual-pulse 2.4s ease-in-out infinite}
+.meter[data-bar-fill=pulse] .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--v-angle),#121b29,var(--job))}
 .meter[data-bar-direction=right][data-bar-shape=angle] .meter-bar{clip-path:polygon(0 0,100% 0,100% 100%,6px 100%)}
 .meter .meter-row .meter-bar{box-sizing:border-box;--fill-opacity:clamp(0,var(--bar-opacity),1);filter:var(--bar-light,none);opacity:var(--fill-opacity)}
-@keyframes visual-pulse{50%{opacity:calc(var(--fill-opacity)*.68)}}
 .meter.v-bar-radius .meter-row .meter-bar{border-radius:var(--v-bar-radius)}
 .meter:is(.v-bar-border,.v-bar-radius,[data-bar-fill=stripe],[data-bar-fill=segment]):is([data-bar-shape=original]) .meter-bar{width:calc(100% * var(--fill));transform:none;transition-property:width}
 .meter[data-bar-direction=right][data-bar-shape=original] .meter-row .meter-bar{left:auto;right:0}
 .meter[data-bar-shape=original]:not(.v-bar-border):not(.v-bar-radius):not([data-bar-fill=stripe],[data-bar-fill=segment],[data-bar-fill=outline]) .meter-bar{left:0}
 .meter .meter-row:not(.dead) .meter-bar::before,.meter .meter-row:not(.dead) .meter-bar::after{content:"";position:absolute;inset:0;border-radius:inherit}
 .meter.v-bar-border .meter-bar::before{box-shadow:inset 0 0 0 var(--v-border) color-mix(in srgb,var(--job) 88%,white)}
-.meter[data-bar-edge=line] .meter-bar::after{box-shadow:inset var(--bar-side) 0 0 var(--job)}
-.meter[data-bar-edge=glow] .meter-bar::after{box-shadow:inset 0 0 6px color-mix(in srgb,var(--job) 80%,white)}
 .meter:is([data-bar-fill=gloss],[data-bar-fill=metal],[data-bar-fill=glass]) .meter-row:not(.dead) .meter-bar::after{background:linear-gradient(rgba(255,255,255,var(--v-sheen)),transparent 34%)}
 .meter[data-row-style=flat] .meter-row:not(.dead){background:none;border-top:0;box-shadow:none}
 .meter[data-row-style=card] .meter-row:not(.dead){background:rgba(32,39,51,calc(.8 * var(--v-row-opacity)));box-shadow:inset 0 0 0 1px #b4bdcd33;border-radius:5px}
@@ -1466,7 +1463,7 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter[data-bar-fill=cut-crystal] .meter-row:not(.dead) .meter-bar{background:linear-gradient(180deg,color-mix(in srgb,var(--job) 65%,#aebecd),color-mix(in srgb,var(--job) 50%,#172333) 48%,color-mix(in srgb,var(--job) 75%,#253448) 49%,color-mix(in srgb,var(--job) 44%,#182335));box-shadow:none}
 .meter[data-bar-fill=cut-crystal] .meter-row:not(.dead) .meter-bar::before{background:linear-gradient(125deg,transparent 0 12%,rgba(255,255,255,calc(var(--v-texture)*.24)) 12% 25%,transparent 25% 42%,rgba(0,0,0,calc(var(--v-texture)*.24)) 42% 53%,rgba(255,255,255,calc(var(--v-texture)*.3)) 53% 66%,transparent 66% 85%,rgba(255,255,255,calc(var(--v-texture)*.15)) 85%);pointer-events:none}
 .meter[data-bar-fill=cut-crystal] .meter-row:not(.dead) .meter-bar::after{background:linear-gradient(180deg,rgba(255,255,255,calc(var(--v-sheen)*.5)),transparent 22% 76%,rgba(255,255,255,calc(var(--v-sheen)*.25)));pointer-events:none}
-.meter .meter-elemental-edge{display:none;position:absolute;inset:0 0 0 auto;width:calc(12px + 20px * var(--v-edge-intensity));max-width:100%;height:100%;pointer-events:none;opacity:calc(var(--v-edge-opacity)*var(--v-edge-intensity));background-position:right center;background-size:100% 100%;background-repeat:no-repeat;border-radius:inherit}
+.meter .meter-elemental-edge{display:none;position:absolute;inset:0 0 0 auto;width:var(--tip-width);max-width:100%;height:100%;pointer-events:none;opacity:var(--v-edge-opacity);background-position:right center;background-size:100% 100%;background-repeat:no-repeat;border-radius:inherit}
 .meter:is([data-bar-edge=fire],[data-bar-edge=water]) .meter-row:not(.dead) .meter-elemental-edge:not([hidden]){display:block}
 .meter[data-bar-edge=fire] .meter-elemental-edge{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2032%22%20preserveAspectRatio%3D%22xMaxYMid%20meet%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22f%22%3E%3Cstop%20stop-color%3D%22%23bc4421%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%22.65%22%20stop-color%3D%22%23f28a38%22%20stop-opacity%3D%22.8%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ffdf98%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23f)%22%20d%3D%22M0%2027C12%2027%2017%2019%2014%2013c7%203%209%202%2010-7%205%205%207%2011%204%2015%207-4%209-9%209-15%204%207%203%2017-2%2023H0Z%22%2F%3E%3Cpath%20d%3D%22M15%2028c9-1%2015-7%2016-14%205%206%203%2010%202%2014%22%20fill%3D%22none%22%20stroke%3D%22%23ffe4aa%22%20stroke-opacity%3D%22.85%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%209l1-3M32%204l1-2%22%20stroke%3D%22%23ffc77f%22%20stroke-width%3D%221.3%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E")}
 .meter[data-bar-edge=water] .meter-elemental-edge{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2032%22%20preserveAspectRatio%3D%22xMaxYMid%20meet%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22w%22%3E%3Cstop%20stop-color%3D%22%23307f99%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%22.7%22%20stop-color%3D%22%2364c9dd%22%20stop-opacity%3D%22.65%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23aaf2f5%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23w)%22%20d%3D%22M0%2027c10%200%2015-2%2019-9%205-9%2014-10%2018-4-6-1-10%203-8%208%203%204%207%202%2011-1v9H0Z%22%2F%3E%3Cpath%20d%3D%22M7%2027c7-1%2013-7%2017-13%204-5%209-6%2013-1-5-1-8%202-8%206%22%20fill%3D%22none%22%20stroke%3D%22%23ccfaff%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M25%206l2-3M35%207l2-2%22%20stroke%3D%22%23a9eff7%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E")}
@@ -2234,3 +2231,164 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 @keyframes aura-stars{to{transform:translateX(137px)}}
 @keyframes aura-feather{to{transform:translate(94px,-52px)}}
 @keyframes aura-wisp{45%{transform:translate(62px,-5px)}75%{transform:translate(103px,3px)}to{transform:translateX(137px)}}
+
+/* Meter materials. Preserve transform interpolation on plain bars, but use real
+   width on patterned surfaces so the grain and the bevel never stretch. */
+.meter[data-bar-shape=original]:is([data-bar-fill=brush-stroke],[data-bar-fill=metal],[data-bar-fill=cut-crystal],[data-bar-fill=deep-gem],[data-bar-fill=carbon],[data-bar-fill=ink],[data-bar-fill=frosted],[data-bar-fill=velvet],[data-bar-fill=satin]) .meter-row .meter-bar{
+ width:calc(100% * var(--fill));transform:none;transition-property:width
+}
+.meter[data-bar-direction=right][data-bar-shape=original]:is([data-bar-fill=brush-stroke],[data-bar-fill=metal],[data-bar-fill=cut-crystal],[data-bar-fill=deep-gem],[data-bar-fill=carbon],[data-bar-fill=ink],[data-bar-fill=frosted],[data-bar-fill=velvet],[data-bar-fill=satin]) .meter-row:not(.dead) .meter-bar{left:auto;right:0}
+.meter .meter-row:not(.dead) .meter-bar{
+ --low:color-mix(in srgb,var(--job) 28%,#09101e);
+ --mid:color-mix(in srgb,var(--job) 66%,#121927);
+ --high:color-mix(in srgb,var(--job) 76%,white);
+ --shade:rgb(0 6 20 / calc(.62 * var(--grain-depth)));
+ --gleam:rgb(255 255 255 / calc(.58 * var(--v-sheen)));
+ --fiber:rgb(255 255 255 / calc(.22 * var(--v-texture)));
+ --etch:rgb(0 4 13 / calc(.32 * var(--v-texture)));
+ overflow:hidden
+}
+.meter[data-bar-fill=solid] .meter-row:not(.dead) .meter-bar{background:var(--mid)}
+.meter[data-bar-fill=gradient]:not(.v-custom-gradient) .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--v-angle),var(--low),color-mix(in srgb,var(--job) 46%,#111a26) 45%,var(--mid))}
+.meter[data-bar-fill=outline] .meter-row:not(.dead) .meter-bar{box-shadow:inset 0 0 0 1px var(--mid),inset 0 1px var(--high)}
+.meter[data-bar-fill=minimal] .meter-row:not(.dead) .meter-bar{background:color-mix(in srgb,var(--job) 16%,transparent);box-shadow:inset 0 -2px var(--mid)}
+.meter[data-bar-fill=ink] .meter-row:not(.dead) .meter-bar::after{width:1px;background:var(--high)}
+.meter[data-bar-fill=gloss] .meter-row:not(.dead) .meter-bar{
+ background:radial-gradient(ellipse 65% 90% at 38% 0%,var(--gleam),transparent),linear-gradient(176deg,transparent 45%,var(--shade) 47%,transparent 88%),var(--mid)
+}
+.meter[data-bar-fill=metal] .meter-row:not(.dead) .meter-bar{
+ background:repeating-linear-gradient(179deg,var(--fiber),transparent 1px,var(--etch) 2px,transparent 3px 5px),
+ repeating-linear-gradient(91deg,transparent,var(--gleam) 36px,transparent 65px,var(--shade) 113px,transparent 154px),
+ linear-gradient(var(--high),var(--low) 37%,var(--mid) 64%,var(--low));box-shadow:inset 0 1px #fff5,inset 0 -1px #0007
+}
+.meter[data-bar-fill=glass] .meter-row:not(.dead) .meter-bar{
+ background:linear-gradient(115deg,transparent 22%,var(--gleam) 22.5%,transparent 39%),linear-gradient(var(--mid),var(--shade) 62%,var(--low));box-shadow:inset 0 1px var(--high),inset 0 -1px var(--mid)
+}
+.meter[data-bar-fill=light-glass] .meter-row:not(.dead) .meter-bar{
+ background:linear-gradient(170deg,#fff2,transparent 50%,var(--shade)),color-mix(in srgb,var(--job) 42%,transparent);box-shadow:inset 0 1px var(--gleam)
+}
+.meter[data-bar-fill=satin] .meter-row:not(.dead) .meter-bar{
+ background:repeating-linear-gradient(169deg,transparent 0 2px,var(--fiber) 3px),radial-gradient(ellipse 66% 165% at 28% -15%,var(--mid),transparent),linear-gradient(160deg,var(--shade),var(--low) 63%,var(--mid))
+}
+.meter[data-bar-fill=velvet] .meter-row:not(.dead) .meter-bar{
+ background:repeating-linear-gradient(62deg,var(--etch),transparent 1px 2px),radial-gradient(ellipse 45% 150% at 76% 110%,var(--mid),transparent),linear-gradient(110deg,var(--low),var(--shade) 55%,var(--low)),var(--low)
+}
+.meter[data-bar-fill=brush-stroke] .meter-row:not(.dead) .meter-bar{
+ background:repeating-linear-gradient(177deg,transparent 0 2px,var(--fiber) 3px,transparent 4px 8px,var(--etch) 9px),
+ repeating-linear-gradient(181deg,var(--etch),transparent 1px 3px,var(--fiber) 4px,transparent 5px 13px),
+ radial-gradient(ellipse 55% 60% at 63% 55%,var(--mid),transparent),linear-gradient(174deg,var(--shade),var(--mid) 35%,var(--low))
+}
+.meter:is([data-bar-fill=cut-crystal],[data-bar-fill=deep-gem]) .meter-row:not(.dead) .meter-bar::before{
+ background:conic-gradient(from 33deg at 41% 56%,transparent 0 9%,var(--fiber) 9% 19%,transparent 19% 32%,var(--etch) 32% 56%,var(--fiber) 56% 67%,transparent 67% 82%,var(--etch) 82%),
+ linear-gradient(134deg,transparent 0 35%,var(--gleam) 36%,transparent 37% 75%,var(--shade) 76%);
+ background-size:69px 100%,107px 100%
+}
+.meter[data-bar-fill=deep-gem] .meter-row:not(.dead) .meter-bar{
+ background:radial-gradient(ellipse 60% 96% at 52% 112%,var(--job),transparent),linear-gradient(var(--mid),var(--shade) 35%,var(--low)),#070d19;
+ box-shadow:inset 0 1px var(--high),inset 0 -2px var(--shade),inset 0 4px 9px #03091b77
+}
+.meter[data-bar-fill=frosted] .meter-row:not(.dead) .meter-bar{
+ background:radial-gradient(circle,var(--fiber) .6px,transparent 1px) 0 0/3px 4px,radial-gradient(circle,var(--etch) .5px,transparent 1px) 0 0/5px 3px,linear-gradient(135deg,#fff3,var(--shade)),color-mix(in srgb,var(--job) 52%,transparent);box-shadow:inset 0 1px #fff6
+}
+.meter[data-bar-fill=carbon] .meter-row:not(.dead) .meter-bar{
+ background:repeating-linear-gradient(130deg,var(--fiber),transparent 1px 3px),conic-gradient(var(--shade) 25%,transparent 0 50%,var(--shade) 0 75%,transparent 0) 0 0/9px 7px,var(--mid)
+}
+.meter[data-bar-fill=stripe] .meter-row:not(.dead) .meter-bar{background:repeating-linear-gradient(125deg,transparent 0 6px,var(--etch) 6.5px 10px,var(--fiber) 10.5px 11px),var(--mid)}
+.meter[data-bar-fill=segment] .meter-row:not(.dead) .meter-bar{background:repeating-linear-gradient(90deg,var(--fiber) 0 1px,transparent 1px 12px,rgb(0 0 0 / var(--v-texture)) 12px 13px),var(--mid)}
+.meter[data-bar-fill=energy] .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--shade),var(--low) 28%,var(--job) 48%,var(--high) 50%,var(--job) 53%,var(--low) 72%,var(--shade))}
+.meter[data-bar-fill=liquid] .meter-row:not(.dead) .meter-bar{background:radial-gradient(ellipse 70% 65% at 38% 100%,var(--job),transparent),linear-gradient(var(--shade),var(--mid) 36%,var(--low))}
+.meter[data-bar-fill=holographic] .meter-row:not(.dead) .meter-bar{background:linear-gradient(117deg,#91f4,transparent 24%,#6ef5 48%,transparent 63%,#f9b4),linear-gradient(var(--mid),var(--shade)),var(--low)}
+.meter:is([data-bar-fill=pulse],[data-bar-fill=energy],[data-bar-fill=liquid],[data-bar-fill=holographic]) .meter-row:not(.dead) .meter-bar::before{
+ background:linear-gradient(110deg,transparent 28%,rgb(255 255 255 / calc(.42 * var(--grain-depth))) 50%,transparent 72%);animation:meter-sweep 3.8s ease-in-out infinite
+}
+.meter[data-bar-fill=liquid] .meter-row:not(.dead) .meter-bar::before{background:radial-gradient(ellipse 55% 44% at 50% 42%,#bafaff55,transparent);animation:meter-swell 4s ease-in-out infinite alternate}
+.meter[data-bar-fill=holographic] .meter-row:not(.dead) .meter-bar::before{background:linear-gradient(125deg,transparent 25%,#b7efff44,var(--gleam),#efcaff44,transparent 75%);animation-duration:6s}
+@keyframes meter-sweep{0%{transform:translateX(-85%)}75%,100%{transform:translateX(85%)}}
+@keyframes meter-swell{from{transform:translate(-36%,18%)}to{transform:translate(38%,-12%)}}
+
+/* Endpoint is a child of the interpolated bar. Its own light never changes
+   the bar opacity or takes over the transform used for live DPS. */
+.meter:not([data-bar-edge=off]) .meter-row:not(.dead) .meter-elemental-edge:not([hidden]){
+ display:block;--tip:var(--edge-tint,var(--natural,var(--job)));
+ --hot:color-mix(in srgb,var(--tip),white calc(64% * var(--v-edge-intensity)));
+ --halo:color-mix(in srgb,var(--tip) calc(94% * var(--v-edge-intensity)),transparent);
+ overflow:hidden
+}
+.meter[data-edge-tint=class] .meter-row{--edge-tint:var(--class-hue)}
+.meter[data-edge-tint=material] .meter-row{--edge-tint:var(--job)}
+.meter .meter-row:not(.dead):nth-child(2n) .meter-elemental-edge:not([hidden]){--phase:-.77s}
+.meter .meter-row:not(.dead):nth-child(3n) .meter-elemental-edge:not([hidden]){--phase:-1.31s}
+.meter .meter-row:not(.dead):nth-child(5n) .meter-elemental-edge:not([hidden]){--phase:-1.88s}
+.meter.balanced-material .own[data-aura] .meter-elemental-edge{
+ --motes:0;opacity:calc(var(--v-edge-opacity) * .65)
+}
+.meter[data-bar-edge=line] .meter-elemental-edge{background:var(--hot)}
+.meter[data-bar-edge=glow] .meter-elemental-edge{width:100%;box-shadow:inset 0 0 var(--tip-width) var(--halo)}
+.meter[data-bar-edge=precision] .meter-elemental-edge{background:linear-gradient(90deg,var(--tip) 0 25%,#060e19 25% 60%,var(--hot) 60%)}
+.meter[data-bar-edge=light] .meter-elemental-edge{background:linear-gradient(90deg,transparent,var(--halo) 87%,var(--hot));box-shadow:inset -1px 0 white}
+.meter[data-bar-edge=fade] .meter-row:not(.dead) .meter-bar{
+ mask-image:linear-gradient(90deg,#000 0 max(0px,100% - var(--tip-width)),rgb(0 0 0 / calc(1 - var(--v-edge-opacity))))
+}
+.meter[data-bar-edge=fade][data-bar-direction=right] .meter-row:not(.dead) .meter-bar{mask-image:linear-gradient(270deg,#000 0 max(0px,100% - var(--tip-width)),rgb(0 0 0 / calc(1 - var(--v-edge-opacity))))}
+.meter[data-bar-edge=crystal] .meter-elemental-edge{background:conic-gradient(from 30deg at 62% 40%,var(--hot),var(--tip) 18%,var(--halo) 18% 39%,var(--hot) 39% 56%,transparent 56% 74%,var(--halo) 74%),linear-gradient(90deg,transparent,var(--tip));clip-path:polygon(12% 0,100% 0,100% 100%,35% 100%,0 72%,45% 34%)}
+.meter[data-bar-edge=frost] .meter-elemental-edge{--natural:#a6edff;background:repeating-conic-gradient(from 17deg at 100% 66%,var(--hot) 0 3deg,transparent 4deg 15deg),linear-gradient(90deg,transparent,var(--tip));mask-image:linear-gradient(90deg,transparent,#000)}
+.meter[data-bar-edge=fire] .meter-elemental-edge{--natural:#ff742e;--cycle:calc(var(--tip-cycle) * .44)}
+.meter[data-bar-edge=water] .meter-elemental-edge{--natural:#56daff;--cycle:calc(var(--tip-cycle) * 1.6)}
+.meter.tinted-edge:is([data-bar-edge=fire],[data-bar-edge=water]) .meter-elemental-edge{background:linear-gradient(100deg,transparent,var(--halo),var(--tip))}
+.meter[data-bar-edge=lightning] .meter-elemental-edge{--natural:#9775ff;background:linear-gradient(90deg,transparent,var(--halo))}
+.meter[data-bar-edge=divine] .meter-elemental-edge{--natural:#ffd980;background:radial-gradient(ellipse at right,var(--hot),var(--halo) 32%,transparent 72%)}
+.meter[data-bar-edge=shadow] .meter-elemental-edge{--natural:#26173d;background:radial-gradient(ellipse at right,var(--tip),transparent 80%)}
+.meter[data-bar-edge=aether] .meter-elemental-edge{--natural:#74f8df;background:linear-gradient(120deg,transparent 25%,var(--halo),transparent 68%,var(--tip))}
+.meter:is([data-bar-edge=fire],[data-bar-edge=water],[data-bar-edge=lightning],[data-bar-edge=divine],[data-bar-edge=shadow],[data-bar-edge=aether]) .meter-elemental-edge::before{
+ content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 86% 48%,var(--hot),var(--halo) 35%,transparent 70%);
+ animation:tip-breathe var(--cycle,var(--tip-cycle)) ease-in-out var(--phase,0s) infinite alternate
+}
+.meter[data-bar-edge=fire] .meter-elemental-edge::before{clip-path:polygon(0 12%,65% 30%,42% 0,100% 0,100% 100%,48% 89%,69% 72%,3% 60%,54% 53%);animation-name:tip-flame}
+.meter[data-bar-edge=water] .meter-elemental-edge::before{inset:-30% -6% -20% 24%;border-radius:50%;border-left:1px solid var(--hot);animation-name:tip-wave}
+.meter[data-bar-edge=lightning] .meter-elemental-edge::before{background:var(--hot);clip-path:polygon(69% 0,85% 0,48% 42%,83% 37%,31% 100%,55% 55%,24% 62%);animation-name:tip-arc}
+.meter[data-bar-edge=aether] .meter-elemental-edge::before{border-radius:70% 20%;border-bottom:1px solid var(--hot);animation-name:tip-wave}
+.meter:is([data-bar-edge=fire],[data-bar-edge=water],[data-bar-edge=divine],[data-bar-edge=shadow],[data-bar-edge=aether],[data-bar-edge=spark]) .meter-elemental-edge::after{
+ content:"";position:absolute;inset:-25% 0;opacity:var(--motes);
+ background:radial-gradient(circle at 25% 32%,var(--hot) 1px,transparent 1.3px),radial-gradient(circle at 64% 78%,var(--tip) .8px,transparent 1.2px);
+ background-size:var(--mote-spacing) 15px;animation:tip-drift var(--cycle,var(--tip-cycle)) ease-in-out var(--phase,0s) infinite alternate
+}
+.meter[data-bar-edge=water] .meter-elemental-edge::after{background-image:radial-gradient(circle at 33% 44%,transparent 1px,var(--hot) 1.5px,transparent 2px)}
+.meter[data-bar-edge=spark] .meter-row .meter-elemental-edge{opacity:0}
+.meter[data-bar-edge=spark] .meter-elemental-edge::after{animation:none}
+.meter.material-sample[data-bar-edge=spark] .meter-row .meter-elemental-edge{opacity:var(--v-edge-opacity)}
+@keyframes tip-drift{from{transform:translate(7%,13%)}to{transform:translate(-12%,-14%)}}
+@keyframes tip-flame{0%,68%{transform:scale(.8,1.2);opacity:.7}39%,100%{transform:translate(-12%,2%) scale(1.25,.91)}}
+@keyframes tip-wave{from{transform:translate(14%,8%) rotate(8deg)}to{transform:translate(-20%,-9%) rotate(-14deg)}}
+@keyframes tip-breathe{from{opacity:.4;transform:scale(.8)}to{opacity:.95;transform:scale(1.1)}}
+@keyframes tip-arc{0%,36%,44%,80%{opacity:.25}39%,47%,88%,100%{opacity:1;transform:translateX(-12%)}}
+.meter:is(.no-motion,.collapsed,.still-edge) .meter-elemental-edge::before,
+.meter:is(.no-motion,.collapsed,.still-edge) .meter-elemental-edge::after,
+.meter:is(.no-motion,.collapsed) .meter-bar::before{animation:none!important}
+@media(prefers-reduced-motion:reduce){
+ .meter .meter-bar::before,.meter .meter-elemental-edge::before,.meter .meter-elemental-edge::after{animation:none!important}
+}
+
+/* Settings thumbnails are isolated from live row sizing and motion. */
+.material-picker{min-width:0;grid-column:1/-1;padding:6px 0 14px}
+.material-title{display:flex;align-items:center;justify-content:space-between;margin-top:14px;border-top:1px solid #ffffff15;padding-top:10px}
+.material-title button{padding:3px 9px;font-size:11px;color:#bfccda;background:#ffffff08;border:1px solid #ffffff22;border-radius:5px}
+.material-title button:hover{color:#ffe0ab;border-color:#e4be80}
+.material-pairs .material-title{margin-bottom:9px}
+.material-picker .material-grid:has(> :nth-child(6):last-child){grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+.material-category{font-size:11px;color:#adbacb;margin:10px 0 5px;letter-spacing:.04em}
+.material-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr));gap:6px}
+.material-grid .material-choice{position:relative;display:grid;gap:5px;min-width:0;height:auto;padding:7px;background:#101722;border:1px solid #ffffff16;border-radius:7px;text-align:left;white-space:normal;font-size:11px;color:#c3cfe0}
+.material-grid .material-choice:is(:hover,:focus-visible){border-color:#94b4cf}
+.material-grid .material-choice[aria-pressed=true]{background:#27231d;border-color:#e4be80;color:#ffe2a9}
+.material-grid .material-choice[aria-pressed=true]::after{content:"✓";position:absolute;right:7px;top:6px;color:#ffda99}
+.material-choice .meter.material-sample{display:block;position:relative;width:100%;min-width:0;height:16px;background:#080e18;box-shadow:none;border:none;border-radius:3px;overflow:hidden;padding:0;--alpha:1;--bar-opacity:1;--v-angle:90deg;--fill:.77}
+.material-choice .meter.material-sample .meter-row{position:relative;display:block;height:100%;min-height:0;margin:0;border:0;padding:0;background:none}
+.material-choice .meter.material-sample .meter-bar{position:absolute;display:block;width:77%;transform:none;inset:0 auto 0 0;transition:none}
+.material-choice .meter.material-sample[data-bar-direction=right] .meter-bar{inset:0 0 0 auto}
+.material-choice:not(:hover,:focus-visible,[aria-pressed=true]) :is(.meter-bar,.meter-elemental-edge)::before,
+.material-choice:not(:hover,:focus-visible,[aria-pressed=true]) .meter-elemental-edge::after{animation:none!important}
+
+.materials-paused .meter .meter-bar::before,
+.materials-paused .meter .meter-elemental-edge::before,
+.materials-paused .meter .meter-elemental-edge::after{animation-play-state:paused!important}
+.material-grid:has(> :nth-child(5):last-child){grid-template-columns:repeat(auto-fit,minmax(min(100px,100%),1fr))}

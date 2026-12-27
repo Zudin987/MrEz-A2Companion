@@ -931,6 +931,23 @@ try{
   await appearancePage('presets');
   await tile.click();await commitLook(full);
  };
+ await appearancePage('style');
+ const swatches=meter.locator('.material-choice');
+ assert.equal(await swatches.count(),50);
+ assert(await swatches.evaluateAll(tiles=>tiles.every(tile=>{
+  const rect=tile.querySelector('.meter-bar').getBoundingClientRect();
+  return rect.width>0&&rect.height>0;
+ })),'All swatches need visible bar geometry');
+ const originalFill=await meter.locator('#barFill').inputValue();
+ const gem=meter.getByRole('button',{name:'Royal Gem',exact:true});
+ await gem.hover();
+ assert.equal(await liveSample.getAttribute('data-bar-fill'),'deep-gem');
+ assert.equal(await meter.locator('#barFill').inputValue(),originalFill,'Hover must not save');
+ await gem.click();
+ assert.equal(await meter.locator('#barEdge').inputValue(),'crystal');
+ await meter.locator('#visual-preview-state').selectOption('lengths');
+ assert.equal(await liveSample.locator('.meter-row:not(.is-exiting)').count(),5);
+ await meter.locator('#visual-preview-state').selectOption('normal');
  // Built-ins must replace an explicitly chosen share-length mode even in
  // appearance-only mode. Percent labels and the rest of display settings stay put.
  for(const [key,fill] of [['original','original'],['rounded','glass'],['combat','gradient'],['minimal','minimal'],['competitive','light-glass'],['high-contrast','solid'],['aurora','ink'],['standby-silk','satin'],['ember-atelier','brush-stroke'],['tideglass','cut-crystal']]){

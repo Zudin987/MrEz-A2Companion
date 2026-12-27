@@ -415,19 +415,98 @@ function setupAuraChoices(){
  select.closest(".setting").after(grid);
 }
 setupAuraChoices();
+// Use the live CSS for every swatch. Only deliberate activation writes preferences.
+const materialPairs=[
+ ["Obsidian Precision","ink","precision"],["Imperial Silk","satin","light"],
+ ["Royal Gem","deep-gem","crystal"],["Titanium","metal","precision"],
+ ["Celestial","light-glass","divine"],["Inferno","brush-stroke","fire"],
+ ["Tideglass","cut-crystal","water"],["Phantom","velvet","shadow"],
+ ["Arc Reactor","energy","lightning"],["Glacier","frosted","frost"],
+ ["Minimal Pro","minimal","off"],["Astral","glass","aether"]
+];
+const materialGroups={
+ barFill:{Essential:"original solid gradient minimal outline ink",Materials:"satin velvet metal gloss glass light-glass frosted deep-gem cut-crystal brush-stroke",Patterns:"stripe segment carbon",Animated:"energy pulse liquid holographic"},
+ barEdge:{Essential:"off line precision fade",Lighting:"light glow spark",Elemental:"fire water frost lightning crystal",Fantasy:"divine shadow aether"}
+};
+const swatches=[];
+let materialHover=null;
+function setupMaterials(){
+ const make=MeterRender.el,box=make("section","material-picker");
+ $("barIntensity").closest(".setting").title="Adjust bar brightness without changing transparency.";
+ $("edgeWidth").closest(".setting").title="Auto selects a width for each edge.";
+ $("edgeParticles").closest(".setting").title="Controls the spacing of particles within the edge.";
+ $("barFill").closest(".setting").before(box);
+ function choose(label,patch,grid){
+  const button=make("button","material-choice"),sample=make("span","meter material-sample");
+  button.type="button";sample.setAttribute("aria-hidden","true");
+  const row=make("span","meter-row"),bar=make("span","meter-bar");
+  bar.append(make("span","meter-elemental-edge"));row.append(bar);sample.append(row);
+  button.append(sample,make("span","material-label",label));grid.append(button);
+  swatches.push({button,sample,patch});
+  const enter=()=>{materialHover=patch;paintAppearance();};
+  const leave=()=>{if(materialHover===patch){materialHover=null;paintAppearance();}};
+  button.onpointerenter=enter;button.onpointerleave=leave;button.onblur=leave;
+  button.onfocus=()=>{if(button.matches(":focus-visible"))enter();};
+  button.onclick=()=>{materialHover=null;applyLook({...MeterLogic.appearance(prefs),...patch},appearanceBase);};
+ }
+ for(const [key,groups] of Object.entries(materialGroups)){
+  const select=$(key),title=make("div","material-title"),reset=make("button","","Reset");
+  select.closest(".setting").hidden=true;
+  reset.title="Restore tuning for the current selection";reset.type="button";reset.setAttribute("aria-label",key==="barFill"?"Reset material":"Reset edge");
+  reset.onclick=()=>{
+   const keys=key==="barFill"?["barTexture","barSheen","materialDepth"]:["edgeIntensity","edgeOpacity","edgeSpeed","edgeWidth","edgeColor","edgeTint","edgeParticles","effectSync"];
+   applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(keys.map(k=>[k,defaults[k]]))},appearanceBase);
+  };
+  title.append(make("strong","",key==="barFill"?"Bar fill":"Bar edge"),reset);box.append(title);
+  for(const [name,ids] of Object.entries(groups)){
+   const grid=make("div","material-grid");box.append(make("div","material-category",name),grid);
+   for(const id of ids.split(" "))choose([...select.options].find(o=>o.value===id).textContent,{[key]:id},grid);
+  }
+ }
+ const pairs=make("section","material-pairs"),grid=make("div","material-grid");
+ pairs.append(make("strong","material-title","Curated combinations"),grid);box.append(pairs);
+ for(const [name,barFill,barEdge] of materialPairs)choose(name,{barFill,barEdge},grid);
+}
+function syncMaterials(){
+ const job=MeterLogic.visualColor("cleric",prefs);
+ const rtl=prefs.barDirection==="right";
+ const angles={horizontal:rtl?"270deg":"90deg",reverse:rtl?"90deg":"270deg",vertical:"180deg",diagonal:rtl?"225deg":"135deg"};
+ for(const {button,sample,patch} of swatches){
+  const s={...prefs,...patch};
+  button.setAttribute("aria-pressed",String(Object.keys(patch).every(k=>prefs[k]===patch[k])));
+  sample.dataset.barFill=s.barFill;sample.dataset.barEdge=s.barEdge;sample.dataset.barDirection=s.barDirection;
+  sample.style.setProperty("--v-angle",angles[s.gradientDirection]);
+  sample.style.setProperty("--job",job);sample.style.setProperty("--class-hue",MeterLogic.color("cleric"));
+  sample.style.setProperty("--v-sheen",s.barSheen/100);sample.style.setProperty("--v-texture",s.barTexture/100);
+  sample.style.setProperty("--v-gradient-start",s.gradientStart);sample.style.setProperty("--v-gradient-end",s.gradientEnd);
+  sample.classList.toggle("v-custom-gradient",s.customGradient);
+  sample.classList.toggle("no-motion",s.animation==="instant"||!s.motion);
+  MeterRender.materialStyle(sample,s);
+ }
+}
 function paintAppearance(overrides={}){
- const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look=managed({...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...previewOverrides,...overrides});
+ const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look=managed({...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...previewOverrides,...overrides,...materialHover});
  for(const [theme,button] of auraChoices){
   button.setAttribute("aria-pressed",String(theme===look.auraTheme));
   MeterRender.stylePlate(button,look);
  }
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
  $("effective-theme").textContent=(comparing?"Previewing previous look · ":lookDraft?"Previewing changes to base · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,""))+" ("+themeScopeText(scope).toLowerCase()+" override; overridden base edits may not appear in game)":"base appearance");
- const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=$("visual-preview-size").disabled=stand;$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,fps:144,averageFps:132,jitter:4,performanceWindow:look.performanceWindow},MeterLogic.standbyLook({...look,standbyInfo:prefs.standbyInfo}));StandbyCard.setWallpaper(preview,wallpaper);return;}
- const count=Number($("visual-preview-size").value),scene=$("visual-preview-state").value,demo=MeterLogic.motionDemo(previewFrame,count,scene,look.auraTheme!=="off"),root=$("appearance-live-preview");
+ const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=stand;$("visual-preview-size").disabled=stand||$("visual-preview-state").value==="lengths";$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",ping:38,averagePing:40,fps:144,averageFps:132,jitter:4,performanceWindow:look.performanceWindow},MeterLogic.standbyLook({...look,standbyInfo:prefs.standbyInfo}));StandbyCard.setWallpaper(preview,wallpaper);return;}
+ const scene=$("visual-preview-state").value,count=scene==="lengths"?8:Number($("visual-preview-size").value),demo=MeterLogic.motionDemo(previewFrame,count,scene,look.auraTheme!=="off"),root=$("appearance-live-preview");
+ if(scene==="lengths"){
+  look.barBasis="leader";
+  demo.rows=[demo.rows.find(r=>r.own),...demo.rows.filter(r=>!r.own)].slice(0,5).map((r,i)=>{
+   const dps=[100000,75000,40000,10000,5000][i];
+   return {...r,dps,currentDps:dps,damage:dps*10,share:dps/2300,dead:i===4};
+  });
+  demo.duration=demo.elapsed=10000;demo.partySize=demo.rows.length;
+  demo.total=demo.rows.reduce((n,r)=>n+r.damage,0);
+  demo.partyAverageDps=demo.partyCurrentDps=demo.total/10;
+ }
  root.dataset.previewTick=String(previewFrame);
  // Synthetic raid fixture only; shared layout and real warning logic, no effect on capture.
- const raidDemo={...demo,mapId:600081,boss:true,groupSize:count,groupCoverage:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,initialHpPercent:100,staggerPercent:(previewFrame%10)*10};
+ const raidDemo={...demo,mapId:600081,boss:true,groupSize:demo.partySize,groupCoverage:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,initialHpPercent:100,staggerPercent:(previewFrame%10)*10};
  StandbyCard.setWallpaper(root,wallpaper);
  MeterRender.render(root,raidDemo,{...look,playerFilter:"all",enrageDurations:{"600081:42":scene==="warning"?Math.floor(demo.duration/1000)+15:465}});
 
@@ -511,7 +590,7 @@ function visualValue(key,value){
  if(key==="barBrightness")return String(value);
  if(value===-1&&key!=="letterSpacing")return "Auto";
  if(key==="letterSpacing")return (value/100).toFixed(2)+" em";
- return value+(/(Border|Radius|Icon|Gap|Spacing|Height)$/.test(key)?" px":"%");
+ return value+(/(Border|Radius|Icon|Gap|Spacing|Height|Width)$/.test(key)?" px":"%");
 }
 function syncRelevant(){
  const show=(key,yes)=>{$(key).closest(".setting").hidden=!yes;};
@@ -519,9 +598,16 @@ function syncRelevant(){
  for(const key of ["auraPlateStyle","auraPlateOpacity","auraPlateMotion","auraPlateTint"])show(key,prefs.auraPlate);
  show("auraPlateColor",prefs.auraPlate&&prefs.auraPlateTint==="custom");
  const fill=prefs.barFill,custom=prefs.customGradient&&fill==="gradient";
- show("barTexture",["segment","stripe","brush-stroke","cut-crystal"].includes(fill));
- for(const key of ["edgeIntensity","edgeOpacity"])show(key,["fire","water"].includes(prefs.barEdge));
- show("barSheen",["metal","gloss","glass","light-glass","cut-crystal"].includes(fill));
+ const edge=prefs.barEdge,animated=["fire","water","lightning","divine","shadow","aether","spark"].includes(edge);
+ syncMaterials();
+ show("barTexture",["segment","stripe","brush-stroke","cut-crystal","metal","carbon","frosted","velvet","satin","deep-gem"].includes(fill));
+ show("barSheen",["metal","gloss","glass","light-glass","cut-crystal","deep-gem","holographic"].includes(fill));
+ show("materialDepth",!["original","solid","outline","minimal","ink","gradient","stripe","segment"].includes(fill));
+ for(const key of ["edgeWidth","edgeOpacity"])show(key,edge!=="off");
+ for(const key of ["edgeIntensity","edgeTint"])show(key,!["off","fade"].includes(edge));
+ show("edgeColor",prefs.edgeTint==="custom"&&!["off","fade"].includes(edge));
+ for(const key of ["edgeSpeed","effectSync"])show(key,animated);
+ show("edgeParticles",animated&&edge!=="lightning");
  for(const key of ["trackColor","trackOpacity"])show(key,prefs.customTrack);
  for(const key of ["nameColor","ownNameColor","dpsColor","cpColor","shareColor","clockColor","totalColor"])show(key,prefs.customTextColors);
  show("customGradient",fill==="gradient");
@@ -1184,6 +1270,7 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
  const footer=MeterRender.el("div","editor-footer");footer.append($("preset-modified"),$("appearance-reset").parentElement,$("appearance-feedback"));visualOptions.append(footer);
  visualOptions.insertBefore($("look-review"),body);
  expandLooks(true);allLooks.hidden=true;$("visual-index").closest("label").hidden=true;visualOptions.querySelector(".ux-mode").hidden=true;
+ setupMaterials();
  const quickLook=MeterRender.el("section","meter-settings-group");
  quickLook.id="quick-look-controls";quickLook.append(MeterRender.el("h3","","Quick appearance"));
  for(const [id,label] of [["scale","Overlay scale"],["overall","Overlay opacity"],["opacity","Background opacity"],["quick-text-size","Text size"],["ownHighlight","Personal highlight"],["motion-preset","Motion preset"]]){

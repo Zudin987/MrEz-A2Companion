@@ -4,6 +4,10 @@ const MeterRender=(()=>{
  const missing=new Set(),states=new WeakMap();
  const ns="http://www.w3.org/2000/svg";const glyphs={lock:"M5 10V7a3 3 0 016 0v3M4 10h8v6H4z",unlock:"M5 10V7a3 3 0 015.5-1.7M4 10h8v6H4z",settings:"M8 2v2m0 8v2M2 8h2m8 0h2M3.8 3.8l1.4 1.4m5.6 5.6 1.4 1.4m0-8.4-1.4 1.4m-5.6 5.6-1.4 1.4M8 5a3 3 0 100 6 3 3 0 000-6z",collapse:"M3 8h10",expand:"M3 8h10M8 3v10",hide:"M4 4l8 8m0-8-8 8",tracking:"M2.5 4h11M2.5 8h11M2.5 12h11M6 2v4M10 6v4M5 10v4",metric:"M3 5h10M3 8h7M3 11h4",reset:"M3 8a5 5 0 115 5M3 3v5h5"};
  function glyph(key){const s=document.createElementNS(ns,"svg");s.setAttribute("viewBox","-1 -1 18 18");s.setAttribute("aria-hidden","true");const p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({d:glyphs[key],fill:"none",stroke:"currentColor","stroke-width":"1.5","stroke-linecap":"round","stroke-linejoin":"round"}))p.setAttribute(k,v);s.append(p);return s;}
+ // Pause decorative work immediately even if capture stops producing frames.
+ const syncMaterialVisibility=()=>document.documentElement.classList.toggle("materials-paused",document.hidden);
+ document.addEventListener("visibilitychange",syncMaterialVisibility);
+ syncMaterialVisibility();
  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
  function motion(p){return p.animation!=="instant"&&p.motion!==false&&!reduced.matches;}
  function time(ms,p){return MeterLogic.motionDuration(ms,p);}
@@ -28,6 +32,16 @@ const MeterRender=(()=>{
   const prev=entry.motionPrevious,cur={fight:ctx.fight,metric,place:i,dead:!!r.dead,damage:r.damage,dps:r.currentDps??r.dps,fill,value:r[metric]};
   entry.motionPrevious=cur;
   const eligible=ctx.active&&p.motionIntensity>0&&!r.dead,old=prev&&prev.fight===cur.fight&&prev.metric===metric?prev:null;
+  if(entry.edge.effect&&(p.barEdge!=="spark"||!eligible||!p.edgeSpeed||!p.edgeParticles||!motion(p))){
+   entry.edge.effect.cancel();entry.edge.effect=null;
+  }
+  if(p.barEdge==="spark"&&eligible&&old&&fill-old.fill>.035&&ctx.budget>0&&p.edgeSpeed&&p.edgeParticles&&motion(p)){
+   ctx.budget--;
+   entry.edge.effect?.cancel();
+   const distance=p.barDirection==="right"?10:-10;
+   entry.edge.effect=entry.edge.animate([{translate:"0px",opacity:p.edgeOpacity/100},{translate:distance+"px",opacity:0}],
+    {duration:460*100/p.edgeSpeed*(p.effectSync?100/p.motionSpeed:1),easing:"ease-out"});
+  }
   if(entry.aura||!ctx.active||!p.motionIntensity){for(const node of [entry.line,entry.flare,entry.trail,entry.metric,entry.rank])for(const k of ["effect","numberFx"])node[k]?.cancel();return;}
   if(!old)return;
   const strength=p.motionIntensity/100,delta=Number.isFinite(old.dps)&&old.dps>0&&Number.isFinite(cur.dps)?(cur.dps-old.dps)/old.dps:0;
@@ -225,7 +239,7 @@ const MeterRender=(()=>{
   entry.data=r;entry.line.classList.toggle("own",r.own===true);entry.line.classList.toggle("dead",r.dead===true);entry.line.title=r.dead?"Dead · "+(r.deaths||0)+" deaths":(r.deaths||0)+" deaths";
   const job=MeterLogic.job(r.job);
   const key=Object.hasOwn(iconFiles,job)?job:"unknown";
-  const visual=prefs.palette[key]??=MeterLogic.visualColor(key,prefs);if(entry.visual!==visual){entry.visual=visual;entry.line.style.setProperty("--job",visual);}if(job!==entry.job){entry.job=job;entry.icon.title=MeterLogic.displayJob(job)||"Unknown class";entry.icon.textContent=MeterLogic.displayJob(job).slice(0,1)||"?";
+  const visual=prefs.palette[key]??=MeterLogic.visualColor(key,prefs);if(entry.visual!==visual){entry.visual=visual;entry.line.style.setProperty("--job",visual);}if(job!==entry.job){entry.line.style.setProperty("--class-hue",MeterLogic.color(job));entry.job=job;entry.icon.title=MeterLogic.displayJob(job)||"Unknown class";entry.icon.textContent=MeterLogic.displayJob(job).slice(0,1)||"?";
    if(iconFiles[job]&&!missing.has(job)){const img=el("img");img.alt=MeterLogic.displayJob(job)||job;img.decoding="async";img.onload=()=>{if(entry.job===job)entry.icon.replaceChildren(img)};img.onerror=()=>missing.add(job);img.src="assets/classes/"+iconFiles[job]+".png";}}
   if(entry.aura||r.own===true)syncAura(entry,r,prefs,ctx.auraActive);
   if(entry.aura||r.dead||!r.own||!ctx.active||prefs.ownHighlight==="off"||prefs.highlightAnimation!=="rank")entry.flash?.cancel();
@@ -251,6 +265,22 @@ const MeterRender=(()=>{
  }
  const fonts={default:'"Segoe UI Variable","Segoe UI",system-ui,sans-serif',segoe:'"Segoe UI",sans-serif',arial:'Arial,sans-serif',bahnschrift:'Bahnschrift,"Segoe UI",sans-serif',trebuchet:'"Trebuchet MS",sans-serif',georgia:'Georgia,serif',verdana:'Verdana,sans-serif',tahoma:'Tahoma,sans-serif',consolas:'Consolas,monospace'};
  const layout=new WeakMap();
+ // Share paint parameters between the real meter and the small gallery samples.
+ function materialStyle(root,s){
+  const speed=s.edgeSpeed*(s.effectSync?s.motionSpeed/100:1);
+  const width=s.edgeWidth<0?({line:1,precision:3,glow:6}[s.barEdge]||24):Math.max(1,s.edgeWidth);
+  const tint=s.edgeTint==="custom"?s.edgeColor:"";
+  root.dataset.edgeTint=s.edgeTint;
+  root.classList.toggle("balanced-material",s.effectBalance);
+  root.classList.toggle("still-edge",!speed);
+  root.classList.toggle("tinted-edge",s.edgeTint!=="auto");
+  const vars={
+   "--edge-tint":tint||"", "--tip-width":width+"px", "--tip-cycle":(180/Math.max(1,speed))+"s",
+   "--grain-depth":s.materialDepth/100, "--mote-spacing":(36-s.edgeParticles*.25)+"px",
+   "--motes":s.edgeParticles?1:0,"--v-edge-intensity":s.edgeIntensity/100,"--v-edge-opacity":s.edgeOpacity/100
+  };
+  for(const [k,v] of Object.entries(vars))root.style.setProperty(k,v);
+ }
  function applyAppearance(root,prefs){
   const opacity=Number(prefs.opacity),overall=Number(prefs.overall),scale=Number(prefs.scale);
   const sig=[opacity,overall,scale,prefs.width,prefs.lock].join("/");
@@ -280,6 +310,7 @@ const MeterRender=(()=>{
   if(!style||MeterLogic.appearanceKeys.some(k=>state.tokens[k]!==prefs[k])){
    state.tokens=Object.fromEntries(MeterLogic.appearanceKeys.map(k=>[k,prefs[k]]));
    style=state.style={...MeterLogic.appearanceDefaults,...MeterLogic.appearance(prefs),palette:Object.create(null)};
+  materialStyle(root,style);
   const header=MeterLogic.headerPresentation(style);
   root.classList.toggle("hp-strip",header.strip);
   root.dataset.groupDpsSize=header.size;
@@ -290,7 +321,7 @@ const MeterRender=(()=>{
 
  const rtl=style.barDirection==="right";
  const weights={normal:400,medium:500,semibold:600,bold:750},angles={horizontal:rtl?"270deg":"90deg",reverse:rtl?"90deg":"270deg",vertical:"180deg",diagonal:rtl?"225deg":"135deg"};
- const vars={"--bar-light":style.barIntensity===100?"none":"brightness(var(--v-intensity,1))","--v-panel-surface":style.panelSurfaceOpacity<0?"":style.panelSurfaceOpacity/100,"--v-relay-header":style.relayHeaderOpacity<0?"":style.relayHeaderOpacity/100,"--v-relay-hp-height":style.relayHpHeight+"px","--v-relay-hp-opacity":style.relayHpOpacity/100,"--v-relay-hp-color":style.relayHpColor,"--v-column-space":style.columnSpacing<0?"":style.columnSpacing+"px","--v-edge-intensity":style.edgeIntensity/100,"--v-edge-opacity":style.edgeOpacity/100,"--v-gauge-end":style.gaugeFade/100,"--v-track-color":style.trackColor,"--v-track-opacity":style.trackOpacity+"%","--v-nameColor":style.nameColor,"--v-ownNameColor":style.ownNameColor,"--v-dpsColor":style.dpsColor,"--v-cpColor":style.cpColor,"--v-shareColor":style.shareColor,"--v-clockColor":style.clockColor,"--v-totalColor":style.totalColor, "--v-font":style.fontFamily==="default"?"":fonts[style.fontFamily],"--v-number-font":style.numberFont==="default"?"":fonts[style.numberFont],"--v-weight":weights[style.fontWeight]||"","--v-num-weight":weights[style.numberWeight]||"","--v-name-size":style.nameSize/100,"--v-number-size":style.numberSize/100,"--v-small-size":style.smallSize/100,"--v-header-size":style.headerSize/100,"--v-letter":style.letterSpacing/100+"em","--v-text":style.textContrast/100,"--v-angle":angles[style.gradientDirection],"--v-intensity":style.barIntensity/100,"--v-texture":style.barTexture/100,"--v-sheen":style.barSheen/100,"--v-border":style.barBorder+"px","--v-bar-radius":style.barRadius<0?"":style.barRadius+"px","--v-row-opacity":style.rowOpacity/100,"--v-row-gap":style.rowGap<0?"":style.rowGap+"px","--v-row-radius":style.rowRadius<0?"":style.rowRadius+"px","--v-row-border":style.rowBorder+"px","--v-hover":style.hoverBrightness/100,"--v-highlight":style.highlightColor,"--v-highlight-strength":style.highlightStrength+"%","--v-panel":style.panelColor,"--v-panel-tint":style.panelTint+"%","--v-panel-radius":style.panelRadius<0?"":style.panelRadius+"px","--v-panel-border":style.panelBorder<0?"":style.panelBorder+"px","--v-panel-edge":style.panelBorderColor,"--v-accent":style.accentColor,"--v-accent-strength":style.accentStrength+"%","--v-darkness":Math.abs(style.backgroundDarkness-100)*2+"%","--v-dark-target":style.backgroundDarkness>100?"black":"#d7e0e8","--v-icon":style.iconSize/100,"--v-gradient-start":MeterLogic.visualColor("",style,style.gradientStart),"--v-gradient-end":MeterLogic.visualColor("",style,style.gradientEnd)};
+ const vars={"--bar-light":style.barIntensity===100?"none":"brightness(var(--v-intensity,1))","--v-panel-surface":style.panelSurfaceOpacity<0?"":style.panelSurfaceOpacity/100,"--v-relay-header":style.relayHeaderOpacity<0?"":style.relayHeaderOpacity/100,"--v-relay-hp-height":style.relayHpHeight+"px","--v-relay-hp-opacity":style.relayHpOpacity/100,"--v-relay-hp-color":style.relayHpColor,"--v-column-space":style.columnSpacing<0?"":style.columnSpacing+"px","--v-gauge-end":style.gaugeFade/100,"--v-track-color":style.trackColor,"--v-track-opacity":style.trackOpacity+"%","--v-nameColor":style.nameColor,"--v-ownNameColor":style.ownNameColor,"--v-dpsColor":style.dpsColor,"--v-cpColor":style.cpColor,"--v-shareColor":style.shareColor,"--v-clockColor":style.clockColor,"--v-totalColor":style.totalColor, "--v-font":style.fontFamily==="default"?"":fonts[style.fontFamily],"--v-number-font":style.numberFont==="default"?"":fonts[style.numberFont],"--v-weight":weights[style.fontWeight]||"","--v-num-weight":weights[style.numberWeight]||"","--v-name-size":style.nameSize/100,"--v-number-size":style.numberSize/100,"--v-small-size":style.smallSize/100,"--v-header-size":style.headerSize/100,"--v-letter":style.letterSpacing/100+"em","--v-text":style.textContrast/100,"--v-angle":angles[style.gradientDirection],"--v-intensity":style.barIntensity/100,"--v-texture":style.barTexture/100,"--v-sheen":style.barSheen/100,"--v-border":style.barBorder+"px","--v-bar-radius":style.barRadius<0?"":style.barRadius+"px","--v-row-opacity":style.rowOpacity/100,"--v-row-gap":style.rowGap<0?"":style.rowGap+"px","--v-row-radius":style.rowRadius<0?"":style.rowRadius+"px","--v-row-border":style.rowBorder+"px","--v-hover":style.hoverBrightness/100,"--v-highlight":style.highlightColor,"--v-highlight-strength":style.highlightStrength+"%","--v-panel":style.panelColor,"--v-panel-tint":style.panelTint+"%","--v-panel-radius":style.panelRadius<0?"":style.panelRadius+"px","--v-panel-border":style.panelBorder<0?"":style.panelBorder+"px","--v-panel-edge":style.panelBorderColor,"--v-accent":style.accentColor,"--v-accent-strength":style.accentStrength+"%","--v-darkness":Math.abs(style.backgroundDarkness-100)*2+"%","--v-dark-target":style.backgroundDarkness>100?"black":"#d7e0e8","--v-icon":style.iconSize/100,"--v-gradient-start":MeterLogic.visualColor("",style,style.gradientStart),"--v-gradient-end":MeterLogic.visualColor("",style,style.gradientEnd)};
  for(const [key,value] of Object.entries(vars))root.style.setProperty(key,String(value));root.classList.toggle("v-panel-radius",style.panelRadius>=0);root.classList.toggle("v-panel-border",style.panelBorder>=0);root.classList.toggle("v-row-gap",style.rowGap>=0);root.classList.toggle("v-custom-gradient",style.customGradient);root.classList.toggle("v-panel-tinted",style.panelTint>0);root.classList.toggle("v-protect",style.lowOpacityProtection);root.classList.toggle("v-typography",style.fontFamily!=="default"||style.numberFont!=="default"||style.fontWeight!=="original"||style.numberWeight!=="original"||style.nameSize!==100||style.numberSize!==100||style.smallSize!==100||style.headerSize!==100||style.letterSpacing!==0);root.classList.toggle("v-custom-font",style.fontFamily!=="default");root.classList.toggle("v-custom-number",style.numberFont!=="default");root.classList.toggle("v-custom-accent",style.accentColor!=="#dcc896"||style.accentStrength!==100);root.classList.toggle("v-dark-panel",style.backgroundDarkness!==100);root.classList.toggle("v-adjusted-text",style.textContrast!==100);root.classList.toggle("v-bar-border",style.barBorder>0);root.classList.toggle("v-bar-radius",style.barRadius>=0&&!["angle","bevel"].includes(style.barShape));
   root.classList.toggle("v-gauge-fade",style.gaugeFade<100);root.classList.toggle("v-custom-track",style.customTrack);root.classList.toggle("v-text-palette",style.customTextColors);
   root.classList.toggle("custom-edge",style.panelBorderColor!=="#68778a");
@@ -499,7 +530,7 @@ const MeterRender=(()=>{
   if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
- return {fonts,render,el,stylePlate,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
+ return {fonts,render,el,materialStyle,stylePlate,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
 })();
 const MeterDetails=(()=>{
  const E=MeterRender.el,fmt=MeterLogic.fmt,rate=x=>Number.isFinite(x)?x.toFixed(1)+"%":"—",num=x=>Number.isFinite(x)?Math.round(x).toLocaleString("en-US"):"—";
