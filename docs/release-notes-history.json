@@ -72,5 +72,6 @@
   "1.1.2": "- Fixed updater installation, elevation and error handling.\n- Install manually over the existing app if the old updater fails.",
   "1.1.1": "- Added regional event and boss timers.\n- Added ping, jitter and FPS histories.",
   "1.0.0": "- First public Windows release.\n- Includes Raid Assistant, Ludra Bingo, offline voices, Objective Overlay, Black Cloud Shop, Hidden Cube and preview invitation alerts.",
-  "1.15.32": "Selected highlights: improved PvP assist attribution and official Abyss assist totals; weekly boss HP/stat decoding and Global Dramata stage history; Combat Pulse adaptive stacking, styles and scaling; expanded Dynamic Aura cosmetics; draggable Cleric Helper previews and native party alignment; corrected Deep Sea Pydeon rotation/reversal callouts and offline voice. This is not an exhaustive change list."
+  "1.15.32": "Selected highlights: improved PvP assist attribution and official Abyss assist totals; weekly boss HP/stat decoding and Global Dramata stage history; Combat Pulse adaptive stacking, styles and scaling; expanded Dynamic Aura cosmetics; draggable Cleric Helper previews and native party alignment; corrected Deep Sea Pydeon rotation/reversal callouts and offline voice. This is not an exhaustive change list.",
+  "1.15.33": "Improved live DPS Meter bar and number transitions, retained smooth player-rank movement, fixed Dynamic Aura live animations, and verified Combat Pulse frame-batched effects. Visual-only changes; combat calculations unchanged."
 }
