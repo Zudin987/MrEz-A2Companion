@@ -218,3 +218,35 @@ mod tests {
         assert!(plan(&shop, &mut lists(), IDS).is_err());
     }
 }
+
+// The Settings window can opt the current Windows user into launching this
+// installed executable. Never accept a command line or a file path from JS.
+#[tauri::command]
+pub(crate) async fn companion_launch_at_login(window:tauri::WebviewWindow, enabled:Option<bool>)->Result<bool,String>{
+    if window.label()!="settings"{return Err("Open Companion Settings first.".into())}
+    #[cfg(not(windows))]
+    {let _=enabled;Err("Available on Windows only.".into())}
+    #[cfg(windows)]
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::os::windows::process::CommandExt;
+        use std::process::Command;
+        let system=std::env::var_os("SystemRoot").ok_or("Windows folder unavailable")?;
+        let tool=std::path::PathBuf::from(system).join("System32").join("reg.exe");
+        let key=r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        let name="MrEz A2Companion";
+        let run=|args:&[&str]|Command::new(&tool).args(args).creation_flags(0x08000000).output().map_err(|e|e.to_string());
+        let current=run(&["query",key,"/v",name])?;
+        if let Some(enable)=enabled {
+            let result=if enable {
+                let app=std::env::current_exe().map_err(|e|e.to_string())?;
+                let path=app.to_str().ok_or("Unsupported application path")?;
+                run(&["add",key,"/v",name,"/t","REG_SZ","/d",&format!("\"{path}\""),"/f"])?
+            }else{
+                if !current.status.success(){return Ok(false)}
+                run(&["delete",key,"/v",name,"/f"])?
+            };
+            if !result.status.success(){return Err("Windows could not change this login preference.".to_owned())}
+            Ok(enable)
+        }else{Ok(current.status.success())}
+    }).await.map_err(|e|e.to_string())?
+}

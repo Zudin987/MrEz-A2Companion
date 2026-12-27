@@ -165,6 +165,7 @@ try{
    if(command==='companion_update_install'){window.testUpdateInstallCalls=(window.testUpdateInstallCalls||0)+1;return null;}
    if(command==='companion_probe_result')return {state:'idle'};
    if(command==='companion_workspace_export')return 'MrEz-workspace-123.json';
+   if(command==='companion_launch_at_login')return args.enabled??false;
    if(command==='companion_presentation'){window.presentation=args;return null;}
    if(command==='companion_party_preferences'){
     window.partyPrefs??={enabled:true,sound:true,volume:65,interval:5,tone:'doublePing',events:Array.from({length:10},(_,i)=>({enabled:true,repeat:i===5}))};

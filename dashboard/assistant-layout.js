@@ -16,6 +16,40 @@
  window.a2?.on?.("companionComfort",value=>{
   if(Number.isFinite(value?.volume))window.companionVolume=Math.min(100,Math.max(0,value.volume))/100;
  });
+ // Transfer only presentational controls. Do not send game data, names,
+ // tracking policy, calibration, file paths or notification permissions.
+ const sizes=["scale","size","pulse-scale","pulse-partyScale","lock","locked","pulse-partyLock"];
+ const presentation=[...sizes,"opacity","overall","pulse-opacity","pulse-partyOpacity","pulse-shakeStrength","pulse-partyShake",
+  "cp","share","showNow","showDamage","showParty","showPrediction","showPerformance","playerFilter","metric",
+  "visibilityMode","preserveEncounter","inkContrast","accessiblePace","meterKeys","performanceWindow",
+  "auraTheme","auraSpeed","auraIntensity","motion-preset","barFill","barBasis","percentBasis","ownHighlight",
+  "pulse-format","pulse-font","pulse-duration","pulse-reducedMotion","cooldown-layout","buff-layout","horizon","lead-minutes","volume"];
+ window.a2?.on?.("companionDisplayProfile",request=>{
+  if(!Number.isSafeInteger(request?.ticket)||stopped)return;
+  const values={},keys=request.layout?sizes:presentation;
+  const sources=roots();
+  for(const key of keys){
+   const field=sources.map(root=>root.getElementById(key)).find(Boolean);
+   if(!field||field.disabled||!["checkbox","select-one","range"].includes(field.type))continue;
+   const value=field.type==="checkbox"?field.checked:field.value;
+   if(value===""||value==="custom")continue;
+   values[key]=value;
+   if(!request.patch||!Object.hasOwn(request.patch,key))continue;
+   const next=request.patch[key];
+   if(next===value||typeof next!==typeof value)continue;
+   if(field.type==="checkbox")field.checked=next;
+   else{
+    if(next==="custom"||next===""||next.length>80)continue;
+    if(field.type==="select-one"&&![...field.options].some(o=>!o.disabled&&o.value===next))continue;
+    if(field.type==="range"&&(!Number.isFinite(Number(next))||Number(next)<Number(field.min)||Number(next)>Number(field.max)))continue;
+    field.value=next;
+    if(field.value!==next){field.value=value;continue;}
+    if(field.type==="range")field.dispatchEvent(new Event("input",{bubbles:true}));
+   }
+   field.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  window.parent.postMessage({companionDisplayReply:request.ticket,values},"*");
+ });
  const pageRoutes=new WeakMap();
  function organize(root){
   const q=sel=>root.querySelector(sel),get=id=>root.getElementById(id);

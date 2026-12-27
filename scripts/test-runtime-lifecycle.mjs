@@ -115,3 +115,34 @@ console.log("PASS Event Timer handle: visible, notice-only, empty, restored and 
  windowEvents.get("pagehide")();await push(800);assert.equal(sizes().at(-1).height,380,"Disposed detail window must not resize");
 }
 console.log("PASS Player Details auto-fit: grow-only live geometry, no height acknowledgement loop, explicit shrink and teardown");
+
+// The same bridge handles local layouts and cross-PC display transfers.
+{
+ const layout=fs.readFileSync(new URL("../dashboard/assistant-layout.js",import.meta.url),"utf8");
+ const section=layout.slice(layout.indexOf(" const sizes=["),layout.indexOf(" const pageRoutes="));
+ const fields={
+  lock:{type:"checkbox",checked:false},
+  share:{type:"checkbox",checked:true},
+  scale:{type:"range",value:"90",min:"65",max:"140"},
+  retention:{type:"select-one",value:"never"},
+  overlay:{type:"checkbox",checked:false},
+  "capture-abyss":{type:"checkbox",checked:false},
+  "meterKeys":{type:"select-one",value:"alt",options:[{value:"alt"},{value:"off"}]}
+ };
+ let listener,reply;
+ for(const field of Object.values(fields))field.dispatchEvent=()=>{};
+ vm.runInNewContext(section,{window:{a2:{on:(_,fn)=>listener=fn},parent:{postMessage:value=>reply=value}},
+  roots:()=>[{getElementById:key=>fields[key]}],stopped:false,Event});
+ listener({ticket:1,layout:true,patch:{lock:true,share:false,scale:"125",overlay:true}});
+ assert.equal(reply.values.lock,false);
+ assert.equal(fields.lock.checked,true);
+ assert.equal(fields.scale.value,"125");
+ assert.equal(fields.share.checked,true);
+ assert.equal(fields.overlay.checked,false);
+ listener({ticket:2,layout:false,patch:{share:false,scale:"900",retention:"day","capture-abyss":true,meterKeys:"unknown"}});
+ assert.equal(fields.scale.value,"125");assert.equal(fields.share.checked,false);
+ assert.equal(fields.retention.value,"never");assert.equal(fields["capture-abyss"].checked,false);
+ assert.equal(fields.meterKeys.value,"alt");
+ assert(!Object.hasOwn(reply.values,"retention"));
+ console.log("PASS display transfer isolates tracking, storage and layout scope");
+}

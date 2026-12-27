@@ -1151,6 +1151,16 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
   for(const key of keys){const row=$(key).closest(".setting");groups[index].querySelector("summary").after(row);}
  }
  const motionSection=$("motion-effects");
+ const fineMotion=$("motion-controls"),moreMotion=MeterRender.el("button","","Customize motion");
+ moreMotion.type="button";moreMotion.setAttribute("aria-controls",fineMotion.id);
+ function expandMotion(open){
+  fineMotion.hidden=!open;
+  moreMotion.setAttribute("aria-expanded",String(open));
+  moreMotion.textContent=open?"Hide motion details":"Customize motion";
+ }
+ moreMotion.onclick=()=>expandMotion(fineMotion.hidden);
+ fineMotion.before(moreMotion);expandMotion(false);
+ $("motion-preset").addEventListener("change",()=>{if($("motion-preset").value==="custom")expandMotion(true);});
  for(const key of ["animation","highlightAnimation"])motionSection.querySelector("#motion-controls").prepend($(key).closest(".setting"));
  groups[0].querySelector("summary").textContent="Layout";
  const saved=$("saved-looks").closest("details");
@@ -1213,7 +1223,7 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
   ["boss","Boss HP",[bossSettings]]
  ]);
  for(const detail of settingsBody.querySelectorAll("details"))if(detail!==readability&&detail!==idle)plain(detail);
- window.revealMeterEditor=node=>{if(appearance.reveal(node)){syncPreview();return;}preferences.reveal(node);};
+ window.revealMeterEditor=node=>{if(fineMotion.contains(node))expandMotion(true);if(appearance.reveal(node)){syncPreview();return;}preferences.reveal(node);};
 })();
 const changed=MeterRender.el("section","editor-changes");changed.id="look-changes";changed.hidden=true;
 const changesHeading=MeterRender.el("h3","","Modified settings");changesHeading.tabIndex=-1;
