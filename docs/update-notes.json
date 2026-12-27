@@ -872,5 +872,23 @@
       "where": "Raid Assistant",
       "change": "Fixed Deep Sea Pydeon rotation and reversal callouts; removed false wall warning and added voice 300."
     }
+  ],
+  "1.15.33": [
+    {
+      "where": "DPS Meter",
+      "change": "Smoothed live damage bars, DPS numbers and player-rank transitions."
+    },
+    {
+      "where": "Dynamic Aura",
+      "change": "Fixed animated aura effects not playing on the live DPS Meter overlay."
+    },
+    {
+      "where": "Combat Pulse",
+      "change": "Verified frame-batched hit rendering and independent visual effect playback."
+    },
+    {
+      "where": "Performance",
+      "change": "Visual-only animation improvements; combat values and DPS calculations are unchanged."
+    }
   ]
 }
