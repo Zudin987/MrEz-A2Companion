@@ -20,7 +20,7 @@ body>.meter.hud{zoom:var(--scale);max-width:none;overflow:hidden}
 .meter-footer{display:flex;justify-content:space-between;align-items:center;gap:7px;min-height:22px;padding:3px 14px 2px 4px;margin-top:2px;border-top:1px solid #aabed23a;font-size:10px;color:#bdcbd7}.meter-footer>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meter-footer strong{font-size:12px;color:var(--gold);font-weight:600;margin-left:4px}.meter-footer .fps strong{color:#edf2f5}.meter-footer .ping strong{color:#b9dba1}
 .meter-empty{padding:8px;text-align:center;color:#cbd8e3;font-size:11px}
 .meter-content{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .18s ease,opacity .13s ease;visibility:visible}.meter-content-inner{min-height:0;overflow:hidden}.meter.collapsed .meter-content{grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .18s ease,opacity .13s ease,visibility 0s .18s}
-.meter-row.is-exiting{position:absolute;left:0;right:0;pointer-events:none;z-index:2}.meter.no-motion *{transition:none!important;animation:none!important}
+.meter-row.is-exiting{position:absolute;left:0;right:0;pointer-events:none;z-index:2}.meter.no-motion *:not(.aura-motion):not(.aura-motion *):not(.aura-plate .name){transition:none!important;animation:none!important}
 .meter-resize{position:absolute;right:1px;bottom:1px;width:14px;height:14px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 48%,#bacddc 49%,#bacddc 54%,transparent 55%,transparent 68%,#bacddc 69%,#bacddc 75%,transparent 76%);opacity:.55;z-index:5}.meter-resize:hover{opacity:1}.meter.is-locked .meter-resize{display:none}.meter.collapsed .meter-resize{display:none}
 @media(prefers-reduced-motion:reduce){.meter *{transition:none!important;animation:none!important}}
 #preview{margin:10px 0 4px;zoom:var(--scale);max-width:100%}#skills table{width:100%;font-size:12px;text-align:right;table-layout:fixed;overflow-wrap:anywhere}#skills th:first-child{text-align:left}#history button{display:block;width:100%;text-align:left;margin:3px 0}
@@ -2167,7 +2167,8 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .meter.pause-aura .aura-motion :is(.aura-layer,.aura-layer>span,.name)::before,
 .meter.pause-aura .aura-motion :is(.aura-layer,.aura-layer>span,.name)::after{animation-play-state:paused!important}
 @media (prefers-reduced-motion:no-preference){
- .meter:not(.no-motion,.collapsed,.is-standby) .aura-motion:not(.is-exiting){
+ /* Aura motion is independent of ordinary row motion/performance protection. */
+.meter:not(.collapsed,.is-standby) .aura-motion:not(.is-exiting){
   & .aura-art::before{animation:aura-pan calc(var(--aura-cycle)*2.7) ease-in-out infinite alternate}
   & .aura-light::before{animation:var(--pulse) calc(var(--aura-cycle)*var(--rate,1)*.87) ease-in-out infinite}
   & .aura-layer::after{animation:aura-rim calc(var(--aura-cycle)*1.23) ease-in-out infinite alternate}
