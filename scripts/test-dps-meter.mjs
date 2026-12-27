@@ -697,3 +697,11 @@ for(const size of [3,8,16]){
  assert.equal(m.motionDemo(6,size,"dead",true).rows.find(r=>r.own).dead,true);
 }
 console.log("PASS steady Dynamic Aura preview and explicit death scene");
+
+const renderer=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+const styles=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
+assert(renderer.includes("cell.animate("),"Live DPS values should animate between packet updates");
+assert(renderer.includes("ctx.active&&motion(prefs)"),"Number transitions must respect live motion/accessibility settings");
+assert(styles.includes("will-change:transform;transition:transform .42s"),"DPS bars should use smooth compositor-friendly interpolation");
+assert(renderer.includes("e.anim=e.line.animate("),"Rank movement should use Web Animations API interpolation");
+console.log("Live meter animation architecture checks passed");

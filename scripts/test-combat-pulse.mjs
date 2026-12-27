@@ -386,3 +386,11 @@ console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive
  assert(a[5]<2*a[3]);assert(P.shakeProfile(p,4,crit).amplitude>a[3]);
  console.log("PASS Combat Flow, one-time v3 migration, nonlinear recoil and opt-in party defaults");
 }
+
+const widgetSource=fs.readFileSync(new URL("../assistants/combat-pulse/render-widget.js",import.meta.url),"utf8");
+const pulseSource=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.js",import.meta.url),"utf8");
+assert(widgetSource.includes("requestAnimationFrame(render)"),"Combat Pulse hit queue must be frame-batched");
+assert(widgetSource.includes("queue.take(now)"),"Combat Pulse visual renderer must drain the event queue in frame batches");
+assert(pulseSource.includes("entry.el.animate("),"Combat Pulse effects must animate independently after hit ingestion");
+assert(!/setInterval\s*\(/.test(pulseSource),"Combat Pulse must not add a permanent polling loop");
+console.log("PASS Combat Pulse frame batching and event-independent effect lifecycle");
