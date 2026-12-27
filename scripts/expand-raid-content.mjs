@@ -754,6 +754,8 @@ function roadmapEntries(){
 function actionableEntries(){
  const entries=[];
  for(const e of source.entries){
+  // Deep Sea Pydeon's rotating-wall trigger is a confirmed false positive in Global; suppress it.
+  if(e.boss==='deep-sea-pydeon'&&Number(e.call?.id)===1804880)continue;
   if(e.verification!=='client-dialogue'&&!dialogueText(e.action)){entries.push(e);continue;}
   const explicit=explicitHints.get(identity(e));
   const byAction=new Map();
@@ -1187,8 +1189,9 @@ export function expandRaidContent(bundle){
   }
  }
  console.log('PASS roadmap cast/use map-scope replay for '+futureEntries.length+' candidate records.');
- const templeCalls=source.entries.filter(season2Temple);
- assert.equal(templeCalls.length,15);
+ const templeCalls=source.entries.filter(e=>season2Temple(e)&&!(e.boss==='deep-sea-pydeon'&&Number(e.call?.id)===1804880));
+ assert.equal(templeCalls.length,14);
+ assert(!d.calls.some(c=>c.b==='deep-sea-pydeon'&&Number(c.id)===1804880),'False-positive Pydeon rotating-wall callout must stay disabled');
  for(const e of templeCalls){
   assert.deepEqual(e.call.allowedMaps,templeMaps);
   const matching=d.calls.filter(c=>c.b===e.boss&&c.id===e.call.id&&c.t===e.call.t);
