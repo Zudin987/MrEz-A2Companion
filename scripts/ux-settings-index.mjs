@@ -24,7 +24,7 @@ export function buildSettingsIndex(bundle){
   if(managed[tab]?.includes(target))return;
   if(transient.test(target)||!safe.test(target)||!label||label.length>110||rows.length>=768)return;
   // Prefer the actual destination over duplicate buttons linking to the same tab.
-  if(tab==="meter"&&["open-visuals","live","history-back","playerFilter","capture-frames","enrage-seconds","save-enrage","transfer-in","transfer-out","transfer-private","transfer-batch","transfer-text","manage-storage","history-search","history-sort","history-player","history-class","history-index"].includes(target))return;
+  if(tab==="meter"&&["open-visuals","live","history-back","playerFilter","capture-frames","transfer-in","transfer-out","transfer-private","transfer-batch","transfer-text","manage-storage","history-search","history-sort","history-player","history-class","history-index"].includes(target))return;
   if((tab==="raid"&&target==="enabled")||(tab==="objective"&&["refresh-feed","age","avoidDuplicate"].includes(target))||(tab==="cube"&&["radar-enabled","radar"].includes(target))||(tab==="timers"&&target==="community")||(tab==="meter"&&["clear","clear-confirm","standbyInfo","appearance-preview"].includes(target)))return;
   if(Object.hasOwn(captions,target))label=captions[target];
   if(tab==="meter"&&target.startsWith("theme-"))label+=" appearance by activity";
@@ -71,6 +71,7 @@ export function buildSettingsIndex(bundle){
    }
   }
   if(id==="dps-meter"){
+   add(tab,module,"Information preset","information-preset");
    const js=path.join(bundle,id,"plugin.js");if(fs.existsSync(js)){
     const labels=fs.readFileSync(js,"utf8").match(/const cardLabels=\{([\s\S]*?)\};/)?.[1]||"";
     for(const m of labels.matchAll(/([A-Za-z][A-Za-z0-9_]+):"([^"]+)"/g))add(tab,module,m[2],m[1]);

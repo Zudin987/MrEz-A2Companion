@@ -1034,6 +1034,8 @@ export function expandRaidContent(bundle){
  logic=reconcileRaidLogic(logic,replace);
  write('logic.js',logic);
  let plugin=read('plugin.js');
+ // Adjust the final playback gain and keep the user's individual volume.
+ plugin=plugin.replaceAll('volumeGain(prefs.volume)','(volumeGain(prefs.volume)*(window.companionVolume??1))');
  plugin=replace(plugin,'enabled: true, widget: true, tts: true, bingoGrid: true,','enabled: true, widget: true, tts: true, bingoGrid: true, contentModes: {},');
  plugin=replace(plugin,'  for(const k of ["volume","bgOpacity"])','  prefs.contentModes=Object.fromEntries(Object.entries(prefs.contentModes&&typeof prefs.contentModes==="object"?prefs.contentModes:{}).filter(([k,v])=>Object.hasOwn(BossLogic.CONTENT_LABELS,k)&&["off","text","both"].includes(v)));\n  for(const k of ["volume","bgOpacity"])');
  plugin=replace(plugin,'function say(text, prio = "high", valid, test = false) {','function say(text, prio = "high", valid, test = false) {\n  if (!test && engine.currentMap() && BossLogic.contentMode(engine.currentMap(),prefs)!=="both") return;');
@@ -1045,7 +1047,13 @@ export function expandRaidContent(bundle){
  else throw Error('Raid beep anchor missing');
  plugin=replace(plugin,'  const map = engine.currentMap();\n  const kind = BossLogic.mapKind(map);',`  renderContentModes();
   const map = engine.currentMap();
-  const kind = map>=20&&map<=23?'abyss':BossLogic.mapKind(map);`);
+  const kind = map>=20&&map<=23?'abyss':BossLogic.mapKind(map);
+  const coverage=document.getElementById("raid-coverage");
+  if(coverage){
+   const groups=Object.values(window.BOSS_CALLOUTS.groups).filter(group=>group.maps.includes(map));
+   const label=!map?"Waiting for an encounter":!groups.length?"No catalog entry for this map":groups.length+" catalog entries · Some mechanics may be missing";
+   if(coverage.textContent!==label)coverage.textContent=label;
+  }`);
  const status=/  const reason = !prefs\.enabled \? "Callouts disabled"[\s\S]*?unsupported instance \(Expedition, Conquest or other\)";/;
  if(!status.test(plugin))throw Error('Raid status anchor missing');
  plugin=plugin.replace(status,'  const mode=BossLogic.contentMode(map,prefs);\n  const reason=(!prefs.enabled?"Callouts disabled":!map?"Waiting for map load":mode==="off"?"Callouts disabled for this content":engine.acceptsCombat()?"Active — "+(BossLogic.CONTENT_LABELS[kind]||kind)+" · "+(mode==="both"?"Text + voice":"Text only"):"No verified mechanics for this map")+(map?" · Map "+map:"");');

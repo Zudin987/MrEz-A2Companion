@@ -263,12 +263,12 @@ async function enableSound() {
   } catch { feedback("Use Test reminder to enable sound in this session."); }
 }
 async function playChime(preview=false){
-  if(!preview&&window.companionQuiet)return;
+  if(window.companionVolume===0||!preview&&window.companionQuiet)return;
  if((!prefs.sound&&!preview)||prefs.volume<=0)return;
  if(!preview&&Date.now()-lastChime<800)return;
  lastChime=Date.now();
  try{audio??=new AudioContext();await audio.resume();if(audio.state!=="running")return;const at=audio.currentTime;
- for(const [frequency,delay,length] of CHIMES[prefs.chime]||CHIMES.chime){const osc=audio.createOscillator(),gain=audio.createGain();osc.type=prefs.chime==="harp"?"triangle":"sine";osc.frequency.value=frequency;const start=at+delay;gain.gain.setValueAtTime(.001,start);gain.gain.linearRampToValueAtTime(.13*prefs.volume/100,start+.015);gain.gain.exponentialRampToValueAtTime(.001,start+length);osc.connect(gain).connect(audio.destination);osc.start(start);osc.stop(start+length+.02);osc.onended=()=>{osc.disconnect();gain.disconnect();};}return true;}catch{feedback("Use Preview sound to enable audio.");}
+ for(const [frequency,delay,length] of CHIMES[prefs.chime]||CHIMES.chime){const osc=audio.createOscillator(),gain=audio.createGain();osc.type=prefs.chime==="harp"?"triangle":"sine";osc.frequency.value=frequency;const start=at+delay;gain.gain.setValueAtTime(.001,start);gain.gain.linearRampToValueAtTime(.13*prefs.volume/100*(window.companionVolume??1),start+.015);gain.gain.exponentialRampToValueAtTime(.001,start+length);osc.connect(gain).connect(audio.destination);osc.start(start);osc.stop(start+length+.02);osc.onended=()=>{osc.disconnect();gain.disconnect();};}return true;}catch{feedback("Use Preview sound to enable audio.");}
 }
 function remind(message, now) {
   alert = {message, end:now + 7000};

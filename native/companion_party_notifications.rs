@@ -279,8 +279,13 @@ fn wav(index:usize,volume:u8)->Vec<u8>{
     }
     out
 }
+// Session controls never change alert subscriptions or repeat deadlines.
+static MASTER_VOLUME:AtomicU64=AtomicU64::new(100);
+static OVERLAYS_HIDDEN:AtomicBool=AtomicBool::new(false);
+pub(crate) fn overlays_hidden()->bool{OVERLAYS_HIDDEN.load(Ordering::Relaxed)}
 fn sound(r:&mut Runtime,now:Instant,preview:bool){
-    if r.prefs.volume>0&&(preview||r.prefs.sound)&&r.sound_gate(now){play(&r.prefs.tone,r.prefs.volume)}
+    let volume=((u64::from(r.prefs.volume)*MASTER_VOLUME.load(Ordering::Relaxed)+50)/100) as u8;
+    if volume>0&&(preview||r.prefs.sound)&&r.sound_gate(now){play(&r.prefs.tone,volume)}
 }
 static REV:AtomicU64=AtomicU64::new(0);
 static RENDERING:AtomicBool=AtomicBool::new(false);
@@ -337,7 +342,7 @@ fn render(app:&tauri::AppHandle){
     tauri::async_runtime::spawn(async move{
         loop{
             let revision=REV.load(Ordering::SeqCst);
-            let view=runtime().lock().unwrap_or_else(|e|e.into_inner()).display_view();
+            let view=if overlays_hidden(){Value::Null}else{runtime().lock().unwrap_or_else(|e|e.into_inner()).display_view()};
             if view.is_null(){
                 if let Some(w)=app.get_webview_window(LABEL){let _=w.close();}
             }else{
@@ -418,7 +423,7 @@ pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
     }else{Vec::new()};
     let expected_session=r.session.clone();
     let active=r.active.is_some()||!r.requests.is_empty();
-    let recover=active&&app.get_webview_window(LABEL).is_none_or(|w|!w.is_visible().unwrap_or(false));
+    let recover=active&&!overlays_hidden()&&app.get_webview_window(LABEL).is_none_or(|w|!w.is_visible().unwrap_or(false));
     drop(r);
     let mut enriched=false;
     if !missing.is_empty(){if let Some(state)=app.try_state::<AppState>(){
@@ -431,6 +436,16 @@ pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
         }
     }}
     if reset||changed||recover||enriched{render(app)}
+}
+#[tauri::command]
+pub fn companion_presentation(app:tauri::AppHandle,window:tauri::WebviewWindow,volume:u8,hidden:bool)->Result<(),String>{
+    if window.label()!="settings"{return Err("Settings window required".into())}
+    MASTER_VOLUME.store(u64::from(volume.min(100)),Ordering::Relaxed);
+    if OVERLAYS_HIDDEN.swap(hidden,Ordering::Relaxed)!=hidden{
+        crate::game_menus::apply(&app);
+        render(&app);
+    }
+    Ok(())
 }
 #[tauri::command]
 pub fn companion_party_preferences(app:tauri::AppHandle,window:tauri::WebviewWindow, prefs:Option<Value>)->Result<Value,String>{

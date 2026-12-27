@@ -120,22 +120,49 @@ for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".n
 // The shell owns routes, never collection preferences. Preserve previous task IDs.
 const pageOwner=tab=>tab==="objective"?"meter":tab==="diagnostics"?"preferences":
  specs.some(s=>s.tab===tab&&tab!=="meter")?"directory":tab;
-const routeName=tab=>tab==="objective"?"Combat / Boss HP":tab==="pve-stat"?"Experimental / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
+const routeName=tab=>tab==="objective"?"DPS Meter / Boss HP":tab==="pve-stat"?"Experimental / PvE Stat Check":specs.find(x=>x.tab===tab)?.name||
  (tab==="diagnostics"?"Help":document.querySelector('.rail [data-tab="'+tab+'"]')?.title);
 const session=$("session-list");
 let quiet=false,sessionFight="",sessionLive=false,sessionAt=0,sessionTarget=null;
-const comfort={hidden:false,reduceMotion:false};
+const comfort={hidden:false,reduceMotion:false,volume:100};
+try{
+ const saved=JSON.parse(localStorage.getItem("mrez.masterVolume"));
+ if(Number.isInteger(saved)&&saved>=0&&saved<=100)comfort.volume=saved;
+}catch{}
 try{comfort.reduceMotion=localStorage.getItem("mrez.reduceMotion")==="true";}catch{}
 function shareComfort(){
  for(const entry of frames.values())entry.frame.deliver("companionComfort",{...comfort});
 }
-const hideTools=make("button","","Hide assistant overlays");
-hideTools.title="Temporarily hide overlays using the shared display service. Native notifications and independent tools can still appear.";
-hideTools.onclick=()=>{
- comfort.hidden=!comfort.hidden;
- hideTools.textContent=comfort.hidden?"Restore assistant overlays":"Hide assistant overlays";
- hideTools.setAttribute("aria-pressed",String(comfort.hidden));shareComfort();
-};
+const masterRow=make("label","setting"),masterVolume=make("input"),masterLabel=make("span");
+masterVolume.type="range";masterVolume.min=0;masterVolume.max=100;
+masterVolume.value=String(comfort.volume);
+masterVolume.oninput=()=>{masterLabel.textContent="Master volume · "+masterVolume.value+"%";};
+masterVolume.oninput();
+masterRow.append(masterLabel,masterVolume);
+$("settings-general").append(masterRow);
+const restoreHome=make("button","primary","Restore hidden overlays");
+restoreHome.hidden=true;$("arrange").after(restoreHome);
+const hideTools=make("button","","Hide overlays");
+hideTools.title="Hide in-game overlays for this session. Tracking and audio continue.";
+async function present(hidden,volume){
+ if(!invoke||hideTools.disabled)return;
+ hideTools.disabled=restoreHome.disabled=masterVolume.disabled=true;
+ try{
+  await invoke("companion_presentation",{hidden,volume});
+  comfort.hidden=hidden;comfort.volume=volume;
+  try{localStorage.setItem("mrez.masterVolume",String(volume));}catch{}
+  restoreHome.hidden=!hidden;
+  hideTools.textContent=hidden?"Restore overlays":"Hide overlays";
+  hideTools.setAttribute("aria-pressed",String(hidden));shareComfort();
+ }catch(e){say("Could not apply display or audio settings. "+String(e),true);}
+ finally{
+  masterVolume.value=String(comfort.volume);masterVolume.oninput();
+  hideTools.disabled=restoreHome.disabled=masterVolume.disabled=false;
+ }
+}
+masterVolume.onchange=()=>void present(comfort.hidden,Number(masterVolume.value));
+hideTools.onclick=restoreHome.onclick=()=>void present(!comfort.hidden,comfort.volume);
+if(invoke)void present(false,comfort.volume);
 $("overlay-arrange").after(hideTools);
 const accessible=make("label","setting"),reduce=make("input","switch");
 reduce.type="checkbox";reduce.checked=comfort.reduceMotion;
@@ -1030,7 +1057,7 @@ $("visibility-undo").onclick=()=>{
  void action(async()=>{view=await invoke("companion_workspace_restore",{changes:visibilityUndo});visibilityUndo=null;$("visibility-undo").hidden=true;},"Overlay visibility reset undone.");
 };
 const layoutProfileKey="mrez.workspace.layouts.v1";
-const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_heal-alert_combos","pw_heal-alert_combo-1","pw_heal-alert_combo-2","pw_heal-alert_combo-3","pw_heal-alert_combo-4","pw_heal-alert_combo-5","pw_heal-alert_combo-6","pw_heal-alert_combo-7","pw_heal-alert_combo-8","pw_heal-alert_combo-9","pw_heal-alert_combo-10","pw_heal-alert_combo-11","pw_heal-alert_combo-12","pw_heal-alert_combo-13","pw_heal-alert_combo-14","pw_heal-alert_combo-15","pw_heal-alert_combo-16","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_hidden-cube-radar_navigation","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater"]);
+const layoutLabels=new Set(["pw_dps-meter_meter","pw_boss-telegraph_callout","pw_boss-telegraph_bingo","pw_heal-alert_cooldowns","pw_heal-alert_buffs","pw_heal-alert_combos","pw_heal-alert_combo-1","pw_heal-alert_combo-2","pw_heal-alert_combo-3","pw_heal-alert_combo-4","pw_heal-alert_combo-5","pw_heal-alert_combo-6","pw_heal-alert_combo-7","pw_heal-alert_combo-8","pw_heal-alert_combo-9","pw_heal-alert_combo-10","pw_heal-alert_combo-11","pw_heal-alert_combo-12","pw_heal-alert_combo-13","pw_heal-alert_combo-14","pw_heal-alert_combo-15","pw_heal-alert_combo-16","pw_objective-tracker_tracked-objectives","pw_hidden-cube-radar_radar","pw_hidden-cube-radar_navigation","pw_event-timers_event-timers","pw_performance-monitor_performance","pw_combat-pulse_floater","pw_combat-pulse_party-pulse","pw_cleric-helper_party"]);
 function validPositions(rows){
  return Array.isArray(rows)&&rows.length>=1&&rows.length<=layoutLabels.size&&new Set(rows.map(r=>r?.label)).size===rows.length&&rows.every(r=>layoutLabels.has(r?.label)&&Number.isInteger(r.x)&&Number.isInteger(r.y)&&Math.abs(r.x)<1000000&&Math.abs(r.y)<1000000&&(
   r.anchor===undefined||r.anchor!==null&&typeof r.anchor.monitor==="string"&&new TextEncoder().encode(r.anchor.monitor).length<=256&&
@@ -1116,7 +1143,7 @@ for(const b of document.querySelectorAll("[data-settings-jump]"))b.onclick=()=>{
 $("profiles-shortcut").onclick=()=>{nav("overlay-visibility");$("overlay-arrange").focus();};
 profileControls();
 let arranging=false,layoutEpoch=0;
-async function arrange(){if(arranging)return;arranging=true;$("arrange").disabled=true;$("setup-arrange").disabled=true;const stamp=++layoutEpoch;
+async function arrange(){if(comfort.hidden){say("Restore hidden overlays before arranging them.");return;}if(arranging)return;arranging=true;$("arrange").disabled=true;$("setup-arrange").disabled=true;const stamp=++layoutEpoch;
  try{if(!invoke)throw Error("Companion engine is unavailable.");await invoke("layout_edit_start");if(stamp===layoutEpoch){setText("layout-state","Move your recently used overlays, then choose Done or Cancel on the floating toolbar.");$("layout-state").hidden=false;}}
  catch(e){say("Unable to arrange overlays: "+String(e?.message||e),true)}
  finally{arranging=false;$("arrange").disabled=false;$("setup-arrange").disabled=false}}

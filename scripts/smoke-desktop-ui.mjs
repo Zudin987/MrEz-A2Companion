@@ -165,6 +165,7 @@ try{
    if(command==='companion_update_install'){window.testUpdateInstallCalls=(window.testUpdateInstallCalls||0)+1;return null;}
    if(command==='companion_probe_result')return {state:'idle'};
    if(command==='companion_workspace_export')return 'MrEz-workspace-123.json';
+   if(command==='companion_presentation'){window.presentation=args;return null;}
    if(command==='companion_party_preferences'){
     window.partyPrefs??={enabled:true,sound:true,volume:65,interval:5,tone:'doublePing',events:Array.from({length:10},(_,i)=>({enabled:true,repeat:i===5}))};
     if(args?.prefs)window.partyPrefs=structuredClone(args.prefs);return structuredClone(window.partyPrefs);
@@ -842,7 +843,7 @@ try{
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();await meter.locator('#settings-pages-general-tab').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'details',id:1}}}));
  await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric');
- assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);assert(await meter.locator('#preserveEncounter').isEnabled()&&await meter.locator('#preserveEncounter').isVisible());await meter.locator('#visibilityMode').selectOption('always');
+ assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);await meter.locator('#after-combat-more > summary').click();assert(await meter.locator('#preserveEncounter').isEnabled()&&await meter.locator('#preserveEncounter').isVisible());await meter.locator('#visibilityMode').selectOption('always');
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',serverId:1301,class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});

@@ -13,6 +13,9 @@
  };
  window.a2?.on?.("companionQuiet",value=>{window.companionQuiet=value===true});
  // Page navigation changes visibility only; it never enables tracking or changes a preference.
+ window.a2?.on?.("companionComfort",value=>{
+  if(Number.isFinite(value?.volume))window.companionVolume=Math.min(100,Math.max(0,value.volume))/100;
+ });
  const pageRoutes=new WeakMap();
  function organize(root){
   const q=sel=>root.querySelector(sel),get=id=>root.getElementById(id);
