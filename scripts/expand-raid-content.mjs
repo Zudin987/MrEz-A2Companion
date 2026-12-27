@@ -811,7 +811,7 @@ const templeMechanics=new Map([
  [1803655,'Danger zone and trapped allies'],[1804640,'Bubble rescue mechanic'],
  [1804660,'Safe-circle sequence'],[1804680,'Water-wall mechanic'],
  [1804850,'Incoming waves'],[1804853,'Incoming waves'],
- [1804880,'Rotating wall mechanic'],[1804890,'Blue-stone cover mechanic'],
+ [1804890,'Blue-stone cover mechanic'],
  [1804891,'Blue-stone cover mechanic'],[1804892,'Blue-stone cover mechanic'],
  [1804893,'Blue-stone cover mechanic'],
 ]);
