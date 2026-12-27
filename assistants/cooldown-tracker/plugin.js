@@ -49,7 +49,7 @@ function nextSpeech(){
  if(speaking||typeof speechSynthesis==="undefined"||typeof SpeechSynthesisUtterance==="undefined")return;
  while(speechQueue.length){
   const item=speechQueue.shift();if(Date.now()-item.at>5000||(!modes[item.group]&&item.group!=="combos"))continue;
-  const u=new SpeechSynthesisUtterance(item.text);u.lang="en-US";if(item.voice){const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.name===item.voice);if(voice){u.voice=voice;u.lang=voice.lang;}}speaking=u;
+  const u=new SpeechSynthesisUtterance(item.text);u.lang="en-US";u.volume=window.companionVolume??1;if(item.voice){const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.name===item.voice);if(voice){u.voice=voice;u.lang=voice.lang;}}speaking=u;
   const finish=()=>{if(speaking===u){clearTimeout(speechDeadline);speaking=null;nextSpeech()}};
   u.onend=finish;u.onerror=finish;
   speechDeadline=setTimeout(()=>{
@@ -82,8 +82,43 @@ const discoverPending=new Map(),latestDiscovered=new Map();
 function discoveryUi(g){const button=$(g.key==="buffs"?"add-buff":"add-skill"),note=$(g.key==="buffs"?"buff-discovery":"skill-discovery");button.onclick=()=>{if(discoverPending.delete(g.key)){Companion.put(note,"Discovery cancelled.");return;}
  discoverPending.set(g.key,true);g.expand=true;$(g.search).value="";$(g.list+"-selected-only").checked=false;settings(g,true);Companion.put(note,g.key==="buffs"?"Gain a new timed buff in game or search the list below. Click Add again to cancel.":"Use a new skill in game or search the list below. Click Add again to cancel.");};}
 for(const g of groups){discoveryUi(g);$(g.key==="buffs"?"copy-buff-alerts":"copy-skill-alerts").onclick=()=>{const entries=selected(g);if(entries.length<2){feedback("Select at least two entries first.");return;}const [sourceId,source]=entries[0],keys=["popup","tts","lead","message","timer"];let count=0;for(const [id] of entries.slice(1)){const target=config(g)[id];for(const k of keys){if(Object.hasOwn(source,k))target[k]=source[k];else delete target[k];}count++;}if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));settings(g,true);render();feedback("Copied alert options to "+count+" selected entries.");};}
+// Suggest only observed, named entries for the active character. Never enable tracking here.
+const trackerClasses={11:"Gladiator",12:"Templar",13:"Assassin",14:"Ranger",15:"Sorcerer",16:"Elementalist",17:"Cleric",18:"Chanter",19:"Brawler"};
+let trackerClass="";
+a2.on("character",character=>{trackerClass=trackerClasses[character?.classId]||"";});
+function offerStarter(g){
+ const button=document.createElement("button"),review=document.createElement("div");
+ button.type="button";button.hidden=true;button.textContent="Suggest a starter list";
+ $(g.list).before(button,review);
+ g.suggest=button;g.review=review;
+ button.onclick=()=>{
+  const identity=live.identity,already=config(g);
+  const patterns={Gladiator:/cleave|whirlwind|rage|smash/i,Templar:/shield|guard|protection|taunt/i,
+   Assassin:/ambush|poison|shadow|rune/i,Ranger:/arrow|trap|bow|shot/i,Sorcerer:/flame|frost|ice|meteor/i,
+   Elementalist:/spirit|summon|command/i,Brawler:/punch|kick|fist|counter/i};
+  const fav=trackerClass==="Cleric"?/radiant recovery|divine aura|condemnation|earth.s retribution|bolt|debilitating mark/i:
+   trackerClass==="Chanter"?/mantra|protection|blessing|burst/i:patterns[trackerClass];
+  const choices=[...g.known].reverse().filter(([id])=>!already[id]?.selected)
+   .sort((a,b)=>Number(!!fav?.test(b[1]))-Number(!!fav?.test(a[1]))||
+    (g.uses?.get(b[0])||0)-(g.uses?.get(a[0])||0)).slice(0,Math.min(4,8-selected(g).length));
+  if(!choices.length)return;
+  const note=document.createElement("p"),apply=document.createElement("button"),cancel=document.createElement("button");
+  note.textContent=(trackerClass||"Current character")+" · Recently observed · "+choices.map(([,name])=>name).join(", ");
+  apply.type=cancel.type="button";apply.textContent="Add to tracker";cancel.textContent="Cancel";
+  cancel.onclick=()=>review.replaceChildren();
+  apply.onclick=()=>{
+   review.replaceChildren();
+   if(!identity||live.identity!==identity||!modes[g.key])return;
+   for(const [id,name] of choices)if(g.known.get(id)===name&&!config(g)[id]?.selected&&selected(g).length<8)change(g,id,"selected",true,name);
+   settings(g,true);
+  };
+  review.replaceChildren(note,apply,cancel);
+ };
+}
+for(const g of groups)offerStarter(g);
 function settings(g,force=false){
  if(!visible&&!force)return;
+ g.suggest.hidden=!live.identity||!modes[g.key]||!g.known.size||selected(g).length>=8;
  const query=$(g.search).value.toLowerCase(),c=config(g),rows=active(g),only=$(g.list+"-selected-only").checked;Companion.put($(g.list+"-count"),selected(g).length+" / 8 selected");
  const ids=[...new Set([...Object.keys(c),...g.known.keys()])].filter(id=>(!only||c[id]?.selected)&&(g.known.get(id)||c[id]?.name||id).toLowerCase().includes(query)).sort((a,b)=>Number(!!c[b]?.selected)-Number(!!c[a]?.selected)||Number(b===latestDiscovered.get(g.key))-Number(a===latestDiscovered.get(g.key))).slice(0,128);
  const fold=!only&&!query&&ids.filter(id=>!c[id]?.selected).length>0&&(selected(g).length>0||ids.length>3);
@@ -155,7 +190,7 @@ function render(){if(!ready)return;
  for(const name of (g.key==="buffs"?["Buff · 12s","Buff · 5s"]:["Skill · 8s","Skill · Ready"])){
   const chip=document.createElement("span");chip.className="ux-sample";chip.textContent=name;row.append(chip);
  }row.style.opacity=String(Math.max(.6,prefs.opacity/100));return row;}));}}if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode above":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":[modes.cooldowns&&("Cooldowns · "+selected(groups[0]).length+"/8"),modes.buffs&&("Buffs · "+selected(groups[1]).length+"/8")].filter(Boolean).join("   /   "));for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).filter(([,c])=>c.timer!==false).map(([id,c])=>{const r=map.get(id),charge=g.key==="cooldowns"&&isCharge(r);return {id,name:g.known.get(id)||c.name||id,time:entryState(g,id,r),pending:!r&&!g.known.has(id),kind:g.key==="buffs"?"buff":charge?"charge":"skill",estimated:r?.estimated===true,charges:charge?r?.charges:null,max:charge?r?.max:null,next:charge?r?.next:null,remaining:r?.remaining,stacks:g.key==="buffs"?r?.stacks:null,known:!!r};});const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],layout:g.key==="cooldowns"?prefs.cooldownLayout:prefs.buffLayout,opacity:prefs.opacity,notice}:null)}}
-function clear(g){discoverPending.delete(g.key);latestDiscovered.delete(g.key);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"");clearTimeout(g.noticeTimer);g.expired?.clear();g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
+function clear(g){g.review.replaceChildren();g.suggest.hidden=true;discoverPending.delete(g.key);latestDiscovered.delete(g.key);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"");clearTimeout(g.noticeTimer);g.expired?.clear();g.observed=null;g.uses?.clear();g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
  if(data.identity!==live.identity||!data.game||data.dead===true||Date.now()-(live.sampledAt||Date.now())>4500){for(const g of groups)clear(g);clearSpeech()}
@@ -165,8 +200,13 @@ function sample(data){
  if(live.game&&live.identity)for(const g of groups){
   if(!modes[g.key])continue;
   const rows=active(g),popups=[];
-  for(const [id,r] of rows){const fresh=!g.known.has(id);if(fresh&&g.known.size>=128){const first=g.known.keys().next().value;g.known.delete(first);g.expired?.delete(first);}
+  for(const [id,r] of rows){const fresh=!g.known.has(id);if(fresh&&g.known.size>=128){const first=g.known.keys().next().value;g.known.delete(first);g.uses?.delete(first);g.expired?.delete(first);}
+   const previous=g.observed?.get(id);
+   if(fresh||!previous||r.remaining>previous.remaining+500){
+    g.uses??=new Map();g.uses.set(id,(g.uses.get(id)||0)+1);
+   }
    g.known.set(id,r.name);g.expired?.delete(id);if(fresh&&discoverPending.get(g.key)){discoverPending.delete(g.key);latestDiscovered.set(g.key,id);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"Found "+r.name+". Select it below to track it.");}}
+  g.observed=rows;
   if(g.key==="buffs"){
    g.expired??=new Set();
    for(const id of ended)if(g.known.has(String(id))&&!rows.has(String(id)))g.expired.add(String(id));

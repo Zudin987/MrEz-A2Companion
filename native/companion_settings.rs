@@ -91,7 +91,7 @@ fn companion_read_settings(file:&std::path::Path,text:&str)->HashMap<String,Stri
         let established=file.parent().is_some_and(|p|companion_profile_evidence(p,file));
         if values.is_empty()&&established{return companion_recover_settings(file,Some(text.as_bytes()));}
         if text.len() as u64<=COMPANION_SETTINGS_LIMIT&&!values.is_empty()
-            && !values.contains_key("companion.settingsRecovery.v1")
+            &&!values.contains_key("companion.settingsRecovery.v1")&&!values.contains_key("companion.resetPending")
             && companion_bounded_settings_bytes(&backup).as_deref()!=Some(text.as_bytes()){
             let _=crate::atomic_file::write(&backup,text.as_bytes());
         }
@@ -110,6 +110,7 @@ fn companion_recover_settings(file:&std::path::Path,raw:Option<&[u8]>)->HashMap<
     values.insert("companion.settingsRecovery.v1".into(),if original_safe&&backup_safe{"review"}else{"blocked"}.into());
     // The old backup could predate a revoked consent. Keep the source intact,
     // but don't auto-start collectors or update installers from uncertain data.
+    values.remove("companion.resetPending");
     values.remove("companion.firstRun.v2");
     values.insert("dpsMeter.pluginsDisabled".into(),COMPANION_ALL_DISABLED.into());
     values.insert("companion.performance.daily".into(),"false".into());
@@ -194,5 +195,76 @@ fn companion_recovery_archive_failure_does_not_overwrite_original(){
     assert!(s.flush().is_err());
     assert!(s.set_batch_durable(&[("new","value".into())]).is_err());
     assert_eq!(std::fs::read(&file).unwrap(),b"broken");
+    let _=std::fs::remove_dir_all(dir);
+}
+
+// Run before assistants load so late writes from the previous session are gone.
+// The request is one-shot. Old preferences stay in a local recovery folder.
+fn companion_reset_on_boot(file:&std::path::Path, values:&mut HashMap<String,String>, defaults:HashMap<String,String>)->io::Result<()>{
+    if values.get("companion.resetPending").map(String::as_str)!=Some("true")||values.contains_key("companion.settingsRecovery.v1"){return Ok(())}
+    let dir=file.parent().ok_or_else(||io::Error::other("Missing profile directory"))?;
+    let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos().to_string();
+    let backup=dir.join(format!("before-reset-{stamp}"));
+    std::fs::create_dir(&backup)?;
+    let mut before=values.clone();
+    before.remove("companion.resetPending");
+    crate::atomic_file::write(&backup.join("settings.json"),&serde_json::to_vec_pretty(&before)?)?;
+    let mut next=defaults;
+    next.insert("companion.resetCompleted".into(),stamp);
+    let bytes=serde_json::to_vec_pretty(&next)?;
+    let mut moved=Vec::new();
+    let result=(||->io::Result<()>{
+        let root=dir.join("plugin-data");
+        for id in ["boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor","dps-meter","combat-pulse","cleric-helper"]{
+            let source=root.join(id);
+            if !source.try_exists()?{continue}
+            if !std::fs::symlink_metadata(&root)?.is_dir()||!std::fs::symlink_metadata(&source)?.is_dir(){return Err(io::Error::other("Unexpected assistant directory"))}
+            let saved=backup.join(id);
+            std::fs::create_dir(&saved)?;
+            for entry in std::fs::read_dir(&source)?{
+                let entry=entry?;
+                if !entry.file_type()?.is_file(){continue}
+                let path=entry.path();
+                if path.extension().and_then(|v|v.to_str())!=Some("json"){continue}
+                let key=path.file_stem().and_then(|v|v.to_str()).unwrap_or("");
+                if key.starts_with("fight-")||key.starts_with("meter-history")||key.contains("history")||key.contains("presets")
+                    ||matches!(key,"meter-pvp-v1"|"maps"|"cube-discoveries"|"discoveries"|"meter-enrage"|"combos-v1"){continue}
+                let dest=saved.join(entry.file_name());
+                std::fs::rename(&path,&dest)?;
+                moved.push((path,dest));
+            }
+        }
+        crate::atomic_file::write(file,&bytes)?;
+        Ok(())
+    })();
+    if let Err(error)=result{
+        for (path,dest) in moved.into_iter().rev(){if let Err(e)=std::fs::rename(dest,path){tracing::error!("Reset rollback failed: {e}");}}
+        return Err(error)
+    }
+    let _=crate::atomic_file::write(&file.with_extension("last-good.json"),&bytes);
+    *values=next;
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn companion_reset_preserves_fights_and_does_not_replay(){
+    let dir=std::env::temp_dir().join(format!("mrez-reset-{}",std::process::id()));
+    let meter=dir.join("plugin-data/dps-meter");
+    std::fs::create_dir_all(&meter).unwrap();
+    let file=dir.join("settings.json");
+    let mut values=HashMap::from([("companion.resetPending".into(),"true".into()),("old".into(),"1".into())]);
+    for key in ["meter-prefs","meter-history-index-v2","fight-42","meter-pvp-v1","meter-appearance-presets"]{
+        std::fs::write(meter.join(format!("{key}.json")),"{}").unwrap();
+    }
+    companion_reset_on_boot(&file,&mut values,HashMap::new()).unwrap();
+    assert!(!values.contains_key("old"));
+    assert!(!meter.join("meter-prefs.json").exists());
+    for key in ["meter-history-index-v2","fight-42","meter-pvp-v1","meter-appearance-presets"]{
+        assert!(meter.join(format!("{key}.json")).exists());
+    }
+    std::fs::write(meter.join("meter-prefs.json"),"new").unwrap();
+    companion_reset_on_boot(&file,&mut values,HashMap::new()).unwrap();
+    assert!(meter.join("meter-prefs.json").exists());
     let _=std::fs::remove_dir_all(dir);
 }

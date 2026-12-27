@@ -51,6 +51,26 @@ fn companion_dummy_confirmed_roster_transitions() {
     assert_eq!(s.companion_meter_snapshot().unwrap()["total"],100);
     assert!(s.select_companion_target(Some(901)));
     assert_eq!(s.companion_meter_snapshot().unwrap()["total"],200);
+    // Exact name + server can bridge a late spawn name, but a bare alias cannot.
+    s.reset_companion_meter();
+    hit(101,901,t+71,false);
+    {
+        let mut inner=s.inner.write();
+        inner.authoritative_name_ids.remove(&103);
+        inner.player_servers.insert("Next".into(),2);
+        assert!(!companion_dummy_actor(&inner,103));
+        inner.player_servers.insert("Next".into(),1);
+        assert!(companion_dummy_actor(&inner,103));
+        inner.known_player_ids.insert(105);
+        inner.nickname_storage.insert(105,"Next".into());
+        assert!(!companion_dummy_actor(&inner,103));
+        inner.nickname_storage.remove(&105);
+        inner.known_player_ids.remove(&105);
+    }
+    hit(103,901,t+72,false);
+    let both=s.companion_meter_snapshot().unwrap();
+    assert_eq!(both["rows"].as_array().unwrap().len(),2);
+    assert_eq!(both["total"],200);
     s.note_party_left();
     s.reset_companion_meter();
     hit(103,901,t+80,false);

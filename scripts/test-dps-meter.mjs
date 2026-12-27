@@ -259,7 +259,7 @@ await import("./test-roadmap.mjs");
  console.log("PASS detail card: direct and periodic events, weighted impact, missing data, player identity and new pulls");
 }
 
-{const source=fs.readFileSync(new URL("../assistants/dps-meter/plugin.js",import.meta.url),"utf8");const start=source.indexOf("const captureDefaults="),end=source.indexOf("function syncTrackingPreset",start);const p=new Function(source.slice(start,end)+"return {captureDefaults,trackingPresets,trackingPreset}")();assert.equal(Object.keys(p.trackingPresets).length,3);for(const [key,policy] of Object.entries(p.trackingPresets)){assert.equal(p.trackingPreset(policy),key);assert.equal(policy.protect,true);}assert.equal(p.trackingPresets.party.dummy,true);assert.equal(p.trackingPresets.party.targets,"boss");assert.equal(p.trackingPresets.abyss.abyss,true);assert.equal(p.trackingPresets.abyss.world,true);assert.equal(p.trackingPresets.abyss.targets,"all");assert.equal(p.trackingPresets.all.abyss,false);console.log("PASS tracking presets preserve safety and map to distinct capture policies");}
+{const source=fs.readFileSync(new URL("../assistants/dps-meter/plugin.js",import.meta.url),"utf8");const start=source.indexOf("const captureDefaults="),end=source.indexOf("function syncTrackingPreset",start);const p=new Function(source.slice(start,end)+"return {captureDefaults,trackingPresets,trackingPreset}")();assert.equal(Object.keys(p.trackingPresets).length,4);assert.equal(p.trackingPresets.personal.scope,"self");for(const [key,policy] of Object.entries(p.trackingPresets)){assert.equal(p.trackingPreset(policy),key);assert.equal(policy.protect,true);}assert.equal(p.trackingPresets.party.dummy,true);assert.equal(p.trackingPresets.party.targets,"boss");assert.equal(p.trackingPresets.abyss.abyss,true);assert.equal(p.trackingPresets.abyss.world,true);assert.equal(p.trackingPresets.abyss.targets,"all");assert.equal(p.trackingPresets.all.abyss,false);console.log("PASS tracking presets preserve safety and map to distinct capture policies");}
 
 {const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const os=await import("node:os"),path=await import("node:path");const dir=fs.mkdtempSync(path.join(os.tmpdir(),"companion-ux-index-"));try{fs.mkdirSync(path.join(dir,"dps-meter"));fs.writeFileSync(path.join(dir,"dps-meter","index.html"),'<label><span><b>Training duration</b><small>Reset after a trial</small></span><select id="capture-dummySeconds"></select></label><label><b>Invalid</b><input id="a.b"></label><button id="preview">Preview</button><label for="barOpacity">Bar opacity</label><input id="barOpacity"><label>Abyss<input id="capture-abyss"></label><label>Abyss<select id="theme-abyss"></select></label><button id="retention-confirm">Apply retention</button>');fs.writeFileSync(path.join(dir,"dps-meter","plugin.js"),'const cardLabels={standbyPhoto:"Show photo"};');const idx=buildSettingsIndex(dir);assert(idx.some(x=>x.task==="control-id:capture-dummySeconds"&&x.name.includes("Training duration")));assert(idx.some(x=>x.task==="control-id:standbyPhoto"));assert(!idx.some(x=>x.task.includes("a.b")||x.task.includes("retention-confirm")));assert(idx.some(x=>x.task==="control-id:barOpacity"));assert.equal(idx.filter(x=>x.name.includes("Abyss")).length,2);assert.equal(new Set(idx.map(x=>x.name)).size,idx.length);console.log("PASS static settings search indexes safe packaged control labels");}finally{fs.rmSync(dir,{recursive:true,force:true});}}
 
@@ -698,15 +698,15 @@ console.log("PASS Global Season 2 boss enrage defaults");
  assert.ok(!auraBarRule.includes("opacity:var(--fill-opacity)!important"),"bar opacity must remain animatable by the pulse keyframes");
  assert.ok(css.includes("@keyframes visual-pulse{50%{opacity:calc(var(--fill-opacity)*.68)}}"),"pulse-fill opacity animation must remain available");
  assert.ok(!auraBarRule.includes("animation:none!important"),"Aura styling must not cancel live bar animation");
- assert.ok(css.includes("--fill-opacity:clamp(0,calc(var(--bar-opacity)*var(--v-intensity)),1)"),"shared opacity must include bar opacity and bar intensity");
- const effectiveBarOpacity=(barOpacity,panelOpacity,intensity)=>Math.max(0,Math.min(1,(barOpacity<0?(panelOpacity/100)*.84:barOpacity/100)*(intensity/100)));
+ assert.ok(css.includes("--fill-opacity:clamp(0,var(--bar-opacity),1)")&&css.includes("filter:var(--bar-light,none)"),"bar intensity must affect brightness independently");
+ const effectiveBarOpacity=(barOpacity,panelOpacity,intensity)=>Math.max(0,Math.min(1,(barOpacity<0?(panelOpacity/100)*.84:barOpacity/100)));
  for(const theme of "dragon divine thunder void frost astral phoenix jade tide sakura slipstream".split(" ")){
   assert.ok(css.includes("[data-aura="+theme+"]"),"theme CSS exists: "+theme);
   for(const opacity of [25,50,75,100])for(const intensity of [25,60,100]){
    const actual=effectiveBarOpacity(opacity,72,intensity);
-   assert.ok(Math.abs(actual-(opacity/100)*(intensity/100))<1e-9,theme+" opacity "+opacity+" intensity "+intensity);
+   assert.ok(Math.abs(actual-(opacity/100))<1e-9,theme+" opacity "+opacity+" intensity "+intensity);
   }
-  assert.ok(Math.abs(effectiveBarOpacity(-1,72,60)-.72*.84*.6)<1e-9,theme+" automatic opacity");
+  assert.ok(Math.abs(effectiveBarOpacity(-1,72,60)-.72*.84)<1e-9,theme+" automatic opacity");
  }
  console.log("PASS nameplate styles, custom look round trips, cleanup and selective preset pairings");
  console.log("PASS Dynamic Aura themes, activity appearance, motion gating, owner and death lifecycle");
@@ -727,7 +727,7 @@ assert(renderer.includes("cell.animate("),"Live DPS values should animate betwee
 assert(renderer.includes("ctx.active&&motion(prefs)"),"Number transitions must respect live motion/accessibility settings");
 assert(styles.includes("transition:transform .42s"),"DPS bars should use smooth transform interpolation");
 assert(!styles.includes("will-change:transform"),"DPS bars must not pin a GPU layer for every row");
-assert(renderer.includes("e.anim=e.line.animate("),"Rank movement should use Web Animations API interpolation");
+assert(renderer.includes("e.rankAnim=e.line.animate("),"Rank movement should use Web Animations API interpolation");
 console.log("Live meter animation architecture checks passed");
 
 {
@@ -750,4 +750,55 @@ console.log("Live meter animation architecture checks passed");
  animateNumber(cell,NaN,150);
  assert.equal(calls,2,"unchanged or non-finite values must not animate");
  assert.ok(source.includes("ctx.active&&motion(prefs)"),"number animation must remain gated by live motion/accessibility state");
+}
+
+
+// Performance protection must not make live fills snap while expensive effects are suppressed.
+{
+ const prefs={...m.motionPreset("premium"),motionProtect:true};
+ for(const view of [{captureScope:"nearby",fps:60},{fps:20},{mapId:20}]){
+  assert.equal(m.motionAllowed(prefs,view),false);
+  assert.equal(m.fillMotionAllowed(prefs,view),true);
+  assert.equal(m.rankMotionAllowed(prefs,view),true);
+ }
+ for(const view of [null,{retained:true},{memoryPressure:true}]){assert.equal(m.fillMotionAllowed(prefs,view),false);assert.equal(m.rankMotionAllowed(prefs,view),false);}
+ assert.equal(m.fillMotionAllowed(prefs,{fps:60},true),false);
+ assert.equal(m.rankMotionAllowed(prefs,{fps:60},true),false);
+ for(const patch of [{motion:false},{animation:"instant"},{motionRank:"off"}])assert.equal(m.rankMotionAllowed({...prefs,...patch},{fps:60}),false);
+ for(const patch of [{motion:false},{animation:"instant"},{motionBar:"off"}])assert.equal(m.fillMotionAllowed({...prefs,...patch},{fps:60}),false);
+ const renderer=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const css=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
+ assert.ok(renderer.includes('toggle("smooth-fill",motion(prefs)&&MeterLogic.fillMotionAllowed'));
+ assert.ok(css.includes(":not(.smooth-fill .meter-bar){transition:none!important}"));
+ assert.ok(css.includes(".meter.no-motion:not(.smooth-fill) .meter-bar"));
+ console.log("PASS protected live fill interpolation and motion opt-outs");
+}
+
+{
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const reorder=vm.runInNewContext(source.slice(source.indexOf("function reorderRows("),source.indexOf("function entryFrames("))+"\nreorderRows");
+ for(const modern of [true,false]){
+  const nodes=["A","B","C","D"].map(id=>({id,dataset:id==="B"?{aura:"dragon"}:{}}));
+  let order=[...nodes],moves=[];
+  for(const n of nodes)Object.defineProperty(n,"nextElementSibling",{get:()=>order[order.indexOf(n)+1]||null});
+  const move=(node,before)=>{moves.push(node.id);order.splice(order.indexOf(node),1);order.splice(before===null?order.length:order.indexOf(before),0,node);};
+  const list=modern?{moveBefore:move,insertBefore(){throw Error("state-preserving move preferred");}}:{insertBefore:move};
+  reorder(list,[nodes[2],nodes[1],nodes[0],nodes[3]]);
+  assert.equal(order.map(n=>n.id).join(""),"CBAD");
+  assert.ok(!moves.includes("B"),"animated owner must stay attached");
+  moves=[];reorder(list,order.slice());assert.equal(moves.length,0,"unchanged order must not move nodes");
+ }
+ console.log("PASS state-preserving rank reorder");
+}
+
+{
+ const view={targetName:"Ludra",captureScope:"party",partySize:1,rosterConfirmed:false,rows:[{own:true,damage:200}]};
+ assert.equal(m.groupGap(view),"roster");
+ assert.equal(m.coverage(view),"Partial");
+ assert.equal(m.groupGap({...view,partySize:6,rosterConfirmed:true}),"hits");
+ assert.equal(m.groupGap({...view,rows:[...view.rows,{own:false,damage:10}]}),"");
+ assert.equal(m.groupGap({...view,captureScope:"self"}),"");
+ assert.equal(m.groupGap({...view,targetName:"Dummy",dummy:true}),"");
+ assert.equal(m.groupGap({...view,targetName:"Dummy",dummy:true,rosterConfirmed:true,partySize:2}),"hits");
+ console.log("PASS late Force start and same-dummy group warnings");
 }

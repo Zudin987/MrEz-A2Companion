@@ -13,6 +13,49 @@
  };
  window.a2?.on?.("companionQuiet",value=>{window.companionQuiet=value===true});
  // Page navigation changes visibility only; it never enables tracking or changes a preference.
+ window.a2?.on?.("companionComfort",value=>{
+  if(Number.isFinite(value?.volume))window.companionVolume=Math.min(100,Math.max(0,value.volume))/100;
+ });
+ // Transfer only presentational controls. Do not send game data, names,
+ // tracking policy, calibration, file paths or notification permissions.
+ const sizes=["scale","size","pulse-scale","pulse-partyScale","lock","locked","pulse-partyLock"];
+ const presentation=[...sizes,"opacity","overall","pulse-opacity","pulse-partyOpacity","pulse-shakeStrength","pulse-partyShake",
+  "cp","share","showNow","showDamage","showParty","showPrediction","showPerformance","playerFilter","metric",
+  "visibilityMode","preserveEncounter","inkContrast","accessiblePace","meterKeys","performanceWindow",
+  "standbyInfo",
+  "auraPlate","auraPlateStyle","auraPlateOpacity","auraPlateMotion","auraTexture","auraFrame","auraParticles",
+  "barOpacity","barIntensity","rowHeight","auraTheme","auraSpeed","auraIntensity","motion-preset","barFill","barBasis","percentBasis","ownHighlight",
+  "pulse-format","pulse-font","pulse-duration","pulse-reducedMotion","cooldown-layout","buff-layout","horizon","lead-minutes","volume"];
+ window.a2?.on?.("companionDisplayProfile",request=>{
+  if(!Number.isSafeInteger(request?.ticket)||stopped)return;
+  const values={},keys=request.layout?sizes:presentation;
+  const sources=roots();
+  for(const key of keys){
+   const field=sources.map(root=>root.getElementById(key)).find(Boolean);
+   if(!field||field.disabled||!["checkbox","select-one","range"].includes(field.type))continue;
+   const value=field.type==="checkbox"?field.checked:field.value;
+   if(value===""||value==="custom")continue;
+   values[key]=value;
+   if(!request.patch||!Object.hasOwn(request.patch,key))continue;
+   const next=request.patch[key];
+   if(next===value||typeof next!==typeof value)continue;
+   if(key==="standbyInfo"&&field.applyReadings){
+    field.applyReadings(next);
+    continue;
+   }
+   if(field.type==="checkbox")field.checked=next;
+   else{
+    if(next==="custom"||next===""||next.length>80)continue;
+    if(field.type==="select-one"&&![...field.options].some(o=>!o.disabled&&o.value===next))continue;
+    if(field.type==="range"&&(!Number.isFinite(Number(next))||Number(next)<Number(field.min)||Number(next)>Number(field.max)))continue;
+    field.value=next;
+    if(field.value!==next){field.value=value;continue;}
+    if(field.type==="range")field.dispatchEvent(new Event("input",{bubbles:true}));
+   }
+   field.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  window.parent.postMessage({companionDisplayReply:request.ticket,values},"*");
+ });
  const pageRoutes=new WeakMap();
  function organize(root){
   const q=sel=>root.querySelector(sel),get=id=>root.getElementById(id);
@@ -109,8 +152,8 @@
   }else if(get("server-select")&&get("options")){
    const settings=get("settings"),list=get("timers").closest(".surface"),intro=get("options").closest(".surface");
    const display=make("section","");display.className="surface";
-   display.append(...["show-overlay","size","lock","motion"].map(field),get("reset-display"),make("p","Restores size and animation only; pins, reminders and server stay unchanged."));
-   const advanced=settings.querySelector("details.advanced");plain(advanced);
+   display.append(...["show-overlay","size","horizon","lock","motion"].map(field).filter(Boolean),get("reset-display"),make("p","Restores size, time window and animation; pins, reminders and server stay unchanged."));
+   const advanced=settings.querySelector("details.advanced");if(advanced)advanced.open=false;
    // Preserve the runtime's settings toggle for compatibility, but expose the real pages instead.
    get("options").hidden=true;settings.hidden=false;
    pages("timer-pages",intro,[["upcoming","Upcoming & pinned",[intro,list]],["notifications","Notifications & server",[settings]],["appearance","Appearance",[display]]]);
@@ -238,6 +281,7 @@
    const box=Object.assign(document.createElement("section"),{id:"changes-summary",className:"surface"});
    const title=document.createElement("h3");title.textContent="Changed controls";box.append(title);
    const list=document.createElement("dl");list.className="ux-changed-list";box.append(list);
+   const changes=[];
    for(const [id,value] of Object.entries(standards)){
     const control=get(id);
     if(!control||control.disabled||control.closest("[data-managed-setting]")||String(control.type==="checkbox"?control.checked:control.value)===String(value))continue;
@@ -245,10 +289,36 @@
     label.textContent=control.closest("label")?.querySelector("b")?.textContent||control.getAttribute("aria-label")||id;
     reading.textContent=control.type==="checkbox"?(control.checked?"On":"Off"):control.selectedOptions?.[0]?.textContent||String(control.value);
     list.append(label,reading);
+    if(["opacity","scale","size","mode","visible","compact","buff-layout","cooldown-layout","horizon",".size",".bgOpacity",".menuSize"].includes(id)
+       &&["range","select-one","checkbox"].includes(control.type)){
+     changes.push({control,value,prior:control.type==="checkbox"?control.checked:control.value,reading});
+    }
    }
    const note=document.createElement("p");note.className="muted";
    note.textContent=(list.childElementCount?"":"No changes here. ")+"Compares main switches and display settings with new-install defaults. Excludes saved entries, calibration and custom alerts.";
    const close=document.createElement("button");close.textContent="Close";close.onclick=()=>box.remove();
+   if(changes.length){
+    const reset=document.createElement("button");
+    reset.type="button";reset.textContent="Reset display settings";
+    let restored=false;
+    reset.onclick=()=>{
+     for(const {control,value,prior,reading} of changes){
+      if(control.disabled||!control.isConnected)continue;
+      const next=restored?prior:value;
+      if(control.type==="checkbox")control.checked=next;
+      else{
+       if(control.type==="select-one"&&![...control.options].some(o=>o.value===String(next)))continue;
+       control.value=String(next);
+       if(control.type==="range")control.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+      control.dispatchEvent(new Event("change",{bubbles:true}));
+      reading.textContent=control.type==="checkbox"?(control.checked?"On":"Off"):control.selectedOptions?.[0]?.textContent||control.value;
+     }
+     restored=!restored;
+     reset.textContent=restored?"Undo display reset":"Reset display settings";
+    };
+    box.append(reset);
+   }
    box.append(note,close);
    (root===document?document.body:root.querySelector(".module-body")).prepend(box);
    revealControl(close);return;
@@ -264,6 +334,7 @@
   "sound-options":"sound","cooldown-options":"cooldown-enabled","buff-options":"buff-enabled",
   "history-export":"export-csv","standby-crop":"standby-image","history-delete-confirm":"history-delete",
   "clear-confirm":"clear","quick-text-size-field":"visual-quick",
+  auraSpeed:"auraTheme",auraIntensity:"auraTheme",auraTexture:"auraTheme",auraParticles:"auraTheme",auraFrame:"auraTheme",
   barTexture:"barFill",barSheen:"barFill",customGradient:"barFill",gradientDirection:"barFill",
   gradientStart:"customGradient",gradientEnd:"customGradient",singleColor:"barColorMode",iconSize:"iconStyle",
   barRadius:"barShape",highlightAnimation:"ownHighlight",highlightColor:"ownHighlight",highlightStrength:"ownHighlight",

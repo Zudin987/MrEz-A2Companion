@@ -46,6 +46,7 @@ const Companion = (() => {
 
   function overlay(name, size, status) {
     let opened = false, wanted = null, sent = "";
+    let hiddenByUser=false,lastView=null;
     const revisioned=name==="meter"||name==="player-details", epoch=Date.now().toString(36)+":"+Math.random().toString(36).slice(2);let revision=0;
     let sequence = 0, waiting = 0, deadline = 0, nextProbe = 0;
     let failures = 0, paused = false, recovery = false, scheduled = 0, disposed = false;
@@ -120,7 +121,15 @@ const Companion = (() => {
       failures = 0;
       nextProbe = Date.now() + 5000;
     });
+    a2.on("companionComfort",value=>{
+      const hidden=value?.hidden===true;
+      if(disposed||hidden===hiddenByUser)return;
+      hiddenByUser=hidden;
+      wanted=hidden?null:lastView;
+      void update(wanted);
+    });
     window.addEventListener("pagehide", () => {
+      lastView=null;
       disposed = true;
       wanted = null;
       clearTimeout(scheduled);
@@ -128,6 +137,8 @@ const Companion = (() => {
     }, {once:true});
     return view => {
       if (disposed) return Promise.resolve();
+      lastView=view;
+      if(hiddenByUser)return Promise.resolve();
       wanted = view;
       return update(view);
     };

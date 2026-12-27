@@ -17,7 +17,7 @@ assert.equal(hp.visible,4);assert.equal(hp.limit,4);assert.equal(hp.age,true);as
 const meter=read('dps-meter');
 const manage=vm.runInNewContext(slice(meter,'const managedMeter=','let prefs=')+'managed');
 const m=manage({cp:false,showNow:false,record:false,standbyIdleOpacity:99,barFill:'glass',pvpTimeout:30});
-assert.equal(m.cp,true);assert.equal(m.showNow,true);assert.equal(m.record,false);assert.equal(m.standbyIdleOpacity,45);assert.equal(m.barFill,'glass');assert.equal(m.pvpTimeout,5);assert.equal(m.motionProtect,true);
+assert.equal(m.cp,false);assert.equal(m.showNow,false);assert.equal(m.record,false);assert.equal(m.standbyIdleOpacity,45);assert.equal(m.barFill,'glass');assert.equal(m.pvpTimeout,5);assert.equal(m.motionProtect,true);
 const cooldown=read('heal-alert');
 const outputPatch=cooldown.match(/^const outputPatch=.*?;$/m);
 assert.ok(outputPatch,'Cooldown alert output mapper missing from staged plugin');
@@ -33,7 +33,8 @@ assert.match(cube,/option==="sound" && !editedPreferences/);
 const shop=read('black-cloud-cards','panel.js');
 assert.match(shop,/const next = "needed"/);assert.match(shop,/allowAbyss=true;abyssControl.checked=true/);
 const index=buildSettingsIndex(bundle);
-for(const id of ['meter:cp','meter:showNow','meter:capture-protect','objective:visible','cube:compact','utility:badge-filter','timers:motion']){
+for(const id of ['cp','showNow','showDamage'])assert.ok(index.some(r=>r.tab==='meter'&&r.task==='control-id:'+id),id);
+for(const id of ['meter:capture-protect','objective:visible','cube:compact','utility:badge-filter','timers:motion']){
  const [tab,target]=id.split(':');assert.ok(!index.some(r=>r.tab===tab&&r.task==='control-id:'+target),id);
 }
 assert.ok(index.some(r=>r.tab==='meter'&&r.task==='control-id:record'),'Recording remains searchable');
