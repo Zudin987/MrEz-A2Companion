@@ -708,7 +708,7 @@ console.log("Live meter animation architecture checks passed");
 
 {
  const source=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
- const helper=source.slice(source.indexOf("function animateNumber("),source.indexOf("function updateNumber("))+"\\nanimateNumber";
+ const helper=source.slice(source.indexOf("function animateNumber("),source.indexOf("function updateNumber("))+"\nanimateNumber";
  const animateNumber=vm.runInNewContext(helper,{Number});
  let calls=0,cancels=0;
  const cell={_valueMotion:null,animate(frames,options){calls++;this.frames=frames;this.options=options;return {playState:"running",cancel(){cancels++;}};}};
