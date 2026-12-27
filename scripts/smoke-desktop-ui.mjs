@@ -1950,6 +1950,34 @@ try{
     return {animated:true,start,halfway,end:bar.getBoundingClientRect().width};
    },live);
    assert(result.animated&&result.start<result.halfway&&result.halfway<result.end,barShape+' protected live fill '+JSON.stringify(result));
+   // Retarget during an in-flight fill AND reorder the rows twice before settling.
+   live.prefs.motionRank='slide';
+   live.view.rows[0].share=25;
+   await page.evaluate(v=>emitWidget(v),live);
+   await page.waitForTimeout(450);
+   const continuity=await page.evaluate(async v=>{
+    const row=document.querySelector('.meter-row'),bar=row.querySelector('.meter-bar');
+    const prop=v.prefs.barShape==='rounded'?'width':'transform';
+    const fill=()=>bar.getAnimations().find(a=>a.transitionProperty===prop);
+    const rank=()=>row.getAnimations().find(a=>a.effect.getKeyframes().some(k=>String(k.transform).startsWith('translateY(')));
+    v.view.rows[0].share=70;emitWidget(v);
+    const first=fill();if(!first)return {error:'initial fill'};
+    first.pause();first.currentTime=first.effect.getTiming().duration/2;
+    const width=bar.getBoundingClientRect().width,top=row.getBoundingClientRect().top;
+    v.view.rows[1].dps=v.view.rows[0].dps+1;v.view.rows[0].share=45;emitWidget(v);
+    const second=fill(),slide=rank();if(!second||!slide)return {error:'retarget or rank slide'};
+    second.pause();second.currentTime=0;slide.pause();slide.currentTime=0;
+    const startWidth=bar.getBoundingClientRect().width,startTop=row.getBoundingClientRect().top;
+    second.currentTime=second.effect.getTiming().duration/2;slide.currentTime=slide.effect.getTiming().duration/2;
+    const currentWidth=bar.getBoundingClientRect().width,currentTop=row.getBoundingClientRect().top;
+    v.view.rows[0].dps=v.view.rows[1].dps+1;v.view.rows[0].share=65;emitWidget(v);
+    const third=fill(),slide2=rank();if(!third||!slide2)return {error:'second retarget or slide'};
+    third.pause();third.currentTime=0;slide2.pause();slide2.currentTime=0;
+    const nextWidth=bar.getBoundingClientRect().width,nextTop=row.getBoundingClientRect().top;
+    third.finish();slide2.finish();
+    return {width,top,startWidth,startTop,currentWidth,currentTop,nextWidth,nextTop,endWidth:bar.getBoundingClientRect().width,endTop:row.getBoundingClientRect().top};
+   },live);
+   assert(!continuity.error&&Math.abs(continuity.width-continuity.startWidth)<2&&Math.abs(continuity.top-continuity.startTop)<2&&Math.abs(continuity.currentWidth-continuity.nextWidth)<2&&Math.abs(continuity.currentTop-continuity.nextTop)<2&&continuity.endWidth>continuity.nextWidth,barShape+' interrupted transition '+JSON.stringify(continuity));
    await page.evaluate(v=>emitWidget(v),{...live,view:{...live.view,memoryPressure:true}});
    assert.equal(await page.locator('.meter-bar').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
   }
