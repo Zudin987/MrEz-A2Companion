@@ -1990,6 +1990,28 @@ try{
    assert.equal(await auraOwner.evaluate(bar=>getComputedStyle(bar).animationName),'none');
    if(barShape==='rounded')await preview(roundedRoot,{path:path.join(output,'dynamic-aura-rounded.png'),omitBackground:true});
   }
+  // Exercise the real compact layout and the browser's resolved keyframes.
+  const finishes=['silk','precision','edge','signature','frost'];
+  for(const [i,auraTheme] of 'dragon divine thunder void frost astral phoenix jade tide sakura slipstream'.split(' ').entries()){
+   const auraPlateStyle=finishes[i%finishes.length];
+   await page.evaluate(v=>emitWidget(v),{...rounded,prefs:{...rounded.prefs,width:335,rowHeight:23,
+    auraTheme,auraPlateStyle,auraPlate:true,auraParticles:true,auraTexture:true,auraSpeed:100,motion:true,animation:'smooth'}});
+   const row=page.locator('.meter-row.own[data-aura="'+auraTheme+'"][data-plate="'+auraPlateStyle+'"]');
+   await row.waitFor();
+   const check=await row.evaluate(line=>{
+    const style=getComputedStyle(line),name=line.querySelector('.name'),cp=line.querySelector('.power');
+    const bounds=name.getBoundingClientRect();
+    const motion=line.classList.contains('aura-motion')&&!line.closest('.no-motion,.collapsed,.is-standby')&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return {
+     fits:bounds.width>0 && (!cp.offsetWidth || bounds.right<=cp.getBoundingClientRect().left+1),
+     layers:[['.aura-light','--pulse'],['.aura-sparks','--drift']].every(([selector,key])=>{
+      const fx=getComputedStyle(line.querySelector(selector),'::before');
+      return motion ? fx.animationName===style.getPropertyValue(key).trim() && parseFloat(fx.animationDuration)>0 : fx.animationName==='none';
+     })
+    };
+   });
+   assert.deepEqual(check,{fits:true,layers:true},auraTheme+' compact row');
+  }
   await page.evaluate(v=>emitWidget(v),{...rounded,prefs:{...rounded.prefs,metric:'damage',width:320}});
   assert.equal(await roundedRoot.getAttribute('data-metric'),'damage');
   assert.equal(await auraOwner.evaluate(bar=>getComputedStyle(bar).getPropertyValue('--job')),classColor);
