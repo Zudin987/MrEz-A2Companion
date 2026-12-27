@@ -57,8 +57,8 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  assert.equal(voiceManifest.schema,1);assert.equal(voiceManifest.count,voiceManifest.generated+voiceManifest.retained.length);assert.match(voiceManifest.catalogSha256,/^[a-f0-9]{64}$/);
  assert.deepEqual(Object.keys(packs),['yandere','demon-lord','sleepy-guardian','huss-huss-huss']);
  assert.deepEqual(Object.keys(packs),voiceManifest.packs);
- assert.equal(voiceManifest.count,299);
- assert.equal(voiceManifest.generated,299);
+ assert.equal(voiceManifest.count,300);
+ assert.equal(voiceManifest.generated,300);
  assert.deepEqual(voiceManifest.retained,[]);
  assert.equal(packs.yandere.label,'Playful');
  assert(read(id,'index.html').includes('<b>Playful</b>'));
@@ -74,6 +74,10 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  for(const [key,pack] of Object.entries(packs)){
   assert.match(pack.clips[preview]||'',/^\d{3}$/,'Missing audition clip for '+key);
   assert(fs.existsSync(path.join(dir,'clips',key,pack.clips[preview]+'.js')),'Missing audition audio for '+key);
+  assert.equal(pack.clips['Rotating attack'],'300');
+  assert.equal(pack.clips['Rotating attack reverses'],'290');
+  assert.equal(pack.clips['Rotating attack — watch for reversal'],'291');
+  assert.equal(pack.clips['Five-wave mechanic'],'284');
   assert.equal(Object.keys(pack.clips).length,voiceManifest.count);
   assert.equal(new Set(Object.values(pack.clips)).size,voiceManifest.count);
   for(const {text,id} of voiceManifest.retained)assert.equal(pack.clips[text],id);

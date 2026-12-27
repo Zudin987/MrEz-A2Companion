@@ -10,7 +10,12 @@ const policy=JSON.parse(fs.readFileSync(new URL('./raid-voice-manifest.json',imp
 assert.equal(policy.schema,1);
 const packs=policy.packs;
 assert.deepEqual(Object.keys(packs),['yandere','demon-lord','sleepy-guardian','huss-huss-huss']);
-const rows=JSON.parse(fs.readFileSync(path.join(input,'voice-lines.json'),'utf8'));
+const baseRows=JSON.parse(fs.readFileSync(path.join(input,'voice-lines.json'),'utf8'));
+const hash=value=>createHash('sha256').update(value).digest('hex');
+assert.equal(baseRows.length,policy.baseCount,'Invalid source voice count');
+assert.equal(hash(JSON.stringify(baseRows)),policy.baseCatalogSha256,'Pinned source catalogue hash mismatch');
+const additions=policy.additions;
+const rows=[...baseRows,...additions.map(({id,text,quote})=>({id,text,quote}))];
 assert(Array.isArray(rows)&&rows.length===policy.count&&rows.length<=999,'Invalid voice catalogue size');
 const clips=Object.create(null),ids=new Set();
 for(const [index,row] of rows.entries()){
@@ -24,12 +29,14 @@ assert.equal(catalogHash,policy.catalogSha256,'Pinned catalogue hash mismatch');
 const output={},audioByKey=new Map();
 for(const [key,label] of Object.entries(packs)){
  const info=JSON.parse(fs.readFileSync(path.join(input,key,'voice-info.json'),'utf8'));
- assert.equal(info.voice,key);assert.equal(info.count,rows.length);assert.equal(info.format,'opus');
- assert.equal(info.catalog_sha256,catalogHash,'Voice catalog hash mismatch: '+key);
+ assert.equal(info.voice,key);assert.equal(info.count,baseRows.length);assert.equal(info.format,'opus');
+ assert.equal(info.catalog_sha256,policy.baseCatalogSha256,'Voice catalog hash mismatch: '+key);
  const source=path.join(input,key,'clips');
- assert.deepEqual(fs.readdirSync(source).sort(),[...ids].map(id=>id+'.opus').sort());
+ assert.deepEqual(fs.readdirSync(source).sort(),baseRows.map(row=>row.id+'.opus').sort());
  for(const id of ids){
-  const audio=fs.readFileSync(path.join(source,id+'.opus'));
+  const addition=additions.find(row=>row.id===id);
+  const audio=addition?fs.readFileSync(new URL('../data/raid-voice-additions/'+key+'-'+id+'.opus',import.meta.url)):fs.readFileSync(path.join(source,id+'.opus'));
+  if(addition)assert.equal(hash(audio),addition.sha256[key],'Added clip checksum mismatch: '+key+'/'+id);
   assert(audio.length>100&&audio.subarray(0,4).toString()==='OggS'&&audio.includes(Buffer.from('OpusHead')),'Invalid Ogg Opus '+key+'/'+id);
   audioByKey.set(key+'/'+id,audio.toString('base64'));
  }

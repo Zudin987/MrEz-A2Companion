@@ -804,7 +804,7 @@ function actionableEntries(){
 // Show the known mechanic identity rather than an unsafe direction or quote.
 const templeMechanics=new Map([
  [1803570,'Storm phase — updraft mechanic'],[1803571,'Moving storm phase'],
- [1803650,'Spin mechanic'],[1804830,'Dodge mechanic'],[1804860,'Five-wave mechanic'],[1804620,'Inside then outside'],
+ [1803650,'Spin mechanic'],[1804830,'Dodge mechanic'],[1804860,'Rotating attack'],[1804870,'Rotating attack reverses'],[1804620,'Inside then outside'],
  [1803600,'Soul-chain mechanic'],[1803610,'Rotating wall and souls'],
  [1803655,'Danger zone and trapped allies'],[1804640,'Bubble rescue mechanic'],
  [1804660,'Safe-circle sequence'],[1804680,'Water-wall mechanic'],
@@ -921,7 +921,10 @@ export function expandRaidContent(bundle){
  const captureCalls=[
   ['submerged-emon',1803650,'Spin mechanic'],
   ['deep-sea-pydeon',1804830,'Dodge the incoming attack'],
-  ['deep-sea-pydeon',1804860,'Five-wave mechanic'],
+  ['deep-sea-pydeon',1804860,'Rotating attack'],
+  // Pre-#110: 1804870 was the reversal fallback on maps 610012–610019.
+  // The same ID had a false directional warning on 610010/610011; keep it off there.
+  ['deep-sea-pydeon',1804870,'Rotating attack reverses'],
   ['singing-ellyde',1804620,'Inside, then outside'],
   ['solemn-valkan',1804010,'Targeted jump — dodge on impact'],
   ['solemn-valkan',1804060,'Two expanding circle attacks'],
@@ -933,7 +936,7 @@ export function expandRaidContent(bundle){
  for(const [boss,id,action] of captureCalls){
   const b=d.bosses[boss];assert(b,'Capture boss missing: '+boss);
   const temple=b.g===templeGroup;
-  const allowedMaps=temple?[...templeFamily]:[600121,600122,600123].filter(m=>d.groups[b.g].maps.includes(m));
+  const allowedMaps=temple?(boss==='deep-sea-pydeon'&&id===1804870?templeFamily.filter(m=>!templeMaps.includes(m)):[...templeFamily]):[600121,600122,600123].filter(m=>d.groups[b.g].maps.includes(m));
   if(!allowedMaps.length)continue;
   if(d.calls.some(c=>c.b===boss&&c.t==='cast'&&Number(c.id)===id))continue;
   b.s=[...new Set([...(b.s||[]),id])];
@@ -1092,16 +1095,33 @@ export function expandRaidContent(bundle){
  const ctx=vm.createContext({console,setTimeout,clearTimeout});ctx.window=ctx;
  for(const f of ['bosses.js','actions.js','bingo-board.js','mechanic-catalog.js','logic.js'])vm.runInContext(read(f),ctx);
  testRaidGaps(d,ctx);
- // Verify the exact removed triggers and the renamed fallback, including voice.
- for(const id of [1804810,1804870])assert(!d.calls.some(c=>c.b==='deep-sea-pydeon'&&c.id===id),'Removed Pydeon warning '+id);
+ // Regress the two rotation casts independently, preserving the former fallback-only
+ // 1804870 scope and checking that the false warning never plays.
+ assert(!d.calls.some(c=>c.b==='deep-sea-pydeon'&&c.id===1804810),'Removed Pydeon warning 1804810');
+ const reversal=d.calls.filter(c=>c.b==='deep-sea-pydeon'&&c.id===1804870);
+ assert.equal(reversal.length,1);
+ assert.deepEqual(reversal[0].allowedMaps,templeFamily.filter(m=>!templeMaps.includes(m)));
  for(const map of templeFamily){
   let clock=400000,spoken=[];
   const settings={enabled:true,contentModes:{},fixedCalls:{},offBoss:{},offCall:{},waves:{}};
   const replay=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>clock,prefs:()=>settings,lang:()=>'en',show:()=>{},say:text=>spoken.push(text),beep:()=>{}});
   replay.mapLoaded({map},++clock);
-  for(const skill of [1804810,1804870])replay.cast({caster:101,skill},++clock);
+  replay.cast({caster:101,skill:1804810},++clock);
   assert.equal(replay.items().length,0,'Removed Pydeon warning on '+map);
   assert.equal(spoken.length,0);
+  replay.cast({caster:101,skill:1804860},++clock);
+  assert(replay.items().some(item=>item.text==='Rotating attack'),'Normal rotation call on '+map);
+  assert.deepEqual(spoken,['Rotating attack']);
+  replay.clear(++clock,{preserveMap:true});spoken=[];
+  replay.cast({caster:101,skill:1804870},++clock);
+  if(templeMaps.includes(map)){
+   assert.equal(replay.items().length,0,'False rotation trigger on '+map);
+   assert.equal(spoken.length,0);
+  }else{
+   assert(replay.items().some(item=>item.text==='Rotating attack reverses'),'Reversal call on '+map);
+   assert.deepEqual(spoken,['Rotating attack reverses']);
+  }
+  replay.clear(++clock,{preserveMap:true});spoken=[];
   const expected=map===610010||map===610011?'Get behind the blue stone.':map===610012?'Wait for rotation to stop; enter the blue safe cone':'Blue-stone cover mechanic';
   replay.cast({caster:101,skill:1804890},++clock);
   assert(replay.items().some(item=>item.text===expected),'Incorrect blue-stone call on '+map);
@@ -1128,7 +1148,7 @@ export function expandRaidContent(bundle){
   spoken=[];replay.cast({caster:101,skill:1803380},++clock);
   assert.equal(spoken.length,0,'Ludra warning leaked outside encounter');
  }
- console.log('PASS Pydeon removals and blue-stone variants; default Ludra warnings in all three difficulties.');
+ console.log('PASS Pydeon normal rotation, scoped reversal, removed warning and blue-stone variants; default Ludra warnings in all three difficulties.');
  let prefs={enabled:true,contentModes:{},fixedCalls:{},offBoss:{},offCall:{},waves:{}},now=100000;
  const engine=ctx.BossLogic.create(ctx.BOSS_CALLOUTS,{now:()=>now,prefs:()=>prefs,lang:()=>'en',show:()=>{},say:()=>{},beep:()=>{}});
  for(const [id,kind] of Object.entries(d.contentKinds)){
