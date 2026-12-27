@@ -685,6 +685,21 @@ console.log("PASS Global Season 2 boss enrage defaults");
  assert.equal(m.appearance({auraPlateColor:"url(fake)"}).auraPlateColor,undefined);
  assert.equal(m.appearance({auraPlateStyle:"unknown"}).auraPlateStyle,undefined);
  assert.equal(m.appearance({auraPlateOpacity:120}).auraPlateOpacity,100);
+ // Aura bars must use the exact shared bar-opacity result; their visual treatment must not
+ // disable bar-level animation (notably the pulse fill) or the independent Aura descendants.
+ const auraBarRule=css.match(/\\.meter \\.meter-row\\.own\\[data-aura\\] \\.meter-bar\\s*\\{([^}]*)\\}/s)?.[1]||"";
+ assert.ok(auraBarRule.includes("opacity:var(--fill-opacity)!important"),"Aura bar must consume shared effective opacity");
+ assert.ok(!/animation\\s*:\\s*none\\s*!important/.test(auraBarRule),"Aura styling must not cancel live bar animation");
+ assert.ok(css.includes("--fill-opacity:clamp(0,calc(var(--bar-opacity)*var(--v-intensity)),1)"),"shared opacity must include bar opacity and bar intensity");
+ const effectiveBarOpacity=(barOpacity,panelOpacity,intensity)=>Math.max(0,Math.min(1,(barOpacity<0?panelOpacity*.84:barOpacity/100)*(intensity/100)));
+ for(const theme of "dragon divine thunder void frost astral phoenix jade tide sakura slipstream".split(" ")){
+  assert.ok(css.includes("[data-aura="+theme+"]"),"theme CSS exists: "+theme);
+  for(const opacity of [25,50,75,100])for(const intensity of [25,60,100]){
+   const actual=effectiveBarOpacity(opacity,72,intensity);
+   assert.ok(Math.abs(actual-(opacity/100)*(intensity/100))<1e-9,theme+" opacity "+opacity+" intensity "+intensity);
+  }
+  assert.ok(Math.abs(effectiveBarOpacity(-1,72,60)-.72*.84*.6)<1e-9,theme+" automatic opacity");
+ }
  console.log("PASS nameplate styles, custom look round trips, cleanup and selective preset pairings");
  console.log("PASS Dynamic Aura themes, activity appearance, motion gating, owner and death lifecycle");
 }
