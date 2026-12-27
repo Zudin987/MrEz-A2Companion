@@ -852,6 +852,16 @@ export function expandRaidContent(bundle){
  }
  for(const id of templeFamily)d.contentKinds[id]='transcendence';
  const activeEntries=actionableEntries();
+ // Remove the shipped false-positive Deep Sea Pydeon rotating-wall trigger (1804880).
+ // It lives in the pinned base data, so filtering only newly generated entries is insufficient.
+ const pydeonWallIndex=d.calls.findIndex(c=>c.b==='deep-sea-pydeon'&&Number(c.id)===1804880);
+ if(pydeonWallIndex>=0){
+  const call=d.calls[pydeonWallIndex];
+  d.calls.splice(pydeonWallIndex,1);
+  intentionallyScopedCalls.set(pydeonWallIndex,null);
+  const boss=d.bosses['deep-sea-pydeon'];
+  if(boss?.s)boss.s=boss.s.filter(id=>Number(id)!==1804880);
+ }
  const newFireEntries=activeEntries.filter(e=>e.verification==='global-client-skill-geometry');
  const futureEntries=activeEntries.filter(e=>e.verification==='roadmap-reference');
  const candidates=activeEntries.filter(e=>season2Temple(e)&&!suppressedPydeonCall(e));
@@ -1193,6 +1203,7 @@ export function expandRaidContent(bundle){
  const templeCalls=source.entries.filter(e=>season2Temple(e)&&!suppressedPydeonCall(e));
  assert.equal(templeCalls.length,14);
  assert(!d.calls.some(c=>c.b==='deep-sea-pydeon'&&Number(c.id)===1804880),'False-positive Pydeon rotating-wall callout must stay disabled');
+ assert(!d.bosses['deep-sea-pydeon']?.s?.some(id=>Number(id)===1804880),'Removed Pydeon rotating-wall skill must not remain in boss skill list');
  assert(!stageThreeTempleActions[1804880]&&!templeMechanics.has(1804880),'Pydeon false-positive must not re-enter through Temple fallback');
  for(const e of templeCalls){
   assert.deepEqual(e.call.allowedMaps,templeMaps);
