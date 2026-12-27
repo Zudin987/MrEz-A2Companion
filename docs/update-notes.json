@@ -850,5 +850,27 @@
       "where": "Companion",
       "change": "First public Windows release."
     }
+  ],
+  "1.15.32": [
+    {
+      "where": "DPS Meter",
+      "change": "Improved PvP assist attribution and separated official Abyss assist totals from estimated meter data; added weekly boss HP/stat decoding and Dramata stage-history fixes."
+    },
+    {
+      "where": "Combat Pulse",
+      "change": "Adaptive Combat Flow stacking, three styles, clearer critical hits and skill icons that scale with text."
+    },
+    {
+      "where": "Dynamic Aura",
+      "change": "Expanded owner cosmetics and nameplate finishes."
+    },
+    {
+      "where": "Cleric Helper",
+      "change": "Draggable overlay previews and optional native party alignment."
+    },
+    {
+      "where": "Raid Assistant",
+      "change": "Corrected Deep Sea Pydeon rotation/reversal callouts, removed the false rotating-wall warning and added its trimmed offline voice."
+    }
   ]
 }
