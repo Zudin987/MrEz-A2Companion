@@ -1897,6 +1897,56 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 @keyframes aura-current{0%,100%{transform:translateX(-22%) scaleY(.8)}50%{transform:translateX(26%) scaleY(1.22)}}
 @keyframes aura-bubbles{to{background-position:0 -29px}}
 
+
+/* Standby Silk • embroidered branches and two depths of drifting petals. */
+:is(.meter-row,.aura-choice)[data-aura=sakura]{
+ --ink:#46283b;--silk:#99566b;--shade:#553348;--fire:#ffafbf;--glint:#ffe2b2;
+ --pulse:aura-satin;--drift:aura-petals;--far-drift:normal;
+ --motif:url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A//www.w3.org/2000/svg%22 width%3D%22228%22 height%3D%2228%22 viewBox%3D%220 0 228 28%22%3E%3Cpath fill%3D%22none%22 stroke%3D%22%23f6cc94%22 stroke-width%3D%22.75%22 d%3D%22M17 30Q53 13 95 20T186 6L205 -2M49 21Q64 16 69 8L80 4M62 16L58 11M123 21Q135 17 138 11M165 12L182 15L198 11%22/%3E%3Cg fill%3D%22%23ffd9e4%22%3E%3Cg transform%3D%22translate%2869 8%29 rotate%2869%29 scale%280.94%29%22%3E%3Cpath transform%3D%22rotate%280%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%2872%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28144%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28216%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28288%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Ccircle r%3D%221.2%22 fill%3D%22%23f4b25d%22/%3E%3C/g%3E%3Cg transform%3D%22translate%2859 12%29 rotate%2859%29 scale%280.55%29%22%3E%3Cpath transform%3D%22rotate%280%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%2872%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28144%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28216%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28288%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Ccircle r%3D%221.2%22 fill%3D%22%23f4b25d%22/%3E%3C/g%3E%3Cg transform%3D%22translate%28139 11%29 rotate%28139%29 scale%280.64%29%22%3E%3Cpath transform%3D%22rotate%280%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%2872%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28144%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28216%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28288%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Ccircle r%3D%221.2%22 fill%3D%22%23f4b25d%22/%3E%3C/g%3E%3Cg transform%3D%22translate%28182 15%29 rotate%28182%29 scale%280.87%29%22%3E%3Cpath transform%3D%22rotate%280%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%2872%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28144%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28216%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28288%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Ccircle r%3D%221.2%22 fill%3D%22%23f4b25d%22/%3E%3C/g%3E%3Cg transform%3D%22translate%28188 9%29 rotate%28188%29 scale%280.48%29%22%3E%3Cpath transform%3D%22rotate%280%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%2872%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28144%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28216%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Cpath transform%3D%22rotate%28288%29%22 d%3D%22M0 0Q-4 -4 -1 -6L0 -5L1 -6Q4 -4 0 0%22/%3E%3Ccircle r%3D%221.2%22 fill%3D%22%23f4b25d%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center/228px 28px repeat-x;
+}
+[data-aura=sakura] :is(.aura-art,.aura-sample)::before{
+ background:radial-gradient(ellipse 60% 115% at 68% -38%,transparent 53%,#ffc3cf80 68%,#49163155 83%,transparent),
+ radial-gradient(ellipse 54% 114% at 32% 145%,transparent 57%,#ffdaa4aa 73%,transparent 83%),
+ repeating-linear-gradient(9deg,#ffd6c924 0 1px,transparent 1px 3px);
+}
+[data-aura=sakura] .aura-light::before{
+ background:radial-gradient(ellipse 35% 90% at 50% 85%,#ffcca6,transparent);opacity:.52;
+}
+[data-aura=sakura] .aura-sparks::before,[data-aura=sakura] .aura-sparks::after{
+ background:url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A//www.w3.org/2000/svg%22 width%3D%22132%22 height%3D%2236%22 viewBox%3D%220 0 132 36%22%3E%3Cpath fill%3D%22%23fff0ed%22 d%3D%22M6 11Q5 6 12 5L11 7L13 7Q12 11 6 11M94 21Q97 17 101 20Q98 23 94 21%22/%3E%3Cpath fill%3D%22%23ffb4cd%22 d%3D%22M47 29Q49 24 54 28L52 29L53 30Q49 32 47 29M77 4Q81 4 81 9Q78 9 77 4M121 30Q125 28 126 29L121 30%22/%3E%3C/svg%3E") 0 0/132px 36px;opacity:.92;
+}
+[data-aura=sakura] .aura-sparks::after{background-size:66px 18px;opacity:.52;transform:translateY(-3px);inset:-5px}
+@keyframes aura-petals{
+ 25%{background-position:26px 7px}
+ 55%{background-position:53px 21px}
+ 80%{background-position:102px 25px}
+ to{background-position:132px 36px}
+}
+@keyframes aura-satin{0%,100%{transform:translateX(-26%)}50%{transform:translateX(30%) scaleY(1.6)}}
+
+/* NotMeter Inspired • cool glass and fine, directional light trails. */
+:is(.meter-row,.aura-choice)[data-aura=slipstream]{
+ --ink:#18324a;--silk:#316987;--shade:#224761;--fire:#83d5f9;--glint:#dbf8ff;
+ --pulse:aura-scan;--drift:aura-trails;
+ --motif:linear-gradient(90deg,transparent,#b1edff88,transparent) 74% 18%/54% 1px no-repeat,
+ linear-gradient(90deg,transparent,#7bdfff88,transparent) 39% 83%/68% 1px no-repeat;
+}
+[data-aura=slipstream] :is(.aura-art,.aura-sample)::before{
+ background:linear-gradient(176deg,#c1f4ff66,transparent 47%,#0b274655 49%,transparent 85%),
+ linear-gradient(0deg,#65d6ff55,transparent 26%);
+}
+[data-aura=slipstream] .aura-light::before{
+ background:linear-gradient(111deg,transparent 37%,#77daff 49%,#edffff 50%,transparent 51%);
+ opacity:.66;
+}
+[data-aura=slipstream] .aura-sparks::before,[data-aura=slipstream] .aura-sparks::after{
+ background:linear-gradient(90deg,transparent 6%,#9befff 29%,transparent 30%) 0 24%/186px 1px repeat-x,
+ linear-gradient(90deg,transparent 63%,#cdfaff 78%,transparent 79%) 0 76%/186px 1px repeat-x;
+}
+[data-aura=slipstream] .aura-sparks::after{transform:scaleY(.56);opacity:.38}
+@keyframes aura-trails{to{background-position:186px 24%,186px 76%}}
+@keyframes aura-scan{from{transform:translateX(-70%)}to{transform:translateX(70%)}}
+
 /* Take the palette from the selected theme, never from the class fill. */
 .meter .meter-row.own[data-aura]{
  --job:var(--silk)!important;
@@ -2072,7 +2122,7 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
   & .aura-light::before{animation:var(--pulse) var(--aura-cycle) ease-in-out infinite}
   & .aura-layer::after{animation:aura-rim var(--aura-cycle) ease-in-out infinite alternate}
   & .aura-sparks::before,& .aura-sparks::after{animation:var(--drift) var(--aura-cycle) linear infinite}
-  & .aura-sparks::after{animation-delay:calc(var(--aura-cycle)*-.43);animation-duration:calc(var(--aura-cycle)*1.6);animation-direction:alternate;animation-timing-function:ease-in-out}
+  & .aura-sparks::after{animation-delay:calc(var(--aura-cycle)*-.43);animation-duration:calc(var(--aura-cycle)*1.6);animation-direction:var(--far-drift,alternate);animation-timing-function:ease-in-out}
   &.aura-plate[data-plate-motion=subtle] .name::after{animation:aura-signature calc(var(--aura-cycle)*2) ease-in-out infinite}
   &.aura-plate[data-plate-motion=enhanced] .name::after{animation:aura-signature calc(var(--aura-cycle)*1.35) ease-in-out infinite}
   &.aura-frame .aura-layer::before{

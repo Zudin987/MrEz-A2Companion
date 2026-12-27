@@ -679,6 +679,8 @@ $("save-enrage").onclick=async()=>{if(!live||live.dummy||live.npc==null||live.ma
 const originalLook={...MeterLogic.appearanceDefaults,barBasis:"leader",opacity:64,overall:100,scale:110};
 // Only opt in when the owner finish complements the preset's palette and material.
 const presetAuras={
+ "standby-silk":{auraTheme:"sakura",auraPlateStyle:"silk",auraIntensity:82,auraSpeed:58,auraPlateOpacity:54},
+ competitive:{auraTheme:"slipstream",auraPlateStyle:"signature",auraIntensity:72,auraSpeed:82,auraPlateOpacity:62},
  rounded:{auraTheme:"frost",auraPlateStyle:"frost",auraIntensity:53,auraSpeed:55,auraPlateOpacity:44,auraParticles:false},
  combat:{auraTheme:"divine",auraPlateStyle:"precision",auraIntensity:62,auraSpeed:66,auraPlateOpacity:56,auraParticles:false},
  aurora:{auraTheme:"astral",auraPlateStyle:"signature",auraIntensity:72,auraSpeed:68,auraPlateOpacity:76},

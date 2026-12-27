@@ -610,7 +610,7 @@ console.log("PASS Global Season 2 boss enrage defaults");
  assert.equal(m.appearance({auraIntensity:-1}).auraIntensity,0);
  sync(e,self,defaults,true);
  assert.equal(bar.children.length,0);
- for(const theme of "dragon divine thunder void frost astral phoenix jade tide".split(" ")){
+ for(const theme of "dragon divine thunder void frost astral phoenix jade tide sakura slipstream".split(" ")){
   const look=m.completeLook({auraTheme:theme,auraSpeed:75,auraParticles:false});
   assert.equal(m.activityLook(defaults,look,"dungeon").auraTheme,theme);
   assert.ok(meterHtml.includes('value="'+theme+'"'));
@@ -634,6 +634,7 @@ console.log("PASS Global Season 2 boss enrage defaults");
   assert.equal(line.classes.size,0);
  }
  const pairs={
+  "standby-silk":["sakura","silk"],competitive:["slipstream","signature"],
   rounded:["frost","frost"],combat:["divine","precision"],aurora:["astral","signature"],
   "ember-atelier":["phoenix","edge"],tideglass:["tide","silk"]
  };

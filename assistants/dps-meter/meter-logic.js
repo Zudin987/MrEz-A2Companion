@@ -44,7 +44,7 @@ const MeterLogic=(()=>{
  function motionAllowed(p,v,hidden=false){return !hidden&&v?.memoryPressure!==true&&p.animation!=="instant"&&p.motion!==false&&(!p.motionProtect||(!(Number.isFinite(v?.fps)&&v.fps>0&&v.fps<30)&&v?.captureScope!=="nearby"&&Number(v?.mapId)!==20));}
  function motionDuration(base,p){return Math.round(base*100/Math.max(25,Math.min(200,Number(p.motionSpeed)||100)));}
  Object.assign(visualSpecs,{
-  auraTheme:["off","off dragon divine thunder void frost astral phoenix jade tide"],
+  auraTheme:["off","off dragon divine thunder void frost astral phoenix jade tide sakura slipstream"],
   auraIntensity:[82,0,100],auraSpeed:[100,0,200],
   auraPlateStyle:["silk","silk signature precision edge frost"],
   auraPlateOpacity:[50,0,100],auraPlateMotion:["subtle","off subtle enhanced"],
