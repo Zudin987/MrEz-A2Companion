@@ -6,6 +6,21 @@
     "sleepy-guardian": "Sleepy Guardian",
     "huss-huss-huss": "Huss Huss Huss"
   },
-  "count": 299,
-  "catalogSha256": "82c8db9f5d8978b493dad0cdebfe712ef4ea2eac9e0b756283896279714e4d58"
+  "count": 300,
+  "catalogSha256": "f462df98f8b6ed756c17915ed2b3d3b5d197cf6450df291b831f03333edc6cb4",
+  "baseCount": 299,
+  "baseCatalogSha256": "82c8db9f5d8978b493dad0cdebfe712ef4ea2eac9e0b756283896279714e4d58",
+  "additions": [
+    {
+      "id": "300",
+      "text": "Rotating attack",
+      "quote": false,
+      "sha256": {
+        "yandere": "21888059d4b246ab6d91b6034ad1006fd84a168553b3cc180ad1b0420c938d6d",
+        "demon-lord": "897625e7084bbeef8ee73ca6813214a720e705545be98b4f6680fb806f151802",
+        "sleepy-guardian": "3ba5811a2a6e26cb6948f6ac0e4a95da8497f43273be300e7dd649500cdd6e30",
+        "huss-huss-huss": "01b93f094e81b8bd4f193b000052e5625dadb1354cbb3b61f794821eeb802612"
+      }
+    }
+  ]
 }
