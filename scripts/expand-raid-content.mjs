@@ -729,7 +729,7 @@ const roadmapActions=[
  ]
 ];
 const roadmapPolish={"afflicted-bakarma|cast|1804210":"Stack in the spear's rectangular share","afflicted-bakarma|cast|1804240":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804241":"Avoid the tear; move into the safe gap","afflicted-bakarma|cast|1804290":"Group inside the marked player's safe ring","afflicted-bakarma|cast|1804300":"Move away from the targeted player","afflicted-bakarma|cast|1804350":"Move together to the green circle under Bakarma","multiverse-veltiras|cast|1802220":"Place your targeted circle on an energy orb; move away","multiverse-veltiras|cast|1802270":"Enter the dome matching your own mark","solemn-valkan|cast|1804100":"Marked: aim the charge through the called-color pillar","broodkeeper-nayatman|use|1605370":"Linked: separate to break tether, then reunite","manager-nasium|cast|1606200":"Hide behind a stone pillar to block the blade","decaying-durvati|cast|1604230":"Drop poison on small eggs; keep rocks clear; return close","decaying-durvati|cast|1604330":"Kill small hatchlings before they destroy shelter","decaying-durvati|cast|1805110":"Climb an intact outer rock","decaying-durvati|cast|1805120":"Climb to the top of a tall rock","nathara|cast|1805490":"Pick up a mirror fragment; guard toward incoming light","nathara|cast|1805530":"Split by number; bring both clones low and kill together","nazarak|cast|1805680":"Lead your ghost into a separate white circle; return close","wise-baumnute|cast|1805940":"Get behind the boss; use stagger skills","expanding-xyrepe|cast|1607970":"Pass through your spore color; dodge the other","awakened-alturadon|use|1806100":"Collect small energy orbs before the boss absorbs them","awakened-alturadon|cast|1806170":"Dodge alternating clone lanes inside the safe arena","awakened-alturadon|use|1806190":"Marked: bait the dash away from crystal pillars"};
-const stageThreeTempleActions={"1803570":"Use an outer updraft; glide toward the inner safe area","1803571":"Stay airborne; follow the moving boss","1803610":"Collect assigned souls while avoiding the rotating wall","1804640":"Jump into a teammate's bubble to free them","1804850":"Move sideways and jump each incoming ring","1804853":"Move sideways and jump each incoming ring","1804880":"Follow rotating wall gaps; reverse when the wall reverses","1804890":"Wait for rotation to stop; enter the blue safe cone","1804891":"Wait for rotation to stop; enter the blue safe cone","1804892":"Wait for rotation to stop; enter the blue safe cone","1804893":"Wait for rotation to stop; enter the blue safe cone"};
+const stageThreeTempleActions={"1803570":"Use an outer updraft; glide toward the inner safe area","1803571":"Stay airborne; follow the moving boss","1803610":"Collect assigned souls while avoiding the rotating wall","1804640":"Jump into a teammate's bubble to free them","1804850":"Move sideways and jump each incoming ring","1804853":"Move sideways and jump each incoming ring","1804890":"Wait for rotation to stop; enter the blue safe cone","1804891":"Wait for rotation to stop; enter the blue safe cone","1804892":"Wait for rotation to stop; enter the blue safe cone","1804893":"Wait for rotation to stop; enter the blue safe cone"};
 function roadmapEntries(){
  const groups={
   mirror:{key:'d:STR_Map_MirrorHeart',name:'Mirror of Scarlet Desire',maps:[610020,610021,610022,610023],kind:'transcendence'},
@@ -837,6 +837,7 @@ export function expandRaidContent(bundle){
  const templeFamily=[610010,610011,610012,610013,610014,610015,610016,610017,610018,610019];
  const templeLegacyMaps=[610010,610011,610012,610013];
  const season2Temple=e=>e.group===templeGroup&&e.call.allowedMaps?.length===2&&templeMaps.every(id=>e.call.allowedMaps.includes(id));
+ const suppressedPydeonCall=e=>e.boss==='deep-sea-pydeon'&&Number(e.call?.id)===1804880;
  const intentionallyScopedCalls=new Map();
  const intentionallyExtendedBosses=new Map();
  const intentionallyExtendedGroups=new Map();
@@ -853,7 +854,7 @@ export function expandRaidContent(bundle){
  const activeEntries=actionableEntries();
  const newFireEntries=activeEntries.filter(e=>e.verification==='global-client-skill-geometry');
  const futureEntries=activeEntries.filter(e=>e.verification==='roadmap-reference');
- const candidates=activeEntries.filter(season2Temple);
+ const candidates=activeEntries.filter(e=>season2Temple(e)&&!suppressedPydeonCall(e));
  function scopeTempleCall(call,e){
   call.allowedMaps=[...templeFamily];
   // The fixed mechanic renderer ignores dialogue-only entries, so supply a real display string.
@@ -1189,9 +1190,10 @@ export function expandRaidContent(bundle){
   }
  }
  console.log('PASS roadmap cast/use map-scope replay for '+futureEntries.length+' candidate records.');
- const templeCalls=source.entries.filter(e=>season2Temple(e)&&!(e.boss==='deep-sea-pydeon'&&Number(e.call?.id)===1804880));
+ const templeCalls=source.entries.filter(e=>season2Temple(e)&&!suppressedPydeonCall(e));
  assert.equal(templeCalls.length,14);
  assert(!d.calls.some(c=>c.b==='deep-sea-pydeon'&&Number(c.id)===1804880),'False-positive Pydeon rotating-wall callout must stay disabled');
+ assert(!stageThreeTempleActions[1804880]&&!templeMechanics.has(1804880),'Pydeon false-positive must not re-enter through Temple fallback');
  for(const e of templeCalls){
   assert.deepEqual(e.call.allowedMaps,templeMaps);
   const matching=d.calls.filter(c=>c.b===e.boss&&c.id===e.call.id&&c.t===e.call.t);
