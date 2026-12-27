@@ -854,23 +854,23 @@
   "1.15.32": [
     {
       "where": "DPS Meter",
-      "change": "Improved PvP assist attribution and separated official Abyss assist totals from estimated meter data; added weekly boss HP/stat decoding and Dramata stage-history fixes."
+      "change": "Improved PvP assist attribution, Abyss assist totals, boss-stat decoding and Dramata stage history."
     },
     {
       "where": "Combat Pulse",
-      "change": "Adaptive Combat Flow stacking, three styles, clearer critical hits and skill icons that scale with text."
+      "change": "Added adaptive stacking and visual styles, clearer critical hits and text-linked skill icon scaling."
     },
     {
       "where": "Dynamic Aura",
-      "change": "Expanded owner cosmetics and nameplate finishes."
+      "change": "Expanded owner aura effects and nameplate finishes."
     },
     {
       "where": "Cleric Helper",
-      "change": "Draggable overlay previews and optional native party alignment."
+      "change": "Added draggable overlay previews and optional native party alignment."
     },
     {
       "where": "Raid Assistant",
-      "change": "Corrected Deep Sea Pydeon rotation/reversal callouts, removed the false rotating-wall warning and added its trimmed offline voice."
+      "change": "Fixed Deep Sea Pydeon rotation and reversal callouts; removed false wall warning and added voice 300."
     }
   ]
 }
