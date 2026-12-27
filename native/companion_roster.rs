@@ -38,6 +38,7 @@ fn companion_group(inner:&Inner,view:&mut serde_json::Value){
         inner.local_character_name.as_ref().and_then(|n|inner.player_servers.get(n)).copied().unwrap_or(0)
     };
     view["serverId"]=json!(server);
+    view["rosterConfirmed"]=json!(inner.self_in_roster);
     view["partySize"]=json!(inner.party_members.len().max(1));
     let size=inner.party_members.len();
     if !inner.self_in_roster||size<2||!inner.current_map_id.is_some_and(|m|(600_000..700_000).contains(&m)){return}

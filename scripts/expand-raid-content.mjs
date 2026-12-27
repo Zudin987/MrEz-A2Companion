@@ -1042,8 +1042,8 @@ export function expandRaidContent(bundle){
  plugin=replace(plugin,'function warmVoice() {','function warmVoice() {\n  if (BossLogic.contentMode(engine.currentMap(),prefs)!=="both") return;');
  // Wave beeps are sound as well: gate at the engine hook, independent of voice volume.
  const hook=/(\b beep:\s*|\bbeep:\s*)beep\b/;
- if(hook.test(plugin))plugin=plugin.replace(hook,'$1()=>{if(BossLogic.contentMode(engine.currentMap(),prefs)==="both")beep()}');
- else if(/function beep\(\) \{/.test(plugin))plugin=plugin.replace('function beep() {','function beep() {\n  if(BossLogic.contentMode(engine.currentMap(),prefs)!=="both")return;');
+ if(hook.test(plugin))plugin=plugin.replace(hook,'$1()=>{if(BossLogic.contentMode(engine.currentMap(),prefs)==="both"&&window.companionVolume!==0)beep()}');
+ else if(/function beep\(\) \{/.test(plugin))plugin=plugin.replace('function beep() {','function beep() {\n  if(BossLogic.contentMode(engine.currentMap(),prefs)!=="both"||window.companionVolume===0)return;');
  else throw Error('Raid beep anchor missing');
  plugin=replace(plugin,'  const map = engine.currentMap();\n  const kind = BossLogic.mapKind(map);',`  renderContentModes();
   const map = engine.currentMap();
@@ -1051,7 +1051,7 @@ export function expandRaidContent(bundle){
   const coverage=document.getElementById("raid-coverage");
   if(coverage){
    const groups=Object.values(window.BOSS_CALLOUTS.groups).filter(group=>group.maps.includes(map));
-   const label=!map?"Waiting for an encounter":!groups.length?"No catalog entry for this map":groups.length+" catalog entries · Some mechanics may be missing";
+   const label=!map?"Waiting for an encounter":!groups.length?"No catalog entry for this map. Boss mechanics may have no warning.":groups.length+" catalog entries · Only listed mechanics can trigger alerts";
    if(coverage.textContent!==label)coverage.textContent=label;
   }`);
  const status=/  const reason = !prefs\.enabled \? "Callouts disabled"[\s\S]*?unsupported instance \(Expedition, Conquest or other\)";/;

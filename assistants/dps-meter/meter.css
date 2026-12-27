@@ -939,7 +939,7 @@ body>.hud.detail-window.player-report{
 .meter[data-bar-fill=outline] .meter-row.dead .meter-bar{box-shadow:inset 0 0 0 1px #818894}
 .meter[data-bar-fill=pulse] .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--v-angle),#121b29,var(--job));animation:visual-pulse 2.4s ease-in-out infinite}
 .meter[data-bar-direction=right][data-bar-shape=angle] .meter-bar{clip-path:polygon(0 0,100% 0,100% 100%,6px 100%)}
-.meter .meter-row .meter-bar{box-sizing:border-box;--fill-opacity:clamp(0,calc(var(--bar-opacity)*var(--v-intensity)),1);opacity:var(--fill-opacity)}
+.meter .meter-row .meter-bar{box-sizing:border-box;--fill-opacity:clamp(0,var(--bar-opacity),1);filter:var(--bar-light,none);opacity:var(--fill-opacity)}
 @keyframes visual-pulse{50%{opacity:calc(var(--fill-opacity)*.68)}}
 .meter.v-bar-radius .meter-row .meter-bar{border-radius:var(--v-bar-radius)}
 .meter:is(.v-bar-border,.v-bar-radius,[data-bar-fill=stripe],[data-bar-fill=segment]):is([data-bar-shape=original]) .meter-bar{width:calc(100% * var(--fill));transform:none;transition-property:width}
@@ -971,7 +971,7 @@ body>.hud.detail-window.player-report{
 .meter[data-own-highlight=original].custom-mark .meter-row.own:not(.dead) .name,.meter[data-own-highlight=name] .meter-row.own:not(.dead) .player .name{color:var(--mark-ink)}
 .meter[data-own-highlight] .meter-row.own:not(.dead)::before{content:"";pointer-events:none;position:absolute;inset:0;z-index:1;border-radius:inherit}
 .meter[data-own-highlight=border] .meter-row.own::before{box-shadow:inset 0 0 0 1px var(--mark)}
-.meter[data-own-highlight=bright] .meter-row.own:not(.dead) .meter-bar{filter:brightness(calc(1 + var(--mark-alpha)*.6));box-shadow:inset 0 -2px var(--mark)}
+.meter[data-own-highlight=bright] .meter-row.own:not(.dead) .meter-bar{filter:brightness(calc(var(--v-intensity,1) * (1 + var(--mark-alpha)*.6)));box-shadow:inset 0 -2px var(--mark)}
 .meter[data-own-highlight=glow] .meter-row.own::before{box-shadow:inset 0 0 9px var(--mark)}
 .meter[data-own-highlight=edge] .meter-row.own::before{box-shadow:inset 3px 0 var(--mark)}
 .meter[data-own-highlight=tint] .meter-row.own::before{background:var(--mark);opacity:.35}

@@ -198,7 +198,29 @@ reduce.onchange=()=>{
  shareComfort();
 };
 accessible.append(make("span","","Reduce motion in DPS Meter, Combat Pulse and Event Timers"),reduce);
-$("settings-general").append(accessible);
+const zoomRow=make("label","setting"),zoom=make("select");
+zoom.id="dashboard-scale";
+for(const n of [90,100,110,120])zoom.add(new Option(n+"%",String(n)));
+zoom.value="100";
+try{const saved=localStorage.getItem("mrez.dashboardScale");if(["90","100","110","120"].includes(saved))zoom.value=saved;}catch{}
+function applyZoom(){document.documentElement.style.zoom=zoom.value==="100"?"":zoom.value+"%";}
+zoom.onchange=()=>{
+ applyZoom();
+ try{localStorage.setItem("mrez.dashboardScale",zoom.value);}catch{say("Scale applies for this session.");}
+};
+applyZoom();
+zoomRow.append(make("span","","Dashboard size"),zoom);
+const keys=make("details","advanced"),reset=make("button","","Reset accessibility"),undo=make("button","","Undo reset");
+keys.append(make("summary","","Dashboard shortcuts"),make("p","","Ctrl+K · Search settings   /   Ctrl+Shift+H · Hide or restore overlays   /   Ctrl+0 · Reset dashboard size"));
+undo.hidden=true;
+reset.onclick=()=>{
+ const prior=[zoom.value,reduce.checked];
+ zoom.value="100";zoom.onchange();reduce.checked=false;reduce.onchange();
+ undo.hidden=false;
+ undo.onclick=()=>{[zoom.value,reduce.checked]=prior;zoom.onchange();reduce.onchange();undo.hidden=true;reset.focus();};
+};
+keys.append(reset,undo);
+$("settings-general").append(accessible,zoomRow,keys);
 for(const [name,target] of [["Meter shortcuts","meterKeys"],["Text contrast","inkContrast"],["Accessible pace colors","accessiblePace"]]){
  const link=make("button","",name);
  link.onclick=()=>openResult({tab:"meter",name,task:"control-id:"+target});
@@ -587,7 +609,7 @@ function partyNotificationSettings(){
  });
  const table=panel.querySelector("table");
  const groups=[["Invitations",[0,2,4]],["Join requests",[1,3]],["Ready checks",[5,6]],["Matchmaking",[7,8,9]]];
- const groupInputs=groups.map(([name,ids])=>{
+ const groupInputs=groups.map(([name,ids],index)=>{
   const wrap=make("section","notify-category"),bar=make("div","setting");
   const toggle=make("input","switch"),expand=make("button","",name);
   toggle.type="checkbox";toggle.setAttribute("aria-label","Enable "+name);
@@ -601,7 +623,17 @@ function partyNotificationSettings(){
   expand.onclick=()=>{events.hidden=!events.hidden;expand.setAttribute("aria-expanded",String(!events.hidden));};
   toggle.onchange=()=>{const value=toggle.checked;void save(p=>{for(const i of ids)p.events[i].enabled=value;});};
   bar.append(expand,toggle);wrap.append(bar,events);table.before(wrap);
-  return {name,ids,toggle,expand};
+  const level=make("select"),footer=events.createTFoot().insertRow();
+  footer.insertCell().textContent="Volume";
+  const cell=footer.insertCell();cell.colSpan=2;cell.append(level);
+  level.setAttribute("aria-label",name+" volume");
+  level.add(new Option("Default",""));
+  for(const n of [0,25,50,75,100])level.add(new Option(n?n+"%":"Mute",String(n)));
+  level.onchange=()=>{
+   const value=level.value===""?null:Number(level.value);
+   void save(p=>{p.categoryVolumes??=[null,null,null,null];p.categoryVolumes[index]=value;});
+  };
+  return {name,ids,toggle,expand,index,level,footer};
  });
  const repeatRow=make("label","setting","Repeat"),repeat=make("select");
  repeat.id="party-notify-repeat";
@@ -619,7 +651,10 @@ function partyNotificationSettings(){
   for(const e of panel.querySelectorAll("input,select,button"))e.disabled=busy;
   if(!prefs)return;
   q("master").checked=prefs.enabled;q("sound").checked=prefs.sound;q("interval").value=String(prefs.interval);q("tone").value=prefs.tone;q("volume").value=String(prefs.volume??65);q("volume-value").textContent=q("volume").value+"%";
-  for(const {name,ids,toggle,expand} of groupInputs){
+  for(const {name,ids,toggle,expand,index,level,footer} of groupInputs){
+   level.value=String(prefs.categoryVolumes?.[index]??"");
+   footer.hidden=!prefs.enabled||!prefs.sound||!ids.some(i=>prefs.events[i].enabled);
+   level.disabled=busy||footer.hidden;
    const count=ids.filter(i=>prefs.events[i].enabled).length;
    toggle.checked=count===ids.length;toggle.indeterminate=count>0&&count<ids.length;
    toggle.disabled=busy||!prefs.enabled;
@@ -627,8 +662,8 @@ function partyNotificationSettings(){
   }
   repeat.disabled=busy||!prefs.enabled;
   repeat.value=!prefs.events.some(e=>e.repeat)?"off":prefs.events.every((e,i)=>e.repeat===(i===5||i===6))?"ready":"custom";
-  q("interval").closest(".setting").hidden=!prefs.events.some(e=>e.enabled&&e.repeat);
-  for(const id of ["tone","volume"])q(id).closest(".setting").hidden=!prefs.sound;
+  q("interval").closest(".setting").hidden=!prefs.enabled||!prefs.sound||!prefs.events.some(e=>e.enabled&&e.repeat);
+  for(const id of ["tone","volume"])q(id).closest(".setting").hidden=!prefs.enabled||!prefs.sound;
   rows.forEach(([enable,repeat],i)=>{enable.checked=prefs.events[i].enabled;repeat.checked=prefs.events[i].repeat;enable.disabled=busy||!prefs.enabled;repeat.disabled=busy||!prefs.enabled||!enable.checked});
   for(const id of ["sound","interval","tone"])q(id).disabled=busy||!prefs.enabled;
   q("volume").disabled=busy||!prefs.enabled||!prefs.sound;q("preview").disabled=busy||!prefs.enabled||!prefs.sound||Number(prefs.volume??65)===0;
@@ -681,6 +716,11 @@ function overlayHelp(panel,s){
  const copy=make("p","muted");copy.dataset.reason=s.id;copy.setAttribute("role","status");reason.append(copy);
  const add=(label,action)=>{const button=make("button","",label);button.type="button";button.onclick=action;reason.append(button);};
  add("Check again",()=>$("check-overlays").click());
+ if(enabled(s.id)&&s.tab!=="utility"){
+  add("Arrange overlays",()=>void arrange());
+  const lockKey=({meter:"lock",timers:"lock",objective:"locked",performance:"lock",combat:"lock",cube:"lock"})[s.tab];
+  if(lockKey)add("Position lock",()=>openResult({tab:s.tab,name:s.name,task:"control-id:"+lockKey}));
+ }
  add("Visibility rules",()=>{nav("overlay-visibility");revealWorkspacePage("overlay-visibility",$("visibility-custom"));$("visibility").querySelector('tr[data-assistant="'+s.id+'"] input')?.focus();});
  if(s.tab!=="utility")add("Recover missing overlays",()=>$("home-recover").click());
  if(enabled(s.id))add("Overlay settings",()=>openResult({tab:s.tab,name:s.name,task:({pulse:"control-id:overlay",meter:"meter-general",combat:"control-id:overlay",raid:"focus:raid-look",objective:"control-id:overlay",timers:"focus:timer-options",cube:"control-id:radar",utility:"focus:shop-align",performance:"control-id:overlay"})[s.tab]}));
@@ -999,6 +1039,12 @@ document.addEventListener("keydown",e=>{
  const i=items.indexOf(e.target);
  if(i<0||!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;
  e.preventDefault();items[e.key==="Home"?0:e.key==="End"?items.length-1:(i+(e.key==="ArrowDown"?1:-1)+items.length)%items.length].focus();
+});
+document.addEventListener("keydown",e=>{
+ if(e.defaultPrevented||!e.ctrlKey||e.altKey||e.repeat||document.querySelector("dialog[open]")||
+    e.target?.closest?.("input,textarea,select,[contenteditable]"))return;
+ if(e.shiftKey&&e.key.toLowerCase()==="h"){e.preventDefault();hideTools.click();}
+ if(!e.shiftKey&&e.key==="0"){e.preventDefault();zoom.value="100";zoom.onchange();}
 });
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openQuick();}});
 $("setup-open").onclick=()=>{

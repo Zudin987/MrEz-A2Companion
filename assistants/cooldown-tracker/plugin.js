@@ -93,10 +93,14 @@ function offerStarter(g){
  g.suggest=button;g.review=review;
  button.onclick=()=>{
   const identity=live.identity,already=config(g);
+  const patterns={Gladiator:/cleave|whirlwind|rage|smash/i,Templar:/shield|guard|protection|taunt/i,
+   Assassin:/ambush|poison|shadow|rune/i,Ranger:/arrow|trap|bow|shot/i,Sorcerer:/flame|frost|ice|meteor/i,
+   Elementalist:/spirit|summon|command/i,Brawler:/punch|kick|fist|counter/i};
   const fav=trackerClass==="Cleric"?/radiant recovery|divine aura|condemnation|earth.s retribution|bolt|debilitating mark/i:
-   trackerClass==="Chanter"?/mantra|protection|blessing|burst/i:null;
+   trackerClass==="Chanter"?/mantra|protection|blessing|burst/i:patterns[trackerClass];
   const choices=[...g.known].reverse().filter(([id])=>!already[id]?.selected)
-   .sort((a,b)=>Number(!!fav?.test(b[1]))-Number(!!fav?.test(a[1]))).slice(0,Math.min(4,8-selected(g).length));
+   .sort((a,b)=>Number(!!fav?.test(b[1]))-Number(!!fav?.test(a[1]))||
+    (g.uses?.get(b[0])||0)-(g.uses?.get(a[0])||0)).slice(0,Math.min(4,8-selected(g).length));
   if(!choices.length)return;
   const note=document.createElement("p"),apply=document.createElement("button"),cancel=document.createElement("button");
   note.textContent=(trackerClass||"Current character")+" · Recently observed · "+choices.map(([,name])=>name).join(", ");
@@ -186,7 +190,7 @@ function render(){if(!ready)return;
  for(const name of (g.key==="buffs"?["Buff · 12s","Buff · 5s"]:["Skill · 8s","Skill · Ready"])){
   const chip=document.createElement("span");chip.className="ux-sample";chip.textContent=name;row.append(chip);
  }row.style.opacity=String(Math.max(.6,prefs.opacity/100));return row;}));}}if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode above":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":[modes.cooldowns&&("Cooldowns · "+selected(groups[0]).length+"/8"),modes.buffs&&("Buffs · "+selected(groups[1]).length+"/8")].filter(Boolean).join("   /   "));for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).filter(([,c])=>c.timer!==false).map(([id,c])=>{const r=map.get(id),charge=g.key==="cooldowns"&&isCharge(r);return {id,name:g.known.get(id)||c.name||id,time:entryState(g,id,r),pending:!r&&!g.known.has(id),kind:g.key==="buffs"?"buff":charge?"charge":"skill",estimated:r?.estimated===true,charges:charge?r?.charges:null,max:charge?r?.max:null,next:charge?r?.next:null,remaining:r?.remaining,stacks:g.key==="buffs"?r?.stacks:null,known:!!r};});const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],layout:g.key==="cooldowns"?prefs.cooldownLayout:prefs.buffLayout,opacity:prefs.opacity,notice}:null)}}
-function clear(g){g.review.replaceChildren();g.suggest.hidden=true;discoverPending.delete(g.key);latestDiscovered.delete(g.key);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"");clearTimeout(g.noticeTimer);g.expired?.clear();g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
+function clear(g){g.review.replaceChildren();g.suggest.hidden=true;discoverPending.delete(g.key);latestDiscovered.delete(g.key);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"");clearTimeout(g.noticeTimer);g.expired?.clear();g.observed=null;g.uses?.clear();g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
 function sample(data){
  if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
  if(data.identity!==live.identity||!data.game||data.dead===true||Date.now()-(live.sampledAt||Date.now())>4500){for(const g of groups)clear(g);clearSpeech()}
@@ -196,8 +200,13 @@ function sample(data){
  if(live.game&&live.identity)for(const g of groups){
   if(!modes[g.key])continue;
   const rows=active(g),popups=[];
-  for(const [id,r] of rows){const fresh=!g.known.has(id);if(fresh&&g.known.size>=128){const first=g.known.keys().next().value;g.known.delete(first);g.expired?.delete(first);}
+  for(const [id,r] of rows){const fresh=!g.known.has(id);if(fresh&&g.known.size>=128){const first=g.known.keys().next().value;g.known.delete(first);g.uses?.delete(first);g.expired?.delete(first);}
+   const previous=g.observed?.get(id);
+   if(fresh||!previous||r.remaining>previous.remaining+500){
+    g.uses??=new Map();g.uses.set(id,(g.uses.get(id)||0)+1);
+   }
    g.known.set(id,r.name);g.expired?.delete(id);if(fresh&&discoverPending.get(g.key)){discoverPending.delete(g.key);latestDiscovered.set(g.key,id);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"Found "+r.name+". Select it below to track it.");}}
+  g.observed=rows;
   if(g.key==="buffs"){
    g.expired??=new Set();
    for(const id of ended)if(g.known.has(String(id))&&!rows.has(String(id)))g.expired.add(String(id));

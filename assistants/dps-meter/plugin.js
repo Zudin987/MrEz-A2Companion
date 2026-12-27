@@ -515,6 +515,7 @@ function visualValue(key,value){
 }
 function syncRelevant(){
  const show=(key,yes)=>{$(key).closest(".setting").hidden=!yes;};
+ for(const key of ["auraIntensity","auraSpeed","auraTexture","auraFrame","auraParticles"])show(key,prefs.auraTheme!=="off");
  for(const key of ["auraPlateStyle","auraPlateOpacity","auraPlateMotion","auraPlateTint"])show(key,prefs.auraPlate);
  show("auraPlateColor",prefs.auraPlate&&prefs.auraPlateTint==="custom");
  const fill=prefs.barFill,custom=prefs.customGradient&&fill==="gradient";
@@ -1381,10 +1382,26 @@ function transfer(action){
 $("transfer-in").disabled=true;
 $("transfer-out").disabled=true;
 
+const showGroup=document.createElement("button");
+showGroup.type="button";showGroup.hidden=true;
+$("tracking-reason").after(showGroup);
+showGroup.onclick=()=>{
+ if(prefs.playerFilter==="mine"){
+  $("playerFilter").value="all";$("playerFilter").dispatchEvent(new Event("change",{bubbles:true}));
+ }else if(appliedPolicy?.scope==="self")selectTrackingPreset("party");
+ trackingEvidence();
+};
 function trackingEvidence(){
  const p=practiceState.active?{...captureDefaults,scope:practiceState.scope,targets:"all",dungeon:false,dummy:true,world:false,abyss:false}:appliedPolicy||captureDefaults,v=practiceViewForLab();
  const reason=$("tracking-reason");
- const warning=previewMode?"Sample encounter · return to live to see your combat.":!v?"":v.unresolvedActors>0?"Some player identities are still pending.":v.groupCoverage===false?"Incomplete party data. Only observed members are shown.":v.truncated?"Actor limit reached. The ranking is incomplete.":v.idle?"Showing the previous encounter.":"";
+ const mine=prefs.playerFilter==="mine",personal=p.scope==="self";
+ showGroup.hidden=!!(previewMode||practiceState.active||(!mine&&!personal));
+ showGroup.textContent=mine?"Show all tracked players":"Use party tracking preset";
+ const onlyOwn=v?.rows?.length===1&&v.rows[0].own&&!v.dummy&&p.scope==="party";
+ const issue=mine?"My DPS hides other players.":personal?"Personal tracking records only your hits.":
+  onlyOwn&&v.rosterConfirmed===false?"No confirmed party or Force roster. Check group membership and reconnect the meter outside combat.":
+  onlyOwn&&v.partySize>1?"Roster detected. No teammate hits matched this target yet.":"";
+ const warning=previewMode?"Sample encounter · return to live to see your combat.":issue?issue:!v?"":v.unresolvedActors>0?"Some player identities are still pending.":v.groupCoverage===false?"Incomplete party data. Only observed members are shown.":v.truncated?"Actor limit reached. The ranking is incomplete.":v.idle?"Showing the previous encounter.":"";
  if(v||previewMode){Companion.put(reason,warning);reason.hidden=!warning||practiceState.active;}else{reason.hidden=true;}
  if(!$("tracking-info").open)return;
  const lines=[({party:"Self and party",self:"Self only",nearby:"Observed nearby"})[p.scope],

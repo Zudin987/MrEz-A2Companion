@@ -263,6 +263,15 @@ try{
  await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,gameOpen:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
  await route('preferences');
  await shell.locator('#preference-pages-notifications-tab').click();
+ const invites=shell.locator('[aria-controls="event-group-0"]');
+ await invites.click();
+ const override=shell.getByLabel('Invitations volume',{exact:true});
+ await override.selectOption('0');
+ await shell.waitForFunction(()=>window.partyPrefs?.categoryVolumes?.[0]===0);
+ assert.equal(await shell.evaluate(()=>window.partyPrefs.volume),65);
+ await override.selectOption('');
+ await shell.waitForFunction(()=>window.partyPrefs.categoryVolumes[0]===null);
+ await invites.click();
  const partyVolume=shell.locator('#party-notify-volume');
  await partyVolume.waitFor({state:'visible'});assert.equal(await partyVolume.inputValue(),'65');
  await partyVolume.evaluate(e=>{e.value='37';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));});

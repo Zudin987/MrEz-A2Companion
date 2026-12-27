@@ -22,7 +22,9 @@
  const presentation=[...sizes,"opacity","overall","pulse-opacity","pulse-partyOpacity","pulse-shakeStrength","pulse-partyShake",
   "cp","share","showNow","showDamage","showParty","showPrediction","showPerformance","playerFilter","metric",
   "visibilityMode","preserveEncounter","inkContrast","accessiblePace","meterKeys","performanceWindow",
-  "auraTheme","auraSpeed","auraIntensity","motion-preset","barFill","barBasis","percentBasis","ownHighlight",
+  "standbyFollowOpacity","standbyFollowScale","standbyOpacity","standbyScale","standbyIdentity","standbyPerformanceWindow",
+  "auraPlate","auraPlateStyle","auraPlateOpacity","auraPlateMotion","auraTexture","auraFrame","auraParticles",
+  "barOpacity","barIntensity","rowHeight","auraTheme","auraSpeed","auraIntensity","motion-preset","barFill","barBasis","percentBasis","ownHighlight",
   "pulse-format","pulse-font","pulse-duration","pulse-reducedMotion","cooldown-layout","buff-layout","horizon","lead-minutes","volume"];
  window.a2?.on?.("companionDisplayProfile",request=>{
   if(!Number.isSafeInteger(request?.ticket)||stopped)return;
@@ -301,6 +303,7 @@
   "sound-options":"sound","cooldown-options":"cooldown-enabled","buff-options":"buff-enabled",
   "history-export":"export-csv","standby-crop":"standby-image","history-delete-confirm":"history-delete",
   "clear-confirm":"clear","quick-text-size-field":"visual-quick",
+  auraSpeed:"auraTheme",auraIntensity:"auraTheme",auraTexture:"auraTheme",auraParticles:"auraTheme",auraFrame:"auraTheme",
   barTexture:"barFill",barSheen:"barFill",customGradient:"barFill",gradientDirection:"barFill",
   gradientStart:"customGradient",gradientEnd:"customGradient",singleColor:"barColorMode",iconSize:"iconStyle",
   barRadius:"barShape",highlightAnimation:"ownHighlight",highlightColor:"ownHighlight",highlightStrength:"ownHighlight",

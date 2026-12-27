@@ -138,7 +138,11 @@ adjustRuntime("hidden-cube-radar/panel.js",[
     // Ignore obsolete opt-outs; the assistant master switch remains available.
     Object.assign(preferences,{enabled:true,radar:true});
     if (Array.isArray(dismissed)) model.dismiss(dismissed, false);`],
- ['function chime() {','function chime() { if(window.companionQuiet||window.companionVolume===0)return;']
+ ['function chime() {',`function chime() {
+    if(window.companionQuiet||window.companionVolume===0)return;
+    return playCubeChime({...preferences,volume:preferences.volume*(window.companionVolume??1)});
+  }
+  function playCubeChime(preferences) {`]
 ]);
 adjustRuntime("boss-telegraph/plugin.js",[
  ['prefs = {...DEFAULTS};','prefs = stored==null?{...DEFAULTS,tts:true,volume:65}:{...DEFAULTS};'],
