@@ -1968,8 +1968,54 @@ try{
   assert.equal(await activeBar.evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
   await fits(roundedRoot,page,'Rounded Combat overlay');
   await preview(roundedRoot,{path:path.join(output,'rounded-combat-preview.png'),omitBackground:true});
+  // An aura must use the meter's own fill rather than a rectangular track mask.
+  const auraOwner=page.locator('.meter-row.own .meter-bar');
+  const ownerName=page.locator('.meter-row.own .name');
+  const originalName=await ownerName.textContent();
+  const classColor=await auraOwner.evaluate(bar=>getComputedStyle(bar).getPropertyValue('--job'));
+  for(const barShape of ['rounded','soft','capsule','bevel','angle','original']){
+   const barDirection=barShape==='angle'?'right':'left';
+   await page.evaluate(v=>emitWidget(v),{...rounded,prefs:{...rounded.prefs,barShape,barDirection,auraTheme:'dragon'}});
+   await page.locator('.meter-row.own .meter-bar > .aura-layer').waitFor();
+   assert.equal(await page.locator('.aura-layer').count(),1);
+   assert(await auraOwner.evaluate(bar=>{
+    const layer=bar.querySelector('.aura-layer');
+    const fill=bar.getBoundingClientRect(),art=layer.getBoundingClientRect();
+    return getComputedStyle(layer).borderTopRightRadius===getComputedStyle(bar).borderTopRightRadius
+     && getComputedStyle(layer).overflow==='hidden' && art.left>=fill.left-1 && art.right<=fill.right+1;
+   }),'Aura must stay inside '+barShape+' fill');
+   assert.equal(await ownerName.textContent(),originalName);
+   assert(await ownerName.evaluate(n=>n.clientWidth>0 && n.getBoundingClientRect().right<=n.parentElement.getBoundingClientRect().right+1));
+   assert.equal(await auraOwner.evaluate(bar=>getComputedStyle(bar).getPropertyValue('--job').trim()),'#973728');
+   assert.equal(await auraOwner.evaluate(bar=>getComputedStyle(bar).animationName),'none');
+   if(barShape==='rounded')await preview(roundedRoot,{path:path.join(output,'dynamic-aura-rounded.png'),omitBackground:true});
+  }
+  // Exercise the real compact layout and the browser's resolved keyframes.
+  const finishes=['silk','precision','edge','signature','frost'];
+  for(const [i,auraTheme] of 'dragon divine thunder void frost astral phoenix jade tide sakura slipstream'.split(' ').entries()){
+   const auraPlateStyle=finishes[i%finishes.length];
+   await page.evaluate(v=>emitWidget(v),{...rounded,prefs:{...rounded.prefs,width:335,rowHeight:23,
+    auraTheme,auraPlateStyle,auraPlate:true,auraParticles:true,auraTexture:true,auraSpeed:100,motion:true,animation:'smooth'}});
+   const row=page.locator('.meter-row.own[data-aura="'+auraTheme+'"][data-plate="'+auraPlateStyle+'"]');
+   await row.waitFor();
+   const check=await row.evaluate(line=>{
+    const style=getComputedStyle(line),name=line.querySelector('.name'),cp=line.querySelector('.power');
+    const bounds=name.getBoundingClientRect();
+    const motion=line.classList.contains('aura-motion')&&!line.closest('.no-motion,.collapsed,.is-standby')&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return {
+     fits:bounds.width>0 && (!cp.offsetWidth || bounds.right<=cp.getBoundingClientRect().left+1),
+     layers:[['.aura-light','--pulse'],['.aura-sparks','--drift']].every(([selector,key])=>{
+      const fx=getComputedStyle(line.querySelector(selector),'::before');
+      return motion ? fx.animationName===style.getPropertyValue(key).trim() && parseFloat(fx.animationDuration)>0 : fx.animationName==='none';
+     })
+    };
+   });
+   assert.deepEqual(check,{fits:true,layers:true},auraTheme+' compact row');
+  }
   await page.evaluate(v=>emitWidget(v),{...rounded,prefs:{...rounded.prefs,metric:'damage',width:320}});
   assert.equal(await roundedRoot.getAttribute('data-metric'),'damage');
+  assert.equal(await auraOwner.evaluate(bar=>getComputedStyle(bar).getPropertyValue('--job')),classColor);
+  assert.equal(await page.locator('.aura-layer').count(),0);
   assert(await page.locator('.meter-row .metric').first().evaluate(e=>getComputedStyle(e,'::after').content==='none'));
   await fits(roundedRoot,page,'Rounded Combat damage overlay at 320 px');
   const full=fixture(5,false,100,80,false,'dps');
