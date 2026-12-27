@@ -688,7 +688,8 @@ console.log("PASS Global Season 2 boss enrage defaults");
  // Aura bars must use the exact shared bar-opacity result; their visual treatment must not
  // disable bar-level animation (notably the pulse fill) or the independent Aura descendants.
  const auraBarRule=css.split(".meter .meter-row.own[data-aura] .meter-bar{")[1]?.split("}")[0]||"";
- assert.ok(auraBarRule.includes("opacity:var(--fill-opacity)!important"),"Aura bar must consume shared effective opacity");
+ assert.ok(auraBarRule.includes("opacity:var(--fill-opacity)"),"Aura bar must consume shared effective opacity");
+ assert.ok(!auraBarRule.includes("opacity:var(--fill-opacity)!important"),"bar opacity must remain animatable by the pulse keyframes");
  assert.ok(!auraBarRule.includes("animation:none!important"),"Aura styling must not cancel live bar animation");
  assert.ok(css.includes("--fill-opacity:clamp(0,calc(var(--bar-opacity)*var(--v-intensity)),1)"),"shared opacity must include bar opacity and bar intensity");
  const effectiveBarOpacity=(barOpacity,panelOpacity,intensity)=>Math.max(0,Math.min(1,(barOpacity<0?(panelOpacity/100)*.84:barOpacity/100)*(intensity/100)));
