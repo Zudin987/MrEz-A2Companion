@@ -705,3 +705,25 @@ assert(renderer.includes("ctx.active&&motion(prefs)"),"Number transitions must r
 assert(styles.includes("will-change:transform;transition:transform .42s"),"DPS bars should use smooth compositor-friendly interpolation");
 assert(renderer.includes("e.anim=e.line.animate("),"Rank movement should use Web Animations API interpolation");
 console.log("Live meter animation architecture checks passed");
+
+{
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const helper=source.slice(source.indexOf("function animateNumber("),source.indexOf("function updateNumber("))+"\\nanimateNumber";
+ const animateNumber=vm.runInNewContext(helper,{Number});
+ let calls=0,cancels=0;
+ const cell={_valueMotion:null,animate(frames,options){calls++;this.frames=frames;this.options=options;return {playState:"running",cancel(){cancels++;}};}};
+ animateNumber(cell,100,120);
+ assert.equal(calls,1,"first finite value change should animate");
+ assert.equal(cell.options.duration,170);
+ animateNumber(cell,120,140);
+ assert.equal(calls,1,"rapid combat updates must not restart an in-flight transition");
+ assert.equal(cancels,0);
+ cell._valueMotion.playState="finished";
+ animateNumber(cell,140,130);
+ assert.equal(calls,2,"a completed transition should allow the next value animation");
+ assert.equal(cancels,1,"completed animation should be cleaned up before reuse");
+ animateNumber(cell,130,130);
+ animateNumber(cell,NaN,150);
+ assert.equal(calls,2,"unchanged or non-finite values must not animate");
+ assert.ok(source.includes("ctx.active&&motion(prefs)"),"number animation must remain gated by live motion/accessibility state");
+}
