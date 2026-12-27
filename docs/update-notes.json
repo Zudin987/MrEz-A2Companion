@@ -890,5 +890,27 @@
       "where": "Performance",
       "change": "Visual-only animation improvements; combat values and DPS calculations are unchanged."
     }
+  ],
+  "1.16.0": [
+    {
+      "where": "Settings",
+      "change": "Find common controls faster, adjust dashboard size and reset Companion settings while keeping fight history and saved presets."
+    },
+    {
+      "where": "DPS Meter",
+      "change": "Customize columns and keep live bars moving smoothly. Incomplete group capture now shows a Self only warning."
+    },
+    {
+      "where": "Training dummy",
+      "change": "Improved same-target party tracking when teammate identification arrives late."
+    },
+    {
+      "where": "Boss HP Tracker",
+      "change": "Tracks Abyss bosses and Corridor Cores only. Sanctuary bosses no longer appear in this tracker."
+    },
+    {
+      "where": "Notifications",
+      "change": "Adjust volume separately for invitations, join requests, ready checks and matchmaking."
+    }
   ]
 }
