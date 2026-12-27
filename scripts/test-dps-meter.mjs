@@ -703,5 +703,5 @@ const styles=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.
 assert(renderer.includes("cell.animate("),"Live DPS values should animate between packet updates");
 assert(renderer.includes("ctx.active&&motion(prefs)"),"Number transitions must respect live motion/accessibility settings");
 assert(styles.includes("will-change:transform;transition:transform .42s"),"DPS bars should use smooth compositor-friendly interpolation");
-assert(renderer.includes("e.line.animate([{transform:`translateY("),"Rank movement should use Web Animations API interpolation");
+assert(renderer.includes("e.anim=e.line.animate("),"Rank movement should use Web Animations API interpolation");
 console.log("Live meter animation architecture checks passed");
