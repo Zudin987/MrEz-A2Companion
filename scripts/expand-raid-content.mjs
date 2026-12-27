@@ -852,15 +852,7 @@ export function expandRaidContent(bundle){
  }
  for(const id of templeFamily)d.contentKinds[id]='transcendence';
  const activeEntries=actionableEntries();
- // Remove the shipped false-positive Deep Sea Pydeon rotating-wall trigger (1804880).
- // It lives in the pinned base data, so filtering only newly generated entries is insufficient.
- const pydeonWallIndex=d.calls.findIndex(c=>c.b==='deep-sea-pydeon'&&Number(c.id)===1804880);
- if(pydeonWallIndex>=0){
-  const call=d.calls[pydeonWallIndex];
-  d.calls.splice(pydeonWallIndex,1);
-  const boss=d.bosses['deep-sea-pydeon'];
-  if(boss?.s)boss.s=boss.s.filter(id=>Number(id)!==1804880);
- }
+
  const newFireEntries=activeEntries.filter(e=>e.verification==='global-client-skill-geometry');
  const futureEntries=activeEntries.filter(e=>e.verification==='roadmap-reference');
  const candidates=activeEntries.filter(e=>season2Temple(e)&&!suppressedPydeonCall(e));
@@ -974,6 +966,15 @@ export function expandRaidContent(bundle){
  assert([...retiredBosses].every(k=>!Object.hasOwn(d.bosses,k)),'Retired reactor boss restored');
  const expectedBaseline=baselineCalls.flatMap((raw,i)=>{const c=JSON.parse(raw);return c.b==='deep-sea-pydeon'&&Number(c.id)===1804880?[]:[intentionallyScopedCalls.get(i)??raw]});
  assert.deepEqual(d.calls.slice(0,initial-1).map(c=>JSON.stringify(c)),expectedBaseline,'Unrelated existing release callouts changed');
+ // Remove the shipped false-positive Deep Sea Pydeon rotating-wall trigger (1804880).
+ // It lives in the pinned base data, so filtering only newly generated entries is insufficient.
+ const pydeonWallIndex=d.calls.findIndex(c=>c.b==='deep-sea-pydeon'&&Number(c.id)===1804880);
+ if(pydeonWallIndex>=0){
+  const call=d.calls[pydeonWallIndex];
+  d.calls.splice(pydeonWallIndex,1);
+  const boss=d.bosses['deep-sea-pydeon'];
+  if(boss?.s)boss.s=boss.s.filter(id=>Number(id)!==1804880);
+ }
  for(const [k,v] of baselineBosses)assert.equal(JSON.stringify(d.bosses[k]),intentionallyExtendedBosses.get(k)??v,'Existing boss changed: '+k);
  for(const [k,v] of baselineGroups)assert.equal(JSON.stringify(d.groups[k]),intentionallyExtendedGroups.get(k)??v,'Existing content group changed: '+k);
  // Reject any prefixed dialogue accidentally imported as a live action.
