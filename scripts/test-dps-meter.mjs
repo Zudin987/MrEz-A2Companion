@@ -685,6 +685,23 @@ console.log("PASS Global Season 2 boss enrage defaults");
  assert.equal(m.appearance({auraPlateColor:"url(fake)"}).auraPlateColor,undefined);
  assert.equal(m.appearance({auraPlateStyle:"unknown"}).auraPlateStyle,undefined);
  assert.equal(m.appearance({auraPlateOpacity:120}).auraPlateOpacity,100);
+ // Aura bars must use the exact shared bar-opacity result; their visual treatment must not
+ // disable bar-level animation (notably the pulse fill) or the independent Aura descendants.
+ const auraBarRule=css.split(".meter .meter-row.own[data-aura] .meter-bar{")[1]?.split("}")[0]||"";
+ assert.ok(auraBarRule.includes("opacity:var(--fill-opacity)"),"Aura bar must consume shared effective opacity");
+ assert.ok(!auraBarRule.includes("opacity:var(--fill-opacity)!important"),"bar opacity must remain animatable by the pulse keyframes");
+ assert.ok(css.includes("@keyframes visual-pulse{50%{opacity:calc(var(--fill-opacity)*.68)}}"),"pulse-fill opacity animation must remain available");
+ assert.ok(!auraBarRule.includes("animation:none!important"),"Aura styling must not cancel live bar animation");
+ assert.ok(css.includes("--fill-opacity:clamp(0,calc(var(--bar-opacity)*var(--v-intensity)),1)"),"shared opacity must include bar opacity and bar intensity");
+ const effectiveBarOpacity=(barOpacity,panelOpacity,intensity)=>Math.max(0,Math.min(1,(barOpacity<0?(panelOpacity/100)*.84:barOpacity/100)*(intensity/100)));
+ for(const theme of "dragon divine thunder void frost astral phoenix jade tide sakura slipstream".split(" ")){
+  assert.ok(css.includes("[data-aura="+theme+"]"),"theme CSS exists: "+theme);
+  for(const opacity of [25,50,75,100])for(const intensity of [25,60,100]){
+   const actual=effectiveBarOpacity(opacity,72,intensity);
+   assert.ok(Math.abs(actual-(opacity/100)*(intensity/100))<1e-9,theme+" opacity "+opacity+" intensity "+intensity);
+  }
+  assert.ok(Math.abs(effectiveBarOpacity(-1,72,60)-.72*.84*.6)<1e-9,theme+" automatic opacity");
+ }
  console.log("PASS nameplate styles, custom look round trips, cleanup and selective preset pairings");
  console.log("PASS Dynamic Aura themes, activity appearance, motion gating, owner and death lifecycle");
 }
@@ -702,6 +719,29 @@ const renderer=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js"
 const styles=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
 assert(renderer.includes("cell.animate("),"Live DPS values should animate between packet updates");
 assert(renderer.includes("ctx.active&&motion(prefs)"),"Number transitions must respect live motion/accessibility settings");
-assert(styles.includes("will-change:transform;transition:transform .42s"),"DPS bars should use smooth compositor-friendly interpolation");
+assert(styles.includes("transition:transform .42s"),"DPS bars should use smooth transform interpolation");
+assert(!styles.includes("will-change:transform"),"DPS bars must not pin a GPU layer for every row");
 assert(renderer.includes("e.anim=e.line.animate("),"Rank movement should use Web Animations API interpolation");
 console.log("Live meter animation architecture checks passed");
+
+{
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const helper=source.slice(source.indexOf("function animateNumber("),source.indexOf("function updateNumber("))+"\nanimateNumber";
+ const animateNumber=vm.runInNewContext(helper,{Number});
+ let calls=0,cancels=0;
+ const cell={_valueMotion:null,animate(frames,options){calls++;this.frames=frames;this.options=options;return {playState:"running",cancel(){cancels++;}};}};
+ animateNumber(cell,100,120);
+ assert.equal(calls,1,"first finite value change should animate");
+ assert.equal(cell.options.duration,170);
+ animateNumber(cell,120,140);
+ assert.equal(calls,1,"rapid combat updates must not restart an in-flight transition");
+ assert.equal(cancels,0);
+ cell._valueMotion.playState="finished";
+ animateNumber(cell,140,130);
+ assert.equal(calls,2,"a completed transition should allow the next value animation");
+ assert.equal(cancels,1,"completed animation should be cleaned up before reuse");
+ animateNumber(cell,130,130);
+ animateNumber(cell,NaN,150);
+ assert.equal(calls,2,"unchanged or non-finite values must not animate");
+ assert.ok(source.includes("ctx.active&&motion(prefs)"),"number animation must remain gated by live motion/accessibility state");
+}
