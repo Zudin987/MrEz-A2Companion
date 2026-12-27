@@ -26,14 +26,13 @@ export function smartDefaults(bundle) {
  };
  edit('objective-tracker','plugin.js',s=>{
   s=once(s,'const short = num(src.short, 5, 30, 10);','const short = 10;');
-  s=once(s,'types: Array.isArray(src.types) ? types.filter(type => src.types.includes(type) || type === "dungeon" && src.localScopeVersion !== 1) : types,','types: [...types],');
   s=once(s,'acquire: "own", autoBoss: bool(src.autoBoss, true),','acquire: "own", autoBoss: true,');
   s=once(s,'limit: Math.max(num(src.limit, 1, 8, 4), num(src.visible, 1, 4, 2)), visible: num(src.visible, 1, 4, 2),','limit: 4, visible: 4,');
   return once(s,'short, medium: num(src.medium, short, 60, 30),','short, medium: 30,');
  });
  edit('objective-tracker','index.html',s=>{
-  s=managedLabels(s,['autoBoss','type-corridor','type-abyss','type-dungeon','visible']);
-  return once(s,'Prediction uses internal timing defaults or previously saved values. HP is local to your game client.','Automatically tracks supported nearby objectives. HP is local to your game client; an unobserved objective is never presented as live.');
+  s=managedLabels(s,['autoBoss','type-corridor','type-abyss','visible']);
+  return once(s,'Prediction uses internal timing defaults or previously saved values. HP is local to your game client.','Automatically tracks nearby Abyss bosses and Corridor Cores. HP is local to your game client; an unobserved objective is never presented as live.');
  });
  edit('hidden-cube-radar','panel.js',s=>{
   // Older opt-outs used to overwrite the fixed defaults during initialization.

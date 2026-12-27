@@ -61,6 +61,7 @@ assert.equal(readiness.readiness('boss-telegraph',20)[1],'neutral');
 assert.equal(readiness.readiness('boss-telegraph',600083)[1],'good');
 assert.equal(readiness.readiness('objective-tracker',20)[1],'good');
 assert.equal(readiness.readiness('objective-tracker',1010)[1],'neutral');
+for(const map of [600081,600082,600083,620021,620022,600001])assert.equal(readiness.readiness('objective-tracker',map)[1],'neutral');
 assert.match(readiness.readiness('hidden-cube-radar',23)[0],/paused in Abyss/);
 assert.match(readiness.readiness('black-cloud-cards',21)[0],/collection active/);
 assert.match(readiness.readiness('hidden-cube-radar',null)[0],/Waiting for map/);

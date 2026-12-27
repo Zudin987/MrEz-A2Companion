@@ -23,7 +23,7 @@ assert(!read('black-cloud-cards','panel.js').includes('function cube_panel'));as
 const T=Date.now(),ctx=vm.createContext({console});
 for(const f of ['catalog.js','logic.js'])vm.runInContext(read('objective-tracker',f),ctx);
 const {Tracker}=ctx.Objective;
-for(const [map,npc] of [[20,2600068],[21,2600480],[23,2600152],[600081,2301038],[600082,2301014],[600083,2300290],[620021,2301059],[620022,2301090]]){
+for(const [map,npc] of [[20,2600068],[21,2600480],[23,2600152]]){
  const tracker=new Tracker();tracker.configure({types:['abyss','corridor','dungeon'],limit:4,short:10,medium:30,primary:'',registry:[]});tracker.zone(map,T-1000);
  const def=tracker.definition(npc);assert(def,'Missing objective '+npc);
  const item=tracker.track(123,def,T);assert(item);assert(tracker.sample(item,8000,10000,T,'Local'));
@@ -43,7 +43,7 @@ for(const map of [600081,600082,600083]){
  assert.equal(engine.bingoInProgress(),false);assert.equal(engine.bingoBoard(),null);
  assert.equal(engine.acceptsCombat(),false);
 }
-console.log('PASS five separate runtimes, no party health decoder, local HP across eight map/identity cases, and playback-linked text lifetime.');
+console.log('PASS five separate runtimes, no party health decoder, local Abyss HP and playback-linked text lifetime.');
 
 // Test the actual generated local HP handler, not a second implementation.
 const localCode=read('objective-tracker','plugin.js');
@@ -82,6 +82,23 @@ console.log('PASS actual local HP handler: pinned updates without discovery, cap
  handler({map:20,rows:copies,preferred:null});
  assert.equal(local.items.size,0,'Expired own-hit evidence must not present another copy as confirmed');
  console.log('PASS Abyss same-name instance selection, order independence, capacity and ambiguous fallback.');
+ // Even legacy settings and custom registry must not resurrect non-Abyss tracking.
+ settings.types.push('dungeon');
+ settings.registry=[{map:600081,npc:999999,type:'dungeon',name:'Legacy boss'}];
+ local.configure(settings);
+ for(const [map,npc] of [[600081,2301038],[600082,2301014],[600083,2300290],[620021,2301059],[620022,2301090],[600001,2300104],[101,2600068]]){
+  local.zone(map,T+10);
+  assert.equal(local.definition(npc),null);
+  assert.equal(local.track(70,{name:'Legacy raid',type:'dungeon',map},T+11),null);
+  handler({map,rows:[{...reading,entity:70,npc,hp:800,at:T+11,boss:true,name:'Raid boss'},{...reading,entity:71,npc:999999,hp:800,at:T+12,boss:true,name:'Unknown boss'}]});
+  handler({map:20,rows:[{...reading,at:T+12}]});
+  assert.equal(local.items.size,0);
+  assert.equal(local.rows(T+13).length,0);
+ }
+ local.zone(22,T+20);
+ handler({map:22,rows:[{...reading,entity:80,at:T+21}]});
+ assert.equal(local.rows(T+22).length,1);
+ console.log('PASS legacy dungeon scope, out-of-zone snapshots, stale Abyss packets and re-entry');
 
 const radarSource=read('hidden-cube-radar','panel.js');
 const ra=radarSource.indexOf('  async function syncWidget(state) {'),rb=radarSource.indexOf('  function update() {',ra);

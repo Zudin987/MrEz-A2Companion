@@ -533,31 +533,20 @@ try{
  await objectiveReading(650);
  await objective.locator('#rows .metric-value').filter({hasText:'65.0%'}).waitFor();
  assert(await dismiss.evaluate(e=>e===document.activeElement),'Objective HP refresh lost keyboard focus');
- // Reproduce a Ludra wipe: the old entity remains in native HP snapshots
- // while the same catalogued boss respawns under a new entity ID.
- for(const [map,npc,other] of [[600081,2301038,2301032],[600082,2301014,2301008],[600083,2300290,2300284]]){
-  await shell.evaluate(map=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map},seq:map,at:Date.now()}),map);
-  await objective.locator('#session-status').filter({hasText:'Map '+map}).waitFor();
-  const at=Date.now();
-  const send=async rows=>shell.evaluate(({map,rows})=>testPluginEvent({plugin:'objective-tracker',event:'companionObjectiveHp',data:{map,rows}}),{map,rows});
-  const row=(entity,hp,t,id=npc)=>({entity,npc:id,hp,max:1000,at:t});
-  await send([row(71,400,at)]);
-  await objective.locator('#rows .metric-value').filter({hasText:'40.0%'}).waitFor();
-  await objective.locator('#rows').getByRole('button',{name:'Pin',exact:true}).click();
-  await objective.locator('#rows').getByRole('button',{name:'Set primary',exact:true}).click();
-  await send([row(72,1000,at+1),row(71,400,at)]);
-  await objective.locator('#rows .metric-value').filter({hasText:'100.0%'}).waitFor();
-  assert.equal(await objective.locator('#rows .monitor-card').count(),1,'Ludra respawn duplicated objective');
-  assert.equal(await objective.locator('#rows').getByRole('button',{name:'Unpin',exact:true}).count(),1);
-  assert.equal(await objective.locator('#rows').getByRole('button',{name:'Primary',exact:true}).count(),1);
-  await send([row(71,0,at+2),row(72,900,at+3)]);
-  await objective.locator('#rows .metric-value').filter({hasText:'90.0%'}).waitFor();
-  assert.equal(await objective.locator('#rows .monitor-card').count(),1,'Late defeated entity resurrected');
-  await send([row(71,400,at+4),row(72,800,at+5),row(73,700,at+5,other)]);
-  await objective.locator('#rows .metric-value').filter({hasText:'80.0%'}).waitFor();
-  await objective.locator('#rows .metric-value').filter({hasText:'70.0%'}).waitFor();
-  assert.equal(await objective.locator('#rows .monitor-card').count(),2,'Different boss should remain independent');
+ // Leaving Abyss clears the independent tracker, including stale or unknown raid HP.
+ for(const [map,npc] of [[600081,2301038],[600082,2301014],[600083,2300290],[620021,2301059],[620022,2301090],[600001,2300104]]){
+  await shell.evaluate(({map,npc})=>{
+   const at=Date.now();
+   testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map},seq:map,at});
+   testPluginEvent({plugin:'objective-tracker',event:'companionObjectiveHp',data:{map,rows:[{entity:71,npc,hp:400,max:1000,at,boss:true,name:'Raid boss'}]}});
+  },{map,npc});
+  await objective.locator('#session-status').filter({hasText:'Paused outside Abyss'}).waitFor();
+  assert.equal(await objective.locator('#rows .monitor-card').count(),0,'Raid HP must not appear in Boss HP Tracker');
  }
+ await shell.evaluate(()=>testPluginEvent({plugin:'objective-tracker',event:'decoded:map',data:{map:20},seq:700000,at:Date.now()}));
+ await objective.locator('#session-status').filter({hasText:'Abyss · Local HP'}).waitFor();
+ await objectiveReading(500);
+ await objective.locator('#rows .metric-value').filter({hasText:'50.0%'}).waitFor();
  // The new pages consume the same bridge events the native host emits.
  await route('timers');
  const timers=shell.locator('.embedded-panel:visible').frameLocator('iframe');

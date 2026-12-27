@@ -10,7 +10,9 @@ const slice=(s,a,b)=>{const start=s.indexOf(a),end=s.indexOf(b,start);assert.ok(
 const objective=read('objective-tracker');
 const norm=vm.runInNewContext(slice(objective,'const types =','const settingsIds =')+'normalize',{bounded:(n,a,b,f)=>Number.isFinite(n)?Math.max(a,Math.min(b,n)):f});
 const hp=norm({types:[],age:false,avoidDuplicate:false,autoBoss:false,visible:1,limit:8,feed:true,mode:'pvp',scale:1.2,locked:true});
-assert.deepEqual(Array.from(hp.types),['corridor','abyss','dungeon']);
+assert.deepEqual(Array.from(hp.types),['corridor','abyss']);
+assert.deepEqual(Array.from(norm({types:['dungeon'],localScopeVersion:1}).types),['corridor','abyss']);
+assert(!read('objective-tracker','index.html').includes('type-dungeon'));
 assert.equal(hp.visible,4);assert.equal(hp.limit,4);assert.equal(hp.age,true);assert.equal(hp.avoidDuplicate,true);assert.equal(hp.autoBoss,true);assert.equal(hp.feed,false);assert.equal(hp.mode,'pvp');assert.equal(hp.scale,1.2);assert.equal(hp.locked,true);
 const meter=read('dps-meter');
 const manage=vm.runInNewContext(slice(meter,'const managedMeter=','let prefs=')+'managed');

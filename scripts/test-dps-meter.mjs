@@ -537,13 +537,19 @@ console.log("PASS preset header layouts, HP and group size overrides, spacing an
  assert.equal(m.abyssAccessories(20,{history:true},source,pvp,now).pvp,null);
  const sanctuary={...source,map:600081};
  assert.equal(m.abyssAccessories(600081,{target:99},sanctuary,pvp,now).bosses.length,0);
- assert.equal(m.abyssAccessories(600081,null,sanctuary,null,now).bosses.length,2);
+ assert.equal(m.abyssAccessories(600081,null,sanctuary,null,now).bosses.length,0);
+ for(const map of [600081,600082,600083,620021,620022,600001,101,0,null]){
+  const outside={...source,map};
+  assert.equal(m.objectiveCards(outside,map,now).length,0);
+  assert.equal(m.abyssAccessories(map,null,outside,pvp,now).bosses.length,0);
+ }
+ for(const map of [20,21,22,23])assert.equal(m.objectiveCards({...source,map},map,now).length,2);
  assert.equal(m.objectiveCards(source,21,now).length,0);
  assert.equal(m.objectiveCards(source,20,now+15001).length,0);
  assert.equal(m.objectiveCards(source,20,now-1).length,0);
  assert.equal(m.objectiveCards({...source,rows:[{name:"No age",percent:30,eta:1}]},20,now)[0].stale,true);
  assert.equal(m.objectiveCards({...source,rows:[{name:"Expired",percent:30,age:30001}]},20,now).length,0);
- console.log("PASS Boss HP and PvP composition, map isolation, stale reading expiry, and non-Abyss deduplication");
+ console.log("PASS Boss HP and PvP composition, map isolation, stale reading expiry, and Abyss-only boss card scope");
 }
 
 {

@@ -11,11 +11,9 @@ const defs=JSON.parse(catalog.slice(from,to+1));
 for(const [npc,name] of [[2600079,'Dimensional Core'],[2600151,'Dimensional Core · Upper Abyss'],[2600152,'Dimensional Core · Upper Abyss'],[2600153,'Dimensional Core · Upper Abyss']])if(!defs[npc])defs[npc]={name,type:'corridor'};
 write(objective,'catalog.js',catalog.slice(0,from)+JSON.stringify(defs,null,2)+catalog.slice(to+1));
 let s=read(objective,'plugin.js');
-s=rep(s,'const types = ["corridor", "abyss"];','const types = ["corridor", "abyss", "dungeon"];');
-s=rep(s,'types: Array.isArray(src.types) ? types.filter((type) => src.types.includes(type)) : types,','types: Array.isArray(src.types) ? types.filter(type => src.types.includes(type) || type === "dungeon" && src.localScopeVersion !== 1) : types,\n      localScopeVersion:1,');
+s=rep(s,'types: Array.isArray(src.types) ? types.filter((type) => src.types.includes(type)) : types,','types: [...types],');
 s=rep(s,'feed: true, primary:', 'feed: false, primary:');
 s=rep(s,'"overlay", "age", "locked", "autoBoss"];','"overlay", "age", "locked", "autoBoss", "feed"];');
-s=rep(s,'const scope = inAbyss ? "Abyss" : "Paused outside Abyss";','const scope = inAbyss ? "Abyss" : [600081,600082,600083,620021,620022].includes(tracker.map) ? "Sanctuary" : "Outside supported zones";');
 s=rep(s,'Waiting for active boss reports. You can also pin any objective.','Waiting for live boss HP. Enter the objective area and engage the boss.');
 s=rep(s,'const discover = settings.autoBoss && settings.types.includes("abyss");','const discover = false; // cloud reports never auto-create objectives');
 s=rep(s,'(!tracker.items.size && !settings.autoBoss) || feedActive','true /* local-only: never fetch community HP */');
@@ -25,11 +23,10 @@ if(a<0||b<a)throw Error('old local feed handler not found');
 s=s.slice(0,a)+[
 '  const seenLocal = new Map();',
 '  a2.on("companionObjectiveHp", (data) => {',
-'    if (running === false || !Number.isSafeInteger(data?.map) || data.map !== tracker.map || !Array.isArray(data.rows) || data.rows.length > 32) return;',
+'    if (running === false || !Objective.isAbyss(tracker.map) || data?.map !== tracker.map || !Array.isArray(data.rows) || data.rows.length > 32) return;',
 '    const now=Date.now();let dirty=false;',
 '    if (seenLocal.size && [...seenLocal.values()].some(x=>x.generation!==tracker.generation)) seenLocal.clear();',
-'    // Process valid timestamps oldest-first so snapshots containing old and new attempts converge.',
-'    const rows=[600081,600082,600083].includes(tracker.map)?data.rows.slice().sort((a,b)=>(Number.isSafeInteger(a?.at)?a.at:0)-(Number.isSafeInteger(b?.at)?b.at:0)||((a?.entity||0)-(b?.entity||0))):data.rows;',
+'    const rows=data.rows.slice();',
 '    // A same-name Abyss boss is not a single NPC instance. Only confirmed own direct hits select among ambiguous entities.',
 '    const abyss=Objective.isAbyss(tracker.map),preferred=Number.isSafeInteger(data.preferred)?data.preferred:null;',
 '    const groups=new Map(),blocked=new Set();',
@@ -54,12 +51,10 @@ s=s.slice(0,a)+[
 '      const {entity,npc,hp,max,at}=row;',
 '      if(!Number.isSafeInteger(entity)||entity<=0||!Number.isSafeInteger(npc)||!Number.isSafeInteger(at)||at<tracker.since||at>now+3000||now-at>15000||',
 '         !Number.isSafeInteger(hp)||hp<0||!Number.isSafeInteger(max)||max<=0||hp>max)continue;',
-'      const inAbyss=Objective.isAbyss(tracker.map),inRaid=[600081,600082,600083,620021,620022].includes(tracker.map);',
 '      let def=tracker.definition(npc);',
 '      // A known but excluded NPC must not be reclassified as an unknown boss.',
-'      if(!def&&!Object.hasOwn(CATALOG,npc)&&row.boss===true&&(inAbyss||inRaid)){',
-'        const type=inAbyss?"abyss":"dungeon";',
-'        if(settings.types.includes(type)&&typeof row.name==="string"&&row.name.trim())def={name:row.name.trim().slice(0,120),type,map:tracker.map};',
+'      if(!def&&!Object.hasOwn(CATALOG,npc)&&row.boss===true){',
+'        if(settings.types.includes("abyss")&&typeof row.name==="string"&&row.name.trim())def={name:row.name.trim().slice(0,120),type:"abyss",map:tracker.map};',
 '      }',
 '      if(!def)continue;',
 '      const key=entity;',
@@ -67,18 +62,7 @@ s=s.slice(0,a)+[
 '      const prev=seenLocal.get(key);',
 '      if(prev&&(at<prev.at||at===prev.at&&(prev.npc!==npc||tracker.items.has(key))))continue;',
 '      if(prev&&prev.npc!==npc){dirty=tracker.items.delete(key)||dirty;tracker.candidates.delete(key);}',
-'      const replacement=tracker.ludraReplacement(npc,key,hp,at,max);',
-'      if(!replacement.accepted)continue;',
 '      let item=tracker.items.get(key);',
-'      if(replacement.previous!==null){',
-'        const old=tracker.items.get(replacement.previous);',
-'        if(old){',
-'          tracker.items.delete(old.key);tracker.candidates.delete(old.key);',
-'          item=tracker.track(key,{...def,approxMax:false},at,old.pinned);',
-'          if(settings.primary===old.key){settings.primary=key;tracker.settings.primary=key;}',
-'          dirty=true;',
-'        }',
-'      }',
 '      // A manual pin receives local HP even when auto discovery is off.',
 '      const matchingPin=!item&&tracker.findMatchingPin(def);',
 '      if(!item&&(settings.autoBoss||matchingPin)&&hp>0){',
@@ -106,18 +90,15 @@ s=rep(s,'Cleared; auto discovery resumes on map change or Refresh reports','Clea
 s=rep(s,'lastManualRefresh = Date.now(); dismissed.clear();','lastManualRefresh = Date.now(); dismissed.clear();');
 s=rep(s,'$("refresh-feed").addEventListener("click",','$("resume-discovery").addEventListener("click",()=>{dismissed.clear();lastDiscovery="";changed();});\n  $("refresh-feed").addEventListener("click",');
 s=rep(s,'$("clear-all").disabled = !tracker.items.size;','$("clear-all").disabled = !tracker.items.size;\n      $("resume-discovery").disabled = !dismissed.size;');
-s=rep(s,'if (tracker.items.size || previewUntil || viewSignature || settings.autoBoss && Objective.isAbyss(tracker.map))','if (tracker.items.size || previewUntil || viewSignature || settings.autoBoss && (Objective.isAbyss(tracker.map)||[600081,600082,600083,620021,620022].includes(tracker.map)))');
 // The status and empty state describe the same location and discovery setting.
-s=rep(s,'const scope = inAbyss ? "Abyss" : [600081,600082,600083,620021,620022].includes(tracker.map) ? "Sanctuary" : "Outside supported zones";',
- `const raid = [600081, 600082, 600083].includes(tracker.map);
-      const sanctuary = [620021, 620022].includes(tracker.map);
-      const scope = inAbyss ? "Abyss" : raid ? "Ludra" : sanctuary ? "Sanctuary" : "";
+s=rep(s,'const scope = inAbyss ? "Abyss" : "Paused outside Abyss";',
+ `const scope = inAbyss ? "Abyss" : "Paused outside Abyss";
       const emptyHint = running === false ? "Start AION 2 to track objectives."
         : !tracker.map ? "Enter a map to start tracking."
-        : !inAbyss && !raid && !sanctuary ? "Enter Abyss, Ludra or a supported Sanctuary raid."
+        : !inAbyss ? "Enter Abyss to track bosses and Corridor Cores."
         : !settings.autoBoss ? "Enable auto-discovery or open Manual tracking to pin an Abyss objective."
         : "Waiting for local HP updates from nearby objectives.";`);
-s=rep(s,'tracker.map ? `${scope} · Map ${tracker.map}` : "Waiting for a map load"', 'scope ? `${scope} · Local HP · Map ${tracker.map}` : ""');
+s=rep(s,'tracker.map ? `${scope} · Map ${tracker.map}` : "Waiting for a map load"', 'tracker.map ? `${scope}${inAbyss ? " · Local HP" : ""} · Map ${tracker.map}` : ""');
 s=rep(s,'$("session-status").textContent = info;', 'if ($("session-status").textContent !== info) $("session-status").textContent = info;');
 s=rep(s,'JSON.stringify([settings.primary, rows.map(presentation)])','JSON.stringify([settings.primary, rows.length ? null : emptyHint, rows.map(presentation)])');
 s=rep(s,'        const content = document.createDocumentFragment();',`        const container = $("rows");
@@ -137,7 +118,10 @@ write(objective,'plugin.js',s);
 s=read(objective,'logic.js');
 s=rep(s,'    track(key, def, at, pinned = false) {','    findMatchingPin(def) {\n      return [...this.items.values()].find(other=>typeof other.key === "string" && !other.diedAt && sameReportedObjective(other.def,def));\n    }\n\n    track(key, def, at, pinned = false) {');
 s=rep(s,'if (local?.hpAt && !item.diedAt && (isLocalFresh(item, now) || !item.hpAt || local.hpAt >= item.hpAt)) return local;','if (isLocalFresh(item,now)) return local || item;\n    if (local?.hpAt && !item.diedAt && (!item.hpAt || local.hpAt >= item.hpAt)) return local;');
-s=rep(s,'    findMatchingPin(def) {',"    // Each catalogued Ludra boss is a single encounter slot per instance.\n    // Native snapshots may contain both the old and replacement entity for\n    // up to 15 seconds. Keep a bounded retirement barrier across snapshots.\n    ludraReplacement(npc,key,hp,at,max) {\n      const def=CATALOG[npc];\n      if(![600081,600082,600083].includes(this.map)||def?.map!==this.map||def.type!==\"dungeon\")return {accepted:true,previous:null};\n      if(!this.ludraSlots||this.ludraGeneration!==this.generation){\n        this.ludraSlots=new Map();this.ludraRetired=new Map();this.ludraGeneration=this.generation;\n      }\n      const active=this.ludraSlots.get(npc);\n      const retired=this.ludraRetired.get(key);\n      if(retired&&retired.npc===npc){\n        // An old cached sample cannot revive a retired card. A genuinely\n        // reused entity ID can begin a new full-HP attempt after the cache horizon.\n        if(at<=retired.at+15000||hp<=0||hp!==max)return {accepted:false,previous:null};\n        this.ludraRetired.delete(key);\n      }\n      if(!active){\n        if(hp>0)this.ludraSlots.set(npc,{key,at});\n        return {accepted:true,previous:null};\n      }\n      if(active.key===key){\n        if(at<active.at)return {accepted:false,previous:null};\n        active.at=at;return {accepted:true,previous:null};\n      }\n      if(hp<=0||at<active.at)return {accepted:false,previous:null};\n      if(this.ludraRetired.size>=64)this.ludraRetired.delete(this.ludraRetired.keys().next().value);\n      this.ludraRetired.set(active.key,{npc,at});\n      this.ludraSlots.set(npc,{key,at});\n      return {accepted:true,previous:active.key};\n    }\n\n    findMatchingPin(def) {");
+// Reject non-Abyss types even in direct/manual calls or a legacy custom registry.
+s=rep(s,'const TYPES = ["dungeon", "corridor", "abyss"];','const TYPES = ["corridor", "abyss"];');
+s=rep(s,'(def.type === "dungeon" ? isDungeon(map) : isAbyss(map));','isAbyss(map);');
+s=rep(s,'const rows = [];\n      for (const item of this.items.values()) {','const rows = [];\n      if (!isAbyss(this.map)) return rows;\n      for (const item of this.items.values()) {');
 write(objective,'logic.js',s);
 // Lease test text to actual playback; keep live visual timings independent of speech.
 s=read(raid,'logic.js');

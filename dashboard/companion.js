@@ -8,7 +8,7 @@ const specs=[
  {id:"dps-meter",tab:"meter",name:"DPS Meter",icon:"▥",desc:"Opt-in party damage, skill details and compact overlay."},
  {id:"boss-telegraph",tab:"raid",name:"Raid Assistant",icon:"⚔︎",desc:"Hear boss warnings and see Ludra Bingo guidance."},
  {id:"heal-alert",tab:"combat",name:"Combat Tracker",icon:"◉",desc:"Track skill cooldowns, charges, timed buffs and combo windows."},
- {id:"objective-tracker",tab:"objective",name:"Boss HP Tracker",icon:"◎",desc:"Track nearby bosses and Corridor Cores."},
+ {id:"objective-tracker",tab:"objective",name:"Boss HP Tracker",icon:"◎",desc:"Track nearby Abyss bosses and Corridor Cores."},
  {id:"black-cloud-cards",tab:"utility",name:"Black Cloud Shop",icon:"◇",desc:"See item recommendations and skin ownership."},
  {id:"hidden-cube-radar",tab:"cube",name:"Hidden Cube Radar",icon:"▣",desc:"Find nearby cubes when you have enough keys."},
  {id:"event-timers",tab:"timers",name:"Event Timers",icon:"◷",desc:"See upcoming events and pin field boss respawns."},
@@ -36,7 +36,7 @@ const raidMaps=new Set([200003,600001,600002,600004,600011,600012,600013,600021,
 function connectionContext(state,map,server,name){
  return JSON.stringify([state,map??null,state==="connected"&&Number.isSafeInteger(server)&&server>0?server:null,state==="connected"&&typeof name==="string"&&name.trim()?name.trim():null]);
 }
-const objectiveMaps=new Set([20,21,22,23,600081,600082,600083,620021,620022]);
+const objectiveMaps=new Set([20,21,22,23]);
 function readiness(id,map){
  if(id==="combat-pulse")return ["Waiting for personal PvE damage","neutral"];
  if(id==="dps-meter")return ["Waiting for eligible PvE hits","neutral"];
@@ -684,7 +684,7 @@ function render({label:focused,scope:focusScope}=controlFocus()){
   back.onclick=()=>{if(s.tab==="objective"){nav("meter");frames.get("dps-meter")?.frame.deliver("companionOpenSettings",true);return;}nav("directory");const card=$("cards").querySelector('[data-assistant="'+s.id+'"]');const action=card?.querySelector('button');if(action){action.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});}};
   page.append(back,heading);
 
-  if(s.tab==="objective")page.append(make("p","page-description","Integrated Boss HP follows the meter size and theme. In Abyss, objectives can appear above live DPS while PvP activity appears below. The independent overlay is a fallback when the meter is closed."));else if(!enabled(s.id))page.append(make("p","page-description",s.desc));
+  if(s.tab==="objective")page.append(make("p","page-description","Abyss-only Boss HP follows the meter size and theme. Objectives can appear above live DPS while PvP activity appears below. The independent overlay is a fallback when the meter is closed."));else if(!enabled(s.id))page.append(make("p","page-description",s.desc));
   const panel=make("div","panel compact-panel"+(s.id==="boss-telegraph"?" raid-compact-header":"")),toggle=make("label","modulehead"),info=make("span");
   const state=make("small","assistant-state",status(s.id));state.dataset.assistant=s.id;
   info.append(make("b","",enabled(s.id)?"Assistant on":"Assistant off"),state);
