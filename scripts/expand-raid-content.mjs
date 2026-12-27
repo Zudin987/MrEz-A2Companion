@@ -858,7 +858,6 @@ export function expandRaidContent(bundle){
  if(pydeonWallIndex>=0){
   const call=d.calls[pydeonWallIndex];
   d.calls.splice(pydeonWallIndex,1);
-  intentionallyScopedCalls.set(pydeonWallIndex,null);
   const boss=d.bosses['deep-sea-pydeon'];
   if(boss?.s)boss.s=boss.s.filter(id=>Number(id)!==1804880);
  }
@@ -973,7 +972,8 @@ export function expandRaidContent(bundle){
  assert(d.calls.length>initial,'No verified callouts added');
  assert(d.calls.every(c=>!isRetired(c)),'Retired reactor call restored');
  assert([...retiredBosses].every(k=>!Object.hasOwn(d.bosses,k)),'Retired reactor boss restored');
- assert.deepEqual(d.calls.slice(0,initial).map(c=>JSON.stringify(c)),baselineCalls.map((c,i)=>intentionallyScopedCalls.get(i)??c),'Unrelated existing release callouts changed');
+ const expectedBaseline=baselineCalls.flatMap((raw,i)=>{const c=JSON.parse(raw);return c.b==='deep-sea-pydeon'&&Number(c.id)===1804880?[]:[intentionallyScopedCalls.get(i)??raw]});
+ assert.deepEqual(d.calls.slice(0,initial-1).map(c=>JSON.stringify(c)),expectedBaseline,'Unrelated existing release callouts changed');
  for(const [k,v] of baselineBosses)assert.equal(JSON.stringify(d.bosses[k]),intentionallyExtendedBosses.get(k)??v,'Existing boss changed: '+k);
  for(const [k,v] of baselineGroups)assert.equal(JSON.stringify(d.groups[k]),intentionallyExtendedGroups.get(k)??v,'Existing content group changed: '+k);
  // Reject any prefixed dialogue accidentally imported as a live action.
