@@ -602,6 +602,12 @@ console.log("PASS Global Season 2 boss enrage defaults");
 {
  const source=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
  const css=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
+ // Live Aura animation must not inherit the ordinary DPS-row motion guard.
+ assert.ok(source.includes("const auraActive=!document.hidden&&!!root.getClientRects().length"));
+ assert.ok(source.includes("syncAura(entry,r,prefs,ctx.auraActive)"));
+ assert.ok(css.includes(".meter:not(.collapsed,.is-standby) .aura-motion:not(.is-exiting)"));
+ assert.ok(!css.includes(".meter:not(.no-motion,.collapsed,.is-standby) .aura-motion"));
+ assert.ok(css.includes("@media (prefers-reduced-motion:no-preference)"),"OS reduced-motion preference must remain respected");
  const element=()=>({
   dataset:{},children:[],classes:new Set(),
   classList:{toggle(key,on){if(on)this.owner.add(key);else this.owner.delete(key)},remove(...keys){keys.forEach(k=>this.owner.delete(k))}},
