@@ -792,6 +792,22 @@ const standbyChecks=standbyChoices.map(([key,label])=>{
  const row=MeterRender.el("label","setting");row.append(MeterRender.el("span","",label),input);standbyFields.append(row);
  input.onchange=()=>{const selected=standbyChecks.flatMap((node,i)=>node.checked?[standbyChoices[i][0]]:[]);if(selected.length>3){syncStandbyChecks();return;}changePreference("standbyInfo",MeterLogic.standbyMode("metrics:"+selected.join(",")));};return input;
 });
+standbySelect.applyReadings=value=>{
+ if(typeof value==="string"&&MeterLogic.standbyMode(value)===value)changePreference("standbyInfo",value);
+};
+const resetStandby=MeterRender.el("button","","Reset readings");
+resetStandby.type="button";
+let priorReadings=null;
+resetStandby.onclick=()=>{
+ if(priorReadings!==null){
+  const value=priorReadings;priorReadings=null;standbySelect.applyReadings(value);
+ }else{
+  priorReadings=MeterLogic.standbyMode(prefs.standbyInfo,prefs);
+  changePreference("standbyInfo","full");
+ }
+ resetStandby.textContent=priorReadings===null?"Reset readings":"Undo reset";
+};
+standbyFields.append(resetStandby);
 standbySelect.closest("label").after(standbyFields);standbySelect.closest("label").hidden=true;
 function syncStandbyChecks(){const chosen=MeterLogic.standbySelection(prefs.standbyInfo,prefs);standbyChecks.forEach((node,i)=>{node.checked=chosen.includes(standbyChoices[i][0]);node.disabled=!node.checked&&chosen.length>=3;});
  standbyCount.textContent=chosen.length+" / 3 selected · Character name, class and combat power are always shown.";
@@ -1396,7 +1412,7 @@ function trackingEvidence(){
  const reason=$("tracking-reason");
  const mine=prefs.playerFilter==="mine",personal=p.scope==="self";
  showGroup.hidden=!!(previewMode||practiceState.active||(!mine&&!personal));
- showGroup.textContent=mine?"Show all tracked players":"Use party tracking preset";
+ Companion.put(showGroup,mine?"Show all tracked players":"Use party tracking preset");
  const onlyOwn=v?.rows?.length===1&&v.rows[0].own&&!v.dummy&&p.scope==="party";
  const issue=mine?"My DPS hides other players.":personal?"Personal tracking records only your hits.":
   onlyOwn&&v.rosterConfirmed===false?"No confirmed party or Force roster. Check group membership and reconnect the meter outside combat.":

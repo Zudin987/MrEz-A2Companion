@@ -263,6 +263,14 @@ try{
  await shell.evaluate(()=>window.testUpdateStatus={phase:'available',message:'Unsigned update available',available:'1.3.4',auto:true,gameOpen:true,unsignedInstallation:true,unsignedOptIn:false,unsignedUpdate:true});
  await route('preferences');
  await shell.locator('#preference-pages-notifications-tab').click();
+ const general=shell.locator('#preference-pages-general-tab');
+ await general.click();
+ const dashboardScale=shell.locator('#dashboard-scale');
+ for(const scale of ['110','120','100']){
+  await dashboardScale.selectOption(scale);
+  assert(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Dashboard overflow at '+scale+'%');
+ }
+ await shell.locator('#preference-pages-notifications-tab').click();
  const invites=shell.locator('[aria-controls="event-group-0"]');
  await invites.click();
  const override=shell.getByLabel('Invitations volume',{exact:true});
@@ -1954,6 +1962,28 @@ try{
   await preview(page,{path:path.join(output,'overlay-meter-minimal-solo.png')});
   await page.evaluate(()=>document.body.style.background='transparent');await page.setViewportSize({width:520,height:560});await page.evaluate(v=>emitWidget(v),fixture(8,false,100,72,false,'dps'));await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===8);await fits(page.locator('.hud'),page,'standard eight players');
 
+  // Report synthetic renderer cost separately from native CPU and working set.
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const metrics=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
+  const stress=fixture(32,false,100,80,true,'dps');
+  Object.assign(stress.prefs,{auraTheme:'dragon',animation:'smooth',motionBar:'smooth',motionProtect:true,playerFilter:'all'});
+  Object.assign(stress.view,{id:'force-stress',captureScope:'party'});
+  const beforeStress=await metrics();
+  const samples=await page.evaluate(async v=>{
+   const intervals=[];let last=performance.now();
+   for(let i=0;i<60;i++){
+    for(const row of v.view.rows){row.dps+=((i+row.id)%5)*1e9;row.damage+=row.dps/10;}
+    emitWidget(v);
+    await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+    const now=performance.now();intervals.push(now-last);last=now;
+   }
+   return {rows:document.querySelectorAll('.meter-row').length,frameP95ms:intervals.sort((a,b)=>a-b)[56]};
+  },stress);
+  const afterStress=await metrics();
+  await cdp.detach();
+  assert(samples.rows>0&&samples.rows<=32);
+  console.log('Synthetic 32-player renderer',JSON.stringify({...samples,taskMs:(afterStress.TaskDuration-beforeStress.TaskDuration)*1000,heapMiB:afterStress.JSHeapUsedSize/1048576}));
   // Protected nearby capture must still interpolate the actual fill; expensive effects stay off.
   for(const barShape of ['original','rounded']){
    const live=fixture(3,false,100,80,true,'dps');

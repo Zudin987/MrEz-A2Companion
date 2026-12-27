@@ -22,7 +22,7 @@
  const presentation=[...sizes,"opacity","overall","pulse-opacity","pulse-partyOpacity","pulse-shakeStrength","pulse-partyShake",
   "cp","share","showNow","showDamage","showParty","showPrediction","showPerformance","playerFilter","metric",
   "visibilityMode","preserveEncounter","inkContrast","accessiblePace","meterKeys","performanceWindow",
-  "standbyFollowOpacity","standbyFollowScale","standbyOpacity","standbyScale","standbyIdentity","standbyPerformanceWindow",
+  "standbyInfo",
   "auraPlate","auraPlateStyle","auraPlateOpacity","auraPlateMotion","auraTexture","auraFrame","auraParticles",
   "barOpacity","barIntensity","rowHeight","auraTheme","auraSpeed","auraIntensity","motion-preset","barFill","barBasis","percentBasis","ownHighlight",
   "pulse-format","pulse-font","pulse-duration","pulse-reducedMotion","cooldown-layout","buff-layout","horizon","lead-minutes","volume"];
@@ -39,6 +39,10 @@
    if(!request.patch||!Object.hasOwn(request.patch,key))continue;
    const next=request.patch[key];
    if(next===value||typeof next!==typeof value)continue;
+   if(key==="standbyInfo"&&field.applyReadings){
+    field.applyReadings(next);
+    continue;
+   }
    if(field.type==="checkbox")field.checked=next;
    else{
     if(next==="custom"||next===""||next.length>80)continue;
@@ -277,6 +281,7 @@
    const box=Object.assign(document.createElement("section"),{id:"changes-summary",className:"surface"});
    const title=document.createElement("h3");title.textContent="Changed controls";box.append(title);
    const list=document.createElement("dl");list.className="ux-changed-list";box.append(list);
+   const changes=[];
    for(const [id,value] of Object.entries(standards)){
     const control=get(id);
     if(!control||control.disabled||control.closest("[data-managed-setting]")||String(control.type==="checkbox"?control.checked:control.value)===String(value))continue;
@@ -284,10 +289,36 @@
     label.textContent=control.closest("label")?.querySelector("b")?.textContent||control.getAttribute("aria-label")||id;
     reading.textContent=control.type==="checkbox"?(control.checked?"On":"Off"):control.selectedOptions?.[0]?.textContent||String(control.value);
     list.append(label,reading);
+    if(["opacity","scale","size","mode","visible","compact","buff-layout","cooldown-layout","horizon",".size",".bgOpacity",".menuSize"].includes(id)
+       &&["range","select-one","checkbox"].includes(control.type)){
+     changes.push({control,value,prior:control.type==="checkbox"?control.checked:control.value,reading});
+    }
    }
    const note=document.createElement("p");note.className="muted";
    note.textContent=(list.childElementCount?"":"No changes here. ")+"Compares main switches and display settings with new-install defaults. Excludes saved entries, calibration and custom alerts.";
    const close=document.createElement("button");close.textContent="Close";close.onclick=()=>box.remove();
+   if(changes.length){
+    const reset=document.createElement("button");
+    reset.type="button";reset.textContent="Reset display settings";
+    let restored=false;
+    reset.onclick=()=>{
+     for(const {control,value,prior,reading} of changes){
+      if(control.disabled||!control.isConnected)continue;
+      const next=restored?prior:value;
+      if(control.type==="checkbox")control.checked=next;
+      else{
+       if(control.type==="select-one"&&![...control.options].some(o=>o.value===String(next)))continue;
+       control.value=String(next);
+       if(control.type==="range")control.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+      control.dispatchEvent(new Event("change",{bubbles:true}));
+      reading.textContent=control.type==="checkbox"?(control.checked?"On":"Off"):control.selectedOptions?.[0]?.textContent||control.value;
+     }
+     restored=!restored;
+     reset.textContent=restored?"Undo display reset":"Reset display settings";
+    };
+    box.append(reset);
+   }
    box.append(note,close);
    (root===document?document.body:root.querySelector(".module-body")).prepend(box);
    revealControl(close);return;
