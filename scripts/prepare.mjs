@@ -2225,6 +2225,10 @@ prepared.set(pluginPath,plugins);
  prepared.set(pluginPath,p);
  prepared.set(dataPath,d);
 }
+import {applyWeeklyBossHp} from './weekly-boss-hp.mjs';
+const weeklyHp=applyWeeklyBossHp(prepared.get(streamPath),prepared.get(dataPath),replaceOnce);
+prepared.set(streamPath,weeklyHp.stream);
+prepared.set(dataPath,weeklyHp.data);
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

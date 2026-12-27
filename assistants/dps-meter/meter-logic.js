@@ -161,7 +161,9 @@ const MeterLogic=(()=>{
  }
  // Season 2 renumbered only these Global Transcendence instances.
  const stageRemap={600055:[2,1],610052:[4,2],600065:[2,1],610062:[4,2],610011:[2,1],610012:[3,2],610013:[4,3],610021:[2,1],610022:[3,2],610023:[4,3]};
- function season2Stage(v){const pair=stageRemap[v?.mapId],server=Number(v?.serverId),at=Number(v?.start);if(!pair||!Number.isSafeInteger(server)||server<=0||!Number.isFinite(at)||at<=0)return null;return pair[Math.floor(server/100)%10!==0&&at>=Date.UTC(2026,11,16,6,30)?1:0];}
+ // Global Dramata map IDs from PartyDungeonLevel, A2Tools 4bbdae0a.
+ const dramataStages={600043:1,600044:2,600045:3,600046:4,600047:5,600048:6,600049:7,610041:8,610042:9,610043:10};
+ function season2Stage(v){const server=Number(v?.serverId),at=Number(v?.start);if(!Number.isSafeInteger(server)||server<=0||!Number.isFinite(at)||at<=0)return null;const globalS2=Math.floor(server/100)%10!==0&&at>=Date.UTC(2026,11,16,6,30);if(globalS2&&Object.hasOwn(dramataStages,v?.mapId))return dramataStages[v.mapId];const pair=stageRemap[v?.mapId];return pair?pair[globalS2?1:0]:null;}
  function encounterLabel(v,fallback="Encounter"){const name=String(v?.targetName||fallback),stage=season2Stage(v);return stage==null?name:/\bStage \d+\b/i.test(name)?name.replace(/\bStage \d+\b/i,"Stage "+stage):name+" · Stage "+stage;}
  function sameStage(a,b){return season2Stage(a)===season2Stage(b);}
  // Dec 16+ verified Global encounter durations; custom exact-map entries win.
@@ -254,6 +256,7 @@ function historyContent(x){
  const get=(table,key)=>table&&Object.hasOwn(table,key)?table[key]:null;
  if(id===200003)return "nightmare";
  if(ascensionTrialMaps.has(id))return "ascension";
+ if(Object.hasOwn(dramataStages,id)&&season2Stage(x)!=null)return "transcendence";
  if([600081,600082,600083,620011,620021,620022,620025,620026,620027].includes(id))return "sanctuary";
  const map=get(data.maps,id);if(map)return map;
  const exact=get(data.npcs,npc);if(exact)return exact;
