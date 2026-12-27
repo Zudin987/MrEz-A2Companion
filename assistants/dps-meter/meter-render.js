@@ -297,7 +297,7 @@ const MeterRender=(()=>{
   // Dynamic Aura has its own speed control. Keep it animated in live combat even
   // when ordinary DPS-row motion is disabled by the global performance guard.
   // The stylesheet still honours the OS reduced-motion accessibility setting.
-  const auraActive=!document.hidden&&!!root.getClientRects().length&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;
+  const auraActive=!document.hidden&&!!root.getClientRects().length&&!root.classList.contains("collapsed")&&prefs.historyView!==true&&!!view&&!view.retained;
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
   const historical=prefs.historyView===true;const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);
   root.classList.toggle("low-panel",prefs.opacity<45&&style.lowOpacityProtection);
