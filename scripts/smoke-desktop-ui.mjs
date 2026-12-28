@@ -182,7 +182,11 @@ try{
  assert.deepEqual(await shell.locator('.rail [data-tab]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tab)),['overview','meter','directory','overlay-visibility','preferences','pve-stat'],'Primary navigation includes Experimental / PvE Stat Check');
  await shell.locator('#activeCount').waitFor({state:'attached'});
  const route=async tab=>{
-  if(tab==='meter'){await shell.locator('.rail button[data-tab="meter"]').click();const m=shell.locator('.embedded-panel[data-assistant="dps-meter"]:visible');if(await shell.locator('#inline-boss-settings').isVisible()){await m.frameLocator('iframe').locator('#settings-pages-general-tab').click();await shell.locator('#inline-boss-settings').waitFor({state:'hidden'});}return;}
+  if(tab==='meter'){
+   await shell.locator('.rail button[data-tab="meter"]').click();
+   await shell.locator('#inline-boss-settings').waitFor({state:'hidden'});
+   return;
+  }
   if(['overview','overlay-visibility','preferences','directory','pve-stat'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
   if(tab==='diagnostics'){await route('preferences');await shell.locator('#preference-pages-help-tab').click();return shell.locator('#help-page').click()}
   if(tab==='objective'){await route('meter');const frame=shell.locator('.embedded-panel[data-assistant="dps-meter"]:visible').frameLocator('iframe');await frame.locator('#meter-tab-settings').click();await frame.locator('#settings-pages-boss-tab').click();await shell.locator('#inline-boss-settings').waitFor({state:'visible'});assert(await shell.locator('#meter').isVisible());assert(await shell.locator('#objective').isHidden());return shell.locator('.embedded-panel[data-assistant="objective-tracker"]:visible').waitFor()}
@@ -573,6 +577,11 @@ try{
  await objective.locator('#session-status').filter({hasText:'Abyss · Local HP'}).waitFor();
  await objectiveReading(500);
  await objective.locator('#rows .metric-value').filter({hasText:'50.0%'}).waitFor();
+ // Return from a different assistant without a second click inside the meter.
+ await route('directory');await route('meter');
+ const returnedMeter=shell.locator('.embedded-panel[data-assistant="dps-meter"]:visible').frameLocator('iframe');
+ await returnedMeter.locator('#settings-pages-general-tab[aria-selected="true"]').waitFor();
+ assert.equal(await shell.locator('.embedded-panel:visible').count(),1);
  // The new pages consume the same bridge events the native host emits.
  await route('timers');
  const timers=shell.locator('.embedded-panel:visible').frameLocator('iframe');
