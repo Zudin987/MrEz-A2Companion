@@ -656,7 +656,7 @@ console.log("PASS Global Season 2 boss enrage defaults");
   assert.equal(line.classes.size,0);
  }
  const pairs={
-  "standby-silk":["sakura","silk"],competitive:["slipstream","signature"],
+  "standby-silk":["sakura","silk"],competitive:["off","silk"],
   rounded:["frost","frost"],combat:["divine","precision"],aurora:["astral","signature"],
   "ember-atelier":["phoenix","edge"],tideglass:["tide","silk"]
  };
@@ -667,6 +667,15 @@ console.log("PASS Global Season 2 boss enrage defaults");
   assert.equal(m.builtinPatch(look,"dungeon").auraTheme,theme);
   assert.equal(m.builtinPatch(look,"standby").auraTheme,undefined);
  }
+ // Relay defaults to clean class-color bars; Slipstream remains selectable.
+ sync(e,self,looks.competitive,true);
+ assert.equal(line.dataset.aura,undefined);
+ assert.equal(bar.children.length,0);
+ sync(e,self,{...looks.competitive,auraTheme:"slipstream",auraPlateStyle:"signature"},true);
+ assert.equal(line.dataset.aura,"slipstream");
+ assert.equal(line.dataset.plate,"signature");
+ sync(e,self,looks.competitive,true);
+ assert.equal(bar.children.length,0);
  const legacy=m.completeLook({auraTheme:"dragon",auraPlate:false});
  assert.equal(legacy.auraPlate,false);
  assert.equal(legacy.auraPlateStyle,"silk");
