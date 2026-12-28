@@ -263,7 +263,7 @@ const MeterRender=(()=>{
   entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Share of tracked damage";
   const fill=String(MeterLogic.ratio(r,metric,leader,prefs.barBasis));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);const edgeActive=Number(fill)>0&&!r.dead;if(entry.edgeActive!==edgeActive){entry.edgeActive=edgeActive;entry.edge.hidden=!edgeActive;}rowEffects(entry,r,i,metric,prefs,ctx,Number(fill));
  }
- const fonts={default:'"Segoe UI Variable","Segoe UI",system-ui,sans-serif',segoe:'"Segoe UI",sans-serif',arial:'Arial,sans-serif',bahnschrift:'Bahnschrift,"Segoe UI",sans-serif',trebuchet:'"Trebuchet MS",sans-serif',georgia:'Georgia,serif',verdana:'Verdana,sans-serif',tahoma:'Tahoma,sans-serif',consolas:'Consolas,monospace'};
+ const fonts={inter:'MeterInter,"Segoe UI Variable","Segoe UI",sans-serif',manrope:'MeterManrope,"Segoe UI Variable","Segoe UI",sans-serif',default:'"Segoe UI Variable","Segoe UI",system-ui,sans-serif',segoe:'"Segoe UI",sans-serif',arial:'Arial,sans-serif',bahnschrift:'Bahnschrift,"Segoe UI",sans-serif',trebuchet:'"Trebuchet MS",sans-serif',georgia:'Georgia,serif',verdana:'Verdana,sans-serif',tahoma:'Tahoma,sans-serif',consolas:'Consolas,monospace'};
  const layout=new WeakMap();
  // Share paint parameters between the real meter and the small gallery samples.
  function materialStyle(root,s){
@@ -311,6 +311,7 @@ const MeterRender=(()=>{
    state.tokens=Object.fromEntries(MeterLogic.appearanceKeys.map(k=>[k,prefs[k]]));
    style=state.style={...MeterLogic.appearanceDefaults,...MeterLogic.appearance(prefs),palette:Object.create(null)};
   materialStyle(root,style);
+  root.classList.toggle("themed-header",MeterLogic.themedHeader(style.headerStyle));
   const header=MeterLogic.headerPresentation(style);
   root.classList.toggle("hp-strip",header.strip);
   root.dataset.groupDpsSize=header.size;

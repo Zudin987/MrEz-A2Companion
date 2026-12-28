@@ -924,6 +924,11 @@ try{
  await appearancePage('style');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
  assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0,'Appearance must have no accordion interaction');
  assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),10);
+ assert.equal(await meter.locator('.theme-gallery .preset-sample .meter-bar:visible').count(),30);
+ assert(await liveSample.evaluate(async root=>{
+  const faces=await Promise.all(['MeterInter','MeterManrope'].map(name=>root.ownerDocument.fonts.load('600 14px '+name)));
+  return faces.every(matches=>matches.length&&matches[0].status==='loaded');
+ }),'Meter fonts load offline');
  await preview(shell,{path:path.join(output,'dps-appearance-presets.png')});
  const commitLook=async (full=false)=>{await meter.locator(full?'#draft-full':'#draft-style').check();await meter.locator('#apply-look').click()};
  const chooseLook=async (key,full=false)=>{
@@ -945,6 +950,8 @@ try{
  assert.equal(await meter.locator('#barFill').inputValue(),originalFill,'Hover must not save');
  await gem.click();
  assert.equal(await meter.locator('#barEdge').inputValue(),'crystal');
+ await meter.locator('#visual-preview-state').selectOption('warning');
+ await liveSample.locator('.meter-prediction .enrage').waitFor({state:'visible'});
  await meter.locator('#visual-preview-state').selectOption('lengths');
  assert.equal(await liveSample.locator('.meter-row:not(.is-exiting)').count(),5);
  await meter.locator('#visual-preview-state').selectOption('normal');
@@ -964,6 +971,17 @@ try{
     font:parseFloat(read('.group-pace-value').fontSize)};
   });
   assert(dimensions.strip,key+' defaults to inline HP');
+  assert(await liveSample.evaluate(root=>{
+   const saved=root.style.cssText;
+   try {
+    root.style.setProperty('width','320px','important');
+    return [...root.querySelectorAll('.meter-row:not(.is-exiting) .metric')].every(cell=>{
+     const s=getComputedStyle(cell);
+     const available=cell.clientWidth-parseFloat(s.paddingRight)-parseFloat(s.paddingLeft);
+     return Array.from(cell.children).every(text=>text.offsetWidth<=available+1);
+    });
+   } finally {root.style.cssText=saved}
+  }),key+' narrow DPS label must include the entire number and unit');
   assert.equal(dimensions.gap,Number(await meter.locator('#rowGap').inputValue()),key);
   assert.equal(dimensions.panel,Number(await meter.locator('#panelSurfaceOpacity').inputValue())/100,key);
   assert(dimensions.size==='small'?dimensions.font<16:dimensions.size==='medium'?dimensions.font>=16&&dimensions.font<24:dimensions.font>=24,key+' DPS scale '+JSON.stringify(dimensions));
@@ -976,7 +994,7 @@ try{
   await preview(shell,{path:path.join(output,'dps-'+key+'.png')});
  }
  await chooseLook('competitive');
- assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(255, 229, 102)');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'12px');
+ assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(199, 222, 242)');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'7px');
 
  assert.equal(await liveSample.getAttribute('data-row-style'),'relay');
  assert.equal(await liveSample.getAttribute('data-header-style'),'relay');
