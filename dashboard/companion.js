@@ -370,7 +370,13 @@ function nav(tab){
  if(!$(tab)?.classList.contains("pane"))return;
  const target=document.querySelector(".rail [data-tab='" + pageOwner(tab) + "']");
  if(!target)return;
- if(tab===activeTab){if(tab==="meter"&&bossSettingsActive){bossSettingsActive=false;frames.get("dps-meter")?.frame.deliver("companionOpenSettings",true);syncVisibility();}for(const sheet of document.querySelectorAll(".ux-side-sheet[open]"))sheet.open=false;$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
+ // Clear the inline tracker synchronously on both re-entry and repeat navigation.
+ if(tab==="meter"&&bossSettingsActive){
+  bossSettingsActive=false;
+  frames.get("dps-meter")?.frame.deliver("companionOpenSettings",true);
+  if(activeTab==="meter")syncVisibility();
+ }
+ if(tab===activeTab){for(const sheet of document.querySelectorAll(".ux-side-sheet[open]"))sheet.open=false;$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
  if(tab!=="meter")pendingBossTask=null;
  cancelLayoutDelete();cancelRecovery();
  for(const sheet of document.querySelectorAll(".ux-side-sheet[open],.assistant-tools[open]"))sheet.open=false;
@@ -547,6 +553,7 @@ window.addEventListener("message",event=>{
  const entry=frames.get("dps-meter"),iframe=entry?.container.querySelector("iframe");
  if(!iframe||event.source!==iframe.contentWindow||event.data?.type!=="mrez-boss-settings-visible")return;
  const next=event.data.visible===true;
+ if(next&&activeTab!=="meter")return;
  if(next===bossSettingsActive)return;
  bossSettingsActive=next;syncVisibility();
  if(next&&activeTab==="meter"&&pendingBossTask){const task=pendingBossTask;pendingBossTask=null;const target=frames.get("objective-tracker");target?.container.querySelector("iframe")?.focus({preventScroll:true});target?.frame.deliver("companionTask",task);}

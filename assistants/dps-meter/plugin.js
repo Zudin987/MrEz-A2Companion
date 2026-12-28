@@ -302,7 +302,7 @@ function renderHistoryReport(force=false){
  const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,{...selected,detailStatus:"History"});else $("history-skills").replaceChildren();
 }
 function syncBossSettings(){window.parent.postMessage({type:"mrez-boss-settings-visible",visible:activeMeterTab==="settings"&&$("settings-pages-boss-tab")?.getAttribute("aria-selected")==="true"},"*");}
-function selectMeterTab(tab){if(!["live","history","pvp","settings","appearance"].includes(tab))return;if(tab!=="settings")cancelRetention();if(tab!=="appearance"){cancelPresetReview();discardDraft(false)}if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;syncBossSettings();const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
+function selectMeterTab(tab){if(!["live","history","pvp","settings","appearance"].includes(tab))return;if(tab!=="settings")cancelRetention();if(tab!=="appearance"){cancelPresetReview();discardDraft(false)}if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;queueMicrotask(syncBossSettings);const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
 for(const b of document.querySelectorAll("[data-meter-tab]"))b.onclick=()=>selectMeterTab(b.dataset.meterTab);
 $("open-visuals").onclick=()=>selectMeterTab("appearance");
 $("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-content").focus({preventScroll:true});};
@@ -1252,6 +1252,7 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
    if(active===key)return;active=key;
    for(const [id,{pane,button}] of entries){pane.hidden=id!==key;button.setAttribute("aria-selected",String(id===key));button.tabIndex=id===key?0:-1;}
    body.scrollTop=0;
+   if(nav.id==="settings-pages")syncBossSettings();
   }
   for(const [key,label,nodes] of definitions){
    const pane=MeterRender.el("section","editor-page");pane.id=nav.id+"-"+key;pane.setAttribute("role","tabpanel");
@@ -1348,8 +1349,6 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
   ["history","Recording & history",[$("meter-history-config")]],
   ["boss","Boss HP",[bossSettings]]
  ]);
- settingsNav.addEventListener("click",syncBossSettings);settingsNav.addEventListener("keydown",()=>queueMicrotask(syncBossSettings));
-  new MutationObserver(syncBossSettings).observe($("settings-pages-boss-tab"),{attributes:true,attributeFilter:["aria-selected"]});
   for(const detail of settingsBody.querySelectorAll("details"))if(detail!==readability&&detail!==idle)plain(detail);
  window.revealMeterEditor=node=>{if(fineMotion.contains(node))expandMotion(true);if(appearanceEditor.reveal(node)||appearance.reveal(node)){syncPreview();return;}preferences.reveal(node);};
 })();
