@@ -378,9 +378,6 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
 }
 .meter .meter-footer .telemetry-item { display:flex;align-items:baseline;gap:4px;padding:0;border:0 }
 .meter .meter-footer strong { margin:0;font-size:inherit;font-weight:700 }
-.meter .meter-footer .telemetry-heading { flex:none;padding:0;color:#a4afbe;font-size:9.5px }
-.meter.historical .meter-footer :is(.ping,.fps,.telemetry-slash) { display:none }
-.meter.historical .meter-footer .telemetry-heading { color:#cbb9e5 }
 .meter.hide-performance .meter-footer { display:none }
  .meter [data-quality=good]:is(strong,.reading-now,.reading-average) { color:#a6e2b8 }
  .meter [data-quality=warn]:is(strong,.reading-now,.reading-average) { color:#f0c078 }
@@ -540,8 +537,6 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
  .meter .meter-row .player-deaths{display:none}
  .meter .meter-head,.meter .meter-row{--rank-w:20px;--dps-w:53px}
  .meter:not(.hide-share) :is(.meter-head,.meter-row){--share-w:46px}
- .meter .meter-footer{gap:2px 8px;flex-wrap:wrap}
- .meter .meter-footer .telemetry-heading{flex-basis:100%}
 }
 
 .standby-stats [data-quality=good]{color:#a6e2b8}.standby-stats [data-quality=warn]{color:#f0c078}.standby-stats [data-quality=bad]{color:#ff9398}.standby-stats [data-quality=unknown]{color:#a4afbe}
@@ -1612,7 +1607,6 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter.hp-strip:not(.is-standby) .boss-stagger[data-full=true] .stagger-fill{background:var(--gold)}
 .meter[data-header-style=relay]:not(.is-standby) .meter-footer{min-height:19px;padding:1px 6px;font-size:10.5px;gap:5px}
 .meter[data-header-style=relay]:not(.is-standby) .meter-footer strong{font-weight:750;font-size:11px}
-.meter[data-header-style=relay]:not(.is-standby) .meter-footer .telemetry-heading{font-size:9px}
 /* Space belongs inside visible columns, not between zero-width hidden columns. */
 .meter.v-column-spacing .meter-row .player{gap:var(--v-column-space)}
 .meter.v-column-spacing :is(.meter-row,.meter-head) :is(.metric,.now-dps,.damage-col){padding-right:var(--v-column-space)}
@@ -1791,7 +1785,6 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 }
 .meter.themed-header:not([data-text-shadow=outline]) .meter-row:not(.dead) .class-icon{border-radius:4px}
 .meter.themed-header .meter-footer{border-top:1px solid var(--divider);font-variant-numeric:tabular-nums}
-.meter.themed-header .meter-footer .telemetry-heading{color:var(--caption);font-weight:500}
 .meter.themed-header.narrow:not(.is-standby){--title-size:13px}
 .meter.themed-header.narrow:not(.is-standby,.collapsed) .meter-header .meter-summary{gap:5px}
 
@@ -2501,8 +2494,7 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 }
 .theme-gallery .meter.preset-sample .meter-row .meter-elemental-edge{width:min(18px,var(--tip-width))}
 
-/* Compact current PvE ratings: one pair, no animations, fixed numeric widths.
-   Reuse the existing reading strip; only wrap when the existing text would collide. */
+/* Compact current PvE ratings: one pair, no animations, fixed numeric widths. */
 .live-pve-stats[hidden],.live-pve-stat[hidden],.standby-readings[hidden]{display:none!important}
 .live-pve-stats{display:flex;align-items:center;justify-content:flex-start;gap:7px;flex:0 0 auto;white-space:nowrap;font-size:10px;line-height:16px;font-variant-numeric:tabular-nums}
 .live-pve-stat{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:#8bc6ed;text-shadow:0 1px 2px #080c12}
@@ -2513,10 +2505,22 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .live-pve-label{font-weight:600}
 .meter .live-pve-stat .live-pve-value{font-size:12px;font-weight:700;min-width:4.6ch;text-align:end;color:#e0f2ff;white-space:nowrap;font-variant-numeric:tabular-nums;background:none;padding:0;box-shadow:none;border:0}
 .meter .live-pve-stat.critical .live-pve-value{color:#ffebc2}
-.meter.has-live-pve .meter-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 7px}
-.meter.has-live-pve .meter-footer .telemetry-heading{flex-basis:auto}
+/* One line regardless of preset: ratings on the left, current performance on the right. */
+.meter .meter-footer{flex-wrap:nowrap;min-width:0}
+.meter .meter-footer .live-pve-stats{flex:0 1 auto;min-width:0}
+.meter .meter-footer .live-pve-stat{min-width:0}
+.meter .meter-footer .live-pve-value{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.meter .meter-footer .live-pve-label{flex:none}
+.meter .meter-footer .footer-telemetry{display:flex;flex:0 0 auto;align-items:center;gap:7px;margin-inline-start:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.meter .meter-footer .footer-telemetry[hidden]{display:none!important}
+.meter .meter-footer .footer-telemetry .telemetry-item+.telemetry-item{border-inline-start:1px solid #8395aa45;padding-inline-start:7px}
 .meter.has-live-pve.hide-performance .meter-footer{display:flex}
-.meter.has-live-pve.hide-performance .meter-footer>.telemetry-item,.meter.has-live-pve.hide-performance .meter-footer>.telemetry-heading{display:none}
+.meter.narrow .meter-footer{gap:4px}
+.meter.narrow .meter-footer :is(.live-pve-stats,.footer-telemetry){gap:4px}
+.meter.narrow .meter-footer :is(.live-pve-stat,.telemetry-item){gap:2px}
+.meter.narrow .meter-footer .live-pve-stat+.live-pve-stat:not([hidden]),.meter.narrow .meter-footer .footer-telemetry .telemetry-item+.telemetry-item{padding-inline-start:4px}
+.meter.narrow .meter-footer .live-pve-stat[hidden]+.live-pve-stat{padding-inline-start:0}
+.meter.narrow[data-footer-style=pills] .meter-footer .footer-telemetry strong{padding-inline:2px}
 .standby-readings.has-live-pve{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:7px 10px;border-top:1px solid rgba(154,129,89,var(--alpha));background:linear-gradient(110deg,rgba(32,35,44,var(--alpha)),rgba(25,31,41,var(--alpha)) 74%)}
 .standby-readings.has-live-pve .standby-stats{flex:1 1 var(--reading-min,246px);min-width:0;max-width:100%;padding:0;background:none;border:0}
 .standby-readings.has-live-pve .live-pve-stats{flex:0 0 auto;max-width:100%}

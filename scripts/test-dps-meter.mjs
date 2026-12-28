@@ -879,3 +879,23 @@ console.log("Live meter animation architecture checks passed");
  assert(css.includes("width:calc(100% * var(--visual-fill,var(--fill,0)))"));
  console.log("PASS shared bar clock, DPS retarget, boss HP/stagger, reset and idle safeguards");
 }
+
+// Footer retains real current values and existing averages, without visible average cells.
+{
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const fn=vm.runInNewContext(source.slice(source.indexOf("function updateTelemetry("),source.indexOf("function action("))+"\nupdateFooterTelemetry",{MeterLogic:m,put:(node,value)=>node.textContent=String(value)});
+ const make=()=>({dataset:{},parentElement:{},title:"",textContent:""});
+ const state={ping:make(),fps:make(),telemetry:{}};
+ const view={ping:87,fps:71,rollingPerformance:{ping:90,fps:75,windows:{30:{ping:83,fps:72}}},performance:{ping:55,fps:120}};
+ fn(state,view,{performanceWindow:30},false);
+ assert.equal(state.ping.textContent,"87 ms");assert.equal(state.fps.textContent,"71");
+ assert.match(state.ping.title,/30 s avg: 83 ms/);assert.match(state.fps.parentElement.title,/30 s avg: 72 FPS/);
+ assert.equal(state.ping.dataset.quality,m.telemetryTone("ping",87));assert.equal(state.fps.dataset.quality,m.telemetryTone("fps",71));
+ fn(state,view,{performanceWindow:600,showPerformance:false},false);assert.equal(state.telemetry.hidden,true);
+ assert.match(state.ping.title,/10 min avg: 90 ms/);assert.match(state.fps.title,/10 min avg: 75 FPS/);
+ fn(state,view,{},true);assert.equal(state.ping.textContent,"—");assert.equal(state.fps.textContent,"—");
+ assert.match(state.ping.title,/Fight avg: 55 ms/);assert.match(state.fps.title,/Fight avg: 120 FPS/);
+ fn(state,{rollingPerformance:{transition:true}},{},false);assert.equal(state.ping.textContent,"Loading…");assert.equal(state.fps.textContent,"—");assert.match(state.ping.title,/avg: Unavailable/);assert.equal(state.telemetry.hidden,false);
+ assert(!source.includes('el("span","telemetry-heading"'));assert(!source.includes('el("strong","avg-ping"'));
+ console.log("PASS compact footer current values, rolling average tooltips, visibility and history");
+}
