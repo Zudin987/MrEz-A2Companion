@@ -457,14 +457,15 @@ function setupMaterials(){
    const keys=key==="barFill"?["barTexture","barSheen","materialDepth"]:["edgeIntensity","edgeOpacity","edgeSpeed","edgeWidth","edgeColor","edgeTint","edgeParticles","effectSync"];
    applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(keys.map(k=>[k,defaults[k]]))},appearanceBase);
   };
-  title.append(make("strong","",key==="barFill"?"Bar fill":"Bar edge"),reset);box.append(title);
+  const panel=make("section","material-section");panel.dataset.material=key;box.append(panel);
+  title.append(make("strong","",key==="barFill"?"Bar fill":"Bar edge"),reset);panel.append(title);
   for(const [name,ids] of Object.entries(groups)){
-   const grid=make("div","material-grid");box.append(make("div","material-category",name),grid);
+   const grid=make("div","material-grid");panel.append(make("div","material-category",name),grid);
    for(const id of ids.split(" "))choose([...select.options].find(o=>o.value===id).textContent,{[key]:id},grid);
   }
  }
  const pairs=make("section","material-pairs"),grid=make("div","material-grid");
- pairs.append(make("strong","material-title","Curated combinations"),grid);box.append(pairs);
+ pairs.dataset.material="pairs";pairs.append(grid);box.append(pairs);
  for(const [name,barFill,barEdge] of materialPairs)choose(name,{barFill,barEdge},grid);
 }
 function syncMaterials(){
@@ -485,7 +486,9 @@ function syncMaterials(){
  }
 }
 function paintAppearance(overrides={}){
- const before=$("appearance-before");before.disabled=!undoLook;const comparing=!!undoLook&&before.getAttribute("aria-pressed")==="true";const look=managed({...prefs,...(comparing?undoLook.values:lookDraft?.patch||{}),...previewOverrides,...overrides,...materialHover});
+ const before=$("appearance-before");before.disabled=!undoLook&&!lookDraft;
+ const comparing=before.getAttribute("aria-pressed")==="true";
+ const look=managed(comparing?{...prefs,...(lookDraft?{}:undoLook?.values)}:{...prefs,...lookDraft?.patch,...previewOverrides,...overrides,...materialHover});
  for(const [theme,button] of auraChoices){
   button.setAttribute("aria-pressed",String(theme===look.auraTheme));
   MeterRender.stylePlate(button,look);
@@ -554,7 +557,7 @@ function syncBarOpacity(value){
  $("barOpacity").value=String(automatic?Math.round(prefs.opacity*.84):value);
  $("bar-opacity-value").textContent=automatic?"Auto":value+"%";
 }
-function storePrefs(){const next={...previousPrefs,...prefs,appearanceBase,visualStudioVersion:1,contentThemes,contentThemeFull};for(const k of ["standby","standbyHideDungeon","standbyHideAbyss","standbyHideWorld"])delete next[k];void savePrefs(next);}
+function storePrefs(){appearanceEditor?.refresh();const next={...previousPrefs,...prefs,appearanceBase,visualStudioVersion:1,contentThemes,contentThemeFull};for(const k of ["standby","standbyHideDungeon","standbyHideAbyss","standbyHideWorld"])delete next[k];void savePrefs(next);}
 function activityPreset(scope){const key=contentThemes[scope];if(!key)return null;return key.startsWith("custom:")?customPresets.find(x=>x.name===key.slice(7))?.values:builtins[key];}
 function activityThemePatch(scope,full=false){
  const preset=activityPreset(scope);
@@ -598,11 +601,10 @@ function visualValue(key,value){
 function syncRelevant(){
  const show=(key,yes)=>{$(key).closest(".setting").hidden=!yes;};
  for(const key of ["auraIntensity","auraSpeed","auraTexture","auraFrame","auraParticles"])show(key,prefs.auraTheme!=="off");
- for(const key of ["auraPlateStyle","auraPlateOpacity","auraPlateMotion","auraPlateTint"])show(key,prefs.auraPlate);
- show("auraPlateColor",prefs.auraPlate&&prefs.auraPlateTint==="custom");
  const fill=prefs.barFill,custom=prefs.customGradient&&fill==="gradient";
  const edge=prefs.barEdge,animated=["fire","water","lightning","divine","shadow","aether","spark"].includes(edge);
  syncMaterials();
+ show("effectBalance",edge!=="off"||prefs.auraTheme!=="off");
  show("barTexture",["segment","stripe","brush-stroke","cut-crystal","metal","carbon","frosted","velvet","satin","deep-gem"].includes(fill));
  show("barSheen",["metal","gloss","glass","light-glass","cut-crystal","deep-gem","holographic"].includes(fill));
  show("materialDepth",!["original","solid","outline","minimal","ink","gradient","stripe","segment"].includes(fill));
@@ -625,23 +627,12 @@ function syncRelevant(){
  const {strip}=MeterLogic.headerPresentation(prefs);
  for(const key of ["relayHpHeight","relayHpOpacity","relayHpColor"])show(key,strip);
  show("footerStyle",prefs.showPerformance);
+ show("panelBorderColor",prefs.panelBorder!==0);
+ show("auraPlate",prefs.auraTheme!=="off");
+ for(const key of ["auraPlateStyle","auraPlateOpacity","auraPlateMotion","auraPlateTint"])show(key,prefs.auraTheme!=="off"&&prefs.auraPlate);
+ show("auraPlateColor",prefs.auraTheme!=="off"&&prefs.auraPlate&&prefs.auraPlateTint==="custom");
+
 }
-function resetCategory(box,label){
- const button=document.createElement("button");button.type="button";button.className="category-reset";
- button.textContent="Reset "+label;
- button.onclick=()=>{
-  const values=MeterLogic.appearance(prefs);
-  for(const node of box.querySelectorAll("input,select"))if(Object.hasOwn(originalLook,node.id))values[node.id]=originalLook[node.id];
-  applyLook(values,appearanceBase);appearanceFeedback("Category reset. Undo restores the previous appearance.");
- };
- box.append(button);
-}
-for(const box of document.querySelectorAll(".appearance-options details.visual-group")){
- if(box.querySelector("input,select")?.id.startsWith("theme-"))continue;
- resetCategory(box,box.querySelector("summary").textContent.toLowerCase().replace("layout & motion","layout"));
-}
-resetCategory($("panel-options"),"opacity and scale");
-resetCategory($("bar-options"),"bar layout");
 const visualOptions=document.querySelector(".appearance-options");
 function visualMode(){
  $("quick-text-size-field").hidden=false;
@@ -656,12 +647,11 @@ visualMode(false);
 const textSizeKeys=["nameSize","numberSize","smallSize","headerSize"];function syncLookQuickControls(){
  for(const input of document.querySelectorAll("[data-look-quick]")){
   const source=$(input.dataset.lookQuick);
-  if(source){input.value=source.value;const output=input.parentElement.querySelector("output");if(output)output.textContent=visualValue(input.dataset.lookQuick,Number(input.value));}
+  if(source){input.value=source.value;input.disabled=source.disabled;const output=input.parentElement.querySelector("output");if(output)output.textContent=input.dataset.lookQuick==="barOpacity"&&prefs.barOpacity<0?"Auto":visualValue(input.dataset.lookQuick,Number(input.value));}
  }
 }
 function syncQuickTextSize(){const sizes=textSizeKeys.map(k=>String(prefs[k]));const value=sizes.every(x=>x===sizes[0])&&["85","100","115","125"].includes(sizes[0])?sizes[0]:"custom";$("quick-text-size").value=value;syncLookQuickControls();}
 $("quick-text-size").onchange=()=>{const n=Number($("quick-text-size").value);if(![85,100,115,125].includes(n))return;applyLook({...MeterLogic.appearance(prefs),...Object.fromEntries(textSizeKeys.map(k=>[k,n]))},appearanceBase);appearanceFeedback("Text size updated. Undo restores your previous sizes.");};
-// All twelve fills remain available through the canonical selector and live preview.
 $("crop-center").onclick=()=>{for(const id of ["crop-x","crop-y"]){$(id).value="0";$(id).dispatchEvent(new Event("input",{bubbles:true}));}};
 let pendingPreview=0;
 function schedulePreview(key,value){
@@ -685,9 +675,10 @@ function changePreference(key,value){
  if(Object.hasOwn(managedMeter,key)){syncControls();return;}
  if(columnKeys.includes(key))rememberDisplay([key]);
  previewOverrides={};discardDraft(false);
- $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
+ $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Hold to compare";
  cancelAnimationFrame(pendingPreview);
  if(MeterLogic.appearanceKeys.includes(key)){const valid=MeterLogic.appearance({[key]:value});if(!Object.hasOwn(valid,key))return;value=valid[key];}
+ const previous=appearanceEditor?.snapshot();
  prefs={...prefs,[key]:value};
  if(key==="headerStyle")syncSavedHeader();
  if(key==="panelColor"&&!prefs.panelTint){prefs.panelTint=60;syncControls();}
@@ -701,6 +692,7 @@ function changePreference(key,value){
  if(key==="preserveEncounter"&&!value)retained=null;
  if(key==="barOpacity"||key==="opacity")syncBarOpacity(prefs.barOpacity);
  if(key==="opacity"||key==="overall"||key==="scale")$(key+"-value").textContent=value+"%";
+ appearanceEditor?.record(previous);
  syncAppearancePreset();syncRelevant();syncQuickTextSize();syncMotionPreset();syncLookQuickControls();
  if($(key+"-visual-value"))$(key+"-visual-value").textContent=visualValue(key,value);
  storePrefs();
@@ -957,10 +949,9 @@ function syncControls(){previewOverrides={};
  for(const key of ["opacity","overall","scale"])$(key+"-value").textContent=prefs[key]+"%";
  syncBarOpacity(prefs.barOpacity);
  syncAppearancePreset();
- syncQuickTextSize();syncLookQuickControls();
+ syncQuickTextSize();syncLookQuickControls();appearanceEditor?.refresh();
 }
-let undoLook=null;
-$("appearance-before").onclick=()=>{const b=$("appearance-before");b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));b.textContent=b.getAttribute("aria-pressed")==="true"?"Return to current look":"Compare previous look";paintAppearance();};
+let undoLook=null,appearanceEditor=null;
 function jumpToSettings(id){
  const tab=["meter-standby","meter-appearance","saved-looks"].includes(id)?"appearance":"settings";if(activeMeterTab!==tab)selectMeterTab(tab);
  const group=id==="saved-looks"?$(id).closest("details"):$(id);
@@ -976,17 +967,17 @@ function jumpToSettings(id){
 }
 const visualGroups=[...document.querySelectorAll(".appearance-options details.visual-group")];
 for(const b of document.querySelectorAll("[data-jump]"))b.onclick=()=>jumpToSettings(b.dataset.jump);
-$("appearance-undo").onclick=()=>{if(!undoLook)return;const previous=undoLook;undoLook=null;applyLook(previous.values,previous.base,false);$("appearance-undo").hidden=true;appearanceFeedback("Previous appearance restored.");};
 function applyLook(values,base="",remember=true){
  discardDraft(false);
- $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Compare previous look";
+ $("appearance-before").setAttribute("aria-pressed","false");$("appearance-before").textContent="Hold to compare";
  const clean=MeterLogic.completeLook(values);
  if(!clean){appearanceFeedback("No valid appearance settings found.");return;}
- if(remember){undoLook={values:MeterLogic.appearance(prefs),base:appearanceBase};$("appearance-undo").hidden=false;}
+ const previous=remember?appearanceEditor?.snapshot():null;
 
  prefs=managed({...prefs,...clean});
  if(clean.animation&&clean.animation!=="legacy")prefs.motion=clean.animation!=="instant";
  appearanceBase=base;
+ if(previous)appearanceEditor.record(previous);
  syncControls();
  storePrefs();
  paint(true);
@@ -1003,7 +994,7 @@ function previewLook(values,base,title){
  if(!checked)return appearanceFeedback("No valid appearance settings found.");
  lookDraft={values:checked,base,title};
  $("appearance-before").setAttribute("aria-pressed","false");
- $("appearance-before").textContent="Compare previous look";
+ $("appearance-before").textContent="Hold to compare";
  $("draft-full").checked=lastApplyFull;
  $("draft-style").checked=!lastApplyFull;
  $("look-review").hidden=false;
@@ -1304,36 +1295,28 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
  expandLooks(true);allLooks.hidden=true;$("visual-index").closest("label").hidden=true;visualOptions.querySelector(".ux-mode").hidden=true;
  setupMaterials();
  const quickLook=MeterRender.el("section","meter-settings-group");
- quickLook.id="quick-look-controls";quickLook.append(MeterRender.el("h3","","Quick appearance"));
- for(const [id,label] of [["scale","Overlay scale"],["overall","Overlay opacity"],["opacity","Background opacity"],["quick-text-size","Text size"],["ownHighlight","Personal highlight"],["motion-preset","Motion preset"]]){
-  const original=$(id),input=original.cloneNode(true),row=MeterRender.el("label","setting");
+ quickLook.id="quick-look-controls";quickLook.append(MeterRender.el("h3","","Quick adjustments"));
+ for(const [id,label] of [["scale","Overall size"],["opacity","Background opacity"],["quick-text-size","Text size"],["barOpacity","Bar opacity"],["ownHighlight","My highlight"],["motion-preset","Animation"]]){
+  const original=$(id),input=original.cloneNode(true),row=MeterRender.el(id==="barOpacity"?"div":"label","setting");
   input.removeAttribute("id");input.dataset.lookQuick=id;input.setAttribute("aria-label","Quick "+label.toLowerCase());
   row.append(MeterRender.el("span","",label),input);
   if(input.type==="range"){const value=document.createElement("output");row.append(value);input.addEventListener("input",()=>{value.textContent=visualValue(id,Number(input.value));original.value=input.value;original.dispatchEvent(new Event("input",{bubbles:true}));});}
   input.addEventListener("change",()=>{original.value=input.value;original.dispatchEvent(new Event("change",{bubbles:true}));syncLookQuickControls();});
+  if(id==="barOpacity"){
+   const auto=MeterRender.el("input");auto.type="checkbox";auto.setAttribute("aria-label","Follow background opacity");
+   auto.onchange=()=>{$("bar-opacity-auto").checked=auto.checked;$("bar-opacity-auto").dispatchEvent(new Event("change"));syncControls();};
+   const wrap=MeterRender.el("label","quick-auto");wrap.append(auto," Auto");row.firstChild.after(wrap);auto.id="quick-auto-opacity";
+  }
   quickLook.append(row);
  }
+ const workspace=MeterRender.el("div","look-workspace");
  const appearance=pages(nav,body,[
-  ["presets","Presets & saved looks",[gallery,quickLook,saved,groups[7]]],
-  ["layout","Layout & information",[$("panel-options"),$("bar-options"),groups[0],groups[3],groups[4],groups[5]]],
-  ["style","Style & motion",[groups[1],groups[6],$("quick-text-size-field"),groups[2],motionSection]],
+  ["presets","Presets",[gallery,quickLook,saved,groups[7]]],
+  ["customize","Customize",[workspace]],
   ["standby","Standby Card",[standbySection]]
  ]);
  for(const detail of root.querySelectorAll("details"))plain(detail);
- // Locate the actual controls, keeping preview and reset ownership intact.
- const jump=MeterRender.el("div","toolbar");
- for(const [label,id] of [["Dynamic Aura","auraTheme"],["Motion","motion-preset"],["My creations","saved-looks"]]){
-  const button=MeterRender.el("button","",label);button.type="button";
-  button.onclick=()=>{
-   const node=$(id);appearance.reveal(node);
-   const target=node.closest(".setting")||node;
-   target.scrollIntoView({block:"center"});
-   if(!node.hidden&&node.getClientRects().length)node.focus({preventScroll:true});
-   else target.querySelector("button")?.focus({preventScroll:true});
-  };
-  jump.append(button);
- }
- quickLook.after(jump);
+ appearanceEditor=mountAppearanceEditor({nav,body,workspace,groups,quickLook,appearance,motionSection,expandMotion});
  const preview=layout.querySelector(".appearance-preview-panel"),card=$("standby-preview"),origin=card.parentElement;
  const slot=MeterRender.el("div","editor-standby-preview");preview.append(slot);
  function syncPreview(){
@@ -1359,7 +1342,7 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
   ["boss","Boss HP",[bossSettings]]
  ]);
  for(const detail of settingsBody.querySelectorAll("details"))if(detail!==readability&&detail!==idle)plain(detail);
- window.revealMeterEditor=node=>{if(fineMotion.contains(node))expandMotion(true);if(appearance.reveal(node)){syncPreview();return;}preferences.reveal(node);};
+ window.revealMeterEditor=node=>{if(fineMotion.contains(node))expandMotion(true);if(appearanceEditor.reveal(node)||appearance.reveal(node)){syncPreview();return;}preferences.reveal(node);};
 })();
 const changed=MeterRender.el("section","editor-changes");changed.id="look-changes";changed.hidden=true;
 const changesHeading=MeterRender.el("h3","","Modified settings");changesHeading.tabIndex=-1;
@@ -1387,11 +1370,6 @@ for(const id of [...Object.keys(managedMeter),"capture-protect","standbyPerforma
  const input=$(id);if(!input)continue;input.disabled=true;
  const row=input.closest("label");if(row){row.hidden=true;row.style.setProperty("display","none","important");}
 }
-// Existing detailed editor remains available for custom looks, separate from preset selection.
-$("appearance-pages-layout-tab").textContent="Custom layout";
-$("appearance-pages-style-tab").textContent="Custom style";
-$("appearance-pages-layout").querySelector(".editor-page-title").textContent="Custom layout";
-$("appearance-pages-style").querySelector(".editor-page-title").textContent="Custom style";
 const enrageOverride=MeterRender.el("details","");
 enrageOverride.append(MeterRender.el("summary","","Advanced · current boss enrage"),$("enrage-seconds").closest("label"),$("save-enrage"));
 $("settings-pages-boss").append(enrageOverride);
@@ -1434,7 +1412,7 @@ async function start(){await a2.ready();detailSize=detailSizeValue(await a2.stor
  if(StandbyCard.validWallpaper(storedWallpaper)){wallpaper=storedWallpaper;wallpaperRevision=Date.now();$("standby-restore").hidden=false;}else if(storedWallpaper!=null){$("standby-feedback").textContent="Saved background is invalid. Choose a photo again; the original saved data was not changed.";$("standby-feedback").dataset.error="true";}
  const saved=await a2.storage.get("meter-appearance-presets");if(saved!=null&&!Array.isArray(saved))throw Error("Saved looks could not be read safely; restart or restore before editing.");
  if(Array.isArray(saved))customPresets=saved.filter(x=>x&&typeof x.name==="string"&&x.name.length<=40&&x.values&&typeof x.values==="object").slice(0,12).map(x=>({name:x.name,values:MeterLogic.completeLook(x.values)})).filter(x=>x.values&&x.name.trim());
- syncPresetList();syncControls();
+ syncPresetList();syncControls();appearanceEditor.restoreHints();
  prune();ready=true;scheduleBacklog();document.body.dataset.meterReady="true";if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
 start().catch(e=>{document.body.dataset.meterReady="false";feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
 a2.on("companionTask",id=>{
