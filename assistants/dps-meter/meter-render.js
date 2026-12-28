@@ -2,7 +2,7 @@ const MeterRender=(()=>{
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
  const iconFiles={templar:"templar",gladiator:"gladiator",assassin:"assassin",ranger:"ranger",sorcerer:"sorcerer",elementalist:"spiritmaster",cleric:"cleric",chanter:"chanter",fighter:"brawler"};
  const missing=new Set(),states=new WeakMap();
- const ns="http://www.w3.org/2000/svg";const glyphs={lock:"M5 10V7a3 3 0 016 0v3M4 10h8v6H4z",unlock:"M5 10V7a3 3 0 015.5-1.7M4 10h8v6H4z",settings:"M8 2v2m0 8v2M2 8h2m8 0h2M3.8 3.8l1.4 1.4m5.6 5.6 1.4 1.4m0-8.4-1.4 1.4m-5.6 5.6-1.4 1.4M8 5a3 3 0 100 6 3 3 0 000-6z",collapse:"M3 8h10",expand:"M3 8h10M8 3v10",hide:"M4 4l8 8m0-8-8 8",tracking:"M2.5 4h11M2.5 8h11M2.5 12h11M6 2v4M10 6v4M5 10v4",metric:"M3 5h10M3 8h7M3 11h4",reset:"M3 8a5 5 0 115 5M3 3v5h5"};
+ const ns="http://www.w3.org/2000/svg";const glyphs={lock:"M5 10V7a3 3 0 016 0v3M4 10h8v6H4z",unlock:"M5 10V7a3 3 0 015.5-1.7M4 10h8v6H4z",settings:"M8 2v2m0 8v2M2 8h2m8 0h2M3.8 3.8l1.4 1.4m5.6 5.6 1.4 1.4m0-8.4-1.4 1.4m-5.6 5.6-1.4 1.4M8 5a3 3 0 100 6 3 3 0 000-6z",collapse:"M3 8h10",expand:"M3 8h10M8 3v10",hide:"M4 4l8 8m0-8-8 8",tracking:"M2.5 4h11M2.5 8h11M2.5 12h11M6 2v4M10 6v4M5 10v4",metric:"M3 5h10M3 8h7M3 11h4",reset:"M3 8a5 5 0 115 5M3 3v5h5",accuracy:"M8 1v3m0 8v3M1 8h3m8 0h3M8 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",critical:"M9 1 3 9h5l-1 6 6-9H8z"};
  function glyph(key){const s=document.createElementNS(ns,"svg");s.setAttribute("viewBox","-1 -1 18 18");s.setAttribute("aria-hidden","true");const p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({d:glyphs[key],fill:"none",stroke:"currentColor","stroke-width":"1.5","stroke-linecap":"round","stroke-linejoin":"round"}))p.setAttribute(k,v);s.append(p);return s;}
  // Pause decorative work immediately even if capture stops producing frames.
  const syncMaterialVisibility=()=>document.documentElement.classList.toggle("materials-paused",document.hidden);
@@ -101,6 +101,26 @@ const MeterRender=(()=>{
   cell.title=Number.isFinite(value)?MeterLogic.numberLabel(value,"full",rate):"";
   cell.setAttribute("aria-label",label);
  }
+ function createLivePveStats(){
+  const root=el("div","live-pve-stats");root.hidden=true;root.setAttribute("role","group");root.setAttribute("aria-label","Current PvE combat ratings");
+  const entries=[["accuracy","PvE ACC","PvE Accuracy: (weapon accuracy + accuracy bonus) × Accuracy multiplier + PvE Accuracy."],["critical","CRIT","Critical Hit rating: raw Critical Hit × Critical Hit multiplier. Excludes front/back, skill-only and target-specific modifiers."]].map(([key,label,description])=>{
+   const item=el("span","live-pve-stat "+key),caption=el("span","live-pve-label",label),value=el("strong","live-pve-value","—");
+   item.append(glyph(key),caption,value);item.title=description;root.append(item);return {key,item,value,description};
+  });
+  return {root,entries};
+ }
+ function updateLivePveStats(group,stats,prefs,mode){
+  const chosen=MeterLogic.livePveSelection(prefs,mode);
+  group.root.hidden=!chosen.some(Boolean);
+  group.entries.forEach(({key,item,value,description},i)=>{
+   item.hidden=!chosen[i];const n=stats?.[key],known=Number.isSafeInteger(n)&&n>=0;
+   put(value,known?n.toLocaleString("en-US"):"—");
+   const title=description+(known?" Current reconstructed packet rating.":" Unavailable: waiting for a complete current-character stat sheet (relog if needed).");
+   if(item.title!==title)item.title=title;
+   if(item.getAttribute("aria-label")!==title)item.setAttribute("aria-label",title);
+  });
+  return !group.root.hidden;
+ }
  function updateTelemetry(node,metric,value,unit=""){
   const available=Number.isFinite(value);
   const tone=MeterLogic.telemetryTone(metric,value);
@@ -164,7 +184,7 @@ const MeterRender=(()=>{
    item.append(el("span","telemetry-label",label),current,el("span","telemetry-slash","/"),average);
    foot.append(item);
   }
-  foot.append(avgHeading);
+  foot.append(avgHeading);const livePve=createLivePveStats();foot.prepend(livePve.root);state.livePve=livePve;
   const scopeNote=el("div","meter-scope-note");scopeNote.hidden=true;state.scopeNote=scopeNote;const targetSelect=el("select","quick-history meter-target-select");targetSelect.setAttribute("aria-label","Lock tracked target");targetSelect.title="Choose a tracked target or follow automatically";targetSelect.addEventListener("pointerdown",e=>e.stopPropagation());targetSelect.addEventListener("change",()=>state.onAction?.("select-target",targetSelect.value));state.targetSelect=targetSelect;targetSelect.hidden=true;const content=el("div","meter-content"),inner=el("div","meter-content-inner");const frames=el("div","party-frames");frames.hidden=true;state.frames=frames;inner.append(hp,prediction,targetSelect,scopeNote,party,frames,head,list,foot);content.append(inner);
   Object.assign(state,{target,clock,total,attempt,history,historyControl,historyLabel,savedBanner,returnLive,hp,hpTrack,hpFill,hpText,hpNumbers,prediction,enrage,eta,status,margin,partyNow,partyAvg,nowHead,damageHead,avgFps,avgPing,avgHeading,metricHead,shareHead,list,empty,foot,content,fps,ping});
   root.prepend(header,content);states.set(root,state);
@@ -521,6 +541,9 @@ const MeterRender=(()=>{
   const period=MeterLogic.performanceLabel(prefs.performanceWindow);
   put(state.avgHeading,historical?"Fight avg":"Now / "+period+" avg");
   state.avgHeading.title=historical?"Recorded encounter averages":"Current / rolling "+period+" average";
+  const statsVisible=!historical&&updateLivePveStats(state.livePve,view?.livePveStats,prefs,"meter");
+  if(historical)state.livePve.root.hidden=true;
+  root.classList.toggle("has-live-pve",statsVisible);
   state.foot.title=view?.truncated?"Partial data: actor limit reached":MeterLogic.rows(view).some(r=>r.omitted>0)?"Partial skill breakdown: skill limit reached":"";
  }
  function resize(root,width){
@@ -531,7 +554,7 @@ const MeterRender=(()=>{
   if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
- return {fonts,render,el,materialStyle,stylePlate,collapse,resize,applyAppearance,updateTelemetry,action,iconFiles};
+ return {fonts,render,el,materialStyle,stylePlate,collapse,resize,applyAppearance,updateTelemetry,createLivePveStats,updateLivePveStats,action,iconFiles};
 })();
 const MeterDetails=(()=>{
  const E=MeterRender.el,fmt=MeterLogic.fmt,rate=x=>Number.isFinite(x)?x.toFixed(1)+"%":"—",num=x=>Number.isFinite(x)?Math.round(x).toLocaleString("en-US"):"—";

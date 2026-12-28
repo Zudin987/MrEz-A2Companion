@@ -863,6 +863,7 @@ try{
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:null});
   testPluginEvent({plugin:'dps-meter',event:'companionStandby',data:{
    outside:true,ping:160,fps:144,
+   livePveName:"Test Cleric",livePveServer:1301,livePveStats:{accuracy:2480,critical:2150},
    rollingPerformance:{ping:91,fps:132,pingAt:Date.now(),windows:{30:{ping:75,fps:138},60:{ping:82,fps:136},300:{ping:86,fps:134}}}
   }});
  });
@@ -871,6 +872,8 @@ try{
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'standby'}}}));
  await shell.waitForFunction(()=>window.testMeterPayload?.standby?.name==='Test Cleric');
  assert.equal(await shell.evaluate(()=>Number.isFinite(window.testMeterPayload?.standby?.pingAt)),true);
+ assert.deepEqual(await shell.evaluate(()=>window.testMeterPayload?.standby?.livePveStats),{accuracy:2480,critical:2150});
+
  await shell.evaluate(()=>{
   // No map ID is available yet: KDA must still activate.
   const at=Date.now();testPluginEvent({plugin:'dps-meter',event:'kda',data:{kind:'kill',seq:1,at}});
@@ -1687,6 +1690,30 @@ try{
   const r=await locator.boundingBox(),v=page.viewportSize();
   assert(r&&r.x>=-1&&r.y>=-1&&r.x+r.width<=v.width+1&&r.y+r.height<=v.height+1,label+' cropped: '+JSON.stringify(r));
  };
+ await widget('dps-meter','meter',720,900,async page=>{
+  const emit=(mode,width,placement,stats,performance=true,history=false,crit=true)=>page.evaluate(({mode,width,placement,stats,performance,history,crit})=>{
+   const prefs={width,scale:100,opacity:64,livePvePlacement:placement,livePveAccuracy:true,livePveCritical:crit,showPerformance:performance,historyView:history,standbyInfo:"metrics:energy,ping,fps"};
+   const view={...MeterLogic.demo(),livePveStats:stats};const standby={name:"Sample Cleric",job:"Cleric",power:425000,basic:420,cap:560,ping:38,fps:144,performanceWindow:600,livePveStats:stats};
+   emitWidget(mode==="standby"?{standby,prefs}:{view,prefs});
+  },{mode,width,placement,stats,performance,history,crit});
+  for(const width of [320,398,640])for(const mode of ["standby","meter"]){
+   await emit(mode,width,"both",{accuracy:2480,critical:2150});
+   const group=page.locator(mode==="standby"?".standby-readings .live-pve-stats":".meter-footer .live-pve-stats");
+   await group.waitFor({state:"visible"});
+   assert.deepEqual(await group.locator(".live-pve-value").allTextContents(),["2,480","2,150"]);
+   assert(await group.evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest(".meter").getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1&&[...e.children].every(c=>c.scrollWidth<=c.clientWidth+1)}),"PvE ratings clipped at "+width+" "+mode);
+   await emit(mode,width,"off",{accuracy:2480,critical:2150});
+   await group.waitFor({state:"hidden"});
+  }
+  await emit("meter",398,"both",null,false,false,false);
+  await page.locator(".meter-footer .live-pve-stat.accuracy").waitFor({state:"visible"});
+  assert.equal(await page.locator(".meter-footer .live-pve-stat.accuracy strong").textContent(),"—");
+  assert(!await page.locator(".meter-footer .live-pve-stat.critical").isVisible());
+  await emit("meter",398,"both",{accuracy:1305,critical:1760},false);
+  assert.equal(await page.locator(".meter-footer .live-pve-stat.accuracy strong").textContent(),"1,305");
+  await emit("meter",398,"both",{accuracy:1305,critical:1760},true,true);
+  await page.locator(".meter-footer .live-pve-stats").waitFor({state:"hidden"});
+ });
  await widget('boss-telegraph','callout',620,320,async page=>{
   await page.evaluate(()=>emitWidget({look:{size:44,fg:'#ffff00',safe:'#66ff66',bg:'#000000',bgOpacity:.85},items:[{kind:'call',preview:true,text:'Take the altar orb. Kill souls.',sub:'Move away after the cast.',until:Date.now()+15000}]}));
   await page.locator('.big').filter({hasText:'Take the altar orb'}).waitFor();

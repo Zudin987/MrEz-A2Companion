@@ -818,3 +818,22 @@ console.log("Live meter animation architecture checks passed");
  assert.equal(m.appearance({edgeTint:"invalid"}).edgeTint,undefined);
  console.log("PASS material and edge combinations, tuning bounds and saved looks");
 }
+
+// Current PvE ratings are not fight averages, and never transfer across characters.
+{
+ const character={name:"MrEz",serverId:1506},sample={livePveName:"MrEz",livePveServer:1506,livePveStats:{accuracy:2480,critical:2150}};
+ const read=(c,t)=>JSON.parse(JSON.stringify(m.livePveStats(c,t)));
+ assert.deepEqual(read(character,sample),{accuracy:2480,critical:2150});
+ assert.equal(read({...character,name:"Another"},sample),null);
+ assert.equal(read({...character,serverId:1507},sample),null);
+ assert.equal(read(character,{...sample,livePveStats:null}),null);
+ assert.deepEqual(read(character,{...sample,livePveStats:{accuracy:-1,critical:0}}),{accuracy:null,critical:0});
+ assert.deepEqual(read(character,{...sample,livePveStats:{accuracy:2280,critical:1850}}),{accuracy:2280,critical:1850});
+ for(const placement of ["both","standby","meter","off"])for(const mode of ["standby","meter"]){
+  const enabled=placement==="both"||placement===mode;
+  assert.deepEqual(Array.from(m.livePveSelection({livePvePlacement:placement,livePveCritical:false},mode)),[enabled,false]);
+ }
+ assert.deepEqual(Array.from(m.livePveSelection({},"meter")),[false,false]);
+ assert.equal(m.livePvePlacement("invalid"),"both");
+ console.log("PASS live PvE stat identity, missing fields, live changes, placement and separate toggles");
+}

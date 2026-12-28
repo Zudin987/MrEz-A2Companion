@@ -203,6 +203,18 @@ const MeterLogic=(()=>{
   return Number.isFinite(idleSince)&&now-idleSince<Number(mode)*1000?v:null;
  }
  // The same decision drives the widget and the explanation of its effective state.
+ // Only accept readings belonging to the currently connected character.
+ function livePveStats(character,telemetry){
+  if(!character?.name||!character.serverId||character.name.trim()!==telemetry?.livePveName||String(character.serverId)!==String(telemetry.livePveServer))return null;
+  const sample=telemetry.livePveStats,valid=n=>Number.isSafeInteger(n)&&n>=0;
+  if(!sample||(!valid(sample.accuracy)&&!valid(sample.critical)))return null;
+  return {accuracy:valid(sample.accuracy)?sample.accuracy:null,critical:valid(sample.critical)?sample.critical:null};
+ }
+ function livePvePlacement(value){return ["both","standby","meter","off"].includes(value)?value:"both";}
+ function livePveSelection(prefs,mode){
+  const placement=prefs.livePvePlacement===undefined?"off":livePvePlacement(prefs.livePvePlacement);
+  return (placement==="both"||placement===mode)?[prefs.livePveAccuracy!==false,prefs.livePveCritical!==false]:[false,false];
+ }
  function standbyAllowed(){return true;}
  const standbyMetrics=Object.freeze(["energy","ping","average","fps","avgfps","jitter","event"]);
  const standbyLegacy=Object.freeze({full:["energy","ping","average"],energy:["energy"],"energy-ping":["energy","ping"],"energy-average":["energy","average"],ping:["ping"],average:["average"],both:["ping","average"],identity:[]});
@@ -482,6 +494,6 @@ function objectiveCards(source,map,now=Date.now()){
   if(view?.history)return {bosses:[],pvp:null};
   return {bosses:abyss?objectiveCards(source,map,now):[],pvp:(!view||abyss)?pvp||null:null};
  }
-return {groupGap,season2Stage,encounterLabel,objectiveCards,abyssAccessories,themedHeader,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {livePveStats,livePvePlacement,livePveSelection,groupGap,season2Stage,encounterLabel,objectiveCards,abyssAccessories,themedHeader,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
 
