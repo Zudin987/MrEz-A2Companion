@@ -912,5 +912,23 @@
       "where": "Notifications",
       "change": "Adjust volume separately for invitations, join requests, ready checks and matchmaking."
     }
+  ],
+  "1.16.1": [
+    {
+      "where": "DPS Meter",
+      "change": "Final PvE accuracy and critical ratings now share a compact footer with Ping and FPS; averages remain in tooltips."
+    },
+    {
+      "where": "Appearance",
+      "change": "New bar materials and animated edges, and restored soft, translucent, rounded Relay bars."
+    },
+    {
+      "where": "DPS Meter motion",
+      "change": "Smoother live combat gauges and bar transitions without changing captured combat values."
+    },
+    {
+      "where": "PvP Tracker",
+      "change": "Stricter assist attribution and separate comparison of estimated Abyss assists with official ranking counts."
+    }
   ]
 }
