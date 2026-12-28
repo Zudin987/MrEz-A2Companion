@@ -106,3 +106,14 @@
 .material-pairs .material-choice .meter.material-sample{height:21px;margin-bottom:4px}
 .material-pairs .material-choice small{font-size:11px;font-weight:400;color:var(--look-secondary);line-height:1.3}
 @container options (max-width:490px){.material-pairs .material-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* The docked iframe is content-sized; vh heights feed back into its own resize.
+   Keep editor geometry independent of that height and review inside the same slot. */
+#meter-appearance .editor-review-slot{display:flex;flex-direction:column;gap:6px;height:560px;min-height:0;min-width:0;overflow:hidden;overflow-anchor:none}
+#meter-appearance .appearance-options .editor-review-slot .editor-page-body{height:auto;min-height:0;flex:1 1 0;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none}
+#meter-appearance .editor-review-slot #look-review{flex:0 0 auto;max-height:45%;overflow:auto;margin:0;scrollbar-gutter:stable}
+#meter-appearance .appearance-preview-panel h4{position:relative;min-height:18px;white-space:nowrap;overflow:hidden}
+#meter-appearance .look-cue{position:absolute;right:0;top:0;max-width:55%;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+#meter-appearance .appearance-preview-panel{overflow-anchor:none}
+#meter-appearance .editor-preview-scene{overflow-anchor:none}
+@media(max-width:720px){#meter-appearance .editor-review-slot{height:460px}}

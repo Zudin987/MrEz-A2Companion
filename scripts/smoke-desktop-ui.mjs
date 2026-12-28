@@ -182,9 +182,10 @@ try{
  assert.deepEqual(await shell.locator('.rail [data-tab]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tab)),['overview','meter','directory','overlay-visibility','preferences','pve-stat'],'Primary navigation includes Experimental / PvE Stat Check');
  await shell.locator('#activeCount').waitFor({state:'attached'});
  const route=async tab=>{
-  if(['overview','meter','overlay-visibility','preferences','directory','pve-stat'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
+  if(tab==='meter'){await shell.locator('.rail button[data-tab="meter"]').click();const m=shell.locator('.embedded-panel[data-assistant="dps-meter"]:visible');if(await shell.locator('#inline-boss-settings').isVisible()){await m.frameLocator('iframe').locator('#settings-pages-general-tab').click();await shell.locator('#inline-boss-settings').waitFor({state:'hidden'});}return;}
+  if(['overview','overlay-visibility','preferences','directory','pve-stat'].includes(tab))return shell.locator('.rail button[data-tab="'+tab+'"]').click();
   if(tab==='diagnostics'){await route('preferences');await shell.locator('#preference-pages-help-tab').click();return shell.locator('#help-page').click()}
-  if(tab==='objective'){await route('meter');const frame=shell.locator('.embedded-panel:visible').frameLocator('iframe');await frame.locator('#meter-tab-settings').click();await frame.locator('#settings-pages-boss-tab').click();await frame.getByRole('button',{name:'Open Boss HP settings',exact:true}).click();return shell.locator('#objective:visible').waitFor()}
+  if(tab==='objective'){await route('meter');const frame=shell.locator('.embedded-panel[data-assistant="dps-meter"]:visible').frameLocator('iframe');await frame.locator('#meter-tab-settings').click();await frame.locator('#settings-pages-boss-tab').click();await shell.locator('#inline-boss-settings').waitFor({state:'visible'});assert(await shell.locator('#meter').isVisible());assert(await shell.locator('#objective').isHidden());return shell.locator('.embedded-panel[data-assistant="objective-tracker"]:visible').waitFor()}
   await route('directory');return shell.locator('#cards [data-route="'+tab+'"]').click();
  };
  await shell.locator('#session-list .session-row').first().waitFor();
@@ -394,7 +395,7 @@ try{
   for(const tab of ['overview','directory','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','pulse','meter','pve-stat','preferences','diagnostics']){
    await route(tab);
    if(['raid','combat','objective','utility','cube','timers','performance','pulse','meter'].includes(tab)){
-    const active=shell.locator('.embedded-panel:visible');
+    const active=shell.locator(tab==='objective'?'.embedded-panel[data-assistant="objective-tracker"]:visible':'.embedded-panel:visible');
     await active.locator('iframe').waitFor();
     await active.locator('.loading').waitFor({state:'detached'});
     await active.frameLocator('iframe').locator('.surface:visible').first().waitFor().catch(error=>{throw new Error('No visible assistant surface: '+tab+' at '+width+'px',{cause:error})});
@@ -407,10 +408,10 @@ try{
    const dimensions=await shell.evaluate(()=>({nav:document.querySelector('nav').scrollWidth-document.querySelector('nav').clientWidth,body:document.body.scrollWidth-document.body.clientWidth,main:document.querySelector('main').scrollWidth-document.querySelector('main').clientWidth}));
    assert(dimensions.nav<=1&&dimensions.body<=1&&dimensions.main<=2,tab+' overflow at '+width+': '+JSON.stringify(dimensions));
    if(tab==='performance'){const p=shell.locator('.embedded-panel:visible').frameLocator('iframe');await p.locator('#fps').getByText('61 FPS',{exact:true}).waitFor();await p.locator('#performance-pages-history-tab').click();await p.locator('#days').getByText('60 FPS',{exact:true}).waitFor();await p.locator('#days').getByText('57–64 · 190 samples',{exact:true}).waitFor();await p.locator('#performance-pages-recording-tab').click();}
-   const chrome=await countControls(shell.locator('.rail, .workspace > header')),body=await countControls(shell.locator('#'+tab)),frame=['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)?await countControls(shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('body')):{buttons:0,choices:0,disclosures:0};
+   const chrome=await countControls(shell.locator('.rail, .workspace > header')),body=await countControls(shell.locator(tab==='objective'?'#inline-boss-settings':'#'+tab)),frame=['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab)?await countControls(shell.locator(tab==='objective'?'.embedded-panel[data-assistant="objective-tracker"]:visible':'.embedded-panel:visible').frameLocator('iframe').locator('body')):{buttons:0,choices:0,disclosures:0};
    workspaceCounts.push({width,tab,chrome,body,frame,total:Object.values(chrome).concat(Object.values(body),Object.values(frame)).reduce((a,b)=>a+b,0)});
    fs.writeFileSync(path.join(output,'workspace-control-counts.json'),JSON.stringify(workspaceCounts,null,2));
-   if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab))assert(await shell.locator('#'+tab+' .assistant-back').isVisible(),'Missing return navigation: '+tab);
+   if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab))assert(await shell.locator('#'+(tab==='objective'?'meter':tab)+' .assistant-back').isVisible(),'Missing return navigation: '+tab);
    if(tab==='overview')assert(body.buttons<=6,'Home exceeds six actions at '+width);
    if(width===1107)await preview(shell,{path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
@@ -533,7 +534,7 @@ try{
  // readings. An updated activity row must keep the same keyboard action.
  await route('directory');assert.equal(await shell.locator('#cards [data-route=objective]').count(),0);
  await route('objective');assert.equal(await shell.locator('.rail [data-tab=meter]').getAttribute('aria-current'),'page');
- const objective=shell.locator('.embedded-panel:visible').frameLocator('iframe');
+ const objective=shell.locator('.embedded-panel[data-assistant="objective-tracker"]:visible').frameLocator('iframe');
  for(const id of ['age','avoidDuplicate']){const fixed=objective.locator('#'+id);assert(await fixed.isHidden()&&await fixed.isDisabled()&&await fixed.isChecked(),id+' must be hardcoded on');}
  await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('No-such-setting');await shell.locator('#quick-query').press('Escape');
  await shell.locator('#quick-dialog').waitFor({state:'hidden'});
@@ -1150,6 +1151,22 @@ try{
  await meter.locator('#meter-tab-appearance').click();
  await chooseLook('rounded',true);
  const appearance=meter.locator('#appearance-live-preview');
+ // Preview hover and preset confirmation must not resize the editor or displace its top.
+ await appearancePage('presets');
+ const reviewSlot=meter.locator('.editor-review-slot'),previewPanel=meter.locator('.appearance-preview-panel');
+ const editorGeometry=()=>reviewSlot.evaluate(e=>({height:e.getBoundingClientRect().height,top:document.querySelector('.appearance-preview-panel').getBoundingClientRect().top}));
+ const beforeReview=await editorGeometry();
+ await meter.locator('[data-theme-key=original]').click();
+ await meter.locator('#look-review').waitFor({state:'visible'});
+ const duringReview=await editorGeometry();
+ assert(Math.abs(beforeReview.height-duringReview.height)<=1,'Preset review resized the editor');
+ assert(Math.abs(beforeReview.top-duringReview.top)<=1,'Preset review moved the preview');
+ await meter.locator('#cancel-look').click();
+ const hoverStart=await previewPanel.evaluate(e=>e.getBoundingClientRect().top);
+ await appearance.locator('.meter-row').first().hover();
+ await appearance.locator('.meter-row').last().hover();
+ assert(Math.abs(hoverStart-await previewPanel.evaluate(e=>e.getBoundingClientRect().top))<=1,'Preview hover moved its top');
+
  assert.equal(await appearance.getAttribute('data-bar-shape'),'soft');
  assert.equal(await meter.locator('#appearance-preset').inputValue(),'rounded');
  assert(await appearance.evaluate(root=>{
