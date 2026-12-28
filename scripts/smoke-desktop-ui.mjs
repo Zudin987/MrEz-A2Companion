@@ -1729,6 +1729,19 @@ try{
    await group.waitFor({state:"visible"});
    assert.deepEqual(await group.locator(".live-pve-value").allTextContents(),["2,480","2,150"]);
    assert(await group.evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest(".meter").getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1&&[...e.children].every(c=>c.scrollWidth<=c.clientWidth+1)}),"PvE ratings clipped at "+width+" "+mode);
+   if(mode==="standby"){
+    assert(await group.evaluate(e=>{
+     const top=e.previousElementSibling.getBoundingClientRect(),row=e.getBoundingClientRect();
+     const [a,b]=Array.from(e.children,n=>n.getBoundingClientRect());
+     return row.top>=top.bottom && Math.abs(row.width-top.width)<2 &&
+      Math.abs(a.width-b.width)<2 && Math.abs(a.top-b.top)<2 &&
+      parseFloat(getComputedStyle(e).borderTopWidth)>0 &&
+      parseFloat(getComputedStyle(e.lastElementChild).borderInlineStartWidth)>0;
+    }),"Balanced standby footer at "+width);
+    await emit(mode,width,"both",{accuracy:2480,critical:2150},true,false,false);
+    await group.locator(".critical").waitFor({state:"hidden"});
+    assert(await group.evaluate(e=>Math.abs(e.firstElementChild.getBoundingClientRect().width-e.getBoundingClientRect().width)<2),"Single rating fills standby footer");
+   }
    if(mode==="meter"){
     const footer=page.locator(".meter-footer");
     assert.deepEqual(await footer.locator(".footer-telemetry .telemetry-label").allTextContents(),["Ping","FPS"]);
