@@ -361,3 +361,24 @@ for (const [stored, expected] of [
 }
 console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded native cache and fixed preferences.');
 
+
+{
+ const rows=[{name:'Ally',position:false},{name:'Other',position:true}];
+ for(const settings of [{overlay:false,mode:'native'},{overlay:true,mode:'strip'}]){
+  let scans=0;
+  const p=pluginHarness(settings,{align:async()=>{scans++;return null;}});
+  await p.flush();p.handlers.get('clericRoster')(rows);p.nodes.get('retry-alignment').onclick();await p.flush();
+  assert.equal(scans,0,'disabled/strip attempted capture');
+ }
+ const sample={rect:{x:0,y:0,width:1920,height:1080},positions:[{name:'Ally',rect:[.1,.2,.05,.016]}]};
+ const p=pluginHarness({overlay:true,mode:'native'},{align:async()=>sample});
+ await p.flush();p.handlers.get('clericRoster')(rows);await p.flush();
+ assert.equal(p.nativeCalls.at(-1).rows[0].name,'Ally');
+ p.handlers.get('clericRoster')([{name:'Ally',position:true},{name:'Other',dead:true}]);await p.flush();
+ assert.equal(p.nativeCalls.at(-1),null,'missing alert identity must fall back');
+ p.handlers.get('clericRoster')([{name:'Ally',position:true}]);await p.flush();
+ p.nodes.get('retry-alignment').onclick();await p.flush();
+ assert.equal(p.nativeCalls.at(-1).test,true);
+ p.nodes.get('overlay').checked=false;p.nodes.get('overlay').onchange();await p.flush();
+ assert.equal(p.nativeCalls.at(-1),null);
+}
