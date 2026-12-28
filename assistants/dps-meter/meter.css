@@ -1524,12 +1524,16 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter[data-row-style=relay] .meter-row .player{padding-inline:1px 3px;gap:4px}
 .meter[data-row-style=relay] .meter-row .metric{padding-right:5px}
 .meter[data-row-style=relay][data-bar-fill=light-glass] .meter-row:not(.dead) .meter-bar{
-  background:linear-gradient(var(--bar-axis,90deg),color-mix(in srgb,var(--job) 25%,#1b2229),color-mix(in srgb,var(--job) 66%,#20272d));
-  box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--job) 40%,transparent);
+  /* Relay's own low-gloss finish: let the game show through the class pigment. */
+  background:linear-gradient(var(--bar-axis,90deg),color-mix(in srgb,var(--job) 68%,transparent),color-mix(in srgb,var(--job) 58%,transparent));
+  box-shadow:none;
   transition-timing-function:cubic-bezier(.16,.8,.25,1);
 }
 .meter[data-row-style=relay][data-own-highlight=edge] .meter-row.own:not(.dead)::before{
   box-shadow:none;border-radius:0;inset:4px auto 4px 0;width:2px;background:var(--mark);z-index:2;
+}
+.meter[data-row-style=relay][data-bar-fill=light-glass] .meter-row:not(.dead):not(:hover) .meter-track{
+  box-shadow:none;
 }
 .meter[data-row-style=relay] .meter-row:not(.dead):hover .meter-track{
   box-shadow:inset 0 0 0 1px #d7e8f044;
