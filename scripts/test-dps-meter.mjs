@@ -837,3 +837,45 @@ console.log("Live meter animation architecture checks passed");
  assert.equal(m.livePvePlacement("invalid"),"both");
  console.log("PASS live PvE stat identity, missing fields, live changes, placement and separate toggles");
 }
+
+// The presentation clock never modifies raw inputs, survives reparenting, and
+// retargets from the last painted position instead of queuing old snapshots.
+{
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/bar-motion.js",import.meta.url),"utf8");
+ let now=0,seq=0,frames=new Map(),hidden=false,reduce=false;
+ const events={},mediaEvents={};
+ const media={get matches(){return reduce;},addEventListener:(k,f)=>mediaEvents[k]=f};
+ const motion=vm.runInNewContext(source+"\nBarMotion",{
+  performance:{now:()=>now},document:{get hidden(){return hidden;},addEventListener:(k,f)=>events[k]=f},
+  matchMedia:()=>media,requestAnimationFrame:f=>{frames.set(++seq,f);return seq;},cancelAnimationFrame:id=>frames.delete(id)
+ });
+ const make=()=>({isConnected:true,closest:()=>null,style:{setProperty(k,v){this[k]=v;}}});
+ const step=t=>{now=t;const queued=[...frames];frames.clear();for(const [,f] of queued)f(t);};
+ const a=make(),b=make(),hp=make(),st=make();
+ const dps=(node,value,key="fight")=>motion.set(node,value,{key,property:"--visual-fill",duration:300});
+ dps(a,1);dps(b,.6);motion.set(hp,.8,{key:"boss",property:"transform"});motion.set(st,.2,{key:"boss",property:"transform"});
+ assert.equal(frames.size,0,"first observation snaps");
+ dps(a,.8);dps(b,1);motion.set(hp,.2,{key:"boss",property:"transform"});motion.set(st,.9,{key:"boss",property:"transform"});
+ assert.equal(frames.size,1,"all live bars share a single frame callback");
+ assert.equal(+b.style["--visual-fill"],.6);
+ step(100);
+ assert(+a.style["--visual-fill"]<1&&+a.style["--visual-fill"]>.8);
+ assert(+b.style["--visual-fill"]>.6&&+b.style["--visual-fill"]<1);
+ assert.notEqual(hp.style.transform,"scaleX(0.2)");assert.notEqual(st.style.transform,"scaleX(0.9)");
+ const before=b.style["--visual-fill"];
+ b.isConnected=false;b.isConnected=true; // reparenting in the same render
+ dps(b,.7);assert.equal(b.style["--visual-fill"],before);
+ step(200);assert(+b.style["--visual-fill"]<+before&&+b.style["--visual-fill"]>.7);
+ step(500);assert.equal(+b.style["--visual-fill"],.7);assert.equal(+a.style["--visual-fill"],.8);
+ assert.equal(hp.style.transform,"scaleX(0.2)");assert.equal(st.style.transform,"scaleX(0.9)");assert.equal(frames.size,0);
+ dps(b,1);dps(b,.4,"new encounter");assert.equal(+b.style["--visual-fill"],.4);assert.equal(frames.size,0);
+ dps(b,.9,"new encounter");motion.set(b,.1,{key:"new encounter",property:"--visual-fill",enabled:false});assert.equal(+b.style["--visual-fill"],.1);assert.equal(frames.size,0);
+ dps(b,.8,"new encounter");hidden=true;events.visibilitychange();assert.equal(+b.style["--visual-fill"],.8);assert.equal(frames.size,0);
+ hidden=false;dps(b,.9,"new encounter");reduce=true;mediaEvents.change();assert.equal(+b.style["--visual-fill"],.9);assert.equal(frames.size,0);
+ reduce=false;dps(b,.6,"new encounter");motion.finishWithin(b);assert.equal(+b.style["--visual-fill"],.6);assert.equal(frames.size,0);
+ for(const view of [{ended:true},{idle:true},{outcome:"kill"},{retained:true}])assert.equal(m.basicMotionAllowed({motion:true},view),false);
+ const css=fs.readFileSync(new URL("../assistants/dps-meter/meter.css",import.meta.url),"utf8");
+ assert(!/var\(--fill\)/.test(css),"new material width rules must use the shared visual ratio");
+ assert(css.includes("width:calc(100% * var(--visual-fill,var(--fill,0)))"));
+ console.log("PASS shared bar clock, DPS retarget, boss HP/stagger, reset and idle safeguards");
+}

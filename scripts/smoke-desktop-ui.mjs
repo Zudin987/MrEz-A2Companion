@@ -1734,6 +1734,18 @@ try{
  await widget('objective-tracker','tracked-objectives',350,234,async page=>{
   await page.evaluate(()=>emitWidget({revision:1,view:{mode:'compact',scale:1,opacity:.95,accent:'#dec18a',age:true,rows:[{name:'Corridor Core',status:'Preview',percent:18.4,eta:23000,age:1000,trend:'HP falling'},{name:'Guardian Lord Nahma',status:'Stale',percent:63.7,age:12000,source:'Local',trend:'HP stable',eta:11000,rate:4}]}}));
   await page.locator('.monitor-card').nth(1).waitFor();const stale=page.locator('.monitor-card').nth(1);await stale.getByText('Last known HP',{exact:true}).waitFor();assert.equal(await stale.getByText('Est. defeat',{exact:true}).count(),0);await fits(stale,page,'second objective');
+  const gauge=await page.evaluate(async()=>{
+   const row={key:'boss:7',name:'Test Abyss boss',status:'Live',percent:80};
+   const emit=(revision,rows)=>emitWidget({revision,view:{mode:'compact',scale:1,opacity:.95,rows}});
+   emit(2,[row]);const fill=document.querySelector('.monitor-fill');
+   emit(3,[{...row,percent:25}]);
+   const same=fill===document.querySelector('.monitor-fill'),start=parseFloat(fill.style.width),label=document.querySelector('.monitor-track').getAttribute('aria-valuenow');
+   await new Promise(r=>setTimeout(r,85));const middle=parseFloat(fill.style.width);
+   await new Promise(r=>setTimeout(r,350));const end=parseFloat(fill.style.width);
+   emit(4,[{...row,key:'boss:8',percent:60}]);
+   return {same,start,middle,end,label,newBoss:parseFloat(document.querySelector('.monitor-fill').style.width)};
+  });
+  assert(gauge.same&&gauge.start===80&&gauge.middle<80&&gauge.middle>25&&gauge.end===25&&gauge.label==='25.0'&&gauge.newBoss===60,JSON.stringify(gauge));
  });
  await widget('heal-alert','cooldowns',330,285,async page=>{
   await page.evaluate(()=>emitWidget({rows:[{name:'Voice of Doom',time:'24s'},{name:'Charge skill',time:'2 charges · next 6s'}],opacity:90,notice:'Skill ready'}));
@@ -2084,15 +2096,13 @@ try{
    await page.locator('.meter.no-motion.smooth-fill').waitFor();
    await page.waitForTimeout(450);
    live.view.rows[0].share=70;
-   const result=await page.evaluate(v=>{
+   const result=await page.evaluate(async v=>{
     const bar=document.querySelector('.meter-row .meter-bar');
     const start=bar.getBoundingClientRect().width;
     emitWidget(v);
-    const transition=bar.getAnimations().find(a=>a.transitionProperty===(v.prefs.barShape==='rounded'?'width':'transform'));
-    if(!transition)return {animated:false};
-    transition.pause();transition.currentTime=transition.effect.getTiming().duration/2;
+    await new Promise(r=>setTimeout(r,90));
     const halfway=bar.getBoundingClientRect().width;
-    transition.finish();
+    await new Promise(r=>setTimeout(r,400));
     return {animated:true,start,halfway,end:bar.getBoundingClientRect().width};
    },live);
    assert(result.animated&&result.start<result.halfway&&result.halfway<result.end,barShape+' protected live fill '+JSON.stringify(result));
@@ -2103,24 +2113,23 @@ try{
    await page.waitForTimeout(450);
    const continuity=await page.evaluate(async v=>{
     const row=document.querySelector('.meter-row'),bar=row.querySelector('.meter-bar');
-    const prop=v.prefs.barShape==='rounded'?'width':'transform';
-    const fill=()=>bar.getAnimations().find(a=>a.transitionProperty===prop);
     const rank=()=>row.getAnimations().find(a=>a.effect.getKeyframes().some(k=>String(k.transform).startsWith('translateY(')));
     v.view.rows[0].share=70;emitWidget(v);
-    const first=fill();if(!first)return {error:'initial fill'};
-    first.pause();first.currentTime=first.effect.getTiming().duration/2;
+    await new Promise(r=>setTimeout(r,90));
     const width=bar.getBoundingClientRect().width,top=row.getBoundingClientRect().top;
     v.view.rows[1].dps=v.view.rows[0].dps+1;v.view.rows[0].share=45;emitWidget(v);
-    const second=fill(),slide=rank();if(!second||!slide)return {error:'retarget or rank slide'};
-    second.pause();second.currentTime=0;slide.pause();slide.currentTime=0;
+    const slide=rank();if(!slide)return {error:'rank slide'};
+    slide.pause();slide.currentTime=0;
     const startWidth=bar.getBoundingClientRect().width,startTop=row.getBoundingClientRect().top;
-    second.currentTime=second.effect.getTiming().duration/2;slide.currentTime=slide.effect.getTiming().duration/2;
+    await new Promise(r=>setTimeout(r,90));
+    slide.currentTime=slide.effect.getTiming().duration/2;
     const currentWidth=bar.getBoundingClientRect().width,currentTop=row.getBoundingClientRect().top;
     v.view.rows[0].dps=v.view.rows[1].dps+1;v.view.rows[0].share=65;emitWidget(v);
-    const third=fill(),slide2=rank();if(!third||!slide2)return {error:'second retarget or slide'};
-    third.pause();third.currentTime=0;slide2.pause();slide2.currentTime=0;
+    const slide2=rank();if(!slide2)return {error:'second rank slide'};
+    slide2.pause();slide2.currentTime=0;
     const nextWidth=bar.getBoundingClientRect().width,nextTop=row.getBoundingClientRect().top;
-    third.finish();slide2.finish();
+    slide2.finish();
+    await new Promise(r=>setTimeout(r,400));
     return {width,top,startWidth,startTop,currentWidth,currentTop,nextWidth,nextTop,endWidth:bar.getBoundingClientRect().width,endTop:row.getBoundingClientRect().top};
    },live);
    assert(!continuity.error&&Math.abs(continuity.width-continuity.startWidth)<2&&Math.abs(continuity.top-continuity.startTop)<2&&Math.abs(continuity.currentWidth-continuity.nextWidth)<2&&Math.abs(continuity.currentTop-continuity.nextTop)<2&&continuity.endWidth>continuity.nextWidth,barShape+' interrupted transition '+JSON.stringify(continuity));
@@ -2330,6 +2339,24 @@ try{
     await page.locator('.stagger-value').getByText('78.4%',{exact:true}).waitFor();
     await page.evaluate(v=>emitWidget(v),boss);
     await page.locator('.hp-pace-marker').waitFor({state:'visible'});
+    if(width===398){
+      boss.prefs.motion=true;boss.prefs.animation='smooth';boss.prefs.motionProtect=true;boss.view.fps=24;
+      await page.evaluate(v=>emitWidget(v),boss);
+      await page.waitForTimeout(350);
+      const moving=await page.evaluate(async v=>{
+        const hp=document.querySelector('.target-hp-fill'),stagger=document.querySelector('.stagger-fill');
+        const ratio=n=>new DOMMatrixReadOnly(getComputedStyle(n).transform).a;
+        const start=[ratio(hp),ratio(stagger)];
+        v.view.hpPercent=20;v.view.hpCurrent=200000;v.view.staggerPercent=95;
+        emitWidget(v);
+        const labels=[document.querySelector('.target-hp-label').textContent,document.querySelector('.stagger-value').textContent];
+        await new Promise(r=>setTimeout(r,90));const middle=[ratio(hp),ratio(stagger)];
+        await new Promise(r=>setTimeout(r,350));const end=[ratio(hp),ratio(stagger)];
+        return {start,middle,end,labels};
+      },boss);
+      assert.deepEqual(moving.labels,['20.0%','95.0%']);
+      assert(moving.start[0]>moving.middle[0]&&moving.middle[0]>moving.end[0]&&moving.start[1]<moving.middle[1]&&moving.middle[1]<moving.end[1],JSON.stringify(moving));
+    }
     boss.view.staggerPercent=100;await page.evaluate(v=>emitWidget(v),boss);
     await page.locator('.boss-stagger[data-full=true]').waitFor();
     boss.view.hpStale=true;await page.evaluate(v=>emitWidget(v),boss);

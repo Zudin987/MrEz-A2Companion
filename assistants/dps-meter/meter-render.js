@@ -281,7 +281,10 @@ const MeterRender=(()=>{
   updateNumber(entry.metric,r[metric],prefs.numberFormat,prefs.rateSuffix&&metric==="dps",ctx.active&&motion(prefs));
   put(entry.share,MeterLogic.percentage(r,metric,leader,prefs.percentBasis));
   entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Share of tracked damage";
-  const fill=String(MeterLogic.ratio(r,metric,leader,prefs.barBasis));if(entry.bar.style.getPropertyValue("--fill")!==fill)entry.bar.style.setProperty("--fill",fill);const edgeActive=Number(fill)>0&&!r.dead;if(entry.edgeActive!==edgeActive){entry.edgeActive=edgeActive;entry.edge.hidden=!edgeActive;}rowEffects(entry,r,i,metric,prefs,ctx,Number(fill));
+  const fill=MeterLogic.ratio(r,metric,leader,prefs.barBasis);
+  if(entry.bar.style.getPropertyValue("--fill")!==String(fill))entry.bar.style.setProperty("--fill",String(fill));
+  BarMotion.set(entry.bar,fill,{key:ctx.fight+":"+metric+":"+prefs.barBasis,enabled:ctx.fillMotion,duration:ctx.fillDuration,property:"--visual-fill"});
+  const edgeActive=fill>0&&!r.dead;if(entry.edgeActive!==edgeActive){entry.edgeActive=edgeActive;entry.edge.hidden=!edgeActive;}rowEffects(entry,r,i,metric,prefs,ctx,fill);
  }
  const fonts={inter:'MeterInter,"Segoe UI Variable","Segoe UI",sans-serif',manrope:'MeterManrope,"Segoe UI Variable","Segoe UI",sans-serif',default:'"Segoe UI Variable","Segoe UI",system-ui,sans-serif',segoe:'"Segoe UI",sans-serif',arial:'Arial,sans-serif',bahnschrift:'Bahnschrift,"Segoe UI",sans-serif',trebuchet:'"Trebuchet MS",sans-serif',georgia:'Georgia,serif',verdana:'Verdana,sans-serif',tahoma:'Tahoma,sans-serif',consolas:'Consolas,monospace'};
  const layout=new WeakMap();
@@ -375,7 +378,12 @@ const MeterRender=(()=>{
   // The stylesheet still honours the OS reduced-motion accessibility setting.
   const auraActive=!document.hidden&&!!root.getClientRects().length&&!root.classList.contains("collapsed")&&prefs.historyView!==true&&!!view&&!view.retained;
   if(state.lock&&state.locked!==!!prefs.lock){state.locked=!!prefs.lock;const label=prefs.lock?"Unlock position":"Lock position";state.lock.title=label;state.lock.setAttribute("aria-label",label);state.lock.replaceChildren(glyph(prefs.lock?"unlock":"lock"));}
-  const historical=prefs.historyView===true;const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);
+  const historical=prefs.historyView===true;
+  const liveGauge=motion(style)&&MeterLogic.basicMotionAllowed(style,view,hidden||root.classList.contains("collapsed")||historical);
+  const fillMotion=root.classList.contains("smooth-fill")&&liveGauge;
+  const fillDuration=time(style.animation==="gentle"?480:300,style),gaugeDuration=Math.min(320,time(240,style));
+  const gaugeKey=String(view?.id??"")+":"+String(view?.target??view?.npc??"")+":"+String(view?.mapId??"");
+  const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);
   root.classList.toggle("low-panel",prefs.opacity<45&&style.lowOpacityProtection);
   const raid=!!group&&group.active;root.classList.toggle("raid-focus",raid);
   if(group){
@@ -402,11 +410,11 @@ const MeterRender=(()=>{
   const all=MeterLogic.rows(view),leader=all.reduce((max,r)=>Math.max(max,Number.isFinite(r[metric])?r[metric]:0),0);const ranked=all.sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));
   root.classList.toggle("historical",historical);
   const frames=!historical&&!view?.idle&&!view?.ended&&Array.isArray(view?.partyFrames)?view.partyFrames.slice(0,32):[];state.frames.hidden=!frames.length;
-  const frameSig=JSON.stringify(frames);if(state.frameSig!==frameSig){state.frameSig=frameSig;
+  const frameSig=JSON.stringify([frames,liveGauge,gaugeKey]);if(state.frameSig!==frameSig){state.frameSig=frameSig;
    state.frameRows??=[];while(state.frameRows.length>frames.length)state.frameRows.pop().node.remove();
    frames.forEach((f,i)=>{let n=state.frameRows[i];if(!n){const node=el("div","party-frame"),name=el("span","frame-name"),bar=el("span","frame-bar"),fill=el("span","frame-fill"),value=el("strong","frame-value");bar.append(fill);node.append(name,value,bar);state.frames.append(node);n={node,name,fill,value};state.frameRows.push(n);}
     const known=Number.isFinite(f.hp)&&f.hp>=0,max=known&&Number.isFinite(f.max)&&f.max>0&&f.hp<=f.max,pct=max?100*f.hp/f.max:null;
-    n.node.dataset.state=!known?"unknown":f.hp===0?"dead":pct!==null&&pct<30?"low":"observed";n.node.style.setProperty("--frame-job",MeterLogic.color(f.job));put(n.name,f.name||"Unknown member");n.name.title=f.name||"Unknown member";n.fill.style.width=pct===null?"0%":pct+"%";put(n.value,!known?"Unknown":f.hp===0?"Dead":pct===null?MeterLogic.fmt(f.hp)+" HP":Math.round(pct)+"%");
+    n.node.dataset.state=!known?"unknown":f.hp===0?"dead":pct!==null&&pct<30?"low":"observed";n.node.style.setProperty("--frame-job",MeterLogic.color(f.job));put(n.name,f.name||"Unknown member");n.name.title=f.name||"Unknown member";BarMotion.set(n.fill,(pct??0)/100,{key:gaugeKey+":"+String(f.id??f.entity??f.name),enabled:liveGauge&&pct!==null&&pct>0,duration:gaugeDuration});put(n.value,!known?"Unknown":f.hp===0?"Dead":pct===null?MeterLogic.fmt(f.hp)+" HP":Math.round(pct)+"%");
    });
   }
   const target=MeterLogic.encounterLabel(view,"Waiting for combat");
@@ -476,12 +484,14 @@ const MeterRender=(()=>{
   state.hp.hidden=hp===null&&!outcome;
   state.hpTrack.hidden=state.hpNumbers.hidden=state.hpText.hidden=hp===null;
   state.hp.toggleAttribute("data-stale",stale);
-  state.hpFill.style.transform="scaleX("+((hp?.percent??0)/100)+")";
+  BarMotion.set(state.hpFill,(hp?.percent??0)/100,{key:hpKey+":"+!!hp+":"+stale,enabled:liveGauge&&!stale&&!!hp&&hp.percent>0,duration:gaugeDuration,property:"transform"});
   const indicators=historical||stale||!hp?{pace:null,stagger:null}:MeterLogic.bossIndicators(view,prefs.enrageDurations,prefs.showPrediction!==false);
   state.paceMarker.hidden=indicators.pace===null;
-  if(indicators.pace!==null){state.paceMarker.style.setProperty("--pace-position",indicators.pace+"%");state.paceMarker.title="Target HP to finish before enrage: "+indicators.pace.toFixed(1)+"% · linear benchmark";}
+  BarMotion.set(state.paceMarker,(indicators.pace??0)/100,{key:hpKey+":"+(indicators.pace!==null),enabled:liveGauge&&indicators.pace!==null,duration:gaugeDuration,property:"--pace-position"});
+  if(indicators.pace!==null){state.paceMarker.title="Target HP to finish before enrage: "+indicators.pace.toFixed(1)+"% · linear benchmark";}
   state.stagger.hidden=indicators.stagger===null;
-  if(indicators.stagger!==null){state.staggerFill.style.transform="scaleX("+indicators.stagger/100+")";put(state.staggerValue,indicators.stagger.toFixed(1)+"%");state.stagger.dataset.full=String(indicators.stagger===100);state.stagger.setAttribute("aria-label","Last observed boss stagger progress "+indicators.stagger.toFixed(1)+"%");}
+  BarMotion.set(state.staggerFill,(indicators.stagger??0)/100,{key:hpKey+":"+(indicators.stagger!==null),enabled:liveGauge&&indicators.stagger!==null&&indicators.stagger>0,duration:gaugeDuration,property:"transform"});
+  if(indicators.stagger!==null){put(state.staggerValue,indicators.stagger.toFixed(1)+"%");state.stagger.dataset.full=String(indicators.stagger===100);state.stagger.setAttribute("aria-label","Last observed boss stagger progress "+indicators.stagger.toFixed(1)+"%");}
   const hpFull=hp&&Number.isFinite(hp.current)&&Number.isFinite(hp.max)?"HP "+MeterLogic.format(hp.current,"full")+" / "+MeterLogic.format(hp.max,"full"):"";
   const hpDisplay=state.inlineHp&&hpFull&&width>=350&&hpFull.length<=35?hpFull:hp?.numbers??"";
   put(state.hpNumbers,hpDisplay);state.hpNumbers.title=hpFull||hpDisplay;
@@ -502,11 +512,11 @@ const MeterRender=(()=>{
   put(state.partyNow,historical?"—":MeterLogic.numberLabel(view?.partyCurrentDps,"original",rate));
   put(state.partyAvg,MeterLogic.numberLabel(average,"original",rate));
   for(const [btn,k,label] of [[state.metricHead,"metric",metric==="damage"?"Damage":"Avg DPS"],[state.shareHead,"share",style.percentBasis==="leader"?"Lead %":"Share"],[state.nowHead,"currentDps","Now"],[state.damageHead,"damage","Dmg"]]){put(btn,label);btn.dataset.sort=state.sortKey===k?(state.descending?"descending":"ascending"):"none";btn.setAttribute("aria-label","Sort by "+label+(state.sortKey===k?(state.descending?", descending":", ascending"):""));}
-  const order=rows.map(r=>r.id).join(","),changed=order!==state.order,active=!root.classList.contains("no-motion")&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;const ctx={active,auraActive,fight:String(view?.id??"")+":"+String(view?.target??""),budget:8};const animate=motion(prefs)&&MeterLogic.rankMotionAllowed(style,view,hidden||root.classList.contains("collapsed")||historical);
+  const order=rows.map(r=>r.id).join(","),changed=order!==state.order,active=!root.classList.contains("no-motion")&&!root.classList.contains("collapsed")&&!historical&&!!view&&!view.retained;const ctx={active,auraActive,fillMotion,fillDuration,fight:gaugeKey,budget:8};const animate=motion(prefs)&&MeterLogic.rankMotionAllowed(style,view,hidden||root.classList.contains("collapsed")||historical);
  const old=new Map();if(changed&&animate)for(const [id,e] of state.rows)old.set(id,e.line.getBoundingClientRect().top);
  if(changed||!animate){for(const ghost of state.ghosts){for(const animation of ghost.getAnimations())animation.cancel();ghost.remove();}state.ghosts.clear();}
  const ids=new Set(rows.map(r=>r.id));for(const [id,e] of state.rows)if(!ids.has(id)){
-  e.anim?.cancel();e.rankAnim?.cancel();
+  e.anim?.cancel();e.rankAnim?.cancel();BarMotion.finishWithin(e.line);
   if(active&&style.motionEntry!=="off"&&state.ghosts.size<8){const y=e.line.offsetTop;e.line.classList.add("is-exiting");e.line.style.top=y+"px";e.line.setAttribute("aria-hidden","true");e.line.tabIndex=-1;state.ghosts.add(e.line);const a=e.line.animate(entryFrames(style.motionEntry,true),{duration:time(style.animation==="gentle"?300:150,style),easing:"ease-out",fill:"forwards"});a.onfinish=()=>{e.line.remove();state.ghosts.delete(e.line);};}else e.line.remove();state.rows.delete(id);}
  rows.forEach(r=>{let e=state.rows.get(r.id);if(!e){e=createRow(state,r);state.rows.set(r.id,e);state.list.append(e.line);if(active&&style.motionEntry!=="off")e.anim=e.line.animate(entryFrames(style.motionEntry),{duration:time(style.animation==="gentle"?380:190,style),easing:"ease-out"});}updateRow(e,r,places.get(r.id),metric,leader,style,ctx);});
  if(changed){
@@ -553,7 +563,7 @@ const MeterRender=(()=>{
   const state=states.get(root);
   if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
- function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
+ function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){if(value)BarMotion.finishWithin(s.content);s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
  return {fonts,render,el,materialStyle,stylePlate,collapse,resize,applyAppearance,updateTelemetry,createLivePveStats,updateLivePveStats,action,iconFiles};
 })();
 const MeterDetails=(()=>{

@@ -159,7 +159,7 @@ const StandbyCard = (() => {
     put(nodes.charged, Number.isFinite(data.charged) && data.charged > 0 ? " +" + data.charged : "");
     nodes.charged.title = data.charged > 0 ? data.charged + " charged Odyle Energy" : "";
     nodes.track.hidden = !hasCap;
-    nodes.fill.style.width = hasCap ? Math.min(100, data.basic * 100 / data.cap) + "%" : "0%";
+    BarMotion.set(nodes.fill,hasCap?data.basic/data.cap:0,{key:String(data.name??"")+":"+String(data.cap??"")+":"+hasCap,enabled:hasCap&&prefs.motion!==false&&prefs.animation!=="instant",duration:240});
     put(nodes.averageLabel, MeterLogic.performanceLabel(data.performanceWindow)+" avg ping");
     MeterRender.updateTelemetry(nodes.ping,"ping",data.ping," ms");
     if(data.transition&&!Number.isFinite(data.ping))put(nodes.ping,"Loading…");
