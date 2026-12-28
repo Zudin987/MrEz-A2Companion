@@ -15,6 +15,9 @@ const MeterRender=(()=>{
   if(!node||typeof node.animate!=="function")return;
   node[key]?.cancel();node[key]=node.animate(frames,{duration:time(ms,p),easing:"ease-out"});
  }
+ function classImage(file,pack){
+  return (pack==="jewel"?"assets/class-jewels/":"assets/classes/")+file+".png";
+ }
  // Preserve CSS transitions and Aura timelines when a rank changes. Older WebViews
  // fall back to moving only the nodes that are actually out of order.
  function reorderRows(list,nodes){
@@ -278,8 +281,17 @@ const MeterRender=(()=>{
   entry.data=r;entry.line.classList.toggle("own",r.own===true);entry.line.classList.toggle("dead",r.dead===true);entry.line.title=r.dead?"Dead · "+(r.deaths||0)+" deaths":(r.deaths||0)+" deaths";
   const job=MeterLogic.job(r.job);
   const key=Object.hasOwn(iconFiles,job)?job:"unknown";
-  const visual=prefs.palette[key]??=MeterLogic.visualColor(key,prefs);if(entry.visual!==visual){entry.visual=visual;entry.line.style.setProperty("--job",visual);}if(job!==entry.job){entry.line.style.setProperty("--class-hue",MeterLogic.color(job));entry.job=job;entry.icon.title=MeterLogic.displayJob(job)||"Unknown class";entry.icon.textContent=MeterLogic.displayJob(job).slice(0,1)||"?";
-   if(iconFiles[job]&&!missing.has(job)){const img=el("img");img.alt=MeterLogic.displayJob(job)||job;img.decoding="async";img.onload=()=>{if(entry.job===job)entry.icon.replaceChildren(img)};img.onerror=()=>missing.add(job);img.src="assets/classes/"+iconFiles[job]+".png";}}
+  const visual=prefs.palette[key]??=MeterLogic.visualColor(key,prefs);if(entry.visual!==visual){entry.visual=visual;entry.line.style.setProperty("--job",visual);}if(job!==entry.job||entry.classArtwork!==prefs.classArtwork){entry.classArtwork=prefs.classArtwork;entry.line.style.setProperty("--class-hue",MeterLogic.color(job));entry.job=job;entry.icon.title=MeterLogic.displayJob(job)||"Unknown class";entry.icon.textContent=MeterLogic.displayJob(job).slice(0,1)||"?";
+   const file=Object.hasOwn(iconFiles,job)?iconFiles[job]:null;
+   const url=file&&classImage(file,prefs.classArtwork);
+   entry.iconUrl=url;
+   if(url&&!missing.has(url)){
+    const img=el("img");img.alt=MeterLogic.displayJob(job)||job;img.decoding="async";
+    img.onload=()=>{if(entry.iconUrl===url)entry.icon.replaceChildren(img)};
+    img.onerror=()=>missing.add(url);
+    img.src=url;
+   }
+  }
   if(entry.aura||r.own===true)syncAura(entry,r,prefs,ctx.auraActive);
   if(entry.aura||r.dead||!r.own||!ctx.active||prefs.ownHighlight==="off"||prefs.highlightAnimation!=="rank")entry.flash?.cancel();
   else if(entry.place!==undefined&&entry.place!==i&&r.own){
@@ -571,7 +583,7 @@ const MeterRender=(()=>{
   if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
  function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){if(value)BarMotion.finishWithin(s.content);s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));if(s.collapse)s.collapse.replaceChildren(glyph(value?"expand":"collapse"));}}
- return {fonts,render,el,materialStyle,stylePlate,collapse,resize,applyAppearance,updateTelemetry,createLivePveStats,updateLivePveStats,action,iconFiles};
+ return {fonts,render,el,materialStyle,stylePlate,collapse,resize,applyAppearance,updateTelemetry,createLivePveStats,updateLivePveStats,action,iconFiles,classImage};
 })();
 const MeterDetails=(()=>{
  const E=MeterRender.el,fmt=MeterLogic.fmt,rate=x=>Number.isFinite(x)?x.toFixed(1)+"%":"—",num=x=>Number.isFinite(x)?Math.round(x).toLocaleString("en-US"):"—";
@@ -914,7 +926,7 @@ const MeterDetails=(()=>{
  }
  function render(root,r,v,close){if(!r||!v)return;let st=states.get(root);if(!st||!st.name.isConnected)st=init(root);const actor=JSON.stringify([!!r.own,r.own?"self":r.id,r.name]);if(st.actor!==actor){for(const node of st.rows.values())node.item.remove();st.rows.clear();st.actor=actor;st.expanded.clear();st.search.value="";st.select.value="damage";mode(st,"damage");st.list.scrollTop=0;st.text.hidden=true;put(st.notice,"");st.r=null;st.chooseSection(st.standalone?"skills":"overview");}
   st.r=r;st.v=v;st.onClose=close;st.analysis=MeterLogic.breakdown(r);updateSummary(st,r,v);updateEffects(st.effects,r);st.effectUnavailable.hidden=!!MeterLogic.effectiveness(r)||!Number.isFinite(r.hits)||r.hits<=0;st.close.hidden=!close;st.skills=(Array.isArray(r.skills)?r.skills:[]).slice(0,96);const top=st.skills.slice().sort((a,b)=>b.damage-a.damage).slice(0,3);put(st.topSkills,top.length?"Top damage skills: "+top.map(s=>label(s)+" ("+rate(share(s,r))+")").join(" · "):"No skill breakdown received yet.");const job=MeterLogic.job(r.job),file=MeterRender.iconFiles[job];root.style.setProperty("--analysis-accent",MeterLogic.color(job));
-  if(file){const url="assets/classes/"+file+".png";if(st.avatar.getAttribute("src")!==url){st.avatar.hidden=false;st.avatar.src=url;}}else st.avatar.hidden=true;
+  if(file){const url=MeterRender.classImage(file,v.classArtwork);if(st.avatar.getAttribute("src")!==url){st.avatar.hidden=false;st.avatar.src=url;}}else st.avatar.hidden=true;
   put(st.name,r.name||"Unknown");put(st.sub,(job?job[0].toUpperCase()+job.slice(1)+" · ":"")+(v.targetName||"Encounter"));
   const p=v.performance||{};st.connection.hidden=!r.own;
   st.sheet.hidden=!r.own||![p.accuracyStat,p.criticalStat].some(Number.isFinite);

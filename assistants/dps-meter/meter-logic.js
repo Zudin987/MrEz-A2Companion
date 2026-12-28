@@ -22,6 +22,10 @@ const MeterLogic=(()=>{
  }
  Object.assign(visualSpecs,{groupDpsSize:["auto","auto small medium large"],hpLayout:["auto","auto strip separate"]});
  Object.assign(visualSpecs,{"panelSurfaceOpacity":[-1,-1,100],"relayHeaderOpacity":[-1,-1,100],"relayHpHeight":[18,16,28],"relayHpOpacity":[70,0,100],"relayHpColor":["#a94e56"],"columnSpacing":[-1,-1,10],"cpPresentation":["plain","plain badge labeled marker"],"rateSuffix":[false],"edgeIntensity":[55,0,100],"edgeOpacity":[80,0,100],"gaugeFade":[100,30,100],"customTrack":[false],"trackColor":["#201e1c"],"trackOpacity":[55,0,100],"customTextColors":[false],"nameColor":["#95d0ff"],"ownNameColor":["#f3a5ff"],"dpsColor":["#ffffff"],"cpColor":["#66e9ff"],"shareColor":["#ffe566"],"clockColor":["#aafaff"],"totalColor":["#ffe566"]});
+ Object.assign(visualSpecs,{
+  classArtwork:["original","original jewel"],
+  standbyScene:["auto","auto original celestial crimson astral jade"]
+ });
  const standbySpecs={
   standbyFollowOpacity:[true],standbyOpacity:[64,10,100],standbyFollowScale:[true],standbyScale:[100,65,140],
   standbyPhoto:[true],standbyBrightness:[100,25,175],standbyTint:["#24344b"],standbyTintAmount:[0,0,100],

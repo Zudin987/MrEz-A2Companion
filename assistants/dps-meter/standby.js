@@ -140,7 +140,7 @@ const StandbyCard = (() => {
     const label = classLabel(data.classId, data.job);
     put(nodes.jobLabel, label || "Class unavailable");
     const file = MeterRender.iconFiles[MeterLogic.job(label)];
-    const src = file ? "assets/classes/" + file + ".png" : "";
+    const src = file ? MeterRender.classImage(file,prefs.classArtwork) : "";
     if ((nodes.jobIcon.getAttribute("src") || "") !== src) {
       nodes.jobIcon.hidden = !file;
       if (file) nodes.jobIcon.src = src; else nodes.jobIcon.removeAttribute("src");
@@ -209,17 +209,18 @@ const StandbyCard = (() => {
     };
   }
 
-  function setWallpaper(root, value) {
+  function setWallpaper(root, value, scene="auto") {
     // Share the same validated image with the combat portrait, even before
     // a Standby Card has been created in this root.
-    const custom = validWallpaper(value);
-    const image = custom ? 'url("' + value + '")' : "";
+    const custom = scene==="auto" && validWallpaper(value);
+    const builtIn = ["celestial","crimson","astral","jade"].includes(scene);
+    const src = custom ? value : builtIn ? "assets/scenes/"+scene+".webp" : sample;
+    const image = custom || builtIn ? 'url("' + src + '")' : "";
     if (root.style.getPropertyValue("--standby-header-image") !== image) {
       if (image) root.style.setProperty("--standby-header-image", image);
       else root.style.removeProperty("--standby-header-image");
     }
     const nodes = cards.get(root);
-    const src = custom ? value : sample;
     if (nodes && nodes.wallpaper.getAttribute("src") !== src) nodes.wallpaper.src = src;
   }
 

@@ -105,7 +105,7 @@ function mountAppearanceEditor({nav,body,workspace,groups,quickLook,appearance,m
  group("colors","Text colors","customTextColors nameColor ownNameColor dpsColor cpColor shareColor clockColor totalColor");
  group("text","Size","quick-text-size nameSize numberSize headerSize smallSize");
  group("text","Typography","fontFamily numberFont fontWeight numberWeight letterSpacing textShadow textContrast");
- group("text","Numbers and icons","numberFormat rateSuffix cpPresentation iconStyle iconSize");
+ group("text","Numbers and icons","numberFormat rateSuffix cpPresentation classArtwork iconStyle iconSize");
  categories.get("motion").section.append(motionSection);
  group("self","Personal highlight","ownHighlight highlightColor highlightStrength highlightAnimation");
  categories.get("self").section.append(button("Explore Dynamic Aura ›",()=>openCategory("aura"),"look-link"));

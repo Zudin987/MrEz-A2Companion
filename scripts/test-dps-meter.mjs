@@ -919,3 +919,38 @@ console.log("Live meter animation architecture checks passed");
  assert(!source.includes('el("span","telemetry-heading"'));assert(!source.includes('el("strong","avg-ping"'));
  console.log("PASS compact footer current values, rolling average tooltips, visibility and history");
 }
+
+// Artwork choices travel as short allowlisted keys. Custom photos stay local.
+{
+ const savedPhoto="data:image/webp;base64,AAAA";
+ const card=vm.runInNewContext(standbySource+"\nStandbyCard",{MeterLogic:m,MeterRender:{}});
+ const css=new Map();
+ const root={style:{getPropertyValue:k=>css.get(k)||"",setProperty:(k,v)=>css.set(k,v),removeProperty:k=>css.delete(k)}};
+ const header=()=>css.get("--standby-header-image");
+ const renderer=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+ const classImage=vm.runInNewContext(renderer.slice(renderer.indexOf("function classImage("),renderer.indexOf("function reorderRows("))+"\nclassImage");
+ assert.equal(m.appearanceDefaults.classArtwork,"original");
+ assert.equal(m.appearanceDefaults.standbyScene,"auto");
+ assert.deepEqual({...m.appearance({standbyScene:"../file",classArtwork:"bad"})},{});
+ for(const file of ["assassin","brawler","chanter","cleric","gladiator","ranger","sorcerer","spiritmaster","templar"]){
+  for(const pack of ["original","jewel"]){
+   const png=fs.readFileSync(new URL("../assistants/dps-meter/"+classImage(file,pack),import.meta.url));
+   const dim=pack==="jewel"?128:64;
+   assert.equal(png.toString("ascii",1,4),"PNG");
+   assert.equal(png.readUInt32BE(16),dim);assert.equal(png.readUInt32BE(20),dim);
+  }
+ }
+ for(const scene of ["celestial","crimson","astral","jade"]){
+  const choice=m.appearance({standbyScene:scene,classArtwork:"jewel"});
+  assert.equal(m.standbyLook(choice).standbyScene,scene);
+  assert.equal(m.standbyLook(choice).classArtwork,"jewel");
+  card.setWallpaper(root,savedPhoto,scene);
+  assert.equal(header(),'url("assets/scenes/'+scene+'.webp")');
+  const bytes=fs.readFileSync(new URL("../assistants/dps-meter/assets/scenes/"+scene+".webp",import.meta.url));
+  assert.equal(bytes.toString("ascii",8,12),"WEBP");
+ }
+ card.setWallpaper(root,savedPhoto,"original");assert.equal(header(),undefined);
+ card.setWallpaper(root,savedPhoto,"auto");assert.equal(header(),'url("'+savedPhoto+'")');
+ card.setWallpaper(root,null,"auto");assert.equal(header(),undefined);
+ console.log("PASS class artwork, scene choices and saved photo restoration");
+}

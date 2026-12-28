@@ -268,7 +268,7 @@ function remember(view,force=false){
  // A final must upgrade an identical live checkpoint to a durable write.
  if(saves.add(view,force)){lastSaved=sig;if(force)lastFinalSaved=sig;lastArchive=Date.now();}
 }
-function details(r){const v=previewMode?MeterLogic.demo():practiceViewForLab()||live||retained;embedded.select(v,r);syncDetailWatch();$("detail").textContent="";MeterDetails.render($("skills"),r,v);}
+function details(r){const v=previewMode?MeterLogic.demo():practiceViewForLab()||live||retained;embedded.select(v,r);syncDetailWatch();$("detail").textContent="";MeterDetails.render($("skills"),r,{...v,classArtwork:prefs.classArtwork});}
 function prune(){
  if(prefs.retention!==savedRetention||pruneInFlight||Date.now()<pruneRetryAt)return;
  const cutoff=MeterLogic.retentionStart(savedRetention);if(cutoff===pruneCutoff||!cutoff)return;
@@ -297,9 +297,9 @@ function renderHistoryReport(force=false){
  if(!selected){historyReportSig="";$("history-skills").replaceChildren();return;}
  const sig=JSON.stringify([selected.id,historyDetailId,prefs.metric,prefs.cp,prefs.share,selected.last,selected.total,history.length,history[0]?.id]);if(!force&&sig===historyReportSig)return;historyReportSig=sig;
  Companion.put($("history-title"),MeterLogic.encounterLabel(selected));const pb=MeterLogic.personalBest(history,selected);Companion.put($("history-date-label"),(Number.isFinite(selected.last)?new Date(selected.last).toLocaleString():"Saved encounter")+" · "+MeterLogic.coverage(selected)+" coverage"+(pb? " · Personal best (matching recorded clears): "+MeterLogic.fmt(pb.ownDps)+" DPS":""));
- StandbyCard.setWallpaper($("history-preview"),wallpaper);
+ StandbyCard.setWallpaper($("history-preview"),wallpaper,prefs.standbyScene);
  MeterRender.render($("history-preview"),selected,{...prefs,width:398,scale:100,opacity:100,overall:100,motion:false,playerFilter:"all",showNow:false,historyView:true},r=>{historyDetailId=r.id;renderHistoryReport(true);});
- const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,{...selected,detailStatus:"History"});else $("history-skills").replaceChildren();
+ const actor=MeterLogic.rows(selected).find(r=>r.id===historyDetailId);$("history-detail-hint").hidden=!!actor;if(actor)MeterDetails.render($("history-skills"),actor,{...selected,classArtwork:prefs.classArtwork,detailStatus:"History"});else $("history-skills").replaceChildren();
 }
 function syncBossSettings(){window.parent.postMessage({type:"mrez-boss-settings-visible",visible:activeMeterTab==="settings"&&$("settings-pages-boss-tab")?.getAttribute("aria-selected")==="true"},"*");}
 function selectMeterTab(tab){if(!["live","history","pvp","settings","appearance"].includes(tab))return;if(tab!=="settings")cancelRetention();if(tab!=="appearance"){cancelPresetReview();discardDraft(false)}if(tab!=="history"){cancelClear();cancelSingleDelete();}activeMeterTab=tab;queueMicrotask(syncBossSettings);const save=$("save-state");if(tab==="appearance")$("meter-appearance").prepend(save);else if(tab==="settings")$("meter-panel-settings").querySelector(".section-head").after(save);for(const b of document.querySelectorAll("[data-meter-tab]")){const active=b.dataset.meterTab===tab;b.setAttribute("aria-selected",String(active));$("meter-panel-"+b.dataset.meterTab).hidden=!active;}if(tab==="history"){void showCapacity();showHistory();renderHistoryReport(true);}paint(true);}
@@ -316,8 +316,8 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
  const practiceView=practiceViewForLab();const panelData=visible&&activeMeterTab==="live"?embedded.update(practiceView):null;
  syncDetailWatch();
  paintDetails(windowData);
- if(visible&&activeMeterTab==="live"){renderLab(practiceView);const sig=practiceView;if(force||sig!==lastPaint){lastPaint=sig;StandbyCard.setWallpaper($("preview"),wallpaper);if(MeterLogic.rows(practiceView).length>1)MeterRender.render($("preview"),practiceView,{...resolveTheme("dummy"),width:Math.min(680,Math.max(260,$("meter-panel-live").clientWidth-44)),scale:100,opacity:100,overall:100,enrageDurations,historyView:false},details);
- if(panelData)MeterDetails.render($("skills"),panelData.row,{...panelData.view,detailStatus:panelData.status});}}if(visible&&activeMeterTab==="history"&&(historyDirty||force)){showHistory();renderHistoryReport(false);}
+ if(visible&&activeMeterTab==="live"){renderLab(practiceView);const sig=practiceView;if(force||sig!==lastPaint){lastPaint=sig;StandbyCard.setWallpaper($("preview"),wallpaper,prefs.standbyScene);if(MeterLogic.rows(practiceView).length>1)MeterRender.render($("preview"),practiceView,{...resolveTheme("dummy"),width:Math.min(680,Math.max(260,$("meter-panel-live").clientWidth-44)),scale:100,opacity:100,overall:100,enrageDurations,historyView:false},details);
+ if(panelData)MeterDetails.render($("skills"),panelData.row,{...panelData.view,classArtwork:prefs.classArtwork,detailStatus:panelData.status});}}if(visible&&activeMeterTab==="history"&&(historyDirty||force)){showHistory();renderHistoryReport(false);}
  if(visible&&activeMeterTab==="appearance"){
   const sig=JSON.stringify([StandbyCard.profile(character,standbyTelemetry,prefs.performanceWindow),wallpaperRevision]);
   if(force||sig!==appearanceSig){
@@ -337,7 +337,7 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
    const look=MeterLogic.standbyLook(prefs);
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
-   void overlay({standby,accessories,wallpaperRevision,prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:reduceMotion?"off":look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,livePvePlacement:prefs.livePvePlacement,livePveAccuracy:prefs.livePveAccuracy,livePveCritical:prefs.livePveCritical,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys,trackingUi:trackingUi()}});
+   void overlay({standby,accessories,wallpaperRevision,prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:reduceMotion?"off":look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,classArtwork:look.classArtwork,standbyScene:look.standbyScene,livePvePlacement:prefs.livePvePlacement,livePveAccuracy:prefs.livePveAccuracy,livePveCritical:prefs.livePveCritical,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys,trackingUi:trackingUi()}});
    return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
@@ -351,7 +351,7 @@ function paintDetails(current){
  const {row:detail,view:v,status:detailStatus}=current;
  const {id,start,targetName,duration,performance,truncated,captureScope,observedOnly,timeline}=v;
  const rows=MeterLogic.rows(v).map(({id,damage})=>({id,damage}));
- void detailOverlay({detail,detailSize,detailSession,autoFit:detailAutoFit,view:{id,start,targetName,duration,performance:detail.own?performance:null,
+ void detailOverlay({detail,detailSize,detailSession,autoFit:detailAutoFit,view:{classArtwork:prefs.classArtwork,id,start,targetName,duration,performance:detail.own?performance:null,
   truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],deathSkillNames:detail.own?v.deathSkillNames:null,ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,review:{markers:v.review?.markers,buffMarkers:detail.own?v.review?.buffMarkers:[]},rows:rows.map(r=>({...r,own:detail.own&&r.id===detail.id})),detailStatus}});
 }
 let buffSample=null;
@@ -497,7 +497,7 @@ function paintAppearance(overrides={}){
  }
  const scope=$("visual-preview-state").value==="standby"?"standby":themeScope(live),key=contentThemes[scope];
  $("effective-theme").textContent=(comparing?"Previewing previous look · ":lookDraft?"Previewing changes to base · ":"Editing base · ")+scope+" uses "+(key?(presetLabels[key]||key.replace(/^custom:/,""))+" ("+themeScopeText(scope).toLowerCase()+" override; overridden base edits may not appear in game)":"base appearance");
- const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=stand;$("visual-preview-size").disabled=stand||$("visual-preview-state").value==="lengths";$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",livePveStats:{accuracy:2480,critical:2150},ping:38,averagePing:40,fps:144,averageFps:132,jitter:4,performanceWindow:look.performanceWindow},MeterLogic.standbyLook({...look,standbyInfo:prefs.standbyInfo}));StandbyCard.setWallpaper(preview,wallpaper);return;}
+ const stand=$("visual-preview-state").value==="standby";$("appearance-replay").disabled=stand;$("visual-preview-size").disabled=stand||$("visual-preview-state").value==="lengths";$("appearance-live-preview").hidden=stand;$("visual-standby-preview").hidden=!stand;$("appearance-live-preview").parentElement.dataset.scene=$("visual-preview-scene").value;if(stand){const preview=$("visual-standby-preview"),profile=StandbyCard.profile(character,standbyTelemetry,look.performanceWindow);StandbyCard.render(preview,profile?.name?profile:{name:"Sample Cleric",job:"cleric",livePveStats:{accuracy:2480,critical:2150},ping:38,averagePing:40,fps:144,averageFps:132,jitter:4,performanceWindow:look.performanceWindow},MeterLogic.standbyLook({...look,standbyInfo:prefs.standbyInfo}));StandbyCard.setWallpaper(preview,wallpaper,look.standbyScene);return;}
  const scene=$("visual-preview-state").value,count=scene==="lengths"?8:Number($("visual-preview-size").value),demo=MeterLogic.motionDemo(previewFrame,count,scene,look.auraTheme!=="off"),root=$("appearance-live-preview");
  if(scene==="lengths"){
   look.barBasis="leader";
@@ -515,14 +515,14 @@ function paintAppearance(overrides={}){
  // the no-timer behavior of the easy encounter.
  const warning=scene==="warning";
  const raidDemo={...demo,livePveStats:{accuracy:2480,critical:2150},mapId:warning?600082:600081,boss:true,groupSize:demo.partySize,groupCoverage:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,initialHpPercent:100,staggerPercent:(previewFrame%10)*10};
- StandbyCard.setWallpaper(root,wallpaper);
+ StandbyCard.setWallpaper(root,wallpaper,look.standbyScene);
  MeterRender.render(root,raidDemo,{...look,playerFilter:"all",enrageDurations:warning?{"600082:42":Math.floor(demo.duration/1000)+15}:{}});
 
 }
 function paintStandby(look){
  const preview=$("standby-preview");
  StandbyCard.render(preview,StandbyCard.profile(character,standbyTelemetry,look.performanceWindow),MeterLogic.standbyLook({...look,standbyInfo:prefs.standbyInfo}));
- StandbyCard.setWallpaper(preview,wallpaper);if($("visual-preview-state").value==="standby")StandbyCard.setWallpaper($("visual-standby-preview"),wallpaper);
+ StandbyCard.setWallpaper(preview,wallpaper,look.standbyScene);if($("visual-preview-state").value==="standby")StandbyCard.setWallpaper($("visual-standby-preview"),wallpaper,look.standbyScene);
 }
 const columnKeys=["cp","share","showNow","showDamage","showParty","showPrediction","showPerformance"];
 const informationPresets={
@@ -771,6 +771,10 @@ async function saveWallpaper(choosePhoto){
   wallpaper=next;
   wallpaperRevision=next?Math.max(Date.now(),wallpaperRevision+1):0;
   restore.hidden=!next;
+  if(prefs.standbyScene!=="auto"){
+   $("standbyScene").value="auto";
+   changePreference("standbyScene","auto");
+  }
   status.textContent=next?"Standby background saved.":"Default standby background restored.";
   paint(true);
  }catch(error){
