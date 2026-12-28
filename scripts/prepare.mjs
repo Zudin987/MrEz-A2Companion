@@ -2263,6 +2263,14 @@ import {applyWeeklyBossHp} from './weekly-boss-hp.mjs';
 const weeklyHp=applyWeeklyBossHp(prepared.get(streamPath),prepared.get(dataPath),replaceOnce);
 prepared.set(streamPath,weeklyHp.stream);
 prepared.set(dataPath,weeklyHp.data);
+import {applyCompanionPvp} from './pvp-attribution.mjs';
+const kdaPath='src-tauri/src/combat/kda.rs', matchupPath='src-tauri/src/capture/matchup.rs';
+const pvpPatch=applyCompanionPvp(prepared.get(dataPath),
+    prepared.get(kdaPath)||fs.readFileSync(path.join(upstream,kdaPath),'utf8').replace(/\r\n/g,'\n'),
+    prepared.get(matchupPath)||fs.readFileSync(path.join(upstream,matchupPath),'utf8').replace(/\r\n/g,'\n'),replaceOnce);
+prepared.set(dataPath,pvpPatch.data);
+prepared.set(kdaPath,pvpPatch.kda);
+prepared.set(matchupPath,pvpPatch.matchup);
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
