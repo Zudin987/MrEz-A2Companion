@@ -922,11 +922,23 @@ try{
  assert.equal(await shell.evaluate(()=>detailTraffic.opens),2);
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'companionMeterReset',data:null}));
  await meter.locator('#meter-tab-appearance').click();
- const appearancePage=async id=>{await meter.locator('#appearance-pages-'+id+'-tab').click();assert.equal(await meter.locator('#appearance-pages-'+id+'-tab').getAttribute('aria-selected'),'true');assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1);};
+ const appearancePage=async id=>{
+  const tab=['presets','customize','standby'].includes(id)?id:'customize';
+  const button=meter.locator('#appearance-pages-'+tab+'-tab');
+  await button.click();
+  if(tab!==id)await meter.locator('.look-card[data-category="'+id+'"]').click();
+  assert.equal(await button.getAttribute('aria-selected'),'true');
+  assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1);
+ };
  const settingsPage=async id=>{await meter.locator('#settings-pages-'+id+'-tab').click();assert.equal(await meter.locator('#meter-panel-settings .editor-page:visible').count(),1);};
- await appearancePage('style');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
+ await appearancePage('motion');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
  assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0,'Appearance must have no accordion interaction');
  assert.equal(await meter.locator('#meter-appearance .theme-gallery button:visible').count(),10);
+ assert.equal(await meter.locator('.theme-gallery .preset-sample .meter-bar:visible').count(),30);
+ assert(await liveSample.evaluate(async root=>{
+  const faces=await Promise.all(['MeterInter','MeterManrope'].map(name=>root.ownerDocument.fonts.load('600 14px '+name)));
+  return faces.every(matches=>matches.length&&matches[0].status==='loaded');
+ }),'Meter fonts load offline');
  await preview(shell,{path:path.join(output,'dps-appearance-presets.png')});
  const commitLook=async (full=false)=>{await meter.locator(full?'#draft-full':'#draft-style').check();await meter.locator('#apply-look').click()};
  const chooseLook=async (key,full=false)=>{
@@ -934,6 +946,43 @@ try{
   await appearancePage('presets');
   await tile.click();await commitLook(full);
  };
+ assert.equal(await meter.locator('.look-featured [data-theme-key]').count(),3);
+ await meter.locator('[data-example=barEdge]').click();
+ assert(await meter.locator('[data-material=barEdge]').isVisible());
+ const search=meter.locator('#appearance-search');
+ await search.fill('transparent');
+ await search.press('Enter');
+ assert(await meter.locator('#opacity').isVisible());
+ await liveSample.locator('.meter-row .name').first().click();
+ assert(await meter.locator('#nameSize').isVisible());
+ await appearancePage('bars');
+ const swatches=meter.locator('.material-choice');
+ assert.equal(await swatches.count(),50);
+ for(const [part,count] of [['barFill',23],['barEdge',15],['pairs',12]]){
+  await meter.locator('button[data-part="'+part+'"]').click();
+  const visible=meter.locator('.material-choice:visible');
+  assert.equal(await visible.count(),count);
+  assert(await visible.evaluateAll(tiles=>tiles.every(tile=>{
+   const rect=tile.querySelector('.meter-bar').getBoundingClientRect();
+   return rect.width>0&&rect.height>0;
+  })),part+' swatches need visible bar geometry');
+ }
+ const originalFill=await meter.locator('#barFill').inputValue();
+ const gem=meter.getByRole('button',{name:'Royal Gem',exact:true});
+ await gem.hover();
+ assert.equal(await liveSample.getAttribute('data-bar-fill'),'deep-gem');
+ assert.equal(await meter.locator('#barFill').inputValue(),originalFill,'Hover must not save');
+ await gem.click();
+ assert.equal(await meter.locator('#barEdge').inputValue(),'crystal');
+ await meter.locator('#appearance-undo').click();
+ assert.equal(await meter.locator('#barFill').inputValue(),originalFill);
+ await meter.locator('#appearance-redo').click();
+ assert.equal(await meter.locator('#barFill').inputValue(),'deep-gem');
+ await meter.locator('#visual-preview-state').selectOption('warning');
+ await liveSample.locator('.meter-prediction .enrage').waitFor({state:'visible'});
+ await meter.locator('#visual-preview-state').selectOption('lengths');
+ assert.equal(await liveSample.locator('.meter-row:not(.is-exiting)').count(),5);
+ await meter.locator('#visual-preview-state').selectOption('normal');
  // Built-ins must replace an explicitly chosen share-length mode even in
  // appearance-only mode. Percent labels and the rest of display settings stay put.
  for(const [key,fill] of [['original','original'],['rounded','glass'],['combat','gradient'],['minimal','minimal'],['competitive','light-glass'],['high-contrast','solid'],['aurora','ink'],['standby-silk','satin'],['ember-atelier','brush-stroke'],['tideglass','cut-crystal']]){
@@ -950,6 +999,17 @@ try{
     font:parseFloat(read('.group-pace-value').fontSize)};
   });
   assert(dimensions.strip,key+' defaults to inline HP');
+  assert(await liveSample.evaluate(root=>{
+   const saved=root.style.cssText;
+   try {
+    root.style.setProperty('width','320px','important');
+    return [...root.querySelectorAll('.meter-row:not(.is-exiting) .metric')].every(cell=>{
+     const s=getComputedStyle(cell);
+     const available=cell.clientWidth-parseFloat(s.paddingRight)-parseFloat(s.paddingLeft);
+     return Array.from(cell.children).every(text=>text.offsetWidth<=available+1);
+    });
+   } finally {root.style.cssText=saved}
+  }),key+' narrow DPS label must include the entire number and unit');
   assert.equal(dimensions.gap,Number(await meter.locator('#rowGap').inputValue()),key);
   assert.equal(dimensions.panel,Number(await meter.locator('#panelSurfaceOpacity').inputValue())/100,key);
   assert(dimensions.size==='small'?dimensions.font<16:dimensions.size==='medium'?dimensions.font>=16&&dimensions.font<24:dimensions.font>=24,key+' DPS scale '+JSON.stringify(dimensions));
@@ -962,7 +1022,9 @@ try{
   await preview(shell,{path:path.join(output,'dps-'+key+'.png')});
  }
  await chooseLook('competitive');
- assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(255, 229, 102)');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'12px');
+ assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(199, 222, 242)');
+ const competitiveRadius=await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius'));
+ assert.equal(competitiveRadius,'7px');
 
  assert.equal(await liveSample.getAttribute('data-row-style'),'relay');
  assert.equal(await liveSample.getAttribute('data-header-style'),'relay');
@@ -1086,7 +1148,7 @@ try{
   return label.bottom<=row.top&&Math.abs(label.right-row.right)<1;
  }), 'meter preview column header overlaps or misaligns with the first row');
  assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
- await appearancePage('style');await meter.locator('#quick-text-size').selectOption('115');assert.equal(await meter.locator('#nameSize').inputValue(),'115');await meter.locator('#appearance-undo').click();await appearancePage('layout');await meter.locator('#percentBasis').selectOption('leader');
+ await appearancePage('text');await meter.locator('#quick-text-size').selectOption('115');assert.equal(await meter.locator('#nameSize').inputValue(),'115');await meter.locator('#appearance-undo').click();await appearancePage('layout');await meter.locator('#percentBasis').selectOption('leader');
  assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Phantom Glass');
  await meter.locator('#barShape').selectOption('original');
@@ -1098,10 +1160,11 @@ try{
 
  const sampleTick=await appearance.getAttribute('data-preview-tick');await meter.locator('#appearance-replay').click();assert.notEqual(await appearance.getAttribute('data-preview-tick'),sampleTick);
  await chooseLook('aurora');assert.equal(await appearance.getAttribute('data-bar-fill'),'ink');assert.equal(await meter.locator('[data-theme-key=aurora]').getAttribute('aria-pressed'),'true');await meter.locator('#visual-preview-size').selectOption('3');assert.equal(await appearance.locator('.meter-row:not(.is-exiting)').count(),3);await meter.locator('#visual-preview-state').selectOption('dead');await appearance.locator('.meter-row.own.dead').waitFor();await meter.locator('#visual-preview-state').selectOption('normal');await meter.locator('#visual-preview-size').selectOption('8');
- await appearancePage('style');
+ await appearancePage('customize');
  assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1,'Only one appearance category should be visible');
  assert(await meter.locator('#appearance-live-preview').isVisible(),'Preview remains visible during editing');
- await meter.locator('#appearance-pages-style-tab').press('ArrowRight');assert.equal(await meter.locator('#appearance-pages-standby-tab').getAttribute('aria-selected'),'true');await appearancePage('style');
+ await meter.locator('#appearance-pages-customize-tab').press('ArrowRight');assert.equal(await meter.locator('#appearance-pages-standby-tab').getAttribute('aria-selected'),'true');await appearancePage('bars');
+ await meter.locator('button[data-part=tune]').click();
  await preview(shell,{path:path.join(output,'dps-appearance-bars.png')});await meter.locator('#barBrightness').fill('145');await meter.locator('#barBrightness').dispatchEvent('change');assert.equal(await meter.locator('#barBrightness-visual-value').textContent(),'145');
  await chooseLook('combat',true);
  assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
@@ -1160,7 +1223,12 @@ try{
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
   await meter.locator('#theme-'+scope).selectOption('competitive');assert(!await meter.locator('#theme-full-'+scope).isChecked());
   await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
-  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='standard'&&window.testMeterPayload.prefs.barRadius===12&&window.testMeterPayload.prefs.barFill==='light-glass',scope);
+  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id,scope);
+  const activityStyle=await shell.evaluate(()=>{
+   const {meterStyle,barRadius,barFill}=window.testMeterPayload.prefs;
+   return {meterStyle,barRadius,barFill};
+  });
+  assert.deepEqual(activityStyle,{meterStyle:'standard',barRadius:parseFloat(competitiveRadius),barFill:'light-glass'},scope+' overlay should match the competitive preset preview');
   assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),'leader');assert.equal(await meter.locator('#barBasis').inputValue(),'share');assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
   assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
   await meter.locator('#theme-'+scope).selectOption('');
@@ -1174,7 +1242,7 @@ try{
  for(const width of [1107,760,420]){
   await shell.setViewportSize({width,height:999});
   await meter.locator('#meter-tab-appearance').click();
-  for(const key of ['presets','layout','style','standby']){
+  for(const key of ['presets','customize','layout','bars','text','standby']){
    await appearancePage(key);
    assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0);
    assert(await meter.locator('.appearance-preview-panel').isVisible());

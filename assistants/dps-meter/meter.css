@@ -937,18 +937,15 @@ body>.hud.detail-window.player-report{
 .meter.v-custom-gradient[data-bar-fill=gradient] .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--v-angle),var(--v-gradient-start),var(--v-gradient-end))}
 .meter[data-bar-fill=outline] .meter-row .meter-bar{background:transparent;box-shadow:inset 0 0 0 1px var(--job)}
 .meter[data-bar-fill=outline] .meter-row.dead .meter-bar{box-shadow:inset 0 0 0 1px #818894}
-.meter[data-bar-fill=pulse] .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--v-angle),#121b29,var(--job));animation:visual-pulse 2.4s ease-in-out infinite}
+.meter[data-bar-fill=pulse] .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--v-angle),#121b29,var(--job))}
 .meter[data-bar-direction=right][data-bar-shape=angle] .meter-bar{clip-path:polygon(0 0,100% 0,100% 100%,6px 100%)}
 .meter .meter-row .meter-bar{box-sizing:border-box;--fill-opacity:clamp(0,var(--bar-opacity),1);filter:var(--bar-light,none);opacity:var(--fill-opacity)}
-@keyframes visual-pulse{50%{opacity:calc(var(--fill-opacity)*.68)}}
 .meter.v-bar-radius .meter-row .meter-bar{border-radius:var(--v-bar-radius)}
 .meter:is(.v-bar-border,.v-bar-radius,[data-bar-fill=stripe],[data-bar-fill=segment]):is([data-bar-shape=original]) .meter-bar{width:calc(100% * var(--fill));transform:none;transition-property:width}
 .meter[data-bar-direction=right][data-bar-shape=original] .meter-row .meter-bar{left:auto;right:0}
 .meter[data-bar-shape=original]:not(.v-bar-border):not(.v-bar-radius):not([data-bar-fill=stripe],[data-bar-fill=segment],[data-bar-fill=outline]) .meter-bar{left:0}
 .meter .meter-row:not(.dead) .meter-bar::before,.meter .meter-row:not(.dead) .meter-bar::after{content:"";position:absolute;inset:0;border-radius:inherit}
 .meter.v-bar-border .meter-bar::before{box-shadow:inset 0 0 0 var(--v-border) color-mix(in srgb,var(--job) 88%,white)}
-.meter[data-bar-edge=line] .meter-bar::after{box-shadow:inset var(--bar-side) 0 0 var(--job)}
-.meter[data-bar-edge=glow] .meter-bar::after{box-shadow:inset 0 0 6px color-mix(in srgb,var(--job) 80%,white)}
 .meter:is([data-bar-fill=gloss],[data-bar-fill=metal],[data-bar-fill=glass]) .meter-row:not(.dead) .meter-bar::after{background:linear-gradient(rgba(255,255,255,var(--v-sheen)),transparent 34%)}
 .meter[data-row-style=flat] .meter-row:not(.dead){background:none;border-top:0;box-shadow:none}
 .meter[data-row-style=card] .meter-row:not(.dead){background:rgba(32,39,51,calc(.8 * var(--v-row-opacity)));box-shadow:inset 0 0 0 1px #b4bdcd33;border-radius:5px}
@@ -1462,14 +1459,13 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 /* Art finishes are independent of edge treatment, class color, radius and opacity.
    Static paint only: no timers, filters, remote textures or elemental animations. */
 .meter[data-bar-fill=brush-stroke] .meter-row:not(.dead) .meter-bar{background:repeating-linear-gradient(174deg,transparent 0 3px,rgba(255,255,255,calc(var(--v-texture)*.11)) 4px 5px,transparent 6px 10px,rgba(0,0,0,calc(var(--v-texture)*.18)) 11px 12px),linear-gradient(90deg,color-mix(in srgb,var(--job) 35%,#211c1b),color-mix(in srgb,var(--job) 72%,#211c1b));box-shadow:none}
-.meter[data-bar-fill=brush-stroke] .meter-row:not(.dead) .meter-bar::before{background:linear-gradient(176deg,transparent 15%,rgba(255,255,255,calc(var(--v-texture)*.14)) 18%,transparent 24% 75%,rgba(0,0,0,calc(var(--v-texture)*.18)) 82%,transparent 90%);pointer-events:none}
 .meter[data-bar-fill=cut-crystal] .meter-row:not(.dead) .meter-bar{background:linear-gradient(180deg,color-mix(in srgb,var(--job) 65%,#aebecd),color-mix(in srgb,var(--job) 50%,#172333) 48%,color-mix(in srgb,var(--job) 75%,#253448) 49%,color-mix(in srgb,var(--job) 44%,#182335));box-shadow:none}
 .meter[data-bar-fill=cut-crystal] .meter-row:not(.dead) .meter-bar::before{background:linear-gradient(125deg,transparent 0 12%,rgba(255,255,255,calc(var(--v-texture)*.24)) 12% 25%,transparent 25% 42%,rgba(0,0,0,calc(var(--v-texture)*.24)) 42% 53%,rgba(255,255,255,calc(var(--v-texture)*.3)) 53% 66%,transparent 66% 85%,rgba(255,255,255,calc(var(--v-texture)*.15)) 85%);pointer-events:none}
 .meter[data-bar-fill=cut-crystal] .meter-row:not(.dead) .meter-bar::after{background:linear-gradient(180deg,rgba(255,255,255,calc(var(--v-sheen)*.5)),transparent 22% 76%,rgba(255,255,255,calc(var(--v-sheen)*.25)));pointer-events:none}
-.meter .meter-elemental-edge{display:none;position:absolute;inset:0 0 0 auto;width:calc(12px + 20px * var(--v-edge-intensity));max-width:100%;height:100%;pointer-events:none;opacity:calc(var(--v-edge-opacity)*var(--v-edge-intensity));background-position:right center;background-size:100% 100%;background-repeat:no-repeat;border-radius:inherit}
+.meter .meter-elemental-edge{display:none;position:absolute;inset:0 0 0 auto;width:var(--tip-width);max-width:100%;height:100%;pointer-events:none;opacity:var(--v-edge-opacity);background-position:right center;background-size:100% 100%;background-repeat:no-repeat;border-radius:inherit}
 .meter:is([data-bar-edge=fire],[data-bar-edge=water]) .meter-row:not(.dead) .meter-elemental-edge:not([hidden]){display:block}
-.meter[data-bar-edge=fire] .meter-elemental-edge{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2032%22%20preserveAspectRatio%3D%22xMaxYMid%20meet%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22f%22%3E%3Cstop%20stop-color%3D%22%23bc4421%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%22.65%22%20stop-color%3D%22%23f28a38%22%20stop-opacity%3D%22.8%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ffdf98%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23f)%22%20d%3D%22M0%2027C12%2027%2017%2019%2014%2013c7%203%209%202%2010-7%205%205%207%2011%204%2015%207-4%209-9%209-15%204%207%203%2017-2%2023H0Z%22%2F%3E%3Cpath%20d%3D%22M15%2028c9-1%2015-7%2016-14%205%206%203%2010%202%2014%22%20fill%3D%22none%22%20stroke%3D%22%23ffe4aa%22%20stroke-opacity%3D%22.85%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%209l1-3M32%204l1-2%22%20stroke%3D%22%23ffc77f%22%20stroke-width%3D%221.3%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E")}
-.meter[data-bar-edge=water] .meter-elemental-edge{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2032%22%20preserveAspectRatio%3D%22xMaxYMid%20meet%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22w%22%3E%3Cstop%20stop-color%3D%22%23307f99%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%22.7%22%20stop-color%3D%22%2364c9dd%22%20stop-opacity%3D%22.65%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23aaf2f5%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23w)%22%20d%3D%22M0%2027c10%200%2015-2%2019-9%205-9%2014-10%2018-4-6-1-10%203-8%208%203%204%207%202%2011-1v9H0Z%22%2F%3E%3Cpath%20d%3D%22M7%2027c7-1%2013-7%2017-13%204-5%209-6%2013-1-5-1-8%202-8%206%22%20fill%3D%22none%22%20stroke%3D%22%23ccfaff%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M25%206l2-3M35%207l2-2%22%20stroke%3D%22%23a9eff7%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E")}
+.meter[data-bar-edge=fire] .meter-elemental-edge{background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 44 32%22 preserveAspectRatio=%22none%22%3E%3Cdefs%3E%3ClinearGradient id=%22a%22%3E%3Cstop stop-color=%22%23ba2011%22 stop-opacity=%220%22/%3E%3Cstop offset=%22.5%22 stop-color=%22%23ef5422%22/%3E%3Cstop offset=%22.84%22 stop-color=%22%23ffa436%22/%3E%3Cstop offset=%221%22 stop-color=%22%23fffaba%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill=%22url%28%23a%29%22 d=%22M0 31Q15 25 22 27Q10 21 7 12C16 23 27 14 20 3Q26 5 32 16Q38 8 30 0Q40 4 40 13L44 8V32Z%22/%3E%3Cpath fill=%22%23ffec9f%22 d=%22M14 29Q29 30 28 17Q36 21 33 27Q43 20 40 12Q49 30 33 31Z%22/%3E%3Cpath fill=%22none%22 stroke=%22%23fff2b8%22 stroke-width=%221%22 d=%22M11 25Q24 25 23 13M27 7Q33 13 32 18M28 28Q35 26 37 18%22/%3E%3Cpath fill=%22%23ffb74d%22 d=%22M9 20l-4-4 1 3zM15 14l-3-6 4 4zM37 9l-1-6 3 4zM31 23l-3-5 4 4z%22/%3E%3C/svg%3E")}
+.meter[data-bar-edge=water] .meter-elemental-edge{background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 44 32%22 preserveAspectRatio=%22none%22%3E%3Cdefs%3E%3ClinearGradient id=%22a%22 x2=%22.8%22 y2=%22.6%22%3E%3Cstop stop-color=%22%233bd5ff%22 stop-opacity=%220%22/%3E%3Cstop offset=%22.66%22 stop-color=%22%2335b3d2%22/%3E%3Cstop offset=%221%22 stop-color=%22%23116791%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill=%22url%28%23a%29%22 d=%22M0 31C21 28 21 0 39 9Q27 8 32 18Q35 25 44 14V32Z%22/%3E%3Cpath d=%22M1 31C24 25 22 1 39 9C23 12 37 29 44 14M12 30Q25 27 28 19Q34 30 43 22%22 fill=%22none%22 stroke=%22%23bef8ff%22 stroke-width=%221.4%22/%3E%3Cpath d=%22M17 22Q27 1 36 7M16 31Q28 26 29 24Q38 31 44 25%22 fill=%22none%22 stroke=%22%2373e7ff%22/%3E%3Cg fill=%22%23e5ffff%22%3E%3Ccircle cx=%2236%22 cy=%224%22 r=%221.4%22/%3E%3Ccircle cx=%2224%22 cy=%226%22 r=%221%22/%3E%3Ccircle cx=%2220%22 cy=%2211%22 r=%22.7%22/%3E%3C/g%3E%3C/svg%3E")}
 .meter[data-bar-direction=right] .meter-elemental-edge{inset:0 auto 0 0;transform:scaleX(-1)}
 /* Use actual fill width on elemental edges, including the original shape. */
 .meter:is([data-bar-edge=fire],[data-bar-edge=water])[data-bar-shape=original] .meter-row .meter-bar{inset:0 auto 0 0;width:calc(100% * var(--fill));transform:none;transition-property:width}
@@ -1663,26 +1659,6 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
  .meter[data-row-style=relay] .meter-row .player-deaths{display:none}
  .meter[data-row-style=relay][data-cp-presentation=marker] .meter-row .power:not(:empty)::before{margin-right:3px}
 }
-/* Preset swatches reflect the revised materials, rather than sharing a generic
-   gradient. They are static CSS and never create extra live meter instances. */
-.theme-gallery [data-theme-preview=original] .theme-thumb{background:#17212d}
-.theme-gallery [data-theme-preview=original] .theme-thumb span{border-radius:1px;background:linear-gradient(90deg,#3b5066,var(--thumb-a));box-shadow:inset 0 -1px #bd9a6566}
-.theme-gallery [data-theme-preview=original] .theme-thumb span:nth-child(2){background:linear-gradient(90deg,#564b3d,var(--thumb-b))}
-.theme-gallery [data-theme-preview=phantom] .theme-thumb{background:#102530}
-.theme-gallery [data-theme-preview=phantom] .theme-thumb span{border-radius:4px;height:5px;opacity:.9;background:linear-gradient(180deg,#d5e9f2aa,var(--thumb-a) 55%,#4b6c80);box-shadow:inset 0 1px #ffffff77}
-.theme-gallery [data-theme-preview=phantom] .theme-thumb span:nth-child(2){background:linear-gradient(180deg,#d9e7f3aa,var(--thumb-b) 55%,#596a85)}
-.theme-gallery [data-theme-preview=aether] .theme-thumb{background:#241e18}
-.theme-gallery [data-theme-preview=aether] .theme-thumb span{border-radius:1px;background:linear-gradient(120deg,#50402a,var(--thumb-a));box-shadow:inset 0 -1px #dfb576;opacity:1}
-.theme-gallery [data-theme-preview=aether] .theme-thumb span:nth-child(2){background:linear-gradient(120deg,#35433f,var(--thumb-b))}
-.theme-gallery [data-theme-preview=obsidian] .theme-thumb{background:#0f141a}
-.theme-gallery [data-theme-preview=obsidian] .theme-thumb span{height:3px;opacity:.85;background:linear-gradient(180deg,#252c34,#252c34 66%,var(--thumb-a) 66%)}
-.theme-gallery [data-theme-preview=monochrome] .theme-thumb{background:#111214}
-.theme-gallery [data-theme-preview=monochrome] .theme-thumb span{height:5px;border-radius:1px;background:#a8a9ab;outline:1px solid #e9e9e966;outline-offset:-1px}
-.theme-gallery [data-theme-preview=monochrome] .theme-thumb span:nth-child(2),.theme-gallery [data-theme-preview=monochrome] .theme-thumb span:nth-child(3){background:#a8a9ab}
-.theme-gallery [data-theme-preview=eclipse] .theme-thumb{background:#0c0918}
-.theme-gallery [data-theme-preview=eclipse] .theme-thumb span{height:4px;background:#26213a;box-shadow:inset -2px 0 #b8a5fa,inset 0 -1px #a99ddd}
-.theme-gallery [data-theme-preview=eclipse] .theme-thumb span:nth-child(2){background:#192b36;box-shadow:inset -2px 0 #90c7e0,inset 0 -1px #90c7e0}
-
 /* Encounter headers use independent surface alpha. Text, markers and the HP
    fill keep their contrast when the player turns off the panel background. */
 .meter:not(.is-standby){
@@ -1739,91 +1715,145 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
 .meter[data-header-style=relay]:not([data-group-dps-size=small]) .party-values .party-now{font-size:var(--required-size)}
 .meter:not(.is-standby) .group-pace .group-pace-right:where(:not(:has(> :not([hidden]):not(:empty)))){display:none}
 
-/* Ledger gives the clock a fixed leading position and pairs the live and
-   required rates with their averages on the same baseline when space permits. */
+/* Built-in encounter headers. Keep the same left/right reading order across
+   skins, including encounters without a timer or with partial group data. */
+.meter.themed-header:not(.is-standby){
+ --title-size:15px;
+ --caption:color-mix(in srgb,var(--gold) 24%,#adbacc);
+ --divider:color-mix(in srgb,var(--gold) 16%,transparent);
+ --deck:linear-gradient(112deg,var(--header-glint),transparent 73%);
+ --pace-size:19px;
+ --required-size:15px;
+ font-variant-numeric:tabular-nums lining-nums;
+}
+.meter.themed-header[data-group-dps-size=small]{--pace-size:13px;--required-size:12px}
+.meter.themed-header[data-group-dps-size=large]{--pace-size:24px;--required-size:17px}
+.meter.themed-header:not(.is-standby,.collapsed) .meter-header .meter-summary{
+ box-sizing:border-box;min-height:var(--title-height,32px);gap:8px;padding-block:4px;
+ border-bottom:1px solid var(--divider);
+ background-image:var(--deck);
+}
+.meter.themed-header:not(.is-standby) .meter-header .meter-summary .target{
+ font-family:var(--v-font,"Segoe UI Variable","Segoe UI",sans-serif);
+ font-size:calc(var(--title-size) * var(--v-header-size,1));
+ font-weight:700;letter-spacing:-.018em;line-height:1.32;color:var(--title-color,#f3f6fb);
+ text-shadow:0 1px 3px #020611aa;
+}
+.meter.themed-header:not(.is-standby) .meter-summary .attempt{color:var(--caption);font-size:10px;font-weight:500}
+.meter.themed-header .meter-summary .clock{font-weight:650;letter-spacing:.012em;font-size:12px}
+.meter.themed-header .meter-summary .total{font-size:11px;font-weight:550}
+.meter.themed-header .meter-header .group-pace:not([hidden]){
+ display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);align-items:center;
+ gap:6px;padding:5px var(--inset,8px);border:0;line-height:1.25;
+}
+.meter.themed-header .meter-header .group-pace :is(.group-pace-main,.group-pace-right){
+ display:flex;flex-flow:row wrap;align-items:baseline;gap:2px 6px;
+}
+.meter.themed-header .meter-header .group-pace-right{justify-content:flex-end}
+.meter.themed-header .group-pace :is(.group-pace-label,.group-pace-required-label){
+ flex-basis:100%;color:var(--caption);font-weight:550;letter-spacing:.012em
+}
+.meter.themed-header .meter-header .group-pace-value[data-quality=unknown]{color:#f4f7fd}
+.meter.themed-header .meter-header .group-pace-value{font-weight:700;letter-spacing:-.025em}
+.meter.themed-header .group-pace :is(.group-pace-status,.group-pace-need){white-space:nowrap}
+.meter.themed-header .group-pace :is(.group-pace-need:empty,.group-pace-average:empty){display:none}
+.meter.themed-header .group-pace .group-pace-status{font-size:calc(11px * var(--v-small-size,1));font-weight:600}
+.meter.themed-header .group-pace .group-pace-need{font-size:calc(10px * var(--v-small-size,1))}
+.meter.themed-header .group-pace-right:has(.group-pace-required[hidden]) .group-pace-status{
+ padding:3px 7px;background:var(--header-glint);border-radius:4px
+}
+.meter.themed-header[data-group-dps-size=small] .meter-header .group-pace:not([hidden]){
+ display:flex;flex-wrap:wrap;justify-content:space-between;padding-block:4px;gap:3px 5px
+}
+.meter.themed-header[data-group-dps-size=small] .group-pace :is(.group-pace-label,.group-pace-required-label){flex-basis:auto}
+.meter.themed-header[data-group-dps-size=small] .group-pace-right:has(.group-pace-required:not([hidden])){
+ flex:1 0 100%;justify-content:flex-start
+}
+.meter.themed-header[data-group-dps-size=small] .group-pace-required:not([hidden]){margin-right:auto}
+.meter.themed-header.raid-focus:not(.is-standby) .meter-prediction{
+ font:600 clamp(10px,calc(11.5px * var(--v-number-size,1)),14px)/1.45 var(--v-number-font,"Segoe UI",sans-serif);
+ font-variant-numeric:tabular-nums;letter-spacing:0;padding-block:3px;
+}
+.meter.themed-header.raid-focus .meter-prediction .enrage{font-size:inherit}
+.meter.themed-header .meter-prediction .enrage:not([data-quality]){color:var(--gold)}
+.meter.themed-header.hp-strip .hp-track{box-shadow:inset 0 0 0 1px #ffffff0e}
+.meter.themed-header.hp-strip .hp-labels{
+ font-family:var(--v-number-font,"Segoe UI",sans-serif);font-weight:600;text-shadow:0 1px 2px #060912de;
+}
+.meter.themed-header.hp-strip .hp-labels .hp-numbers{font-weight:550;letter-spacing:0}
+.meter.themed-header .boss-stagger .stagger-track{height:3px}
+.meter.themed-header .meter-head{color:var(--caption);font-size:10px;letter-spacing:.018em;background:transparent;height:20px}
+.meter.themed-header .meter-head .sort-button{font-weight:550}
+.meter.themed-header .meter-row:not(.dead) .rank{font:600 11px/1 var(--v-number-font,"Segoe UI",sans-serif);font-variant-numeric:tabular-nums}
+.meter.themed-header .meter-row :is(.power,.share){font-weight:500}
+.meter.themed-header[data-cp-presentation=badge] .meter-row .power:not(:empty){
+ border:0;border-radius:3px;background:#070e1b59;box-shadow:inset 0 0 0 1px #ffffff18
+}
+.meter.themed-header:not([data-text-shadow=outline]) .meter-row:not(.dead) .class-icon{border-radius:4px}
+.meter.themed-header .meter-footer{border-top:1px solid var(--divider);font-variant-numeric:tabular-nums}
+.meter.themed-header .meter-footer .telemetry-heading{color:var(--caption);font-weight:500}
+.meter.themed-header.narrow:not(.is-standby){--title-size:13px}
+.meter.themed-header.narrow:not(.is-standby,.collapsed) .meter-header .meter-summary{gap:5px}
+
+/* Ledger and Obsidian deliberately use less ornament. */
 .meter[data-header-style=ledger] .meter-summary .clock{
- order:-1;padding-right:8px;border-right:1px solid var(--header-rule);font-variant-numeric:tabular-nums
+ order:-1;padding-right:9px;border-right:1px solid var(--header-rule);color:var(--gold)
 }
-.meter[data-header-style=ledger] .meter-summary{border-bottom-color:var(--header-rule)}
-.meter[data-header-style=ledger] .group-pace{background:linear-gradient(90deg,var(--header-glint),transparent)}
-.meter[data-header-style=ledger]:not([data-group-dps-size=small]) :is(.group-pace-main,.group-pace-right){
- flex-flow:row wrap;align-items:baseline;gap:1px 6px;
+.meter.themed-header[data-header-style=minimal]:not(.is-standby){
+ --title-size:13px;--title-height:26px;--deck:none;--divider:transparent;--hp-radius:1px
 }
-.meter[data-header-style=ledger] .group-pace-right{justify-content:flex-end}
-.meter[data-header-style=ledger]:not([data-group-dps-size=small]) :is(.group-pace-label,.group-pace-required-label){flex-basis:100%}
+.meter[data-header-style=minimal] .meter-header .group-pace:not([hidden]){padding-block:2px}
+.meter.themed-header[data-header-style=minimal] .meter-header .meter-summary .target{font-weight:600;letter-spacing:0}
 
-/* Frost floats the encounter and pace separately above the glass gauges. */
-.meter:is([data-header-style=frost],[data-header-style=tide]):not(.is-standby) .meter-header{background:transparent}
-.meter[data-header-style=frost]:not(.is-standby) :is(.meter-summary,.group-pace){
- margin:4px 4px 0;border:1px solid var(--header-rule);border-radius:9px;
- background:linear-gradient(115deg,var(--header-glint),transparent 70%),var(--header-base);
+/* A single sheet of glass with the reflection aligned across the title. */
+.meter.themed-header[data-header-style=frost]:not(.is-standby){
+ --hp-radius:5px;--hp-inset:8px;--title-color:#e4f5ff;
+ --deck:linear-gradient(114deg,#84cbeb13 16%,#bfebff20 37%,transparent 37.6%,#a7dbff0c 78%,transparent)
 }
-.meter[data-header-style=frost] .meter-summary .clock{padding:2px 7px;border-radius:6px;background:var(--header-glint)}
-.meter[data-header-style=frost]{--hp-radius:7px;--hp-inset:8px}
+.meter.themed-header[data-header-style=frost] .meter-header{box-shadow:inset 0 1px #dcf8ff42}
+.meter.themed-header[data-header-style=frost] .meter-summary .clock{color:#c0efff}
+.meter[data-header-style=frost] .meter-row:not(.dead){box-shadow:inset 0 1px #caefff18,inset 0 -1px #050c1880}
 
-/* Aether keeps the gilded trim and a distinct title, with a centered crest. */
-.meter[data-header-style=fantasy]:not(.is-standby) .meter-header{
- background:linear-gradient(100deg,var(--header-glint),transparent 55%,var(--header-glint)),var(--header-base);
- border-bottom:1px solid var(--header-rule)
+/* Local crest silhouettes take their ink from the player's accent. */
+.meter.themed-header:not(.narrow,.collapsed,.is-standby):is([data-header-style=fantasy],[data-header-style=forge],[data-header-style=eclipse],[data-header-style=tide]) .meter-summary .target::before{
+ content:"";display:inline-block;vertical-align:-.13em;margin-right:7px;width:1.03em;height:1.03em;
+ background:linear-gradient(#fff9e8,var(--gold) 48%,color-mix(in srgb,var(--gold) 68%,#161d2d));
+ mask:var(--crest) center/contain no-repeat
 }
-.meter[data-header-style=fantasy] .meter-summary{position:relative;min-height:35px;border-color:var(--header-rule)}
-.meter[data-header-style=fantasy] .meter-summary::after{
- content:"";position:absolute;left:50%;bottom:-3px;width:5px;height:5px;background:var(--gold);transform:rotate(45deg)
+.meter.themed-header[data-header-style=fantasy]:not(.is-standby){
+ --title-size:16px;--title-color:#fbe6bf;--title-height:34px;--hp-radius:2px;
+ --crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 0l4 10-4 13-4-13zm0 5-2 5 2 6 2-6zM0 4l7 4 1 5-5-3zm24 0-7 4-1 5 5-3zM4 13l4 2 2 5zm16 0-4 2-2 5z'/%3E%3C/svg%3E");
+ --deck:linear-gradient(112deg,#ffd07a18,#cf915b06 62%,transparent)
 }
-.meter[data-header-style=fantasy] .meter-summary .target{font:600 calc(17px * var(--v-header-size,1))/1.15 Georgia,serif;color:var(--gold)}
-.meter[data-header-style=fantasy] .group-pace{padding-block:7px;border:0}
-.meter[data-header-style=fantasy] .group-pace-right{border-left:1px solid var(--header-rule);padding-left:6px}
-.meter[data-header-style=fantasy]{--hp-radius:1px}
+.meter.themed-header[data-header-style=fantasy] .meter-header{box-shadow:inset 0 1px #f1c58363}
+.meter.themed-header[data-header-style=fantasy] .group-pace-right{border-left:1px solid var(--divider);padding-left:6px}
+.meter.themed-header[data-header-style=split]:not(.is-standby){--hp-radius:0px;--deck:none;--divider:#ffffff32}
+.meter.themed-header[data-header-style=split] .group-pace-right{padding-left:6px;border-left:1px solid var(--divider)}
+.meter.themed-header[data-header-style=split] .meter-header .group-pace-label{color:#fff}
+.meter.themed-header[data-header-style=split] .meter-row:nth-child(odd) .meter-track{box-shadow:inset 0 1px #ffffff10}
 
-/* Minimal keeps the clock, rate and HP legible on an open panel. */
-.meter[data-header-style=minimal] .meter-header .meter-summary{min-height:24px;padding-block:1px;border:0}
-.meter[data-header-style=minimal] .meter-summary .target{font-size:calc(13px * var(--v-header-size,1))}
-.meter[data-header-style=minimal] .group-pace{border:0;padding-block:1px}
-.meter[data-header-style=minimal]{--hp-radius:0px}
-.meter:is([data-header-style=minimal],[data-header-style=frost],[data-header-style=tide]) :is(.meter-summary,.group-pace,.meter-prediction,.boss-stagger){
- text-shadow:0 1px 2px #000,0 0 4px #000
+.meter.themed-header[data-header-style=eclipse]:not(.is-standby){
+ --title-color:#eae3ff;--hp-radius:5px;--hp-inset:8px;
+ --deck:radial-gradient(ellipse 52% 140% at 7% -25%,#b793ff30,transparent),linear-gradient(107deg,#60489a19,transparent);
+ --crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M14 1A11 11 0 1 0 23 15 10 10 0 0 1 14 1M17 3l1.5 5L23 10l-4.5 1.5L17 16l-1.5-4.5L11 10l4.5-2z'/%3E%3C/svg%3E")
 }
-
-/* Monochrome divides the two scores evenly and keeps status colors intact. */
-.meter[data-header-style=split] .meter-summary{border-bottom:2px solid var(--gold)}
-.meter[data-header-style=split]:not([data-group-dps-size=small]) .group-pace{grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:0}
-.meter[data-header-style=split] :is(.group-pace-main,.group-pace-right){padding:6px 8px}
-.meter[data-header-style=split] .group-pace-right{border-left:1px solid var(--header-rule);background:var(--header-glint)}
-.meter[data-header-style=split] :is(.group-pace-label,.group-pace-required-label){text-transform:uppercase;letter-spacing:.06em;color:white}
-.meter[data-header-style=split]{--hp-radius:0px}
-
-/* Eclipse centers the live rate above the required pace. */
-.meter[data-header-style=eclipse]:not(.is-standby) .meter-header{
- background:radial-gradient(ellipse at 50% 100%,var(--header-glint),transparent 74%),var(--header-base)
+.meter.themed-header[data-header-style=eclipse] .group-pace-value{text-shadow:0 0 9px var(--header-rule)}
+.meter.themed-header[data-header-style=forge]:not(.is-standby){
+ --title-color:#ffe6cd;--hp-radius:2px;
+ --deck:linear-gradient(112deg,#d86d3524,transparent 55%),repeating-linear-gradient(116deg,transparent 0 8px,#ffdb9f05 8px 9px);
+ --crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 23C-3 18 7 9 5 6l5 4Q14 5 11 0q8 4 6 13l4-5q4 11-7 15 4-6-1-11 0 4-3 5-3 2-1 6'/%3E%3C/svg%3E")
 }
-.meter[data-header-style=eclipse]:not([data-group-dps-size=small]) .group-pace{
- grid-template-columns:1fr;justify-items:center;gap:4px;border-color:var(--header-rule)
+.meter.themed-header[data-header-style=forge] .meter-header{box-shadow:inset 2px 0 var(--gold)}
+.meter.themed-header[data-header-style=tide]:not(.is-standby){
+ --title-color:#d6fffa;--hp-radius:8px;--hp-inset:9px;
+ --deck:radial-gradient(ellipse 80% 160% at 10% 140%,#2db4b42b,transparent);
+ --crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1 17Q9 0 21 8 10 5 12 13q2 6 11 0-4 10-14 5-4-3-8-1M0 20Q4 17 9 20T23 18Q18 25 9 22T0 20'/%3E%3C/svg%3E")
 }
-.meter[data-header-style=eclipse] .group-pace-main{align-items:center;text-align:center}
-.meter[data-header-style=eclipse] .group-pace-right{flex-flow:row wrap;justify-content:center;align-items:baseline;gap:2px 7px}
-.meter[data-header-style=eclipse] .group-pace-value{letter-spacing:.015em;text-shadow:0 0 12px var(--header-rule)}
-.meter[data-header-style=eclipse]{--hp-radius:12px;--hp-inset:10px}
-
-/* Forge places the live readout against a copper edge with a cut end. */
-.meter[data-header-style=forge] .meter-summary{border-left:4px solid var(--gold);border-bottom:0}
-.meter[data-header-style=forge]:not([data-group-dps-size=small]) .group-pace{padding:0;gap:4px}
-.meter[data-header-style=forge] .group-pace-main{
- padding:5px 16px 5px 10px;background:linear-gradient(105deg,var(--header-glint) 90%,transparent 90%);
+.meter.themed-header[data-header-style=tide] .meter-row:not(.dead){box-shadow:inset 0 1px #bdfffa1c,inset 0 -1px #071c2480}
+.meter.themed-header[data-header-style=portrait]:not(.is-standby){
+ --title-size:17px;--title-height:38px;--title-color:#fff1de;--deck:none
 }
-.meter[data-header-style=forge] .group-pace-right{padding:4px 8px}
-.meter[data-header-style=forge] .group-pace-label{color:var(--gold);font-weight:650}
-.meter[data-header-style=forge]{--hp-radius:1px}
-
-/* Tide uses a rounded title ribbon and a fine waterline below the rates. */
-.meter[data-header-style=tide]:not(.is-standby) .meter-summary{
- margin:4px 4px 0;padding-inline:12px;min-height:30px;border:0;border-radius:18px;
- background:linear-gradient(90deg,var(--header-glint),transparent),var(--header-base)
-}
-.meter[data-header-style=tide] .meter-summary .target{color:var(--gold)}
-.meter[data-header-style=tide] .group-pace{
- margin:0 10px 5px;padding-inline:4px;border-bottom:1px solid var(--header-rule);
-}
-.meter[data-header-style=tide]{--hp-radius:14px;--hp-inset:10px}
+.meter.themed-header[data-header-style=relay] .meter-header .meter-summary{--title-height:27px;--deck:none}
 .meter.strong-ink:not(.is-standby) :is(.meter-header,.hp-labels){background-color:#0b1322e8}
 
 .meter[data-header-style=tide] .meter-header:has(.meter-update-indicator:not([hidden])) .meter-summary{padding-right:27px}
@@ -2234,6 +2264,242 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 @keyframes aura-stars{to{transform:translateX(137px)}}
 @keyframes aura-feather{to{transform:translate(94px,-52px)}}
 @keyframes aura-wisp{45%{transform:translate(62px,-5px)}75%{transform:translate(103px,3px)}to{transform:translateX(137px)}}
+
+/* Keep the required rate and its verdict on separate lines irrespective of
+   digit count. Narrow/oversized text can wrap without hiding a measurement. */
+.meter.themed-header:not([data-group-dps-size=small]) .meter-header .group-pace-right:has(.group-pace-required:not([hidden])){
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+}
+.meter.themed-header:not([data-group-dps-size=small]) .group-pace-right .group-pace-required-label{grid-area:1/2}
+.meter.themed-header:not([data-group-dps-size=small]) .group-pace-right .group-pace-required{grid-area:2/2}
+.meter.themed-header:not([data-group-dps-size=small]) .group-pace-right .group-pace-status{grid-area:1/1}
+.meter.themed-header:not([data-group-dps-size=small]) .group-pace-right .group-pace-need{grid-area:2/1;white-space:normal}
+.meter.themed-header:not([data-group-dps-size=small]) .meter-header .group-pace-main .group-pace-label{flex-basis:auto}
+.meter.themed-header:not([data-group-dps-size=small]) .meter-header .group-pace-main .group-pace-value{order:2;flex-basis:100%}
+.meter.themed-header:not([data-group-dps-size=small]) .meter-header .group-pace-main .group-pace-average{font-weight:500}
+.meter.themed-header:is(.narrow,.wide-type):not([data-group-dps-size=small]) .meter-header .group-pace-right:has(.group-pace-required:not([hidden])){display:flex}
+.meter.themed-header:is(.narrow,.wide-type):not([data-group-dps-size=small]) .group-pace-right .group-pace-required-label{flex-basis:auto}
+.meter.themed-header .meter-header .group-pace-right .group-pace-status{white-space:normal;overflow:visible}
+.meter.themed-header .meter-header .group-pace-value{overflow:visible}
+.meter.themed-header.hp-strip .target-hp .hp-track{
+ background:color-mix(in srgb,var(--v-relay-hp-color) 12%,#0d131cc7);
+ box-shadow:inset 0 1px #ffffff15,inset 0 -1px #02081340;
+}
+.meter.themed-header.hp-strip .hp-pace-marker{
+ width:5px;translate:-2px 0;background:linear-gradient(white 0 22%,transparent 22% 79%,white 79%);
+ clip-path:polygon(0 0,100% 0,50% 22%,50% 78%,100% 100%,0 100%,50% 78%,50% 22%);box-shadow:none
+}
+.meter.themed-header.hp-strip .target-hp .target-hp-fill{
+ box-shadow:inset 0 1px #fff4,inset 0 -1px #0003,inset -2px 0 #fff4
+}
+.meter.themed-header .meter-header .meter-summary .target{font-kerning:normal}
+.meter.themed-header:not(.is-standby) .meter-row .player .power{font-weight:500}
+.meter.themed-header:not(.is-standby) .meter-row .name{letter-spacing:var(--v-letter,0)}
+.meter.themed-header[data-header-style=split] .class-icon{filter:grayscale(1)}
+.meter.themed-header:not(.is-standby) .meter-summary .clock{font-variant-numeric:tabular-nums}
+
+/* Meter materials. Preserve transform interpolation on plain bars, but use real
+   width on patterned surfaces so the grain and the bevel never stretch. */
+.meter[data-bar-shape=original]:is([data-bar-fill=brush-stroke],[data-bar-fill=metal],[data-bar-fill=cut-crystal],[data-bar-fill=deep-gem],[data-bar-fill=carbon],[data-bar-fill=ink],[data-bar-fill=frosted],[data-bar-fill=velvet],[data-bar-fill=satin]) .meter-row .meter-bar{
+ width:calc(100% * var(--fill));transform:none;transition-property:width
+}
+.meter[data-bar-direction=right][data-bar-shape=original]:is([data-bar-fill=brush-stroke],[data-bar-fill=metal],[data-bar-fill=cut-crystal],[data-bar-fill=deep-gem],[data-bar-fill=carbon],[data-bar-fill=ink],[data-bar-fill=frosted],[data-bar-fill=velvet],[data-bar-fill=satin]) .meter-row:not(.dead) .meter-bar{left:auto;right:0}
+.meter .meter-row:not(.dead) .meter-bar{
+ --low:color-mix(in srgb,var(--job) 28%,#09101e);
+ --mid:color-mix(in srgb,var(--job) 66%,#121927);
+ --high:color-mix(in srgb,var(--job) 76%,white);
+ --shade:rgb(0 6 20 / calc(.62 * var(--grain-depth)));
+ --gleam:rgb(255 255 255 / calc(.58 * var(--v-sheen)));
+ --fiber:rgb(255 255 255 / calc(.22 * var(--v-texture)));
+ --etch:rgb(0 4 13 / calc(.32 * var(--v-texture)));
+ overflow:hidden
+}
+.meter[data-bar-fill=solid] .meter-row:not(.dead) .meter-bar{background:var(--mid)}
+.meter[data-bar-fill=gradient]:not(.v-custom-gradient) .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--v-angle),var(--low),color-mix(in srgb,var(--job) 46%,#111a26) 45%,var(--mid))}
+.meter[data-bar-fill=outline] .meter-row:not(.dead) .meter-bar{box-shadow:inset 0 0 0 1px var(--mid),inset 0 1px var(--high)}
+.meter[data-bar-fill=minimal] .meter-row:not(.dead) .meter-bar{background:color-mix(in srgb,var(--job) 16%,transparent);box-shadow:inset 0 -2px var(--mid)}
+.meter[data-bar-fill=ink] .meter-row:not(.dead) .meter-bar::after{width:1px;background:var(--high)}
+.meter[data-bar-fill=gloss] .meter-row:not(.dead) .meter-bar{
+ background:radial-gradient(ellipse 65% 90% at 38% 0%,var(--gleam),transparent),linear-gradient(176deg,transparent 45%,var(--shade) 47%,transparent 88%),var(--mid)
+}
+.meter[data-bar-fill=metal] .meter-row:not(.dead) .meter-bar{
+ background:repeating-linear-gradient(179deg,var(--fiber),transparent 1px,var(--etch) 2px,transparent 3px 5px),
+ repeating-linear-gradient(91deg,transparent,var(--gleam) 36px,transparent 65px,var(--shade) 113px,transparent 154px),
+ linear-gradient(var(--high),var(--low) 37%,var(--mid) 64%,var(--low));box-shadow:inset 0 1px #fff5,inset 0 -1px #0007
+}
+.meter[data-bar-fill=glass] .meter-row:not(.dead) .meter-bar{
+ background:linear-gradient(112deg,transparent 14%,var(--gleam) 14.4%,transparent 38%),linear-gradient(175deg,#fff1,transparent 54%,var(--shade)),linear-gradient(180deg,var(--mid),var(--low) 76%,var(--mid));box-shadow:inset 0 1px #ffffff36,inset 0 -1px #ffffff18
+}
+.meter[data-bar-fill=light-glass] .meter-row:not(.dead) .meter-bar{
+ background:linear-gradient(170deg,#fff2,transparent 50%,var(--shade)),color-mix(in srgb,var(--job) 42%,transparent);box-shadow:inset 0 1px var(--gleam)
+}
+.meter[data-bar-fill=satin] .meter-row:not(.dead) .meter-bar{
+ background:radial-gradient(ellipse 66% 190% at 28% -15%,var(--mid),transparent),linear-gradient(152deg,var(--shade),var(--low) 52%,var(--mid) 83%,var(--low))
+}
+.meter[data-bar-fill=velvet] .meter-row:not(.dead) .meter-bar{
+ background:repeating-linear-gradient(62deg,var(--etch),transparent 1px 2px),radial-gradient(ellipse 45% 150% at 76% 110%,var(--mid),transparent),linear-gradient(110deg,var(--low),var(--shade) 55%,var(--low)),var(--low)
+}
+.meter[data-bar-fill=brush-stroke] .meter-row:not(.dead) .meter-bar{
+ background:radial-gradient(ellipse 55% 60% at 63% 55%,var(--mid),transparent),linear-gradient(174deg,var(--shade),var(--mid) 35%,var(--low))
+}
+/* Fixed-pitch material tiles keep their proportions as damage changes. */
+.meter[data-bar-fill=satin] .meter-row:not(.dead) .meter-bar::before{
+ background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 146 28%22 preserveAspectRatio=%22none%22%3E%3Cg fill=%22none%22 stroke=%22%23fff%22 stroke-width=%22.6%22 opacity=%22.48%22%3E%3Cpath d=%22M0 2Q37 6 76 3T146 2M0 5Q37 9 76 6T146 5M0 8Q37 12 76 9T146 8M0 11Q37 15 76 12T146 11M0 14Q37 18 76 15T146 14M0 17Q37 21 76 18T146 17M0 20Q37 24 76 21T146 20M0 23Q37 27 76 24T146 23%22/%3E%3C/g%3E%3C/svg%3E") 0 center/146px 100% repeat-x;opacity:var(--v-texture)
+}
+.meter[data-bar-fill=brush-stroke] .meter-row:not(.dead) .meter-bar::before{
+ background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 190 32%22 preserveAspectRatio=%22none%22%3E%3Cg fill=%22%23ffeeca%22%3E%3Cpath d=%22M0 7Q43 9 103 3Q44 12 0 7M11 27L163 21 41 27zM71 14Q112 11 181 13L144 14z%22 opacity=%22.35%22/%3E%3Cpath d=%22M4 19L81 14 47 17zM37 6L164 0 76 5zM108 29L190 25 127 30zM92 17L183 14 156 16zM0 10L76 9 13 11z%22 opacity=%22.54%22/%3E%3C/g%3E%3Cpath fill=%22%23120a09%22 opacity=%22.46%22 d=%22M0 5L51 2 25 5zM141 7L181 4 168 7zM0 16L117 8 30 16zM26 23L190 16 122 21zM53 31L167 24 94 29z%22/%3E%3Cg stroke=%22%23fff%22 stroke-opacity=%22.4%22 stroke-width=%22.65%22%3E%3Cpath d=%22M3 12L77 7M88 10L142 7M83 20L167 16M38 30L119 25M11 22L61 19%22/%3E%3C/g%3E%3C/svg%3E") 0 center/190px 100% repeat-x;opacity:var(--v-texture)
+}
+.meter[data-bar-fill=cut-crystal] .meter-row:not(.dead) .meter-bar::before{
+ background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 124 30%22 preserveAspectRatio=%22none%22%3E%3Cg fill=%22white%22%3E%3Cpath opacity=%22.33%22 d=%22M0 0H37L14 12ZM37 0H62L47 6ZM47 6L62 0 89 21ZM89 21L124 0 115 19ZM49 30L79 17 93 30Z%22/%3E%3Cpath opacity=%22.19%22 d=%22M14 12L47 6 31 30ZM47 6L31 30 49 30ZM88 0L100 10 124 0Z%22/%3E%3C/g%3E%3Cpath opacity=%22.36%22 fill=%22%230c101c%22 d=%22M0 0L14 12 0 30ZM14 12L37 0 47 6ZM14 12L31 30 11 30ZM47 6L79 17 49 30ZM62 0L88 0 89 21ZM89 21L115 19 93 30ZM115 19L124 0 124 30Z%22/%3E%3Cpath d=%22M0 0L14 12 47 6 79 17 49 30M14 12L31 30M62 0L89 21 115 19M89 21L124 0%22 stroke=%22%23fff%22 fill=%22none%22 stroke-opacity=%22.37%22 stroke-width=%22.65%22/%3E%3C/svg%3E") 0 center/124px 100% repeat-x;opacity:var(--v-texture)
+}
+.meter[data-bar-fill=deep-gem] .meter-row:not(.dead) .meter-bar::before{
+ background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 124 30%22 preserveAspectRatio=%22none%22%3E%3Cg fill=%22white%22%3E%3Cpath opacity=%22.33%22 d=%22M0 0H37L14 12ZM37 0H62L47 6ZM47 6L62 0 89 21ZM89 21L124 0 115 19ZM49 30L79 17 93 30Z%22/%3E%3Cpath opacity=%22.19%22 d=%22M14 12L47 6 31 30ZM47 6L31 30 49 30ZM88 0L100 10 124 0Z%22/%3E%3C/g%3E%3Cpath opacity=%22.36%22 fill=%22%230c101c%22 d=%22M0 0L14 12 0 30ZM14 12L37 0 47 6ZM14 12L31 30 11 30ZM47 6L79 17 49 30ZM62 0L88 0 89 21ZM89 21L115 19 93 30ZM115 19L124 0 124 30Z%22/%3E%3Cpath d=%22M0 0L14 12 47 6 79 17 49 30M14 12L31 30M62 0L89 21 115 19M89 21L124 0%22 stroke=%22%23fff%22 fill=%22none%22 stroke-opacity=%22.37%22 stroke-width=%22.65%22/%3E%3C/svg%3E") 0 center/86px 100% repeat-x;opacity:var(--v-texture)
+}
+.meter[data-bar-fill=deep-gem] .meter-row:not(.dead) .meter-bar{
+ background:radial-gradient(ellipse 60% 96% at 52% 112%,var(--job),transparent),linear-gradient(var(--mid),var(--shade) 35%,var(--low)),#070d19;
+ box-shadow:inset 0 1px var(--high),inset 0 -2px var(--shade),inset 0 4px 9px #03091b77
+}
+.meter[data-bar-fill=frosted] .meter-row:not(.dead) .meter-bar{
+ background:radial-gradient(circle,var(--fiber) .6px,transparent 1px) 0 0/3px 4px,radial-gradient(circle,var(--etch) .5px,transparent 1px) 0 0/5px 3px,linear-gradient(135deg,#fff3,var(--shade)),color-mix(in srgb,var(--job) 52%,transparent);box-shadow:inset 0 1px #fff6
+}
+.meter[data-bar-fill=carbon] .meter-row:not(.dead) .meter-bar{
+ background:repeating-linear-gradient(130deg,var(--fiber),transparent 1px 3px),conic-gradient(var(--shade) 25%,transparent 0 50%,var(--shade) 0 75%,transparent 0) 0 0/9px 7px,var(--mid)
+}
+.meter[data-bar-fill=stripe] .meter-row:not(.dead) .meter-bar{background:repeating-linear-gradient(125deg,transparent 0 6px,var(--etch) 6.5px 10px,var(--fiber) 10.5px 11px),var(--mid)}
+.meter[data-bar-fill=segment] .meter-row:not(.dead) .meter-bar{background:repeating-linear-gradient(90deg,var(--fiber) 0 1px,transparent 1px 12px,rgb(0 0 0 / var(--v-texture)) 12px 13px),var(--mid)}
+.meter[data-bar-fill=energy] .meter-row:not(.dead) .meter-bar{background:linear-gradient(var(--shade),var(--low) 28%,var(--job) 48%,var(--high) 50%,var(--job) 53%,var(--low) 72%,var(--shade))}
+.meter[data-bar-fill=liquid] .meter-row:not(.dead) .meter-bar{background:radial-gradient(ellipse 70% 65% at 38% 100%,var(--job),transparent),linear-gradient(var(--shade),var(--mid) 36%,var(--low))}
+.meter[data-bar-fill=holographic] .meter-row:not(.dead) .meter-bar{background:linear-gradient(117deg,#91f4,transparent 24%,#6ef5 48%,transparent 63%,#f9b4),linear-gradient(var(--mid),var(--shade)),var(--low)}
+.meter:is([data-bar-fill=pulse],[data-bar-fill=energy],[data-bar-fill=liquid],[data-bar-fill=holographic]) .meter-row:not(.dead) .meter-bar::before{
+ background:linear-gradient(110deg,transparent 28%,rgb(255 255 255 / calc(.42 * var(--grain-depth))) 50%,transparent 72%);animation:meter-sweep 3.8s ease-in-out infinite
+}
+.meter[data-bar-fill=liquid] .meter-row:not(.dead) .meter-bar::before{background:radial-gradient(ellipse 55% 44% at 50% 42%,#bafaff55,transparent);animation:meter-swell 4s ease-in-out infinite alternate}
+.meter[data-bar-fill=holographic] .meter-row:not(.dead) .meter-bar::before{background:linear-gradient(125deg,transparent 25%,#b7efff44,var(--gleam),#efcaff44,transparent 75%);animation-duration:6s}
+@keyframes meter-sweep{0%{transform:translateX(-85%)}75%,100%{transform:translateX(85%)}}
+@keyframes meter-swell{from{transform:translate(-36%,18%)}to{transform:translate(38%,-12%)}}
+
+/* Endpoint is a child of the interpolated bar. Its own light never changes
+   the bar opacity or takes over the transform used for live DPS. */
+.meter:not([data-bar-edge=off]) .meter-row:not(.dead) .meter-elemental-edge:not([hidden]){
+ display:block;--tip:var(--edge-tint,var(--natural,var(--job)));
+ --hot:color-mix(in srgb,var(--tip),white calc(64% * var(--v-edge-intensity)));
+ --halo:color-mix(in srgb,var(--tip) calc(94% * var(--v-edge-intensity)),transparent);
+ overflow:hidden
+}
+.meter[data-edge-tint=class] .meter-row{--edge-tint:var(--class-hue)}
+.meter[data-edge-tint=material] .meter-row{--edge-tint:var(--job)}
+.meter .meter-row:not(.dead):nth-child(2n) .meter-elemental-edge:not([hidden]){--phase:-.77s}
+.meter .meter-row:not(.dead):nth-child(3n) .meter-elemental-edge:not([hidden]){--phase:-1.31s}
+.meter .meter-row:not(.dead):nth-child(5n) .meter-elemental-edge:not([hidden]){--phase:-1.88s}
+.meter.balanced-material .own[data-aura] .meter-elemental-edge{
+ --motes:0;opacity:calc(var(--v-edge-opacity) * .65)
+}
+.meter[data-bar-edge=line] .meter-elemental-edge{background:var(--hot)}
+.meter[data-bar-edge=glow] .meter-elemental-edge{width:100%;box-shadow:inset 0 0 var(--tip-width) var(--halo)}
+.meter[data-bar-edge=precision] .meter-elemental-edge{background:linear-gradient(90deg,var(--tip) 0 25%,#060e19 25% 60%,var(--hot) 60%)}
+.meter[data-bar-edge=light] .meter-elemental-edge{background:linear-gradient(90deg,transparent,var(--halo) 87%,var(--hot));box-shadow:inset -1px 0 white}
+.meter[data-bar-edge=fade] .meter-row:not(.dead) .meter-bar{
+ mask-image:linear-gradient(90deg,#000 0 max(0px,100% - var(--tip-width)),rgb(0 0 0 / calc(1 - var(--v-edge-opacity))))
+}
+.meter[data-bar-edge=fade][data-bar-direction=right] .meter-row:not(.dead) .meter-bar{mask-image:linear-gradient(270deg,#000 0 max(0px,100% - var(--tip-width)),rgb(0 0 0 / calc(1 - var(--v-edge-opacity))))}
+.meter[data-bar-edge=crystal] .meter-elemental-edge{background:conic-gradient(from 30deg at 62% 40%,var(--hot),var(--tip) 18%,var(--halo) 18% 39%,var(--hot) 39% 56%,transparent 56% 74%,var(--halo) 74%),linear-gradient(90deg,transparent,var(--tip));clip-path:polygon(12% 0,100% 0,100% 100%,35% 100%,0 72%,45% 34%)}
+.meter[data-bar-edge=frost] .meter-elemental-edge{--natural:#a6edff;background:repeating-conic-gradient(from 17deg at 100% 66%,var(--hot) 0 3deg,transparent 4deg 15deg),linear-gradient(90deg,transparent,var(--tip));mask-image:linear-gradient(90deg,transparent,#000)}
+.meter[data-bar-edge=fire] .meter-elemental-edge{--natural:#ff742e;--cycle:calc(var(--tip-cycle) * .44)}
+.meter[data-bar-edge=water] .meter-elemental-edge{--natural:#56daff;--cycle:calc(var(--tip-cycle) * 1.6)}
+.meter.tinted-edge:is([data-bar-edge=fire],[data-bar-edge=water]) .meter-elemental-edge{background:linear-gradient(100deg,transparent,var(--halo),var(--tip))}
+.meter[data-bar-edge=lightning] .meter-elemental-edge{--natural:#9775ff;background:linear-gradient(90deg,transparent,var(--halo))}
+.meter[data-bar-edge=divine] .meter-elemental-edge{--natural:#ffd980;background:radial-gradient(ellipse at right,var(--hot),var(--halo) 32%,transparent 72%)}
+.meter[data-bar-edge=shadow] .meter-elemental-edge{--natural:#26173d;background:radial-gradient(ellipse at right,var(--tip),transparent 80%)}
+.meter[data-bar-edge=aether] .meter-elemental-edge{--natural:#74f8df;background:linear-gradient(120deg,transparent 25%,var(--halo),transparent 68%,var(--tip))}
+.meter:is([data-bar-edge=fire],[data-bar-edge=water],[data-bar-edge=lightning],[data-bar-edge=divine],[data-bar-edge=shadow],[data-bar-edge=aether]) .meter-elemental-edge::before{
+ content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 86% 48%,var(--hot),var(--halo) 35%,transparent 70%);
+ animation:tip-breathe var(--cycle,var(--tip-cycle)) ease-in-out var(--phase,0s) infinite alternate
+}
+.meter[data-bar-edge=fire] .meter-elemental-edge::before{opacity:.55;clip-path:polygon(0 12%,65% 30%,42% 0,100% 0,100% 100%,48% 89%,69% 72%,3% 60%,54% 53%);animation-name:tip-flame}
+.meter[data-bar-edge=water] .meter-elemental-edge::before{opacity:.52;inset:-30% -6% -20% 24%;border-radius:50%;border-left:1px solid var(--hot);animation-name:tip-wave}
+.meter[data-bar-edge=lightning] .meter-elemental-edge::before{background:var(--hot);clip-path:polygon(69% 0,85% 0,48% 42%,83% 37%,31% 100%,55% 55%,24% 62%);animation-name:tip-arc}
+.meter[data-bar-edge=aether] .meter-elemental-edge::before{border-radius:70% 20%;border-bottom:1px solid var(--hot);animation-name:tip-wave}
+.meter:is([data-bar-edge=fire],[data-bar-edge=water],[data-bar-edge=divine],[data-bar-edge=shadow],[data-bar-edge=aether],[data-bar-edge=spark]) .meter-elemental-edge::after{
+ content:"";position:absolute;inset:-25% 0;opacity:var(--motes);
+ background:radial-gradient(circle at 25% 32%,var(--hot) 1px,transparent 1.3px),radial-gradient(circle at 64% 78%,var(--tip) .8px,transparent 1.2px);
+ background-size:var(--mote-spacing) 15px;animation:tip-drift var(--cycle,var(--tip-cycle)) ease-in-out var(--phase,0s) infinite alternate
+}
+.meter[data-bar-edge=water] .meter-elemental-edge::after{background-image:radial-gradient(circle at 33% 44%,transparent 1px,var(--hot) 1.5px,transparent 2px)}
+.meter[data-bar-edge=spark] .meter-row .meter-elemental-edge{opacity:0}
+.meter[data-bar-edge=spark] .meter-elemental-edge::after{animation:none}
+.meter.material-sample[data-bar-edge=spark] .meter-row .meter-elemental-edge{opacity:var(--v-edge-opacity)}
+@keyframes tip-drift{from{transform:translate(7%,13%)}to{transform:translate(-12%,-14%)}}
+@keyframes tip-flame{0%,68%{transform:scale(.8,1.2);opacity:.7}39%,100%{transform:translate(-12%,2%) scale(1.25,.91)}}
+@keyframes tip-wave{from{transform:translate(14%,8%) rotate(8deg)}to{transform:translate(-20%,-9%) rotate(-14deg)}}
+@keyframes tip-breathe{from{opacity:.4;transform:scale(.8)}to{opacity:.95;transform:scale(1.1)}}
+@keyframes tip-arc{0%,36%,44%,80%{opacity:.25}39%,47%,88%,100%{opacity:1;transform:translateX(-12%)}}
+.meter:is(.no-motion,.collapsed,.still-edge) .meter-elemental-edge::before,
+.meter:is(.no-motion,.collapsed,.still-edge) .meter-elemental-edge::after,
+.meter:is(.no-motion,.collapsed) .meter-bar::before{animation:none!important}
+@media(prefers-reduced-motion:reduce){
+ .meter .meter-bar::before,.meter .meter-elemental-edge::before,.meter .meter-elemental-edge::after{animation:none!important}
+}
+
+/* Settings thumbnails are isolated from live row sizing and motion. */
+.material-picker{min-width:0;grid-column:1/-1;padding:6px 0 14px}
+.material-title{display:flex;align-items:center;justify-content:space-between;margin-top:14px;border-top:1px solid #ffffff15;padding-top:10px}
+.material-title button{padding:3px 9px;font-size:11px;color:#bfccda;background:#ffffff08;border:1px solid #ffffff22;border-radius:5px}
+.material-title button:hover{color:#ffe0ab;border-color:#e4be80}
+.material-pairs .material-title{margin-bottom:9px}
+.material-picker .material-grid:has(> :nth-child(6):last-child){grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+.material-category{font-size:11px;color:#adbacb;margin:10px 0 5px;letter-spacing:.04em}
+.material-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr));gap:6px}
+.material-grid .material-choice{position:relative;display:grid;gap:5px;min-width:0;height:auto;padding:7px;background:#101722;border:1px solid #ffffff16;border-radius:7px;text-align:left;white-space:normal;font-size:11px;color:#c3cfe0}
+.material-grid .material-choice:is(:hover,:focus-visible){border-color:#94b4cf}
+.material-grid .material-choice[aria-pressed=true]{background:#27231d;border-color:#e4be80;color:#ffe2a9}
+.material-grid .material-choice[aria-pressed=true]::after{content:"✓";position:absolute;right:7px;top:6px;color:#ffda99}
+.material-choice .meter.material-sample{display:block;position:relative;width:100%;min-width:0;height:16px;background:#080e18;box-shadow:none;border:none;border-radius:3px;overflow:hidden;padding:0;--alpha:1;--bar-opacity:1;--v-angle:90deg;--fill:.77}
+.material-choice .meter.material-sample .meter-row{position:relative;display:block;height:100%;min-height:0;margin:0;border:0;padding:0;background:none}
+.material-choice .meter.material-sample .meter-bar{position:absolute;display:block;width:77%;transform:none;inset:0 auto 0 0;transition:none}
+.material-choice .meter.material-sample[data-bar-direction=right] .meter-bar{inset:0 0 0 auto}
+.material-choice:not(:hover,:focus-visible,[aria-pressed=true]) :is(.meter-bar,.meter-elemental-edge)::before,
+.material-choice:not(:hover,:focus-visible,[aria-pressed=true]) .meter-elemental-edge::after{animation:none!important}
+
+.materials-paused .meter .meter-bar::before,
+.materials-paused .meter .meter-elemental-edge::before,
+.materials-paused .meter .meter-elemental-edge::after{animation-play-state:paused!important}
+.material-grid:has(> :nth-child(5):last-child){grid-template-columns:repeat(auto-fit,minmax(min(100px,100%),1fr))}
+
+/* Reserve a whole compact rate, including the unit, on a 320px meter.
+   The Relay full-number format already has a wider measured column. */
+.meter.themed-header:not(.wide-type,[data-number-format=full]) :is(.meter-head,.meter-row){
+ --dps-w:80px
+}
+.meter.themed-header:not([data-number-format=full]) .meter-row .metric{container-type:inline-size}
+.meter.themed-header:not([data-number-format=full]) .meter-row .metric .number-full{
+ font-size:min(1em,calc(100cqi / var(--number-length,1) / .71))
+}
+.meter.themed-header[data-text-shadow=soft]:is([data-bar-edge=fire],[data-bar-edge=water],[data-bar-edge=light]) .meter-row:not(.dead) :is(.name,.power,.metric,.share){
+ text-shadow:0 1px 2px #030b18,0 0 4px #050915ab
+}
+.meter.themed-header:is([data-bar-edge=fire],[data-bar-edge=water]) .meter-row:not(.dead) .meter-elemental-edge{
+ mask-image:linear-gradient(#000,#000a 40% 62%,#000)
+}
+#meter-appearance .theme-gallery button[data-theme-key]{
+ background:linear-gradient(135deg,color-mix(in srgb,var(--tile-surface) 72%,#334055),var(--tile-surface));
+ border:1px solid color-mix(in srgb,var(--tile-accent) 20%,transparent);gap:4px;align-content:start
+}
+#meter-appearance .theme-gallery button[data-theme-key]:is(:hover,:focus-visible){border-color:var(--tile-accent)}
+#meter-appearance .theme-gallery button[data-theme-key][aria-pressed=true]{
+ border-color:var(--tile-accent);box-shadow:inset 3px 0 var(--tile-accent)
+}
+.theme-gallery [data-theme-key] strong{font:650 12px/1.3 var(--tile-type);color:var(--tile-accent)}
+.theme-gallery [data-theme-key] small{font:500 10px/1.35 MeterInter,"Segoe UI",sans-serif;color:#bdc9d7}
+.theme-gallery .meter.preset-sample{
+ display:grid;gap:2px;width:100%;min-width:0;border:none;padding:5px;box-shadow:none;overflow:hidden;border-radius:4px
+}
+.theme-gallery .meter.preset-sample .meter-row{
+ position:relative;display:block;height:9px;min-height:0;padding:0;border:none;border-radius:var(--thumb-radius)
+}
+.theme-gallery .meter.preset-sample .meter-row .meter-bar{
+ display:block;position:absolute;inset:0 auto 0 0;transform:none;border-radius:inherit
+}
+.theme-gallery .meter.preset-sample .meter-row .meter-elemental-edge{width:min(18px,var(--tip-width))}
 
 /* Compact current PvE ratings: one pair, no animations, fixed numeric widths.
    Reuse the existing reading strip; only wrap when the existing text would collide. */

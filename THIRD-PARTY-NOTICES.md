@@ -19,3 +19,7 @@ The own-ranking (57 8D) layout is adapted from the [A2Tools PvP Tracker decoder]
 ## Global Season 2 backports
 
 The game metadata delta and selected login/currency decoder changes derive from [A2Tools DPS Meter v2.1.30](https://github.com/taengu/A2Tools-DPS-Meter/tree/v2.1.30), including commits 388e1a4, 0fe973f and 77fc9726. The reduced numeric cooldown metadata derives from [A2Tools-Plugins Cooldowns 0.3.20](https://github.com/taengu/A2Tools-Plugins/tree/6e0a08ddeba2c6cb38c8ec59a8d8e8e48d62042d/plugins/cooldowns). Both are GPL-3.0 sources. Companion retains its pinned host, original UI, private assistant implementations and settings.
+
+## DPS Meter typography
+
+The meter embeds unmodified Latin variable WOFF2 files from Fontsource. [Inter](https://github.com/rsms/inter) © 2020 The Inter Project Authors is from @fontsource-variable/inter 6.0.1. [Manrope](https://github.com/googlefonts/manrope) © 2018 The Manrope Project Authors is from @fontsource-variable/manrope 6.0.0. Both are distributed under SIL Open Font License 1.1. The complete licenses are included in the DPS Meter bundle under assets/fonts/inter-OFL.txt and assets/fonts/manrope-OFL.txt.

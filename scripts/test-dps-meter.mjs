@@ -696,7 +696,8 @@ console.log("PASS Global Season 2 boss enrage defaults");
  const auraBarRule=css.split(".meter .meter-row.own[data-aura] .meter-bar{")[1]?.split("}")[0]||"";
  assert.ok(auraBarRule.includes("opacity:var(--fill-opacity)"),"Aura bar must consume shared effective opacity");
  assert.ok(!auraBarRule.includes("opacity:var(--fill-opacity)!important"),"bar opacity must remain animatable by the pulse keyframes");
- assert.ok(css.includes("@keyframes visual-pulse{50%{opacity:calc(var(--fill-opacity)*.68)}}"),"pulse-fill opacity animation must remain available");
+ assert.ok(css.includes("animation:meter-sweep")&&css.includes("@keyframes meter-sweep"),"pulse sweeps a separate highlight");
+ assert.ok(!css.includes("animation:visual-pulse"),"pulse must leave the entire bar opacity stable");
  assert.ok(!auraBarRule.includes("animation:none!important"),"Aura styling must not cancel live bar animation");
  assert.ok(css.includes("--fill-opacity:clamp(0,var(--bar-opacity),1)")&&css.includes("filter:var(--bar-light,none)"),"bar intensity must affect brightness independently");
  const effectiveBarOpacity=(barOpacity,panelOpacity,intensity)=>Math.max(0,Math.min(1,(barOpacity<0?(panelOpacity/100)*.84:barOpacity/100)));
@@ -801,6 +802,21 @@ console.log("Live meter animation architecture checks passed");
  assert.equal(m.groupGap({...view,targetName:"Dummy",dummy:true}),"");
  assert.equal(m.groupGap({...view,targetName:"Dummy",dummy:true,rosterConfirmed:true,partySize:2}),"hits");
  console.log("PASS late Force start and same-dummy group warnings");
+}
+
+{
+ const fills=m.visualSpecs.barFill[1].split(" "),edges=m.visualSpecs.barEdge[1].split(" ");
+ assert.equal(new Set(fills).size,23);
+ assert.equal(new Set(edges).size,15);
+ for(const barFill of fills)for(const barEdge of edges){
+  const input={barFill,barEdge,materialDepth:75,edgeTint:"custom",edgeColor:"#123456",edgeWidth:18,edgeSpeed:0,edgeParticles:0,effectBalance:false,effectSync:false};
+  const roundTrip=m.cosmeticPatch(m.completeLook(input));
+  for(const [key,value] of Object.entries(input))assert.equal(roundTrip[key],value,key);
+ }
+ assert.equal(m.appearance({edgeWidth:999}).edgeWidth,48);
+ assert.equal(m.appearance({edgeSpeed:-2}).edgeSpeed,0);
+ assert.equal(m.appearance({edgeTint:"invalid"}).edgeTint,undefined);
+ console.log("PASS material and edge combinations, tuning bounds and saved looks");
 }
 
 // Current PvE ratings are not fight averages, and never transfer across characters.
