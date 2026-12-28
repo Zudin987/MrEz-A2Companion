@@ -46,6 +46,16 @@ stageShopVision(bundle);
 simplifyAssistants(bundle);
 import {hardenAssistants} from './assistant-lifecycle.mjs';
 hardenAssistants(bundle);
+// Keep the legacy objective tracker archive intact; stage the live fill renderer after
+// its existing transformations and before computing the shipped bundle fingerprint.
+const objectiveDir=path.join(bundle,'objective-tracker');
+fs.copyFileSync(new URL('dps-meter/bar-motion.js',src),path.join(objectiveDir,'bar-motion.js'));
+fs.copyFileSync(new URL('objective-tracker/smooth-overlay.js',src),path.join(objectiveDir,'smooth-overlay.js'));
+const objectiveHtml=path.join(objectiveDir,'widget.html'),objectiveWidget=path.join(objectiveDir,'widget.js');
+const oldHtml=fs.readFileSync(objectiveHtml,'utf8'),oldWidget=fs.readFileSync(objectiveWidget,'utf8');
+if(!oldHtml.includes('<script src="render.js" defer></script>')||!oldWidget.includes('root.replaceChildren(Render.overlay(data));')||!oldWidget.includes('root.replaceChildren();'))throw Error('Objective motion insertion anchor missing');
+fs.writeFileSync(objectiveHtml,oldHtml.replace('<script src="render.js" defer></script>','<script src="render.js" defer></script><script src="bar-motion.js" defer></script><script src="smooth-overlay.js" defer></script>'));
+fs.writeFileSync(objectiveWidget,oldWidget.replace('root.replaceChildren(Render.overlay(data));','ObjectiveMotion.render(root,data);').replace('root.replaceChildren();','ObjectiveMotion.clear(root);root.replaceChildren();'));
 import {testCubeRadar} from './test-cube-radar.mjs';
 await testCubeRadar(bundle);
 import {expandRaidContent} from './expand-raid-content.mjs';

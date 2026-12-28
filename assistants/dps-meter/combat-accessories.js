@@ -35,12 +35,12 @@ const CombatAccessories=(()=>{
   if(s.bosses.parentNode!==parent||parent.firstElementChild!==s.bosses)parent.prepend(s.bosses);
   s.bosses.hidden=rows.length===0;
   while(s.rows.length<rows.length){const r=createBoss();s.rows.push(r);s.bosses.append(r.card);}
-  while(s.rows.length>rows.length){s.rows.pop().card.remove();}
+  while(s.rows.length>rows.length){const n=s.rows.pop();BarMotion.finishWithin(n.card);n.card.remove();}
   for(let i=0;i<rows.length;i++){
    const r=rows[i],n=s.rows[i],percent=Math.max(0,Math.min(100,Number(r.percent)||0));
    n.card.dataset.stale=r.stale?"true":"false";n.card.dataset.health=percent<=25?"low":percent<=50?"mid":"high";
    put(n.name,r.name);n.name.title=r.name;put(n.value,percent.toFixed(1)+"%");
-   put(n.status,r.stale?"Last known HP":r.confirmed?"Engaged boss":"Nearby boss HP");n.track.setAttribute("aria-label",r.name+" health");n.track.setAttribute("aria-valuenow",String(percent));n.fill.style.width=percent+"%";
+   put(n.status,r.stale?"Last known HP":r.confirmed?"Engaged boss":"Nearby boss HP");n.track.setAttribute("aria-label",r.name+" health");n.track.setAttribute("aria-valuenow",String(percent));BarMotion.set(n.fill,percent/100,{key:String(r.entity??r.name),enabled:prefs.motion!==false&&prefs.animation!=="instant"&&!r.stale&&percent>0&&data.view?.memoryPressure!==true,duration:Math.min(320,MeterLogic.motionDuration(240,prefs))});
    put(n.age,r.age==null?"Update age unknown":Math.floor(r.age/1000)+"s ago");
    n.eta.hidden=r.stale||!Number.isFinite(r.eta);put(n.eta,n.eta.hidden?"":"Est. defeat "+MeterLogic.elapsed(r.eta));
   }

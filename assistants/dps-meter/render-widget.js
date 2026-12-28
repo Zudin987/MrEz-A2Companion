@@ -123,6 +123,7 @@ function paint(){if(!current)return;root.hidden=false;
  const prefs={...current.prefs,...(drag?{width:drag.width}:{})};
  const mode=standby?"standby":"combat",entry=prefs.motionEntry||"fade";if(lastMode!==mode){modeEffect?.cancel();if(lastMode!==null&&entry!=="off"&&MeterLogic.motionAllowed(prefs,current.view,document.hidden)&&!matchMedia("(prefers-reduced-motion: reduce)").matches){const from=entry==="slide"?{opacity:0,transform:"translateY(4px)"}:entry==="scale"?{opacity:0,transform:"scale(.97)"}:{opacity:0};modeEffect=root.animate([from,{opacity:1,transform:"none"}],{duration:MeterLogic.motionDuration(260,prefs),easing:"ease-out"});}lastMode=mode;}
  if(standby){
+  BarMotion.finishWithin(root.querySelector(".meter-content"));
   StandbyCard.render(root,standby,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"settings"}).catch(()=>{});},prefs.canShowLast?()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"last-encounter"}).catch(()=>{});}:null,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"pvp-collapse"}).catch(()=>{});});
  }else MeterRender.render(root,current.view,prefs,r=>{if(!meterLocked&&!prefs.lock)a2.widget.post({action:"details",id:r.id}).catch(()=>{});},(action,value)=>{
   if(action==="collapse"){collapsed=!collapsed;MeterRender.collapse(root,collapsed);return;}
