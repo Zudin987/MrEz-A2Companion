@@ -7,7 +7,7 @@
   <label class="setting"><span><b>Show party overlay</b><small>Display when a fresh party roster is available.</small></span><input id="overlay" type="checkbox" role="switch"></label>
   <label class="setting"><span><b>Display mode</b><small>Native mode follows game party names and is always click-through.</small></span><select id="mode"><option value="strip">Standalone strip</option><option value="native">Native party names (experimental)</option></select></label>
   <div id="native-settings" hidden>
-    <label class="setting"><span><b>Alignment</b><small>Automatic uses local Windows text recognition.</small></span><select id="alignment"><option value="auto">Automatic</option><option value="manual">Manual</option></select></label>
+    <label class="setting"><span><b>Alignment</b><small>Automatic locates HP and MP bars, then checks names locally with Windows OCR.</small></span><select id="alignment"><option value="auto">Automatic</option><option value="manual">Manual</option></select></label>
     <div id="manual-settings" hidden>
       <p>Enter teammate names in the exact top-to-bottom HUD order (exclude yourself). Use game-client percentages for the first teammate's name and row spacing. Reconfirm after any roster or HUD change.</p>
       <label class="setting"><span>Names (comma separated)</span><input id="order" type="text" maxlength="250"></label>
@@ -16,7 +16,7 @@
       <button id="calibrate" type="button">Save manual alignment for current party</button>
     </div>
     <p id="align-status" role="status">Native alignment starts when AION 2 is in front.</p>
-    <button type="button" id="retry-alignment">Retry automatic alignment</button>
+    <button type="button" id="retry-alignment">Test alignment · 12 seconds</button>
   </div>
   <label class="setting" id="strip-lock"><span><b>Lock standalone strip</b><small>Unlock to drag; lock to pass clicks through.</small></span><input id="lock" type="checkbox" role="switch"></label>
   <label class="setting"><span><b>Opacity</b></span><span class="cleric-opacity"><input id="opacity" type="range" min="20" max="100" value="90"><output id="percent" for="opacity">90%</output></span></label>

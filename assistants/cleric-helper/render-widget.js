@@ -43,12 +43,12 @@ function updateTile(t,row,native){
 }
 a2.on("widget",v=>{
  const rows=Array.isArray(v?.rows)?v.rows.slice(0,MAX_ROWS):[];
- const native=v?.mode==="native";hud.classList.toggle("native",native);
+ const native=v?.mode==="native";hud.classList.toggle("native",native);hud.classList.toggle("testing",native&&v.test===true);
  const seen=new Set(),ordered=[];
  for(const row of rows){
   const key=typeof row?.name==="string"?row.name.trim().slice(0,MAX_NAME):"";
   if(!key||seen.has(key))continue;
-  if(native&&(!Array.isArray(row.anchor)||row.anchor.length!==4||!row.anchor.every(n=>Number.isFinite(n)&&n>=0&&n<=1)||(row.dead!==true&&row.position!==false)))continue;
+  if(native&&(!Array.isArray(row.anchor)||row.anchor.length!==4||!row.anchor.every(n=>Number.isFinite(n)&&n>=0&&n<=1)||(v.test!==true&&row.dead!==true&&row.position!==false)))continue;
   seen.add(key);
   let t=tiles.get(key);
   if(!t){t=createTile();tiles.set(key,t);}

@@ -17,3 +17,6 @@ html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
 .hud.native .name{overflow:visible;text-overflow:clip;text-shadow:0 0 3px #001019,0 0 2px #001019,0 1px 2px #000}
 .hud.native .mark{font-size:.78em;color:#ff5555;text-shadow:0 1px 3px #000}
 .hud.native .tile.res-near .mark{color:#50e879}
+
+.hud.native.testing .tile{outline:1px solid #65eddb;outline-offset:1px}
+.hud.native.testing .tile:not(.dead):not(.far){color:#65eddb}
