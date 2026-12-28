@@ -1139,6 +1139,23 @@ try{
  await meter.locator('#standby-restore').waitFor({state:'visible'});
  assert.match(await standby.locator('.standby-wallpaper').getAttribute('src'),/^data:image\/webp;base64,/);
  const uploadedPortrait=await standby.locator('.standby-wallpaper').getAttribute('src');
+ for(const scene of ['celestial','crimson','astral','jade']){
+  await meter.locator('#standbyScene').selectOption(scene);
+  const img=standby.locator('.standby-wallpaper');
+  await img.evaluate(e=>e.decode());
+  assert.equal(await img.getAttribute('src'),'assets/scenes/'+scene+'.webp');
+ }
+ await meter.locator('#standbyScene').selectOption('auto');
+ assert.equal(await standby.locator('.standby-wallpaper').getAttribute('src'),uploadedPortrait);
+ await appearancePage('text');
+ await meter.locator('#classArtwork').selectOption('jewel');
+ await appearancePage('standby');
+ await standby.locator('.standby-class-icon').evaluate(e=>e.decode());
+ assert.equal(await standby.locator('.standby-class-icon').getAttribute('src'),'assets/class-jewels/cleric.png');
+ await appearancePage('text');
+ await meter.locator('#classArtwork').selectOption('original');
+ await appearancePage('standby');
+ assert.equal(await standby.locator('.standby-class-icon').getAttribute('src'),'assets/classes/cleric.png');
  await chooseLook('standby-silk');
  assert.equal(await liveSample.getAttribute('data-header-style'),'portrait');
  assert(await liveSample.locator('.meter-header').evaluate((e,src)=>getComputedStyle(e,'::before').backgroundImage.includes(src),uploadedPortrait),'Combat preview must use uploaded standby photo');

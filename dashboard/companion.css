@@ -488,6 +488,8 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 .card[data-assistant="boss-telegraph"] .glyph,.card[data-assistant="heal-alert"] .glyph {color:var(--category-assist);background:#382b3a}
 .card[data-assistant="black-cloud-cards"] .glyph,.card[data-assistant="hidden-cube-radar"] .glyph {color:var(--category-exploration);background:#24352f}
 .card[data-assistant="performance-monitor"] .glyph {color:var(--category-performance);background:#20383e}
+.card[data-assistant="cleric-helper"] .glyph {color:#8be3bf;background:#1f3b34}
+.card[data-assistant="combat-pulse"] .glyph {color:#ffbc91;background:#402c29}
 .switch {background:var(--control);border-color:var(--control-border)}
 .switch:checked {background:var(--accent);border-color:var(--accent)}
 .switch:checked::before {background:#101318}

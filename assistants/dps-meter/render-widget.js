@@ -114,7 +114,7 @@ function syncTracking(prefs,standby){
  trackingFields.warning.hidden=!(t.abyss||t.scope==="nearby");trackingFields.warning.textContent=t.abyss?"Abyss may increase CPU/RAM usage.":"Nearby damage depends on data received by your client.";
  trackingPanel.hidden=!trackingOpen;
 }
-const wallpaperDelivery=StandbyCard.wallpaperDelivery(revision=>a2.widget.post({action:"standby-wallpaper",revision}),value=>StandbyCard.setWallpaper(root,value));
+const wallpaperDelivery=StandbyCard.wallpaperDelivery(revision=>a2.widget.post({action:"standby-wallpaper",revision}),value=>StandbyCard.setWallpaper(root,value,current?.prefs?.standbyScene));
 window.addEventListener("pagehide",()=>wallpaperDelivery.dispose(),{once:true});
 function paint(){if(!current)return;root.hidden=false;
  const standby=current.standby;
@@ -132,7 +132,7 @@ function paint(){if(!current)return;root.hidden=false;
  CombatAccessories.render(root,current,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"pvp-collapse"}).catch(()=>{});});
  // One cached photo, one request per revision. Combat can be the first
  // visible mode after startup; artwork-free styles never need a new fetch.
- wallpaperDelivery.sync(current.wallpaperRevision,!!standby||prefs.headerStyle==="portrait");
+ wallpaperDelivery.sync(current.wallpaperRevision,(!prefs.standbyScene||prefs.standbyScene==="auto")&&(!!standby||prefs.headerStyle==="portrait"));
  syncTracking(prefs,standby);syncUpdate();
  if(!updateRequested){updateRequested=true;void a2.widget.post({action:"update-status"}).catch(()=>{updateRequested=false;});}
  if(!grip){grip=document.createElement("span");grip.className="meter-resize";grip.title="Drag to resize overlay";root.append(grip);

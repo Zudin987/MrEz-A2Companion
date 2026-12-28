@@ -114,7 +114,25 @@ function setText(id,text){const e=$(id);text=String(text??"");if(e.textContent!=
 function plugin(id){return view?.plugins?.find(p=>p.id===id)}
 function enabled(id){const p=plugin(id);return !!p&&!p.error&&!view?.disabled?.includes(id)}
 function status(id){const p=plugin(id);return p?.error?"Load error":p?enabled(id)?"Enabled":"Disabled":loaded?"Not installed":"Checking…"}
-const navArt={"pve-stat":"M9 3h6M10 3v7l-6 9a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-6-9V3M7 15h10",pulse:"M13 2L4 14h7l-1 8 10-13h-7l1-7",directory:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z","overlay-visibility":"M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 .01 0",overview:"M3 11l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",meter:"M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7",raid:"M4 4l5 1 10 10-4 4L5 9 4 4M14 10l6-6-1 5-4 4M4 20l5-5M3 15l6 6M15 21l6-6",combat:"M12 6v6l4 2M12 2a10 10 0 1 0 .01 0",objective:"M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12h.01",utility:"M4 7h16l-1 14H5L4 7M8 7V5a4 4 0 0 1 8 0v2",cube:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",timers:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",performance:"M2 12h5l3-7 4 14 3-7h5",preferences:"M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",diagnostics:"M4 4h16v16H4zM7 8h10M7 12h10M7 16h6"};
+// Shared 24-unit icons for the rail, assistant cards, pins, and quick search.
+const navArt=Object.freeze({
+ overview:"M3 10 12 3l9 7v10H3z M9 20v-7h6v7",
+ directory:"M3 4h7v6H3z M14 4h7v6h-7z M3 14h7v6H3z M17.5 13v8 M14 17h7",
+ "overlay-visibility":"m2 8 10-5 10 5-10 5z M2 12l10 5 10-5 M2 16l10 5 10-5",
+ preferences:"M3 6h3m5 0h10 M3 12h10m5 0h3 M3 18h3m5 0h10 M6 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M13 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M6 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0",
+ "pve-stat":"M8 3h8 M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3 M8 14h8 M11 17h.1",
+ cleric:"M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M12 7v8 M8 11h8",
+ meter:"M3 20h18 M5 16v-5 M12 16V4 M19 16V8",
+ raid:"M3 3l5 1 10 11-3 3L4 8z M14 19l5-5 M17 17l4 4 M14 8l3-4 4-1-1 5-4 4 M8 14l-5 7 M5 14l5 5",
+ combat:"M12 3a9 9 0 1 0 9 9 M12 3v9h9 M16 3l1.5 3L21 7.5 17.5 9 16 12",
+ objective:"M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16 M12 2v4m0 12v4 M2 12h4m12 0h4 M10 12l2-2 2 2-2 2z",
+ utility:"M4 8h16l1 13H3z M8 8V6a4 4 0 0 1 8 0v2 M9 13l3-2 3 2-3 3z",
+ cube:"M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M8 5l9 5v4",
+ timers:"M9 2h6 M12 2v3 M18 7l2-2 M12 5a8 8 0 1 0 0 16 8 8 0 1 0 0-16 M12 9v4l3 2",
+ performance:"M4 19a10 10 0 1 1 16 0z M12 15l5-6 M6 13h1 M9 8l1 1",
+ pulse:"M14 2 5 14h6l-1 8 9-12h-6z M3 7h3 M18 17h3",
+ diagnostics:"M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h4"
+});
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
 // The shell owns routes, never collection preferences. Preserve previous task IDs.
