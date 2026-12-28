@@ -895,8 +895,14 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                             if enabled {
                                 let performance=companion_performance::meter_reading(&state,game);
                                 let outside=state.data_storage.companion_meter_standby_area();
+                                // Reuse the current own-stat sheet and 1 Hz meter heartbeat.
+                                let actor=state.data_storage.local_player_id();let name=state.data_storage.local_character_name();let server=state.data_storage.own_server();
+                                let sheet=state.data_storage.own_stat_sheet();
+                                let live_pve_stats=if game&&state.data_storage.companion_pet_identity_ready()&&name.is_some()&&actor==state.data_storage.local_player_id()&&name==state.data_storage.local_character_name()&&server==state.data_storage.own_server(){
+                                    companion_live_pve_ratings(sheet.whole,sheet.entity,actor,&sheet.values)
+                                }else{None};
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionStandby","data":{
-                                    "outside":outside,\n                                    "objectiveView":if plugin_on(&app,"objective-tracker"){crate::plugins::widgets::companion_objective_view().map(|mut view|{view["preferred"]=serde_json::json!(state.data_storage.companion_objective_focus(state.data_storage.companion_map_id()));view})}else{None},\n                                    "mapId":state.data_storage.companion_map_id(),
+                                    "outside":outside,\n                                    "livePveStats":live_pve_stats,\n                                    "livePveName":name,\n                                    "livePveServer":server,\n                                    "objectiveView":if plugin_on(&app,"objective-tracker"){crate::plugins::widgets::companion_objective_view().map(|mut view|{view["preferred"]=serde_json::json!(state.data_storage.companion_objective_focus(state.data_storage.companion_map_id()));view})}else{None},\n                                    "mapId":state.data_storage.companion_map_id(),
                                     "ping":performance.as_ref().map(|(ping,_,_)|ping),
                                     "fps":performance.as_ref().map(|(_,fps,_)|fps),
                                     "rollingPerformance":performance.as_ref().map(|(_,_,rolling)|rolling)
@@ -907,7 +913,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                     if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
                                 if let Some(targets)=v["targets"].as_array_mut(){for target in targets{if let Some(npc)=target["npc"].as_i64(){target["name"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}}}
                                     if let Some((ping,fps,rolling))=performance{v["ping"]=ping;v["fps"]=fps;v["rollingPerformance"]=rolling;}
-                                    let sheet=state.data_storage.own_stat_sheet();if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
+                                    if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
                                     let meter_skill_name=|code:i32|{
                                         thread_local!{static NAMES:std::cell::RefCell<std::collections::BTreeMap<i32,Value>>=Default::default();}
                                         NAMES.with(|cache|{
@@ -1740,7 +1746,7 @@ prepared.set('src-tauri/src/plugins/companion_pet_collection.rs',fs.readFileSync
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body.len());','        companion_policy::observe_probe(opcode,body.len());\n        companion_pet_collection::observe(opcode,body);','observe bounded pet collection using bundled schema');
 plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_pet_collection;','register shared pet collection module');
-plugins=replaceOnce(plugins,'                            if !running {if let Some(state)=app.try_state::<AppState>(){state.data_storage.cancel_companion_practice();}}','                            if !running {companion_pet_collection::end_session();if let Some(state)=app.try_state::<AppState>(){state.data_storage.cancel_companion_practice();}}','invalidate pet collection when game closes');
+plugins=replaceOnce(plugins,'                            if !running {if let Some(state)=app.try_state::<AppState>(){state.data_storage.cancel_companion_practice();}}','                            if !running {companion_pet_collection::end_session();if let Some(state)=app.try_state::<AppState>(){state.data_storage.cancel_companion_practice();state.data_storage.forget_abnormals();}}','invalidate pet collection when game closes');
 prepared.set(pluginPath,plugins);
 let petData=prepared.get(dataPath);
 petData=replaceOnce(petData,'        tracing::info!("login started");','        tracing::info!("login started");\n        crate::plugins::companion_pet_collection::begin_login();','invalidate pet collection on login');
@@ -2101,7 +2107,7 @@ prepared.set(pluginPath,plugins);
         inner.own_party_key
     }
     pub fn party_generation(&self) -> u64 {`,'local finder leader context');
- d=replaceOnce(d,'crate::plugins::companion_pet_collection::begin_login();','crate::plugins::companion_pet_collection::begin_login();\n        crate::plugins::companion_party_notifications::new_session();','party notification login boundary');
+ d=replaceOnce(d,'crate::plugins::companion_pet_collection::begin_login();','crate::plugins::companion_pet_collection::begin_login();\n        if self.inner.read().companion_mode {self.forget_abnormals();}\n        crate::plugins::companion_party_notifications::new_session();','party notification login boundary');
  prepared.set(dataPath,d);
  let a=prepared.get(appKey);
  a=replaceOnce(a,'            crate::plugins::companion_probe_start,','            crate::plugins::companion_probe_start,\n            crate::plugins::companion_party_notifications::companion_presentation,\n            crate::plugins::companion_party_notifications::companion_party_preferences,\n            crate::plugins::companion_party_notifications::companion_party_preview,\n            crate::plugins::companion_party_notifications::companion_party_overlay_preview,\n            crate::plugins::companion_party_notifications::companion_party_notice,','party notification commands');

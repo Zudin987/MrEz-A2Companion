@@ -68,9 +68,10 @@ const StandbyCard = (() => {
     track.append(fill);
     energy.value.append(basic, cap, charged, track);
     stats.append(...Object.values(groups));
-    const pvp=el("section","standby-pvp");pvp.hidden=true;pvp.setAttribute("aria-label","PvP session");const pvpHead=el("div","standby-pvp-head"),pvpLabel=el("strong","","PvP session"),pvpClose=MeterRender.action("hide","Collapse PvP counter",()=>{});pvpClose.className="standby-pvp-close";pvpClose.title="Collapse PvP counter (recording continues)";pvpClose.setAttribute("aria-label","Collapse PvP counter");pvpClose.onpointerdown=e=>e.stopPropagation();pvpClose.ondblclick=e=>e.stopPropagation();pvpClose.onclick=()=>cards.get(root)?.onPvpClose?.();pvpHead.append(pvpLabel,pvpClose);const kda=el("div","standby-pvp-grid");const pvpStats={};for(const [key,label] of [["kill","Kills"],["death","Deaths"],["assist","Est. assists"]]){const group=el("div","standby-pvp-stat "+key),count=el("strong","","0"),total=el("small","","0 total");group.append(el("span","",label),count,total);kda.append(group);pvpStats[key]={count,total};}pvp.append(pvpHead,kda);card.append(portrait,stats,pvp);
+    const readings=el("div","standby-readings"),livePve=MeterRender.createLivePveStats();readings.append(stats,livePve.root);
+    const pvp=el("section","standby-pvp");pvp.hidden=true;pvp.setAttribute("aria-label","PvP session");const pvpHead=el("div","standby-pvp-head"),pvpLabel=el("strong","","PvP session"),pvpClose=MeterRender.action("hide","Collapse PvP counter",()=>{});pvpClose.className="standby-pvp-close";pvpClose.title="Collapse PvP counter (recording continues)";pvpClose.setAttribute("aria-label","Collapse PvP counter");pvpClose.onpointerdown=e=>e.stopPropagation();pvpClose.ondblclick=e=>e.stopPropagation();pvpClose.onclick=()=>cards.get(root)?.onPvpClose?.();pvpHead.append(pvpLabel,pvpClose);const kda=el("div","standby-pvp-grid");const pvpStats={};for(const [key,label] of [["kill","Kills"],["death","Deaths"],["assist","Est. assists"]]){const group=el("div","standby-pvp-stat "+key),count=el("strong","","0"),total=el("small","","0 total");group.append(el("span","",label),count,total);kda.append(group);pvpStats[key]={count,total};}pvp.append(pvpHead,kda);card.append(portrait,readings,pvp);
     root.append(card);
-    const nodes = { pvp,pvpLabel,pvpClose,pvpStats,card,portrait,identity,stats,energyGroup:energy.group,wallpaper, jobIcon, jobLabel, settings, last, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild,groups,fps:fps.value,averageFps:averageFps.value,averageFpsLabel:averageFps.group.firstElementChild,jitter:jitter.value,event:event.value,eventLabel:event.group.firstElementChild };
+    const nodes = { readings,livePve,pvp,pvpLabel,pvpClose,pvpStats,card,portrait,identity,stats,energyGroup:energy.group,wallpaper, jobIcon, jobLabel, settings, last, name, power, basic, cap, charged, track, fill, ping:ping.value,averagePing:averagePing.value,averageLabel:averagePing.group.firstElementChild,groups,fps:fps.value,averageFps:averageFps.value,averageFpsLabel:averageFps.group.firstElementChild,jitter:jitter.value,event:event.value,eventLabel:event.group.firstElementChild };
     cards.set(root, nodes);
     return nodes;
   }
@@ -83,7 +84,7 @@ const StandbyCard = (() => {
     const averages=MeterLogic.rollingPerformance(telemetry,period);
     const sample = value => Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
     return {
-      name, job:classLabel(character?.classId, character?.class), power:character?.combatPower ?? null,
+      name, job:classLabel(character?.classId, character?.class), power:character?.combatPower ?? null,livePveStats:MeterLogic.livePveStats(character,telemetry),
       basic:energy?.basic ?? null, charged:energy?.charged ?? null,
       cap:Number.isFinite(membership) && membership >= 0 ? (membership > now ? 840 : 560) : null,
       transition:telemetry?.rollingPerformance?.transition===true,pingAt:sample(telemetry?.rollingPerformance?.pingAt),ping:sample(telemetry?.ping),averagePing:sample(averages.ping??(period===600?telemetry?.averagePing:null)),
@@ -118,6 +119,7 @@ const StandbyCard = (() => {
     const chosen=MeterLogic.standbySelection(prefs.standbyInfo,look);
     for(const [key,group] of Object.entries(nodes.groups)){group.hidden=!chosen.includes(key);group.classList.toggle("first-reading",key===chosen[0]);}
     nodes.stats.hidden=!chosen.length;
+    nodes.readings.style.setProperty("--reading-min",Math.max(88,chosen.length*82)+"px");
     nodes.stats.classList.toggle("limited",chosen.length<3);
     nodes.stats.style.gridTemplateColumns=chosen.length?"repeat("+chosen.length+", minmax(0,1fr))":"";
     nodes.portrait.classList.toggle("no-photo",!look.standbyPhoto);
@@ -129,6 +131,9 @@ const StandbyCard = (() => {
   function render(root, data, prefs, onSettings,onLast,onPvpClose) {
     const nodes = cards.get(root) || create(root);
     applyCard(root,nodes,prefs);
+    const statsVisible=MeterRender.updateLivePveStats(nodes.livePve,data.livePveStats,prefs,"standby");
+    nodes.readings.classList.toggle("has-live-pve",statsVisible);
+    nodes.readings.hidden=nodes.stats.hidden&&!statsVisible;
     nodes.pvp.hidden=!data.pvp;nodes.onPvpClose=onPvpClose;nodes.pvpClose.hidden=!onPvpClose||prefs.lock===true;if(data.pvp){put(nodes.pvpLabel,"PvP session · "+data.pvp.location);for(const [key,n] of Object.entries(nodes.pvpStats)){put(n.count,Number(data.pvp.counts[key]||0).toLocaleString());put(n.total,Number(data.pvp.total[key]||0).toLocaleString()+" total");}}
     put(nodes.name, data.name || "Your character");
     nodes.name.title = data.name || "";

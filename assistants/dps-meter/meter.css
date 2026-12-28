@@ -2234,3 +2234,26 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 @keyframes aura-stars{to{transform:translateX(137px)}}
 @keyframes aura-feather{to{transform:translate(94px,-52px)}}
 @keyframes aura-wisp{45%{transform:translate(62px,-5px)}75%{transform:translate(103px,3px)}to{transform:translateX(137px)}}
+
+/* Compact current PvE ratings: one pair, no animations, fixed numeric widths.
+   Reuse the existing reading strip; only wrap when the existing text would collide. */
+.live-pve-stats[hidden],.live-pve-stat[hidden],.standby-readings[hidden]{display:none!important}
+.live-pve-stats{display:flex;align-items:center;justify-content:flex-start;gap:7px;flex:0 0 auto;white-space:nowrap;font-size:10px;line-height:16px;font-variant-numeric:tabular-nums}
+.live-pve-stat{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:#8bc6ed;text-shadow:0 1px 2px #080c12}
+.live-pve-stat.critical{color:#e9c47c}
+.live-pve-stat+.live-pve-stat:not([hidden]){border-inline-start:1px solid #8395aa45;padding-inline-start:7px}
+.live-pve-stat[hidden]+.live-pve-stat{border:0;padding:0}
+.live-pve-stat svg{width:11px;height:11px;flex:none}
+.live-pve-label{font-weight:600}
+.meter .live-pve-stat .live-pve-value{font-size:12px;font-weight:700;min-width:4.6ch;text-align:end;color:#e0f2ff;white-space:nowrap;font-variant-numeric:tabular-nums;background:none;padding:0;box-shadow:none;border:0}
+.meter .live-pve-stat.critical .live-pve-value{color:#ffebc2}
+.meter.has-live-pve .meter-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 7px}
+.meter.has-live-pve .meter-footer .telemetry-heading{flex-basis:auto}
+.meter.has-live-pve.hide-performance .meter-footer{display:flex}
+.meter.has-live-pve.hide-performance .meter-footer>.telemetry-item,.meter.has-live-pve.hide-performance .meter-footer>.telemetry-heading{display:none}
+.standby-readings.has-live-pve{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:7px 10px;border-top:1px solid rgba(154,129,89,var(--alpha));background:linear-gradient(110deg,rgba(32,35,44,var(--alpha)),rgba(25,31,41,var(--alpha)) 74%)}
+.standby-readings.has-live-pve .standby-stats{flex:1 1 var(--reading-min,246px);min-width:0;max-width:100%;padding:0;background:none;border:0}
+.standby-readings.has-live-pve .live-pve-stats{flex:0 0 auto;max-width:100%}
+.standby-card.custom-panel .standby-readings.has-live-pve{background:color-mix(in srgb,var(--card-panel) calc(var(--alpha)*100%),transparent)}
+.standby-card.custom-panel .standby-readings.has-live-pve .standby-stats{background:none}
+.meter.narrow .live-pve-stat svg{display:none}

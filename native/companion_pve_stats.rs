@@ -1,3 +1,46 @@
+// Current packet ratings, not a simulated buff stack or an observed hit rate.
+// Flat PvE Accuracy is added AFTER the general Accuracy multiplier. The
+// packet sheet already contains active stat changes, so never add buff values
+// or Precision/Freedom/Death multipliers again. Positional and skill-only crit
+// and block penetration apply to specific hit checks, not the general rating.
+fn companion_live_pve_ratings(whole:bool,entity:Option<i32>,actor:Option<i64>,stats:&std::collections::BTreeMap<u16,i32>)->Option<Value>{
+    if !whole || actor.is_none() || entity.map(i64::from)!=actor{return None}
+    let get=|id:u16|f64::from(*stats.get(&id).unwrap_or(&0));
+    let weapon=get(318);let bonus=get(104);let pve=get(110);let crit=get(128);
+    let af=1.0+get(427)/10000.0;let cf=1.0+get(429)/10000.0;
+    let accuracy=(stats.contains_key(&318)||stats.contains_key(&104))
+        .then_some((weapon+bonus)*af+pve).filter(|_|weapon>=0.0&&bonus>=0.0&&pve>=0.0&&af>0.0);
+    let critical=stats.contains_key(&128).then_some(crit*cf).filter(|_|crit>=0.0&&cf>0.0);
+    if accuracy.is_none()&&critical.is_none(){return None}
+    Some(serde_json::json!({"accuracy":accuracy.map(f64::round),"critical":critical.map(f64::round)}))
+}
+
+#[cfg(test)]
+mod live_pve_rating_tests{
+    use super::*;
+    #[test]
+    fn combines_pve_accuracy_and_live_multipliers_without_double_counting(){
+        let mut stats=std::collections::BTreeMap::from([(318,500),(104,450),(110,150),(128,1300),(427,1000),(429,1000),(591,100),(100,200),(5,123),(8,110),(14,108)]);
+        let read=|s:&_|companion_live_pve_ratings(true,Some(7),Some(7),s).unwrap();
+        assert_eq!(read(&stats),serde_json::json!({"accuracy":1195.0,"critical":1430.0}));
+        stats.insert(104,550);stats.insert(128,1600);
+        assert_eq!(read(&stats),serde_json::json!({"accuracy":1305.0,"critical":1760.0}));
+        stats.insert(104,450);stats.insert(128,1300);
+        assert_eq!(read(&stats),serde_json::json!({"accuracy":1195.0,"critical":1430.0}));
+    }
+    #[test]
+    fn requires_complete_matching_sheet_and_rejects_invalid_values(){
+        let mut stats=std::collections::BTreeMap::from([(318,500),(128,1000)]);
+        assert!(companion_live_pve_ratings(false,Some(7),Some(7),&stats).is_none());
+        assert!(companion_live_pve_ratings(true,Some(8),Some(7),&stats).is_none());
+        assert!(companion_live_pve_ratings(true,None,Some(7),&stats).is_none());
+        assert!(companion_live_pve_ratings(true,None,None,&stats).is_none());
+        assert_eq!(companion_live_pve_ratings(true,Some(7),Some(7),&stats).unwrap(),serde_json::json!({"accuracy":500.0,"critical":1000.0}));
+        stats.insert(427,-10000);stats.remove(&128);
+        assert!(companion_live_pve_ratings(true,Some(7),Some(7),&stats).is_none());
+    }
+}
+
 #[tauri::command]
 pub(crate) fn companion_pve_stats(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<Value,String>{
     if window.label()!="settings"{return Err("Stat check is available in the trusted workspace only.".into())}
