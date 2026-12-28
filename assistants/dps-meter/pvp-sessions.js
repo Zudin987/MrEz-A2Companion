@@ -9,12 +9,12 @@ const PvpSessions=(()=>{
   const validKey=k=>{try{const a=JSON.parse(k);return typeof k==="string"&&Array.isArray(a)&&a.length===2&&a.every(x=>typeof x==="string"&&x.length>0&&x.length<=100);}catch{return false;}};
   const validCounts=c=>c&&kinds.every(k=>Number.isSafeInteger(c[k])&&c[k]>=0);
   if(data.profiles.length>500||data.sessions.length>500||data.seen.length>128||!data.profiles.every(p=>p&&validKey(p.key)&&validCounts(p.total))||!data.sessions.every(s=>s&&validKey(s.key)&&Number.isSafeInteger(s.start)&&Number.isSafeInteger(s.last)&&s.last>=s.start&&validCounts(s.counts))||!data.seen.every(s=>typeof s==="string"))throw Error("Invalid PvP history; existing data was not overwritten.");
-  let key=null,map=null,active=null;
+  let key=null,map=null,active=null,abyssObserved=zero();
   const profile=()=>data.profiles.find(p=>p.key===key);
   function end(){const had=!!active;active=null;return had;}
-  function character(c){const next=identity(c);if(next===key)return false;const changed=end();if(key!==null)map=null;key=next;return changed;}
+  function character(c){const next=identity(c);if(next===key)return false;const changed=end();if(key!==null)map=null;abyssObserved=zero();key=next;return changed;}
   function area(next){if(!Number.isSafeInteger(next)||next<=0||next===map)return false;let changed=false;if(active){if(active.map===null){active.map=next;changed=true;}else changed=end();}map=next;return changed;}
-  function disconnect(){const changed=end();key=null;map=null;return changed;}
+  function disconnect(){const changed=end();key=null;map=null;abyssObserved=zero();return changed;}
   function expire(now,minutes){return !!active&&now-active.last>=timeout(minutes)*60000&&end();}
   function add(e,now,minutes){
    if(!key||!kinds.includes(e?.kind)||!Number.isSafeInteger(e?.at)||e.at<=0||!Number.isSafeInteger(e?.seq)||e.seq<1)return false;
@@ -25,11 +25,13 @@ const PvpSessions=(()=>{
    if(!p){if(data.profiles.length>=500)throw Error("PvP character storage limit reached.");p={key,total:zero()};data.profiles.push(p);}
    if(!active){active={key,start:e.at,last:e.at,map,counts:zero()};data.sessions.unshift(active);if(data.sessions.length>500)data.sessions.length=500;}
    active.last=e.at;active.counts[e.kind]++;p.total[e.kind]++;
+   // Only native, event-time map evidence qualifies for official Abyss comparisons.
+   if(Number.isSafeInteger(e.mapId)&&e.mapId>=20&&e.mapId<=23)abyssObserved[e.kind]++;
    data.seen.push(stamp);if(data.seen.length>128)data.seen.shift();
    return true;
   }
   const view=()=>active?{start:active.start,last:active.last,location:location(active.map),counts:{...active.counts},total:{...profile().total}}:null;
-  return {character,area,disconnect,expire,add,end,view,key:()=>key,data:()=>data};
+  return {character,area,disconnect,expire,add,end,view,key:()=>key,data:()=>data,abyssObserved:()=>({...abyssObserved})};
  }
  return {create,timeout,identity,location,kinds};
 })();
