@@ -313,6 +313,17 @@ assert.equal(m.motionPreset("classic").animation,"instant");assert.equal(m.motio
 for(const count of [3,8,16]){const first=m.motionDemo(0,count),next=m.motionDemo(1,count),dead=m.motionDemo(6,count),revived=m.motionDemo(8,count),cleared=m.motionDemo(17,count),wipe=m.motionDemo(37,count);assert.equal(first.rows.length,count);assert.equal(first.rows.filter(r=>r.own).length,1);assert.equal(next.id,first.id);assert(next.total>first.total);assert(next.rows.some((r,i)=>r.dps!==first.rows[i].dps));assert(dead.rows.find(r=>r.own).dead);assert(!revived.rows.find(r=>r.own).dead);assert.equal(cleared.outcome,"kill");assert.equal(cleared.hpPercent,0);assert.equal(wipe.outcome,"wipe");assert.notEqual(m.motionDemo(20,count).id,first.id);assert(m.motionDemo(1,count,"dead").rows.find(r=>r.own).dead);assert(Math.abs(next.rows.reduce((n,r)=>n+r.share,0)-100)<.0001);}
 console.log("PASS continuous appearance simulation: counts, damage changes, death, revival, clear, wipe and restart");
 
+// The official comparison counts only native event-time Abyss map evidence.
+const scoped=PvP.create();scoped.character({name:"Tester",serverId:1301});scoped.area(20);
+assert(scoped.add({...ev("assist",100),mapId:20},t,5));
+assert(!scoped.add({...ev("assist",100),mapId:20},t,5));
+assert(scoped.add({...ev("assist",101,t+1),mapId:100001},t+1,5));
+assert(scoped.add(ev("assist",102,t+2),t+2,5)); // Unknown event location, even while telemetry says Abyss.
+assert(scoped.add({...ev("kill",103,t+3),mapId:22},t+3,5));
+assert.equal(scoped.abyssObserved().assist,1);assert.equal(scoped.abyssObserved().kill,1);assert.equal(scoped.view().total.assist,3);
+scoped.character({name:"Other",serverId:1301});assert.equal(scoped.abyssObserved().assist,0);
+scoped.disconnect();assert.equal(scoped.abyssObserved().kill,0);
+console.log("PASS official Abyss comparison excludes non-Abyss, unknown-map and duplicate events");
 const Accuracy=vm.runInNewContext(fs.readFileSync(new URL("../assistants/dps-meter/pvp-accuracy.js",import.meta.url),"utf8")+"\nPvpAccuracy",{TextDecoder,Uint8Array});
 const rankingBytes=s=>Array.from(Buffer.from(s),byte=>({byte}));
 const ranking=(kill,death,assist)=>({status:0,type:1,place:123,character:456,nameBytes:rankingBytes("Tester"),recordBytes:rankingBytes(JSON.stringify({kill_count:kill,death_count:death,assist_count:assist}))});

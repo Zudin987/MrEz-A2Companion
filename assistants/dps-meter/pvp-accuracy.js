@@ -32,7 +32,7 @@ const PvpAccuracy=(()=>{
    samples++;
    const changedIdentity=baseline&&(baseline.key!==who||baseline.id!==next.id);
    const regressed=baseline&&last&&kinds.some(k=>next.official[k]<last.official[k]||next.local[k]<last.local[k]);
-   if(!baseline||changedIdentity||regressed){baseline=next;status=regressed?"Counters decreased; comparison baseline restarted.": "Baseline captured. Play PvP, then reopen Abyss Ranking to compare.";}
+   if(!baseline||changedIdentity||regressed){baseline=next;status=regressed?"Counters decreased; comparison baseline restarted.": "Baseline captured. Play in the Abyss, then reopen Abyss Ranking to compare.";}
    else status="Comparison updated. Ranking snapshots may lag the actual fight.";
    last=next;return true;
   }

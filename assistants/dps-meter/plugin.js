@@ -63,13 +63,13 @@ function renderPvpAccuracy(){
  const v=pvpAccuracy.view(),fmt=n=>n==null?"—":n.toLocaleString();
  $("pvp-accuracy-status").textContent=v.status;
  $("pvp-accuracy-timing").textContent="Samples: "+v.samples+" · Ignored: "+v.rejected+(v.baselineAt?" · Baseline: "+new Date(v.baselineAt).toLocaleTimeString()+" · Last row: "+new Date(v.lastAt).toLocaleTimeString():"");
- const rows=[["Official total",v.server],["Official change",v.official],["Companion change",v.local],["Difference (Companion − official)",v.difference]];
+ const rows=[["Official total",v.server],["Official change",v.official],["Companion Abyss change",v.local],["Difference (Companion − official)",v.difference]];
  $("pvp-accuracy-rows").replaceChildren(...rows.map(([label,values])=>{const tr=document.createElement("tr"),th=document.createElement("th");th.scope="row";th.textContent=label;tr.append(th);for(const k of PvpSessions.kinds){const td=document.createElement("td");td.textContent=fmt(values?.[k]);tr.append(td);}return tr;}));
 }
 $("pvp-accuracy-reset").onclick=()=>{pvpAccuracy.reset();renderPvp();};
 a2.on("decoded:own-ranking-kda",(row,meta)=>{
  if(!gameRunning||pvpLoading||!pvp||!pvp.key()||pvp.key()!==PvpSessions.identity(character))return;
- const total=pvp.data().profiles.find(p=>p.key===pvp.key())?.total||{kill:0,death:0,assist:0};
+ const total=pvp.abyssObserved();
  if(pvpAccuracy.observe(row,meta,character,total,Date.now()))renderPvp();
 });
 function renderPvp(){
