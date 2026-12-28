@@ -994,7 +994,9 @@ try{
   await preview(shell,{path:path.join(output,'dps-'+key+'.png')});
  }
  await chooseLook('competitive');
- assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(199, 222, 242)');assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius')),'7px');
+ assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(199, 222, 242)');
+ const competitiveRadius=await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius'));
+ assert.equal(competitiveRadius,'7px');
 
  assert.equal(await liveSample.getAttribute('data-row-style'),'relay');
  assert.equal(await liveSample.getAttribute('data-header-style'),'relay');
@@ -1192,7 +1194,12 @@ try{
  for(const [scope,mapId] of [['dummy',100001],['world',100001],['dungeon',600001],['abyss',21]]){
   await meter.locator('#theme-'+scope).selectOption('competitive');assert(!await meter.locator('#theme-full-'+scope).isChecked());
   await shell.evaluate(({scope,mapId})=>testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:scope,mapId,dummy:scope==='dummy',targetName:'Test',rows:[]}}),{scope,mapId});
-  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id&&window.testMeterPayload.prefs.meterStyle==='standard'&&window.testMeterPayload.prefs.barRadius===12&&window.testMeterPayload.prefs.barFill==='light-glass',scope);
+  await shell.waitForFunction(id=>window.testMeterPayload?.view?.id===id,scope);
+  const activityStyle=await shell.evaluate(()=>{
+   const {meterStyle,barRadius,barFill}=window.testMeterPayload.prefs;
+   return {meterStyle,barRadius,barFill};
+  });
+  assert.deepEqual(activityStyle,{meterStyle:'standard',barRadius:parseFloat(competitiveRadius),barFill:'light-glass'},scope+' overlay should match the competitive preset preview');
   assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.barBasis),'leader');assert.equal(await meter.locator('#barBasis').inputValue(),'share');assert.equal(await shell.evaluate(()=>window.testMeterPayload.prefs.percentBasis),await meter.locator('#percentBasis').inputValue());
   assert.equal(await appearance.getAttribute('data-meter-style'),'standard');
   await meter.locator('#theme-'+scope).selectOption('');
