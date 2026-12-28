@@ -1208,7 +1208,7 @@ const idle=disclosure("after-combat-more","After combat options",[$("preserveEnc
 idle.hidden=false;
 $("lock").closest("label").querySelector("b").textContent="Lock overlay · click-through";
 
-idle.prepend(idle.querySelector("summary"));
+idle.append(document.querySelector('#meter-general [data-jump="meter-standby"]'));
 const afterLink=MeterRender.el("button","","When to return to Standby");
 afterLink.onclick=()=>{selectMeterTab("settings");idle.open=true;window.revealMeterEditor?.($("visibilityMode"));$("visibilityMode").focus();$("visibilityMode").dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
 $("standby-eligibility").after(afterLink);
@@ -1338,7 +1338,9 @@ $("meter-panel-appearance").querySelector(".visual-jumps, .settings-jump").hidde
  settingsNav.id="settings-pages";settingsNav.setAttribute("aria-label","DPS Meter settings categories");
  settings.querySelector(".section-head").after(settingsNav,settingsBody);
  const readability=[...settings.querySelectorAll("details")].find(d=>d.querySelector(":scope > summary")?.textContent.includes("Readability"));
- const bossSettings=MeterRender.el("section","meter-settings-group");bossSettings.id="boss-settings-inline";bossSettings.append(MeterRender.el("p","muted","Abyss bosses and Corridor Cores. The tracker follows the meter appearance when integrated."));
+ readability.querySelector("summary").textContent="Player Details lock, readability & keyboard shortcuts";
+  readability.querySelector("summary").after($("detail-lock").closest("label"));
+  const bossSettings=MeterRender.el("section","meter-settings-group");bossSettings.id="boss-settings-inline";bossSettings.append(MeterRender.el("p","muted","Abyss bosses and Corridor Cores. The tracker follows the meter appearance when integrated."));
  const preferences=pages(settingsNav,settingsBody,[
   ["general","Overlay & visibility",[$("meter-general"),readability]],
   ["tracking","Combat tracking",[trackingLine,trackingEditor]],
