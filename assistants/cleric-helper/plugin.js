@@ -43,7 +43,7 @@ retryAlignment.onclick=()=>{
 function syncMode(){
  retryAlignment.hidden=prefs.mode!=="native"||prefs.alignment==="manual";
  $("strip-lock").hidden=prefs.mode==="native";
- $("mode").value=prefs.mode;$("alignment").value=prefs.alignment;$("native-settings").hidden=prefs.mode!=="native";$("manual-settings").hidden=prefs.alignment!=="manual";
+ $("mode").value=prefs.mode;$("alignment").value=prefs.alignment;$("native-settings").hidden=prefs.mode!=="native";$("manual-settings").hidden=prefs.mode!=="native"||prefs.alignment!=="manual";
 }
 $("mode").onchange=()=>{alignEpoch++;prefs.mode=$("mode").value==="native"?"native":"strip";syncMode();void save({...prefs});render();};
 $("alignment").onchange=()=>{alignEpoch++;void nativeOverlay(null);prefs.alignment=$("alignment").value==="manual"?"manual":"auto";syncMode();void save({...prefs});render();};

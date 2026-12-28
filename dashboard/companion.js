@@ -15,7 +15,7 @@ const specs=[
  {id:"performance-monitor",tab:"performance",name:"Ping & FPS",icon:"⌁",desc:"Performance monitor: live ping, game FPS and daily averages."},
  {id:"combat-pulse",tab:"pulse",name:"Combat Pulse (Floater)",icon:"⌁",desc:"Personal floating skill damage with adaptive impact and live customization."},
 ];
-let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false;
+let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false,bossSettingsActive=false;
 const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map(),assistantReportTimes=new Map();let meterSettingsPending=false;
 let gameState="checking",currentMap=null,sessionContext="",sessionRevision=0,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
@@ -366,10 +366,12 @@ $("first-meter").onclick=$("home-start").onclick=async()=>{
  tabs.forEach((button,index)=>{button.onclick=()=>select(button);button.onkeydown=e=>{let next;if(e.key==="ArrowRight")next=(index+1)%tabs.length;else if(e.key==="ArrowLeft")next=(index+tabs.length-1)%tabs.length;else if(e.key==="Home")next=0;else if(e.key==="End")next=tabs.length-1;else return;e.preventDefault();select(tabs[next],true);};});
 }
 function nav(tab){
+ if(tab==="objective"&&enabled("dps-meter")&&frames.get("dps-meter")&&!frames.get("dps-meter").failed){nav("meter");frames.get("dps-meter").frame.deliver("companionOpenBossSettings",true);return;}
  if(!$(tab)?.classList.contains("pane"))return;
  const target=document.querySelector(".rail [data-tab='" + pageOwner(tab) + "']");
  if(!target)return;
- if(tab===activeTab){for(const sheet of document.querySelectorAll(".ux-side-sheet[open]"))sheet.open=false;$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
+ if(tab===activeTab){if(tab==="meter"&&bossSettingsActive){bossSettingsActive=false;frames.get("dps-meter")?.frame.deliver("companionOpenSettings",true);syncVisibility();}for(const sheet of document.querySelectorAll(".ux-side-sheet[open]"))sheet.open=false;$("workspace-content").scrollTop=0;$(tab).querySelector("h1")?.focus({preventScroll:true});return;}
+ if(tab!=="meter")pendingBossTask=null;
  cancelLayoutDelete();cancelRecovery();
  for(const sheet of document.querySelectorAll(".ux-side-sheet[open],.assistant-tools[open]"))sheet.open=false;
  const main=$("workspace-content");
@@ -513,12 +515,42 @@ $("backup-apply").onclick=async()=>{
  finally{for(const id of ["backup-apply","backup-export","backup-copy","backup-inspect","backup-json","backup-file","backup-previous","backup-retry"])$(id).disabled=false;}
 };
 function switchFor(s){const b=make("input","switch");b.type="checkbox";b.checked=enabled(s.id);b.disabled=busy||!plugin(s.id)||!!plugin(s.id)?.error;b.setAttribute("role","switch");b.setAttribute("aria-label","Enable "+s.name);if(b.disabled&&!busy)b.title=status(s.id);b.addEventListener("change",()=>{const next=b.checked;action(async()=>{view=await invoke("plugin_set_enabled",{id:s.id,enabled:next})})});return b}
-function syncVisibility(){
-  const stage=$("assistant-stage");let shown=false;
-  for(const [id,entry] of frames){const active=!workspaceHidden&&!document.hidden&&entry.spec.tab===activeTab;entry.container.hidden=entry.spec.tab!==activeTab;shown||=entry.spec.tab===activeTab;if(entry.visible!==active){entry.visible=active;entry.frame.deliver("visible",active)}}
-  stage.hidden=!shown;
+let pendingBossTask=null;
+const inlineBoss=document.createElement("section");
+inlineBoss.id="inline-boss-settings";inlineBoss.className="panel";inlineBoss.hidden=true;
+$("assistant-stage").append(inlineBoss);
+const bossSpec=specs.find(s=>s.id==="objective-tracker");
+function updateInlineBoss(){
+ const signature=JSON.stringify([enabled(bossSpec.id),busy,loaded,plugin(bossSpec.id)?.error,!!plugin(bossSpec.id)]);
+ if(inlineBoss.dataset.signature===signature)return;
+ inlineBoss.dataset.signature=signature;
+ const row=make("label","modulehead"),description=make("span");
+ description.append(make("b","","Boss HP Tracker"),make("small","assistant-state",enabled(bossSpec.id)?"Tracking enabled":"Tracking off"));
+ row.append(description,switchFor(bossSpec));
+ const note=make("p","muted",enabled(bossSpec.id)?"":"Enable the tracker to see its settings. This does not disable the DPS Meter.");
+ note.hidden=enabled(bossSpec.id);
+ inlineBoss.replaceChildren(row,note);
 }
-window.addEventListener("message",event=>{const entry=frames.get("dps-meter");const iframe=entry?.container.querySelector("iframe");if(activeTab==="meter"&&iframe&&event.source===iframe.contentWindow&&event.data?.type==="mrez-open-boss-settings")nav("objective");});
+function syncVisibility(){
+ const stage=$("assistant-stage");let shown=false;
+ const integrated=activeTab==="meter"&&bossSettingsActive&&enabled("dps-meter")&&!frames.get("dps-meter")?.failed;
+ inlineBoss.hidden=!integrated;if(integrated){updateInlineBoss();shown=true;}
+ for(const [id,entry] of frames){
+  const open=entry.spec.tab===activeTab||(integrated&&id==="objective-tracker");
+  const active=!workspaceHidden&&!document.hidden&&open;
+  entry.container.hidden=!open;shown||=open;
+  if(entry.visible!==active){entry.visible=active;entry.frame.deliver("visible",active);}
+ }
+ stage.hidden=!shown;
+}
+window.addEventListener("message",event=>{
+ const entry=frames.get("dps-meter"),iframe=entry?.container.querySelector("iframe");
+ if(!iframe||event.source!==iframe.contentWindow||event.data?.type!=="mrez-boss-settings-visible")return;
+ const next=event.data.visible===true;
+ if(next===bossSettingsActive)return;
+ bossSettingsActive=next;syncVisibility();
+ if(next&&activeTab==="meter"&&pendingBossTask){const task=pendingBossTask;pendingBossTask=null;const target=frames.get("objective-tracker");target?.container.querySelector("iframe")?.focus({preventScroll:true});target?.frame.deliver("companionTask",task);}
+});
 function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){
@@ -527,7 +559,7 @@ function syncFrames(){
   if(old)continue;
   const container=make("div","embedded-panel"),loading=make("p","loading","Loading assistant controls…");
   loading.setAttribute("role","status");
-  container.hidden=s.tab!==activeTab;container.append(loading);$("assistant-stage").append(container);
+  container.dataset.assistant=s.id;container.hidden=s.tab!==activeTab;container.append(loading);$("assistant-stage").append(container);
   let entry;
   const fail=message=>{
    if(frames.get(s.id)!==entry||entry.failed)return;
@@ -695,7 +727,8 @@ function partyNotificationSettings(){
    toggle.disabled=busy||!prefs.enabled;
    expand.textContent=name+" · "+count+"/"+ids.length;
   }
-  repeat.disabled=busy||!prefs.enabled;
+  repeat.disabled=busy||!prefs.enabled||!prefs.sound;
+   repeatRow.hidden=!prefs.enabled||!prefs.sound;
   repeat.value=!prefs.events.some(e=>e.repeat)?"off":prefs.events.every((e,i)=>e.repeat===(i===5||i===6))?"ready":"custom";
   q("interval").closest(".setting").hidden=!prefs.enabled||!prefs.sound||!prefs.events.some(e=>e.enabled&&e.repeat);
   for(const id of ["tone","volume"])q(id).closest(".setting").hidden=!prefs.enabled||!prefs.sound;
@@ -1036,12 +1069,16 @@ function openResult(s){
  }
  const entry=frames.get(specs.find(x=>x.tab===s.tab)?.id);
  if(!entry||entry.failed){
-  const toggle=$(s.tab).querySelector(".modulehead input");
+  const toggle=s.tab==="objective"&&activeTab==="meter"?inlineBoss.querySelector("input"):$(s.tab).querySelector(".modulehead input");
   if(toggle&&!toggle.disabled)toggle.focus();
   say("Enable or retry this assistant to use "+s.name+".",true);return;
  }
  // Hand focus to the sandbox while the user's search action is still active.
  const panel=entry.container.querySelector("iframe");
+ if(s.tab==="objective"&&activeTab==="meter"&&!bossSettingsActive){
+  // Wait for the meter tab acknowledgement before scrolling to the isolated controls.
+  pendingBossTask=s.task;return;
+ }
  panel?.scrollIntoView({block:"start",behavior:"instant"});
  panel?.focus({preventScroll:true});
  entry.frame.deliver("companionTask",s.task);

@@ -379,11 +379,11 @@ function mountAppearanceEditor({nav,body,workspace,groups,quickLook,appearance,m
   return {node:row,id:"barFill",label:"Bar fill"};
  }
  let highlighted;
- const cue=el("small","look-cue");cue.hidden=true;sample.parentElement.querySelector("h4").append(cue);
+ const cue=el("small","look-cue");cue.hidden=true;cue.setAttribute("aria-hidden","true");sample.parentElement.querySelector("h4").append(cue);
  function clear(){highlighted?.classList.remove("look-target");highlighted=null;cue.hidden=true;}
  sample.onpointermove=e=>{
   const {node,label}=hit(e);if(node===highlighted)return;
-  clear();highlighted=node;node.classList.add("look-target");cue.textContent="Edit "+label.toLowerCase();cue.hidden=false;
+  highlighted?.classList.remove("look-target");highlighted=node;node.classList.add("look-target");const next="Edit "+label.toLowerCase();if(cue.textContent!==next)cue.textContent=next;cue.hidden=false;
  };
  sample.onpointerleave=clear;
  sample.addEventListener("click",e=>{e.stopPropagation();e.preventDefault();const {id}=hit(e);clear();go(id);},true);
