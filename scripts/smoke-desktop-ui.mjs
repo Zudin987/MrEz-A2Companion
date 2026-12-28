@@ -1024,7 +1024,11 @@ try{
  await chooseLook('competitive');
  assert.equal(await liveSample.getAttribute('data-bar-shape'),'rounded');assert.equal(await liveSample.getAttribute('data-bar-fill'),'light-glass');assert(await liveSample.evaluate(e=>e.classList.contains('v-text-palette')&&e.classList.contains('v-custom-track')));assert.equal(await liveSample.locator('.meter-row:not(.dead) .share').first().evaluate(e=>getComputedStyle(e).color),'rgb(199, 222, 242)');
  const competitiveRadius=await liveSample.evaluate(e=>e.style.getPropertyValue('--v-bar-radius'));
- assert.equal(competitiveRadius,'7px');
+ assert.equal(competitiveRadius,'12px');
+ assert.equal(await liveSample.evaluate(e=>e.style.getPropertyValue('--v-row-radius')),'12px');
+ assert.equal(await liveSample.getAttribute('data-bar-edge'),'off');
+ assert.equal(await liveSample.locator('.meter-row.own[data-aura]').count(),0,'Relay should default to class-colored bars without an aura');
+ assert(await liveSample.locator('.meter-row:not(.dead):not(.is-exiting) .meter-bar').first().evaluate(e=>{const css=getComputedStyle(e);return css.borderTopRightRadius==='12px'&&css.boxShadow==='none'&&css.backgroundImage.includes('linear-gradient');}),'Relay should retain its rounded translucent finish');
 
  assert.equal(await liveSample.getAttribute('data-row-style'),'relay');
  assert.equal(await liveSample.getAttribute('data-header-style'),'relay');
