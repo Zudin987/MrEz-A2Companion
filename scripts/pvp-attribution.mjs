@@ -143,12 +143,16 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
         } else {
             self.kda.lock().map_loaded(map_id, crate::clock::now_ms());
         }`,"clear on every map load");
- data=sub(data,`        self.inner.write().login_started = Some(now_ms());`,`        let mut inner = self.inner.write();
-        inner.login_started = Some(now_ms());
+ // At this stage the practice patch has already expanded note_login_start.
+ data=sub(data,`        let mut inner=self.inner.write();
+        companion_restore_practice(&mut inner);
+        inner.login_started=Some(now_ms());`,`        let mut inner=self.inner.write();
+        companion_restore_practice(&mut inner);
+        inner.login_started=Some(now_ms());
         if inner.companion_mode {
             self.kda.lock().companion_reset_scope();
             crate::capture::matchup::companion_reset();
-        }`,"clear on login");
+        }`,"clear on login without undoing practice restoration");
  matchup=sub(matchup,"pub fn latest() -> Option<Matchup> {","pub fn companion_reset() {\n    let mut latest = LATEST.lock().unwrap_or_else(|p| p.into_inner());\n    *latest = None;\n    SEQ.fetch_add(1, Ordering::Relaxed);\n}\n\npub fn latest() -> Option<Matchup> {","reset pairing on login");
  return {data,kda,matchup};
 }
