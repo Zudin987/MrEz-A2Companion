@@ -128,6 +128,24 @@ const MeterRender=(()=>{
   node.title=tone==="good"?"Good":tone==="warn"?"Moderate":tone==="bad"?"Poor":"Unavailable";
   put(node,available?Math.round(value)+unit:"—");
  }
+ // Keep the same rolling/encounter averages, but expose them only in tooltips.
+ function updateFooterTelemetry(state,view,prefs,historical){
+  const avg=historical?view?.performance:MeterLogic.rollingPerformance(view,prefs.performanceWindow);
+  const ping=historical?null:view?.ping,fps=historical?null:view?.fps;
+  updateTelemetry(state.ping,"ping",ping," ms");
+  if(!historical&&!Number.isFinite(ping)&&view?.rollingPerformance?.transition===true)put(state.ping,"Loading…");
+  const pingAt=view?.rollingPerformance?.pingAt;
+  if(!historical&&Number.isFinite(ping)&&Number.isFinite(pingAt))state.ping.title+=" · Measured "+new Date(pingAt).toLocaleTimeString()+" · "+Math.max(0,Math.floor((Date.now()-pingAt)/1000))+"s ago";
+  updateTelemetry(state.fps,"fps",fps);
+  if(!historical&&view?.rollingPerformance?.transition===true)put(state.fps,"—");
+  const period=historical?"Fight avg":MeterLogic.performanceLabel(prefs.performanceWindow)+" avg";
+  for(const [node,label,value,unit] of [[state.ping,"Ping",avg?.ping," ms"],[state.fps,"FPS",avg?.fps," FPS"]]){
+   const average=Number.isFinite(value)?Math.round(value)+unit:"Unavailable";
+   node.title=(historical?"Current unavailable":node.title)+" · "+period+": "+average;
+   node.parentElement.title=label+" "+node.textContent+" · "+node.title;
+  }
+  state.telemetry.hidden=prefs.showPerformance===false;
+ }
  function action(symbol,title,fn){const b=el("button","");b.append(glyph(symbol));b.type="button";b.title=title;b.setAttribute("aria-label",title);b.addEventListener("pointerdown",e=>e.stopPropagation());b.addEventListener("dblclick",e=>e.stopPropagation());b.addEventListener("click",fn);return b;}
  function init(root,onPlayer,onAction){
   const header=el("div","meter-header");
@@ -177,16 +195,17 @@ const MeterRender=(()=>{
   const head=el("div","meter-head"),metricHead=el("button","metric sort-button","Avg DPS"),shareHead=el("button","share sort-button","Share"),nowHead=el("button","now-dps sort-button","Now"),damageHead=el("button","damage-col sort-button","Dmg");for(const b of [metricHead,shareHead,nowHead,damageHead])b.type="button";head.append(el("span","rank","#"),el("span","name-head","Player"),damageHead,nowHead,metricHead,shareHead);
   for(const [button,key] of [[metricHead,"metric"],[shareHead,"share"],[nowHead,"currentDps"],[damageHead,"damage"]]){button.addEventListener("click",()=>{if(state.sortKey===key)state.descending=!state.descending;else{state.sortKey=key;state.descending=true;}render(root,state.lastView,state.lastPrefs,state.onPlayer,state.onAction);});}
   const list=el("div","meter-list"),empty=el("div","meter-empty","Waiting for damage on a tracked target");list.append(empty);
-  const foot=el("div","meter-footer"),avgHeading=el("span","telemetry-heading");
-  const fps=el("strong","fps"),ping=el("strong","ping"),avgFps=el("strong","avg-fps"),avgPing=el("strong","avg-ping");
-  for(const [label,current,average] of [["Ping",ping,avgPing],["FPS",fps,avgFps]]){
+  const foot=el("div","meter-footer"),telemetry=el("div","footer-telemetry");
+  telemetry.setAttribute("role","group");telemetry.setAttribute("aria-label","Network and frame rate");
+  const fps=el("strong","fps"),ping=el("strong","ping");
+  for(const [label,current] of [["Ping",ping],["FPS",fps]]){
    const item=el("span","telemetry-item");
-   item.append(el("span","telemetry-label",label),current,el("span","telemetry-slash","/"),average);
-   foot.append(item);
+   item.append(el("span","telemetry-label",label),current);
+   telemetry.append(item);
   }
-  foot.append(avgHeading);const livePve=createLivePveStats();foot.prepend(livePve.root);state.livePve=livePve;
+  const livePve=createLivePveStats();foot.append(livePve.root,telemetry);state.livePve=livePve;
   const scopeNote=el("div","meter-scope-note");scopeNote.hidden=true;state.scopeNote=scopeNote;const targetSelect=el("select","quick-history meter-target-select");targetSelect.setAttribute("aria-label","Lock tracked target");targetSelect.title="Choose a tracked target or follow automatically";targetSelect.addEventListener("pointerdown",e=>e.stopPropagation());targetSelect.addEventListener("change",()=>state.onAction?.("select-target",targetSelect.value));state.targetSelect=targetSelect;targetSelect.hidden=true;const content=el("div","meter-content"),inner=el("div","meter-content-inner");const frames=el("div","party-frames");frames.hidden=true;state.frames=frames;inner.append(hp,prediction,targetSelect,scopeNote,party,frames,head,list,foot);content.append(inner);
-  Object.assign(state,{target,clock,total,attempt,history,historyControl,historyLabel,savedBanner,returnLive,hp,hpTrack,hpFill,hpText,hpNumbers,prediction,enrage,eta,status,margin,partyNow,partyAvg,nowHead,damageHead,avgFps,avgPing,avgHeading,metricHead,shareHead,list,empty,foot,content,fps,ping});
+  Object.assign(state,{target,clock,total,attempt,history,historyControl,historyLabel,savedBanner,returnLive,hp,hpTrack,hpFill,hpText,hpNumbers,prediction,enrage,eta,status,margin,partyNow,partyAvg,nowHead,damageHead,telemetry,metricHead,shareHead,list,empty,foot,content,fps,ping});
   root.prepend(header,content);states.set(root,state);
   new ResizeObserver(()=>{
    if(!root.offsetWidth||!state.lastPrefs||root.classList.contains("is-standby"))return;
@@ -538,19 +557,7 @@ const MeterRender=(()=>{
  if(!rows.length)put(state.empty,view&&prefs.playerFilter==="mine"?"No identified damage from your character":view?.unresolvedActors>0?"Waiting for player identities":"Waiting for damage on a tracked target");
  if(state.metric!==null&&state.metric!==metric&&active&&animate){state.metricAnim?.cancel();state.metricAnim=state.list.animate([{opacity:.65},{opacity:1}],{duration:style.animation==="gentle"?360:180,easing:"ease-out"});}if(!active||!animate)state.metricAnim?.cancel();state.metric=metric;
   const hpNow=hp?.percent,previous=state.motionHeader;state.motionHeader={fight:ctx.fight,hp:hpNow,outcome:view?.outcome,best:view?.personalBest};if(active&&style.motionIntensity>0&&previous?.fight===ctx.fight){const low=Number.isFinite(previous.hp)&&previous.hp>25&&Number.isFinite(hpNow)&&hpNow<=25&&hpNow>0&&!stale,ended=view?.outcome!==previous.outcome&&["kill","wipe"].includes(view?.outcome),best=view?.personalBest===true&&!previous.best;if((style.motionBoss&&(low||ended))||(style.motionBest&&best)){const color=best||view?.outcome==="kill"?"#f0ce89":view?.outcome==="wipe"?"#a0aab8":"#ef8888";effect(state.hp,[{outline:"2px solid "+color,outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],650,style);}}else if(!active)state.hp.effect?.cancel();
-  const avg=historical?view?.performance:MeterLogic.rollingPerformance(view,prefs.performanceWindow);
-  const ping=historical?null:view?.ping,fps=historical?null:view?.fps;
-  updateTelemetry(state.ping,"ping",ping,Number.isFinite(avg?.ping)?"":" ms");
-  if(!historical&&!Number.isFinite(ping)&&view?.rollingPerformance?.transition===true)put(state.ping,"Loading…");
-  const pingAt=view?.rollingPerformance?.pingAt;
-  if(!historical&&Number.isFinite(ping)&&Number.isFinite(pingAt))state.ping.title+=" · Measured "+new Date(pingAt).toLocaleTimeString()+" · "+Math.max(0,Math.floor((Date.now()-pingAt)/1000))+"s ago";
-  updateTelemetry(state.avgPing,"ping",avg?.ping," ms");
-  updateTelemetry(state.fps,"fps",fps);
-  if(!historical&&view?.rollingPerformance?.transition===true)put(state.fps,"—");
-  updateTelemetry(state.avgFps,"fps",avg?.fps);
-  const period=MeterLogic.performanceLabel(prefs.performanceWindow);
-  put(state.avgHeading,historical?"Fight avg":"Now / "+period+" avg");
-  state.avgHeading.title=historical?"Recorded encounter averages":"Current / rolling "+period+" average";
+  updateFooterTelemetry(state,view,prefs,historical);
   const statsVisible=!historical&&updateLivePveStats(state.livePve,view?.livePveStats,prefs,"meter");
   if(historical)state.livePve.root.hidden=true;
   root.classList.toggle("has-live-pve",statsVisible);

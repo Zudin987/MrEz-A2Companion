@@ -1094,7 +1094,13 @@ try{
   await standby.getByText(ping+' ms',{exact:true}).waitFor();
   await shell.waitForFunction(seconds=>window.testMeterPayload?.standby?.performanceWindow===seconds&&window.testMeterPayload.standby.fps===144,Number(period));
   assert.equal(await meter.locator('#standbyPerformanceWindow').inputValue(),period);
-  await appearancePage('layout');await meter.locator('#appearance-live-preview .telemetry-heading').getByText('Now / '+label+' avg',{exact:true}).waitFor();await appearancePage('standby');
+  await appearancePage('layout');
+  const previewFooter=meter.locator('#appearance-live-preview .meter-footer');
+  assert.match(await previewFooter.locator('.ping').getAttribute('title'),new RegExp(label+' avg:'));
+  assert.equal(await previewFooter.locator('.telemetry-heading,.avg-ping,.avg-fps').count(),0);
+  assert.equal(await previewFooter.locator('.footer-telemetry .telemetry-label').allTextContents().then(x=>x.join('/')),'Ping/FPS');
+  assert(await previewFooter.evaluate(e=>getComputedStyle(e).flexWrap==='nowrap'));
+  await appearancePage('standby');
  }
  assert(await meter.locator('#standbyPerformanceWindow').isHidden()&&await meter.locator('#standbyPerformanceWindow').isDisabled());
  await meter.locator('#meter-tab-settings').click();await settingsPage('display');assert.equal(await meter.locator('#performanceWindow').inputValue(),'600');
@@ -1702,6 +1708,18 @@ try{
    await group.waitFor({state:"visible"});
    assert.deepEqual(await group.locator(".live-pve-value").allTextContents(),["2,480","2,150"]);
    assert(await group.evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest(".meter").getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1&&[...e.children].every(c=>c.scrollWidth<=c.clientWidth+1)}),"PvE ratings clipped at "+width+" "+mode);
+   if(mode==="meter"){
+    const footer=page.locator(".meter-footer");
+    assert.deepEqual(await footer.locator(".footer-telemetry .telemetry-label").allTextContents(),["Ping","FPS"]);
+    assert.equal(await footer.locator(".footer-telemetry svg,.telemetry-heading,.avg-ping,.avg-fps").count(),0);
+    const layout=await footer.evaluate(e=>{
+     const a=e.querySelector(".live-pve-stats"),b=e.querySelector(".footer-telemetry"),left=a.getBoundingClientRect(),right=b.getBoundingClientRect(),outer=e.getBoundingClientRect();
+     const rects=[...a.children,...b.children].map(n=>n.getBoundingClientRect());
+     const border=n=>parseFloat(getComputedStyle(n).borderInlineStartWidth);
+     return {nowrap:getComputedStyle(e).flexWrap==="nowrap",ordered:left.right<=right.left+1,aligned:Math.abs((left.top+left.bottom)-(right.top+right.bottom))<4,contain:left.left>=outer.left-1&&right.right<=outer.right+1,grouped:border(a.lastElementChild)>0&&border(b.lastElementChild)>0,oneRow:rects.every(r=>r.top>=outer.top-1&&r.bottom<=outer.bottom+1)};
+    });
+    assert(Object.values(layout).every(Boolean),"Compact footer at "+width+": "+JSON.stringify(layout));
+   }
    await emit(mode,width,"off",{accuracy:2480,critical:2150});
    await group.waitFor({state:"hidden"});
   }
@@ -1709,6 +1727,7 @@ try{
   await page.locator(".meter-footer .live-pve-stat.accuracy").waitFor({state:"visible"});
   assert.equal(await page.locator(".meter-footer .live-pve-stat.accuracy strong").textContent(),"—");
   assert(!await page.locator(".meter-footer .live-pve-stat.critical").isVisible());
+  assert(!await page.locator(".meter-footer .footer-telemetry").isVisible());
   await emit("meter",398,"both",{accuracy:1305,critical:1760},false);
   assert.equal(await page.locator(".meter-footer .live-pve-stat.accuracy strong").textContent(),"1,305");
   await emit("meter",398,"both",{accuracy:1305,critical:1760},true,true);
@@ -2018,7 +2037,7 @@ try{
   await page.evaluate(()=>{const jobs=['templar','sorcerer','gladiator','cleric','assassin','ranger','elementalist','chanter'],names=['Krynel','Sielva','Ravien','Elyth','Calion','Nephra','Vareth','Luniel'];const d=[9.58,8.68,6.14,5.23,3.98,2.50,1.99,1.49],sum=d.reduce((a,b)=>a+b,0);emitWidget({view:{targetName:'Ludra (Hard)',duration:272000,partySize:8,total:Math.round(sum*272e6),peak:9.72e6,ping:38,fps:144,rollingPerformance:{ping:90,fps:75},performance:{ping:55,fps:120},rows:names.map((name,i)=>({id:i,name,job:jobs[i],cp:(323-i*3)*1000,dps:d[i]*1e6,damage:d[i]*272e6,share:d[i]/sum*100}))},prefs:{opacity:82,compact:true}});});
   await page.getByText('Krynel',{exact:true}).waitFor();await page.getByText('323.0K',{exact:true}).waitFor();
   await page.getByText('Krynel',{exact:true}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='details'&&e.id===0));
-  assert.equal(await page.locator('.overlay-analysis').count(),0);assert.deepEqual(await page.locator('.telemetry-heading').allTextContents(),['Now / 10 min avg']);assert.equal(await page.locator('.avg-ping').textContent(),'90 ms');assert.equal(await page.locator('.avg-fps').textContent(),'75');assert.equal(await page.locator('.avg-fps').getAttribute('data-quality'),'good');assert.equal(await page.locator('.avg-ping').getAttribute('data-quality'),'good');assert.equal(await page.locator('.meter-row').first().evaluate(e=>getComputedStyle(e).height),'25px');
+  assert.equal(await page.locator('.overlay-analysis').count(),0);assert.equal(await page.locator('.meter-footer .telemetry-heading,.meter-footer .avg-ping,.meter-footer .avg-fps').count(),0);assert.equal(await page.locator('.meter-footer .ping').textContent(),'38 ms');assert.equal(await page.locator('.meter-footer .fps').textContent(),'144');assert.match(await page.locator('.meter-footer .ping').getAttribute('title'),/10 min avg: 90 ms/);assert.match(await page.locator('.meter-footer .fps').getAttribute('title'),/10 min avg: 75 FPS/);assert.equal(await page.locator('.meter-footer .fps').getAttribute('data-quality'),'good');assert.equal(await page.locator('.meter-footer .ping').getAttribute('data-quality'),'good');assert.equal(await page.locator('.meter-row').first().evaluate(e=>getComputedStyle(e).height),'25px');
   assert.equal(await page.locator('.meter-head .power').count(),0);await page.getByRole('button',{name:'Sort by Avg DPS, descending'}).click();assert.equal(await page.locator('.meter-row .rank').last().textContent(),'1');await page.getByRole('button',{name:'Sort by Avg DPS, ascending'}).click();assert.equal(await page.locator('.meter-row .rank').first().textContent(),'1');assert.equal(await page.locator('.player .power').count(),8);
   await page.waitForFunction(()=>document.querySelectorAll('.class-icon img').length===8);
   // CP is a user-controlled field, not an optional casualty of compact styling.
@@ -2189,7 +2208,7 @@ try{
   assert.equal(await page.locator('.meter-head .now-dps').isVisible(),false);
   assert.equal(await page.locator('.hp-labels .kill-eta').isVisible(),false);
   assert.equal(await page.locator('.target-hp-label').textContent(),'0.0%');
-  assert.equal(await page.locator('.telemetry-heading').textContent(),'Fight avg');
+  assert.equal(await page.locator('.meter-footer .ping').textContent(),'—');assert.match(await page.locator('.meter-footer .ping').getAttribute('title'),/Fight avg:/);assert.match(await page.locator('.meter-footer .fps').getAttribute('title'),/Fight avg:/);
   history.prefs.showHeader=false;
   await page.evaluate(v=>emitWidget(v),history);
   await page.getByRole('button',{name:'Return to live'}).click();
