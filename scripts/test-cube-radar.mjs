@@ -11,6 +11,16 @@ export async function testCubeRadar(bundle) {
  assert.ok(html.includes('id="cube-minimap-region" type="text"'),'Manual override remains a styled text field');
  const widget=fs.readFileSync(path.join(bundle,'hidden-cube-radar/widget.js'),'utf8');
  new vm.Script(widget);
+ // Navigation must initialize in the same script as each consumer. The
+ // independent source remains available for worker importScripts.
+ const engine=fs.readFileSync(path.join(bundle,'hidden-cube-radar/navigation.js'),'utf8');
+ const widgetHtml=fs.readFileSync(path.join(bundle,'hidden-cube-radar/widget.html'),'utf8');
+ assert(!html.includes('src="navigation.js"')&&!widgetHtml.includes('src="navigation.js"'),'Navigation must not depend on a separate page script request');
+ const startup=panel.indexOf('const real=window.a2;');
+ assert(startup>0&&panel.indexOf(engine,startup)>startup&&panel.indexOf(engine,startup)<panel.indexOf('cube_panel(scoped,api);',startup),'Panel startup must include its navigation engine');
+ assert(widget.startsWith(engine),'Radar widget must include its navigation engine before startup');
+ assert.match(fs.readFileSync(path.join(bundle,'hidden-cube-radar/camera-worker.js'),'utf8'),/importScripts\("navigation\.js"\)/);
+
  const modelEnd=panel.indexOf('// hidden-cube-radar/panel.js');
  assert.ok(modelEnd>0);
  const create=vm.runInNewContext(panel.slice(0,modelEnd)+'return HiddenCubeRadar.create;}\ncube_panel(null,null)',{window:{}});
@@ -186,5 +196,3 @@ export async function testCubeRadar(bundle) {
  console.log('PASS staged Hidden Cube: pose expiry, partial bag, map/collection lifecycle and automatic overlay recovery');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)await testCubeRadar(process.argv[2]);
-
-

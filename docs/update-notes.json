@@ -930,5 +930,27 @@
       "where": "PvP Tracker",
       "change": "Stricter assist attribution and separate comparison of estimated Abyss assists with official ranking counts."
     }
+  ],
+  "1.16.2": [
+    {
+      "where": "Standby Card / DPS Meter",
+      "change": "Optional music controls and square artwork below overlays, plus simpler standby backgrounds and return settings. Off by default."
+    },
+    {
+      "where": "DPS Meter / History",
+      "change": "Improved party capture safeguards and automatic dungeon visit grouping when the required observations are available."
+    },
+    {
+      "where": "Event Timers",
+      "change": "Restored diamond icons and refined overlay opacity, spacing and timer readability."
+    },
+    {
+      "where": "Cleric Helper / Hidden Cube",
+      "change": "Improved overlay switching and Hidden Cube navigation startup reliability."
+    },
+    {
+      "where": "Companion",
+      "change": "Polished layout, controls and readable overlays, with less unnecessary background work while idle."
+    }
   ]
 }
