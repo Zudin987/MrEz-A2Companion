@@ -2572,7 +2572,13 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .music-control,.music-preview .music-buttons span{display:grid;place-items:center;width:27px;height:28px;box-sizing:border-box;flex:none;border:0;padding:0;border-radius:4px;color:inherit;background:transparent}
 .music-control svg{width:15px;height:15px}
 .music-control:enabled:hover,.music-control:focus-visible{background:#8395aa33;outline:none}
-.music-control:enabled:active{background:#8395aa55}
+.music-control:enabled:active{background:#8395aa55;transform:scale(.92)}
+.music-control{transition:background-color .14s ease,transform .12s ease}
+.music-control:focus-visible{outline:1px solid currentColor;outline-offset:-2px}
+.music-meta{overflow:hidden}
+.music-meta small:empty{display:none}
+.meter.no-motion .music-control{transition:none;transform:none}
+@media(prefers-reduced-motion:reduce){.music-control{transition:none;transform:none}}
 .music-control:disabled{opacity:.48;cursor:default}
 .music-control:enabled{cursor:pointer}
 @keyframes music-art-in{from{opacity:.25}to{opacity:1}}
