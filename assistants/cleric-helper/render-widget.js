@@ -28,7 +28,7 @@ function updateTile(t,row,native){
  t.signature=signature;
  put(t.name,name);
  const status=native&&health==="dead"?(range==="far"?"FAR":res==="no"?"NO RES":range==="near"?(res==="yes"?"CAN RES":"IN RANGE"):""):HEALTH_TEXT[health];
- put(t.mark,status);t.tile.classList.toggle("res-near",native&&health==="dead"&&range==="near"&&res!=="no");
+ put(t.mark,status);t.tile.classList.toggle("res-near",native&&health==="dead"&&range==="near"&&res==="yes");
  if(native&&Array.isArray(row.anchor)){
   const [x,y,w,h]=row.anchor;t.tile.style.left=(x*100)+"%";t.tile.style.top=(y*100)+"%";t.tile.style.fontSize=(h*100)+"vh";
  }else{t.tile.style.left="";t.tile.style.top="";t.tile.style.fontSize="";}

@@ -13,20 +13,28 @@ const PvpSessions=(()=>{
   const profile=()=>data.profiles.find(p=>p.key===key);
   function end(){const had=!!active;active=null;return had;}
   function character(c){const next=identity(c);if(next===key)return false;const changed=end();if(key!==null)map=null;abyssObserved=zero();key=next;return changed;}
-  function area(next){if(!Number.isSafeInteger(next)||next<=0||next===map)return false;let changed=false;if(active){if(active.map===null){active.map=next;changed=true;}else changed=end();}map=next;return changed;}
+  function area(next){if(!Number.isSafeInteger(next)||next<=0||next===map)return false;let changed=false;if(active){if(active.map===null&&active.legacyMap===true){active.map=next;changed=true;}else changed=end();}map=next;return changed;}
   function disconnect(){const changed=end();key=null;map=null;abyssObserved=zero();return changed;}
   function expire(now,minutes){return !!active&&now-active.last>=timeout(minutes)*60000&&end();}
   function add(e,now,minutes){
    if(!key||!kinds.includes(e?.kind)||!Number.isSafeInteger(e?.at)||e.at<=0||!Number.isSafeInteger(e?.seq)||e.seq<1)return false;
+   // A queued native event may arrive after character switch. An explicitly
+   // unknown or different owner is not attributed to the current profile.
+   if(Object.hasOwn(e,"owner")&&(!Array.isArray(e.owner)||e.owner.length!==2||identity({serverId:e.owner[0],name:e.owner[1]})!==key))return false;
    const stamp=key+"|"+e.seq+"|"+e.at+"|"+e.kind;
    if(data.seen.includes(stamp)||e.at<now-120000||e.at>now+30000||active&&e.at<active.last)return false;
+   // Current versions explicitly send mapId (including null); accept older snake case.
+   // Only legacy events with neither field may use current telemetry.
+   const explicit=Object.hasOwn(e,"mapId")||Object.hasOwn(e,"map_id"),raw=Object.hasOwn(e,"mapId")?e.mapId:e.map_id;
+   const eventMap=explicit?(Number.isSafeInteger(raw)&&raw>0?raw:null):map;
    expire(e.at,minutes);
+   if(active&&active.map!==eventMap)end();
    let p=profile();
    if(!p){if(data.profiles.length>=500)throw Error("PvP character storage limit reached.");p={key,total:zero()};data.profiles.push(p);}
-   if(!active){active={key,start:e.at,last:e.at,map,counts:zero()};data.sessions.unshift(active);if(data.sessions.length>500)data.sessions.length=500;}
+   if(!active){active={key,start:e.at,last:e.at,map:eventMap,legacyMap:!explicit,counts:zero()};data.sessions.unshift(active);if(data.sessions.length>500)data.sessions.length=500;}
    active.last=e.at;active.counts[e.kind]++;p.total[e.kind]++;
    // Only native, event-time map evidence qualifies for official Abyss comparisons.
-   if(Number.isSafeInteger(e.mapId)&&e.mapId>=20&&e.mapId<=23)abyssObserved[e.kind]++;
+   if(explicit&&eventMap>=20&&eventMap<=23)abyssObserved[e.kind]++;
    data.seen.push(stamp);if(data.seen.length>128)data.seen.shift();
    return true;
   }

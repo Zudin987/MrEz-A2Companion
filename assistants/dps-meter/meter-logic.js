@@ -142,12 +142,19 @@ const MeterLogic=(()=>{
   const ended=phase>=17,wipe=cycle%2===1,percent=ended?(wipe?16:0):Math.max(4,86-step*5.2);
   return {...base,id:"appearance-preview-"+cycle,attempt:cycle+1,targetName:"Sample encounter",duration:seconds*1000,elapsed:seconds*1000,partySize:count,total,rows,partyCurrentDps:rows.reduce((n,r)=>n+r.currentDps,0),partyAverageDps:rows.reduce((n,r)=>n+r.dps,0),hpPercent:percent,hpCurrent:Math.round(percent*1e7),hpMax:1e9,killEta:ended?null:Math.round(percent/5.2*2000),ended,outcome:ended?(wipe?"wipe":"kill"):undefined,personalBest:ended&&!wipe};
  }
- function rates(r){const skills=Array.isArray(r.skills)?r.skills:[],sum=k=>skills.reduce((a,s)=>a+(Number(s[k])||0),0),hits=Number.isFinite(r.hits)?r.hits:sum("hits"),crits=Number.isFinite(r.crits)?r.crits:sum("crits"),known=Number.isFinite(r.misses)&&Number.isFinite(r.resists),misses=known?r.misses:0,resists=known?r.resists:0;return {hits,crits,misses,resists,crit:hits?100*crits/hits:null,hit:known&&hits+misses+resists>0?100*hits/(hits+misses+resists):null};}
+ function rates(r){
+  const count=n=>Number.isSafeInteger(n)&&n>=0;
+  const skills=Array.isArray(r.skills)?r.skills:[],complete=skills.length>0&&!r.partialSkills&&!r.reuseSkills&&r.skillDetailsIncluded!==false&&!(r.omitted>0)&&
+   Number.isFinite(r.damage)&&skills.every(s=>Number.isSafeInteger(s.damage)&&s.damage>=0)&&skills.reduce((n,s)=>n+s.damage,0)===r.damage;
+  const get=k=>count(r[k])?r[k]:r[k]==null&&complete&&skills.every(s=>count(s[k]))?skills.reduce((n,s)=>n+s[k],0):null;
+  const hits=get("hits"),crits=get("crits"),misses=get("misses"),resists=get("resists");
+  return {hits,crits,misses,resists,crit:count(hits)&&count(crits)&&hits>0&&crits<=hits?100*crits/hits:null,hit:[hits,misses,resists].every(count)&&hits+misses+resists>0?100*hits/(hits+misses+resists):null};
+ }
  function retentionStart(mode,now=Date.now()){const d=new Date(now);d.setHours(0,0,0,0);if(mode==="week")d.setDate(d.getDate()-(d.getDay()+6)%7);return mode==="day"||mode==="week"?+d:0;}
- function sample(acc,v){if(!acc||acc.id!==v.id)acc={id:v.id,last:null,samples:{}};const tick=v.sampleAt??v.last;if(v.idle||acc.last===tick)return acc;acc.last=tick;for(const k of ["ping","fps","accuracyStat","criticalStat"]){if(v.rollingPerformance?.transition===true&&(k==="ping"||k==="fps"))continue;const x=v[k];if(!Number.isFinite(x)||x<0||(k==="fps"&&x===0))continue;const s=acc.samples[k]??={sum:0,n:0};s.sum+=x;s.n++;}return acc;}
+ function sample(acc,v){if(!acc||acc.id!==v.id)acc={id:v.id,last:null,samples:{}};const tick=v.sampleAt??v.last;if(v.idle||acc.last===tick)return acc;acc.last=tick;for(const k of ["ping","fps","pveAccuracyStat","effectiveCriticalStat","accuracyStat","criticalStat"]){if(v.rollingPerformance?.transition===true&&(k==="ping"||k==="fps"))continue;const x=v[k];if(!Number.isFinite(x)||x<0||(k==="fps"&&x===0))continue;const s=acc.samples[k]??={sum:0,n:0};s.sum+=x;s.n++;}return acc;}
  function averages(acc){return Object.fromEntries(Object.entries(acc?.samples||{}).map(([k,s])=>[k,s.sum/s.n]));}
  function telemetryTone(metric,value){if(!Number.isFinite(value)||value<0)return "unknown";if(metric==="ping")return value>150?"bad":value>=100?"warn":"good";if(metric==="fps")return value<30?"bad":value<=60?"warn":"good";if(metric==="jitter")return value>25?"bad":value>=10?"warn":"good";return "unknown";}
- function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:20;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
+ function filtered(ranked,filter){if(filter==="mine")return ranked.filter(r=>r.own);const limit=filter==="top5"?5:filter==="top8"?8:32;const out=ranked.slice(0,limit),own=ranked.find(r=>r.own);if(own&&!out.includes(own))out[out.length-1]=own;return out;}
  function trialRemaining(v){
   if(!v?.dummy||v.idle||v.ended||v.retained||![30,60,120,180,300].includes(v.dummySeconds)||!Number.isFinite(v.elapsed))return null;
   return Math.max(0,v.dummySeconds-Math.floor(Math.max(0,v.elapsed)/1000));
@@ -162,20 +169,22 @@ const MeterLogic=(()=>{
  function coverage(v){
   if(!v)return "Unknown";
   if(v.truncated||v.skillDetailsComplete===false||v.detailsLimited||rows(v).some(r=>r.omitted>0||r.partialSkills))return "Limited";
-  if(groupGap(v)||lateStart(v)||v.unresolvedActors>0||v.groupCoverage===false||v.observedOnly||v.captureScope==="nearby")return "Partial";
+  if(groupGap(v)||lateStart(v)||v.captureIncomplete||v.unresolvedActors>0||v.groupCoverage===false||v.observedOnly||v.captureScope==="nearby"||v.captureScope==="party"&&v.rosterConfirmed===false)return "Partial";
   if(!Number.isSafeInteger(v.serverId)||v.serverId<=0||!v.captureScope||!v.mapId||!v.npc)return "Unknown";
-  if(v.captureScope==="party"&&v.partySize>1&&v.groupCoverage!==true){
-   const observed=Array.isArray(v.rows)?rows(v).length:v.observedCount;
-   if(!v.dummy||observed!==v.partySize)return "Unknown";
-  }
+  if(!v.dummy&&!openingKnown(v))return "Unknown";
+  if(v.captureScope==="party"&&(v.rosterConfirmed!==true||v.groupCoverage!==true))return "Unknown";
+  if(!["self","party"].includes(v.captureScope))return "Unknown";
   return "Good";
  }
  function eligibleRecord(v){
-  return coverage(v)==="Good"&&(v.dummy?v.outcome==="timed"&&[30,60,120,180,300].includes(v.dummySeconds)&&v.duration===v.dummySeconds*1000:v.outcome==="kill"||v.outcome==="wipe");
+  return v.ended!==false&&coverage(v)==="Good"&&(v.dummy?v.outcome==="timed"&&[30,60,120,180,300].includes(v.dummySeconds)&&v.duration===v.dummySeconds*1000:v.outcome==="kill"||v.outcome==="wipe");
  }
+ function openingKnown(v){return Number.isFinite(v?.initialHpPercent)&&v.initialHpPercent>=95&&v.initialHpPercent<=100;}
  function predictionReady(v){
-  return !!v&&!v.dummy&&!v.ended&&!v.idle&&!v.retained&&!v.truncated&&!lateStart(v)&&v.groupCoverage!==false&&
-   !(v.unresolvedActors>0)&&v.hpStale!==true&&!(v.hpAgeMs>5000)&&v.boss!==false&&Number.isFinite(v.elapsed??v.duration);
+  const elapsed=v?.elapsed??v?.duration;
+  return !!v&&!v.dummy&&!v.ended&&!v.idle&&!v.retained&&!v.truncated&&!v.captureIncomplete&&openingKnown(v)&&
+   (v.captureScope==="self"||v.captureScope==="party"&&v.rosterConfirmed===true&&v.groupCoverage===true)&&
+   !(v.unresolvedActors>0)&&v.hpStale===false&&Number.isFinite(v.hpAgeMs)&&v.hpAgeMs>=0&&v.hpAgeMs<=5000&&v.boss===true&&Number.isFinite(elapsed)&&elapsed>=0;
  }
  // Season 2 renumbered only these Global Transcendence instances.
  const stageRemap={600055:[2,1],610052:[4,2],600065:[2,1],610062:[4,2],610011:[2,1],610012:[3,2],610013:[4,3],610021:[2,1],610022:[3,2],610023:[4,3]};
@@ -251,7 +260,7 @@ const MeterLogic=(()=>{
   const current=active?(Number.isFinite(v.groupCurrentDps)&&v.groupCurrentDps>=0?v.groupCurrentDps:null):v.groupAverageDps;
   const paceRate=active&&Number.isFinite(v.smoothedDps)&&v.smoothedDps>=0?v.smoothedDps:current;
   const result={label,current,paceRate,average:v.groupAverageDps,required:null,ratio:null,tone:"unknown",active,reason:active?"Enrage time or fresh boss HP unavailable":"Final average DPS"};
-  if(v.truncated||v.unresolvedActors>0||v.groupCoverage!==true){
+  if(v.truncated||v.captureIncomplete||v.unresolvedActors>0||v.groupCoverage!==true||v.rosterConfirmed!==true){
    result.partial=true;
    result.coverage=Number.isInteger(v.groupObserved)&&v.groupObserved>=0&&v.groupObserved<=v.groupSize?v.groupObserved+"/"+v.groupSize:"Partial";
    result.reason="Incomplete group capture · only observed damage is included";
@@ -328,7 +337,7 @@ function compareFights(a,b){const own=x=>rows(x).find(r=>r.own),ar=own(a),br=own
 function trainingStats(history,v){
  const own=rows(v).find(r=>r.own);
  if(!v?.dummy||v.outcome!=="timed"||!eligibleRecord(v)||!own?.name||own.name==="You"||!own.job||!Number.isFinite(own.dps)||!v.serverId)return null;
- const match=x=>x.dummy===true&&x.outcome==="timed"&&x.dummySeconds===v.dummySeconds&&x.duration===v.duration&&x.serverId===v.serverId&&x.mapId===v.mapId&&x.npc===v.npc&&x.captureScope===v.captureScope&&x.ownName===own.name&&x.ownClass===job(own.job)&&!x.truncated&&!x.detailsLimited&&x.skillDetailsComplete!==false&&x.groupCoverage!==false&&!x.observedOnly&&!x.unresolvedActors&&Number.isFinite(x.ownDps)&&x.ownDps>0;
+ const match=x=>eligibleRecord(x)&&sameStage(x,v)&&x.dummy===true&&x.outcome==="timed"&&x.dummySeconds===v.dummySeconds&&x.duration===v.duration&&x.serverId===v.serverId&&x.mapId===v.mapId&&x.npc===v.npc&&x.captureScope===v.captureScope&&x.ownName===own.name&&x.ownClass===job(own.job)&&!x.truncated&&!x.detailsLimited&&x.skillDetailsComplete!==false&&x.groupCoverage!==false&&!x.observedOnly&&!x.unresolvedActors&&Number.isFinite(x.ownDps)&&x.ownDps>0;
  const recent=history.filter(x=>x.id!==v.id&&match(x)).sort((a,b)=>(b.last||0)-(a.last||0));
  const values=[own.dps,...recent.slice(0,4).map(x=>x.ownDps)],mean=values.reduce((a,b)=>a+b,0)/values.length;
  const deviation=mean>0?Math.sqrt(values.reduce((a,b)=>a+(b-mean)**2,0)/values.length)/mean*100:null;
@@ -381,7 +390,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const clear=()=>{player=null;last=null;};
   function select(view,row){
    clear();
-   if(row)player={id:row.id,name:row.name,own:!!row.own,server:view.serverId,job:job(row.job)};
+   if(row)player={id:row.id,name:row.name,own:!!row.own,server:view.serverId,job:job(row.job),encounter:view.id,identity:row.playerKey??null};
   }
   function update(view,history=false){
    if(!player)return null;
@@ -390,7 +399,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
     if(!!r.own!==player.own)return false;
     if(r.name!==player.name&&!(player.own&&[r.name,player.name].includes("You")))return false;
     if(!player.own&&player.job&&r.job&&job(r.job)!==player.job)return false;
-    return player.own||r.id===player.id;
+    return player.own||(player.identity!=null?r.playerKey===player.identity:view.id===player.encounter&&r.id===player.id);
    });
    if(matches.length!==1){
     if(!last)return null;
@@ -439,7 +448,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
  }
  function rotationComparable(a,b){
   const ar=rows(a).find(r=>r.own),br=rows(b).find(r=>r.own);
-  return !!(eligibleRecord(a)&&eligibleRecord(b)&&a.outcome===b.outcome&&ar?.name&&br?.name&&ar.job&&job(ar.job)===job(br.job)&&a.serverId&&a.serverId===b.serverId&&a.mapId&&a.mapId===b.mapId&&sameStage(a,b)&&a.npc&&a.npc===b.npc&&a.captureScope&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated&&a.skillDetailsComplete!==false&&b.skillDetailsComplete!==false&&!!a.dummy===!!b.dummy&&(!a.dummy||a.duration===b.duration&&a.dummySeconds===b.dummySeconds&&a.outcome===b.outcome));
+  return !!(eligibleRecord(a)&&eligibleRecord(b)&&a.outcome===b.outcome&&ar?.name&&ar.name!=="You"&&ar.name===br?.name&&ar.job&&job(ar.job)===job(br.job)&&a.serverId&&a.serverId===b.serverId&&a.mapId&&a.mapId===b.mapId&&sameStage(a,b)&&a.npc&&a.npc===b.npc&&a.captureScope&&a.captureScope===b.captureScope&&!a.truncated&&!b.truncated&&a.skillDetailsComplete!==false&&b.skillDetailsComplete!==false&&!!a.dummy===!!b.dummy&&(!a.dummy||a.duration===b.duration&&a.dummySeconds===b.dummySeconds&&a.outcome===b.outcome));
  }
  function rotation(v,seconds=Infinity){
   if(!Number.isFinite(v?.start)||!Array.isArray(v?.castOrder))return [];
@@ -467,7 +476,7 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
   const ordered=history.filter(x=>Number.isFinite(x.start)).sort((a,b)=>a.start-b.start);
   const index=ordered.findIndex(x=>x.id===selected.id);
   const valid=x=>x&&!x.visitId&&!x.autoRunExcluded&&!x.runLabel&&!x.dummy&&!x.importOrigin&&x.id!==liveId&&x.serverId===selected.serverId&&
-   x.ownName===selected.ownName&&x.ownClass===selected.ownClass&&x.mapId===selected.mapId&&Number.isFinite(x.last)&&x.last>=x.start;
+   x.ownName===selected.ownName&&x.ownClass===selected.ownClass&&x.mapId===selected.mapId&&sameStage(x,selected)&&Number.isFinite(x.last)&&x.last>=x.start;
   if(!valid(ordered[index]))return null;
   const adjacent=(x,y)=>valid(x)&&valid(y)&&y.start>=x.last&&y.start-x.last<=600000;
   let first=index,last=index;
@@ -479,10 +488,10 @@ function personalBest(history,v){const own=rows(v).find(r=>r.own);if(!own?.name|
  }
  function runSummary(history,selected,automatic=false){
   if(!selected?.runLabel||!selected.serverId||!selected.ownName||!selected.mapId||selected.dummy||selected.mapId<600000||selected.mapId>=700000)return null;
-  const records=history.filter(x=>x.runLabel===selected.runLabel&&x.serverId===selected.serverId&&x.ownName===selected.ownName&&x.ownClass===selected.ownClass&&x.mapId===selected.mapId&&!x.dummy).sort((a,b)=>a.start-b.start);
+  const records=history.filter(x=>x.runLabel===selected.runLabel&&x.serverId===selected.serverId&&x.ownName===selected.ownName&&x.ownClass===selected.ownClass&&x.mapId===selected.mapId&&sameStage(x,selected)&&!x.dummy).sort((a,b)=>a.start-b.start);
   if(!records.length)return null;
   const seen=new Set(),included=[];let overlap=0,last=-Infinity;
-  for(const x of records){if((automatic&&!eligibleRecord(x))||seen.has(x.id)||!Number.isFinite(x.start)||!Number.isFinite(x.last)||x.last<x.start||!Number.isFinite(x.duration)||x.duration<=0||x.truncated||x.unresolvedActors>0||x.observedOnly||x.captureScope==="nearby"||x.groupCoverage===false||x.detailsLimited||x.skillDetailsComplete===false||lateStart(x)||x.start<last){overlap++;continue;}seen.add(x.id);included.push(x);last=x.last;}
+  for(const x of records){if(!eligibleRecord(x)||seen.has(x.id)||!Number.isFinite(x.start)||!Number.isFinite(x.last)||x.last<x.start||!Number.isFinite(x.duration)||x.duration<=0||x.truncated||x.unresolvedActors>0||x.observedOnly||x.captureScope==="nearby"||x.groupCoverage===false||x.detailsLimited||x.skillDetailsComplete===false||lateStart(x)||x.start<last){overlap++;continue;}seen.add(x.id);included.push(x);last=x.last;}
   if(!included.length)return {records,included,overlap};
   const sum=key=>included.every(x=>Number.isFinite(x[key])&&x[key]>=0)?included.reduce((n,x)=>n+x[key],0):null;
   const active=sum("duration"),elapsed=included.at(-1).last-included[0].start,damage=sum("ownDamage");
@@ -512,7 +521,7 @@ function objectiveCards(source,map,now=Date.now()){
   if(view?.history)return {bosses:[],pvp:null};
   return {bosses:abyss?objectiveCards(source,map,now):[],pvp:(!view||abyss)?pvp||null:null};
  }
-return {livePveStats,livePvePlacement,livePveSelection,groupGap,season2Stage,encounterLabel,objectiveCards,abyssAccessories,themedHeader,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,basicMotionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,visitKey,automaticVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {livePveStats,livePvePlacement,livePveSelection,groupGap,season2Stage,sameStage,encounterLabel,objectiveCards,abyssAccessories,themedHeader,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,basicMotionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,visitKey,automaticVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,currentDpsMinWidth,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
 
 

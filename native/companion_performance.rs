@@ -299,8 +299,8 @@ pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReadin
             if enabled&&record_daily&&sample.daily{if let Some(day)=local_day(sample.at).filter(|day|*day>=cutoff(today)&&*day<=today){journal.record_fps(value,day);if day!=today{extra=journal.history.get(&day).map(|data|view(day,data));}}}
         }
     }
-    // Do not use the delayed history queue as the source of current ping.
-    let fps=(!paused&&capture_fps).then(||journal.rolling_fps.samples.back().copied().filter(|(at,_)|*at>=threshold&&now.saturating_sub(*at)<=5_000).map(|(_,value)|value)).flatten();
+    // Current FPS uses the current reading, not the retrospective history queue.
+    let fps=if !paused&&capture_fps{fps}else{None};
     let fps_state=if paused&&game&&capture_fps{"waiting"}else if fps_state=="ok"&&fps.is_none(){"waiting"}else{fps_state};
     if enabled {
         journal.save(&path, false);

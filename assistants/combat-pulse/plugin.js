@@ -31,7 +31,7 @@ const controls=new Map(),panels=new Map(),previewModes=["Normal combat","Fast ro
 const schema={
  Personal:[["overlay","Enable Personal Pulse","bool"],["lock","Lock personal overlay","bool"],["scale","Number size (%)",50,200,5],["opacity","Text opacity (%)",20,100,5],["shakeStrength","Personal impact shake (%)",0,200,5],["duration","Number duration",P.durationModes]],
  Party:[["partyMode","Party highlights",["Off","Rare","Balanced","Frequent"]],["partyLock","Lock party overlay","bool"],["partyMotion","Party animation",["Fade","Rise","Impact","Spotlight"]],["partyScale","Party highlight size (%)",50,200,5],["partyOpacity","Party opacity (%)",20,100,5],["partyShake","Party impact shake (%)",0,200,5]],
- Customize:[["displayMode","Placement",P.displayModes],["stackSpacing","Stack spacing",["Compact","Balanced","Spacious"]],["transition","Stack motion",["Smooth","Snappy"]],["showRate","Personal DPS (last 3s)","bool"],["layout","Dynamic layout",P.layouts],["font","Font",Object.keys(P.fonts)],["format","Number format",["Full","Compact"]],["colorTheme","Damage color theme",[...Object.keys(P.colorThemes),"Custom"]],["normalColor","Normal color","color"],["criticalColor","Critical color","color"],["strongColor","Strong color","color"],["heavyColor","Heavy color","color"],["effect","Impact effect",P.effects],["reducedMotion","Reduced motion","bool"]]
+ Customize:[["displayMode","Placement",P.displayModes],["stackSpacing","Stack spacing",["Compact","Balanced","Spacious"]],["transition","Stack motion",["Smooth","Snappy"]],["showRate","Visible damage/s (last 3s)","bool"],["layout","Dynamic layout",P.layouts],["font","Font",Object.keys(P.fonts)],["format","Number format",["Full","Compact"]],["colorTheme","Damage color theme",[...Object.keys(P.colorThemes),"Custom"]],["normalColor","Normal color","color"],["criticalColor","Critical color","color"],["strongColor","Strong color","color"],["heavyColor","Heavy color","color"],["effect","Impact effect",P.effects],["reducedMotion","Reduced motion","bool"]]
 };
 const groups={
  Personal:[["Personal overlay","Unlock to move or drag the lower-right corner to resize.",["overlay","lock"]],["Feedback","",["scale","shakeStrength","opacity","duration"]]],
@@ -132,7 +132,7 @@ for(const [index,name] of tabs.entries()){
   note.id="pulse-custom-active";note.className="pulse-custom-active";note.textContent="Custom look · Save in Customize to reuse it.";note.hidden=true;
   const flow=document.createElement("button");
   flow.type="button";flow.id="combat-flow";flow.textContent="Combat Flow · vertical stack";
-  flow.title="Apply a spacious stack with full numbers, gold crits and a 3-second DPS readout";
+  flow.title="Apply a spacious stack with full numbers, gold crits and a 3-second filtered outgoing damage readout";
   flow.onclick=()=>applyLook("Combat Flow");
   gallery.append(h,list,flow,note);section.append(gallery);
  }

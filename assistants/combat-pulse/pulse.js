@@ -353,7 +353,8 @@ function choosePlacement({w,h,width,height,x,y,motion,dir,travel,distance,peak,g
  return null;
 }
 function footerHeight(p,h){return p.showRate&&p.displayMode==="Fixed — Stack"&&h>=130?26:0;}
-// Three seconds of observed personal events, before grouping or eviction.
+// Three seconds of accepted outgoing damage, before grouping or eviction.
+// Healing and incoming damage are distinct channels, never personal DPS.
 // Time buckets bound work regardless of the number of incoming hits.
 function rateDisplay(stage){
  let label,timer=0;
@@ -363,11 +364,11 @@ function rateDisplay(stage){
   timer=0;const t=Math.floor(Date.now()/200);let sum=0;
   for(const [stamp,n] of buckets){if(t-stamp>=15)buckets.delete(stamp);else sum+=n;}
   if(!sum){clear();return;}
-  label.textContent=amountText(sum/3,{format:"Compact",separator:true})+" /s";
+  label.textContent=amountText(sum/3,{format:"Compact",separator:true})+" DMG/s";
   timer=setTimeout(tick,200);
  }
  function add(h,p){
-  if(!p.showRate||p.displayMode!=="Fixed — Stack"||h.party||h.total||!accepted(h,p))return;
+  if(!p.showRate||p.displayMode!=="Fixed — Stack"||h.party||h.total||(h.kind||"damage")!=="damage"||!accepted(h,p))return;
   const t=Math.floor(Date.now()/200);buckets.set(t,(buckets.get(t)||0)+h.amount);
   if(!label){label=document.createElement("span");label.className="pulse-rate";stage.append(label);}
   label.style.left=clamp(p.anchorX,25,75)+"%";label.style.opacity=String(p.opacity/100);

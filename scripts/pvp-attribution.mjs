@@ -1,16 +1,16 @@
 // Companion-only KDA attribution; keep pinned upstream's standalone semantics.
 export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
  const sub=(s,a,b,label)=>replaceOnce(s,a,b,"Companion PvP: "+label);
- kda=sub(kda,"    pub kind: Kind,","    pub kind: Kind,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub map_id: Option<i32>,","event map");
+ kda=sub(kda,"    pub kind: Kind,","    pub kind: Kind,\n    #[serde(rename = \"mapId\")]\n    pub map_id: Option<i32>,\n    pub owner: Option<(u16,String)>,","event map");
  // Every explicit literal in the pinned source (including its tests).
- kda=kda.replace(/kind: (Kind::\w+), amount:/g,"kind: $1, map_id: None, amount:").replace(/kind, amount:/g,"kind, map_id: None, amount:");
- kda=sub(kda,"    my_hits: HashMap<i32, i64>,","    my_hits: HashMap<i32, i64>,\n    companion_scope: Option<(i32, Option<String>, u64)>,\n    companion_map: Option<i32>,","scope fields");
+ kda=kda.replace(/kind: (Kind::\w+), amount:/g,"kind: $1, map_id: None, owner: None, amount:").replace(/kind, amount:/g,"kind, map_id: None, owner: None, amount:");
+ kda=sub(kda,"    my_hits: HashMap<i32, i64>,","    my_hits: HashMap<i32, i64>,\n    companion_scope: Option<(i32, Option<String>, u64, u16)>,\n    companion_map: Option<i32>,","scope fields");
  kda=sub(kda,"impl Kda {",`impl Kda {
-    pub fn companion_identity(&mut self, id: i32, name: Option<&str>, zone: u64) {
-        if !self.companion_scope.as_ref().is_some_and(|(old, n, z)| *old == id && n.as_deref() == name && *z == zone) {
+    pub fn companion_identity(&mut self, id: i32, name: Option<&str>, zone: u64, server:u16) {
+        if !self.companion_scope.as_ref().is_some_and(|(old, n, z, s)| *old == id && n.as_deref() == name && *z == zone && *s==server) {
             self.my_hits.clear();
             self.told.clear();
-            self.companion_scope = Some((id, name.map(str::to_owned), zone));
+            self.companion_scope = Some((id, name.map(str::to_owned), zone, server));
         }
     }
 
@@ -43,7 +43,7 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
         }
         result
     }`,"scope lifecycle");
- kda=sub(kda,"        self.seq += 1;\n        event.seq = self.seq;","        self.seq += 1;\n        event.seq = self.seq;\n        event.map_id = self.companion_map;","attach native location");
+ kda=sub(kda,"        self.seq += 1;\n        event.seq = self.seq;","        self.seq += 1;\n        event.seq = self.seq;\n        event.map_id = self.companion_map;\n        event.owner = self.companion_scope.as_ref().and_then(|(_,name,_,server)|name.as_ref().filter(|n|!n.trim().is_empty()&&*server>0).map(|n|(*server,n.clone())));","attach native location");
  kda += `
  // Only the Abyss pairing is known. Outside Abyss, a same-faction stranger
  // is not assumed to be on the player's team. Missing evidence fails closed.
@@ -84,7 +84,7 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
     fn companion_scope_consumes_uncredited_death_and_rejects_stale_evidence() {
         let mut k = Kda::default();
         k.companion_map_loaded(20,100);
-        k.companion_identity(101,Some("First"),1);
+        k.companion_identity(101,Some("First"),1,1301);
         k.note_my_hit(7,1000);
         assert_eq!(k.companion_player_died(7,false,false,1100,Victim::default()),None);
         assert_eq!(k.hit_age(7,1200),None);
@@ -92,14 +92,15 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
         k.note_my_hit(8,1300);
         k.companion_map_loaded(22,1400);
         assert_eq!(k.hit_age(8,1500),None);
-        k.companion_identity(101,Some("First"),2);
+        k.companion_identity(101,Some("First"),2,1301);
         k.note_my_hit(9,1600);
-        k.companion_identity(101,Some("Second"),2);
+        k.companion_identity(101,Some("Second"),2,1301);
         assert_eq!(k.hit_age(9,1700),None);
         k.note_my_hit(10,1800);
         assert_eq!(k.companion_player_died(10,false,true,1900,Victim::default()),Some(Kind::Assist));
         let (_,events)=k.since(0).unwrap();
         assert_eq!(events.last().unwrap().map_id,Some(22));
+        let wire=serde_json::to_value(events.last().unwrap()).unwrap();assert_eq!(wire["mapId"],22);assert!(wire.get("map_id").is_none());assert_eq!(wire["owner"],serde_json::json!([1301,"Second"]));
         assert_eq!(k.companion_player_died(10,false,true,2000,Victim::default()),None);
         k.note_my_hit(11,2100);
         assert_eq!(k.companion_player_died(11,false,true,2100+ASSIST_MS+1,Victim::default()),None);
@@ -110,7 +111,7 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
  `;
  data=sub(data,`                self.kda.lock().note_my_hit(target, pdp.timestamp());`,`                let mut kda = self.kda.lock();
                 if inner.companion_mode {
-                    kda.companion_identity(me, inner.local_character_name.as_deref(), inner.zone_generation);
+                    kda.companion_identity(me, inner.local_character_name.as_deref(), inner.zone_generation,inner.self_server);
                 }
                 kda.note_my_hit(target, pdp.timestamp());`,"scope qualifying hits");
  data=sub(data,`        let (by_me, ally_killer, who) = {`,`        let (by_me, ally_killer, who, companion) = {`,"death context");
@@ -123,7 +124,7 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
                 || crate::combat::kda::killer_on_your_side(own_server, killer_server, server, pairing.as_deref()))
                 && (!inner.companion_mode || !in_party(&inner, victim));`,`            let pairing = crate::capture::matchup::latest().map(|m| m.servers);
             let ally_killer = if inner.companion_mode {
-                self.kda.lock().companion_identity(me, inner.local_character_name.as_deref(), inner.zone_generation);
+                self.kda.lock().companion_identity(me, inner.local_character_name.as_deref(), inner.zone_generation,own_server);
                 crate::combat::kda::companion_assist_side(inner.current_map_id, own_server, killer_server, server,
                     in_party(&inner, killer), in_party(&inner, victim), pairing.as_deref())
             } else {
@@ -153,6 +154,17 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
             self.kda.lock().companion_reset_scope();
             crate::capture::matchup::companion_reset();
         }`,"clear on login without undoing practice restoration");
+ data=sub(data,'        self.kda.lock().died(recap.at);',`        {
+            let server=self.own_server();
+            let inner=self.inner.read();
+            let mut kda=self.kda.lock();
+            if inner.companion_mode {
+                if let Some(me)=inner.local_player_id.and_then(|id|i32::try_from(id).ok()).filter(|_|inner.login_started.is_none()){
+                    kda.companion_identity(me,inner.local_character_name.as_deref(),inner.zone_generation,server);
+                }else{kda.companion_reset_scope();}
+            }
+            kda.died(recap.at);
+        }`,"death event identity");
  matchup=sub(matchup,"pub fn latest() -> Option<Matchup> {","pub fn companion_reset() {\n    let mut latest = LATEST.lock().unwrap_or_else(|p| p.into_inner());\n    *latest = None;\n    SEQ.fetch_add(1, Ordering::Relaxed);\n}\n\npub fn latest() -> Option<Matchup> {","reset pairing on login");
  return {data,kda,matchup};
 }
