@@ -32,7 +32,8 @@ let recentMap = 0, lastTick = 0, alert = null, invasion = null, audio = null;
 const CHIMES={chime:[[760,0,.18],[1000,.14,.3]],bell:[[660,0,.7],[1320,0,.35]],sparkle:[[1047,0,.16],[1319,.08,.16],[1568,.16,.24]],soft:[[523,0,.45],[659,.22,.45]],harp:[[523,0,.25],[659,.08,.25],[784,.16,.25],[1047,.24,.35]],ping:[[1400,0,.18],[1400,.26,.18]],gong:[[147,0,.9],[294,0,.45]]};
 let lastChime=0;
 const notices=new Map();
-const fired = new Map();
+const fired = new Map(), snoozed = new Map();
+function snoozeRemaining(id,now=clock()){const until=snoozed.get(id)||0;if(until<=now){snoozed.delete(id);return 0;}return until-now;}
 const feedback = message => Companion.put($("feedback"), message);
 const savePrefs = Companion.preference(value => a2.storage.set("preferences", value), $("save-state"));
 const saveMaps = Companion.latest(value => a2.storage.set("maps", value), message => {
@@ -66,7 +67,7 @@ function switchServer(id) {
   server = id;
   local.clear();
   shared.clear();scheduledActive.clear();seenUp.clear();
-  fired.clear();notices.clear();alert=null;fetchError=false;followRetry=0;lastTick=0;
+  fired.clear();notices.clear();snoozed.clear();alert=null;fetchError=false;followRetry=0;lastTick=0;
   feedEpoch += 1;
   recentMap = retryAt = feedSeen = 0; liveConnected=false;
   cacheDirty = false;
@@ -179,6 +180,7 @@ function star(item) {
   pin.type = "button";
   pin.addEventListener("click", () => {
     const active = isPinned(item.id);
+    if(active)snoozed.delete(item.id);
     prefs.pins = active ? prefs.pins.filter(id => id !== item.id && !(prefs.autoFactionPins&&/^(festival|invasion)-/.test(item.id)&&id.split("-")[0]===item.id.split("-")[0])) : [...prefs.pins, item.id];
     prefs.preset="custom";renderPreset();
     void savePrefs(prefs);
@@ -186,8 +188,10 @@ function star(item) {
     tick();
     if (!row.isConnected) (document.querySelector(".event-tabs button[aria-pressed=true]")?.offsetWidth?document.querySelector(".event-tabs button[aria-pressed=true]"):$("view")).focus();
   });
-  row.append(icon, head, time, pin);
-  return {row, info, time, pin, icon, reminder};
+  const snooze=document.createElement("button");snooze.type="button";snooze.className="event-snooze";snooze.title="Temporarily hide this event and silence its reminders";
+  snooze.onclick=()=>{if(!isPinned(item.id))return;if(snoozeRemaining(item.id))snoozed.delete(item.id);else{snoozed.set(item.id,clock()+15*60000);notices.delete(item.id);if(alert?.message?.startsWith(item.name+" ·"))alert=null;}tick();};
+  head.append(snooze);row.append(icon, head, time, pin);
+  return {row, info, time, pin, icon, reminder,snooze};
 }
 let mutedUntil=0,reducedByWorkspace=false;
 a2.on("companionComfort",value=>{reducedByWorkspace=value?.reduceMotion===true;});
@@ -203,7 +207,7 @@ function render(list, now) {
   muteButton.textContent=Date.now()<mutedUntil?"Resume reminders":"Mute for one hour";
   let next=null;
   for(const {item,state} of list){
-   if(!isPinned(item.id))continue;
+   if(!isPinned(item.id)||snoozeRemaining(item.id,now))continue;
    const prep=state.phase==="prep";
    const at=state.at;
    if(Number.isFinite(at)&&at>now&&(!next||at<next.at))next={item,state,at,phase:prep?" · Preparation":item.id==="artifact"?" · Battle starts":""};
@@ -238,7 +242,8 @@ function render(list, now) {
   $("empty").hidden = shown.length > 0;
   for (const {item, state} of shown) {
     const row = rows.get(item.id);
-    const pinned = isPinned(item.id);
+    const pinned = isPinned(item.id),remaining=snoozeRemaining(item.id,now);
+    row.snooze.hidden=!pinned;Companion.put(row.snooze,remaining?"Resume · "+Math.ceil(remaining/60000)+"m":"Snooze 15m");row.snooze.setAttribute("aria-pressed",String(!!remaining));
     Companion.put(row.reminder,pinned?(prefs.alerts?"Pinned · reminders on":"Pinned · reminders off"):"");row.reminder.hidden=true;
     EventArt.update(row.icon,EventArt.icon(item,state.active===true));
     Companion.put(row.pin, pinned ? "Unpin" : "Pin");
@@ -287,6 +292,7 @@ function checkAlerts(pinned, now) {
     const key=item.id+"@"+deadline+":"+phase;
     if(fired.has(key))continue;
     fired.set(key,now);
+    if(snoozeRemaining(item.id,now))continue;
     const label=item.id==="artifact"?(phase==="before"?state.label:deadline===state.prepAt?"Preparation begins": "Battle begins"):phase==="before"?TimerLogic.countdown(state.at,now):state.source==="Possible window"?"May open now":state.source.includes("awaiting")?"Due · unconfirmed":"Starting now";
     notices.set(item.id,{end:phase==="before"?deadline:Math.max(now+7000,state.end||0),at:deadline,phase});
     if(!window.companionQuiet&&Date.now()>=mutedUntil)remind(item.name+" · "+label,now);
@@ -313,7 +319,7 @@ function tick() {
   if(visible)list.sort((a,b)=>Number(isPinned(b.item.id))-Number(isPinned(a.item.id))||(a.state.at??Infinity)-(b.state.at??Infinity)||a.item.name.localeCompare(b.item.name));
   const pinned = effectivePins().flatMap(id => list.find(entry => entry.item.id === id) ?? []);
   // Publish the next pinned event from the existing timer tick, without another feed request.
-  const upcoming=pinned.filter(({state})=>Number.isFinite(state.at)&&state.at>now).sort((a,b)=>a.state.at-b.state.at)[0];
+  const upcoming=pinned.filter(({item,state})=>!snoozeRemaining(item.id,now)&&Number.isFinite(state.at)&&state.at>now).sort((a,b)=>a.state.at-b.state.at)[0];
   if(window.parent!==window)window.parent.postMessage({companionNextEvent:upcoming?{name:upcoming.item.name,at:Date.now()+upcoming.state.at-now}:null},"*");
   if (visible) {render(list, now);$("sound-options").hidden=!prefs.sound;$("refresh-feed").hidden=!prefs.community;}
   window.reportAssistant?.(!pinned.length?"No pins · browse events":pinned.length+" pinned · reminders "+(prefs.alerts?"on":"off"));
@@ -321,7 +327,7 @@ function tick() {
   for(const [id,notice] of notices)if(notice.end<=now||!isPinned(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
   const isBoss=item=>mapBosses.has(item.id)||!!scheduledSpawns[item.id];
   const deadline=({item,state})=>TimerLogic.countdownDeadline(state,isBoss(item),now);
-  const due=pinned.filter(({state})=>!prefs.horizon||state.active||!Number.isFinite(state.at)||state.at-now<=prefs.horizon*60000).filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):(item.id==="artifact"&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
+  const due=pinned.filter(({item,state})=>!snoozeRemaining(item.id,now)&&(!prefs.horizon||state.active||!Number.isFinite(state.at)||state.at-now<=prefs.horizon*60000)).filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):(item.id==="artifact"&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
     .sort((a,b)=>deadline(a)-deadline(b)||a.item.name.localeCompare(b.item.name));
   const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {
@@ -354,7 +360,7 @@ a2.on("decoded:timed-event", raw => {
   const id = "invasion-" + side;
   if (invasion?.id === id && invasion.at === at) return;
   invasion = {id, at, end:at + 180_000};
-  if (prefs.alerts && game && isPinned(id)) {
+  if (prefs.alerts && game && isPinned(id) && !snoozeRemaining(id,now)) {
     const key=`${id}@${at}:start`;if(!fired.has(key)){fired.set(key,now);if(!window.companionQuiet&&Date.now()>=mutedUntil)remind("Dimensional Invasion · opening confirmed", now);}notices.set(id,{end:at+180000,at,phase:"start"});
   }
   tick();

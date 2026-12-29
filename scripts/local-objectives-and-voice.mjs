@@ -172,6 +172,7 @@ const oldVoiceQueue=`  if (playing && Date.now() > playing.until) stopPlaying();
 s=rep(s,oldVoiceQueue,`  if (playing && Date.now() > playing.until) stopPlaying();
   if (playing?.text===text && playing.test===test) return;
   if (test && (playing&&!playing.test || waiting&&!waiting.test)) return;
+  if(!test){if(waiting?.test)waiting=null;for(let i=voiceBacklog.length-1;i>=0;i--)if(voiceBacklog[i].test)voiceBacklog.splice(i,1);}
   if (playing && !test && (playing.test || (prio==="urgent" && priorities[playing.prio]<priorities.urgent && playing.until-Date.now()>1800))) {
     stopPlaying();
   }

@@ -49,3 +49,5 @@ html.event-overlay-document,html.event-overlay-document body{margin:0;overflow:h
 .event-hud .event-anchor:disabled{cursor:default;opacity:.5}
 
 .event-hud[hidden],.event-hud .event-anchor[hidden]{display:none!important}
+
+.timer-row .event-snooze{font-size:11px;padding:2px 7px;margin-top:4px;border-radius:6px;min-height:22px;white-space:nowrap}.event-snooze[aria-pressed=true]{color:#e6c68a;border-color:#e6c68a}

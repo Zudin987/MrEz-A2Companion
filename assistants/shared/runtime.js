@@ -56,10 +56,11 @@ const Companion = (() => {
     }
     function reportFailure() {
       cancelProbe();
-      if (disposed || !wanted) return;
+      if (disposed || !wanted || paused || scheduled) return;
       if (++failures > 2) {
         paused = true;
         status?.("Overlay paused. Turn it off and on to try again.");
+        void update(wanted);
         return;
       }
       recovery = true;
@@ -82,7 +83,11 @@ const Companion = (() => {
         sent = "";
         return;
       }
-      if (paused || scheduled) return;
+      if (paused) {
+        if (opened) { await a2.widgets.close(name); opened = false; }
+        return;
+      }
+      if (scheduled) return;
       if (recovery) {
         await a2.widgets.recover(name);
         recovery = false;

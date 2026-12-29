@@ -4,10 +4,10 @@
   const $=q=>document.querySelector(q);
   const snapBtn=$(".snap"),gridBtn=$(".grid"),hint=$(".hint"),buttons=[...document.querySelectorAll("button")];
   const grids=[0,8,16,32];
-  let snap=true,grid=0,busy=false;
+  let snap=true,grid=0,busy=false;const chosen=new Set(),targets=$(".targets");
   const normal="Drag overlays into place. Done keeps the new positions; Cancel restores them.";
   function message(text,error=false){hint.textContent=text;hint.classList.toggle("error",error)}
-  function render(){snapBtn.setAttribute("aria-pressed",String(snap));gridBtn.setAttribute("aria-pressed",String(grid>0));gridBtn.textContent=grid?"Grid: "+grid+" px":"Grid: off";for(const b of buttons)b.disabled=busy}
+  function render(){snapBtn.setAttribute("aria-pressed",String(snap));gridBtn.setAttribute("aria-pressed",String(grid>0));gridBtn.textContent=grid?"Grid: "+grid+" px":"Grid: off";for(const b of buttons)b.disabled=busy||!!b.dataset.arrange&&!chosen.size;for(const input of targets.querySelectorAll("input"))input.disabled=busy;}
   async function perform(fn){
     if(busy)return;
     busy=true;render();
@@ -16,6 +16,17 @@
     finally{busy=false;render()}
   }
   const update=(nextSnap,nextGrid)=>perform(async()=>{await invoke("layout_set_options",{snap:nextSnap,grid:nextGrid});snap=nextSnap;grid=nextGrid;});
+  function readable(label){return label.replace(/^pw_/,"").replace(/_/g," · ").replace(/-/g," ").replace(/\b\w/g,c=>c.toUpperCase())}
+  async function refresh(){
+    const rows=await invoke("companion_arrange_list");
+    if(!Array.isArray(rows))throw Error("Could not read visible overlays.");
+    for(const key of chosen)if(!rows.includes(key))chosen.delete(key);
+    targets.replaceChildren(...rows.map(key=>{const label=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.checked=chosen.has(key);input.onchange=()=>{if(input.checked)chosen.add(key);else chosen.delete(key);render()};label.append(input,document.createTextNode(readable(key)));return label}));
+    if(!rows.length)targets.textContent="No freely positioned overlays are visible.";
+  }
+  $(".refresh").onclick=()=>void perform(refresh);
+  $(".select-all").onclick=()=>{const inputs=[...targets.querySelectorAll("input")];const all=inputs.some(i=>!i.checked);for(const input of inputs){input.checked=all;input.onchange()} };
+  for(const b of buttons.filter(b=>b.dataset.arrange))b.onclick=()=>void perform(()=>invoke("companion_arrange_group",{labels:[...chosen],operation:b.dataset.arrange}));
   const stop=keep=>perform(()=>invoke("layout_edit_stop",{keep}));
   snapBtn.onclick=()=>void update(!snap,grid);
   gridBtn.onclick=()=>void update(snap,grids[(grids.indexOf(grid)+1)%grids.length]);
@@ -23,9 +34,9 @@
   $(".done").onclick=()=>void stop(true);
   document.addEventListener("keydown",event=>{
     if(event.key==="Escape"){event.preventDefault();void stop(false);}
-    else if(event.key==="Enter"&&!event.target.closest("button")){event.preventDefault();void stop(true);}
+    else if(event.key==="Enter"&&!event.target.closest("button,input,label,.targets")){event.preventDefault();void stop(true);}
   });
-  document.addEventListener("mousedown",event=>{if(event.button===0&&!event.target.closest("button")&&!busy)invoke?.("layout_bar_drag").catch(error=>message(String(error?.message||error),true))});
+  document.addEventListener("mousedown",event=>{if(event.button===0&&!event.target.closest("button,input,label,.targets")&&!busy)invoke?.("layout_bar_drag").catch(error=>message(String(error?.message||error),true))});
   render();
-  void perform(async()=>{const options=await invoke("layout_options");snap=options?.snap!==false;grid=grids.includes(Number(options?.grid))?Number(options.grid):0;});
+  void perform(async()=>{const options=await invoke("layout_options");snap=options?.snap!==false;grid=grids.includes(Number(options?.grid))?Number(options.grid):0;await refresh();});
 })();

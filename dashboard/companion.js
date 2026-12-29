@@ -576,11 +576,13 @@ window.addEventListener("message",event=>{
  bossSettingsActive=next;syncVisibility();
  if(next&&activeTab==="meter"&&pendingBossTask){const task=pendingBossTask;pendingBossTask=null;const target=frames.get("objective-tracker");target?.container.querySelector("iframe")?.focus({preventScroll:true});target?.frame.deliver("companionTask",task);}
 });
+const startupRetries=new Map();
+window.addEventListener("pagehide",()=>{for(const entry of frames.values())clearTimeout(entry.retryTimer);},{once:true});
 function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){
   const old=frames.get(s.id);
-  if(!enabled(s.id)){if(old){old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);assistantReportTimes.delete(s.id);continue}
+  if(!enabled(s.id)){startupRetries.delete(s.id);if(old){clearTimeout(old.retryTimer);old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);assistantReportTimes.delete(s.id);continue}
   if(old)continue;
   const container=make("div","embedded-panel"),loading=make("p","loading","Loading assistant controls…");
   loading.setAttribute("role","status");
@@ -591,10 +593,13 @@ function syncFrames(){
    entry.failed=true;entry.frame.destroy();
    const recovery=make("div","panel missing-panel"),retry=make("button","","Retry loading");
    recovery.append(make("h2","","Assistant controls could not start"),make("p","",String(message)),retry);
-   retry.addEventListener("click",()=>{if(frames.get(s.id)!==entry)return;entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()});
+   const restart=()=>{if(frames.get(s.id)!==entry||!enabled(s.id))return;clearTimeout(entry.retryTimer);entry.container.remove();frames.delete(s.id);syncFrames();updateConnectionGuide()};
+   retry.addEventListener("click",()=>{startupRetries.delete(s.id);restart()});
+   const attempts=startupRetries.get(s.id)||0;
+   if(!entry.healthy&&attempts<2){startupRetries.set(s.id,attempts+1);recovery.append(make("p","","Retrying automatically…"));entry.retryTimer=setTimeout(restart,1000*(attempts+1));}
    container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>loading.remove(),toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;const previous=assistantReports.get(s.id);const stale=Date.now()-(assistantReportTimes.get(s.id)||0)>=12000;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());if(previous!==message||stale)scheduleConnectionGuide();},onSize:(h,sectionTop)=>{
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>{entry.healthy=true;startupRetries.delete(s.id);loading.remove()},toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;const previous=assistantReports.get(s.id);const stale=Date.now()-(assistantReportTimes.get(s.id)||0)>=12000;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());if(previous!==message||stale)scheduleConnectionGuide();},onSize:(h,sectionTop)=>{
    const el=container.querySelector("iframe");
    if(!el)return;
    el.title=s.name+" settings";

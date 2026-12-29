@@ -127,7 +127,7 @@ function pveRender(){
  pveGet("pet-maxed").disabled=!manualEnabled;pveGet("pet-maxed").checked=pveMaxPets;
  pveGet("manual-pet-row").hidden=autoAcc&&autoCrit&&!pveManual.petOwned?.pve;pveGet("manual-save").disabled=!manualEnabled;pveGet("manual-clear").disabled=!manualEnabled;
  pveGet("manual-state").textContent=pveManualNotice|| (manualEnabled?"Optional · saved per character and server.":"Connect a character with a complete stat sheet to enter collection totals.");
- pveGet("armory-last").textContent=pveArmoryAt?"Last imported: "+new Date(pveArmoryAt).toLocaleString()+" · saved on this PC":"Last imported: Never";
+ pveGet("armory-last").textContent=pveArmoryAt?"Last imported: "+new Date(pveArmoryAt).toLocaleString()+" · saved on this PC"+(Date.now()-pveArmoryAt>86400000?" · older than 24h; refresh if your gear changed":""):"Last imported: Never";
  pveGet("armory-refresh").textContent=pveArmory?"Refresh public gear":"Import public gear";
  pveGet("armory-state").textContent=pveArmoryLoading?"Reading public armory… equipment slots are requested sequentially.":pveArmoryNotice|| (pveArmory?`${pveArmory.items.length}/${pveArmory.slotCount} equipment details · ${pveArmory.boards.length}/${pveArmory.boardCount??"?"} boards · snapshot may lag the game.`:"Optional: retrieve your public character equipment and board details from NCSOFT. No automatic network polling.");
  pveGet("baseline").disabled=!base;pveGet("clear-baseline").disabled=!pveBaseline;
@@ -183,7 +183,7 @@ async function pveLoadArmory(){
   const at=Date.now();
   if(!s||JSON.stringify([s.name,s.server,s.actor])!==identity||!PveStatModel.validArmoryCache({snapshot:s,at},s))throw Error("Armory snapshot identity or shape was not verified.");
   const saved=pveSaveArmory(s,at);
-  if(identity!==pveIdentity||activeTab!=="pve-stat")return;
+  if(epoch!==pveTabEpoch||identity!==pveIdentity||activeTab!=="pve-stat")return;
   pveArmory=s;pveArmoryAt=at;pveRememberTitles(s);
   if(!saved)pveArmoryNotice="Imported, but local saving failed; the previous saved import is retained.";
 

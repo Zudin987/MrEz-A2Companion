@@ -154,9 +154,9 @@ const MeterLogic=(()=>{
  }
  function lateStart(v){return !v.dummy&&Number.isFinite(v.initialHpPercent)&&v.initialHpPercent<95;}
  function groupGap(v){
-  if(!v||v.captureScope!=="party"||v.retained||v.idle||v.ended||v.rows?.length!==1||!v.rows[0]?.own)return "";
-  if(v.rosterConfirmed===false&&(v.partySize>1||lateStart(v)||/ludra/i.test(v.targetName||"")))return "roster";
-  if(v.partySize>1)return "hits";
+  if(!v||v.captureScope!=="party"||v.retained||v.idle||v.ended||!v.rows?.length||!v.rows.some(r=>r.own))return "";
+  if(v.rows.length===1&&v.rosterConfirmed===false&&(v.partySize>1||lateStart(v)||/ludra/i.test(v.targetName||"")))return "roster";
+  if(v.partySize>v.rows.length)return "hits";
   return "";
  }
  function coverage(v){

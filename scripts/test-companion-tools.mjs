@@ -40,6 +40,17 @@ assert.equal(logic.countdownDeadline({at:now-30000,end:now+90000,active:true},fa
 assert.equal(logic.countdownDeadline({at:now-30000,active:true},true,now),Infinity);
 console.log('PASS new companion tools, regional time, UTC resets, local priority and overdue field boss states.');
 
+{
+ const source=read("event-timers","plugin.js"),start=source.indexOf("const fired = new Map(), snoozed"),end=source.indexOf("const feedback",start);
+ assert(start>=0&&end>start);
+ let at=1000;
+ const control=vm.runInNewContext(source.slice(start,end)+";({snoozed,snoozeRemaining})",{clock:()=>at});
+ control.snoozed.set("one",at+15*60000);
+ assert.equal(control.snoozeRemaining("one"),900000);assert.equal(control.snoozeRemaining("two"),0);
+ at+=900000;assert.equal(control.snoozeRemaining("one"),0);assert.equal(control.snoozed.size,0);
+ assert(source.includes("if(snoozeRemaining(item.id,now))continue;"),"snoozed alert phases must not be delivered");
+ console.log("PASS individual timer snooze expiry and event isolation");
+}
 const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
 
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse'])assert.match(read(id,'companion-build.sha256').trim(),/^[a-f0-9]{64}$/);

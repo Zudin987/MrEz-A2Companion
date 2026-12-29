@@ -5,10 +5,10 @@ const root=document.getElementById('notice');let updates=0;
 const titles={partyInvite:'Party invitation',partyRequest:'Party join request',forceInvite:'Force invitation',forceRequest:'Force join request',dungeonInvite:'Dungeon invitation',partyReady:'Party ready check',forceReady:'Force ready check',arenaReady:'Arena matchmaking',battlefieldReady:'Battlefield matchmaking',matchCancelled:'Matchmaking cancelled'};
 const alerts=new Set(['partyReady','forceReady','arenaReady','battlefieldReady','matchCancelled']);
 const colors={gladiator:'#e68b77',templar:'#e5c477',assassin:'#bd9be9',ranger:'#91d28a',sorcerer:'#8abcf4',spiritmaster:'#b49ae8',cleric:'#a4e2d6',chanter:'#e6c888',brawler:'#ed927d'};
-const cards=new Map(),requests=new Set(['partyRequest','forceRequest']);
+const dismissing=new Set(),cards=new Map(),requests=new Set(['partyRequest','forceRequest']);
 const knownCP=v=>Number.isFinite(v)&&v>0?v:0;
 function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-function build(v){
+function build(v,id){
  const kind=typeof v.kind==='string'?v.kind:'',alert=alerts.has(kind),preview=v.preview===true;
  const job=typeof v.job==='string'?v.job.trim().toLowerCase():'',key=({guardian:'templar',elementalist:'spiritmaster',fighter:'brawler'})[job]||job;
  const known=Object.hasOwn(icons,key),label=known?(job==='fighter'?'Brawler':job[0].toUpperCase()+job.slice(1)):'';
@@ -22,7 +22,7 @@ function build(v){
  if(!alert){const power=el('div','power'),value=knownCP(v.cp);power.append(el('p','power-label','COMBAT POWER'));power.append(el('p',value>0?'power-value':'power-value missing',value>0?value.toLocaleString('en-US'):'—'));card.append(power);}
  if(preview){card.classList.add('preview');card.title='Drag to position the notification';card.onpointerdown=e=>{if(e.button===0&&!e.target.closest('button'))void invoke('companion_party_overlay_preview',{action:'drag'}).catch(()=>{});};}
  const button=el('button','',preview?'✓':'×');button.type='button';button.title=preview?'Save position and close preview':'Dismiss notification';button.setAttribute('aria-label',preview?button.title:'Dismiss '+(v.name||titles[kind]||'notification'));
- button.onclick=async()=>{if(button.disabled)return;button.disabled=true;try{const rev=updates;const next=preview?await invoke('companion_party_overlay_preview',{action:'finish'}):await invoke('companion_party_notice',{id:v.id});if(rev===updates)show(next);}catch{button.disabled=false;}};
+ button.onclick=async()=>{if(button.disabled||dismissing.has(id))return;dismissing.add(id);button.disabled=true;try{const rev=updates;const next=preview?await invoke('companion_party_overlay_preview',{action:'finish'}):await invoke('companion_party_notice',{id:v.id});if(rev===updates)show(next);}catch{}finally{dismissing.delete(id);const current=cards.get(id);if(current)current.button.disabled=false;}};
  card.append(button);
  return {node:card,button,heading:copy.children[0],powerLabel:alert?null:card.children[2].children[0],signature:JSON.stringify([kind,String(v.name||''),String(v.job||''),Number(v.cp)||0,v.preview===true])};
 }
@@ -37,7 +37,7 @@ function show(value){
  for(const [key,v] of unique){
   const signature=JSON.stringify([typeof v.kind==='string'?v.kind:'',String(v.name||''),String(v.job||''),Number(v.cp)||0,v.preview===true]);
   let entry=cards.get(key);
-  if(!entry||entry.signature!==signature){const next=build(v);if(entry)entry.node.replaceWith(next.node);entry=next;entry.signature=signature;cards.set(key,entry);}
+  if(!entry||entry.signature!==signature){const next=build(v,key);if(entry)entry.node.replaceWith(next.node);entry=next;entry.signature=signature;cards.set(key,entry);}
   if(requests.has(v.kind)){
    const position=(positions.get(v.kind)||0)+1;positions.set(v.kind,position);
    const best=knownCP(v.cp)>0&&knownCP(v.cp)===highest.get(v.kind);
@@ -45,7 +45,7 @@ function show(value){
    if(best)entry.node.classList.add('highest-cp');else entry.node.classList.remove('highest-cp');
    entry.powerLabel.textContent=best?'♛ TOP CP':'COMBAT POWER';
   }
-  entry.button.disabled=false;ordered.push(entry.node);
+  entry.button.disabled=dismissing.has(key);ordered.push(entry.node);
  }
  for(const [key,entry] of cards){if(!seen.has(key)){entry.node.remove();cards.delete(key);}}
  const current=Array.from(root.children);

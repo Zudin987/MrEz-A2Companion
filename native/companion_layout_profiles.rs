@@ -9,6 +9,17 @@ const PROFILE_PERFORMANCE: (&str,&str) = ("performance-monitor","performance");
 fn profile_labels() -> impl Iterator<Item=String> {
     PROFILE_WIDGETS.into_iter().chain(std::iter::once(PROFILE_PERFORMANCE)).map(|(id,name)|label(id,name))
 }
+// Anchored game-relative overlays must not participate in manual group moves.
+pub(crate) fn companion_group_editable(key:&str)->bool{
+    if matches!(key,"pw_hidden-cube-radar_navigation"|"pw_combat-pulse_floater"){return false;}
+    profile_labels().any(|label|label==key)
+}
+pub(crate) fn companion_recover_display_change(app:&tauri::AppHandle,key:&str){
+    if crate::layout::editing()||!companion_group_editable(key){return;}
+    let Some(w)=app.get_webview_window(key)else{return;};
+    if !profile_visible(&w){return;}
+    if let Ok(at)=w.outer_position(){let (x,y)=keep_on_screen(app,&w,(at.x,at.y));if (x,y)!=(at.x,at.y){let _=w.set_position(tauri::PhysicalPosition::new(x,y));}}
+}
 fn profile_guard(window: &tauri::WebviewWindow) -> Result<(),String> {
     if window.label() != "settings" { return Err("Open Companion Preferences first.".into()); }
     if !cfg!(target_os="windows") { return Err("Layout profiles are available on Windows.".into()); }
