@@ -7,10 +7,7 @@ use serde::Deserialize;
 use std::sync::{Mutex, MutexGuard};
 use tauri::Manager;
 
-const IDS: &[&str] = &[
-    "boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards",
-    "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse", "cleric-helper",
-];
+use crate::config::settings::COMPANION_ASSISTANT_IDS as IDS;
 
 pub(super) fn mutation() -> Result<MutexGuard<'static, ()>, String> {
     static LOCK: Mutex<()> = Mutex::new(());

@@ -93,7 +93,7 @@ fn classify(op:&[u8], b:&[u8])->Option<Invite>{
     Some(Invite{kind,key,name:name.into(),job:None,cp:None,server:le(server) as u16})
 }
 #[derive(Clone,PartialEq,Eq)]
-struct Session { port:u16, actor:i64, dbid:Option<u64>, server:u16, name:String, party:u64, finder:Option<u32>, epoch:u64 }
+struct Session { port:u16, actor:i64, dbid:Option<u64>, server:u16, name:String, party:u64, finder:Option<u32>, epoch:u64, members:Vec<(String,u16)> }
 struct Active { invite:Invite, id:u64, shown:Instant, next:Instant }
 #[derive(Default)]
 struct Runtime {
@@ -111,7 +111,7 @@ impl Runtime {
         let same=self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.port==b.port&&a.actor==b.actor&&a.server==b.server&&a.name==b.name&&a.epoch==b.epoch&&a.dbid.zip(b.dbid).is_none_or(|(x,y)|x==y));
         let same_room=same&&self.session.as_ref().zip(session.as_ref()).is_some_and(|(a,b)|a.finder.is_some()&&a.finder==b.finder);
         let before=self.requests.len();
-        self.requests.retain(|a|same_room&&a.invite.kind==1);
+        self.requests.retain(|a|same_room&&a.invite.kind==1&&!session.as_ref().is_some_and(|s|s.members.iter().any(|(n,server)|n==&a.invite.name&&*server==a.invite.server)));
         visible|=before!=self.requests.len();
         if !same{self.seen.clear();self.last_sound=None;}
         else if !same_room{self.seen.retain(|(kind,_,_)|*kind!=1);}
@@ -128,7 +128,7 @@ impl Runtime {
         if !self.prefs.allows(invite.kind)||session.dbid==Some(invite.key[1]){return false}
         // 9707 may be seen while browsing finder posts. Only our own room,
         // with the local player confirmed as leader, can yield a request toast.
-        if invite.kind==1 && session.finder.map(u64::from)!=Some(invite.key[0]){return false}
+        if invite.kind==1 && (session.finder.map(u64::from)!=Some(invite.key[0])||session.members.iter().any(|(n,server)|n==&invite.name&&*server==invite.server)){return false}
         self.seen.retain(|(_,_,at)|now.saturating_duration_since(*at)<Duration::from_secs(120));
         // The short packet dedup window must not expire a live applicant.
         if self.requests.iter().any(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key){return false}
@@ -212,7 +212,7 @@ impl Runtime {
         self.last_sound=Some(now);true
     }
     fn view(&self)->Value{
-        let rows:Vec<_>=self.active.iter().chain(self.requests.iter()).map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"job":a.invite.job,"cp":a.invite.cp,"repeat":self.prefs.events[a.invite.kind].repeat})).collect();
+        let rows:Vec<_>=self.active.iter().chain(self.requests.iter()).map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"job":a.invite.job,"cp":a.invite.cp,"repeat":self.prefs.events[a.invite.kind].repeat,"queueFull":self.requests.len()>=MAX_REQUESTS})).collect();
         if rows.is_empty(){Value::Null}else{json!(rows)}
     }
     // Sample content is never inserted into the live queue or sound lifecycle.
@@ -242,7 +242,9 @@ fn init(app:&tauri::AppHandle){
 fn session(app:&tauri::AppHandle)->Option<Session>{
     let s=app.try_state::<AppState>()?;
     if !s.data_storage.companion_pet_identity_ready(){return None}
-    Some(Session{port:s.port_detector.current_port()?,actor:s.data_storage.local_player_id()?,dbid:s.data_storage.local_dbid(),server:s.data_storage.own_server(),name:s.data_storage.local_character_name()?,party:s.data_storage.party_generation(),finder:s.data_storage.companion_notification_finder_leader(),epoch:SESSION_EPOCH.load(Ordering::Relaxed)})
+    let mut members:Vec<_>=s.data_storage.get_party_members().into_iter().filter(|(_,m)|m.server_id!=0).map(|(name,m)|(name,m.server_id)).collect();
+    members.sort_unstable();
+    Some(Session{port:s.port_detector.current_port()?,actor:s.data_storage.local_player_id()?,dbid:s.data_storage.local_dbid(),server:s.data_storage.own_server(),name:s.data_storage.local_character_name()?,party:s.data_storage.party_generation(),finder:s.data_storage.companion_notification_finder_leader(),epoch:SESSION_EPOCH.load(Ordering::Relaxed),members})
 }
 
 // Original short synthesized PCM, played through the operating system without
@@ -535,7 +537,7 @@ mod tests{
         b[0]=1;b[8+s]=2;b[14+s]=3;b[28+s]=n.len() as u8;b[29+s..t].copy_from_slice(n);
         b[t]=3;b[t+14]=1;b[t+15]=4;b
     }
-    fn local()->Session{Session{port:1,actor:7,dbid:Some(7),server:3,name:"Local".into(),party:1,finder:Some(1),epoch:0}}
+    fn local()->Session{Session{port:1,actor:7,dbid:Some(7),server:3,name:"Local".into(),party:1,finder:Some(1),epoch:0,members:vec![]}}
     #[test]fn companion_notification_classification(){
         for (op,d,k) in [([9,0x92],false,0),([0x0e,0x97],true,4)]{
             let mut b=fixture(d);assert_eq!(classify(&op,&b).unwrap().kind,k);
@@ -575,6 +577,16 @@ mod tests{
         assert_eq!(r.tick(now+Duration::from_millis(14_999)),(false,false));assert_eq!(r.requests.len(),1);
         assert_eq!(r.tick(now+Duration::from_secs(15)),(false,false));assert_eq!(r.requests.len(),1);
     }
+    #[test]fn companion_notification_resolves_only_confirmed_same_server_member(){
+        let now=Instant::now();let mut r=Runtime::default();let mut s=local();r.sync(Some(s.clone()));
+        let mut i=classify(&[9,0x92],&fixture(false)).unwrap();i.kind=1;
+        assert!(r.accept(i.clone(),now));
+        s.party+=1;s.members.push((i.name.clone(),i.server+1));
+        assert!(!r.sync(Some(s.clone())));assert_eq!(r.requests.len(),1);
+        s.party+=1;s.members.push((i.name.clone(),i.server));
+        assert!(r.sync(Some(s)));assert!(r.requests.is_empty());
+        assert!(!r.accept(i,now+Duration::from_secs(121)));
+    }
     #[test]fn companion_notification_queue_overflow_and_session(){
         let now=Instant::now();let mut r=Runtime::default();let mut s=local();r.sync(Some(s.clone()));
         let mut i=classify(&[9,0x92],&fixture(false)).unwrap();i.kind=1;
@@ -585,6 +597,7 @@ mod tests{
         let first=r.requests[0].id;let last=r.requests[MAX_REQUESTS-1].id;
         i.key[1]+=1;assert!(!r.accept(i.clone(),now));assert_eq!(r.requests.len(),MAX_REQUESTS);
         assert_eq!(r.requests[0].id,first);assert_eq!(r.requests[MAX_REQUESTS-1].id,last);
+        assert_eq!(r.view()[0]["queueFull"],true);
         assert_eq!(r.tick(now+Duration::from_secs(121)),(false,false));
         let mut repeated=r.requests[0].invite.clone();repeated.cp=Some(245800);
         assert!(r.refresh_request(&repeated));assert!(!r.accept(repeated.clone(),now+Duration::from_secs(121)));

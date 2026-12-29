@@ -17,10 +17,7 @@ fn approved(id: &str) -> bool {
     matches!(id.as_str(),
         "spotify.exe" | "spotify" | "spotifyab.spotifymusic_zpdnekdrzrea0!spotify" |
         "com.github.th-ch.youtube-music" | "youtube music.exe" | "pear desktop.exe" |
-        "com.pear-devs.pear-desktop" | "pear-desktop.exe" |
-        "applemusic.exe" | "appleinc.applemusicwin_nzyj5cx40ttqa!app" |
-        "cider.exe" | "sh.cider.electron" | "tidal.exe" | "deezer.exe" |
-        "amazon music.exe" | "amazonmusic.exe" | "soundcloud.exe")
+        "com.pear-devs.pear-desktop" | "pear-desktop.exe")
 }
 fn publish(app: &tauri::AppHandle, data: Value) {
     let _ = app.emit_to(WIDGET, "plugin-event",
@@ -243,6 +240,9 @@ mod win {
         let mut artwork_dirty = true;
         let mut retry_art: Option<Instant> = None;
         let mut retries = 0;
+        let mut last_art=Value::Null;
+        let mut last_art_album=String::new();
+        let mut last_art_artist=String::new();
         loop {
             if stopped.load(Ordering::Acquire) { break; }
             let all = sessions(&manager);
@@ -256,6 +256,7 @@ mod win {
             if next != selected {
                 selected = next; token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
                 paused_since = None; previous = Value::Null; artwork_dirty = true; retry_art = None; retries = 0;
+                last_art=Value::Null;last_art_album.clear();last_art_artist.clear();
             }
             let mut value = Value::Null;
             if let Some(session) = selected.as_ref() {
@@ -267,8 +268,9 @@ mod win {
                         if let Some(props) = session.TryGetMediaPropertiesAsync().ok().and_then(|op| wait(op, stopped)) {
                             let title = bounded(props.Title().map(|s| s.to_string_lossy()).unwrap_or_default());
                             let artist = bounded(props.Artist().map(|s| s.to_string_lossy()).unwrap_or_default());
+                            let album=bounded(props.AlbumTitle().map(|s|s.to_string_lossy()).unwrap_or_default());
                             if !title.is_empty() {
-                                let changed = previous["title"]!=title || previous["artist"]!=artist;
+                                let changed = previous["title"]!=title || previous["artist"]!=artist || previous["album"]!=album;
                                 let artwork = if changed {
                                     // Publish the new track without the previous track's potentially stale thumbnail.
                                     retries = 2; retry_art = Some(Instant::now() + Duration::from_millis(350));
@@ -279,11 +281,17 @@ mod win {
                                         retries -= 1;
                                         retry_art = if retries > 0 { Some(Instant::now() + Duration::from_millis(700)) } else { None };
                                     }
-                                    decoded
+                                    // A media provider can publish the new title before replacing
+                                    // its old thumbnail. Never attach identical old art to an
+                                    // unverified different album; shared known album art is valid.
+                                    if decoded.is_null(){previous["artwork"].clone()}
+                                    else if decoded==last_art&&previous["artwork"].is_null()
+                                        &&(album.is_empty()||last_art_album!=album||last_art_artist!=artist){Value::Null}
+                                    else{last_art=decoded.clone();last_art_album=album.clone();last_art_artist=artist.clone();decoded}
                                 } else { previous["artwork"].clone() };
                                 artwork_dirty = false;
                                 let controls = info.Controls().ok();
-                                value = json!({"token":token,"title":title,"artist":artist,"playing":playing,
+                                value = json!({"token":token,"title":title,"artist":artist,"album":album,"playing":playing,
                                     "artwork":artwork,"previous":controls.as_ref().is_some_and(|c| c.IsPreviousEnabled().unwrap_or(false)),
                                     "next":controls.as_ref().is_some_and(|c| c.IsNextEnabled().unwrap_or(false)),
                                     "toggle":controls.as_ref().is_some_and(|c| if playing { c.IsPauseEnabled().unwrap_or(false)||c.IsPlayPauseToggleEnabled().unwrap_or(false) } else { c.IsPlayEnabled().unwrap_or(false)||c.IsPlayPauseToggleEnabled().unwrap_or(false) })});
@@ -345,7 +353,7 @@ mod tests {
     use super::*;
     #[test]
     fn companion_music_only_exact_identities() {
-        for id in ["Spotify.exe", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "com.github.th-ch.youtube-music", "Pear Desktop.exe", "AppleMusic.exe", "Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod", "MSEdge._crx_cinhimbnkkaeohfgghhklpknlkffjgod.Profile2"] { assert!(approved(id), "{id}"); }
-        for id in ["chrome.exe", "brave.exe", "msedge.exe", "youtube.com", "Netflix", "PotPlayerMini64.exe", "vlc.exe", "fake-spotify.exe", "Spotify.exe.movie", "Chrome._crx_agimnkijcaahngcdmfeangaknmldooml", "Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgodfake", ""] { assert!(!approved(id), "{id}"); }
+        for id in ["Spotify.exe", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "com.github.th-ch.youtube-music", "Pear Desktop.exe", "Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod", "MSEdge._crx_cinhimbnkkaeohfgghhklpknlkffjgod.Profile2"] { assert!(approved(id), "{id}"); }
+        for id in ["AppleMusic.exe","cider.exe","tidal.exe","deezer.exe","amazonmusic.exe","soundcloud.exe","chrome.exe", "brave.exe", "msedge.exe", "youtube.com", "Netflix", "PotPlayerMini64.exe", "vlc.exe", "fake-spotify.exe", "Spotify.exe.movie", "Chrome._crx_agimnkijcaahngcdmfeangaknmldooml", "Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgodfake", ""] { assert!(!approved(id), "{id}"); }
     }
 }

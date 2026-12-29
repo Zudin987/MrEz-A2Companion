@@ -63,10 +63,10 @@ const TimerLogic = (() => {
     const info = source === "Game map" ? local : shared;
     if (!info) return {label:"Unknown", source:"Awaiting boss report"};
     if (info.state === "up") {
-      return {label:now-info.seen<=45_000 ? "Alive" : "Last seen alive", source, seen:info.seen, active:true};
+      return {label:now-info.seen<=45_000 ? "Alive" : "Last seen alive", source, seen:info.seen, active:now-info.seen<=45_000};
     }
     if (!info.at) return {label:"No spawn time", source, seen:info.seen, dead:true};
-    if (info.at <= now) return info.seen>=info.at?{label:"Dead",source,seen:info.seen,dead:true}:{at:info.at,label:"Due", source:source + " · awaiting update", seen:info.seen,active:true};
+    if (info.at <= now) return info.seen>=info.at?{label:"Dead",source,seen:info.seen,dead:true}:{at:info.at,label:"Due", source:source + " · awaiting update", seen:info.seen,active:now-info.at<=180_000};
     return {at:info.at, source, seen:info.seen,dead:true};
   }
   // Scheduled invasion windows are opportunities, never confirmed openings.

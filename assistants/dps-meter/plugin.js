@@ -8,17 +8,10 @@ const managed=(look)=>({...look,...managedMeter});
 let prefs=managed(defaults),history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastFinalSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="settings",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
 let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
-let combatMenuOpen=false;
-function protectedResult(now=Date.now()){
- const v=live||retained;
- if(!combatMenuOpen||standbyForIdle||!v||v.dummy||v.mapId!==standbyTelemetry?.mapId||!Number.isFinite(idleSince)||now-idleSince>=120000)return null;
- return v.outcome==="kill"||v.outcome==="wipe"||MeterLogic.rows(v).some(r=>r.own&&r.dead)?v:null;
-}
-const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:protectedResult()||MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
-a2.on("gameMenu",value=>{combatMenuOpen=value===true;if(ready)paint(true)});
+const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
 function scheduleIdlePaint(){
  const mode=MeterLogic.visibilityMode(prefs.visibilityMode);
- const deadline=protectedResult()?idleSince+120000:(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;
+ const deadline=(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;
  if(idleDeadline===deadline&&idleTimer!==null)return;
  clearTimeout(idleTimer);idleTimer=null;idleDeadline=deadline;
  const remaining=deadline===null?0:deadline-Date.now();
@@ -257,8 +250,8 @@ const saves=CompanionHistory.writer((view,current,final)=>queueHistory(async()=>
 });
 $("history-retry").onclick=()=>{saves.retry();retryBacklog();};
 function saveSignature(view){
- return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.visitId,view.attempt,view.skillDetailsComplete,
-  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms,view.review?.buffMarkers?.at(-1)?.ms]);
+ return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.visitId,view.attempt,view.skillDetailsComplete,view.mapId,view.npc,view.initialHpPercent,view.partySize,view.captureScope,view.rosterConfirmed,view.groupCoverage,view.captureIncomplete,view.unresolvedActors,view.observedOnly,view.truncated,view.detailsLimited,view.dummy,view.dummySeconds,
+  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken,r.omitted,r.partialSkills,r.own]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms,view.review?.buffMarkers?.at(-1)?.ms]);
 }
 function remember(view,force=false){
  if(!prefs.record||!view?.id||!MeterLogic.rows(view).length)return;
@@ -350,10 +343,10 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
 function paintDetails(current){
  if(!current){void detailOverlay(null);return;}
  const {row:detail,view:v,status:detailStatus}=current;
- const {id,start,targetName,duration,performance,truncated,captureScope,observedOnly,timeline}=v;
- const rows=MeterLogic.rows(v).map(({id,damage})=>({id,damage}));
+ const {id,start,targetName,duration,performance,truncated,captureScope,observedOnly,timeline,serverId,mapId,npc,initialHpPercent,rosterConfirmed,groupCoverage,captureIncomplete,unresolvedActors,partySize,skillDetailsComplete,detailsLimited,dummy,dummySeconds,outcome,idle,ended,retained}=v;
+ const rows=MeterLogic.rows(v).map(({id,damage,own,omitted,partialSkills})=>({id,damage,own,omitted,partialSkills}));
  void detailOverlay({detail,detailSize,detailSession,autoFit:detailAutoFit,view:{classArtwork:prefs.classArtwork,id,start,targetName,duration,performance:detail.own?performance:null,
-  truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],deathSkillNames:detail.own?v.deathSkillNames:null,ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,review:{markers:v.review?.markers,buffMarkers:detail.own?v.review?.buffMarkers:[]},rows:rows.map(r=>({...r,own:detail.own&&r.id===detail.id})),detailStatus}});
+  truncated,captureScope,observedOnly,timeline,serverId,mapId,npc,initialHpPercent,rosterConfirmed,groupCoverage,captureIncomplete,unresolvedActors,partySize,skillDetailsComplete,detailsLimited,dummy,dummySeconds,outcome,idle,ended,retained,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],deathSkillNames:detail.own?v.deathSkillNames:null,ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,review:{markers:v.review?.markers,buffMarkers:detail.own?v.review?.buffMarkers:[]},rows,detailStatus}});
 }
 let buffSample=null;
 a2.on("companionBuffSample",data=>{buffSample={...data,at:Date.now()};});
@@ -381,7 +374,7 @@ a2.on("companionStandby",value=>{
  if(!live||live.idle||wasOutside||value?.outside||activeMeterTab==="appearance")paint();
 });
 a2.on("game",value=>{
- gameRunning=value?.running===true;if(!gameRunning)combatMenuOpen=false;
+ gameRunning=value?.running===true;
  if(!gameRunning){pvpAccuracy.reset();pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false},true);buffSample=null;standbyTelemetry=null;forgetEncounter();renderPvp();}
  paint();
 });

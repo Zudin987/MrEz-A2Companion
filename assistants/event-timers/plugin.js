@@ -140,20 +140,22 @@ function timer(item, now) {
   if(scheduledSpawns[item.id]){
     const ids=scheduledSpawns[item.id],reports=ids.map(id=>{const key="field:"+id,a=local.get(key),b=prefs.community?shared.get(key):null;return {id,info:!a?b:!b||a.seen>=b.seen?a:b};});
     const old=scheduledActive.get(item.id);const at=next.at<=now?next.at:old;
-    if(at!==undefined&&now>=at+180000){
-      scheduledActive.delete(item.id);seenUp.delete(item.id);notices.delete(item.id);
-      const later=next.at<=now?TimerLogic.nextOf(item,TimerLogic.timezone(server),next.end+1,server):next;
-      return later?{at:later.at,end:later.end,source:"Assumed defeated · 3 min after spawn",dead:true}:null;
-    }
-    
     if(at!==undefined){
-      const recent=reports.filter(r=>r.info&&r.info.seen>=at);
-      const alive=recent.filter(r=>r.info.state==="up");if(alive.length){const previous=seenUp.get(item.id);seenUp.set(item.id,{at,ids:[...new Set([...(previous?.at===at?previous.ids:[]),...alive.map(r=>r.id)])]});}
+      // Retain the spawn identity even after the scheduled window expires,
+      // so a later live report can correct an unconfirmed result.
+      scheduledActive.set(item.id,at);
+      const recent=reports.filter(r=>r.info&&r.info.seen>=at&&r.info.seen<=now+30000);
+      const alive=recent.filter(r=>r.info.state==="up");
+      const freshAlive=alive.filter(r=>now-r.info.seen<=45000);
+      if(alive.length){const previous=seenUp.get(item.id);seenUp.set(item.id,{at,ids:[...new Set([...(previous?.at===at?previous.ids:[]),...alive.map(r=>r.id)])]});}
       const known=seenUp.get(item.id),needed=item.id==="boss-nahma"&&known?.at===at?known.ids:ids;
       const dead=needed.every(id=>recent.some(r=>r.id===id&&r.info.state==="dead"));
-      if(!dead){scheduledActive.set(item.id,at);return {at,active:true,label:"Alive / due",source:alive.length?"Boss report":"Schedule · awaiting confirmation"};}
-      scheduledActive.delete(item.id);seenUp.delete(item.id);
-      if(next.at<=now){const later=TimerLogic.nextOf(item,TimerLogic.timezone(server),next.end+1,server);return later?{at:later.at,end:later.end,source:"Boss defeated",dead:true}:null;}
+      if(!dead&&(freshAlive.length||now<at+180000)){
+        return {at,active:true,label:freshAlive.length?"Alive": "Due / unconfirmed",source:freshAlive.length?"Boss report":"Schedule · awaiting confirmation"};
+      }
+      if(notices.get(item.id)?.at<=at)notices.delete(item.id);
+      const later=next.at<=now?TimerLogic.nextOf(item,TimerLogic.timezone(server),next.end+1,server):next;
+      return later?{at:later.at,end:later.end,source:dead?"Boss defeated":"Previous spawn unconfirmed",dead:dead||undefined}:null;
     }
     return {at:next.at,end:next.end,source:"Server schedule"};
   }
@@ -329,8 +331,8 @@ function tick() {
   const deadline=({item,state})=>TimerLogic.countdownDeadline(state,isBoss(item),now);
   const due=pinned.filter(({item,state})=>!snoozeRemaining(item.id,now)&&(!prefs.horizon||state.active||!Number.isFinite(state.at)||state.at-now<=prefs.horizon*60000)).filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):(item.id==="artifact"&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
     .sort((a,b)=>deadline(a)-deadline(b)||a.item.name.localeCompare(b.item.name));
-  const testing=!!(alert?.test&&alert.end>now);const notice = alert && alert.end > now && !due.length&&!testing ? alert.message : "";
-  void overlay((testing||game&&prefs.overlay&&due.length||notice) ? {
+  const testing=!!(alert?.test&&alert.end>now);const notice = game&&prefs.overlay&&alert && alert.end > now && !due.length&&!testing ? alert.message : "";
+  void overlay((testing||game&&prefs.overlay&&(due.length||notice)) ? {
     rows: testing?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,confidence:confidence(state),icon:EventArt.icon(item,state.active===true),time:(mapBosses.has(item.id)||scheduledSpawns[item.id])&&state.active?"":state.label ?? TimerLogic.countdown(state.at, now),teleport:EventArt.teleport(item,server),active:state.active===true})) : [],
     notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion&&!reducedByWorkspace,size:prefs.size
   } : null);

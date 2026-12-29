@@ -28,7 +28,7 @@ window.comboController=(()=>{
   if(learning&&modes.buffs&&draft?.id===learning.combo&&previousBuffs){
    const added=[...buffs].filter(([id,b])=>!previousBuffs.has(id)&&(!learning.effect||b.ownRemaining>0));
    if(now>learning.until){learning=null;Companion.put(el("combo-status"),"Learning timed out. Try again or choose a discovered buff.");}
-   else if(added.length){const rule=draft.rules[learning.index];if(added.length===1&&rule){const [id,b]=added[0];if(learning.effect)rule.effect=id;else{rule.id=id;rule.name=b.name;}Companion.put(el("combo-status"),"Learned "+b.name+". Verify the effect before saving.");}else Companion.put(el("combo-status"),"Multiple buffs appeared. Select the intended effect from the discoveries.");learning=null;drawEditor();}
+   else if(added.length){const rule=draft.rules.includes(learning.rule)?learning.rule:null;if(added.length===1&&rule){const [id,b]=added[0];if(learning.effect)rule.effect=id;else{rule.id=id;rule.name=b.name;}Companion.put(el("combo-status"),"Learned "+b.name+". Verify the effect before saving.");}else Companion.put(el("combo-status"),"Multiple buffs appeared. Select the intended effect from the discoveries.");learning=null;drawEditor();}
   }
   const casts=new Map((Array.isArray(s.casts)?s.casts:[]).filter(r=>M.validId(r?.id)&&Number.isFinite(r.at)).map(r=>[r.id,r.at]));
   const hits=new Map((Array.isArray(s.hits)?s.hits:[]).filter(r=>M.validId(r?.id)&&Number.isFinite(r.at)).map(r=>[r.id,r.at]));
@@ -75,7 +75,7 @@ window.comboController=(()=>{
  }
  function bind(id,key,number=false){const e=el(id);e.onchange=()=>{if(draft)draft[key]=number?Number(e.value):e.type==="checkbox"?e.checked:e.value;};}
  for(const [id,key,num] of [["combo-name","name"],["combo-enabled","enabled"],["combo-lead","lead",true],["combo-sound","sound"],["combo-message","message"],["combo-voice","voice"],["combo-animation","animation"],["combo-icon","icon"],["combo-slot","slot",true]])bind(id,key,num);
- function learn(index,effect=false){if(!context||!modes.buffs||!previousBuffs){Companion.put(el("combo-status"),"Enable buff tracking and connect before learning.");return;}learning={combo:draft.id,index,effect,until:Date.now()+15000};Companion.put(el("combo-status"),"Gain only the intended timed effect within 15 seconds. Fallback learning requires your own cast.");}
+ function learn(index,effect=false){if(!context||!modes.buffs||!previousBuffs){Companion.put(el("combo-status"),"Enable buff tracking and connect before learning.");return;}learning={combo:draft.id,rule:draft.rules[index],effect,until:Date.now()+15000};Companion.put(el("combo-status"),"Gain only the intended timed effect within 15 seconds. Fallback learning requires your own cast.");}
  function voices(){const e=el("combo-voice"),value=draft?.voice||"";e.replaceChildren(new Option("System default",""));for(const v of (window.speechSynthesis?.getVoices()||[]).filter(v=>v.localService).slice(0,100))e.append(new Option(v.name,v.name));if(value&&![...e.options].some(o=>o.value===value))e.append(new Option(value+" (unavailable)",value));e.value=value;}
  window.speechSynthesis?.addEventListener?.("voiceschanged",voices);
  function drawEditor(){
@@ -84,7 +84,7 @@ window.comboController=(()=>{
   for(const [id,key] of [["combo-name","name"],["combo-enabled","enabled"],["combo-lead","lead"],["combo-sound","sound"],["combo-message","message"],["combo-voice","voice"],["combo-animation","animation"],["combo-icon","icon"],["combo-slot","slot"]]){const e=el(id);if(e.type==="checkbox")e.checked=draft[key];else e.value=draft[key];}
   const list=el("combo-rules");list.replaceChildren();
   for(const [i,r] of draft.rules.entries()){
-   const row=node("div");row.className="combo-rule";row.dataset.kind=r.kind;const title=node("div");title.className="combo-rule-head";title.append(node("b",r.kind==="skill"?"Skill ready":"Buff active"));const reading=node("small","Waiting");reading.dataset.ruleReading=String(i);title.append(reading);let del=node("button","Remove");del.type="button";del.onclick=()=>{draft.rules.splice(i,1);drawEditor();};title.append(del);row.append(title);
+   const row=node("div");row.className="combo-rule";row.dataset.kind=r.kind;const title=node("div");title.className="combo-rule-head";title.append(node("b",r.kind==="skill"?"Skill ready":"Buff active"));const reading=node("small","Waiting");reading.dataset.ruleReading=String(i);title.append(reading);let del=node("button","Remove");del.type="button";del.onclick=()=>{if(learning){learning=null;Companion.put(el("combo-status"),"Learning cancelled because rules changed.");}draft.rules.splice(i,1);drawEditor();};title.append(del);row.append(title);
    let select=node("select");select.setAttribute("aria-label","Choose "+r.kind);select.append(new Option("Select discovered "+r.kind,""));for(const [id,name] of known[r.kind])select.append(new Option(name+" · "+id,String(id)));if(r.id&&!known[r.kind].has(r.id))select.append(new Option(r.name||String(r.id),String(r.id)));select.value=String(r.id||"");select.onchange=()=>{r.id=Number(select.value);r.name=known[r.kind].get(r.id)||String(r.id);drawEditor();};row.append(select);
    if(r.kind==="skill"){
     const catalogue=node("details");catalogue.className="combo-catalog";catalogue.append(node("summary","Browse class skill catalog"));

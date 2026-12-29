@@ -37,7 +37,12 @@ const ClericAlignment=(()=>{
    try{
     while(pending){
      const next=pending;pending=null;
-     if(active&&active!==next.kind){await writers[active](null);active=null;if(pending)continue;}
+     if(active&&active!==next.kind){
+      const writer=writers[active];
+      const closed=writer.closeConfirmed?await writer.closeConfirmed():await writer(null);
+      if(closed===false){if(pending)continue;return;}
+      active=null;if(pending)continue;
+     }
      if(next.kind){active=next.kind;await writers[active](next.view);}
     }
    }finally{running=false;}
