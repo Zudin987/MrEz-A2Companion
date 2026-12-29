@@ -72,7 +72,7 @@ mod win {
     use super::*;
     use std::sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU64, Ordering}, mpsc::{self, SyncSender}};
     use std::time::{Duration, Instant};
-    use windows::{Foundation::{AsyncOperationCompletedHandler, IAsyncOperation, EventRegistrationToken, TypedEventHandler},
+    use windows::{Foundation::{AsyncOperationCompletedHandler, IAsyncOperation, TypedEventHandler},
         Media::Control::{GlobalSystemMediaTransportControlsSession as Session,
             GlobalSystemMediaTransportControlsSessionManager as SessionManager,
             GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
@@ -160,13 +160,14 @@ mod win {
     }
     struct Subscription {
         session: Session,
-        playback: Option<EventRegistrationToken>,
-        media: Option<EventRegistrationToken>,
+        // Keep the token type inferred from the installed Windows bindings.
+        // Some WinRT projections expose it as a scalar rather than a named
+        // Foundation struct. Both handlers are revoked on the owning thread.
+        revoke: Option<Box<dyn FnOnce(&Session)>>,
     }
     impl Drop for Subscription {
         fn drop(&mut self) {
-            if let Some(t) = self.playback { let _ = self.session.RemovePlaybackInfoChanged(t); }
-            if let Some(t) = self.media { let _ = self.session.RemoveMediaPropertiesChanged(t); }
+            if let Some(revoke) = self.revoke.take() { revoke(&self.session); }
         }
     }
     fn sessions(manager: &SessionManager) -> Vec<Session> {
@@ -184,7 +185,11 @@ mod win {
             let playback = session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| { let _ = p.try_send(Message::Refresh); Ok(()) })).ok();
             let p = signal.clone();
             let media = session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| { let _ = p.try_send(Message::Refresh); Ok(()) })).ok();
-            known.push(Subscription { session: session.clone(), playback, media });
+            let revoke = Box::new(move |s: &Session| {
+                if let Some(t) = playback { let _ = s.RemovePlaybackInfoChanged(t); }
+                if let Some(t) = media { let _ = s.RemoveMediaPropertiesChanged(t); }
+            });
+            known.push(Subscription { session: session.clone(), revoke: Some(revoke) });
         }
     }
     fn bounded(s: String) -> String { s.chars().take(256).collect::<String>().trim().to_owned() }

@@ -1373,7 +1373,10 @@ try{
  // Primary decisions only. Opening a disclosure is one decision.
  // Raid: 11 controls intentionally allow direct Overview, Mechanics, Overlay and Voice tabs.
  // The content-preferences disclosure counts as one primary decision; its eight activity selectors are on demand.
- const budget={'cleric-helper':8,'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16,'combat-pulse':22};
+ // DPS: the After combat section intentionally exposes both Return to Standby and
+ // Keep results across map changes instead of hiding the latter behind a disclosure.
+ // The direct Standby customization shortcut remains; Now Playing stays in Appearance.
+ const budget={'cleric-helper':8,'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':17,'combat-pulse':22};
  const counts={},regressionFailures=[];
  function recordFailure(scope,error){
   const detail={scope,error:String(error?.stack||error)};
@@ -1654,6 +1657,12 @@ try{
    assert.equal(await preview.locator('[data-status]').textContent(),'Off-screen arrow · Simulated camera');
    await preview.locator('summary').click();await preview.evaluate(node=>{node.hidden=true;});
    await fineSummary.click();
+  }
+  if(name==='dps-meter'){
+   assert(await frame.locator('#visibilityMode').isVisible(),'Return to Standby must be directly accessible');
+   assert(await frame.locator('#preserveEncounter').isVisible(),'Map-change result retention must be directly accessible');
+   assert(await frame.getByRole('button',{name:'Customize Standby Card ›',exact:true}).isVisible(),'Standby customization shortcut must remain accessible');
+   assert(await frame.locator('#nowPlaying').isHidden(),'Music opt-in belongs in Standby appearance, not primary overlay settings');
   }
   const primary=frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible');
   const count=await primary.count();
