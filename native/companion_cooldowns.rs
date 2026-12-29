@@ -318,7 +318,8 @@ pub fn observe(opcode:&[u8],body:&[u8],actor:i64,identity:&str){
     // The wire field named cooldown by the old parser is cast duration.
     // Start with the table estimate; a 47 38 update will replace it.
     c.cooldown=s2_base(c.skill).unwrap_or(0);
-    if c.recharge.is_some()&&c.charges.is_none(){c.charges=Some(0);}
+    // Missing charge-count field is unknown, not a confirmed empty bank.
+    // record_cast can estimate from a previously observed count.
     record_cast(&mut s,c,now);
    } else { note_cast(&mut s,&c); }
   }
@@ -629,4 +630,16 @@ mod hardening_tests {
   assert_eq!(skill_press(&b),Some(19150000));assert!(skill_press(&b[..6]).is_none());
   assert!(parse_bar(&[0x93,0xe2],&[1,1,2]).is_none());
  }
+}
+
+#[cfg(test)]
+#[test]
+fn companion_validation_unreported_charge_count_is_not_zero(){
+ let mut s=State::default();let now=Instant::now();
+ let c=|sequence,charges,recharge|Cast{actor:1,skill:17100130,sequence,cooldown:6000,charges,recharge};
+ record_cast(&mut s,c(1,None,Some(6000)),now);
+ let row=rows_at(&s,now).remove(0);assert!(row.charge_tracked);assert_eq!(row.charges,None);assert_eq!(row.next,Some(6000));
+ record_cast(&mut s,c(2,Some(1),Some(6000)),deadline(now,1000));
+ record_cast(&mut s,c(3,None,Some(5000)),deadline(now,2000));
+ let row=rows_at(&s,deadline(now,2000)).remove(0);assert_eq!(row.charges,Some(0));assert!(row.estimated);
 }

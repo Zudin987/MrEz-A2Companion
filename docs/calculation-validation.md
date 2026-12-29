@@ -30,7 +30,9 @@ server delivered every packet or recover packets before Companion launched.
 - **Other:** PvP local kills/deaths and inferred assists remain separate from
   official ranking snapshot totals; no inferred assist is labeled awarded.
   Current FPS bypasses the delayed historical sampling queue, retaining the
-  loading transition gate. Native Cleric Helper never labels unknown eligibility
+  loading transition gate. Combat Pulse damage/s excludes healing and incoming
+  damage and is explicitly filtered. Missing charge counts remain unknown unless
+  a prior observed count supports an estimate. Native Cleric Helper never labels unknown eligibility
   as confirmed resurrection. Death duration is bounded by encounter length.
 
 Native integration requires the Windows build/test workflow. Real-game regression

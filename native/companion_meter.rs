@@ -184,7 +184,8 @@ impl Meter {
  // bounded buffer. Never attribute their damage without a later in-scope hit.
  fn mark_capture_loss(&mut self,h:&Hit){self.mark_capture_loss_at(h.target,h.npc,h.at);}
  fn mark_capture_loss_at(&mut self,target:i32,npc:i32,at:i64){
-  if let Some(f)=self.fights.get_mut(&target).filter(|f|!f.ended&&f.npc==npc&&at>=f.start.saturating_sub(PENDING_MS)&&at.saturating_sub(f.last)<IDLE){f.capture_loss=true;return}
+  let seconds=self.policy.dummy_seconds;
+  if let Some(f)=self.fights.get_mut(&target).filter(|f|!f.ended&&f.npc==npc&&at>=f.start.saturating_sub(if f.dummy{if seconds>0{0}else{DUMMY_IDLE}}else{IDLE})&&at.saturating_sub(f.last)<IDLE){f.capture_loss=true;return}
   let key=(target,npc);
   if !self.pending_loss.contains_key(&key)&&self.pending_loss.len()>=32{
    if let Some(old)=self.pending_loss.iter().min_by_key(|(_,at)|**at).map(|(k,_)|*k){self.pending_loss.remove(&old);}
@@ -379,7 +380,7 @@ impl Meter {
  pub fn target_spawned(&mut self,id:i32){self.pending_loss.retain(|(target,_),_|*target!=id);self.pending_damage.remove(&id);self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
  pub fn target_dead(&mut self,id:i32){self.target_dead_at(id,0);}
  pub fn target_dead_at(&mut self,id:i32,at:i64){
-  if let Some(f)=self.fights.get_mut(&id){if self.pending_damage.values().any(|q|q.iter().any(|(h,_,_,_,_)|h.target==id&&h.npc==f.npc&&h.at>=f.start.saturating_sub(PENDING_MS))){f.capture_loss=true;}}
+  if let Some(f)=self.fights.get_mut(&id){if self.pending_damage.values().any(|q|q.iter().any(|(h,_,_,_,_)|h.target==id&&h.npc==f.npc&&h.at>=f.start.saturating_sub(IDLE))){f.capture_loss=true;}}
   self.pending_loss.retain(|(target,_),_|*target!=id);self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if let Some(f)=self.fights.get_mut(&id){if !f.dummy&&!f.ended{
   if at>=f.last&&at.saturating_sub(f.last)<IDLE{f.finished=Some(at);}
   f.ended=true;f.outcome=Some("kill");f.hp=Some((0.0,f.last));if let Some((_,max))=f.hp_raw{f.hp_raw=Some((0,max));}}}}
@@ -445,7 +446,7 @@ impl Meter {
   report["deathRecaps"]=json!(f.death_recaps);
   report["ownTimeline"]=json!(f.own_timeline.iter().filter(|(at,_)|f.timeline.front().is_some_and(|(t,_)|**at>=*t)).map(|(&at,&(damage,hits,crits))|(at,damage,hits,crits)).collect::<Vec<_>>());
   report["ownTimelinePartial"]=json!(f.own_timeline_partial);
-  let unresolved=self.pending_damage.values().filter(|events|events.iter().any(|(h,_,_,_,_)|h.target==id&&h.npc==f.npc&&h.at>=(if f.dummy&&self.policy.dummy_seconds>0{f.start}else{f.start.saturating_sub(PENDING_MS)})&&h.at.saturating_sub(f.last)<IDLE&&(!f.dummy||self.policy.dummy_seconds==0||h.at<=end))).count();
+  let unresolved=self.pending_damage.values().filter(|events|events.iter().any(|(h,_,_,_,_)|h.target==id&&h.npc==f.npc&&h.at>=(if f.dummy&&self.policy.dummy_seconds>0{f.start}else{f.start.saturating_sub(if f.dummy{DUMMY_IDLE}else{IDLE})})&&h.at.saturating_sub(f.last)<IDLE&&(!f.dummy||self.policy.dummy_seconds==0||h.at<=end))).count();
   report["unresolvedActors"]=json!(unresolved);
   report["captureIncomplete"]=json!(f.capture_loss||unresolved>0);
   report["sampleAt"]=json!(now);
@@ -760,7 +761,7 @@ fn companion_training_lab_finish_preserves_totals_and_clock(){
 
 #[cfg(test)] #[test] fn companion_invalidated_hp_drops_denominator_and_eta(){let mut m=Meter::default();m.note(Hit{target:1,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at:1000,skill:1,dot:false,amount:100,crit:false,dummy:false});m.target_hp(1,1000,1000,1000);m.target_hp(1,800,1000,6000);assert!(m.snapshot(6000).unwrap()["killEta"].is_number());m.invalidate_target_hp(1);let v=m.snapshot(6000).unwrap();assert!(v["hpPercent"].is_null());assert!(v["hpMax"].is_null());assert!(v["killEta"].is_null());}
 
-#[cfg(test)] #[test] fn validation_unresolved_damage_loss_survives_expiry_and_kill(){
+#[cfg(test)] #[test] fn companion_validation_unresolved_damage_loss_survives_expiry_and_kill(){
  let mut m=Meter::default();
  let h=|actor,at|Hit{target:7,npc:7,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own:actor==1,at,skill:11,dot:false,amount:100,crit:false,dummy:false};
  m.note(h(1,1000));m.note_unresolved(h(2,1100),0,true,false);
@@ -771,7 +772,7 @@ fn companion_training_lab_finish_preserves_totals_and_clock(){
  m.target_spawned(7);m.note(h(1,5000));assert_eq!(m.snapshot(5000).unwrap()["captureIncomplete"],false);
  m.note_unresolved(h(2,5100),0,true,false);m.target_dead_at(7,5200);assert_eq!(m.snapshot(5200).unwrap()["captureIncomplete"],true);
 }
-#[cfg(test)] #[test] fn validation_recovery_and_recent_damage_after_death(){
+#[cfg(test)] #[test] fn companion_validation_recovery_and_recent_damage_after_death(){
  let mut m=Meter::default();
  let h=|actor,at|Hit{target:7,npc:7,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own:actor==1,at,skill:11,dot:false,amount:100,crit:false,dummy:false};
  m.note(h(1,1000));m.note_unresolved(h(2,1100),0,true,false);m.note_scoped(h(2,1200),1,true,false);
