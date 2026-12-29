@@ -1771,6 +1771,7 @@ try{
    const handlers={};window.testEvents=[];
    window.emitWidget=data=>{for(const f of handlers.widget||[])f(data)};
    window.emitWidgetLock=value=>{for(const f of handlers.locked||[])f(value)};
+   window.emitWidgetMusic=data=>{for(const f of handlers.companionMusic||[])f(data)};
    window.a2={on:(e,f)=>(handlers[e]||=[]).push(f),ready:async()=>true,now:()=>Date.now(),
     widget:{name:tag,post:async m=>window.testEvents.push(m),area:async r=>{if(tag==='event-timers')window.testEvents.push({area:r});},areas:async rs=>{if(tag==='event-timers')window.testEvents.push({areas:rs});},drag:async()=>{if(tag==='event-timers')window.testEvents.push({drag:true});}}};
   },tag);
@@ -2096,6 +2097,39 @@ try{
   await page.locator(".detail-resize").focus();const before=await page.locator(".hud").evaluate(e=>e.offsetHeight);await page.keyboard.press("ArrowUp");assert(await page.locator(".hud").evaluate((e,h)=>e.offsetHeight<h,before));await page.waitForFunction(()=>window.testEvents.some(e=>e.action==="details-save-size"&&e.size?.height>0));
   await page.evaluate(()=>emitWidgetLock(true));await page.locator(".detail-resize").waitFor({state:"hidden"});await page.evaluate(()=>emitWidgetLock(false));await page.locator(".detail-resize").waitFor({state:"visible"});await page.locator(".detail-resize").dblclick();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==="details-save-size"&&e.size===null));
   await page.getByRole('button',{name:'Close player details'}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='close-details'));
+ });
+ // Pointer activation must not latch the entire Standby card at hover opacity.
+ // Exercise actual clicks (not dispatchEvent), normal and stacked states,
+ // and retain readable keyboard focus without extra blur handlers.
+ await widget('dps-meter','meter',520,700,async page=>{
+  const kda={location:'Abyss',counts:{kill:3,death:1,assist:5},total:{kill:9,death:3,assist:12}};
+  const waitOpacity=expected=>page.waitForFunction(value=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-value)<.01,expected);
+  for(const stacked of [false,true]){
+   const token=stacked?102:101;
+   await page.evaluate(({stacked,kda,token})=>{
+    emitWidget({musicEnabled:true,standby:{name:'Test Cleric',job:'Cleric',power:126400,ping:90,...(stacked?{pvp:kda}:{})},accessories:stacked?{pvp:kda}:null,prefs:{width:320,scale:100,opacity:64,overall:80,standbyIdleOpacity:45,standbyHoverOpacity:100,motion:false}});
+    emitWidgetMusic({token,title:'Sample track',artist:'Sample artist',playing:true,previous:true,next:true,toggle:true});
+   },{stacked,kda,token});
+   const player=page.locator('.now-playing');await player.waitFor();
+   await page.mouse.move(510,690);
+   const idle=stacked?.75:.36;await waitOpacity(idle);
+   for(const [label,command] of [['Previous track','previous'],['Pause','pause'],['Next track','next']]){
+    const btn=player.getByRole('button',{name:label,exact:true});
+    await btn.click();await waitOpacity(.8);
+    await page.waitForFunction(({token,command})=>window.testEvents.some(e=>e.action==='music-control'&&e.token===token&&e.command===command),{token,command});
+    await page.mouse.move(510,690);await waitOpacity(idle);
+   }
+   // Navigate backward from Next to Pause with the keyboard. Unlike mouse
+   // focus, keyboard focus must keep the card readable after activation.
+   await page.keyboard.press('Shift+Tab');
+   const pause=player.getByRole('button',{name:'Pause',exact:true});
+   assert(await pause.evaluate(e=>e===document.activeElement&&e.matches(':focus-visible')),'Keyboard focus must stay visible');
+   await waitOpacity(.8);
+   await pause.press('Space');
+   assert(await pause.evaluate(e=>e===document.activeElement),'Music keyboard activation must preserve focus');
+   await waitOpacity(.8);
+   await page.evaluate(()=>document.activeElement?.blur());await waitOpacity(idle);
+  }
  });
  await widget('dps-meter','meter',520,560,async page=>{
   await page.evaluate(()=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,ping:90,averagePing:91},wallpaperRevision:3,prefs:{width:320,opacity:42,overall:80}}));

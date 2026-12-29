@@ -451,12 +451,13 @@ body>.hud.detail-window{width:500px;padding:9px 12px;font-size:11px;line-height:
  .standby-stats .standby-energy-value{font-size:14px}
 }
 
-/* Standby fades relative to the selected overall opacity. */
+/* Standby fades relative to the selected overall opacity. Mouse focus must not
+   latch the hovered opacity after a click; keyboard focus remains readable. */
 #meter.is-standby{opacity:calc(var(--overall)*.7);transition:opacity .16s ease}
-#meter.is-standby:hover,#meter.is-standby:focus-within{opacity:var(--overall)}
+#meter.is-standby:hover,#meter.is-standby:has(:focus-visible){opacity:var(--overall)}
 .standby-settings{position:absolute;top:7px;right:8px;z-index:3;display:grid;place-items:center;width:25px;height:25px;border:1px solid #cfba8a55;border-radius:4px;background:#18212ddd;color:var(--gold);opacity:0;pointer-events:none;cursor:pointer;padding:0;transition:opacity .16s ease}
 .standby-settings svg{width:15px;height:15px}.standby-settings[hidden],.meter.is-locked .standby-settings{display:none!important}
-#meter.is-standby:hover .standby-settings,#meter.is-standby:focus-within .standby-settings{opacity:1;pointer-events:auto}
+#meter.is-standby:hover .standby-settings,#meter.is-standby:has(:focus-visible) .standby-settings{opacity:1;pointer-events:auto}
 @media(prefers-reduced-motion:reduce){#meter.is-standby,.standby-settings{transition:none}}
 .meter-settings-group{margin:12px 0;padding:10px 12px;border:1px solid #8b9bb329;border-radius:8px;min-width:0}.meter-settings-group h3{margin:0 0 6px;font-size:14px;color:var(--gold,#ead4a3)}.meter-settings-group summary{cursor:pointer;font-weight:650;color:#e0d5bd;padding:5px 0}.meter-settings-group .setting{margin:0}.meter-settings-group .setting small{line-height:1.4}.meter-settings-group .setting input[type=file]{max-width:100%}
 
@@ -898,7 +899,7 @@ body>.hud.detail-window.player-report{
 /* Both the card editor and the HUD use the same scoped variables. */
 .meter.is-standby{border-radius:var(--standby-radius,9px)}
 #meter.is-standby,.meter.is-standby:is(#standby-preview,#visual-standby-preview){opacity:calc(var(--overall)*var(--standby-idle,.45))}
-.meter.is-standby:is(#meter,#standby-preview,#visual-standby-preview):is(:hover,:focus-within){opacity:calc(var(--overall)*var(--standby-hover,1))}
+.meter.is-standby:is(#meter,#standby-preview,#visual-standby-preview):is(:hover,:has(:focus-visible),.tracking-open){opacity:calc(var(--overall)*var(--standby-hover,1))}
 .standby-card [hidden],#meter-panel-appearance .setting[hidden]{display:none!important}
 .standby-card{--gold:var(--card-accent)}
 .standby-card.custom-panel :is(.standby-stats,.standby-portrait){background:color-mix(in srgb,var(--card-panel) calc(var(--alpha)*100%),transparent)}
@@ -1167,7 +1168,7 @@ body>.hud.detail-window.player-report{
  .editor-tabs{gap:0 10px}
 }
 
-.standby-last{position:absolute;top:7px;right:39px;z-index:3;border:1px solid #cfba8a55;border-radius:4px;background:#18212ddd;color:var(--gold);font-size:11px;font-weight:600;padding:5px 8px;opacity:0;pointer-events:none;cursor:pointer;transition:opacity .16s ease}.standby-last[hidden],.meter.is-locked .standby-last{display:none!important}#meter.is-standby:hover .standby-last,#meter.is-standby:focus-within .standby-last{opacity:1;pointer-events:auto}
+.standby-last{position:absolute;top:7px;right:39px;z-index:3;border:1px solid #cfba8a55;border-radius:4px;background:#18212ddd;color:var(--gold);font-size:11px;font-weight:600;padding:5px 8px;opacity:0;pointer-events:none;cursor:pointer;transition:opacity .16s ease}.standby-last[hidden],.meter.is-locked .standby-last{display:none!important}#meter.is-standby:hover .standby-last,#meter.is-standby:has(:focus-visible) .standby-last{opacity:1;pointer-events:auto}
 
 /* Lightweight KDA extension uses the existing standby widget. */
 .standby-pvp{padding:8px 13px 10px;border-top:1px solid #a9967750;background:rgba(23,29,39,var(--alpha));}
@@ -1328,7 +1329,7 @@ body>.hud.detail-window.player-report{width:min(var(--detail-width,500px),100vw)
 .meter .quick-tracking-button[hidden],.meter .quick-tracking-panel[hidden]{display:none!important}
 .meter.is-standby .quick-tracking-button{position:absolute;top:7px;right:39px;width:25px;height:25px;border:1px solid #cfba8a55;border-radius:4px;background:#18212ddd;z-index:3;opacity:0;pointer-events:none}
 .meter.is-standby:has(.quick-tracking-button:not([hidden])) .standby-last{right:70px}
-.meter.is-standby:hover .quick-tracking-button,.meter.is-standby:focus-within .quick-tracking-button{opacity:1;pointer-events:auto}
+.meter.is-standby:hover .quick-tracking-button,.meter.is-standby:has(:focus-visible) .quick-tracking-button{opacity:1;pointer-events:auto}
 .meter.is-standby.tracking-open{opacity:calc(var(--overall)*var(--standby-hover,1))}
 .meter.is-standby.tracking-open .quick-tracking-button{opacity:1;pointer-events:auto}
 /* Keep the combat action strip interactive while its detached tracking panel is open. */
