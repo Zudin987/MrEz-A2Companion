@@ -357,7 +357,7 @@ const MeterRender=(()=>{
   put(state.partyLabel,nearby?"Observed DPS":selfOnly?"Personal DPS":"Party DPS");
   let scopeText=view?.truncated?"Partial capture · tracking limit reached":nearby?"Observed damage only":"";
   if(view&&!nearby&&!view.truncated&&(quality==="Limited"||quality==="Partial")){
-   const reason=gapText|| (view.groupCoverage===false?"incomplete roster":quality==="Limited"?"skill details incomplete":view.unresolvedActors>0?"player identity pending":"possible late start");
+   const reason=gapText|| (view.groupCoverage===false?"incomplete roster":quality==="Limited"?"skill details incomplete":view.unresolvedActors>0?"player identity pending":view.captureIncomplete?"unresolved damage lost":view.rosterConfirmed===false&&view.captureScope==="party"?"roster unconfirmed":"possible late start");
    scopeText=quality+" coverage · "+reason;
   }else if(gapText)scopeText=[scopeText,gapText].filter(Boolean).join(" · ");
   state.scopeNote.hidden=!scopeText;put(state.scopeNote,scopeText);
@@ -640,7 +640,7 @@ const MeterDetails=(()=>{
   const advanced=E("details","analysis-effect ux-stat-details");advanced.append(E("summary","","More hit statistics"));advanced.append(defense,st.accuracyNote);root.append(advanced);st.hitDetails=advanced;
   st.sheet=E("div","detail-sheet");
   st.accuracy=E("strong","");st.critical=E("strong","");
-  st.sheet.append(E("span","","Avg Accuracy Bonus"),st.accuracy,E("span","","Avg Critical Hit"),st.critical);advanced.append(st.sheet);
+  st.accuracyLabel=E("span","","Avg PvE Accuracy");st.criticalLabel=E("span","","Avg Critical Hit");st.sheet.append(st.accuracyLabel,st.accuracy,st.criticalLabel,st.critical);advanced.append(st.sheet);
   const box=E("section","detail-drivers"),head=E("div","driver-title");
   st.driverLabel=E("strong","","Crit drivers");st.sample=E("span","");head.append(st.driverLabel,st.sample);box.append(head);
   st.drivers=["Raises","Lowers"].map((name,i)=>{
@@ -934,9 +934,9 @@ const MeterDetails=(()=>{
   if(file){const url=MeterRender.classImage(file,v.classArtwork);if(st.avatar.getAttribute("src")!==url){st.avatar.hidden=false;st.avatar.src=url;}}else st.avatar.hidden=true;
   put(st.name,r.name||"Unknown");st.name.title=st.name.textContent;put(st.sub,(job?job[0].toUpperCase()+job.slice(1)+" · ":"")+(v.targetName||"Encounter"));
   const p=v.performance||{};st.connection.hidden=!r.own;
-  st.sheet.hidden=!r.own||![p.accuracyStat,p.criticalStat].some(Number.isFinite);
+  st.sheet.hidden=!r.own||![p.pveAccuracyStat,p.effectiveCriticalStat,p.accuracyStat,p.criticalStat].some(Number.isFinite);
   put(st.ping,Number.isFinite(p.ping)?num(p.ping)+" ms":"—");put(st.fps,num(p.fps));
-  put(st.accuracy,num(p.accuracyStat));put(st.critical,num(p.criticalStat));
+  put(st.accuracyLabel,Number.isFinite(p.pveAccuracyStat)?"Avg PvE Accuracy":"Avg raw accuracy bonus (legacy)");put(st.criticalLabel,Number.isFinite(p.effectiveCriticalStat)?"Avg Critical Hit":"Avg raw critical rating (legacy)");put(st.accuracy,num(p.pveAccuracyStat??p.accuracyStat));put(st.critical,num(p.effectiveCriticalStat??p.criticalStat));
   [fmt(r.healing),fmt(r.hps),fmt(r.damageTaken),num(r.multiHits),num(r.cp),rate(st.analysis.all.crit)].forEach((x,i)=>put(st.supportValues[i],x));
   const castRows=r.own&&Array.isArray(v.ownCasts)?v.ownCasts.slice(0,96).sort((a,b)=>b.count-a.count):[];st.castBox.hidden=!castRows.length;const castSig=JSON.stringify(castRows);if(st.castList.dataset.sig!==castSig){st.castList.dataset.sig=castSig;st.castList.replaceChildren(...castRows.map(c=>E("p","analysis-note",(c.name||String(c.code))+" · "+num(c.count))));}if(st.section==="timeline")renderRoadmap(st);if(st.section==="skills")draw(st);
  }

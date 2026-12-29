@@ -842,7 +842,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             let known=inner.known_player_ids.contains(&resolved)
                 && inner.nickname_storage.get(&resolved).is_some_and(|name|!name.trim().is_empty())
                 && (!dummy||companion_dummy_actor(&inner,resolved));
-            let party=!own&&(!dummy||(known&&companion_roster_ready(&inner)))&&companion_member(&inner,resolved).is_some();
+            let roster_ready=companion_roster_ready(&inner);
+            let party=!own&&(!dummy||(known&&roster_ready))&&companion_member(&inner,resolved).is_some();
             let boss=inner.boss_entity_ids.contains(&target_id);let policy=inner.companion_meter_policy;
             let abyss=matches!(inner.current_map_id,Some(20..=23));
             if policy.eligible(inner.current_map_id,dummy,boss) && policy.actor(own,party,known,dummy) {
@@ -855,8 +856,8 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                     let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
                     if let Some(m)=inner.companion_meter.as_mut(){m.note_scoped_decoded(h,if own{2}else if party{1}else{0},boss,abyss,pdp.multi_hit_count().max(0) as u32,Some(companion_meter::DecodedHit::from_packet(&pdp)));}
                 }
-            }else if policy.scope>=1&&!dummy&&policy.eligible(inner.current_map_id,false,boss)&&inner.known_player_ids.contains(&resolved)&&!inner.nickname_storage.contains_key(&resolved){
-                let h=companion_meter::Hit{target:target_id,npc:inner.mob_storage[&target_id],actor:resolved,name:String::new(),job:String::new(),cp:None,own:false,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy:false};
+            }else if policy.scope>=1&&!own&&policy.eligible(inner.current_map_id,dummy,boss)&&inner.known_player_ids.contains(&resolved)&&(!inner.nickname_storage.contains_key(&resolved)||policy.scope==1&&!roster_ready){
+                let h=companion_meter::Hit{target:target_id,npc:inner.mob_storage[&target_id],actor:resolved,name:String::new(),job:String::new(),cp:None,own:false,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
                 if let Some(m)=inner.companion_meter.as_mut(){m.note_unresolved_decoded(h,pdp.multi_hit_count().max(0) as u32,boss,abyss,Some(companion_meter::DecodedHit::from_packet(&pdp)));}
             }
         }
@@ -913,7 +914,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                     if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
                                 if let Some(targets)=v["targets"].as_array_mut(){for target in targets{if let Some(npc)=target["npc"].as_i64(){target["name"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}}}
                                     if let Some((ping,fps,rolling))=performance{v["ping"]=ping;v["fps"]=fps;v["rollingPerformance"]=rolling;}
-                                    if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
+                                    if let Some(ref ratings)=live_pve_stats{v["pveAccuracyStat"]=ratings["accuracy"].clone();v["effectiveCriticalStat"]=ratings["critical"].clone();}
                                     let meter_skill_name=|code:i32|{
                                         thread_local!{static NAMES:std::cell::RefCell<std::collections::BTreeMap<i32,Value>>=Default::default();}
                                         NAMES.with(|cache|{

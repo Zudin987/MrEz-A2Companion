@@ -272,20 +272,38 @@ const CompanionHistory = (() => {
     const check=(ok)=>{if(!ok)throw Error("Invalid encounter backup.");};
     check(data?.version===1&&data.format==="mrez-encounters"&&Array.isArray(data.records)&&data.records.length>0&&data.records.length<=10);
     const ids=new Set();
+    const count=n=>Number.isSafeInteger(n)&&n>=0;
+    const nonnegative=n=>Number.isFinite(n)&&n>=0;
+    const optional=(o,k,valid)=>o[k]==null||valid(o[k]);
+    const close=(n,expected,tolerance=1)=>nonnegative(n)&&Math.abs(n-expected)<=Math.max(tolerance,Math.abs(expected)*1e-12);
+    const counters=o=>["hits","crits","misses","resists","multiHits","deaths"].every(k=>optional(o,k,count))&&(o.crits==null||o.hits==null||o.crits<=o.hits);
     for(const v of data.records){
       check(typeof v?.id==="string"&&/^[a-zA-Z0-9:_-]{1,55}$/.test(v.id)&&!ids.has(fightKey(v.id)));
       ids.add(fightKey(v.id));
       check(Number.isSafeInteger(v.start)&&Number.isSafeInteger(v.last)&&v.last>=v.start&&v.last<=Date.now()+86400000);
-      check(Number.isFinite(v.duration)&&v.duration>0&&Number.isFinite(v.total)&&v.total>=0);
+      check(count(v.duration)&&v.duration>=1000&&count(v.total));
+      // Active checkpoints can include time since the last hit, while native
+      // finalized snapshots use their encounter end as last.
+      check(v.duration>=Math.max(1000,v.last-v.start));
+      if(v.ended===true||v.outcome==="timed")check(v.duration===Math.max(1000,v.last-v.start));
+      check(v.dummy!==true||v.outcome!=="timed"||[30,60,120,180,300].includes(v.dummySeconds)&&v.duration===v.dummySeconds*1000);
+      check(optional(v,"partyAverageDps",n=>close(n,v.total*1000/v.duration)));
+      check(optional(v,"partyCurrentDps",nonnegative));
       check(Array.isArray(v.rows)&&v.rows.length>0&&v.rows.length<=32);
       check([v.timeline,v.ownCasts,v.review?.buffs,v.review?.events,v.review?.markers].every(list=>list==null||Array.isArray(list)&&list.length<=120&&list.every(x=>x&&typeof x==="object")));
       check(v.review?.buffMarkers==null||Array.isArray(v.review.buffMarkers)&&v.review.buffMarkers.length<=24&&v.review.buffMarkers.every(x=>x&&Number.isFinite(x.ms)&&x.ms>=0&&typeof x.label==="string"&&x.label.length<=90));
       check([v.notes,v.session,v.targetName,v.runLabel].every(x=>x==null||typeof x==="string"&&x.length<=500));
       check(v.importOrigin==null||typeof v.importOrigin==="string"&&/^[a-zA-Z0-9:_-]{1,55}$/.test(v.importOrigin));
       for(const row of v.rows){
-        check(typeof row?.name==="string"&&row.name.length<=128&&Number.isFinite(row.damage)&&row.damage>=0);
-        check(Array.isArray(row.skills)&&row.skills.length<=96&&row.skills.every(s=>s&&Number.isFinite(s.damage)&&Number.isInteger(s.code)));
+        check(typeof row?.name==="string"&&row.name.length<=128&&count(row.damage)&&counters(row));
+        check(optional(row,"dps",n=>close(n,row.damage*1000/v.duration))&&optional(row,"currentDps",nonnegative));
+        check(optional(row,"share",n=>close(n,v.total?row.damage*100/v.total:0,0.1)&&n<=100));
+        check(optional(row,"omitted",count)&&optional(row,"damageTaken",count)&&optional(row,"deadMs",count));
+        check(optional(row,"healing",count)&&optional(row,"hps",nonnegative));
+        check(Array.isArray(row.skills)&&row.skills.length<=96&&row.skills.every(s=>s&&count(s.damage)&&Number.isInteger(s.code)&&counters(s)));
+        check(row.skills.reduce((n,s)=>n+s.damage,0)+(row.omitted||0)<=row.damage);
       }
+      check(v.rows.reduce((n,r)=>n+r.damage,0)===v.total&&v.rows.filter(r=>r.own===true).length<=1);
       check(v.castOrder==null||Array.isArray(v.castOrder)&&v.castOrder.length<=256&&v.castOrder.every(x=>Array.isArray(x)&&x.length===2&&Number.isSafeInteger(x[0])&&Number.isInteger(x[1])));
       check(v.deathRecaps==null||Array.isArray(v.deathRecaps)&&v.deathRecaps.length<=8&&v.deathRecaps.every(x=>Array.isArray(x)&&x.length===3&&Number.isSafeInteger(x[0])&&typeof x[1]==="boolean"&&Array.isArray(x[2])&&x[2].length<=128&&x[2].every(e=>Array.isArray(e)&&(e.length===3||e.length===4&&Number.isInteger(e[3]))&&Number.isSafeInteger(e[0])&&Number.isInteger(e[1])&&Number.isFinite(e[2])&&e[2]>=0)));
       check(v.ownTimeline==null||Array.isArray(v.ownTimeline)&&v.ownTimeline.length<=120&&v.ownTimeline.every(b=>Array.isArray(b)&&b.length===4&&b.every(Number.isSafeInteger)&&b[1]>=0&&b[2]>=0&&b[3]>=0&&b[3]<=b[2]));

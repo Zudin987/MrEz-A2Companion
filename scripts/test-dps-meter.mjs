@@ -16,7 +16,7 @@ const rate=m.rates({hits:90,crits:45,misses:5,resists:5});assert.equal(rate.crit
 
 for(const [metric,value,expected] of [["ping",99,"good"],["ping",100,"warn"],["ping",150,"warn"],["ping",151,"bad"],["fps",29,"bad"],["fps",30,"warn"],["fps",60,"warn"],["fps",61,"good"],["ping",null,"unknown"],["fps",NaN,"unknown"]])assert.equal(m.telemetryTone(metric,value),expected);
 
-const ranked=Array.from({length:10},(_,id)=>({id,own:id===9}));assert.deepEqual(Array.from(m.filtered(ranked,"top5"),r=>r.id),[0,1,2,3,9]);assert.equal(m.filtered(ranked,"mine")[0].id,9);assert.equal(m.enrage({mapId:1,npc:2,duration:60000,killEta:90000},{"1:2":300}).margin,150000);assert.equal(m.enrage({mapId:1,npc:2,duration:60000},{}),null);
+const ranked=Array.from({length:10},(_,id)=>({id,own:id===9}));assert.deepEqual(Array.from(m.filtered(ranked,"top5"),r=>r.id),[0,1,2,3,9]);assert.equal(m.filtered(ranked,"mine")[0].id,9);assert.equal(m.enrage({mapId:1,npc:2,duration:60000,killEta:90000,boss:true,captureScope:"self",initialHpPercent:100,hpStale:false,hpAgeMs:0},{"1:2":300}).margin,150000);assert.equal(m.enrage({mapId:1,npc:2,duration:60000},{}),null);
 
 const sampleRows=[{id:1,damage:100,dps:50,share:50},{id:2,damage:60,dps:30,share:30},{id:3,damage:40,dps:20,share:20}];
 assert.equal(m.ratio(sampleRows[0],"dps",50,"leader"),1);
@@ -171,8 +171,8 @@ assert.equal(m.compareFights({targetName:"A",rows:[{name:"A",job:"cleric",own:tr
 console.log("PASS encounter filters, missing legacy metadata and comparison");
 
 assert.equal(m.rows({captureScope:"nearby",rows:Array.from({length:100},(_,id)=>({id,damage:100}))}).length,32);
-const pbView={serverId:7,npc:7,mapId:600001,captureScope:"party",rows:[{name:"Me",job:"Cleric",own:true,damage:100,dps:100}]};
-const pbRecord={serverId:7,id:"good",npc:7,mapId:600001,captureScope:"party",ownClass:"cleric",ownName:"Me",ownDps:100,outcome:"kill"};
+const pbView={initialHpPercent:100,rosterConfirmed:true,groupCoverage:true,serverId:7,npc:7,mapId:600001,captureScope:"party",rows:[{name:"Me",job:"Cleric",own:true,damage:100,dps:100}]};
+const pbRecord={initialHpPercent:100,rosterConfirmed:true,groupCoverage:true,serverId:7,id:"good",npc:7,mapId:600001,captureScope:"party",ownClass:"cleric",ownName:"Me",ownDps:100,outcome:"kill"};
 assert.equal(m.personalBest([pbRecord,{...pbRecord,id:"different",captureScope:"nearby",ownDps:999},{...pbRecord,id:"truncated",truncated:true,ownDps:999}],pbView).id,"good");
 assert.equal(m.personalBest([{...pbRecord,truncated:true}],pbView),null);
 console.log("PASS extended actor bounds and matching-record personal bests");
@@ -193,7 +193,7 @@ assert.equal(m.visibleEncounter(visibilityFixture,null,{visibilityMode:"30"},100
 assert.equal(m.visibilityMode(undefined,true),"immediate");
 console.log("PASS visibility retention");
 
-const paceFixture={mapId:600082,npc:7,boss:true,groupSize:4,groupCoverage:true,groupCurrentDps:100000,groupAverageDps:100000,captureScope:"party",hpCurrent:20000000,hpMax:30000000,hpStale:false,elapsed:100000};
+const paceFixture={mapId:600082,npc:7,boss:true,groupSize:4,groupCoverage:true,rosterConfirmed:true,initialHpPercent:100,hpAgeMs:0,groupCurrentDps:100000,groupAverageDps:100000,captureScope:"party",hpCurrent:20000000,hpMax:30000000,hpStale:false,elapsed:100000};
 const paceDurations={"600082:7":300,"600081:7":300,"600083:7":240};
 const easyFixture={...paceFixture,mapId:600081,hpPercent:66,initialHpPercent:100,staggerPercent:50};
 assert.equal(m.enrage(easyFixture,paceDurations),null);assert.equal(m.groupPace(easyFixture,paceDurations).required,null);assert.equal(m.bossIndicators(easyFixture,paceDurations).pace,null);assert.equal(m.bossIndicators(easyFixture,paceDurations).stagger,50);assert.equal(m.enrage({...paceFixture,mapId:600083},paceDurations).remaining,140000);assert.equal(m.groupPace(paceFixture,paceDurations).required,100000);assert.equal(m.groupPace(paceFixture,paceDurations).tone,"warn");

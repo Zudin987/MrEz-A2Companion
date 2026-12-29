@@ -24,7 +24,7 @@ const CombatReview=(()=>{
   if(Number.isFinite(v.groupCurrentDps)&&v.groupCoverage&&!v.truncated){
    v.smoothedDps=v.groupCurrentDps>0&&continuous&&Number.isFinite(prev?.smoothedDps) ? .65*prev.smoothedDps+.35*v.groupCurrentDps : v.groupCurrentDps;
   }
-  for(const key of ["accuracyStat","criticalStat"])if(r.ticks<=3&&Number.isFinite(v[key]))r.initial[key]??=v[key];
+  for(const key of ["pveAccuracyStat","effectiveCriticalStat","accuracyStat","criticalStat"])if(r.ticks<=3&&Number.isFinite(v[key]))r.initial[key]??=v[key];
   const self=own(v);
   if(r.start!=null&&r.start!==v.start){
    const shift=r.start-v.start;
@@ -75,7 +75,7 @@ const CombatReview=(()=>{
   const a=own(v);
   if(!a?.job||!a.name||a.name==="You"||!MeterLogic.eligibleRecord(v)||v.truncated||!v.mapId||!v.npc||!["kill","timed"].includes(v.outcome))return [];
   return history.filter(h=>MeterLogic.eligibleRecord(h)&&h.ownName===a.name&&h.serverId===v.serverId&&h.ownClass===MeterLogic.job(a.job)&&
-   h.mapId===v.mapId&&h.npc===v.npc&&h.captureScope===v.captureScope&&h.outcome===v.outcome&&!!h.dummy===!!v.dummy&&
+   h.mapId===v.mapId&&MeterLogic.sameStage(h,v)&&h.npc===v.npc&&h.captureScope===v.captureScope&&h.outcome===v.outcome&&!!h.dummy===!!v.dummy&&
    (!v.dummy||h.duration===v.duration&&h.dummySeconds===v.dummySeconds)&&(h.session||"")===(v.session||"")&&Number.isFinite(h.ownDps))
    .sort((a,b)=>a.start-b.start);
  }
@@ -96,7 +96,9 @@ const CombatReview=(()=>{
   if(v.skillDetailsComplete===false)warnings.push("missing skill checkpoint");
   if(v.truncated||me?.omitted)warnings.push("capture limit reached");
   if(v.groupCoverage===false)warnings.push("incomplete roster");
-  if(v.unresolvedActors>0)warnings.push("pending player identification");
+  if(v.unresolvedActors>0)warnings.push("pending player identification");else if(v.captureIncomplete)warnings.push("unresolved damage lost");
+  if(v.captureScope==="party"&&v.rosterConfirmed!==true)warnings.push("roster unconfirmed");
+  if(!v.dummy&&!Number.isFinite(v.initialHpPercent))warnings.push("opening HP unknown");
   if(v.observedOnly)warnings.push("nearby players only");
   if(!v.serverId)warnings.push("server unverified");
   if(v.initialHpPercent!=null&&v.initialHpPercent<95&&!v.dummy)warnings.push("first HP "+pct(v.initialHpPercent)+" · possible late start");
@@ -137,7 +139,7 @@ const CombatReview=(()=>{
     line((v.targets?.find?.(x=>x?.id===id)?.name||"NPC "+npc)+" #"+id+" · "+fmt(damage)+(limited?" · partial":""));
    }
   }
-  if(r?.initial)line("Opening samples · Accuracy "+fmt(r.initial.accuracyStat)+" · Critical "+fmt(r.initial.criticalStat));
+  if(r?.initial)line("Opening samples · "+(Number.isFinite(r.initial.pveAccuracyStat)?"PvE Accuracy "+fmt(r.initial.pveAccuracyStat):"Raw accuracy bonus (legacy) "+fmt(r.initial.accuracyStat))+" · "+(Number.isFinite(r.initial.effectiveCriticalStat)?"Critical Hit "+fmt(r.initial.effectiveCriticalStat):"Raw critical rating (legacy) "+fmt(r.initial.criticalStat)));
   const effects=MeterLogic.effectiveness(me);
   if(effects)line("Direct crit "+pct(effects.crit)+" · Double "+pct(effects.double)+" · Perfect "+pct(effects.perfect)+" · Multi-hit "+pct(effects.multi));
   if(me.hits<100)line("Under 100 hits. Proc and critical rates may vary substantially.");
