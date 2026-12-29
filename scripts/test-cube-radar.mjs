@@ -5,15 +5,16 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 
 export async function testCubeRadar(bundle) {
- const panel=fs.readFileSync(path.join(bundle,'hidden-cube-radar/panel.js'),'utf8');
+ const normalizeEol=text=>text.replace(/\r\n/g,'\n');
+ const panel=normalizeEol(fs.readFileSync(path.join(bundle,'hidden-cube-radar/panel.js'),'utf8'));
  const html=fs.readFileSync(path.join(bundle,'hidden-cube-radar/index.html'),'utf8');
  assert.ok(!html.includes('cube-north-up'),'North-up is an automatic game default, not a user setting');
  assert.ok(html.includes('id="cube-minimap-region" type="text"'),'Manual override remains a styled text field');
- const widget=fs.readFileSync(path.join(bundle,'hidden-cube-radar/widget.js'),'utf8');
+ const widget=normalizeEol(fs.readFileSync(path.join(bundle,'hidden-cube-radar/widget.js'),'utf8'));
  new vm.Script(widget);
  // Navigation must initialize in the same script as each consumer. The
  // independent source remains available for worker importScripts.
- const engine=fs.readFileSync(path.join(bundle,'hidden-cube-radar/navigation.js'),'utf8');
+ const engine=normalizeEol(fs.readFileSync(path.join(bundle,'hidden-cube-radar/navigation.js'),'utf8'));
  const widgetHtml=fs.readFileSync(path.join(bundle,'hidden-cube-radar/widget.html'),'utf8');
  assert(!html.includes('src="navigation.js"')&&!widgetHtml.includes('src="navigation.js"'),'Navigation must not depend on a separate page script request');
  const startup=panel.indexOf('const real=window.a2;');
