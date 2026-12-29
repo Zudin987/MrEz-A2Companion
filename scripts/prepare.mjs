@@ -1279,7 +1279,8 @@ plugins=replaceOnce(plugins,'pub fn companion_probe_result() -> Value { companio
 prepared.set(pluginPath,plugins);
 
 const layoutPath="src-tauri/src/layout.rs";
-prepared.set(layoutPath,replaceOnce(prepared.get(layoutPath)||fs.readFileSync(path.join(upstream,layoutPath),"utf8"),'.title("A2Tools Layout")','.title("MrEz Overlay Arrangement")',layoutPath));
+// Normalize Windows checkouts before later multi-line arrangement patches.
+prepared.set(layoutPath,replaceOnce((prepared.get(layoutPath)||fs.readFileSync(path.join(upstream,layoutPath),"utf8")).replace(/\r\n/g,"\n"),'.title("A2Tools Layout")','.title("MrEz Overlay Arrangement")',layoutPath));
 prepared.set("public/layout-bar.html",fs.readFileSync(path.join(root,"dashboard/layout-bar.html"),"utf8"));
 prepared.set("public/src/js/layoutBar.js",fs.readFileSync(path.join(root,"dashboard/layout-bar.js"),"utf8"));
 // The independent meter uses stated CP, not the inherited calculator's inferred power scalars.
