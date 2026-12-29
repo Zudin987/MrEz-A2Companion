@@ -23,7 +23,8 @@ function active(g){
  if(!index){index=new Map(rows.map(r=>[String(r.id),r]));activeIndexes.set(rows,index);}
  return index;
 }
-function change(g,id,key,value,name){
+function persistTracker(g){if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));render();}
+function change(g,id,key,value,name,commit=true){
  if(!live.identity)return;
  const all=allConfig(g);
  if(!Object.hasOwn(all,live.identity)){if(Object.keys(all).length>=32){feedback("Saved character limit reached (32). Existing character settings are retained.");settings(g,true);return;}Object.defineProperty(all,live.identity,{value:{},enumerable:true,writable:true,configurable:true})}
@@ -39,7 +40,7 @@ function change(g,id,key,value,name){
   const current=active(g).get(id);
   if(value&&current)g.previous.set(id,current);else g.previous.delete(id);
  }
- c[id]={...c[id],...(key==="selected"&&typeof name==="string"?{name}:{}),...(key==="output"?outputPatch(value):{[key]:value})};if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));render();
+ c[id]={...c[id],...(key==="selected"&&typeof name==="string"?{name}:{}),...(key==="output"?outputPatch(value):{[key]:value})};if(commit)persistTracker(g);return true;
 }
 const isCharge=r=>r?.chargeTracked===true||Number.isSafeInteger(r?.charges);
 function label(g,r){
@@ -111,16 +112,19 @@ function offerStarter(g){
     (g.uses?.get(b[0])||0)-(g.uses?.get(a[0])||0)).slice(0,Math.min(4,8-selected(g).length));
   if(!choices.length)return;
   const note=document.createElement("p"),apply=document.createElement("button"),cancel=document.createElement("button");
-  note.textContent=(trackerClass||"Current character")+" · Recently observed · "+choices.map(([,name])=>name).join(", ");
-  apply.type=cancel.type="button";apply.textContent="Add to tracker";cancel.textContent="Cancel";
+  note.textContent=(trackerClass||"Current character")+" · Select recently observed skills or buffs to track";
+  const picks=choices.map(([id,name])=>{const label=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.checked=true;label.append(input,document.createTextNode(" "+name));return {id,name,input,label};});
+  apply.type=cancel.type="button";apply.textContent="Add selected";cancel.textContent="Cancel";
   cancel.onclick=()=>review.replaceChildren();
   apply.onclick=()=>{
    review.replaceChildren();
    if(!identity||live.identity!==identity||!modes[g.key])return;
-   for(const [id,name] of choices)if(g.known.get(id)===name&&!config(g)[id]?.selected&&selected(g).length<8)change(g,id,"selected",true,name);
+   let changed=false;for(const {id,name,input} of picks)if(input.checked&&g.known.get(id)===name&&!config(g)[id]?.selected&&selected(g).length<8)changed=change(g,id,"selected",true,name,false)||changed;
+   if(changed)persistTracker(g);
    settings(g,true);
   };
-  review.replaceChildren(note,apply,cancel);
+  for(const {input} of picks)input.onchange=()=>{apply.disabled=!picks.some(p=>p.input.checked);};
+  review.replaceChildren(note,...picks.map(p=>p.label),apply,cancel);
  };
 }
 for(const g of groups)offerStarter(g);

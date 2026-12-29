@@ -818,6 +818,8 @@ console.log("Live meter animation architecture checks passed");
  assert.equal(m.coverage(view),"Partial");
  assert.equal(m.groupGap({...view,partySize:6,rosterConfirmed:true}),"hits");
  assert.equal(m.groupGap({...view,rows:[...view.rows,{own:false,damage:10}]}),"");
+ assert.equal(m.groupGap({...view,partySize:6,rosterConfirmed:true,rows:[...view.rows,{own:false,damage:10}]}),"hits");
+ assert.equal(m.groupGap({...view,partySize:2,rosterConfirmed:true,rows:[...view.rows,{own:false,damage:10}]}),"");
  assert.equal(m.groupGap({...view,captureScope:"self"}),"");
  assert.equal(m.groupGap({...view,targetName:"Dummy",dummy:true}),"");
  assert.equal(m.groupGap({...view,targetName:"Dummy",dummy:true,rosterConfirmed:true,partySize:2}),"hits");

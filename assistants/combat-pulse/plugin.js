@@ -171,7 +171,7 @@ $("pulse-custom-rename").onclick=()=>{if(!ready)return;const old=$("pulse-custom
 $("pulse-custom-delete").onclick=()=>{if(!ready)return;const old=$("pulse-custom-list").value;if(old)void persistCustom(customPresets.filter(x=>x.name!==old));};refreshCustom();
 for(const m of previewModes)$("preview-mode").append(new Option(m,m));
 $("preview-mode").onchange=e=>{mode=e.target.value;engine.clear();clearPreviewQueue();syncPreview();};$("preview-background").onchange=e=>preview.dataset.bg=e.target.value;
-$("preview-pause").onclick=()=>{paused=!paused;$("preview-pause").textContent=paused?"Resume":"Pause";$("preview-pause").setAttribute("aria-pressed",String(paused));$("preview-state").textContent=paused?"Preview paused":"Simulated combat";$("preview-state").dataset.paused=String(paused);syncPreview();};$("preview-heavy").onclick=()=>sample(true);
+$("preview-pause").onclick=()=>{paused=!paused;$("preview-pause").textContent=paused?"Resume":"Pause";$("preview-pause").setAttribute("aria-pressed",String(paused));$("preview-state").textContent=paused?"Preview paused · live effects stay active":"Simulated combat";$("preview-state").dataset.paused=String(paused);syncPreview();};$("preview-heavy").onclick=()=>sample(true);
 const iconIds=Object.keys(globalThis.CompanionSkillIndex?.byId||{}).filter(x=>/^\d+$/.test(x)).map(Number);
 function sample(force=false){
  if(!ready||!visible||document.hidden)return;

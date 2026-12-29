@@ -1931,7 +1931,7 @@ pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_conne
                         } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"generation":companion_pulse::generation(),"hits":[],"memoryPressure":companion_memory::pressured()}}));}`,'bounded floater stream');
 prepared.set(pluginPath,pulsePlugins);
 let pulseWidgets=prepared.get(profilePath);
-pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"|"party-pulse") | ("cleric-helper","native-party"))','floater recovery');
+pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"|"party-pulse") | ("cleric-helper","party"|"native-party"))','floater recovery');
 
 pulseWidgets=replaceOnce(pulseWidgets,'fn widget_locked(app:&tauri::AppHandle,id:&str,name:&str)->bool{',`fn party_pulse_locked(app:&tauri::AppHandle)->bool {
     app.try_state::<AppState>().and_then(|s|s.settings.get("companion.party-pulse.lock.v1")).as_deref()!=Some("false")
@@ -2271,6 +2271,16 @@ const pvpPatch=applyCompanionPvp(prepared.get(dataPath),
 prepared.set(dataPath,pvpPatch.data);
 prepared.set(kdaPath,pvpPatch.kda);
 prepared.set(matchupPath,pvpPatch.matchup);
+// Explicit group arrangement commands exist only while the toolbar is open.
+{
+ let layout=prepared.get(layoutPath);
+ layout=replaceOnce(layout,'const BAR_HEIGHT: f64 = 72.0;','const BAR_HEIGHT: f64 = 142.0;','expanded arrangement toolbar');
+ prepared.set(layoutPath,layout+"\n"+fs.readFileSync(path.join(root,'native/companion_arrange.rs'),'utf8'));
+ let appSource=prepared.get(appKey);
+ appSource=replaceOnce(appSource,'            crate::layout::layout_edit_start,','            crate::layout::layout_edit_start,\n            crate::layout::companion_arrange_list,\n            crate::layout::companion_arrange_group,','group arrangement commands');
+ appSource=replaceOnce(appSource,'            // The layout editor: a piece let go snaps into place.','            if matches!(event,tauri::WindowEvent::ScaleFactorChanged{..}){crate::plugins::widgets::companion_recover_display_change(window.app_handle(),window.label());}\n            // The layout editor: a piece let go snaps into place.','event-driven display recovery');
+ prepared.set(appKey,appSource);
+}
 // Session identity comes from an observed dungeon map load, never a time-gap guess.
 {
  let d=prepared.get(dataPath);

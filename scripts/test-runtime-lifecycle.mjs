@@ -50,6 +50,16 @@ function fixture(overrides={}){
  f.events.get("companionComfort")({hidden:false});await f.tick();
  assert.equal(f.calls.at(-1),"close","do not resurrect expired views");
 }
+{
+ const f=fixture(),messages=[],overlay=f.Companion.overlay("meter",{width:100,height:100},m=>messages.push(m));
+ await overlay({value:1});
+ for(const delay of [300,600]){f.fire(7000);f.fire(delay);await f.tick();}
+ f.fire(7000);await f.tick();
+ assert.equal(f.calls.at(-1),"close","exhausted recovery must close stale overlay");
+ assert.equal(f.timers.size,0);assert.match(messages.at(-1),/paused/);
+ const count=f.calls.length;await overlay({value:2});assert.equal(f.calls.length,count);
+ await overlay(null);await overlay({value:3});assert.equal(f.calls.at(-2),"open");
+}
 console.log("PASS shared runtime: acknowledgement, deduplication, off-during-open, failed recovery retry and teardown");
 
 {

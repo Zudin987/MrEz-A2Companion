@@ -175,7 +175,7 @@ function mountAppearanceEditor({nav,body,workspace,groups,quickLook,appearance,m
   tile.append(art,el("span","",label));discover.append(tile);
  }
  const save=button("Save as preset",()=>go("preset-name")),manage=button("Saved looks",()=>go("custom-preset"));
- links.append(manage,button("Automatic switching",()=>go("theme-dungeon")));
+ links.append(manage,button("Automatic switching",()=>go("theme-dungeon")),button("Improve readability",()=>openCategory("text")),button("Make meter more compact",()=>openCategory("layout")));
  const other=el("h3","","More presets");
  home.prepend(top,featured,quickLook,discover,links,other,gallery);
  gallery.tabIndex=-1;

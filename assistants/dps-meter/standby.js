@@ -171,7 +171,7 @@ const StandbyCard = (() => {
     MeterRender.updateTelemetry(nodes.jitter,"jitter",data.jitter," ms");
     if(data.transition){put(nodes.fps,"Loading…");if(!Number.isFinite(data.jitter))put(nodes.jitter,"Loading…");}
     put(nodes.eventLabel,data.nextEvent?.name||"Next event");
-    nodes.eventLabel.title=data.nextEvent?.name||"Pin an upcoming event in Event Timers";
+    nodes.eventLabel.title=data.nextEvent?.name||"Pin or resume an upcoming event in Event Timers";
     const remaining=data.nextEvent?.remaining;
     put(nodes.event,Number.isFinite(remaining)?(remaining>=3600000?Math.floor(remaining/3600000)+"h "+String(Math.floor(remaining/60000)%60).padStart(2,"0")+"m":MeterLogic.elapsed(remaining)):"—");
   }
