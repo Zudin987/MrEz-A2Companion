@@ -121,7 +121,7 @@ try{
    display:{x:0,y:0,width:2560,height:1440,dpi:1}}));
 
   window.exitCalls=[];window.exitFailure=false;window.layoutCalls=0;window.failEnable=false;
-  window.standbyPhotoCalls=0;
+  window.standbyPhotoCalls=0;window.musicCalls=[];
   window.standbyPhotoBytes=new Uint8Array();
   window.testGameState='connected';
   window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:(_path,scheme)=>{if(scheme!==undefined&&scheme!=='mrezplugin')throw Error('Wrong assistant protocol: '+scheme);return location.origin+'/'},invoke:async(command,args)=>{
@@ -150,6 +150,7 @@ try{
    if(command==='plugin_widget_send'&&args.plugin==='dps-meter'&&args.name==='meter'){window.testMeterPayload=args.data;return true}
    if(args?.plugin==='heal-alert'&&args.name==='combo-16'){if(command==='plugin_widget_send'){window.testComboPayload=args.data;window.testComboClosed=false;return true}if(command==='plugin_widget_close')window.testComboClosed=true;}
    if(args?.plugin==='heal-alert'&&args.name==='cooldowns'){if(command==='plugin_widget_send'){window.testTrackerPayload=args.data;window.testTrackerClosed=false;return true}if(command==='plugin_widget_close')window.testTrackerClosed=true;}
+   if(command==='plugin_companion_music'){if(args.plugin!=='dps-meter')throw Error('Wrong music caller');window.musicCalls.push(args.enabled);return null;}
    if(command==='plugin_companion_standby_photo'){
     if(args.plugin!=='dps-meter')throw Error('Wrong standby photo caller');
     window.standbyPhotoCalls++;
@@ -894,7 +895,7 @@ try{
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();await meter.locator('#settings-pages-general-tab').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'details',id:1}}}));
  await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric');
- assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);await meter.locator('#after-combat-more > summary').click();assert(await meter.locator('#preserveEncounter').isEnabled()&&await meter.locator('#preserveEncounter').isVisible());await meter.locator('#visibilityMode').selectOption('always');
+ assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);assert(await meter.locator('#preserveEncounter').isEnabled()&&await meter.locator('#preserveEncounter').isVisible());await meter.locator('#visibilityMode').selectOption('always');
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',serverId:1301,class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
@@ -1157,6 +1158,12 @@ try{
   await (key?button.press(key):button.click());
   await shell.waitForFunction(n=>window.standbyPhotoCalls===n+1,count);
  };
+ assert.equal(await meter.locator('#nowPlaying').isChecked(),false);
+ assert.deepEqual(await shell.evaluate(()=>window.musicCalls),[]);
+ await meter.locator('#nowPlaying').check();
+ await shell.waitForFunction(()=>window.musicCalls.length===1&&window.musicCalls[0]===true);
+ await meter.locator('#nowPlaying').uncheck();
+ await shell.waitForFunction(()=>window.musicCalls.length===2&&window.musicCalls[1]===false);
  await choosePhoto();
  await meter.locator('#standby-crop').waitFor({state:'visible'});
  assert(await meter.locator('#crop-canvas').evaluate(canvas=>canvas.width>1&&canvas.height>1),'crop frame unavailable');
@@ -1173,7 +1180,7 @@ try{
  await meter.locator('#standby-crop').waitFor({state:'visible'});
  await meter.getByRole('button',{name:'Rotate 90°',exact:true}).click();
  await meter.getByRole('button',{name:'Apply crop',exact:true}).click();
- await meter.locator('#standby-restore').waitFor({state:'visible'});
+ await meter.locator('#standbyScene').waitFor({state:'visible'});
  assert.match(await standby.locator('.standby-wallpaper').getAttribute('src'),/^data:image\/webp;base64,/);
  const uploadedPortrait=await standby.locator('.standby-wallpaper').getAttribute('src');
  for(const scene of ['celestial','crimson','astral','jade']){
@@ -1197,8 +1204,7 @@ try{
  assert.equal(await liveSample.getAttribute('data-header-style'),'portrait');
  assert(await liveSample.locator('.meter-header').evaluate((e,src)=>getComputedStyle(e,'::before').backgroundImage.includes(src),uploadedPortrait),'Combat preview must use uploaded standby photo');
  await appearancePage('standby');
- await meter.getByRole('button',{name:'Restore default background'}).click();
- await meter.locator('#standby-restore').waitFor({state:'hidden'});
+ await meter.locator('#standbyScene').selectOption('original');
  assert.equal(await standby.locator('.standby-wallpaper').getAttribute('src'),'assets/standby.webp');
  await chooseLook('standby-silk');
  assert.match(await liveSample.locator('.meter-header').evaluate(e=>getComputedStyle(e,'::before').backgroundImage),/standby\.webp/);

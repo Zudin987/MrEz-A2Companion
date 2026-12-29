@@ -50,6 +50,7 @@ if(detailWindow){
 }
 else {
 let trackingOpen=false,trackingButton=null,trackingPanel=null,trackingFields=null;
+let nowPlaying=null;
 let updateState=null,updateButton=null,updateRequested=false;
 function syncUpdate(){
  if(!current)return;
@@ -140,6 +141,7 @@ function paint(){if(!current)return;root.hidden=false;
   grip.addEventListener("pointermove",e=>{if(!drag||e.pointerId!==drag.id)return;e.stopPropagation();const scale=parseFloat(root.style.getPropertyValue("--scale"))||1;drag.width=Math.max(320,Math.min(640,Math.round(drag.start+(e.screenX-drag.x)/scale)));MeterRender.resize(root,drag.width);});
   const finish=e=>{if(!drag||e.pointerId!==drag.id)return;e.stopPropagation();const width=drag.width;drag=null;current={...current,prefs:{...current.prefs,width}};paint();a2.widget.post({action:"resize",width}).catch(()=>{});};for(const event of ["pointerup","pointercancel","lostpointercapture"])grip.addEventListener(event,finish);
  }
+ nowPlaying?.layout();
 }
 document.addEventListener("keydown",e=>{
  if(e.repeat||e.defaultPrevented||!current||meterLocked||current.prefs?.lock||e.ctrlKey||e.metaKey||e.target.closest?.("input,select,textarea,[contenteditable]"))return;
@@ -159,7 +161,7 @@ document.addEventListener("keydown",e=>{
  }else return;
  e.preventDefault();
 });
-a2.on("locked",v=>{meterLocked=v===true;if(meterLocked){if(drag){const id=drag.id;drag=null;if(grip?.hasPointerCapture(id))grip.releasePointerCapture(id);}closeTracking();}if(current){syncTracking(current.prefs||{},current.standby);syncUpdate();}});
+a2.on("locked",v=>{meterLocked=v===true;if(meterLocked){if(drag){const id=drag.id;drag=null;if(grip?.hasPointerCapture(id))grip.releasePointerCapture(id);}closeTracking();}if(current){syncTracking(current.prefs||{},current.standby);syncUpdate();nowPlaying?.lock(meterLocked||!!current.prefs?.lock);}});
 let lastProof="",proofAt=0;
 function reportBoss(){
  const v=current?.view,p=current?.prefs;
@@ -172,6 +174,8 @@ function reportBoss(){
  void a2.widget.post({action:"boss-proof",encounter:ok?v.id:null,entity:ok?v.target:null,map:ok?v.mapId:null,npc:ok?v.npc:null}).catch(()=>{});
 }
 document.addEventListener("visibilitychange",reportBoss);
+a2.on("companionMusic",data=>nowPlaying?.receive(data));
+window.addEventListener("pagehide",()=>{nowPlaying?.dispose();nowPlaying=null;},{once:true});
 a2.on("widget",data=>{
  if(!data)return;
  if(Object.hasOwn(data,"companionUpdate")){updateState=data.companionUpdate;syncUpdate();return;}
@@ -181,7 +185,14 @@ a2.on("widget",data=>{
  }
  const sig=data.companionRevision||JSON.stringify(data);
  if(sig===previous){reportBoss();return;}
- previous=sig;current=data;paint();reportBoss();
+ previous=sig;current=data;
+ if(data.musicEnabled===true&&!nowPlaying){
+  nowPlaying=NowPlaying.create(root,payload=>a2.widget.post(payload));
+  nowPlaying.setEnabled(true);
+  void a2.widget.post({action:"music-sync"}).catch(()=>{});
+ }else if(data.musicEnabled!==true&&nowPlaying){nowPlaying.dispose();nowPlaying=null;}
+ nowPlaying?.lock(meterLocked||!!data.prefs?.lock);
+ paint();reportBoss();
 });
 
 }
