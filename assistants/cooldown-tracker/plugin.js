@@ -199,20 +199,25 @@ function render(){if(!ready)return;
   const chip=document.createElement("span");chip.className="ux-sample";chip.textContent=name;row.append(chip);
  }row.style.opacity=String(Math.max(.6,prefs.opacity/100));return row;}));}}if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode above":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":[modes.cooldowns&&("Cooldowns · "+selected(groups[0]).length+"/8"),modes.buffs&&("Buffs · "+selected(groups[1]).length+"/8")].filter(Boolean).join("   /   "));for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).filter(([,c])=>c.timer!==false).map(([id,c])=>{const r=map.get(id),charge=g.key==="cooldowns"&&isCharge(r);return {id,name:g.known.get(id)||c.name||id,time:entryState(g,id,r),pending:!r&&!g.known.has(id),kind:g.key==="buffs"?"buff":charge?"charge":"skill",estimated:r?.estimated===true,charges:charge?r?.charges:null,max:charge?r?.max:null,next:charge?r?.next:null,remaining:r?.remaining,stacks:g.key==="buffs"?r?.stacks:null,known:!!r};});const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],layout:g.key==="cooldowns"?prefs.cooldownLayout:prefs.buffLayout,opacity:prefs.opacity,notice}:null)}}
 function clear(g){g.review.replaceChildren();g.suggest.hidden=true;discoverPending.delete(g.key);latestDiscovered.delete(g.key);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"");clearTimeout(g.noticeTimer);g.expired?.clear();g.observed=null;g.uses?.clear();g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
-// No idle polling. A single deadline checks the latest accepted sample;
-// frequent incoming samples don't create or cancel a timer per update.
+// Stop the watchdog when offline, but preserve the original one-second check
+// cadence while live. Expiring at an exact 4501 ms deadline could clear alerts
+// earlier than the former periodic check during brief packet gaps.
 let trackerWatch=null,trackerDisposed=false;
+const trackerWatchEpoch=Date.now();
 function stopTrackerWatch(){if(trackerWatch!==null){clearTimeout(trackerWatch);trackerWatch=null;}}
+function scheduleTrackerCheck(){
+ const elapsed=Math.max(0,Date.now()-trackerWatchEpoch);
+ trackerWatch=setTimeout(checkTrackerFreshness,1000-elapsed%1000);
+}
 function checkTrackerFreshness(){
  trackerWatch=null;
  if(trackerDisposed||!live.game)return;
- const remaining=4501-(Date.now()-live.sampledAt);
- if(remaining<=0)sample({game:false,identity:"",rows:[],buffs:[]});
- else trackerWatch=setTimeout(checkTrackerFreshness,Math.min(4501,remaining));
+ if(Date.now()-(live.sampledAt||0)>4500)sample({game:false,identity:"",rows:[],buffs:[]});
+ else scheduleTrackerCheck();
 }
 function syncTrackerWatch(){
  if(trackerDisposed||!live.game)stopTrackerWatch();
- else if(trackerWatch===null)trackerWatch=setTimeout(checkTrackerFreshness,4501);
+ else if(trackerWatch===null)scheduleTrackerCheck();
 }
 function sample(data){
  if(trackerDisposed||!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;

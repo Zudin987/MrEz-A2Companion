@@ -151,10 +151,10 @@ console.log("PASS Player Details auto-fit: grow-only live geometry, no height ac
 // browser document reports "visible". Repeated show/hide must not leak timers.
 {
  const src=fs.readFileSync(new URL("../dashboard/companion.js",import.meta.url),"utf8");
- const snippet=src.slice(src.indexOf("let refreshTimer=null;"),src.indexOf("void start();",src.indexOf("let refreshTimer=null;")));
+ const snippet=src.slice(src.indexOf("let refreshTimer=null,"),src.indexOf("void start();",src.indexOf("let refreshTimer=null,")));
  let id=0,refreshes=0;const timers=new Map(),document={hidden:false};
- const env={bootReady:false,closed:false,workspaceHidden:false,document,refresh:()=>refreshes++,setInterval:(fn,ms)=>{assert.equal(ms,3000);timers.set(++id,fn);return id;},clearInterval:id=>timers.delete(id)};
- const sync=vm.runInNewContext(snippet+"\nsyncRefreshTimer",env);
+ const env={bootReady:false,closed:false,workspaceHidden:false,document,refreshing:false,lastList:123,refresh:()=>refreshes++,setInterval:(fn,ms)=>{assert.equal(ms,3000);timers.set(++id,fn);return id;},clearInterval:id=>timers.delete(id)};
+ const {sync,request,finish}=vm.runInNewContext(snippet+"\n({sync:syncRefreshTimer,request:requestVisibleRefresh,finish:finishRefresh})",env);
  sync();assert.equal(timers.size,0);
  env.bootReady=true;sync();sync();assert.equal(timers.size,1);
  [...timers.values()][0]();assert.equal(refreshes,1);
@@ -162,13 +162,20 @@ console.log("PASS Player Details auto-fit: grow-only live geometry, no height ac
  document.hidden=true;sync();assert.equal(timers.size,0);
  document.hidden=false;env.workspaceHidden=true;sync();assert.equal(timers.size,0);
  env.workspaceHidden=false;sync();assert.equal(timers.size,1);
- env.closed=true;sync();assert.equal(timers.size,0);
+ // A restore arriving during an in-flight read must get exactly one immediate
+ // follow-up rather than a status panel waiting for another interval.
+ env.refreshing=true;env.lastList=123;request();request();assert.equal(refreshes,1);
+ assert.equal(env.lastList,0);env.lastList=456;finish();assert.equal(refreshes,2);assert.equal(env.lastList,0);
+ finish();assert.equal(refreshes,2);
+ env.refreshing=true;request();env.workspaceHidden=true;sync();finish();assert.equal(refreshes,2,"no catch-up while hidden");
+ env.workspaceHidden=false;sync();request();assert.equal(refreshes,3);
+ env.closed=true;sync();assert.equal(timers.size,0);request();assert.equal(refreshes,3);
  assert.match(src,/"companion-hidden"[^\n]+syncRefreshTimer\(\)/);
- assert.match(src,/"settings-shown"[^\n]+syncRefreshTimer\(\);refresh\(\)/);
+ assert.match(src,/"settings-shown"[^\n]+syncRefreshTimer\(\);requestVisibleRefresh\(\)/);
  assert.match(src,/"visibilitychange"[^\n]+syncRefreshTimer\(\)/);
  assert.match(src,/"pagehide"[^\n]+syncRefreshTimer\(\)/);
 }
-console.log("PASS workspace visible-only polling, repeated tray restore and teardown");
+console.log("PASS workspace visible-only polling, coalesced immediate tray restore and teardown");
 
 // Exercise the actual cooldown sample/watchdog and native subscriptions with
 // a fake clock. Neither hiding the settings tab nor frequent valid samples
@@ -195,10 +202,12 @@ console.log("PASS workspace visible-only polling, repeated tray restore and tear
  for(let i=1;i<=20;i++){advance(10000+i*200);send(packet);assert.equal(timers.size,1)}
  assert.notEqual(active({key:"cooldowns"}),first);
  advance(18500);assert.equal(seen.at(-1).game,true,"4500ms is still fresh");
- advance(18501);assert.equal(seen.at(-1).game,false);assert.equal(timers.size,0);
+ advance(18501);assert.equal(seen.at(-1).game,true,"do not expire between the original one-second polls");
+ advance(18999);assert.equal(seen.at(-1).game,true);
+ advance(19000);assert.equal(seen.at(-1).game,false);assert.equal(timers.size,0);
  send(packet);events.get("game")({running:false});assert.equal(timers.size,0);assert.equal(seen.at(-1).game,false);
  send(packet);windowEvents.get("pagehide")();assert.equal(timers.size,0);
  const count=seen.length;send(packet);advance(100000);assert.equal(seen.length,count);
  assert(clears>=3);
 }
-console.log("PASS cooldown sample index reuse, single stale deadline, disconnect, and disposal");
+console.log("PASS cooldown sample index reuse, original live stale-check cadence, idle sleep, disconnect, and disposal");

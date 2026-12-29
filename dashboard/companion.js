@@ -1040,7 +1040,7 @@ async function refresh(){
   if(activeTab==="diagnostics")await readProbe();
   if(closed||workspaceHidden||document.hidden)return;
   if(activeTab==="preferences"||Date.now()-lastUpdateRead>=15000)await readUpdate();
- }finally{refreshing=false}
+ }finally{finishRefresh()}
 }
 for(const b of document.querySelectorAll(".rail nav button"))b.addEventListener("click",()=>nav(b.dataset.tab));
 
@@ -1609,7 +1609,7 @@ async function start(){
   }),
   subscribe(listenOwn,"companion-update-status",()=>{if(!workspaceHidden&&!document.hidden)void readUpdate()}),
   subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;$("update-reminder").hidden=true;pveTabEpoch++;if(pveCurrent||pveBaseline)pveClear();syncVisibility();syncRefreshTimer()}),
-  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;lastUpdateRead=0;syncVisibility();lastList=0;syncRefreshTimer();refresh()}),
+  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;lastUpdateRead=0;syncVisibility();syncRefreshTimer();requestVisibleRefresh()}),
   subscribe(listen,"layout-editing",e=>{if(e.payload===false){layoutEpoch++;$("layout-state").hidden=true}}),
   subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":e.payload==="overlays"?"overlay-visibility":"preferences"))
  ]);
@@ -1643,14 +1643,27 @@ async function start(){
 }
 // The native host may hide the workspace without changing document.hidden.
 // Keep the usual 3-second cadence while visible; no recurring wakeups in tray.
-let refreshTimer=null;
+let refreshTimer=null,refreshAgain=false;
+// A restore can arrive while an async status/registry read is still in flight.
+// Queue exactly one visible catch-up; do not wait for the next 3-second tick
+// and do not start concurrent native reads.
+function requestVisibleRefresh(){
+ if(!bootReady||closed||workspaceHidden||document.hidden)return;
+ lastList=0;
+ if(refreshing){refreshAgain=true;return;}
+ void refresh();
+}
+function finishRefresh(){
+ refreshing=false;
+ if(refreshAgain){refreshAgain=false;requestVisibleRefresh();}
+}
 function syncRefreshTimer(){
  const visible=bootReady&&!closed&&!workspaceHidden&&!document.hidden;
  if(visible&&refreshTimer===null)refreshTimer=setInterval(refresh,3000);
  else if(!visible&&refreshTimer!==null){clearInterval(refreshTimer);refreshTimer=null;}
 }
 void start();
-document.addEventListener("visibilitychange",()=>{syncVisibility();syncRefreshTimer();if(!document.hidden&&!workspaceHidden){lastList=0;refresh()}});
+document.addEventListener("visibilitychange",()=>{syncVisibility();syncRefreshTimer();if(!document.hidden&&!workspaceHidden)requestVisibleRefresh()});
 window.addEventListener("pagehide",()=>{closed=true;syncRefreshTimer();cancelAnimationFrame(statusFrame);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
 })();
 
