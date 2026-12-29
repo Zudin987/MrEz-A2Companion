@@ -88,14 +88,18 @@ fn companion_mid_instance_roster_wipe_requires_verified_local_identity() {
     s.set_companion_meter(true);
     s.set_companion_meter_policy(&serde_json::json!({"scope":"party","targets":"all"}));
     s.set_local_identity_from_game(101,Some("Own".into()));
-    s.note_self_server(1);
+    // note_self_server validates actual game server IDs; 1 is not a server.
+    const SERVER:u16=1501;
+    assert!(crate::capture::servers::exists(SERVER));
+    s.note_self_server(SERVER);
+    assert_eq!(s.self_record_server(),SERVER);
     s.note_local_dbid(123);
     s.note_map_load(600081);
     s.append_nickname_authoritative(101,"Own");
     s.append_nickname_authoritative(102,"Ally");
     s.set_party_roster(vec![
-        ("Own".into(),PartyMember{slot:1,server_id:1,dbid:123,..Default::default()}),
-        ("Ally".into(),PartyMember{slot:2,server_id:1,dbid:456,..Default::default()})
+        ("Own".into(),PartyMember{slot:1,server_id:SERVER,dbid:123,..Default::default()}),
+        ("Ally".into(),PartyMember{slot:2,server_id:SERVER,dbid:456,..Default::default()})
     ],true);
     s.append_mob(901,2301038);
     s.register_boss(901);
