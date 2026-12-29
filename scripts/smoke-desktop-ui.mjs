@@ -1955,22 +1955,13 @@ try{
   assert(timerXs.every((x,i)=>i===0||x<timerXs[i-1]),'Countdown priority should read from right to left');
   for(const size of ['small','normal','large']){await page.evaluate(size=>emitWidget({size,rows:[{id:'test',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'0m 06s'}]}),size);await page.locator('.event-hud[data-size="'+size+'"]').waitFor();const rect=await page.locator('.hud').boundingBox();await page.setViewportSize({width:Math.ceil(rect.width),height:Math.ceil(rect.height)});await fits(page.locator('.hud'),page,'event '+size);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));assert(await page.locator('.event-tile output').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)===parseFloat(getComputedStyle(e.previousElementSibling).fontSize)));}
   await page.evaluate(()=>emitWidget({size:'normal',rows:[{id:'field:101014',name:'Divine Ansas',icon:'Field_Boss.png',teleport:'42',time:'',active:true,confidence:'Last seen'}]}));await page.locator('.teleport-badge').waitFor({state:'visible'});await page.locator('.event-source').getByText('Last seen',{exact:true}).waitFor();assert.equal(await page.locator('.teleport-badge').textContent(),'42');assert.equal(await page.locator('.event-tile output').isVisible(),false);
-  // All seven new hexagon PNGs must decode at a consistent size, and the
-  // independently animated artwork must retain its active state and reduced-motion behavior.
-  await page.setViewportSize({width:440,height:300});
   const eventIcons=['Abyss_Boss.png','Field_Boss.png','Artifact_Siege.png','Shugo_Festival_Active.png','Shugo_Festival_Upcoming.png','DImensional_Invasion_Active.png','DImensional_Invasion_Upcoming.png'];
-  const emitIcons=(motion)=>page.evaluate(({eventIcons,motion})=>emitWidget({size:'normal',motion,rows:eventIcons.map((icon,i)=>({id:'hex-'+i,name:icon.replace('.png',''),icon,time:'3m 00s',active:i===3||i===5}))}),{eventIcons,motion});
-  await emitIcons(true);
-  await page.waitForFunction(()=>{const imgs=[...document.querySelectorAll('.event-tile img:not([hidden])')];return imgs.length===7&&imgs.every(i=>i.complete&&i.naturalWidth===384&&i.naturalHeight===384)});
-  assert(await page.locator('.event-tile img').evaluateAll(imgs=>imgs.every(i=>getComputedStyle(i).animationName==='event-rim-pulse')));
-  assert(await page.locator('.event-tile .event-icon').evaluateAll(icons=>icons.every(i=>getComputedStyle(i,'::before').content==='none')),'Old diamond glow must not remain');
-  const inactiveGlow=await page.locator('.event-tile:not(.active) img').first().evaluate(e=>getComputedStyle(e).getPropertyValue('--event-glow'));
-  const activeGlow=await page.locator('.event-tile.active img').first().evaluate(e=>getComputedStyle(e).getPropertyValue('--event-glow'));
-  assert.notEqual(inactiveGlow,activeGlow);
-  await emitIcons(false);
-  await page.locator('.event-hud.no-motion').waitFor();
-  assert(await page.locator('.event-tile img').evaluateAll(imgs=>imgs.every(i=>getComputedStyle(i).animationName==='none')));
-  await fits(page.locator('.hud'),page,'slim hexagon event icons');
+  await page.setViewportSize({width:480,height:300});
+  await page.evaluate(eventIcons=>emitWidget({size:'normal',motion:true,rows:eventIcons.map((icon,i)=>({id:'diamond-'+i,name:icon,icon,time:'3m 00s'}))}),eventIcons);
+  await page.waitForFunction(()=>{const imgs=[...document.querySelectorAll('.event-tile img:not([hidden])')];return imgs.length===7&&imgs.every(i=>i.complete&&i.naturalWidth>0)});
+  assert.equal(await page.locator('.event-strip').evaluate(e=>getComputedStyle(e).opacity),'0.7');
+  assert(await page.locator('.event-tile .event-icon').evaluateAll(es=>es.every(e=>getComputedStyle(e,'::before').animationName==='event-rim-pulse')));
+  await fits(page.locator('.hud'),page,'diamond event icons');
 
  });
  await widget('performance-monitor','performance',215,48,async page=>{
