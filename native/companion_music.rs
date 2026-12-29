@@ -81,7 +81,7 @@ mod win {
         Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED}};
     const PAUSED: Duration = Duration::from_secs(300);
     static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
-    enum Message { Refresh, Control(u64, String), Stop }
+    enum Message { Refresh, Media, Control(u64, String), Stop }
     struct Worker {
         sender: SyncSender<Message>,
         stopped: Arc<AtomicBool>,
@@ -184,7 +184,7 @@ mod win {
             let p = signal.clone();
             let playback = session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| { let _ = p.try_send(Message::Refresh); Ok(()) })).ok();
             let p = signal.clone();
-            let media = session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| { let _ = p.try_send(Message::Refresh); Ok(()) })).ok();
+            let media = session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| { let _ = p.try_send(Message::Media); Ok(()) })).ok();
             let revoke = Box::new(move |s: &Session| {
                 if let Some(t) = playback { let _ = s.RemovePlaybackInfoChanged(t); }
                 if let Some(t) = media { let _ = s.RemoveMediaPropertiesChanged(t); }
@@ -240,6 +240,9 @@ mod win {
         let mut token = 0;
         let mut previous = Value::Null;
         let mut paused_since: Option<Instant> = None;
+        let mut artwork_dirty = true;
+        let mut retry_art: Option<Instant> = None;
+        let mut retries = 0;
         loop {
             if stopped.load(Ordering::Acquire) { break; }
             let all = sessions(&manager);
@@ -252,7 +255,7 @@ mod win {
                 .or_else(|| all.iter().find(|s| playback(s)==Some(Status::Paused)).cloned());
             if next != selected {
                 selected = next; token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
-                paused_since = None; previous = Value::Null;
+                paused_since = None; previous = Value::Null; artwork_dirty = true; retry_art = None; retries = 0;
             }
             let mut value = Value::Null;
             if let Some(session) = selected.as_ref() {
@@ -265,8 +268,20 @@ mod win {
                             let title = bounded(props.Title().map(|s| s.to_string_lossy()).unwrap_or_default());
                             let artist = bounded(props.Artist().map(|s| s.to_string_lossy()).unwrap_or_default());
                             if !title.is_empty() {
-                                let artwork = if previous["title"]==title && previous["artist"]==artist { previous["artwork"].clone() }
-                                    else { json!(art(&props, stopped)) };
+                                let changed = previous["title"]!=title || previous["artist"]!=artist;
+                                let artwork = if changed {
+                                    // Publish the new track without the previous track's potentially stale thumbnail.
+                                    retries = 2; retry_art = Some(Instant::now() + Duration::from_millis(350));
+                                    Value::Null
+                                } else if artwork_dirty {
+                                    let decoded = json!(art(&props, stopped));
+                                    if retries > 0 {
+                                        retries -= 1;
+                                        retry_art = if retries > 0 { Some(Instant::now() + Duration::from_millis(700)) } else { None };
+                                    }
+                                    decoded
+                                } else { previous["artwork"].clone() };
+                                artwork_dirty = false;
                                 let controls = info.Controls().ok();
                                 value = json!({"token":token,"title":title,"artist":artist,"playing":playing,
                                     "artwork":artwork,"previous":controls.as_ref().is_some_and(|c| c.IsPreviousEnabled().unwrap_or(false)),
@@ -287,13 +302,19 @@ mod win {
                 }
             }
             previous = value;
-            let message = match paused_since.and_then(|t| PAUSED.checked_sub(t.elapsed())).filter(|d| !d.is_zero()) {
+            if previous.is_null() { retry_art = None; retries = 0; }
+            let pause_wait = paused_since.and_then(|t| PAUSED.checked_sub(t.elapsed())).filter(|d| !d.is_zero());
+            let art_wait = retry_art.map(|t| t.saturating_duration_since(Instant::now()));
+            let timeout = match (pause_wait, art_wait) { (Some(a), Some(b)) => Some(a.min(b)), (a,b) => a.or(b) };
+            let message = match timeout {
                 Some(remaining) => match receiver.recv_timeout(remaining) {
                     Ok(msg) => Some(msg), Err(mpsc::RecvTimeoutError::Timeout) => Some(Message::Refresh), Err(_) => None
                 },
                 None => receiver.recv().ok(),
             };
+            if retry_art.is_some_and(|t| Instant::now() >= t) { retry_art = None; artwork_dirty = true; }
             match message {
+                Some(Message::Media) => { artwork_dirty = true; }
                 Some(Message::Control(id, cmd)) if !stopped.load(Ordering::Acquire) && id == token && !previous.is_null() => {
                     if let Some(session) = selected.as_ref().filter(|s| sessions(&manager).contains(s)) {
                         let Ok(info) = session.GetPlaybackInfo() else {continue};
