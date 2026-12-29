@@ -317,8 +317,8 @@ function mountAppearanceEditor({nav,body,workspace,groups,quickLook,appearance,m
   const options=input.options?[...input.options].map(o=>o.text).join(" "):"";
   add(name,headingFor(category),[id,aliases[id]||"",options].join(" "),()=>go(id),id);
  }
- for(const [id,name,terms] of [["preset-name","Save a preset","save look theme"],["custom-preset","Saved looks","manage delete rename copy"],["theme-dungeon","Automatic switching","activity dungeon dummy abyss world"],["preset-json","Share presets","import export"],["quick-text-size","Text size","font larger smaller bigger"],["motion-preset","Motion presets","animations smooth"],["standby-image","Standby photo","wallpaper image background"],["standby-info-ping","Standby readings","fps odyle energy ping event jitter"]]){
-  add(name,id.startsWith("standby")?"Standby Card":$(id).closest("[data-editor]")?"Customize":"Presets",terms,()=>go(id));
+ for(const [id,name,terms] of [["preset-name","Save a preset","save look theme"],["custom-preset","Saved looks","manage delete rename copy"],["theme-dungeon","Automatic switching","activity dungeon dummy abyss world"],["preset-json","Share presets","import export"],["quick-text-size","Text size","font larger smaller bigger"],["motion-preset","Motion presets","animations smooth"],["standby-image","Standby photo","wallpaper image background"],["standbyScene","Background","default scene built-in wallpaper"],["nowPlaying","Now Playing","music Spotify Spicetify YouTube Music YTM Pear Desktop Apple Music"],["standby-info-ping","Standby readings","fps odyle energy ping event jitter"]]){
+  add(name,(id.startsWith("standby")||id==="nowPlaying")?"Standby Card":$(id).closest("[data-editor]")?"Customize":"Presets",terms,()=>go(id));
  }
  for(const {button,patch} of swatches){
   const id=Object.keys(patch).length===1?Object.keys(patch)[0]:"pairs";

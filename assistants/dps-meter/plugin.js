@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id);
+let musicEnabled=false;
 const defaults={...MeterLogic.appearanceDefaults,inkContrast:false,accessiblePace:false,meterKeys:"off",barBasis:"leader",percentBasis:"share",overlay:true,lock:false,visibilityMode:"30",preserveEncounter:true,cp:true,share:true,compact:true,motion:true,opacity:64,overall:100,standbyInfo:"metrics:energy,ping,fps",pvpTimeout:5,scale:110,width:398,metric:"dps",record:true,retention:"never",showNow:false,showDamage:false,showParty:true,showPrediction:true,showPerformance:true,livePvePlacement:"both",livePveAccuracy:true,livePveCritical:true,playerFilter:"all",quickTracking:true,customTrackingPolicy:null,performanceWindow:600};
 // These are product rules, not appearance options. Keep legacy saved-look
 // values readable but never allow a preset or imported profile to disable safety.
@@ -337,12 +338,12 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
    const look=MeterLogic.standbyLook(prefs);
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
-   void overlay({standby,accessories,wallpaperRevision,prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:reduceMotion?"off":look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,classArtwork:look.classArtwork,standbyScene:look.standbyScene,livePvePlacement:prefs.livePvePlacement,livePveAccuracy:prefs.livePveAccuracy,livePveCritical:prefs.livePveCritical,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys,trackingUi:trackingUi()}});
+   void overlay({standby,accessories,wallpaperRevision,...(musicEnabled?{musicEnabled:true}:{}),prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:reduceMotion?"off":look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,classArtwork:look.classArtwork,standbyScene:look.standbyScene,livePvePlacement:prefs.livePvePlacement,livePveAccuracy:prefs.livePveAccuracy,livePveCritical:prefs.livePveCritical,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys,trackingUi:trackingUi()}});
    return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
  if(output.kind==="hidden"){void overlay(null);return;}
- const displayed=quickFight||shown,best=displayed.ended&&displayed.outcome==="kill"&&MeterLogic.coverage(displayed)==="Good"?MeterLogic.personalBest(history,displayed):null,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,livePveStats:!quickFight&&gameRunning?MeterLogic.livePveStats(character,standbyTelemetry):null,personalBest:!!best&&best.id===displayed.id,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};const accessories=MeterLogic.abyssAccessories(standbyTelemetry?.mapId,quickFight?{history:true}:view,standbyTelemetry?.objectiveView,pvpCollapsed?null:pvp?.view()||null);void overlay({view,accessories,wallpaperRevision,prefs:{...combatPrefs(displayed),trackingUi:trackingUi(),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
+ const displayed=quickFight||shown,best=displayed.ended&&displayed.outcome==="kill"&&MeterLogic.coverage(displayed)==="Good"?MeterLogic.personalBest(history,displayed):null,{targetSummary,review,notes,session,timeline,ownCasts,castOrder,castOrderPartial,deathRecaps,deathSkillNames,ownTimeline,ownTimelinePartial,sampleAt,hpAgeMs,...summary}=displayed,view={...summary,livePveStats:!quickFight&&gameRunning?MeterLogic.livePveStats(character,standbyTelemetry):null,personalBest:!!best&&best.id===displayed.id,detailsLimited:MeterLogic.coverage(displayed)==="Limited",hpAgeMs:hpAgeMs>5000?5001:hpAgeMs==null?null:0,rows:MeterLogic.rows(displayed).map(({skills,healSkills,healTargets,omitted,effectsV1,...r})=>r)};const accessories=MeterLogic.abyssAccessories(standbyTelemetry?.mapId,quickFight?{history:true}:view,standbyTelemetry?.objectiveView,pvpCollapsed?null:pvp?.view()||null);void overlay({view,accessories,wallpaperRevision,...(musicEnabled?{musicEnabled:true}:{}),prefs:{...combatPrefs(displayed),trackingUi:trackingUi(),reportBoss,canShowStandby:hasIdentity&&MeterLogic.meterOutput({prefs,gameRunning,quickFight,shown,live,telemetry:standbyTelemetry,hasIdentity:true,standbyForIdle:true}).kind==="standby",enrageDurations,historyView:!!quickFight,historyId:quickFight?.id||"",quickHistory:history.slice(0,10).map(({id,targetName,ownDps})=>({id,targetName,ownDps}))}});
 }
 // Keep the detached window alive independently of meter visibility, target
 // selection and standby. Only the selected actor crosses the details bridge.
@@ -746,16 +747,16 @@ $("motion-preset").onchange=()=>applyMotionPreset($("motion-preset").value);
 $("motion-reset").onclick=()=>applyMotionPreset("premium");
 $("motion-replay").onclick=()=>{$("visual-preview-state").value="normal";advancePreview(true);};
 
-async function saveWallpaper(choosePhoto){
+async function saveWallpaper(){
  if(!ready||savingWallpaper)return;
- const input=$("standby-image"),restore=$("standby-restore"),status=$("standby-feedback"),panel=$("standby-crop");
+ const input=$("standby-image"),scene=$("standbyScene"),status=$("standby-feedback"),panel=$("standby-crop");
  savingWallpaper=true;
  status.textContent="";
  status.removeAttribute("data-error");
- input.disabled=restore.disabled=true;
+ input.disabled=scene.disabled=true;
  try{
   let next=null;
-  if(choosePhoto){
+  {
    status.textContent="Choose a photo in the Windows file picker.";
    const response=await a2.chooseStandbyPhoto();
    if(!(response instanceof ArrayBuffer))throw new Error("The Windows photo picker returned an unreadable photo.");
@@ -770,25 +771,24 @@ async function saveWallpaper(choosePhoto){
   await a2.storage.set(WALLPAPER_KEY,next);
   wallpaper=next;
   wallpaperRevision=next?Math.max(Date.now(),wallpaperRevision+1):0;
-  restore.hidden=!next;
+  scene.querySelector('option[value="auto"]').textContent="My saved photo";
   if(prefs.standbyScene!=="auto"){
    $("standbyScene").value="auto";
    changePreference("standbyScene","auto");
   }
-  status.textContent=next?"Standby background saved.":"Default standby background restored.";
+  status.textContent="Standby photo saved.";
   paint(true);
  }catch(error){
   status.dataset.error="true";
   status.textContent=error.message||String(error);
  }finally{
   const active=document.activeElement;
-  input.disabled=restore.disabled=false;
+  input.disabled=scene.disabled=false;
   savingWallpaper=false;
-  if(active===document.body||active===restore||panel.contains(active))input.focus({preventScroll:true});
+  if(active===document.body||active===scene||panel.contains(active))input.focus({preventScroll:true});
  }
 }
-$("standby-image").onclick=()=>void saveWallpaper(true);
-$("standby-restore").onclick=()=>void saveWallpaper(false);
+$("standby-image").onclick=()=>void saveWallpaper();
 a2.on("widget-message",({name,data})=>{
  if(name==="meter"&&data?.action==="standby-wallpaper"&&wallpaper&&data.revision===wallpaperRevision){
   void a2.widgets.send("meter",{standbyWallpaper:wallpaper,revision:wallpaperRevision}).catch(error=>feedback(String(error)));
@@ -1208,13 +1208,15 @@ $("lab-details").onclick=()=>{const v=practiceViewForLab(),own=MeterLogic.rows(v
 $("meter-general").querySelector("h3").textContent="In-game meter";
 $("visibilityMode").closest("label").before($("playerFilter").closest("label"));
 const idleEffective=MeterRender.el("p","muted");idleEffective.id="idle-effective";$("idle-summary").after(idleEffective);
-const idle=disclosure("after-combat-more","After combat options",[$("preserveEncounter").closest("label")]);
-idle.hidden=false;
+const idle=MeterRender.el("section","after-combat-settings");idle.id="after-combat-more";
+$("visibilityMode").closest("label").before(idle);
+idle.append(MeterRender.el("h4","","After combat"),$("visibilityMode").closest("label"),$("preserveEncounter").closest("label"),$("idle-summary").parentElement);
+
 $("lock").closest("label").querySelector("b").textContent="Lock overlay · click-through";
 
-idle.append(document.querySelector('#meter-general [data-jump="meter-standby"]'));
-const afterLink=MeterRender.el("button","","When to return to Standby");
-afterLink.onclick=()=>{selectMeterTab("settings");idle.open=true;window.revealMeterEditor?.($("visibilityMode"));$("visibilityMode").focus();$("visibilityMode").dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
+
+const afterLink=MeterRender.el("button","standby-behavior-link","Configure return to Standby ›");afterLink.type="button";
+afterLink.onclick=()=>{selectMeterTab("settings");window.revealMeterEditor?.($("visibilityMode"));$("visibilityMode").focus();$("visibilityMode").dispatchEvent(new Event("companion-reveal",{bubbles:true}))};
 $("standby-eligibility").after(afterLink);
 const display=disclosure("display-custom","Customize display and columns",[$("meter-combat")]);
 const record=$("record").closest("label");
@@ -1226,7 +1228,7 @@ $("appearance-heading").textContent="Appearance";
 $("meter-tab-appearance").textContent="Appearance";
 const testScene=disclosure("preview-scenes","Test scenes",[document.querySelector(".visual-preview-tools"),$("appearance-replay"),$("appearance-before")]);
 $("appearance-live-preview").after(testScene);
-const standbySection=disclosure("standby-editor","Standby card and photo",[$("meter-standby")]);
+const standbySection=$("meter-standby");
 const gallery=document.querySelector(".theme-gallery");
 const allLooks=$("all-looks");
 function expandLooks(yes){
@@ -1411,6 +1413,27 @@ undo.onclick=()=>{const patch=undoDisplay;undoDisplay=null;if(patch)displayChang
 updateColumnNotes();
 $("capture-frames").closest("label").hidden=true; $("transfer-out").closest("details").hidden=true;const primaryFilters=$("history-primary-filters");primaryFilters.append($("history-outcome"),$("history-period"));primaryFilters.after($("history-custom"));
 
+async function syncMusicPreference(){
+ const node=$("nowPlaying"),status=$("music-status"),next=node.checked;
+ if(!ready)return;
+ node.disabled=true;
+ try{
+  // Start only after a user opt-in or saved true. Never initialize for false.
+  if(next)await a2.musicEnabled(true);
+  else await a2.musicEnabled(false);
+  await a2.storage.set("meter-now-playing-v1",next);
+  musicEnabled=next;
+  status.textContent=next?"On · Shows supported music when available.":"Off · No active media monitoring.";
+  paint(true);
+ }catch(e){
+  // Fail closed, including if opt-in could not be saved.
+  if(next)await a2.musicEnabled(false).catch(()=>{});
+  musicEnabled=false;node.checked=false;
+  status.textContent="Music unavailable · "+String(e.message||e);
+  paint(true);
+ }finally{node.disabled=false;}
+}
+$("nowPlaying").onchange=()=>void syncMusicPreference();
 async function start(){await a2.ready();detailSize=detailSizeValue(await a2.storage.get("meter-detail-size").catch(()=>null));void a2.widgets.send("player-details",{detailControl:"read-lock"}).catch(()=>{});$("meter-first-hint").hidden=true;const capture=await a2.storage.get("meter-capture-policy");if(capture!=null&&(typeof capture!=="object"||Array.isArray(capture)))throw Error("Saved tracking policy is invalid; restart or restore before editing.");captureSync(capture);const timers=await a2.storage.get("meter-enrage").catch(()=>null);if(timers&&typeof timers==="object"&&!Array.isArray(timers))enrageDurations=timers;const p=await a2.storage.get("meter-prefs");if(p!=null&&(typeof p!=="object"||Array.isArray(p)))throw Error("Saved meter preferences could not be read safely. Restart or restore the saved profile before editing.");if(p&&typeof p==="object"&&!Array.isArray(p)){previousPrefs=p;prefs=Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]??defaults[k]]));const safe=MeterLogic.appearance(p);for(const key of MeterLogic.appearanceKeys)prefs[key]=safe[key]??(key==="barBasis"?"share":defaults[key]);if(safe.showHeader===false&&safe.showColumnLabels===undefined)prefs.showColumnLabels=false;prefs.performanceWindow=MeterLogic.performanceWindow(p.performanceWindow);prefs.visibilityMode=MeterLogic.visibilityMode(p.visibilityMode,p.idle);prefs.preserveEncounter=p.preserveEncounter!==false;prefs.standbyInfo=MeterLogic.standbyMode(p.standbyInfo,p);delete prefs.idle;}
  prefs=managed({...prefs,livePvePlacement:MeterLogic.livePvePlacement(prefs.livePvePlacement),livePveAccuracy:prefs.livePveAccuracy!==false,livePveCritical:prefs.livePveCritical!==false,meterKeys:["off","alt","shift"].includes(prefs.meterKeys)?prefs.meterKeys:"off",record:prefs.record!==false});if(!["all","top5","top8","mine"].includes(prefs.playerFilter))prefs.playerFilter="all";prefs.pvpTimeout=PvpSessions.timeout(prefs.pvpTimeout);try{pvp=PvpSessions.create(await a2.storage.get(PVP_KEY)??null);if(gameRunning){pvp.character(character);for(const pending of pvpPending)if(pending.key===pvp.key()){pvp.area(pending.map);recordPvpEvent(pending.event);}if(pvp.area(standbyTelemetry?.mapId))pvpChanged();schedulePvp();}}catch(e){pvpSaveError="PvP recording unavailable: "+String(e?.message||e);}finally{pvpLoading=false;pvpPending=[];}pvpStatus();
  if(!["never","day","week"].includes(prefs.retention))prefs.retention="never";
@@ -1421,11 +1444,18 @@ async function start(){await a2.ready();detailSize=detailSizeValue(await a2.stor
   :(Object.keys(builtins).find(key=>matchesLook(builtins[key]))||"");
  try{await loadHistory();}catch(e){showCommittedHistory(archive.current());feedback("History recovery: "+String(e.message||e));}
  let storedWallpaper=null;try{storedWallpaper=await a2.storage.get(WALLPAPER_KEY);}catch(first){try{storedWallpaper=await a2.storage.get(WALLPAPER_KEY);}catch(error){$("standby-feedback").textContent="Saved background could not be read. Restart Companion to retry."; $("standby-feedback").dataset.error="true";}}
- if(StandbyCard.validWallpaper(storedWallpaper)){wallpaper=storedWallpaper;wallpaperRevision=Date.now();$("standby-restore").hidden=false;}else if(storedWallpaper!=null){$("standby-feedback").textContent="Saved background is invalid. Choose a photo again; the original saved data was not changed.";$("standby-feedback").dataset.error="true";}
+ if(StandbyCard.validWallpaper(storedWallpaper)){wallpaper=storedWallpaper;wallpaperRevision=Date.now();$("standbyScene").querySelector('option[value="auto"]').textContent="My saved photo";}else if(storedWallpaper!=null){$("standby-feedback").textContent="Saved background is invalid. Choose a photo again; the original saved data was not changed.";$("standby-feedback").dataset.error="true";}
  const saved=await a2.storage.get("meter-appearance-presets");if(saved!=null&&!Array.isArray(saved))throw Error("Saved looks could not be read safely; restart or restore before editing.");
  if(Array.isArray(saved))customPresets=saved.filter(x=>x&&typeof x.name==="string"&&x.name.length<=40&&x.values&&typeof x.values==="object").slice(0,12).map(x=>({name:x.name,values:MeterLogic.completeLook(x.values)})).filter(x=>x.values&&x.name.trim());
  syncPresetList();syncControls();appearanceEditor.restoreHints();
- prune();ready=true;scheduleBacklog();document.body.dataset.meterReady="true";if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
+ prune();ready=true;
+ // A missing setting is false for both new installations and upgrades.
+ try{if(await a2.storage.get("meter-now-playing-v1")===true){
+  await a2.musicEnabled(true);musicEnabled=true;$("nowPlaying").checked=true;
+  $("music-status").textContent="On · Shows supported music when available.";
+ }}catch(e){$("music-status").textContent="Music unavailable · "+String(e.message||e);}
+ $("nowPlaying").disabled=false;
+ scheduleBacklog();document.body.dataset.meterReady="true";if(prefs.overlay)await a2.widgets.lock(prefs.lock).catch(()=>{});paint(true);}
 start().catch(e=>{document.body.dataset.meterReady="false";feedback(String(e));for(const node of document.querySelectorAll("input,select,textarea,button"))node.disabled=true;window.reportAssistant?.("Settings unavailable · restart or recover your profile");});
 a2.on("companionTask",id=>{
  if(id==="changes"){

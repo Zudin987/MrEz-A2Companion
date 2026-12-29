@@ -12,6 +12,8 @@ See [release notes](docs/releases/1.15.0.md) for encounter history, recovery, pe
 
 ## Unreleased — stabilization
 
+- Appearance → Standby Card: optional Now Playing music controls below the active overlay, off by default; reorganized backgrounds, photo and after-combat settings.
+
 - Reliability and UX changes are tracked in their individual pull requests and should be added to the version-specific notes after validation and integration.
 - Release tooling: separate historical notes from the workflow, verify the published signed feed, and check the public assistant source export allowlist.
 

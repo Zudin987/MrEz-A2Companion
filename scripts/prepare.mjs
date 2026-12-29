@@ -2355,6 +2355,28 @@ fn companion_plugin_enablement_matches_registry(){
 `;
  prepared.set(pluginPath,p);
 }
+
+// Opt-in Windows media sessions, scoped to the DPS Meter settings and its
+// existing meter window. A separate event never replaces the combat cache.
+prepared.set("src-tauri/src/plugins/companion_music.rs",fs.readFileSync(path.join(root,"native/companion_music.rs"),"utf8"));
+prepared.set(memoryCargoPath,replaceOnce(prepared.get(memoryCargoPath),'    "Media_Ocr",','    "Media_Ocr",\n    "Media_Control",',"music-only WinRT API"));
+prepared.set(pluginPath,replaceOnce(prepared.get(pluginPath),'pub(crate) mod companion_standby_photo;','pub(crate) mod companion_standby_photo;\npub(crate) mod companion_music;',"music service module"));
+prepared.set(pluginPath,replaceOnce(prepared.get(pluginPath),'    if !enabled {\n        widgets::close_all(app,id);','    if !enabled {\n        if id=="dps-meter" {companion_music::stop(app);}\n        widgets::close_all(app,id);',"stop media when assistant disabled"));
+prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,','            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,\n            crate::plugins::companion_music::plugin_companion_music,',"register music opt-in command"));
+prepared.set(framePath,replaceOnce(prepared.get(framePath),'      "standby.photo": () => {',`      "music.enabled": ([enabled]) => {
+        if (id !== "dps-meter" || !docked || !allowed("storage")) throw Error("Music integration is unavailable");
+        return call("plugin_companion_music", { enabled: enabled === true });
+      },
+      "standby.photo": () => {`,"scoped music settings bridge"));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    musicEnabled: enabled => call("music.enabled", [enabled === true]),',"music settings SDK"));
+prepared.set(profilePath,replaceOnce(prepared.get(profilePath),'    let (id, name) = widget_of(&window)?;\n     if id=="hidden-cube-radar"&&name=="navigation"',`    let (id, name) = widget_of(&window)?;
+     if id=="dps-meter"&&name=="meter"&&matches!(data.get("action").and_then(Value::as_str),Some("music-sync"|"music-control")){
+        return super::companion_music::widget_request(&app,&data,widget_locked(&app,&id,&name));
+     }
+     if id=="hidden-cube-radar"&&name=="navigation"`,"session-specific music widget controls"));
+const mediaWidgetPath="public/src/js/pluginWidget.js";
+prepared.set(mediaWidgetPath,replaceOnce(prepared.get(mediaWidgetPath)||fs.readFileSync(path.join(upstream,mediaWidgetPath),"utf8").replace(/\r\n/g,"\n"),'    if (payload.event === "widget" || payload.event === "locked" || payload.event === "language" || payload.event === "clock") {','    if (payload.event === "widget" || payload.event === "locked" || payload.event === "language" || payload.event === "clock" || (id === "dps-meter" && name === "meter" && payload.event === "companionMusic")) {',"isolated media event delivery"));
+
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
