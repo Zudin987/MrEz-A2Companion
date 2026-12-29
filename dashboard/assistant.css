@@ -283,3 +283,20 @@ details:not(.ux-config-route):not(.ux-direct-section){border-color:var(--line);b
 .raid-overview-surface .raid-quick{margin:0;padding:10px;border-radius:9px}
 @media(max-width:780px){.raid-content-card{align-items:stretch;flex-direction:column}.raid-mode-segments button{flex:1}.raid-quick-toggles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:520px){.raid-quick-toggles,.raid-content-grid{grid-template-columns:1fr}.raid-content-card{flex-direction:row;align-items:center}}
+
+/* Desktop quality pass: keep visual feedback local and avoid decoration in game overlays. */
+body.desktop-assistant :is(button,input,select,summary):focus-visible{outline-offset:2px}
+body.desktop-assistant :is(button,select,input,textarea){max-width:100%}
+body.desktop-assistant :is(.toolbar,.actions,.section-head,.setting)>*{min-width:0}
+body.desktop-assistant :is(.status-line,.saveState,.profileNotice,#save-status){overflow-wrap:anywhere}
+body.desktop-assistant :is(.save-state,#save-status)[data-state=saved]{background:transparent;border-color:transparent;padding-block:3px}
+body.desktop-assistant :is(.save-state,#save-status)[data-state=error]{border-color:#c46e72;color:#ffb7b9}
+body.desktop-assistant .setting small{overflow-wrap:anywhere}
+body.desktop-assistant :is(button,select)[disabled]{cursor:default}
+@media(max-width:450px){body.desktop-assistant .surface{padding:12px}body.desktop-assistant .toolbar>*{max-width:100%}}
+
+
+/* Voice library has four entries: balance rows rather than leaving a lone card. */
+body.desktop-assistant .voice-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.desktop-assistant .voice-list>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:440px){body.desktop-assistant .voice-list{grid-template-columns:1fr}}

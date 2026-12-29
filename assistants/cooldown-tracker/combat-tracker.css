@@ -66,3 +66,7 @@
 .combat-tracker #tracking-status{color:#b7d9ef;background:#152639;border-color:#3b526d}
 @media(max-width:480px){.combat-tracker #tracker-pages{grid-template-columns:repeat(2,minmax(0,1fr))}.combat-tracker .ux-page>.surface{padding:12px}.combat-tracker .tracker-hero{padding:14px}.combat-tracker .setting{gap:8px}.combat-tracker .combo-rule{padding:9px}.combat-tracker .combo-card [data-combo-state]{max-width:104px}.combat-tracker .combo-rule-head small{margin-left:0}}
 @media(max-width:340px){.combat-tracker .combo-card{grid-template-columns:minmax(0,1fr)}.combat-tracker .combo-card [data-combo-state]{grid-column:1;grid-row:auto;justify-self:start;max-width:100%}.combat-tracker .setting:has(>select),.combat-tracker .setting:has(>input[type=text]){flex-wrap:wrap}.combat-tracker .setting> :is(select,input[type=text]){max-width:100%;flex-basis:100%}}
+
+ .combat-tracker .tracker-hero{padding-block:10px;margin-bottom:10px}.combat-tracker .tracker-hero p{margin:0;line-height:1.4}
+.combat-tracker #tracking-status{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.combat-tracker :is(.skill,.tracker-samples) :is(output,small){font-variant-numeric:tabular-nums}

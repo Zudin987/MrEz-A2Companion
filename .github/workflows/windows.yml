@@ -234,7 +234,7 @@ jobs:
       - name: Render and test desktop UI
         shell: powershell
         env:
-          COMPANION_UI_PREVIEWS: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+          COMPANION_UI_PREVIEWS: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/ui-quality-polish' || github.event_name == 'workflow_dispatch' }}
         run: .\Build-Windows.ps1 -BrowserOnly -SkipSourceChecks
       - name: Upload desktop UI previews and failure trace
         if: always()

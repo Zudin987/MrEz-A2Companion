@@ -117,3 +117,7 @@
 #meter-appearance .appearance-preview-panel{overflow-anchor:none}
 #meter-appearance .editor-preview-scene{overflow-anchor:none}
 @media(max-width:720px){#meter-appearance .editor-review-slot{height:460px}}
+
+/* Keep focused controls visible when tabbing near the editor toolbar. */
+#meter-appearance :is(button,input,select,summary):focus-visible{outline:2px solid #9abfff;outline-offset:2px;scroll-margin-block:12px 72px}
+#meter-appearance :is(button,select){min-width:0}

@@ -24,7 +24,7 @@ const server=http.createServer((req,res)=>{
    res.end(host.replace('<script src="/src/js/pluginWidget.js"></script>', '<iframe sandbox="allow-scripts" src="/'+name+'/widget.html"></iframe>'));return;
   }
   if(url.pathname==='/workspace'){res.setHeader('Content-Type','text/html');res.end(fs.readFileSync(path.join(upstream,'public/companion.html'),'utf8'));return}
-  if(url.pathname==='/companion-icon.png'||url.pathname==='/companion.css'||url.pathname==='/companion.js'||url.pathname==='/src/js/pluginFrame.js'||url.pathname==='/party-notice.html'||url.pathname==='/party-notice.js'){
+  if(url.pathname==='/companion-icon.png'||url.pathname==='/companion.css'||url.pathname==='/companion.js'||url.pathname==='/src/js/pluginFrame.js'||url.pathname==='/party-notice.html'||url.pathname==='/party-notice.js'||url.pathname==='/layout-bar.html'||url.pathname==='/src/js/layoutBar.js'){
    res.setHeader('Content-Type',mime[path.extname(url.pathname)]);
    res.end(fs.readFileSync(path.join(upstream,'public',url.pathname.slice(1))));return;
   }
@@ -42,6 +42,34 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const executablePath=process.env.COMPANION_CHROMIUM_PATH;
 const browser=await chromium.launch({headless:true,...(executablePath ? {executablePath} : {channel:'msedge'})});
 try{
+ // Actual arrangement toolbar in constrained logical viewports (DPI proxy).
+ // Native physical monitor placement still needs a Windows multi-monitor test.
+ {
+ const page=await browser.newPage({viewport:{width:960,height:142}});
+ const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ await page.addInitScript(()=>{window.arrangeCalls=[];window.__TAURI__={core:{invoke:async(cmd,args)=>{
+  window.arrangeCalls.push({cmd,args});
+  if(cmd==="layout_options")return {snap:true,grid:0};
+  if(cmd==="companion_arrange_list")return ["pw_dps-meter_meter","pw_heal-alert_cooldowns","pw_boss-telegraph_callout","pw_cleric-helper_party"];
+  return true;
+ }}};});
+ await page.goto("http://127.0.0.1:"+server.address().port+"/layout-bar.html");
+ await page.getByText("Combat Tracker · Cooldowns",{exact:true}).waitFor();
+ for(const width of [960,620,480,360]){
+  await page.setViewportSize({width,height:142});
+  for(const button of ["Cancel","Done"]){const rect=await page.getByRole("button",{name:button,exact:true}).boundingBox();assert(rect&&rect.x>=0&&rect.x+rect.width<=width+1,"Arrangement "+button+" clipped at "+width);}
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Arrangement root overflow");
+  await preview(page,{path:path.join(output,"arrangement-"+width+".png")});
+ }
+ await page.getByRole("button",{name:"Select all",exact:true}).click();
+ await page.getByText("4 selected",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Align left",exact:true}).click();
+ await page.waitForFunction(()=>window.arrangeCalls.some(x=>x.cmd==="companion_arrange_group"&&x.args.labels.length===4));
+ await page.getByRole("button",{name:"Clear selection",exact:true}).click();
+ await page.getByText("0 selected",{exact:true}).waitFor();
+ assert(await page.getByRole("button",{name:"Align left",exact:true}).isDisabled());
+ assert.deepEqual(errors,[]);await page.close();
+ }
  // Full application shell with mocked native commands: test registration
  // state handling, navigation, controls and responsive layout.
  const shell=await browser.newPage({viewport:{width:1107,height:999}});
@@ -1739,6 +1767,17 @@ try{
   }catch(error){recordFailure("widget:"+name+":"+tag,error);await page.screenshot({path:path.join(output,'overlay-'+tag+'-failure.png')}).catch(()=>{});}
   finally{await page.close();}
  }
+ const noSkillOverlap=async(page,label)=>{
+  const result=await page.evaluate(async()=>{
+   for(let i=0;i<6;i++){
+    await new Promise(requestAnimationFrame);
+    const rects=[...document.querySelectorAll(".analysis-skills .skill-row")].map(e=>e.getBoundingClientRect());
+    for(let j=1;j<rects.length;j++)if(rects[j].top<rects[j-1].bottom-1)return {frame:i,row:j,overlap:rects[j-1].bottom-rects[j].top};
+   }
+   return null;
+  });
+  assert.equal(result,null,label+": skill rows overlapped during transition "+JSON.stringify(result));
+ };
  const fits=async(locator,page,label)=>{
   const r=await locator.boundingBox(),v=page.viewportSize();
   assert(r&&r.x>=-1&&r.y>=-1&&r.x+r.width<=v.width+1&&r.y+r.height<=v.height+1,label+' cropped: '+JSON.stringify(r));
@@ -1804,6 +1843,12 @@ try{
   await page.getByText('Take the altar orb and dodge',{exact:false}).waitFor();
   assert.equal(await page.locator('.test-label').count(),0,'Live callout displayed a test label');await page.getByText('MECHANIC',{exact:true}).waitFor();
   await fits(page.locator('.box'),page,'large live callout');
+  assert.notEqual(await page.locator('.big').first().evaluate(e=>getComputedStyle(e).webkitTextStrokeWidth),'0px','Callout text needs a contrast outline');
+  for(const [label,bg] of [['bright','#f5f5f5'],['dark','#10151f'],['busy','repeating-linear-gradient(125deg,#e5e4af 0 15px,#374b62 15px 35px)']]){
+   await page.evaluate(bg=>document.documentElement.style.setProperty('background',bg,'important'),bg);
+   await preview(page,{path:path.join(output,'callout-'+label+'.png')});
+  }
+  await page.evaluate(()=>document.documentElement.style.removeProperty('background'));
  });
  await widget('boss-telegraph','bingo',215,268,async page=>{
   await page.evaluate(()=>emitWidget({board:{safe:16,north:0,until:Date.now()+15000,preview:true}}));
@@ -1878,6 +1923,13 @@ try{
   await page.getByText('Daily reset',{exact:true}).waitFor();
   await fits(page.locator('.hud'),page,'timer overlay');assert.equal(await page.locator('.event-tile').count(),4);await page.waitForFunction(()=>[...document.querySelectorAll('.event-tile img:not([hidden])')].length===3&&[...document.querySelectorAll('.event-tile img:not([hidden])')].every(i=>i.complete&&i.naturalWidth>0));assert.equal(await page.locator('.hud').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   await page.getByRole('button',{name:'Drag to move Event Timers'}).waitFor();
+  const baselines=await page.locator('.event-tile output').evaluateAll(nodes=>nodes.map(e=>e.getBoundingClientRect().top));
+  assert(Math.max(...baselines)-Math.min(...baselines)<=1,'Event countdown baselines differ');
+  for(const [label,bg] of [['bright','#f4f4f4'],['dark','#141a23'],['busy','repeating-linear-gradient(125deg,#eddfb0 0 18px,#334c67 18px 34px)']]){
+   await page.evaluate(bg=>document.documentElement.style.setProperty('background',bg,'important'),bg);
+   await preview(page,{path:path.join(output,'event-timer-'+label+'.png')});
+  }
+  await page.evaluate(()=>document.documentElement.style.removeProperty('background'));
   for(const selector of ['.event-strip','.event-notice','#event-anchor'])assert.equal(await page.locator(selector).evaluate(e=>getComputedStyle(e).opacity),'0.5');
   await page.waitForFunction(()=>window.testEvents.some(e=>e.areas?.length===2));
   const hit=await page.evaluate(()=>{const a=window.testEvents.filter(e=>e.areas?.length===2).at(-1).areas,r=document.querySelector('#event-anchor').getBoundingClientRect();return {full:a[0],handle:a[1],button:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}};});
@@ -1957,7 +2009,7 @@ try{
   const localIcon=page.locator(".skill-row").filter({hasText:"Condemnation"}).locator(".combat-icon-img");await localIcon.waitFor();assert(await localIcon.evaluate(img=>img.decode().then(()=>img.naturalWidth===96&&img.naturalHeight===96)));assert.equal(await localIcon.evaluate(img=>img.getBoundingClientRect().width>=24),true);
   for(const [name,tab] of [["damage","Damage"],["crit","Crit impact"],["accuracy","Accuracy"]]){
    await page.getByRole("button",{name:tab,exact:true}).click();
-   await fits(page.locator(".hud"),page,"Player details "+name);
+   await noSkillOverlap(page,"Player details "+name);await fits(page.locator(".hud"),page,"Player details "+name);
    await preview(page,{path:path.join(output,"player-details-"+name+".png"),omitBackground:true});
   }
  });
@@ -1969,7 +2021,7 @@ try{
   await page.evaluate(()=>{const p=structuredClone(window.testDetailsPayload);p.detail.skills[1].damage=30000;emitWidget(p);});
   assert.match(await firstSkill.textContent(),/Sample Skill 1(?!\d)/);
   await page.mouse.move(5,5);
-  await page.waitForFunction(()=>document.querySelector('.skill-row')?.textContent.includes('Sample Skill 2'));
+  await page.waitForFunction(()=>document.querySelector('.skill-row')?.textContent.includes('Sample Skill 2'));await noSkillOverlap(page,'Live skill ranking');
   await page.evaluate(()=>emitWidget(window.testDetailsPayload));
   await page.waitForFunction(()=>document.querySelector('.skill-row')?.textContent.includes('Sample Skill 1'));
 
@@ -2542,5 +2594,3 @@ try{
  }
  throw error;
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
-
-

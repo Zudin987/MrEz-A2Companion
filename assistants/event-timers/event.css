@@ -51,3 +51,9 @@ html.event-overlay-document,html.event-overlay-document body{margin:0;overflow:h
 .event-hud[hidden],.event-hud .event-anchor[hidden]{display:none!important}
 
 .timer-row .event-snooze{font-size:11px;padding:2px 7px;margin-top:4px;border-radius:6px;min-height:22px;white-space:nowrap}.event-snooze[aria-pressed=true]{color:#e6c68a;border-color:#e6c68a}
+
+/* Match label baselines without changing icon artwork or overlay opacity. */
+.event-hud .event-name{min-height:calc(var(--label)*2.36);overflow-wrap:normal;word-break:normal;text-wrap:balance}
+.event-hud :is(.event-name,output,.event-notice){paint-order:stroke fill;-webkit-text-stroke:1px #111820;text-shadow:0 1px 2px #000,-1px 0 #111820,1px 0 #111820}
+.event-hud .event-name{overflow-wrap:break-word}
+.timer-row .event-snooze{margin-inline-start:0;max-width:100%}

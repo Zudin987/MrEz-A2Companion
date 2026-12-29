@@ -20,3 +20,7 @@ html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
 
 .hud.native.testing .tile{outline:1px solid #65eddb;outline-offset:1px}
 .hud.native.testing .tile:not(.dead):not(.far){color:#65eddb}
+
+/* Preserve the simple strip and opacity control; distinguish unknown using the existing dashed border. */
+.hud:not(.native) .tile .name,.hud:not(.native) .mark{text-shadow:0 1px 2px #000,-1px 0 #111820,1px 0 #111820}
+.hud:not(.native) .tile{min-width:0;flex:0 1 auto}

@@ -1279,7 +1279,8 @@ plugins=replaceOnce(plugins,'pub fn companion_probe_result() -> Value { companio
 prepared.set(pluginPath,plugins);
 
 const layoutPath="src-tauri/src/layout.rs";
-prepared.set(layoutPath,replaceOnce(prepared.get(layoutPath)||fs.readFileSync(path.join(upstream,layoutPath),"utf8"),'.title("A2Tools Layout")','.title("MrEz Overlay Arrangement")',layoutPath));
+// Normalize Windows checkouts before later multi-line arrangement patches.
+prepared.set(layoutPath,replaceOnce((prepared.get(layoutPath)||fs.readFileSync(path.join(upstream,layoutPath),"utf8")).replace(/\r\n/g,"\n"),'.title("A2Tools Layout")','.title("MrEz Overlay Arrangement")',layoutPath));
 prepared.set("public/layout-bar.html",fs.readFileSync(path.join(root,"dashboard/layout-bar.html"),"utf8"));
 prepared.set("public/src/js/layoutBar.js",fs.readFileSync(path.join(root,"dashboard/layout-bar.js"),"utf8"));
 // The independent meter uses stated CP, not the inherited calculator's inferred power scalars.
@@ -2275,6 +2276,15 @@ prepared.set(matchupPath,pvpPatch.matchup);
 {
  let layout=prepared.get(layoutPath);
  layout=replaceOnce(layout,'const BAR_HEIGHT: f64 = 72.0;','const BAR_HEIGHT: f64 = 142.0;','expanded arrangement toolbar');
+ // The toolbar is initially hidden. Fit it in the target monitor's physical work area
+ // before showing, including high-DPI displays where 960 logical pixels may exceed it.
+ layout=replaceOnce(layout,'    if let (Some(screen), Ok(size)) = (screen, bar.outer_size()) {\n        let area = screen.work_area();',`    if let Some(screen) = screen {
+        let area = screen.work_area();
+        let scale = screen.scale_factor();
+        let width = ((BAR_WIDTH * scale).round() as u32).min(area.size.width.max(1));
+        let height = ((BAR_HEIGHT * scale).round() as u32).min(area.size.height.max(1));
+        crate::platform::window::set_size(&bar, tauri::PhysicalSize::new(width, height).into());
+        let size = tauri::PhysicalSize::new(width, height);`,'fit arrangement bar to target display');
  prepared.set(layoutPath,layout+"\n"+fs.readFileSync(path.join(root,'native/companion_arrange.rs'),'utf8'));
  let appSource=prepared.get(appKey);
  appSource=replaceOnce(appSource,'            crate::layout::layout_edit_start,','            crate::layout::layout_edit_start,\n            crate::layout::companion_arrange_list,\n            crate::layout::companion_arrange_group,','group arrangement commands');
@@ -2348,4 +2358,3 @@ fn companion_plugin_enablement_matches_registry(){
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
-

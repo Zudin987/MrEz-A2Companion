@@ -2544,3 +2544,12 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .standby-card.custom-panel .standby-readings.has-live-pve{background:color-mix(in srgb,var(--card-panel) calc(var(--alpha)*100%),transparent)}
 .standby-card.custom-panel .standby-readings.has-live-pve .standby-stats{background:none}
 .meter.narrow .live-pve-stat svg{display:none}
+
+/* Foreground-only contrast: do not change stored opacity or themes. */
+.standby-card :is(.standby-stats,.standby-pvp-stat,.standby-readings,.live-pve-stats) :is(dt,dd,small,strong,span),
+.meter :is(.meter-footer,.party-summary,.meter-scope-note) :is(span,strong,small){text-shadow:0 1px 2px #000,0 0 1px #101722}
+.meter-scope-note{overflow-wrap:anywhere}
+.meter .target{min-width:0;text-overflow:ellipsis;overflow:hidden}
+.player-report .skill-row :is(.skill-name,.skill-ident){min-width:0}
+.player-report :is(.skill-extra,.skill-damage,.skill-share){font-variant-numeric:tabular-nums}
+.player-report .skill-row:focus-visible{outline:2px solid var(--analysis-accent,#9abfff);outline-offset:-2px}

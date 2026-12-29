@@ -26,5 +26,22 @@ const ClericAlignment=(()=>{
   if(width<24||height<24||width>1600||height>1600)return null;
   return {mode:'native',opacity,bounds:[Math.round(r.x+left),Math.round(r.y+top),Math.round(width),Math.round(height)],rows:mapped.map(({x,y,w,h,...row})=>({...row,anchor:[(x-left)/width,(y-top)/height,w/width,h/height]}))};
  }
- return {key,manualRects,payload};
+ // Both overlay writers are individually coalesced. Serialize their handoff
+ // so no new window opens before the previous close request has completed.
+ function exclusiveOverlay(writers){
+  let active=null,pending=null,running=false;
+  return async (kind,view)=>{
+   pending={kind:view?kind:null,view};
+   if(running)return;
+   running=true;
+   try{
+    while(pending){
+     const next=pending;pending=null;
+     if(active&&active!==next.kind){await writers[active](null);active=null;if(pending)continue;}
+     if(next.kind){active=next.kind;await writers[active](next.view);}
+    }
+   }finally{running=false;}
+  };
+ }
+ return {key,manualRects,payload,exclusiveOverlay};
 })();

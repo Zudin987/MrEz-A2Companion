@@ -573,3 +573,12 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 #inline-boss-settings{order:1;margin-top:0;margin-bottom:8px}
 #assistant-stage .embedded-panel[data-assistant="objective-tracker"]{order:2}
 #workspace-content:has(#meter:not([hidden])){overflow-anchor:none;scrollbar-gutter:stable}
+
+/* Small-window usability; preserve desktop grid and theme. */
+#workspace-content :is(button,input,select,summary):focus-visible{scroll-margin-block:16px 72px;outline-offset:2px}
+#workspace-content :is(.assistant-report,.save-feedback,.overlay-help){overflow-wrap:anywhere}
+#workspace-content .pve-heading>div{min-width:0}
+#workspace-content .pve-kicker{letter-spacing:.035em}
+#workspace-content .overlay-help button{white-space:normal;min-width:0;max-width:100%}
+#workspace-content .overlay-help{gap:8px}
+#notice{max-height:calc(100vh - 32px);overflow:auto}
