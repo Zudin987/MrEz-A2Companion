@@ -66,6 +66,14 @@ impl PendingQueue {
     }
 
     pub(super) fn drain_ready(&mut self, now: Instant) -> Vec<Pending> {
+        // Normal traffic is already due. Transfer the existing vector instead
+        // of allocating a second vector and re-counting every event's bytes.
+        // If any event still needs settling, retain the original per-plugin
+        // ordering logic (a held event must block later events of that plugin).
+        if self.entries.iter().all(|p| !p.settle || now.saturating_duration_since(p.at) >= super::SETTLE) {
+            self.bytes = 0;
+            return std::mem::take(&mut self.entries);
+        }
         let ready = take_ready(&mut self.entries, now);
         self.bytes -= ready.iter().map(|entry| entry.wire_bytes).sum::<usize>();
         ready
@@ -131,6 +139,32 @@ mod tests {
         queue.remove_plugin("cube");
         assert!(queue.is_empty());
         assert_eq!(queue.bytes(),0);
+    }
+
+    #[test]
+    fn companion_dispatch_transfers_ready_buffer_and_preserves_held_order() {
+        let now=Instant::now();
+        let entry=|plugin:&str,settle:bool,wire_bytes:usize| Pending {
+            at:now,settle,read_ms:0,plugin:plugin.into(),
+            event:"decoded:cube-spawn".into(),data:serde_json::Value::Null,wire_bytes,
+        };
+        let mut queue=PendingQueue::default();
+        queue.enqueue(entry("cube",false,4));
+        queue.enqueue(entry("raid",false,8));
+        let original=queue.entries.as_ptr();
+        let ready=queue.drain_ready(now);
+        assert_eq!(ready.as_ptr(),original,"the already-ready buffer is moved, not copied");
+        assert_eq!(ready.iter().map(|p|p.wire_bytes).collect::<Vec<_>>(),vec![4,8]);
+        assert_eq!(queue.bytes(),0);
+        queue.enqueue(entry("cube",true,4));
+        queue.enqueue(entry("cube",false,8));
+        queue.enqueue(entry("raid",false,12));
+        let ready=queue.drain_ready(now);
+        assert_eq!(ready.iter().map(|p|p.wire_bytes).collect::<Vec<_>>(),vec![12]);
+        assert_eq!(queue.bytes(),12);
+        let ready=queue.drain_ready(now+super::super::SETTLE);
+        assert_eq!(ready.iter().map(|p|p.wire_bytes).collect::<Vec<_>>(),vec![4,8]);
+        assert!(queue.is_empty());assert_eq!(queue.bytes(),0);
     }
 
     #[test]

@@ -2286,6 +2286,55 @@ prepared.set(matchupPath,pvpPatch.matchup);
  d+=fs.readFileSync(path.join(root,'native/companion_visit_tests.rs'),'utf8');
  prepared.set(dataPath,d);
 }
+// Read-only boolean enablement checks occur on movement, cooldown and cast
+// packets as well as the heartbeat. Avoid allocating an ID Vec/String for a
+// predicate; the disabled set and loaded registry remain the source of truth.
+{
+ let p=prepared.get(pluginPath);
+ p=replaceOnce(p,'    fn on_ids(&self, keep: impl Fn(&Loaded) -> bool) -> Vec<String> {',`    fn is_on(&self,id:&str)->bool {
+        let off=self.off.read().unwrap_or_else(|p|p.into_inner());
+        if off.contains(id){return false;}
+        let loaded=self.loaded.read().unwrap_or_else(|p|p.into_inner());
+        loaded.iter().any(|entry|entry.manifest.id==id)
+    }
+
+    fn on_ids(&self, keep: impl Fn(&Loaded) -> bool) -> Vec<String> {`,'allocation-free assistant check');
+ p=replaceOnce(p,'    host(app).is_ok_and(|h| !h.on_ids(|l| l.manifest.id == id).is_empty())','    app.try_state::<Arc<PluginHost>>().is_some_and(|host|host.is_on(id))','boolean assistant check');
+ p=replaceOnce(p,'&& plugin_on(app,"cleric-helper"){if let Some(s)=app.try_state','&& self.is_on("cleric-helper"){if let Some(s)=app.try_state','cleric movement gate');
+ p=replaceOnce(p,'if opcode==[2,0x38] && plugin_on(app,"dps-meter")','if opcode==[2,0x38] && self.is_on("dps-meter")','meter cast gate');
+ p=replaceOnce(p,'if companion_cooldowns::wanted(opcode) && plugin_on(app,"heal-alert")','if companion_cooldowns::wanted(opcode) && self.is_on("heal-alert")','cooldown packet gate');
+ p+=`
+#[cfg(test)]
+#[test]
+fn companion_plugin_enablement_matches_registry(){
+    let host=PluginHost::default();
+    let entries=["dps-meter","cleric-helper","heal-alert"];
+    {
+        let mut loaded=host.loaded.write().unwrap();
+        for id in entries {
+            loaded.push(Loaded {
+                manifest:serde_json::from_value(serde_json::json!({"id":id,"name":id,"version":"1.0.0","apiVersion":1})).unwrap(),
+                dir:PathBuf::new(),decoders:Vec::new(),decoder_index:Default::default(),reviewed:false
+            });
+        }
+    }
+    for mask in 0..8 {
+        {
+            let mut off=host.off.write().unwrap();
+            off.clear();
+            for (i,id) in entries.iter().enumerate(){if mask&(1<<i)!=0{off.insert(id.to_string());}}
+        }
+        for id in ["dps-meter","cleric-helper","heal-alert","missing"] {
+            assert_eq!(host.is_on(id),!host.on_ids(|l|l.manifest.id==id).is_empty());
+        }
+    }
+    host.off.write().unwrap().clear();
+    host.loaded.write().unwrap().clear();
+    assert!(!host.is_on("dps-meter"));
+}
+`;
+ prepared.set(pluginPath,p);
+}
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);
