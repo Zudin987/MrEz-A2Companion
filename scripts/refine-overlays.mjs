@@ -7,11 +7,11 @@ const once=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Overlay patch mismatc
 const append=(id,file,css)=>change(id,file,s=>s+'\n/* Companion overlay polish */\n'+css+'\n');
 append('boss-telegraph','widget.css',[
  '.box:not(.bingo){padding:clamp(8px,calc(var(--s)*.19),16px) clamp(12px,calc(var(--s)*.42),25px);border-radius:10px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-left:3px solid currentColor;font-weight:650;box-shadow:inset 0 1px #ffffff12;box-sizing:border-box}',
- '.big{font-size:min(var(--s),8.5vw);line-height:1.16;font-family:Segoe UI,sans-serif;font-weight:650;letter-spacing:-.024em;overflow-wrap:anywhere;text-wrap:balance;text-shadow:0 1px 3px #000b}',
+ '.big{font-size:min(var(--s),8.5vw);line-height:1.16;font-family:Segoe UI,sans-serif;font-weight:650;letter-spacing:-.024em;overflow-wrap:anywhere;text-wrap:balance;paint-order:stroke fill;-webkit-text-stroke:clamp(1px,.055em,2px) #111820;text-shadow:0 1px 2px #000}',
  '.second .big{font-size:min(calc(var(--s)*.6),6vw)}',
  'html,body{color-scheme:light;background:transparent!important}',
- '.test-label,.callout-kicker{display:table;margin:0 auto 5px;padding:2px 7px;border-radius:4px;color:inherit;font:650 10px/1.25 "Segoe UI",sans-serif;letter-spacing:.12em}.test-label{border:1px solid currentColor}.callout-kicker{opacity:.94}',
- '.sub{font-size:clamp(12px,2.8vw,calc(var(--s)*.34));line-height:1.3;color:#e1e3e6;text-shadow:0 1px 3px #000b}',
+ '.test-label,.callout-kicker{display:table;margin:0 auto 5px;padding:2px 7px;border-radius:4px;color:inherit;font:650 10px/1.25 "Segoe UI",sans-serif;letter-spacing:.12em}.test-label{border:1px solid currentColor}.callout-kicker{opacity:.94;text-shadow:0 1px 2px #000,-1px 0 #111820,1px 0 #111820}',
+ '.sub{font-size:clamp(12px,2.8vw,calc(var(--s)*.34));line-height:1.3;color:#e1e3e6;text-shadow:0 1px 2px #000,-1px 0 #111820,1px 0 #111820,0 -1px #111820}',
  '.box.bingo{background:rgba(17,21,28,.96);border-color:#706044;border-radius:8px;padding:9px;color:#f1f2f5}',
  '.bingo-head{font-size:13px}.bingo-north{color:#dec18a}',
  '.bingo-grid{gap:4px;margin:8px 0}.bingo-grid span{background:#273342;border-color:#405263;border-radius:4px}',
@@ -49,7 +49,10 @@ append('objective-tracker','design.css',[
  '.overlay .monitor-track{height:7px;margin-top:5px;border-radius:3px}',
  '.overlay .monitor-fill{background:var(--accent)}',
  '.overlay .monitor-card[data-state="old"] .monitor-fill{background:#a99b86}',
- '.overlay .monitor-footer{margin-top:4px;font-size:10px}'
+ '.overlay .monitor-footer{margin-top:4px;font-size:10px}',
+ 'body:not(.overlay) #rows:empty{display:none}',
+ 'body:not(.overlay) #rows .empty-monitor{margin:0;padding:8px 0;min-height:0;border:0;background:transparent}',
+ '.overlay .monitor-status,.overlay .monitor-footer{text-shadow:0 1px 2px #000}'
 ].join('\n'));
 append('heal-alert','smart-design.css',[
  '.overlay .notice{background:rgb(20 24 32 / var(--opacity,.95));border-left:3px solid var(--notice-light);border-radius:7px}',
@@ -75,7 +78,8 @@ append('hidden-cube-radar','cube-style.css',[
  '#cube-keys span{font-size:10px;white-space:nowrap}',
  '#bag-keys{font-size:11px;line-height:1.25;overflow-wrap:anywhere;margin:0}',
  '#readout{padding-top:4px}#distance{font-size:21px;font-variant-numeric:tabular-nums}',
- '#dismiss{border-radius:5px}#dismiss:focus-visible{outline:2px solid #dec18a;outline-offset:1px}'
+ '#dismiss{border-radius:5px;background:transparent}#dismiss:hover{background:#ffffff18}#dismiss:focus-visible{outline:2px solid #dec18a;outline-offset:1px}',
+ '#distance,#readout{font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}'
 ].join('\n'));
 change('hidden-cube-radar','widget.js',s=>once(s,'card.classList.toggle("waiting", !positioned);','card.classList.toggle("waiting", !positioned);\n      card.classList.toggle("compact", Boolean(state.compact));'));
 change('hidden-cube-radar','panel.js',s=>once(s,'setText("status", status);\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));','setText("status", status);\n    const test=$("test-alert");test.disabled=!preferences.enabled||!state.running||paused;test.title=paused?"Radar tests are paused in Abyss. Leave Abyss to test.":!state.running?"Start AION 2 to test the radar.":!preferences.enabled?"Enable live cube detection first.":"";\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));'));

@@ -315,7 +315,7 @@ function sessionRows(){
  $("home-start").hidden=!showStart;
  $("quiet").hidden=!showQuiet;
  setText("browse","All assistants · "+active.length+" on");
- setText("session-note",!loaded?"Checking assistants…":!active.length?"No assistants running. The meter records party boss fights and dummy practice on this PC.":!enabled("dps-meter")?"DPS Meter is off. Start it here or open Combat.":sessionFight);
+ setText("session-note",!loaded?"Checking assistants…":!active.length?"No assistants running. The meter records party boss fights and dummy practice on this PC.":!enabled("dps-meter")?"DPS Meter is off. Start it here or open Combat.":sessionFight||(gameState==="connected"?"DPS Meter ready · waiting for an eligible encounter.":"DPS Meter enabled · start AION 2 to record combat."));
 }
 function pinControl(s){
  const b=make("button","quiet");
@@ -599,7 +599,7 @@ function syncFrames(){
    if(!entry.healthy&&attempts<2){startupRetries.set(s.id,attempts+1);recovery.append(make("p","","Retrying automatically…"));entry.retryTimer=setTimeout(restart,1000*(attempts+1));}
    container.replaceChildren(recovery);updateConnectionGuide();say(s.name+": "+String(message),true);
   };
-  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>{entry.healthy=true;startupRetries.delete(s.id);loading.remove()},toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;const previous=assistantReports.get(s.id);const stale=Date.now()-(assistantReportTimes.get(s.id)||0)>=12000;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());if(previous!==message||stale)scheduleConnectionGuide();},onSize:(h,sectionTop)=>{
+  const frame=window.createPluginFrame({id:s.id,stage:container,docked:true,onReady:()=>{entry.healthy=true;startupRetries.delete(s.id);loading.remove();if(!$("notice").hidden&&$("notice").classList.contains("error")&&$("notice-text").textContent.startsWith(s.name+": ")){dismissNotice();lastNotice="";}},toast:msg=>say(msg),onFailure:fail,onStatus:message=>{if(frames.get(s.id)!==entry||entry.failed)return;const previous=assistantReports.get(s.id);const stale=Date.now()-(assistantReportTimes.get(s.id)||0)>=12000;assistantReports.set(s.id,message);assistantReportTimes.set(s.id,Date.now());if(previous!==message||stale)scheduleConnectionGuide();},onSize:(h,sectionTop)=>{
    const el=container.querySelector("iframe");
    if(!el)return;
    el.title=s.name+" settings";
@@ -1671,5 +1671,3 @@ void start();
 document.addEventListener("visibilitychange",()=>{syncVisibility();syncRefreshTimer();if(!document.hidden&&!workspaceHidden)requestVisibleRefresh()});
 window.addEventListener("pagehide",()=>{closed=true;syncRefreshTimer();cancelAnimationFrame(statusFrame);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
 })();
-
-

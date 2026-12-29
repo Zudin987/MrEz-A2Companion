@@ -14,3 +14,8 @@ body { margin: 0; background: transparent; color: #f1f4f8; user-select: none; }
 html,body { background: transparent !important; color-scheme: light; }
 .hud :is(strong,small,span,output){text-shadow:0 1px 3px #000,0 0 2px #000}
 @media(prefers-reduced-motion:reduce){.hud *{transition:none!important;animation:none!important}}
+
+/* Compact numeric labels keep their stable digit alignment. */
+.hud :is(output,time){font-variant-numeric:tabular-nums}
+.hud .hud-row>*{min-width:0}
+.hud .hud-alert{max-width:100%}

@@ -193,44 +193,44 @@ function pluginHarness(stored, options = {}) {
   assert.equal(p.nodes.get('opacity').value, 42);
   assert.equal(p.nodes.get('percent').textContent, '42%');
   assert.deepEqual(p.widgetLocks, [true]);
-  assert.equal(p.overlayCalls.at(-1), null, 'empty roster keeps overlay closed');
+  assert.equal(p.overlayCalls.length, 1, 'empty roster does not open the strip');
 
   const rows = Array.from({ length: 6 }, (_, i) => ({ name: 'P' + (i + 1), dead: i === 0, position: i === 0, eligible: null }));
-  p.handlers.get('clericRoster')(rows);
+  p.handlers.get('clericRoster')(rows); await p.flush();
   assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 42 });
   assert.equal(p.timers.size, 1, 'roster refresh schedules one stale-clear timer');
-  p.handlers.get('clericRoster')(rows);
+  p.handlers.get('clericRoster')(rows); await p.flush();
   assert.equal(p.timers.size, 1, 'repeated roster refresh replaces the previous timer');
   const timer = [...p.timers.values()][0];
   assert.equal(timer.ms, 2500);
-  timer.fn();
+  timer.fn(); await p.flush();
   assert.equal(p.timers.size, 0);
   assert.equal(p.overlayCalls.at(-1), null, 'stale roster closes after 2.5s without updates');
 
-  p.handlers.get('clericRoster')(rows);
+  p.handlers.get('clericRoster')(rows); await p.flush();
   assert.equal(p.timers.size, 1);
-  p.handlers.get('game')({ running: true });
+  p.handlers.get('game')({ running: true }); await p.flush();
   assert.equal(p.timers.size, 1, 'game still running keeps roster');
-  p.handlers.get('clericRoster')([]);
+  p.handlers.get('clericRoster')([]); await p.flush();
   assert.equal(p.timers.size, 0, 'empty snapshot does not schedule stale timer');
-  p.handlers.get('clericRoster')(rows);
-  p.handlers.get('game')({ running: false });
+  p.handlers.get('clericRoster')(rows); await p.flush();
+  p.handlers.get('game')({ running: false }); await p.flush();
   assert.equal(p.timers.size, 0);
   assert.equal(p.overlayCalls.at(-1), null);
 
   p.nodes.get('overlay').checked = false;
-  p.nodes.get('overlay').onchange();
+  p.nodes.get('overlay').onchange(); await p.flush();
   assert.equal(p.overlayCalls.at(-1), null);
   assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: false, lock: true, opacity: 42, mode:"strip",alignment:"auto",manual:null });
 
   p.nodes.get('overlay').checked = true;
-  p.nodes.get('overlay').onchange();
-  p.handlers.get('clericRoster')(rows);
+  p.nodes.get('overlay').onchange(); await p.flush();
+  p.handlers.get('clericRoster')(rows); await p.flush();
   p.nodes.get('opacity').value = '77';
-  p.nodes.get('opacity').oninput();
+  p.nodes.get('opacity').oninput(); await p.flush();
   assert.equal(p.nodes.get('percent').textContent, '77%');
   assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 77 });
-  p.nodes.get('opacity').onchange();
+  p.nodes.get('opacity').onchange(); await p.flush();
   assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: true, lock: true, opacity: 77, mode:"strip",alignment:"auto",manual:null });
 
   p.nodes.get('lock').checked = false;
@@ -239,7 +239,7 @@ function pluginHarness(stored, options = {}) {
   assert.equal(p.lockCalls.at(-1).previous, true);
   assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: true, lock: false, opacity: 77, mode:"strip",alignment:"auto",manual:null });
 
-  p.handlers.get('clericRoster')(rows);
+  p.handlers.get('clericRoster')(rows); await p.flush();
   assert.equal(p.timers.size, 1);
   p.windowEvents.get('pagehide')();
   assert.equal(p.timers.size, 0, 'pagehide clears pending timer');
@@ -247,26 +247,26 @@ function pluginHarness(stored, options = {}) {
 
 {
   const p=pluginHarness({overlay:false,lock:false,opacity:55});await p.flush();
-  p.handlers.get('companionTask')('preview');
+  p.handlers.get('companionTask')('preview'); await p.flush();
   assert.equal(p.overlayCalls.at(-1).preview,true);
   assert.equal(p.overlayCalls.at(-1).rows.length,4);
   assert.equal(p.overlayCalls.at(-1).opacity,55);
   assert.equal(p.saves.length,0,'Preview must not enable or change saved preferences');
   assert.equal(p.timers.size,1);
-  p.nodes.get('preview').onclick();
+  p.nodes.get('preview').onclick(); await p.flush();
   assert.equal(p.overlayCalls.at(-1),null);
   assert.equal(p.timers.size,0);
-  p.nodes.get('preview').onclick();
-  const expiry=[...p.timers.values()][0];assert.equal(expiry.ms,30000);expiry.fn();
+  p.nodes.get('preview').onclick(); await p.flush();
+  const expiry=[...p.timers.values()][0];assert.equal(expiry.ms,30000);expiry.fn(); await p.flush();
   assert.equal(p.overlayCalls.at(-1),null);
   const locked=pluginHarness({overlay:false,lock:true,opacity:55});await locked.flush();
-  locked.nodes.get('preview').onclick();assert.equal(locked.overlayCalls.at(-1),null);
+  locked.nodes.get('preview').onclick();assert.equal(locked.overlayCalls.length,1);
   assert.match(locked.nodes.get('preview-status').textContent,/Unlock/);
 }
 {
   const p=pluginHarness({overlay:true,lock:false,opacity:55});await p.flush();
-  p.nodes.get('preview').onclick();
-  p.handlers.get('clericRoster')([{name:'Live player',dead:false,position:true}]);
+  p.nodes.get('preview').onclick(); await p.flush();
+  p.handlers.get('clericRoster')([{name:'Live player',dead:false,position:true}]); await p.flush();
   assert.equal(p.overlayCalls.at(-1).preview,undefined);
   assert.equal(p.overlayCalls.at(-1).rows[0].name,'Live player');
 }
@@ -283,7 +283,7 @@ for (const [stored, expected] of [
   assert.equal(p.nodes.get('percent').textContent, expected + '%');
   assert.equal(p.nodes.get('overlay').checked, stored?.overlay === true);
   assert.equal(p.nodes.get('lock').checked, false);
-  assert.equal(p.overlayCalls.at(-1), null, 'overlay disabled by default or empty roster');
+  assert.equal(p.overlayCalls.length, 1, 'overlay disabled by default or empty roster');
 }
 
 {
@@ -357,7 +357,7 @@ for (const [stored, expected] of [
  assert.equal(a.manualRects(config,[rows[1],rows[0]]),null,'manual mapping invalidated on roster order change');
  const p=pluginHarness({overlay:true,mode:'native'},{align:async()=>sample});await p.flush();p.handlers.get('clericRoster')(rows);await p.flush();assert.equal(p.nativeCalls.at(-1).mode,'native');assert.equal(p.overlayCalls.at(-1),null);
  p.handlers.get('clericRoster')([]);await p.flush();assert.equal(p.nativeCalls.at(-1),null);
- const fallback=pluginHarness({overlay:true,mode:'native'});await fallback.flush();fallback.handlers.get('clericRoster')(rows);await fallback.flush();assert.equal(fallback.nativeCalls.at(-1),null);assert.equal(fallback.overlayCalls.at(-1).rows.length,2);
+ const fallback=pluginHarness({overlay:true,mode:'native'});await fallback.flush();fallback.handlers.get('clericRoster')(rows);await fallback.flush();assert.equal(fallback.nativeCalls.length,1,'never open the native widget when alignment is missing');assert.equal(fallback.overlayCalls.at(-1).rows.length,2);
 }
 console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded native cache and fixed preferences.');
 
@@ -382,3 +382,25 @@ console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded nat
  p.nodes.get('overlay').checked=false;p.nodes.get('overlay').onchange();await p.flush();
  assert.equal(p.nativeCalls.at(-1),null);
 }
+
+{
+ const {exclusiveOverlay}=vm.runInNewContext(read('assistants/cleric-helper/alignment.js')+'\nClericAlignment');
+ const active=new Set(),calls=[];let releaseClose;
+ const present=exclusiveOverlay(Object.fromEntries(['strip','native'].map(kind=>[kind, async view=>{
+   calls.push([kind,view]);
+   if(view){assert(!active.size||active.has(kind),'two overlays visible');active.add(kind);}
+   else {if(kind==='strip')await new Promise(resolve=>{releaseClose=resolve;});active.delete(kind);}
+ }])));
+ await present('strip',{id:1});
+ const switching=present('native',{id:2});
+ assert.deepEqual([...active],['strip']);
+ assert(!calls.some(([kind,view])=>kind==='native'&&view),'native cannot open before strip closes');
+ await present('strip',{id:3});
+ releaseClose();
+ await switching;
+ assert.deepEqual([...active],['strip']);
+ assert.equal(calls.at(-1)[1].id,3);
+ const closing=present(null,null);releaseClose();await closing;
+ assert.equal(active.size,0);
+}
+console.log('PASS exclusive overlay handoff with delayed close and superseding roster update');

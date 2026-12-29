@@ -4,6 +4,7 @@ const feedback=s=>{$("feedback").textContent=s;};
 const overlay=Companion.overlay("party",{width:600,height:28},feedback);
 const nativeOverlay=Companion.overlay("native-party",{width:300,height:300},feedback);
 let nativeAligned=false,alignBusy=false,alignEpoch=0,testUntil=0,nextCheck=0;
+const present=ClericAlignment.exclusiveOverlay({strip:overlay,native:nativeOverlay});
 const save=Companion.preference(v=>a2.storage.set("appearance",v),$("save-status"));
 const sampleRows=[
  {name:"Preview · Ally",position:true,dead:false},
@@ -15,16 +16,16 @@ function render(){
  if(!ready)return;
  const active=prefs.overlay&&rows.length&&!previewTimer;
  if(!active||prefs.mode!=="native"){
-  testUntil=0;nextCheck=0;nativeAligned=false;alignEpoch++;void nativeOverlay(null);
-  void overlay(previewTimer?{rows:sampleRows,opacity:prefs.opacity,preview:true}:active?{rows,opacity:prefs.opacity}:null);return;
+  testUntil=0;nextCheck=0;nativeAligned=false;alignEpoch++;
+  void present("strip",previewTimer?{rows:sampleRows,opacity:prefs.opacity,preview:true}:active?{rows,opacity:prefs.opacity}:null);return;
  }
  const needed=rows.some(r=>r.dead===true||r.position===false);
  if(!needed&&testUntil<=Date.now()){
-  nativeAligned=false;void nativeOverlay(null);void overlay(null);
+  nativeAligned=false;void present(null,null);
   if(Date.now()<nextCheck)return;
   nextCheck=Date.now()+6000;
  }
- if(needed&&!nativeAligned)void overlay({rows,opacity:prefs.opacity});
+ if(needed&&!nativeAligned)void present("strip",{rows,opacity:prefs.opacity});
  if(alignBusy)return;
  void align();
 }
@@ -41,14 +42,14 @@ async function align(){
   const matched=rows.filter(row=>points.filter(p=>p.name===row.name).length===1);
   const view=matched.length&&targets.every(row=>matched.includes(row))?ClericAlignment.payload(sample,matched,prefs.opacity):null;
   if(!testing&&!targets.length){
-   void nativeOverlay(null);void overlay(null);
+   void present(null,null);
    $("align-status").textContent=view?"Located "+matched.length+"/"+rows.length+" teammates. No alerts.":"Waiting for party names in the foreground game.";
    return;
   }
   if(view&&testing)view.test=true;
-  if(view){nativeAligned=true;void overlay(null);void nativeOverlay(view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate names.";}
-  else{nativeAligned=false;void nativeOverlay(null);void overlay({rows,opacity:prefs.opacity});$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party. Showing standalone strip.":"Party panel not confidently located. Showing standalone strip.";}
- }catch(e){if(valid()){nativeAligned=false;void nativeOverlay(null);void overlay(rows.some(r=>r.dead===true||r.position===false)||testUntil>Date.now()?{rows,opacity:prefs.opacity}:null);$("align-status").textContent="Alignment unavailable. Showing standalone strip.";}}
+  if(view){nativeAligned=true;void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate names.";}
+  else{nativeAligned=false;void present("strip",{rows,opacity:prefs.opacity});$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party. Showing standalone strip.":"Party panel not confidently located. Showing standalone strip.";}
+ }catch(e){if(valid()){nativeAligned=false;void present("strip",rows.some(r=>r.dead===true||r.position===false)||testUntil>Date.now()?{rows,opacity:prefs.opacity}:null);$("align-status").textContent="Alignment unavailable. Showing standalone strip.";}}
  finally{alignBusy=false;if(epoch!==alignEpoch&&ready&&prefs.overlay&&prefs.mode==="native"&&rows.length&&!previewTimer)render();}
 }
 const retryAlignment=$("retry-alignment");
@@ -56,7 +57,7 @@ retryAlignment.onclick=()=>{
  if(!ready||!prefs.overlay||prefs.mode!=="native"||!rows.length){$("align-status").textContent="Enable the overlay and join a party first.";return;}
  testUntil=Date.now()+12000;
  $("align-status").textContent="Return to AION 2 within 12 seconds to see matched names.";
- nativeAligned=false;alignEpoch++;void nativeOverlay(null);render();
+ nativeAligned=false;alignEpoch++;render();
 };
 function syncMode(){
  retryAlignment.hidden=prefs.mode!=="native";
@@ -64,13 +65,13 @@ function syncMode(){
  $("mode").value=prefs.mode;$("alignment").value=prefs.alignment;$("native-settings").hidden=prefs.mode!=="native";$("manual-settings").hidden=prefs.mode!=="native"||prefs.alignment!=="manual";
 }
 $("mode").onchange=()=>{alignEpoch++;prefs.mode=$("mode").value==="native"?"native":"strip";syncMode();void save({...prefs});render();};
-$("alignment").onchange=()=>{nativeAligned=false;alignEpoch++;void nativeOverlay(null);prefs.alignment=$("alignment").value==="manual"?"manual":"auto";syncMode();void save({...prefs});render();};
+$("alignment").onchange=()=>{nativeAligned=false;alignEpoch++;prefs.alignment=$("alignment").value==="manual"?"manual":"auto";syncMode();void save({...prefs});render();};
 $("calibrate").onclick=()=>{
  const order=$("order").value.split(",").map(s=>s.trim()).filter(Boolean);
  const n=id=>Number($(id).value)/100;
  const manual={roster:ClericAlignment.key(rows),order,x:n("manual-x"),y:n("manual-y"),pitch:n("manual-pitch"),height:n("manual-height"),width:n("manual-height")*5};
  if(!rows.length||!ClericAlignment.manualRects(manual,rows)){$("align-status").textContent="Enter each current teammate once and valid percentages.";return;}
- prefs.manual=manual;nativeAligned=false;alignEpoch++;void nativeOverlay(null);void save({...prefs});render();
+ prefs.manual=manual;nativeAligned=false;alignEpoch++;void save({...prefs});render();
 };
 function stopPreview(){if(!previewTimer)return;clearTimeout(previewTimer);previewTimer=0;$("preview").textContent="Preview / position";$("preview-status").textContent="Preview ended. Overlay position is saved automatically.";render();}
 function startPreview(){
@@ -85,7 +86,7 @@ $("preview").onclick=startPreview;
 a2.on("companionTask",task=>{if(task==="preview")startPreview();});
 a2.on("companionPreview",value=>{if(value===true&&!previewTimer)startPreview();});
 function clearRows(){clearTimeout(timer);timer=0;rows=[];render();}
-a2.on("clericRoster",data=>{const next=Array.isArray(data)?data.slice(0,5):[];if(ClericAlignment.key(next)!==ClericAlignment.key(rows)){nextCheck=0;testUntil=0;nativeAligned=false;alignEpoch++;void nativeOverlay(null);}rows=next;if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;render();});
+a2.on("clericRoster",data=>{const next=Array.isArray(data)?data.slice(0,5):[];if(ClericAlignment.key(next)!==ClericAlignment.key(rows)){nextCheck=0;testUntil=0;nativeAligned=false;alignEpoch++;}rows=next;if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;render();});
 a2.on("game",data=>{if(data?.running===false)clearRows();});
 $("overlay").onchange=()=>{prefs.overlay=$("overlay").checked;void save({...prefs});render();};
 $("opacity").oninput=()=>{prefs.opacity=Number($("opacity").value);$("percent").textContent=prefs.opacity+"%";render();};
