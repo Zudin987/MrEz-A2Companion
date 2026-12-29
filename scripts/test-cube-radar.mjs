@@ -17,7 +17,11 @@ export async function testCubeRadar(bundle) {
  const widgetHtml=fs.readFileSync(path.join(bundle,'hidden-cube-radar/widget.html'),'utf8');
  assert(!html.includes('src="navigation.js"')&&!widgetHtml.includes('src="navigation.js"'),'Navigation must not depend on a separate page script request');
  const startup=panel.indexOf('const real=window.a2;');
- assert(startup>0&&panel.indexOf(engine,startup)>startup&&panel.indexOf(engine,startup)<panel.indexOf('cube_panel(scoped,api);',startup),'Panel startup must include its navigation engine');
+ // Check the actual startup insertion point rather than assuming the upstream
+ // bootstrap calls cube_panel with a particular argument spelling.
+ const startupPrefix='const real=window.a2;\n';
+ assert(startup>0,'Panel startup host binding must exist');
+ assert.equal(panel.slice(startup,startup+startupPrefix.length+engine.length),startupPrefix+engine,'Panel startup must embed the exact navigation engine immediately after host binding');
  assert(widget.startsWith(engine),'Radar widget must include its navigation engine before startup');
  assert.match(fs.readFileSync(path.join(bundle,'hidden-cube-radar/camera-worker.js'),'utf8'),/importScripts\("navigation\.js"\)/);
 
