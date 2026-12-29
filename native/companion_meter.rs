@@ -106,11 +106,12 @@ impl SnapshotDraft {
 }
 #[derive(Default)]
 struct Activity {
- buckets:[(i64,i64);30], peaks:[i64;3], active:u64, last:Option<i64>, gap:i64
+ buckets:[(i64,i64);30], window_sums:[i64;3], peaks:[i64;3], active:u64, last:Option<i64>, gap:i64
 }
 impl Activity {
  // One occupied second per damage bucket. No inference about boss immunity.
  fn record(&mut self,at:i64,amount:i64){
+  if amount<=0{return;}
   let sec=at.div_euclid(1000);
   if self.last.is_some_and(|last|sec<last-29){return}
   let slot=sec.rem_euclid(30) as usize;
@@ -119,17 +120,31 @@ impl Activity {
    self.buckets[slot]=(sec,0);
    if let Some(prev)=self.last{self.gap=self.gap.max(sec-prev-1);}
   }
-  self.last=Some(self.last.unwrap_or(sec).max(sec));
-  self.buckets[slot].1=self.buckets[slot].1.saturating_add(amount);
-  let mut sum=0i64;
-  for offset in 0..30 {
-   let t=self.last.unwrap_or(sec)-offset;
-   let (time,value)=self.buckets[t.rem_euclid(30) as usize];
-   if time==t{sum=sum.saturating_add(value);}
-   if let Some(k)=match offset{4=>Some(0),9=>Some(1),29=>Some(2),_=>None}{
-    self.peaks[k]=self.peaks[k].max(sum);
+  let previous=self.last;
+  let latest=previous.unwrap_or(sec).max(sec);
+  self.last=Some(latest);
+  let before=self.buckets[slot].1;
+  self.buckets[slot].1=before.saturating_add(amount);
+  // Damage is positive. While the window anchor has not moved, an accepted
+  // hit can only add to the affected windows (including late observations).
+  // Rebuild from the ring only on the first hit / a new second, rather than
+  // scanning 30 buckets for every hit during a multi-hit burst.
+  if previous==Some(latest){
+   let delta=self.buckets[slot].1-before;
+   let age=latest-sec;
+   for (i,width) in [5,10,30].into_iter().enumerate(){
+    if age<width{self.window_sums[i]=self.window_sums[i].saturating_add(delta);}
+   }
+  }else{
+   let mut sum=0i64;
+   for offset in 0..30 {
+    let t=latest-offset;
+    let (time,value)=self.buckets[t.rem_euclid(30) as usize];
+    if time==t{sum=sum.saturating_add(value);}
+    if let Some(k)=match offset{4=>Some(0),9=>Some(1),29=>Some(2),_=>None}{self.window_sums[k]=sum;}
    }
   }
+  for i in 0..3{self.peaks[i]=self.peaks[i].max(self.window_sums[i]);}
  }
 }
 #[derive(Default)]
@@ -427,6 +442,45 @@ impl Meter {
 #[cfg(test)]
 mod tests{
  use super::*;
+ // Compare the optimized path with the original full-ring scan for every
+ // observation, not only the final peak. Include late hits, gaps, wraparound,
+ // several seconds of burst hits and saturation of individual buckets/sums.
+ #[test]
+ fn companion_activity_windows_match_full_scan(){
+  let mut activity=Activity::default();
+  let (mut buckets,mut peaks,mut last,mut active,mut gap)=([(0i64,0i64);30],[0i64;3],None::<i64>,0u64,0i64);
+  let mut rng=0x1234_5678u32;
+  let mut now=100_000i64;
+  for i in 0..20_000{
+   rng=rng.wrapping_mul(1664525).wrapping_add(1013904223);
+   if i%173==0{now+=35_000;}else{now+=i64::from(rng%90);}
+   let at=if i%11==0{now-i64::from(rng%42_000)}else{now};
+   let amount=if i%997==0{i64::MAX}else{i64::from(rng%100_000)+1};
+   activity.record(at,amount);
+   let sec=at.div_euclid(1000);
+   if !last.is_some_and(|previous|sec<previous-29){
+    let slot=sec.rem_euclid(30) as usize;
+    if buckets[slot].0!=sec||buckets[slot].1==0{
+     active+=1;buckets[slot]=(sec,0);
+     if let Some(previous)=last{gap=gap.max(sec-previous-1);}
+    }
+    let latest=last.unwrap_or(sec).max(sec);last=Some(latest);
+    buckets[slot].1=buckets[slot].1.saturating_add(amount);
+    let mut sum=0i64;
+    for offset in 0..30{
+     let t=latest-offset;let (time,value)=buckets[t.rem_euclid(30) as usize];
+     if time==t{sum=sum.saturating_add(value);}
+     if let Some(k)=match offset{4=>Some(0),9=>Some(1),29=>Some(2),_=>None}{
+      peaks[k]=peaks[k].max(sum);
+      assert_eq!(activity.window_sums[k],sum,"window {k} after hit {i}");
+     }
+    }
+   }
+   assert_eq!(activity.peaks,peaks,"peaks after hit {i}");
+   assert_eq!(activity.buckets,buckets);
+   assert_eq!((activity.last,activity.active,activity.gap),(last,active,gap));
+  }
+ }
  fn hit(i:i32,skill:i32,at:i64)->Hit{Hit{target:1,npc:7,actor:i,name:format!("P{i}"),job:"Cleric".into(),cp:Some(300000),own:i==1,at,skill,dot:false,amount:100,crit:true,dummy:false}}
  #[test]
  fn companion_meter_snapshot_draft_is_point_in_time(){

@@ -1008,9 +1008,10 @@ async function refresh(){
   if(!busy&&stamp===epoch&&(!loaded||Date.now()-lastList>15000)){
    try{
     const next=await readNative("plugin_list");
-    if(!closed&&!busy&&stamp===epoch){lastList=Date.now();if(!loaded||JSON.stringify(view)!==JSON.stringify(next)){view=next;loaded=true;render()}}
-   }catch(e){say("Assistant list unavailable: "+String(e?.message||e),true)}
+    if(!closed&&!workspaceHidden&&!document.hidden&&!busy&&stamp===epoch){lastList=Date.now();if(!loaded||JSON.stringify(view)!==JSON.stringify(next)){view=next;loaded=true;render()}}
+   }catch(e){if(!closed&&!workspaceHidden&&!document.hidden)say("Assistant list unavailable: "+String(e?.message||e),true)}
   }
+  if(closed||workspaceHidden||document.hidden)return;
   try{
    const [capture,debug]=await Promise.all([readNative("get_capture_status"),readNative("debug_status")]);
    if(closed||workspaceHidden||document.hidden)return;
@@ -1035,7 +1036,9 @@ async function refresh(){
   }
   updateConnectionGuide();renderOverlayCheck();
   if(activeTab==="pve-stat")await pveRefresh();
+  if(closed||workspaceHidden||document.hidden)return;
   if(activeTab==="diagnostics")await readProbe();
+  if(closed||workspaceHidden||document.hidden)return;
   if(activeTab==="preferences"||Date.now()-lastUpdateRead>=15000)await readUpdate();
  }finally{refreshing=false}
 }
@@ -1605,8 +1608,8 @@ async function start(){
    openExit();
   }),
   subscribe(listenOwn,"companion-update-status",()=>{if(!workspaceHidden&&!document.hidden)void readUpdate()}),
-  subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;$("update-reminder").hidden=true;pveTabEpoch++;if(pveCurrent||pveBaseline)pveClear();syncVisibility()}),
-  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;lastUpdateRead=0;syncVisibility();lastList=0;refresh()}),
+  subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;$("update-reminder").hidden=true;pveTabEpoch++;if(pveCurrent||pveBaseline)pveClear();syncVisibility();syncRefreshTimer()}),
+  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;lastUpdateRead=0;syncVisibility();lastList=0;syncRefreshTimer();refresh()}),
   subscribe(listen,"layout-editing",e=>{if(e.payload===false){layoutEpoch++;$("layout-state").hidden=true}}),
   subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":e.payload==="overlays"?"overlay-visibility":"preferences"))
  ]);
@@ -1615,7 +1618,7 @@ async function start(){
  if(closed)return;
  try{await invoke("tool_window_ready",{label:"settings"})}catch(e){if(!closed)say(String(e),true)}
  if(!closed){
-  bootReady=true;
+  bootReady=true;syncRefreshTimer();
   const settings=readNative("get_settings").catch(()=>null);
   await refresh();
   try{
@@ -1638,9 +1641,17 @@ async function start(){
   }catch{}
  }
 }
-void start();const timer=setInterval(refresh,3000);
-document.addEventListener("visibilitychange",()=>{syncVisibility();if(!document.hidden){lastList=0;refresh()}});
-window.addEventListener("pagehide",()=>{closed=true;clearInterval(timer);cancelAnimationFrame(statusFrame);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
+// The native host may hide the workspace without changing document.hidden.
+// Keep the usual 3-second cadence while visible; no recurring wakeups in tray.
+let refreshTimer=null;
+function syncRefreshTimer(){
+ const visible=bootReady&&!closed&&!workspaceHidden&&!document.hidden;
+ if(visible&&refreshTimer===null)refreshTimer=setInterval(refresh,3000);
+ else if(!visible&&refreshTimer!==null){clearInterval(refreshTimer);refreshTimer=null;}
+}
+void start();
+document.addEventListener("visibilitychange",()=>{syncVisibility();syncRefreshTimer();if(!document.hidden&&!workspaceHidden){lastList=0;refresh()}});
+window.addEventListener("pagehide",()=>{closed=true;syncRefreshTimer();cancelAnimationFrame(statusFrame);clearTimeout(noticeTimer);for(const unsubscribe of unsubscribers.splice(0)){try{unsubscribe()}catch{}}for(const e of frames.values())e.frame.destroy();frames.clear()},{once:true});
 })();
 
 
