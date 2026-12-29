@@ -956,3 +956,45 @@ console.log("Live meter animation architecture checks passed");
  card.setWallpaper(root,null,"auto");assert.equal(header(),undefined);
  console.log("PASS class artwork, scene choices and saved photo restoration");
 }
+
+// Music is isolated from combat DOM and only mounts on an enabled, valid snapshot.
+{
+ class MusicNode{
+  constructor(tag){this.tagName=tag;this.children=[];this.parentNode=null;this.className="";this.textContent="";this.attrs={};this.hidden=false;this.disabled=false;}
+  get classList(){return {contains:s=>this.className.split(" ").includes(s)};}
+  get lastElementChild(){return this.children.at(-1)||null;}
+  get nextElementSibling(){return this.parentNode?.children[this.parentNode.children.indexOf(this)+1]||null;}
+  append(...nodes){for(const n of nodes){n.remove();n.parentNode=this;this.children.push(n);}}
+  remove(){if(this.parentNode){const a=this.parentNode.children;a.splice(a.indexOf(this),1);this.parentNode=null;}}
+  querySelector(sel){return this.children.find(n=>n.className===sel.slice(1))||null;}
+  getAttribute(k){return this.attrs[k]??null;}
+  setAttribute(k,v){this.attrs[k]=String(v);}
+  removeAttribute(k){delete this.attrs[k];}
+  set src(v){this.setAttribute("src",v);}
+  addEventListener(){}
+ }
+ const root=new MusicNode("main"),card=new MusicNode("section"),pvp=new MusicNode("section"),grip=new MusicNode("span");
+ root.className="is-standby";card.className="standby-card";pvp.className="combat-kda";grip.className="meter-resize";root.append(card,pvp,grip);
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/now-playing.js",import.meta.url),"utf8");
+ let allocations=0;const Music=vm.runInNewContext(source+"\nNowPlaying",{document:{createElement:t=>{allocations++;return new MusicNode(t);}}});
+ const sent=[],widget=Music.create(root,async payload=>sent.push(payload));
+ const snapshot={token:1,title:"A very long track title",artist:"Artist",playing:true,previous:true,next:true,toggle:true,artwork:"https://not-allowed.example/cover"};
+ widget.receive(snapshot);widget.layout();assert.equal(allocations,0);
+ widget.setEnabled(true);widget.receive({token:-1,title:"bad"});assert.equal(allocations,0);
+ widget.receive(snapshot);const footer=card.lastElementChild,controls=footer.children[2].children;
+ assert.equal(footer.className,"now-playing");assert.equal(footer.children[0].children[1].getAttribute("src"),null);
+ assert.equal(controls.length,3);assert.equal(controls[1].getAttribute("aria-label"),"Pause");
+ for(const b of controls)b.onclick();assert.deepEqual(sent.map(s=>s.command),["previous","pause","next"]);assert(sent.every(s=>s.token===1));
+ widget.lock(true);controls[1].onclick();assert.equal(sent.length,3);assert(controls.every(b=>b.disabled));
+ widget.lock(false);widget.receive({...snapshot,playing:false,next:false,artwork:"data:image/bmp;base64,Qk0="});
+ assert.equal(controls[1].getAttribute("aria-label"),"Play");assert(controls[2].disabled);controls[1].onclick();assert.equal(sent.at(-1).command,"play");
+ assert.equal(footer.children[0].children[1].getAttribute("src"),"data:image/bmp;base64,Qk0=");
+ root.className="";widget.layout();assert.equal(root.lastElementChild,footer);assert.equal(pvp.parentNode,root);
+ const count=allocations;widget.layout();widget.lock(false);assert.equal(count,allocations);assert.equal(root.lastElementChild,footer);
+ root.className="is-standby";widget.layout();assert.equal(card.lastElementChild,footer);assert.equal(count,allocations);
+ widget.receive(null);assert.equal(footer.parentNode,null);
+ widget.receive(snapshot);widget.setEnabled(false);const offCount=allocations;widget.receive(snapshot);widget.layout();assert.equal(offCount,allocations);assert.equal(card.children.length,0);
+ widget.setEnabled(true);widget.receive(snapshot);widget.dispose();assert.equal(card.children.length,0);
+ widget.receive(snapshot);assert.equal(card.children.length,0);
+ console.log("PASS Now Playing opt-in, metadata safety, three controls, lock, mode transitions, collapse and teardown");
+}

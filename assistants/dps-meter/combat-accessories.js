@@ -47,7 +47,8 @@ const CombatAccessories=(()=>{
   // Standby already contains a KDA card; reuse it rather than rendering twice.
   s.pvp.hidden=standby||!pvp;s.onClose=close;
   if(!s.pvp.hidden){
-   if(root.lastElementChild!==s.pvp)root.append(s.pvp);
+   const footer=root.lastElementChild?.classList.contains("now-playing")?root.lastElementChild:null;
+   if(footer?s.pvp.nextElementSibling!==footer:root.lastElementChild!==s.pvp)root.insertBefore(s.pvp,footer);
    put(s.label,"PvP session · "+(pvp.location||"Abyss"));s.close.hidden=prefs.lock===true||!close;
    for(const [k,n] of Object.entries(s.counts)){put(n.count,Number(pvp.counts?.[k]||0).toLocaleString());put(n.total,Number(pvp.total?.[k]||0).toLocaleString()+" total");}
   }

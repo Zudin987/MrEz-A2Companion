@@ -121,7 +121,7 @@ try{
    display:{x:0,y:0,width:2560,height:1440,dpi:1}}));
 
   window.exitCalls=[];window.exitFailure=false;window.layoutCalls=0;window.failEnable=false;
-  window.standbyPhotoCalls=0;
+  window.standbyPhotoCalls=0;window.musicCalls=[];
   window.standbyPhotoBytes=new Uint8Array();
   window.testGameState='connected';
   window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:(_path,scheme)=>{if(scheme!==undefined&&scheme!=='mrezplugin')throw Error('Wrong assistant protocol: '+scheme);return location.origin+'/'},invoke:async(command,args)=>{
@@ -150,6 +150,7 @@ try{
    if(command==='plugin_widget_send'&&args.plugin==='dps-meter'&&args.name==='meter'){window.testMeterPayload=args.data;return true}
    if(args?.plugin==='heal-alert'&&args.name==='combo-16'){if(command==='plugin_widget_send'){window.testComboPayload=args.data;window.testComboClosed=false;return true}if(command==='plugin_widget_close')window.testComboClosed=true;}
    if(args?.plugin==='heal-alert'&&args.name==='cooldowns'){if(command==='plugin_widget_send'){window.testTrackerPayload=args.data;window.testTrackerClosed=false;return true}if(command==='plugin_widget_close')window.testTrackerClosed=true;}
+   if(command==='plugin_companion_music'){if(args.plugin!=='dps-meter')throw Error('Wrong music caller');window.musicCalls.push(args.enabled);return null;}
    if(command==='plugin_companion_standby_photo'){
     if(args.plugin!=='dps-meter')throw Error('Wrong standby photo caller');
     window.standbyPhotoCalls++;
@@ -894,7 +895,7 @@ try{
  await meter.getByRole('tab',{name:'Settings',exact:true}).click();await meter.locator('#settings-pages-general-tab').click();
  await shell.evaluate(()=>testPluginEvent({plugin:'dps-meter',event:'widget-message',data:{name:'meter',data:{action:'details',id:1}}}));
  await shell.waitForFunction(()=>window.detailTraffic.payload?.detail?.name==='Test Cleric');
- assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);await meter.locator('#after-combat-more > summary').click();assert(await meter.locator('#preserveEncounter').isEnabled()&&await meter.locator('#preserveEncounter').isVisible());await meter.locator('#visibilityMode').selectOption('always');
+ assert.equal(await meter.locator('#visibilityMode').inputValue(),'30');assert.equal(await meter.locator('#preserveEncounter').isChecked(),true);assert(await meter.locator('#preserveEncounter').isEnabled()&&await meter.locator('#preserveEncounter').isVisible());await meter.locator('#visibilityMode').selectOption('always');
  await shell.evaluate(()=>{
   testPluginEvent({plugin:'dps-meter',event:'character',data:{name:'Test Cleric',serverId:1301,class:'치유성',classId:17,combatPower:126400,odyleEnergy:{basic:420,charged:90},membershipEnds:0}});
   testPluginEvent({plugin:'dps-meter',event:'game',data:{running:true}});
@@ -1157,6 +1158,12 @@ try{
   await (key?button.press(key):button.click());
   await shell.waitForFunction(n=>window.standbyPhotoCalls===n+1,count);
  };
+ assert.equal(await meter.locator('#nowPlaying').isChecked(),false);
+ assert.deepEqual(await shell.evaluate(()=>window.musicCalls),[]);
+ await meter.locator('#nowPlaying').check();
+ await shell.waitForFunction(()=>window.musicCalls.length===1&&window.musicCalls[0]===true);
+ await meter.locator('#nowPlaying').uncheck();
+ await shell.waitForFunction(()=>window.musicCalls.length===2&&window.musicCalls[1]===false);
  await choosePhoto();
  await meter.locator('#standby-crop').waitFor({state:'visible'});
  assert(await meter.locator('#crop-canvas').evaluate(canvas=>canvas.width>1&&canvas.height>1),'crop frame unavailable');
@@ -1173,7 +1180,7 @@ try{
  await meter.locator('#standby-crop').waitFor({state:'visible'});
  await meter.getByRole('button',{name:'Rotate 90°',exact:true}).click();
  await meter.getByRole('button',{name:'Apply crop',exact:true}).click();
- await meter.locator('#standby-restore').waitFor({state:'visible'});
+ await meter.locator('#standbyScene').waitFor({state:'visible'});
  assert.match(await standby.locator('.standby-wallpaper').getAttribute('src'),/^data:image\/webp;base64,/);
  const uploadedPortrait=await standby.locator('.standby-wallpaper').getAttribute('src');
  for(const scene of ['celestial','crimson','astral','jade']){
@@ -1197,8 +1204,7 @@ try{
  assert.equal(await liveSample.getAttribute('data-header-style'),'portrait');
  assert(await liveSample.locator('.meter-header').evaluate((e,src)=>getComputedStyle(e,'::before').backgroundImage.includes(src),uploadedPortrait),'Combat preview must use uploaded standby photo');
  await appearancePage('standby');
- await meter.getByRole('button',{name:'Restore default background'}).click();
- await meter.locator('#standby-restore').waitFor({state:'hidden'});
+ await meter.locator('#standbyScene').selectOption('original');
  assert.equal(await standby.locator('.standby-wallpaper').getAttribute('src'),'assets/standby.webp');
  await chooseLook('standby-silk');
  assert.match(await liveSample.locator('.meter-header').evaluate(e=>getComputedStyle(e,'::before').backgroundImage),/standby\.webp/);
@@ -1367,7 +1373,10 @@ try{
  // Primary decisions only. Opening a disclosure is one decision.
  // Raid: 11 controls intentionally allow direct Overview, Mechanics, Overlay and Voice tabs.
  // The content-preferences disclosure counts as one primary decision; its eight activity selectors are on demand.
- const budget={'cleric-helper':8,'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':16,'combat-pulse':22};
+ // DPS: the After combat section intentionally exposes both Return to Standby and
+ // Keep results across map changes instead of hiding the latter behind a disclosure.
+ // The direct Standby customization shortcut remains; Now Playing stays in Appearance.
+ const budget={'cleric-helper':8,'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':17,'combat-pulse':22};
  const counts={},regressionFailures=[];
  function recordFailure(scope,error){
   const detail={scope,error:String(error?.stack||error)};
@@ -1649,6 +1658,12 @@ try{
    await preview.locator('summary').click();await preview.evaluate(node=>{node.hidden=true;});
    await fineSummary.click();
   }
+  if(name==='dps-meter'){
+   assert(await frame.locator('#visibilityMode').isVisible(),'Return to Standby must be directly accessible');
+   assert(await frame.locator('#preserveEncounter').isVisible(),'Map-change result retention must be directly accessible');
+   assert(await frame.getByRole('button',{name:'Customize Standby Card ›',exact:true}).isVisible(),'Standby customization shortcut must remain accessible');
+   assert(await frame.locator('#nowPlaying').isHidden(),'Music opt-in belongs in Standby appearance, not primary overlay settings');
+  }
   const primary=frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible');
   const count=await primary.count();
   const duplicateIds=await frame.locator("body").evaluate(body=>{
@@ -1756,6 +1771,7 @@ try{
    const handlers={};window.testEvents=[];
    window.emitWidget=data=>{for(const f of handlers.widget||[])f(data)};
    window.emitWidgetLock=value=>{for(const f of handlers.locked||[])f(value)};
+   window.emitWidgetMusic=data=>{for(const f of handlers.companionMusic||[])f(data)};
    window.a2={on:(e,f)=>(handlers[e]||=[]).push(f),ready:async()=>true,now:()=>Date.now(),
     widget:{name:tag,post:async m=>window.testEvents.push(m),area:async r=>{if(tag==='event-timers')window.testEvents.push({area:r});},areas:async rs=>{if(tag==='event-timers')window.testEvents.push({areas:rs});},drag:async()=>{if(tag==='event-timers')window.testEvents.push({drag:true});}}};
   },tag);
@@ -2072,6 +2088,39 @@ try{
   await page.locator(".detail-resize").focus();const before=await page.locator(".hud").evaluate(e=>e.offsetHeight);await page.keyboard.press("ArrowUp");assert(await page.locator(".hud").evaluate((e,h)=>e.offsetHeight<h,before));await page.waitForFunction(()=>window.testEvents.some(e=>e.action==="details-save-size"&&e.size?.height>0));
   await page.evaluate(()=>emitWidgetLock(true));await page.locator(".detail-resize").waitFor({state:"hidden"});await page.evaluate(()=>emitWidgetLock(false));await page.locator(".detail-resize").waitFor({state:"visible"});await page.locator(".detail-resize").dblclick();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==="details-save-size"&&e.size===null));
   await page.getByRole('button',{name:'Close player details'}).click();await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='close-details'));
+ });
+ // Pointer activation must not latch the entire Standby card at hover opacity.
+ // Exercise actual clicks (not dispatchEvent), normal and stacked states,
+ // and retain readable keyboard focus without extra blur handlers.
+ await widget('dps-meter','meter',520,700,async page=>{
+  const kda={location:'Abyss',counts:{kill:3,death:1,assist:5},total:{kill:9,death:3,assist:12}};
+  const waitOpacity=expected=>page.waitForFunction(value=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-value)<.01,expected);
+  for(const stacked of [false,true]){
+   const token=stacked?102:101;
+   await page.evaluate(({stacked,kda,token})=>{
+    emitWidget({musicEnabled:true,standby:{name:'Test Cleric',job:'Cleric',power:126400,ping:90,...(stacked?{pvp:kda}:{})},accessories:stacked?{pvp:kda}:null,prefs:{width:320,scale:100,opacity:64,overall:80,standbyIdleOpacity:45,standbyHoverOpacity:100,motion:false}});
+    emitWidgetMusic({token,title:'Sample track',artist:'Sample artist',playing:true,previous:true,next:true,toggle:true});
+   },{stacked,kda,token});
+   const player=page.locator('.now-playing');await player.waitFor();
+   await page.mouse.move(510,690);
+   const idle=stacked?.75:.36;await waitOpacity(idle);
+   for(const [label,command] of [['Previous track','previous'],['Pause','pause'],['Next track','next']]){
+    const btn=player.getByRole('button',{name:label,exact:true});
+    await btn.click();await waitOpacity(.8);
+    await page.waitForFunction(({token,command})=>window.testEvents.some(e=>e.action==='music-control'&&e.token===token&&e.command===command),{token,command});
+    await page.mouse.move(510,690);await waitOpacity(idle);
+   }
+   // Navigate backward from Next to Pause with the keyboard. Unlike mouse
+   // focus, keyboard focus must keep the card readable after activation.
+   await page.keyboard.press('Shift+Tab');
+   const pause=player.getByRole('button',{name:'Pause',exact:true});
+   assert(await pause.evaluate(e=>e===document.activeElement&&e.matches(':focus-visible')),'Keyboard focus must stay visible');
+   await waitOpacity(.8);
+   await pause.press('Space');
+   assert(await pause.evaluate(e=>e===document.activeElement),'Music keyboard activation must preserve focus');
+   await waitOpacity(.8);
+   await page.evaluate(()=>document.activeElement?.blur());await waitOpacity(idle);
+  }
  });
  await widget('dps-meter','meter',520,560,async page=>{
   await page.evaluate(()=>emitWidget({standby:{name:'Test Cleric',job:'Cleric',power:126400,basic:420,cap:560,ping:90,averagePing:91},wallpaperRevision:3,prefs:{width:320,opacity:42,overall:80}}));

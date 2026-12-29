@@ -383,8 +383,6 @@
    guide("server-select","Community reports are enabled automatically. Select a server to refresh its reports.");
   }else if(target.disabled&&/^preset-(load|copy|delete|rename)$/.test(target.id)){
    guide("custom-preset","Choose a saved appearance first, or name and save the current look.");
-  }else if(target.id==="standby-restore"&&target.hidden){
-   guide("standby-image","The default background is already in use.");
   }else if(target.id==="preset-reapply"&&!target.getClientRects().length){
    guide("all-looks","Reapply becomes available after changing a preset.");
   }else if((target.id==="appearance-undo"||target.id==="appearance-before")&&(target.hidden||target.disabled)){

@@ -26,6 +26,7 @@ export function buildSettingsIndex(bundle){
   // Prefer the actual destination over duplicate buttons linking to the same tab.
   if(tab==="meter"&&["open-visuals","live","history-back","playerFilter","capture-frames","transfer-in","transfer-out","transfer-private","transfer-batch","transfer-text","manage-storage","history-search","history-sort","history-player","history-class","history-index"].includes(target))return;
   if((tab==="raid"&&target==="enabled")||(tab==="objective"&&["refresh-feed","age","avoidDuplicate"].includes(target))||(tab==="cube"&&["radar-enabled","radar"].includes(target))||(tab==="timers"&&target==="community")||(tab==="meter"&&["clear","clear-confirm","standbyInfo","appearance-preview"].includes(target)))return;
+  if(target==="nowPlaying"){label="Now Playing";desc="Spotify Spicetify YouTube Music YTM Pear Desktop music player";}
   if(Object.hasOwn(captions,target))label=captions[target];
   if(tab==="meter"&&target.startsWith("theme-"))label+=" appearance by activity";
   const key=tab+":"+kind+":"+target;if(seen.has(key))return;seen.add(key);

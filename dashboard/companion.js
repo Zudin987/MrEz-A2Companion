@@ -1083,6 +1083,7 @@ const quickPages=[{tab:"pve-stat",name:"PvE Stat Check",desc:"Accuracy critical 
  {"tab":"timers","name":"Event reminders and server settings","desc":"pin sound chime lead minutes community manual server","task":"focus:timer-options"},
  {"tab":"performance","name":"Performance recording and overlay","desc":"FPS sample daily stats ping lock administrator","task":"focus:perf-record"},
  {tab:"meter",name:"Crop standby photo",desc:"image background card",task:"meter-standby"},
+ {tab:"meter",name:"Now Playing",desc:"Spotify Spicetify Pear Desktop YouTube Music YTM music player",task:"control-id:nowPlaying"},
  {tab:"meter",name:"Appearance presets",desc:"Visual Studio meter bars",task:"meter-appearance"},
  {tab:"performance",name:"Export daily CSV",desc:"ping FPS history",task:"csv"},
  {tab:"preferences",name:"Overlay recovery",desc:"missing off-screen windows",task:"recovery"},
