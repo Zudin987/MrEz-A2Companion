@@ -76,3 +76,49 @@ fn companion_dummy_confirmed_roster_transitions() {
     hit(103,901,t+80,false);
     assert!(s.companion_meter_snapshot().is_none());
 }
+
+
+// Mid-instance roster recovery must use the same strict local DBID/server
+// proof for wipe detection as for DPS capture; a local-only death isn't a wipe.
+#[cfg(test)]
+#[test]
+fn companion_mid_instance_roster_wipe_requires_verified_local_identity() {
+    let s=DataStorage::new();
+    s.enable_companion_mode();
+    s.set_companion_meter(true);
+    s.set_companion_meter_policy(&serde_json::json!({"scope":"party","targets":"all"}));
+    s.set_local_identity_from_game(101,Some("Own".into()));
+    s.note_self_server(1);
+    s.note_local_dbid(123);
+    s.note_map_load(600081);
+    s.append_nickname_authoritative(101,"Own");
+    s.append_nickname_authoritative(102,"Ally");
+    s.set_party_roster(vec![
+        ("Own".into(),PartyMember{slot:1,server_id:1,dbid:123,..Default::default()}),
+        ("Ally".into(),PartyMember{slot:2,server_id:1,dbid:456,..Default::default()})
+    ],true);
+    s.append_mob(901,2301038);
+    s.register_boss(901);
+    let t=now_ms();
+    for actor in [101,102] {
+        let mut p=ParsedDamagePacket::new();
+        p.set_actor_id(actor);p.set_target_id(901);p.set_skill_code(17010000);
+        p.set_damage(100);p.set_timestamp(t);s.append_damage(p);
+    }
+    assert_eq!(s.companion_meter_snapshot().unwrap()["total"],200);
+    {
+        let mut inner=s.inner.write();
+        inner.self_in_roster=false;
+        inner.local_dbid=Some(999);
+        assert!(!companion_roster_ready(&inner));
+        companion_health(&mut inner,101,true);
+        assert_ne!(inner.companion_meter.as_ref().unwrap().snapshot(now_ms()).unwrap()["outcome"],"wipe");
+        companion_health(&mut inner,101,false);
+        inner.local_dbid=Some(123);
+        assert!(companion_roster_ready(&inner));
+        companion_health(&mut inner,101,true);
+        assert_ne!(inner.companion_meter.as_ref().unwrap().snapshot(now_ms()).unwrap()["outcome"],"wipe");
+        companion_health(&mut inner,102,true);
+    }
+    assert_eq!(s.companion_meter_snapshot().unwrap()["outcome"],"wipe");
+}
