@@ -156,3 +156,68 @@ console.log("PASS Player Details auto-fit: grow-only live geometry, no height ac
  assert(!Object.hasOwn(reply.values,"retention"));
  console.log("PASS display transfer isolates tracking, storage and layout scope");
 }
+
+// Workspace polling is visible-only, including native tray hiding even when the
+// browser document reports "visible". Repeated show/hide must not leak timers.
+{
+ const src=fs.readFileSync(new URL("../dashboard/companion.js",import.meta.url),"utf8");
+ const snippet=src.slice(src.indexOf("let refreshTimer=null,"),src.indexOf("void start();",src.indexOf("let refreshTimer=null,")));
+ let id=0,refreshes=0;const timers=new Map(),document={hidden:false};
+ const env={bootReady:false,closed:false,workspaceHidden:false,document,refreshing:false,lastList:123,refresh:()=>refreshes++,setInterval:(fn,ms)=>{assert.equal(ms,3000);timers.set(++id,fn);return id;},clearInterval:id=>timers.delete(id)};
+ const {sync,request,finish}=vm.runInNewContext(snippet+"\n({sync:syncRefreshTimer,request:requestVisibleRefresh,finish:finishRefresh})",env);
+ sync();assert.equal(timers.size,0);
+ env.bootReady=true;sync();sync();assert.equal(timers.size,1);
+ [...timers.values()][0]();assert.equal(refreshes,1);
+ for(let i=0;i<100;i++){env.workspaceHidden=true;sync();assert.equal(timers.size,0);env.workspaceHidden=false;sync();assert.equal(timers.size,1)}
+ document.hidden=true;sync();assert.equal(timers.size,0);
+ document.hidden=false;env.workspaceHidden=true;sync();assert.equal(timers.size,0);
+ env.workspaceHidden=false;sync();assert.equal(timers.size,1);
+ // A restore arriving during an in-flight read must get exactly one immediate
+ // follow-up rather than a status panel waiting for another interval.
+ env.refreshing=true;env.lastList=123;request();request();assert.equal(refreshes,1);
+ assert.equal(env.lastList,0);env.lastList=456;finish();assert.equal(refreshes,2);assert.equal(env.lastList,0);
+ finish();assert.equal(refreshes,2);
+ env.refreshing=true;request();env.workspaceHidden=true;sync();finish();assert.equal(refreshes,2,"no catch-up while hidden");
+ env.workspaceHidden=false;sync();request();assert.equal(refreshes,3);
+ env.closed=true;sync();assert.equal(timers.size,0);request();assert.equal(refreshes,3);
+ assert.match(src,/"companion-hidden"[^\n]+syncRefreshTimer\(\)/);
+ assert.match(src,/"settings-shown"[^\n]+syncRefreshTimer\(\);requestVisibleRefresh\(\)/);
+ assert.match(src,/"visibilitychange"[^\n]+syncRefreshTimer\(\)/);
+ assert.match(src,/"pagehide"[^\n]+syncRefreshTimer\(\)/);
+}
+console.log("PASS workspace visible-only polling, coalesced immediate tray restore and teardown");
+
+// Exercise the actual cooldown sample/watchdog and native subscriptions with
+// a fake clock. Neither hiding the settings tab nor frequent valid samples
+// can kill its live background alerts or create extra recurring timers.
+{
+ const src=fs.readFileSync(new URL("../assistants/cooldown-tracker/plugin.js",import.meta.url),"utf8");
+ const index=src.slice(src.indexOf("const activeIndexes="),src.indexOf("function change(g,"));
+ const watchdog=src.slice(src.indexOf("let trackerWatch=null"),src.indexOf("\nfor(const g of groups){\n $(g.search)"));
+ let now=10000,id=0,clears=0;
+ const timers=new Map(),events=new Map(),windowEvents=new Map(),seen=[];
+ const env={live:{game:false,identity:"",rows:[],buffs:[]},modes:{cooldowns:true,buffs:true},groups:[],
+  a2:{on:(n,f)=>events.set(n,f)},window:{addEventListener:(n,f)=>windowEvents.set(n,f),comboController:{sample:data=>seen.push(data)}},visible:false,
+  Date:{now:()=>now},setTimeout:(fn,ms)=>{timers.set(++id,{fn,due:now+ms});return id;},clearTimeout:id=>timers.delete(id),
+  clearSpeech:()=>clears++,render:()=>{}};
+ const active=vm.runInNewContext(index+"\nactive",env);
+ vm.runInNewContext(watchdog,env);
+ const skill={id:1,name:"Skill",remaining:2000},packet={game:true,identity:"a",rows:[skill],buffs:[{id:1,name:"Buff",remaining:3000}]};
+ const send=data=>events.get("companionCooldowns")(data);
+ const advance=t=>{while(true){const next=[...timers].sort((a,b)=>a[1].due-b[1].due)[0];if(!next||next[1].due>t)break;now=next[1].due;timers.delete(next[0]);next[1].fn()}now=t;};
+ assert.equal(timers.size,0,"no idle timer");
+ send(packet);assert.equal(timers.size,1);
+ const first=active({key:"cooldowns"});assert.equal(first.get("1"),skill);assert.equal(active({key:"cooldowns"}),first);
+ assert.notEqual(active({key:"buffs"}),first);
+ for(let i=1;i<=20;i++){advance(10000+i*200);send(packet);assert.equal(timers.size,1)}
+ assert.notEqual(active({key:"cooldowns"}),first);
+ advance(18500);assert.equal(seen.at(-1).game,true,"4500ms is still fresh");
+ advance(18501);assert.equal(seen.at(-1).game,true,"do not expire between the original one-second polls");
+ advance(18999);assert.equal(seen.at(-1).game,true);
+ advance(19000);assert.equal(seen.at(-1).game,false);assert.equal(timers.size,0);
+ send(packet);events.get("game")({running:false});assert.equal(timers.size,0);assert.equal(seen.at(-1).game,false);
+ send(packet);windowEvents.get("pagehide")();assert.equal(timers.size,0);
+ const count=seen.length;send(packet);advance(100000);assert.equal(seen.length,count);
+ assert(clears>=3);
+}
+console.log("PASS cooldown sample index reuse, original live stale-check cadence, idle sleep, disconnect, and disposal");

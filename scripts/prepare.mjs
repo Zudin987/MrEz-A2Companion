@@ -2281,6 +2281,70 @@ prepared.set(matchupPath,pvpPatch.matchup);
  appSource=replaceOnce(appSource,'            // The layout editor: a piece let go snaps into place.','            if matches!(event,tauri::WindowEvent::ScaleFactorChanged{..}){crate::plugins::widgets::companion_recover_display_change(window.app_handle(),window.label());}\n            // The layout editor: a piece let go snaps into place.','event-driven display recovery');
  prepared.set(appKey,appSource);
 }
+// Session identity comes from an observed dungeon map load, never a time-gap guess.
+{
+ let d=prepared.get(dataPath);
+ d=replaceOnce(d,'    zone_generation: u64,','    zone_generation: u64,\n    companion_visit_id: Option<String>,','dungeon visit identity');
+ d=replaceOnce(d,'                zone_generation: 0,','                zone_generation: 0,\n                companion_visit_id: None,','dungeon visit default');
+ d=replaceOnce(d,'        inner.zone_generation += 1;',`        inner.zone_generation += 1;
+        inner.companion_visit_id=if inner.companion_mode&&(600_000..700_000).contains(&map_id){
+            static VISIT_SEQ:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+            Some(format!("{}-{}-{}",now_ms(),std::process::id(),VISIT_SEQ.fetch_add(1,std::sync::atomic::Ordering::Relaxed)))
+        }else{None};`,'observed dungeon visit boundary');
+ d=replaceOnce(d,'        inner.login_started=Some(now_ms());','        inner.login_started=Some(now_ms());\n        inner.companion_visit_id=None;','invalidate previous visit on login');
+ d=replaceOnce(d,'        view["mapId"]=serde_json::json!(inner.current_map_id);','        view["mapId"]=serde_json::json!(inner.current_map_id);\n        if let Some(visit)=inner.companion_visit_id.as_ref(){view["visitId"]=serde_json::json!(visit);}','attach visit to encounter snapshot');
+ d+=fs.readFileSync(path.join(root,'native/companion_visit_tests.rs'),'utf8');
+ prepared.set(dataPath,d);
+}
+// Read-only boolean enablement checks occur on movement, cooldown and cast
+// packets as well as the heartbeat. Avoid allocating an ID Vec/String for a
+// predicate; the disabled set and loaded registry remain the source of truth.
+{
+ let p=prepared.get(pluginPath);
+ p=replaceOnce(p,'    fn on_ids(&self, keep: impl Fn(&Loaded) -> bool) -> Vec<String> {',`    fn is_on(&self,id:&str)->bool {
+        let off=self.off.read().unwrap_or_else(|p|p.into_inner());
+        if off.contains(id){return false;}
+        let loaded=self.loaded.read().unwrap_or_else(|p|p.into_inner());
+        loaded.iter().any(|entry|entry.manifest.id==id)
+    }
+
+    fn on_ids(&self, keep: impl Fn(&Loaded) -> bool) -> Vec<String> {`,'allocation-free assistant check');
+ p=replaceOnce(p,'    host(app).is_ok_and(|h| !h.on_ids(|l| l.manifest.id == id).is_empty())','    app.try_state::<Arc<PluginHost>>().is_some_and(|host|host.is_on(id))','boolean assistant check');
+ p=replaceOnce(p,'&& plugin_on(app,"cleric-helper"){if let Some(s)=app.try_state','&& self.is_on("cleric-helper"){if let Some(s)=app.try_state','cleric movement gate');
+ p=replaceOnce(p,'if opcode==[2,0x38] && plugin_on(app,"dps-meter")','if opcode==[2,0x38] && self.is_on("dps-meter")','meter cast gate');
+ p=replaceOnce(p,'if companion_cooldowns::wanted(opcode) && plugin_on(app,"heal-alert")','if companion_cooldowns::wanted(opcode) && self.is_on("heal-alert")','cooldown packet gate');
+ p+=`
+#[cfg(test)]
+#[test]
+fn companion_plugin_enablement_matches_registry(){
+    let host=PluginHost::default();
+    let entries=["dps-meter","cleric-helper","heal-alert"];
+    {
+        let mut loaded=host.loaded.write().unwrap();
+        for id in entries {
+            loaded.push(Loaded {
+                manifest:serde_json::from_value(serde_json::json!({"id":id,"name":id,"version":"1.0.0","apiVersion":1})).unwrap(),
+                dir:PathBuf::new(),decoders:Vec::new(),decoder_index:Default::default(),reviewed:false
+            });
+        }
+    }
+    for mask in 0..8 {
+        {
+            let mut off=host.off.write().unwrap();
+            off.clear();
+            for (i,id) in entries.iter().enumerate(){if mask&(1<<i)!=0{off.insert(id.to_string());}}
+        }
+        for id in ["dps-meter","cleric-helper","heal-alert","missing"] {
+            assert_eq!(host.is_on(id),!host.on_ids(|l|l.manifest.id==id).is_empty());
+        }
+    }
+    host.off.write().unwrap().clear();
+    host.loaded.write().unwrap().clear();
+    assert!(!host.is_on("dps-meter"));
+}
+`;
+ prepared.set(pluginPath,p);
+}
 brandRuntime(upstream,prepared);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

@@ -14,7 +14,15 @@ const outputModes=[["none","No output"],["timer","Timer only"],["popup","Popup o
 const outputMode=v=>["timer","popup","tts"].filter(k=>k==="timer"?v?.timer!==false:!!v?.[k]).join(",")||"none";
 const outputPatch=mode=>Object.fromEntries(["timer","popup","tts"].map(k=>[k,mode.split(",").includes(k)]));
 const selected=g=>Object.entries(config(g)).filter(([,v])=>v?.selected).slice(0,8);
-const active=g=>new Map((g.key==="cooldowns"?live.rows:live.buffs).map(r=>[String(r.id),r]));
+// Both alert handling and overlay/settings rendering look up the same sample.
+// Reuse its index until that group's rows are replaced (including mode toggles).
+const activeIndexes=new WeakMap();
+function active(g){
+ const rows=g.key==="cooldowns"?live.rows:live.buffs;
+ let index=activeIndexes.get(rows);
+ if(!index){index=new Map(rows.map(r=>[String(r.id),r]));activeIndexes.set(rows,index);}
+ return index;
+}
 function persistTracker(g){if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));render();}
 function change(g,id,key,value,name,commit=true){
  if(!live.identity)return;
@@ -195,11 +203,32 @@ function render(){if(!ready)return;
   const chip=document.createElement("span");chip.className="ux-sample";chip.textContent=name;row.append(chip);
  }row.style.opacity=String(Math.max(.6,prefs.opacity/100));return row;}));}}if(visible)Companion.put($("tracking-status"),!modes.cooldowns&&!modes.buffs?"Tracking disabled · enable a mode above":!live.game?"Waiting for AION 2":!live.identity?"Waiting for live character data":[modes.cooldowns&&("Cooldowns · "+selected(groups[0]).length+"/8"),modes.buffs&&("Buffs · "+selected(groups[1]).length+"/8")].filter(Boolean).join("   /   "));for(const g of groups){$(g.option).hidden=!modes[g.key];settings(g);const map=active(g);const rows=selected(g).filter(([,c])=>c.timer!==false).map(([id,c])=>{const r=map.get(id),charge=g.key==="cooldowns"&&isCharge(r);return {id,name:g.known.get(id)||c.name||id,time:entryState(g,id,r),pending:!r&&!g.known.has(id),kind:g.key==="buffs"?"buff":charge?"charge":"skill",estimated:r?.estimated===true,charges:charge?r?.charges:null,max:charge?r?.max:null,next:charge?r?.next:null,remaining:r?.remaining,stacks:g.key==="buffs"?r?.stacks:null,known:!!r};});const notice=g.until>Date.now()?g.notice:null;const persistent=prefs.overlay&&rows.length>0;void g.overlay(modes[g.key]&&live.game&&live.identity&&(persistent||notice)?{title:persistent?g.title:(g.key==="buffs"?"Buff alert":"Skill alert"),rows:persistent?rows:[],layout:g.key==="cooldowns"?prefs.cooldownLayout:prefs.buffLayout,opacity:prefs.opacity,notice}:null)}}
 function clear(g){g.review.replaceChildren();g.suggest.hidden=true;discoverPending.delete(g.key);latestDiscovered.delete(g.key);Companion.put($(g.key==="buffs"?"buff-discovery":"skill-discovery"),"");clearTimeout(g.noticeTimer);g.expired?.clear();g.observed=null;g.uses?.clear();g.known.clear();g.previous.clear();g.notice=null;g.until=0;$(g.list).dataset.ids="!";}
+// Stop the watchdog when offline, but preserve the original one-second check
+// cadence while live. Expiring at an exact 4501 ms deadline could clear alerts
+// earlier than the former periodic check during brief packet gaps.
+let trackerWatch=null,trackerDisposed=false;
+const trackerWatchEpoch=Date.now();
+function stopTrackerWatch(){if(trackerWatch!==null){clearTimeout(trackerWatch);trackerWatch=null;}}
+function scheduleTrackerCheck(){
+ const elapsed=Math.max(0,Date.now()-trackerWatchEpoch);
+ trackerWatch=setTimeout(checkTrackerFreshness,1000-elapsed%1000);
+}
+function checkTrackerFreshness(){
+ trackerWatch=null;
+ if(trackerDisposed||!live.game)return;
+ if(Date.now()-(live.sampledAt||0)>4500)sample({game:false,identity:"",rows:[],buffs:[]});
+ else scheduleTrackerCheck();
+}
+function syncTrackerWatch(){
+ if(trackerDisposed||!live.game)stopTrackerWatch();
+ else if(trackerWatch===null)scheduleTrackerCheck();
+}
 function sample(data){
- if(!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
+ if(trackerDisposed||!data||typeof data.game!=="boolean"||typeof data.identity!=="string"||!Array.isArray(data.rows))return;
  if(data.identity!==live.identity||!data.game||data.dead===true||Date.now()-(live.sampledAt||Date.now())>4500){for(const g of groups)clear(g);clearSpeech()}
  const valid=r=>r&&Number.isSafeInteger(r.id)&&r.id>0&&typeof r.name==="string"&&Number.isFinite(r.remaining)&&r.remaining>=0;
  live={...data,casts:modes.cooldowns&&Array.isArray(data.casts)?data.casts:[],hits:modes.cooldowns&&Array.isArray(data.hits)?data.hits.slice(0,128):[],buffTriggers:modes.buffs&&Array.isArray(data.buffTriggers)?data.buffTriggers.slice(0,128):[],sampledAt:Date.now(),rows:modes.cooldowns?data.rows.filter(valid).slice(0,128):[],buffs:modes.buffs&&Array.isArray(data.buffs)?data.buffs.filter(valid).slice(0,128):[]};
+ syncTrackerWatch();
  const ended=new Set(modes.buffs&&Array.isArray(data.endedBuffs)?data.endedBuffs.slice(0,128):[]);
  if(live.game&&live.identity)for(const g of groups){
   if(!modes[g.key])continue;
@@ -241,7 +270,7 @@ function sample(data){
  }
  window.comboController?.sample(live);render();
 }
-a2.on("companionCooldowns",sample);a2.on("game",data=>{if(data?.running===false&&live.game)sample({game:false,identity:"",rows:[],buffs:[]})});const trackerWatch=setInterval(()=>{if(live.game&&Date.now()-(live.sampledAt||0)>4500)sample({game:false,identity:"",rows:[],buffs:[]});},1000);window.addEventListener("pagehide",()=>{clearInterval(trackerWatch);clearSpeech();for(const g of groups)clearTimeout(g.noticeTimer);},{once:true});a2.on("visible",v=>{visible=v!==false;if(visible){for(const g of groups)settings(g,true);render()}});
+a2.on("companionCooldowns",sample);a2.on("game",data=>{if(data?.running===false&&live.game)sample({game:false,identity:"",rows:[],buffs:[]})});window.addEventListener("pagehide",()=>{trackerDisposed=true;stopTrackerWatch();clearSpeech();for(const g of groups)clearTimeout(g.noticeTimer);},{once:true});a2.on("visible",v=>{visible=v!==false;if(visible){for(const g of groups)settings(g,true);render()}});
 for(const g of groups){
  $(g.search).addEventListener("input",()=>settings(g,true));$(g.list+"-selected-only").addEventListener("change",()=>settings(g,true));
  $(g.list).addEventListener("focusout",()=>queueMicrotask(()=>{if(g.deferred&&!$(g.list).contains(document.activeElement))settings(g,true)}));
