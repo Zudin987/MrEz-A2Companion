@@ -2271,6 +2271,21 @@ const pvpPatch=applyCompanionPvp(prepared.get(dataPath),
 prepared.set(dataPath,pvpPatch.data);
 prepared.set(kdaPath,pvpPatch.kda);
 prepared.set(matchupPath,pvpPatch.matchup);
+// Session identity comes from an observed dungeon map load, never a time-gap guess.
+{
+ let d=prepared.get(dataPath);
+ d=replaceOnce(d,'    zone_generation: u64,','    zone_generation: u64,\n    companion_visit_id: Option<String>,','dungeon visit identity');
+ d=replaceOnce(d,'                zone_generation: 0,','                zone_generation: 0,\n                companion_visit_id: None,','dungeon visit default');
+ d=replaceOnce(d,'        inner.zone_generation += 1;',`        inner.zone_generation += 1;
+        inner.companion_visit_id=if inner.companion_mode&&(600_000..700_000).contains(&map_id){
+            static VISIT_SEQ:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+            Some(format!("{}-{}-{}",now_ms(),std::process::id(),VISIT_SEQ.fetch_add(1,std::sync::atomic::Ordering::Relaxed)))
+        }else{None};`,'observed dungeon visit boundary');
+ d=replaceOnce(d,'        inner.login_started=Some(now_ms());','        inner.login_started=Some(now_ms());\n        inner.companion_visit_id=None;','invalidate previous visit on login');
+ d=replaceOnce(d,'        view["mapId"]=serde_json::json!(inner.current_map_id);','        view["mapId"]=serde_json::json!(inner.current_map_id);\n        if let Some(visit)=inner.companion_visit_id.as_ref(){view["visitId"]=serde_json::json!(visit);}','attach visit to encounter snapshot');
+ d+=fs.readFileSync(path.join(root,'native/companion_visit_tests.rs'),'utf8');
+ prepared.set(dataPath,d);
+}
 // Read-only boolean enablement checks occur on movement, cooldown and cast
 // packets as well as the heartbeat. Avoid allocating an ID Vec/String for a
 // predicate; the disabled set and loaded registry remain the source of truth.

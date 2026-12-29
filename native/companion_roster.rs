@@ -45,7 +45,7 @@ fn companion_health(inner:&mut Inner,id:i32,dead:bool){
     let member=companion_member(inner,id).map(str::to_owned);
     let mut roster=Vec::new();
     if dead&&member.is_some(){
-        if inner.self_in_roster&&inner.party_members.len()<=32{
+        if companion_roster_ready(inner)&&inner.party_members.len()<=32{
             roster.extend(inner.party_members.keys().cloned());
         }else if inner.party_members.is_empty()&&inner.local_player_id==Some(i64::from(id)){
             roster.extend(member.iter().cloned());

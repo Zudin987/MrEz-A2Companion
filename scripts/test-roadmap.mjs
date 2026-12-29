@@ -231,3 +231,29 @@ for(const [side,prefix,three,six,extra] of [
 assert.deepEqual(pinsFor("minimal"),["festival-elyos","invasion-elyos"]);
 assert.deepEqual(pinsFor("all"),Array.from(timerPresetData.items,i=>i.id));
 console.log("PASS faction Minmax timer presets include exactly Recommended plus all 3h/6h bosses");
+
+
+// Automatic groups must never fall back to a time-gap estimate for modern records.
+const autoA={...visitA,visitId:"1700000000000-321-1",npc:7,captureScope:"party",partySize:2,groupCoverage:true};
+const autoB={...visitB,visitId:autoA.visitId,npc:8,captureScope:"party",partySize:2,groupCoverage:true};
+const otherVisit={...autoB,id:"new-visit",visitId:"1700000000001-321-2"};
+const autoGroup=m.automaticVisit([autoB,otherVisit,autoA],autoA);
+assert.equal(autoGroup.records.length,2);
+assert.equal(autoGroup.included.length,2);
+assert.equal(autoGroup.clears,1);
+assert.equal(autoGroup.wipes,1);
+assert.equal(autoGroup.dps,200);
+assert.equal(m.suggestedVisit([autoA,autoB],autoA),null);
+assert.equal(m.automaticVisit([autoA,autoB],autoA,autoA.id),null);
+assert.equal(m.automaticVisit([autoA,autoB],autoA,autoB.id).records.length,1);
+for(const mismatch of [{serverId:3},{ownName:"Other"},{ownClass:"other"},{importOrigin:"external"},{runLabel:"manual"},{autoRunExcluded:true},{mapId:600003},{visitId:undefined},{visitId:"bad"}]){
+ assert.equal(m.automaticVisit([autoA,{...autoB,...mismatch}],autoA).records.length,1);
+}
+for(const incomplete of [{groupCoverage:false},{groupCoverage:undefined},{initialHpPercent:20},{outcome:undefined},{unresolvedActors:1}]){
+ const g=m.automaticVisit([autoA,{...autoB,...incomplete}],autoA);
+ assert.equal(g.records.length,2);
+ assert.equal(g.included.length,1);
+}
+assert.equal(m.automaticVisit([autoA],{...autoA,autoRunExcluded:true}),null);
+assert.equal(m.suggestedVisit([visitA,{...visitB,visitId:autoA.visitId}],visitA),null);
+console.log("PASS automatic dungeon groups: observed visit boundaries, overrides, source and identity isolation, incomplete capture exclusion");
