@@ -1959,7 +1959,7 @@ try{
   await page.setViewportSize({width:480,height:300});
   await page.evaluate(eventIcons=>emitWidget({size:'normal',motion:true,rows:eventIcons.map((icon,i)=>({id:'diamond-'+i,name:icon,icon,time:'3m 00s'}))}),eventIcons);
   await page.waitForFunction(()=>{const imgs=[...document.querySelectorAll('.event-tile img:not([hidden])')];return imgs.length===7&&imgs.every(i=>i.complete&&i.naturalWidth>0)});
-  assert.equal(await page.locator('.event-strip').evaluate(e=>getComputedStyle(e).opacity),'0.7');
+  assert.equal(await page.locator('.event-strip').evaluate(e=>getComputedStyle(e).opacity),'0.65');
   assert(await page.locator('.event-tile .event-icon').evaluateAll(es=>es.every(e=>getComputedStyle(e,'::before').animationName==='event-rim-pulse')));
   await fits(page.locator('.hud'),page,'diamond event icons');
 
