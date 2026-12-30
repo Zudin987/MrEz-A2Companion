@@ -176,6 +176,7 @@ const EVENTS = [
     "id": "artifact",
     "kind": "event",
     "name": "Artifact Siege",
+    "area": "Lower Abyss",
     "side": null,
     "days": [
       4,
@@ -234,6 +235,14 @@ const EVENTS = [
   {"id":"boss-executor-tamasa","kind":"boss","name":"Executor Tamasa","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
   {"id":"boss-executor-argo","kind":"boss","name":"Executor Argo","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
   {"id":"boss-executor-kaira","kind":"boss","name":"Executor Kaira","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
+  // Global Dec 30: published regional wall-clock starts only; no inferred duration,
+  // preparation phase or inherited Lower Abyss server-group offset.
+  {"id":"abyss-outland","kind":"event","name":"Abyss Outland","area":"Outland","side":null,"days":[0,1,2,3,4,5,6],"starts":[670,700,730,760,790,820,1210,1240,1270,1300,1330,1360,1390,1420],"minutes":0,"startOnly":true},
+  {"id":"artifact-middle","kind":"event","name":"Middle Abyss Artifact Siege","area":"Middle Abyss","side":null,"days":[4,6],"starts":[1260],"minutes":0,"startOnly":true},
+  {"id":"boss-middle-nahma","kind":"boss","name":"Enraged Guardian Lord Nahma","area":"Middle Abyss","side":null,"days":[0,5],"starts":[1260],"minutes":0,"startOnly":true},
+  {"id":"boss-middle-ducal","kind":"boss","name":"Turncoat Ducal","area":"Middle Abyss","side":null,"days":[4,6],"starts":[1290],"minutes":0,"startOnly":true},
+  {"id":"boss-middle-dramos","kind":"boss","name":"Executioner Dramos","area":"Middle Abyss","side":null,"days":[4,6],"starts":[1290],"minutes":0,"startOnly":true},
+  {"id":"boss-middle-marakha","kind":"boss","name":"Ravager Marakha","area":"Middle Abyss","side":null,"days":[4,6],"starts":[1290],"minutes":0,"startOnly":true},
   {
     "id": "rift",
     "kind": "event",
