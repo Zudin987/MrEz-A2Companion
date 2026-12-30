@@ -70,7 +70,7 @@ function update(){
  for(const b of document.querySelectorAll("[data-placement]"))b.setAttribute("aria-pressed",String(b.dataset.placement===prefs.displayMode));
  for(const b of document.querySelectorAll("[data-palette]")){b.setAttribute("aria-pressed",String(b.dataset.palette===prefs.colorTheme));if(b.dataset.palette==="Custom")b.querySelectorAll("i").forEach((dot,i)=>dot.style.backgroundColor=prefs[["normalColor","criticalColor","strongColor","heavyColor"][i]]);}
  for(const b of document.querySelectorAll("[data-party-palette]")){b.setAttribute("aria-pressed",String(b.dataset.partyPalette===prefs.partyColorTheme));if(b.dataset.partyPalette==="Custom")b.querySelectorAll("i").forEach((dot,i)=>dot.style.backgroundColor=prefs[["partyNormalColor","partyCriticalColor"][i]]);}
- $("personal-colors").hidden=prefs.colorTheme!=="Custom";$("party-colors").hidden=prefs.partyColorTheme!=="Custom";
+ for(const [id,theme] of [["personal-colors",prefs.colorTheme],["party-colors",prefs.partyColorTheme]]){const details=$(id);details.hidden=theme!=="Custom";if(details.hidden)details.open=false;}
  const customNote=$("pulse-custom-active");if(customNote)customNote.hidden=prefs.preset!=="Custom"||prefs.flowAnchor;
  const frequencyNote=controls.get("partyMode").closest(".pulse-control").querySelector("small");frequencyNote.textContent=({Rare:"Standout hits",Balanced:"Important hits and skill totals",Frequent:"More active combat highlights"})[prefs.partyFrequency];
  const relevant=[["layout",!P.fixed(prefs)],["normalColor",prefs.colorTheme==="Custom"],["criticalColor",prefs.colorTheme==="Custom"],["strongColor",prefs.colorTheme==="Custom"],["heavyColor",prefs.colorTheme==="Custom"]];
@@ -95,6 +95,7 @@ async function changed(key,value){
  if(key==="shakeStrength")prefs.impactShake=value===0?"Off":"Adaptive";
  if(["normalColor","criticalColor","strongColor","heavyColor"].includes(key))prefs.colorTheme="Custom";
  if(!key.startsWith("party")&&!["overlay","lock","scale","opacity","duration","shakeStrength","reducedMotion"].includes(key))prefs.preset="Custom";
+ if(value==="Custom"&&(key==="colorTheme"||key==="partyColorTheme"))$(key==="colorTheme"?"personal-colors":"party-colors").open=true;
  prefs=P.simplifyLook(prefs);if(key.startsWith("party")){history=history.filter(h=>!h.party);partyAck=seq;}else if(key==="overlay"&&!value){history=history.filter(h=>h.party);acknowledged=seq;}update();clearPreviewQueue();engine.clear();void save(prefs);send();if(visible)sample(true);if(key==="partyMode"||key==="partyEnabled")syncPreview();
 }
 function control(parent,spec){
@@ -155,7 +156,7 @@ for(const [index,name] of tabs.entries()){
   }
   const colorKeys=name==="Personal"?["normalColor","criticalColor","strongColor","heavyColor"]:["partyNormalColor","partyCriticalColor"];
   for(const key of keys.filter(k=>!colorKeys.includes(k)))control(grid,specs.get(key));
-  if(title==="Appearance"){const custom=document.createElement("details"),summary=document.createElement("summary"),colors=document.createElement("div");custom.id=name==="Personal"?"personal-colors":"party-colors";summary.textContent="Custom colors";colors.className="pulse-settings";custom.className="pulse-color-details";custom.open=true;custom.append(summary,colors);grid.append(custom);for(const key of colorKeys)control(colors,specs.get(key));}
+  if(title==="Appearance"){const custom=document.createElement("details"),summary=document.createElement("summary"),colors=document.createElement("div");custom.id=name==="Personal"?"personal-colors":"party-colors";summary.textContent="Custom colors";colors.className="pulse-settings";custom.className="pulse-color-details";custom.open=false;custom.append(summary,colors);grid.append(custom);for(const key of colorKeys)control(colors,specs.get(key));}
  }
  const prefix=name==="Personal"?"pulse-custom":"party-custom",custom=document.createElement("details");custom.className="pulse-group pulse-custom";custom.innerHTML='<summary>Saved looks</summary><div class="pulse-custom-row"><input id="'+prefix+'-name" maxlength="32" placeholder="Look name" aria-label="Look name"><button type="button" id="'+prefix+'-save">Save current</button></div><div class="pulse-custom-row"><select id="'+prefix+'-list" aria-label="Saved looks"></select><button type="button" id="'+prefix+'-load">Apply</button><button type="button" id="'+prefix+'-rename">Rename</button><button type="button" id="'+prefix+'-delete">Delete</button></div>';section.append(custom);
  const footer=document.createElement("div"),reset=document.createElement("button");footer.className="pulse-channel-footer";reset.type="button";reset.id=name==="Personal"?"reset-personal":"reset-party";reset.textContent=name==="Personal"?"Reset personal settings":"Reset party settings";
