@@ -60,6 +60,15 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  assert.equal(start(outland,1506,"2026-12-31T14:40:09Z"),"2027-01-01T02:10:00.000Z");
  for(const e of group.filter(e=>e.kind==="boss"&&e!==nahma)){assert.deepEqual(Array.from(e.days),[4,6]);assert.equal(start(e,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:30:00.000Z");}
  const old=events.find(e=>e.id==="artifact");assert.equal(start(old,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:10:00.000Z");
+ const stamp=Date.parse("2026-12-31T11:00:00Z"),fallback={at:stamp+3600000},dead={state:"dead",seen:stamp-1000,at:stamp+7200000},up={state:"up",seen:stamp-1000};
+ assert.equal(logic.middleBossState([undefined],fallback,stamp,true).at,fallback.at);
+ assert.equal(logic.middleBossState([up],fallback,stamp,true).label,"Alive");
+ assert.equal(logic.middleBossState([up],fallback,stamp,false).source,"Server schedule");
+ assert.equal(logic.middleBossState([{...up,seen:stamp-46000}],fallback,stamp,true).active,false);
+ assert.equal(logic.middleBossState([dead],fallback,stamp,true).at,dead.at);
+ assert.equal(logic.middleBossState([dead,undefined],fallback,stamp,true).at,fallback.at);
+ assert.equal(logic.middleBossState([dead,{...dead,at:stamp+1800000}],fallback,stamp,true).at,stamp+1800000);
+ assert.equal(logic.middleBossState([dead,up],fallback,stamp,true).active,true);
  console.log("PASS Dec 30 Global schedule, all regional clocks, DST, Outland windows and isolated Ariel offset");
 }
 
