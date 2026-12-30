@@ -176,17 +176,15 @@ const analyticsTitle=make("h2","","Help improve MrEz Companion");analyticsTitle.
 const analyticsCopy=make("p","","Companion can send limited usage statistics (a random installation ID, app version and enabled assistant choices) to help improve features and reliability. No account, character, hardware or combat data is sent.");analyticsCopy.id="analytics-notice-copy";
 const analyticsHint=make("p","exit-hint","You can change sharing anytime under Settings → General → Usage Statistics. Statistics expire after 180 days of inactivity.");
 const analyticsError=make("p","exit-error");analyticsError.setAttribute("role","alert");analyticsError.hidden=true;
-const analyticsActions=make("div","exit-actions"),analyticsDecline=make("button","","Continue without sharing"),analyticsAccept=make("button","","Share usage statistics"),analyticsContinue=make("button","","Continue");
-analyticsActions.append(analyticsDecline,analyticsAccept,analyticsContinue);
+const analyticsActions=make("div","exit-actions"),analyticsDismiss=make("button","","Dismiss");
+analyticsActions.append(analyticsDismiss);
 analyticsDialog.append(analyticsTitle,analyticsCopy,analyticsHint,analyticsError,analyticsActions);
 document.body.append(analyticsDialog);
 let analyticsState=null,analyticsNoticeReady=false,analyticsDismissed=false,analyticsDeferredToRestore=false;
 function maybeShowAnalyticsNotice(){
  if(!analyticsNoticeReady||analyticsDeferredToRestore||analyticsDismissed||closed||workspaceHidden||document.hidden||!analyticsState?.noticePending||document.querySelector("dialog[open]"))return;
  const saved=analyticsState.hasPreference;
- analyticsDecline.hidden=analyticsAccept.hidden=saved;
- analyticsContinue.hidden=!saved;
- analyticsHint.textContent=(saved?(analyticsState.enabled?"Your existing sharing preference is enabled. ":"Your existing sharing preference is disabled. "):"Sharing is optional. ")+"You can change it anytime under Settings → General → Usage Statistics. Statistics expire after 180 days of inactivity.";
+ analyticsHint.textContent=(saved?(analyticsState.enabled?"Your existing sharing preference is enabled. ":"Your existing sharing preference is disabled. "):"Sharing is off until you enable it. ")+"You can change it anytime under Settings → General → Usage Statistics. Statistics expire after 180 days of inactivity.";
  analyticsDialog.showModal();
 }
 async function analyticsConsent(enabled=null,noticeAck=false){
@@ -204,19 +202,17 @@ async function analyticsConsent(enabled=null,noticeAck=false){
   return false;
  }
 }
-async function finishAnalyticsNotice(enabled){
- for(const b of [analyticsDecline,analyticsAccept,analyticsContinue])b.disabled=true;
+async function finishAnalyticsNotice(){
+ if(analyticsDismiss.disabled)return;
+ analyticsDismiss.disabled=true;
  analyticsError.hidden=true;
- if(await analyticsConsent(enabled,true)){analyticsDismissed=true;analyticsDialog.close();}
- else{analyticsError.textContent="Could not save your choice. Try again, or press Esc to continue without changing it.";analyticsError.hidden=false;}
- for(const b of [analyticsDecline,analyticsAccept,analyticsContinue])b.disabled=false;
+ if(await analyticsConsent(null,true)){analyticsDismissed=true;analyticsDialog.close();}
+ else{analyticsError.textContent="Could not save acknowledgement. Try again; your sharing preference is unchanged.";analyticsError.hidden=false;}
+ analyticsDismiss.disabled=false;
 }
-analyticsDecline.onclick=()=>void finishAnalyticsNotice(false);
-analyticsAccept.onclick=()=>void finishAnalyticsNotice(true);
-analyticsContinue.onclick=()=>void finishAnalyticsNotice(null);
+analyticsDismiss.onclick=()=>void finishAnalyticsNotice();
 analyticsDialog.addEventListener("cancel",event=>{
- if(analyticsContinue.disabled||!analyticsError.hidden){analyticsDismissed=true;return;}
- event.preventDefault();void finishAnalyticsNotice(null);
+ event.preventDefault();void finishAnalyticsNotice();
 });
 document.addEventListener("close",()=>queueMicrotask(maybeShowAnalyticsNotice),true);
 analyticsToggle.onchange=()=>void analyticsConsent(analyticsToggle.checked);

@@ -629,6 +629,9 @@ try{
   const dec30TimerNames=['Abyss Outland','Middle Abyss Artifact Siege','Enraged Guardian Lord Nahma','Executioner Dramos','Turncoat Ducal','Ravager Marakha'];
  const pinnedNames=async()=> (await timers.locator('.timer-row strong').allTextContents()).sort();
  const selectTimerView=async value=>timers.locator('#view').evaluate((e,value)=>{e.value=value;e.dispatchEvent(new Event('change'));},value);
+ await selectTimerView('general');
+ await timers.getByText('Abyss Outland',{exact:true}).waitFor();
+ assert.match(await timers.locator('.timer-row').filter({hasText:'Abyss Outland'}).locator('img').getAttribute('src'),/Artifact_Siege\.png$/);
  await selectTimerView('pinned');
  assert.deepEqual(await pinnedNames(),defaultTimerNames,'Upgrade must preserve all thirteen saved pins');
  await selectTimerView('elyos');

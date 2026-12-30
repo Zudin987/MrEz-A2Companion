@@ -88,7 +88,7 @@ standard retention period. Avoid exporting raw D1 rows.
   An enabled assistant is not proof that the user actively used it. The ten
   assistant positions are append-only in protocol v1. No subfeature settings.
 
-The one-time notice preserves existing choices. For new or unknown preferences, sharing requires an explicit choice because Companion does not determine a user’s jurisdiction; closing the notice leaves sharing unchanged. No new location lookup or polling is added. A reset turns
+The one-time notice has only a dismiss control. Acknowledgement is saved durably and does not change sharing; new or unknown preferences remain off until explicitly enabled in Settings → General. No new location lookup or polling is added. A reset turns
 it off and may create a new installation ID after re-consent. Opting out does
 not delete earlier server records; it halts future requests (an already
 transmitted report cannot be recalled). Automatic expiry is 180 days of

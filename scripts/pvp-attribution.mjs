@@ -1,6 +1,8 @@
 // Companion-only KDA attribution; keep pinned upstream's standalone semantics.
 export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
  const sub=(s,a,b,label)=>replaceOnce(s,a,b,"Companion PvP: "+label);
+ // Outer Reshanta is confirmed map 23 in Global Dec 30 captures (A2Tools 8508dd6).
+ kda=sub(kda,"const ABYSS_MAPS: [i32; 2] = [20, 22];","const ABYSS_MAPS: [i32; 3] = [20, 22, 23];","Outer Abyss");
  kda=sub(kda,"    pub kind: Kind,","    pub kind: Kind,\n    #[serde(rename = \"mapId\")]\n    pub map_id: Option<i32>,\n    pub owner: Option<(u16,String)>,","event map");
  // Every explicit literal in the pinned source (including its tests).
  kda=kda.replace(/kind: (Kind::\w+), amount:/g,"kind: $1, map_id: None, owner: None, amount:").replace(/kind, amount:/g,"kind, map_id: None, owner: None, amount:");
@@ -24,9 +26,19 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
     }
 
     pub fn companion_map_loaded(&mut self, map_id: i32, at: i64) {
+        let previous = self.companion_map;
+        let before = self.in_abyss;
+        let abyss = ABYSS_MAPS.contains(&map_id);
         self.companion_reset_scope();
         self.companion_map = Some(map_id);
         self.map_loaded(map_id, at);
+        // The base event only reports change of the Abyss boolean. Keep map 190
+        // separate and emit explicit map transitions, without duplicate events.
+        let emitted = before != Some(abyss) && (abyss || before.is_some());
+        if !emitted && previous != Some(map_id) &&
+            (abyss || map_id == 190 || previous == Some(190)) {
+            self.push_event(KdaEvent { abyss: Some(abyss), ..event(at, Kind::Zone) });
+        }
     }
 
     // Consume even an uncredited death so the hit cannot leak to another life.
@@ -50,7 +62,8 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
  pub fn companion_assist_side(map: Option<i32>, own: u16, killer: u16, victim: Option<u16>, party_killer: bool, party_victim: bool, pairing: Option<&[(u16,u8)]>) -> bool {
     let Some(victim) = victim else { return false; };
     if map.is_none() || map==Some(190) || party_victim || ![own,killer,victim].iter().all(|s| (1000..=2999).contains(s)) || killer == victim { return false; }
-    let abyss = matches!(map, Some(20..=23));
+    let abyss = map.is_some_and(|m|ABYSS_MAPS.contains(&m));
+    if map==Some(21) { return false; } // do not infer faction assists on an unverified map
     if abyss {
         if let Some(pairs) = pairing {
             let side = |server| pairs.iter().find(|&&(s,_)| s == server).map(|&(_,side)| side);
@@ -80,6 +93,22 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
         assert!(companion_assist_side(Some(100001),1304,1304,Some(2303),true,false,None));
         assert!(!companion_assist_side(None,1304,1304,Some(2303),true,false,None));
         assert!(!companion_assist_side(Some(190),1304,1304,Some(2303),true,false,None));
+    }
+    #[test]
+    fn companion_zone_transitions_distinguish_outer_and_outland() {
+        let mut k = Kda::default();
+        for (i,map) in [20,22,23,23,190,100001,190].into_iter().enumerate() {
+            k.companion_map_loaded(map,1000+i as i64);
+        }
+        let (_,events)=k.since(0).unwrap();
+        let zones:Vec<_>=events.iter().filter(|e|matches!(e.kind,Kind::Zone)).map(|e|(e.map_id,e.abyss)).collect();
+        assert_eq!(zones,vec![(Some(20),Some(true)),(Some(22),Some(true)),(Some(23),Some(true)),(Some(190),Some(false)),(Some(100001),Some(false)),(Some(190),Some(false))]);
+        assert!(companion_assist_side(Some(23),1304,1304,Some(2303),false,false,None));
+        assert!(!companion_assist_side(Some(190),1304,1304,Some(2303),true,false,None));
+        k.companion_identity(101,Some("Outland"),7,1304);
+        assert_eq!(k.companion_player_died(55,true,false,3000,Victim::default()),Some(Kind::Kill));
+        k.note_my_hit(56,4000);
+        assert_eq!(k.companion_player_died(56,false,false,4100,Victim::default()),None);
     }
     #[test]
     fn companion_scope_consumes_uncredited_death_and_rejects_stale_evidence() {

@@ -43,7 +43,8 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  const middle=events.find(e=>e.id==="artifact-middle"), nahma=events.find(e=>e.id==="boss-middle-nahma"), outland=events.find(e=>e.id==="abyss-outland");
  const group=events.filter(e=>e.area==="Middle Abyss");
  assert.equal(group.length,5);
- for(const e of [...group,outland]){assert(e.startOnly);assert.equal(e.minutes,0);assert(!e.serverStartOffsetMinutes&&!e.regionalStartOffsetMinutes);}
+ for(const e of group){assert(e.startOnly);assert.equal(e.minutes,0);assert(!e.serverStartOffsetMinutes&&!e.regionalStartOffsetMinutes);}
+ assert.equal(outland.minutes,20);assert.equal(outland.scheduledWindowMinutes,20);
  assert.deepEqual(Array.from(outland.starts),[670,700,730,760,790,820,1210,1240,1270,1300,1330,1360,1390,1420]);
  const start=(e,server,from)=>new Date(logic.nextOf(e,logic.timezone(server),time(from),server).at).toISOString();
  assert.equal(start(middle,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:00:00.000Z"); // 20:00 MYT
@@ -56,8 +57,8 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  assert.equal(start(middle,1106,"2027-07-01T00:00:00Z"),"2027-07-02T01:00:00.000Z");
  assert.equal(start(nahma,1506,"2027-01-01T00:00:00Z"),"2027-01-01T12:00:00.000Z");
  assert.equal(start(outland,1506,"2026-12-31T00:00:00Z"),"2026-12-31T02:10:00.000Z"); // 10:10 MYT
- assert.equal(start(outland,1506,"2026-12-31T04:40:09Z"),"2026-12-31T11:10:00.000Z"); // break
- assert.equal(start(outland,1506,"2026-12-31T14:40:09Z"),"2027-01-01T02:10:00.000Z");
+ assert.equal(start(outland,1506,"2026-12-31T05:00:00Z"),"2026-12-31T11:10:00.000Z"); // break
+ assert.equal(start(outland,1506,"2026-12-31T15:00:00Z"),"2027-01-01T02:10:00.000Z");
  for(const e of group.filter(e=>e.kind==="boss"&&e!==nahma)){assert.deepEqual(Array.from(e.days),[4,6]);assert.equal(start(e,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:30:00.000Z");}
  const old=events.find(e=>e.id==="artifact");assert.equal(start(old,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:00:00.000Z");
  // Lower/Middle match the same regional wall-clock baseline, including DST.
@@ -69,6 +70,9 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
    assert.equal(start(events.find(e=>e.id==="boss-nahma"),server,from),start(nahma,server,from));
   }
  }
+ const opening=time("2026-12-31T02:10:00Z"),active=logic.nextOf(outland,zone,opening+60000,1506);
+ assert.equal(active.end,opening+20*60000);assert.equal(logic.outlandState(active,opening+60000).active,true);
+ assert.equal(logic.outlandState(logic.nextOf(outland,zone,active.end,1506),active.end).active,false);
  const stamp=Date.parse("2026-12-31T11:00:00Z"),fallback={at:stamp+3600000},dead={state:"dead",seen:stamp-1000,at:stamp+7200000},up={state:"up",seen:stamp-1000};
  assert.equal(logic.middleBossState([undefined],fallback,stamp,true).at,fallback.at);
  assert.equal(logic.middleBossState([up],fallback,stamp,true).label,"Alive");
@@ -92,7 +96,7 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  assert(source.includes("if(snoozeRemaining(item.id,now))continue;"),"snoozed alert phases must not be delivered");
  console.log("PASS individual timer snooze expiry and event isolation");
 }
-const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category(events.find(e=>e.id==="artifact")),"abyss");assert.equal(art.category(events.find(e=>e.id==="artifact-middle")),"middle");assert.equal(art.category(events.find(e=>e.id==="abyss-outland")),"outland");assert.equal(art.icon(events.find(e=>e.id==="artifact-middle"),false),"Artifact_Siege.png");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
+const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category(events.find(e=>e.id==="artifact")),"abyss");assert.equal(art.category(events.find(e=>e.id==="artifact-middle")),"middle");assert.equal(art.category(events.find(e=>e.id==="abyss-outland")),"general");assert.equal(art.icon(events.find(e=>e.id==="abyss-outland"),true),"Artifact_Siege.png");assert(logic.presetPins("minmax-elyos",events,art.category).includes("abyss-outland"));assert(!logic.presetPins("elyos",events,art.category).includes("abyss-outland"));assert.equal(art.icon(events.find(e=>e.id==="artifact-middle"),false),"Artifact_Siege.png");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
 
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse'])assert.match(read(id,'companion-build.sha256').trim(),/^[a-f0-9]{64}$/);
 

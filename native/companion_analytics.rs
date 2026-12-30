@@ -109,6 +109,7 @@ fn consent_status(state:&AppState)->AnalyticsConsentStatus{
 pub(crate) async fn companion_analytics_consent(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:Option<bool>,notice_ack:Option<bool>)->Result<AnalyticsConsentStatus,String>{
     if window.label()!="settings"{return Err("Open Companion Settings first.".into());}
     let Some(state)=app.try_state::<AppState>() else{return Err("Engine unavailable.".into())};
+    if notice_ack==Some(true)&&enabled.is_some(){return Err("Dismissal cannot change usage sharing.".into());}
     if enabled.is_some()||notice_ack==Some(true){
         // Serialize consent mutations, including durable write and task change.
         static CHANGE:tokio::sync::Mutex<()>=tokio::sync::Mutex::const_new(());

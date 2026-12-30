@@ -232,9 +232,9 @@ const EVENTS = [
   {"id":"boss-executor-tamasa","kind":"boss","name":"Executor Tamasa","side":null,"days":[4,6],"starts":[1290],"minutes":15},
   {"id":"boss-executor-argo","kind":"boss","name":"Executor Argo","side":null,"days":[4,6],"starts":[1290],"minutes":15},
   {"id":"boss-executor-kaira","kind":"boss","name":"Executor Kaira","side":null,"days":[4,6],"starts":[1290],"minutes":15},
-  // Global Dec 30: published regional wall-clock starts only; no inferred duration,
-  // preparation phase or inherited Lower Abyss server-group offset.
-  {"id":"abyss-outland","kind":"event","name":"Abyss Outland","area":"Outland","side":null,"days":[0,1,2,3,4,5,6],"starts":[670,700,730,760,790,820,1210,1240,1270,1300,1330,1360,1390,1420],"minutes":0,"startOnly":true},
+  // Global Dec 30: regional wall-clock starts. Outland has a 20-minute maximum
+  // scheduled round window; Middle Abyss starts have no confirmed duration.
+  {"id":"abyss-outland","kind":"event","name":"Abyss Outland","area":"Outland","side":null,"days":[0,1,2,3,4,5,6],"starts":[670,700,730,760,790,820,1210,1240,1270,1300,1330,1360,1390,1420],"minutes":20,"scheduledWindowMinutes":20},
   {"id":"artifact-middle","kind":"event","name":"Middle Abyss Artifact Siege","area":"Middle Abyss","side":null,"days":[4,6],"starts":[1260],"minutes":0,"startOnly":true},
   {"id":"boss-middle-nahma","kind":"boss","name":"Enraged Guardian Lord Nahma","area":"Middle Abyss","side":null,"days":[0,5],"starts":[1260],"minutes":0,"startOnly":true},
   {"id":"boss-middle-ducal","kind":"boss","name":"Turncoat Ducal","area":"Middle Abyss","side":null,"days":[4,6],"starts":[1290],"minutes":0,"startOnly":true},
