@@ -422,7 +422,11 @@ const fontCss=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.css",imp
 for(const [name,[face,weight]] of Object.entries(P.fontFaces)){
  const slug=name.toLowerCase().replaceAll(" ","-");
  const dir=new URL("../assistants/combat-pulse/assets/fonts/",import.meta.url);
- assert.equal(fs.readFileSync(new URL(slug+".woff2",dir)).toString("ascii",0,4),"wOF2");
+ const bytes=fs.readFileSync(new URL(slug+".woff2",dir));
+ assert.equal(bytes.toString("ascii",0,4),"wOF2");
+ const declaration=fontCss.match(new RegExp("@font-face\\{font-family:"+face+";[^}]+\\}"))?.[0];
+ assert(declaration,"Missing font-face: "+name);
+ assert(declaration.includes('url("data:font/woff2;base64,'+bytes.toString("base64")+'")'),"Embedded offline face must match bundled font: "+name);
  assert.match(fs.readFileSync(new URL(slug+"-OFL.txt",dir),"utf8"),/SIL OPEN FONT LICENSE Version 1.1/i);
  assert(fontCss.includes("font-family:"+face));assert.equal(P.normalize({font:name,weight:900}).weight,weight);
 }
