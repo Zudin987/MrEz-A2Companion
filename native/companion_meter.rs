@@ -23,12 +23,12 @@ impl Default for Policy{fn default()->Self{Self{dungeon:true,dummy:true,world:fa
 pub(super) fn dungeon_map(map:i32)->bool{(600_000..700_000).contains(&map)||matches!(map,200003|910011|910012|910013|910014|910015|910016|910021|910022|910023|910024|910025|910026|910031|910032|910033|910034|910035|910036|910041|910042|910043|910044|910045|910046|910051|910052|910053|910054|910055|910056|910057|910061|910062|910063|910064|910065|910066|910067)}
 impl Policy{
  pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:true,frames:false,dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|30|60|120|180|300)).unwrap_or(0) as u32}}
- pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if dungeon_map(m){self.dungeon}else{self.world&&super::is_open_world_map(m)},_=>false}}
+ pub fn area(self,map:Option<i32>,dummy:bool)->bool{match map{Some(190)=>false,Some(20..=23)=>self.abyss&&!dummy,Some(m) if m>0=>if dummy{self.dummy}else if dungeon_map(m){self.dungeon}else{self.world&&super::is_open_world_map(m)},_=>false}}
  pub fn eligible(self,map:Option<i32>,dummy:bool,boss:bool)->bool{self.area(map,dummy)&&(dummy||boss||self.targets!=0)}
  pub fn actor(self,own:bool,party:bool,known:bool,_dummy:bool)->bool{own||(self.scope>=1&&party)||(self.scope==2&&known)}
  pub fn label(self)->&'static str{match self.scope{0=>"self",2=>"nearby",_=>"party"}}
 }
-pub(super) fn allowed(map:Option<i32>,dummy:bool)->bool{map.is_some_and(|m| m>0 && !(20..=23).contains(&m) && (dungeon_map(m)||dummy))}
+pub(super) fn allowed(map:Option<i32>,dummy:bool)->bool{map.is_some_and(|m| m>0 && m!=190 && !(20..=23).contains(&m) && (dungeon_map(m)||dummy))}
 pub(super) fn eligible(map:Option<i32>,dummy:bool,boss:bool)->bool{allowed(map,dummy)&&(dummy||boss)}
 // Bounded trailing window. At most 99 ms of boundary uncertainty.
 struct Recent { buckets:[(i64,i64);50] }
@@ -633,7 +633,7 @@ mod tests{
 
 #[cfg(test)] #[test] fn companion_extended_policy_bounds(){
  let mut p=Policy::default();assert!(!p.area(Some(22),false));assert!(!p.area(Some(20),false));assert!(!p.area(Some(100001),false));p.world=true;p.abyss=true;p.scope=2;p.targets=2;
- assert!(p.eligible(Some(20),false,true));assert!(p.eligible(Some(22),false,true));assert!(!p.area(Some(22),true));assert!(p.eligible(Some(100001),false,false));assert!(!p.eligible(None,false,true));assert!(!p.actor(false,false,false,false));assert!(p.actor(false,false,true,false));assert!(p.actor(false,true,true,true));assert!(p.actor(false,false,true,true));assert!(!p.actor(false,false,false,true));
+ assert!(p.eligible(Some(20),false,true));assert!(p.eligible(Some(22),false,true));assert!(!p.area(Some(22),true));assert!(!p.area(Some(190),true));assert!(!p.eligible(Some(190),false,true));assert!(!allowed(Some(190),true));assert!(p.eligible(Some(100001),false,false));assert!(!p.eligible(None,false,true));assert!(!p.actor(false,false,false,false));assert!(p.actor(false,false,true,false));assert!(p.actor(false,true,true,true));assert!(p.actor(false,false,true,true));assert!(!p.actor(false,false,false,true));
  let mut m=Meter::default();m.set_policy(p);
  let hit=|actor,own,at|Hit{target:1,npc:7,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own,at,skill:1,dot:false,amount:100,crit:false,dummy:false};
  for i in 2..2000{m.note_scoped(hit(i,false,1000+i as i64),0,true,true);}
