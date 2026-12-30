@@ -26,7 +26,7 @@ impl DataStorage{
         let m=inner.companion_meter.as_ref().ok_or_else(||"Enable DPS Meter first.".to_string())?;
         if enabled&&m.has_active_fight(now_ms()){return Err("Finish the current encounter or use the existing reset action before changing practice.".into());}
         if enabled{
-            if !inner.current_map_id.is_some_and(|m|m>0&&!(20..=23).contains(&m)&&!(600_000..700_000).contains(&m))
+            if !inner.current_map_id.is_some_and(|m|m>0&&m!=190&&!(20..=23).contains(&m)&&!(600_000..700_000).contains(&m))
                 ||inner.local_player_id.is_none()||!inner.local_identity_from_game{
                 return Err("Practice requires a verified character outside an instance or the Abyss.".into());
             }
