@@ -40,10 +40,10 @@ assert.equal(logic.countdownDeadline({at:now-30000,end:now+90000,active:true},fa
 assert.equal(logic.countdownDeadline({at:now-30000,active:true},true,now),Infinity);
 console.log('PASS new companion tools, regional time, UTC resets, local priority and overdue field boss states.');
 {
- const middle=events.find(e=>e.id==="artifact-middle"), nahma=events.find(e=>e.id==="boss-middle-nahma"), outland=events.find(e=>e.id==="abyss-outland");
- const group=events.filter(e=>e.area==="Middle Abyss");
- assert.equal(group.length,5);
- for(const e of group){assert(e.startOnly);assert.equal(e.minutes,0);assert(!e.serverStartOffsetMinutes&&!e.regionalStartOffsetMinutes);}
+ const middle=events.find(e=>e.id==="artifact"), nahma=events.find(e=>e.id==="boss-nahma"), outland=events.find(e=>e.id==="abyss-outland"), post=events.find(e=>e.id==="boss-post-siege");
+ const group=[...events,...bosses].filter(e=>e.fixedBoss);
+ assert.equal(group.length,4);assert.equal(post.members.length,6);assert.equal(nahma.members.length,2);assert.equal(middle.members.length,2);
+ for(const e of group){assert.equal(e.minutes,5);assert(!e.serverStartOffsetMinutes&&!e.regionalStartOffsetMinutes);}
  assert.equal(outland.minutes,20);assert.equal(outland.scheduledWindowMinutes,20);
  assert.deepEqual(Array.from(outland.starts),[670,700,730,760,790,820,1210,1240,1270,1300,1330,1360,1390,1420]);
  const start=(e,server,from)=>new Date(logic.nextOf(e,logic.timezone(server),time(from),server).at).toISOString();
@@ -59,29 +59,27 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  assert.equal(start(outland,1506,"2026-12-31T00:00:00Z"),"2026-12-31T02:10:00.000Z"); // 10:10 MYT
  assert.equal(start(outland,1506,"2026-12-31T05:00:00Z"),"2026-12-31T11:10:00.000Z"); // break
  assert.equal(start(outland,1506,"2026-12-31T15:00:00Z"),"2027-01-01T02:10:00.000Z");
- for(const e of group.filter(e=>e.kind==="boss"&&e!==nahma)){assert.deepEqual(Array.from(e.days),[4,6]);assert.equal(start(e,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:30:00.000Z");}
+ assert.deepEqual(Array.from(post.days),[4,6]);assert.equal(start(post,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:30:00.000Z");
  const old=events.find(e=>e.id==="artifact");assert.equal(start(old,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:00:00.000Z");
- // Lower/Middle match the same regional wall-clock baseline, including DST.
+ // Same regional server clock for the shared schedule; both factions and DST.
  for(const server of [1106,1206,1306,1406,1505,1506,2506]){
   for(const day of ["2026-12-31","2027-07-01"]){
-   const from=day+"T00:00:00Z";
-   assert.equal(start(old,server,from),start(middle,server,from));
-   for(const id of ["tamasa","argo","kaira"])assert.equal(start(events.find(e=>e.id==="boss-executor-"+id),server,from),start(events.find(e=>e.id==="boss-middle-ducal"),server,from));
-   assert.equal(start(events.find(e=>e.id==="boss-nahma"),server,from),start(nahma,server,from));
+   const from=time(day+"T00:00:00Z");
+   const z=logic.timezone(server);
+   for(const e of group){
+    const spawn=logic.nextOf(e,z,from,server).at;
+    assert.equal(logic.fixedBossState(logic.nextOf(e,z,spawn-1,server),spawn-1).active,false);
+    const active=logic.fixedBossState(logic.nextOf(e,z,spawn,server),spawn);
+    assert.equal(active.label,"5m 00s");assert.equal(active.end,spawn+300000);
+    assert.equal(logic.fixedBossState(logic.nextOf(e,z,spawn+299999,server),spawn+299999).active,true);
+    const ended=logic.fixedBossState(logic.nextOf(e,z,spawn+300000,server),spawn+300000);
+    assert.equal(ended.active,false);assert(ended.at>spawn);
+   }
   }
  }
  const opening=time("2026-12-31T02:10:00Z"),active=logic.nextOf(outland,zone,opening+60000,1506);
  assert.equal(active.end,opening+20*60000);assert.equal(logic.outlandState(active,opening+60000).active,true);
  assert.equal(logic.outlandState(logic.nextOf(outland,zone,active.end,1506),active.end).active,false);
- const stamp=Date.parse("2026-12-31T11:00:00Z"),fallback={at:stamp+3600000},dead={state:"dead",seen:stamp-1000,at:stamp+7200000},up={state:"up",seen:stamp-1000};
- assert.equal(logic.middleBossState([undefined],fallback,stamp,true).at,fallback.at);
- assert.equal(logic.middleBossState([up],fallback,stamp,true).label,"Alive");
- assert.equal(logic.middleBossState([up],fallback,stamp,false).source,"Server schedule");
- assert.equal(logic.middleBossState([{...up,seen:stamp-46000}],fallback,stamp,true).active,false);
- assert.equal(logic.middleBossState([dead],fallback,stamp,true).at,dead.at);
- assert.equal(logic.middleBossState([dead,undefined],fallback,stamp,true).at,fallback.at);
- assert.equal(logic.middleBossState([dead,{...dead,at:stamp+1800000}],fallback,stamp,true).at,stamp+1800000);
- assert.equal(logic.middleBossState([dead,up],fallback,stamp,true).active,true);
  console.log("PASS Dec 30 Global schedule, all regional clocks, DST, Outland windows and uniform regional baseline");
 }
 
@@ -96,7 +94,7 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  assert(source.includes("if(snoozeRemaining(item.id,now))continue;"),"snoozed alert phases must not be delivered");
  console.log("PASS individual timer snooze expiry and event isolation");
 }
-const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category(events.find(e=>e.id==="artifact")),"abyss");assert.equal(art.category(events.find(e=>e.id==="artifact-middle")),"middle");assert.equal(art.category(events.find(e=>e.id==="abyss-outland")),"general");assert.equal(art.icon(events.find(e=>e.id==="abyss-outland"),true),"Artifact_Siege.png");assert(logic.presetPins("minmax-elyos",events,art.category).includes("abyss-outland"));assert(!logic.presetPins("elyos",events,art.category).includes("abyss-outland"));assert.equal(art.icon(events.find(e=>e.id==="artifact-middle"),false),"Artifact_Siege.png");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
+const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category(events.find(e=>e.id==="artifact")),"abyss");assert.equal(art.category(events.find(e=>e.id==="abyss-outland")),"general");assert.equal(art.icon(events.find(e=>e.id==="abyss-outland"),true),"Abyss_Outland.png");assert(logic.presetPins("minmax-elyos",events,art.category).includes("abyss-outland"));assert(!logic.presetPins("elyos",events,art.category).includes("abyss-outland"));assert.equal(art.icon(events.find(e=>e.id==="artifact"),false),"Artifact_Siege.png");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
 
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse'])assert.match(read(id,'companion-build.sha256').trim(),/^[a-f0-9]{64}$/);
 
@@ -247,6 +245,8 @@ await send(null);
 
 assert.equal(art.teleport({id:"field:101014",side:"elyos"},1506),"42");assert.equal(art.teleport({id:"field:101013",side:"elyos"},1506),"43");assert.equal(art.teleport({id:"field:111001",side:"asmodian"},2506),"5");assert.equal(art.teleport({id:"field:2001",side:null},1506),"");assert.equal(logic.bossVisible(logic.worldBoss(local,null,now+600000,true),now+600000),false);const killed=logic.observation({state:"up",reportedAt:now/1000,hp:0,hpAt:now/1000+1},now);assert.equal(killed.state,"dead");assert.equal(logic.bossVisible(logic.worldBoss(null,killed,now+1000,true),now+1000),false);
 
+const objectiveCatalog=vm.runInNewContext(read("objective-tracker","catalog.js")+"\nCATALOG");
+for(const [id,name] of [[2600520,"Executioner Dramos"],[2600521,"Turncoat Ducal"],[2600522,"Ravager Marakha"]]){assert.equal(objectiveCatalog[id].name,name);assert.equal(objectiveCatalog[id].type,"abyss");assert.equal(objectiveCatalog[id].map,22);}
 const localHp=read("objective-tracker","plugin.js");
 assert.match(localHp,/return; \/\/ Companion local HP only; never request remote reports\./);
 assert(!read("objective-tracker","index.html").includes('id="feed"'));
@@ -325,19 +325,19 @@ console.log("PASS merged screenshot lookup, nine classes, exact catalogue varian
 
 const colored=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogic");for(const job of ["templar","gladiator","assassin","ranger","sorcerer","elementalist","cleric","chanter","fighter"])assert.match(colored.color(job),/^#[0-9a-f]{6}$/i);
 
-assert.equal(events.filter(x=>x.id.startsWith("boss-executor-")).length,3);assert.equal(bosses.find(x=>x.id==="field:2001").starts.join(","),"630,1350");
+assert.equal(events.filter(x=>x.id==="boss-post-siege").length,1);assert.equal(events.filter(x=>x.id.startsWith("boss-executor-")||x.id.startsWith("boss-middle-")).length,0);assert.equal(bosses.find(x=>x.id==="field:2001").starts.join(","),"630,1350");
 
 
 // Uniform Global regional server-clock starts: Asia 21:00 siege / 21:30 Executors
 // (20:00 / 20:30 MYT). No obsolete Asia-specific five-minute offsets.
 for(const day of ["2026-12-10","2026-12-12"]){
- for(const [id,minute] of [["artifact","00"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"30"])]){
+ for(const [id,minute] of [["artifact","00"],["boss-post-siege","30"]]){
   const event=events.find(x=>x.id===id);
   const expected=Date.parse(day+"T12:"+minute+":00Z");
   const before=expected-300000;
   const next=logic.nextOf(event,zone,before);
   assert.equal(next.at,expected,id+" Asia start");
-  assert.equal(next.end,expected+(id==="artifact"?1800000:900000),id+" duration");
+  assert.equal(next.end,expected+(id==="artifact"?1800000:300000),id+" duration");
   assert.equal(logic.reminderPhase(expected,before),"before");
   assert.equal(logic.reminderPhase(expected,expected),"start");
   assert.equal(logic.reminderPhase(expected,before-1000),null);
@@ -355,7 +355,7 @@ for(const [time,phase,label] of [["11:59:59","prep","Prep in"],["12:00:00","prep
 // Ariel Dec 30 map countdown: scheduled siege 20:00 MYT, Executors 20:30. Existing prep duration retained provisionally.
 for(const day of ["2026-12-31","2027-01-02"]){
  const at=t=>Date.parse(day+"T"+t+"Z");
- for(const [id,base,actual] of [["artifact","12:00:00","12:00:00"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"12:30:00","12:30:00"])]){
+ for(const [id,base,actual] of [["artifact","12:00:00","12:00:00"],["boss-post-siege","12:30:00","12:30:00"]]){
   const event=events.find(e=>e.id===id);
   const now=at("12:00:00");
   assert.equal(logic.nextOf(event,zone,now,1506).at,at(actual),id+" Ariel");
@@ -379,7 +379,7 @@ for(const day of ["2027-01-01","2027-01-03"]){
 }
 console.log("PASS Asia Nahma Friday/Sunday schedule and server switching.");
 // Dec 30 Wednesday map screenshot: Kaira 18:00 MYT and Argo 21:30 MYT.
-const screenshotTime=time("2026-12-30T10:05:00Z");
+const screenshotTime=time("2026-12-30T10:04:59Z");
 assert.equal(logic.nextOf(events.find(e=>e.id==="boss-kaira"),zone,screenshotTime,1506).at,time("2026-12-30T10:00:00Z"));
 assert.equal(logic.nextOf(bosses.find(e=>e.id==="field:2001"),zone,screenshotTime,1506).at,time("2026-12-30T13:30:00Z"));
 const inv=events.find(e=>e.id==="invasion-elyos");const chance=logic.nextOf(inv,zone,now);const unconfirmed=logic.invasionState(inv,zone,chance.at+1000,null);assert.equal(unconfirmed.active,false);assert(unconfirmed.at>chance.at);const confirmed=logic.invasionState(inv,zone,chance.at+1000,{id:inv.id,at:chance.at,end:chance.at+180000});assert.equal(confirmed.active,true);assert.equal(confirmed.source,"Game confirmed");assert.equal(logic.invasionState(inv,zone,chance.at+180001,{id:inv.id,at:chance.at,end:chance.at+180000}).active,false);
@@ -399,6 +399,7 @@ assert.equal(logic.bossVisible({at:now+600000},now),false);
 // Invasion art is always selected by active state; no legacy fallback image is needed.
 assert.equal(art.icon({id:"invasion-elyos"},true),"DImensional_Invasion_Active.png");
 assert.equal(art.icon({id:"invasion-elyos"},false),"DImensional_Invasion_Upcoming.png");
+for(const [id,file] of [["abyss-outland","Abyss_Outland.png"],["rift","Spacetime_Rift.png"],["daily","Reset.png"],["weekly","Reset.png"]]){const item=events.find(e=>e.id===id);for(const active of [false,true])assert.equal(art.icon(item,active),file);assert(fs.existsSync(path.join(bundle,"event-timers","assets","events",file)),file+" missing");}
 for (const file of ["DImensional_Invasion_Active.png","DImensional_Invasion_Upcoming.png"]) assert(fs.existsSync(path.join(bundle,"event-timers","assets","events",file)),file+" missing");
 
 // Coalesced preference writes preserve the last intended value; failed writes remain visible and retryable.

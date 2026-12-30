@@ -30,20 +30,18 @@ async function settle(){for(let i=0;i<30;i++)await Promise.resolve();}
 }
 console.log("PASS overlay mode handoff waits for retry, refuses permanent failure and bounds retries");
 {
- const now=182000,item={id:"boss-nahma"};
+ const now=Date.parse("2026-12-31T12:00:00Z"),item={id:"boss-nahma",fixedBoss:true,days:[4],starts:[1260],minutes:5};
+ const tl=vm.runInNewContext(read("assistants/event-timers/timer-logic.js")+"\nTimerLogic");
  const local=new Map([["field:42",{state:"up",seen:now-1000}]]);
- const ctx=vm.createContext({mapBosses:new Set(),middleSpawns:{},scheduledSpawns:{[item.id]:[42]},TimerLogic:{timezone(){},nextOf(i,z,n){return n>200000?{at:86401000,end:86402000}:{at:1000,end:200000}}},
-   local,shared:new Map(),prefs:{community:false},game:true,server:1,scheduledActive:new Map([[item.id,1000]]),seenUp:new Map(),notices:new Map()});
+ const ctx=vm.createContext({mapBosses:new Set(),TimerLogic:tl,local,shared:new Map(),prefs:{community:false},game:true,server:1506});
  const source=read("assistants/event-timers/plugin.js");
  const timer=vm.runInContext(part(source,"function timer(item, now)","function star(item)")+"\ntimer",ctx);
- assert.equal(timer(item,now).label,"Alive");
- local.set("field:42",{state:"up",seen:1000});
- const unconfirmed=timer(item,now);assert(!unconfirmed.dead);assert.equal(unconfirmed.source,"Previous spawn unconfirmed");
- local.set("field:42",{state:"dead",seen:now});
- assert.equal(timer(item,now).dead,true);
- local.set("field:42",{state:"up",seen:now+1000});
+ assert.equal(timer(item,now).label,"5m 00s");
+ local.set("field:42",{state:"dead",seen:now+1000});
  assert.equal(timer(item,now+1000).active,true);
- const tl=vm.runInNewContext(read("assistants/event-timers/timer-logic.js")+"\nTimerLogic");
+ local.set("field:42",{state:"up",seen:now+299999});
+ assert.equal(timer(item,now+299999).active,true);
+ assert.equal(timer(item,now+300000).active,false);
  const stale=tl.worldBoss({state:"up",seen:now-7200000},null,now,true);
  assert.equal(stale.label,"Last seen alive");assert.equal(tl.bossVisible(stale,now),false);
  assert.equal(tl.bossVisible(tl.worldBoss({state:"up",seen:now-1000},null,now,true),now),true);
@@ -53,7 +51,7 @@ console.log("PASS overlay mode handoff waits for retry, refuses permanent failur
  assert(visible({test:true,end:now+500},now,[],false,{overlay:false}));
  assert(visible({end:now+500,message:"Reminder"},now,[],true,{overlay:true}));
 }
-console.log("PASS scheduled boss evidence, late corrections, stale reports and reminder visibility");
+console.log("PASS fixed Abyss boss windows, stale field reports and reminder visibility");
 {
  const M=vm.runInNewContext(read("assistants/dps-meter/meter-logic.js")+"\nMeterLogic");
  const full={id:1,start:0,last:1000,targetName:"Boss",duration:1000,captureScope:"party",serverId:1,mapId:12,npc:1,initialHpPercent:100,rosterConfirmed:true,groupCoverage:true,captureIncomplete:false,partySize:1,rows:[{id:1,damage:100,own:true}]};

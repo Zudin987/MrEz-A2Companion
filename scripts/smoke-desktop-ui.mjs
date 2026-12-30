@@ -625,15 +625,17 @@ try{
  await timers.locator('.timer-row').filter({hasText:'Rotten Kutar'}).getByText('Game map',{exact:false}).waitFor();
  // Upgrade from the earlier thirteen-pin profile. Verify the saved identities
  // rather than assuming an empty list, and ensure the new pin is additive.
- const defaultTimerNames=['Dimensional Invasion','Shugo Festival','Watcher Kaira','Soul Ruler Kashapa','Silent Dartan','Eternal Gartua','High Commander Lagta','Guardian Lord Nahma','Argo, the Spirit King','Artifact Siege','Executor Argo','Executor Kaira','Executor Tamasa'].sort();
-  const dec30TimerNames=['Abyss Outland','Middle Abyss Artifact Siege','Enraged Guardian Lord Nahma','Executioner Dramos','Turncoat Ducal','Ravager Marakha'];
+ const defaultTimerNames=['Dimensional Invasion','Shugo Festival','Watcher Kaira','Soul Ruler Kashapa','Silent Dartan','Eternal Gartua','High Commander Lagta','Nahma','Argo','Artifact Siege','Post-Siege Bosses'].sort();
+  const dec30TimerNames=['Abyss Outland'];
  const pinnedNames=async()=> (await timers.locator('.timer-row strong').allTextContents()).sort();
  const selectTimerView=async value=>timers.locator('#view').evaluate((e,value)=>{e.value=value;e.dispatchEvent(new Event('change'));},value);
  await selectTimerView('general');
  await timers.getByText('Abyss Outland',{exact:true}).waitFor();
- assert.match(await timers.locator('.timer-row').filter({hasText:'Abyss Outland'}).locator('img').getAttribute('src'),/Artifact_Siege\.png$/);
+ assert.match(await timers.locator('.timer-row').filter({hasText:'Abyss Outland'}).locator('img').getAttribute('src'),/Abyss_Outland\.png$/);
+ await selectTimerView('abyss');
+ assert.deepEqual(await pinnedNames(),['Artifact Siege','Nahma','Post-Siege Bosses','Argo','Watcher Kaira'].sort());
  await selectTimerView('pinned');
- assert.deepEqual(await pinnedNames(),defaultTimerNames,'Upgrade must preserve all thirteen saved pins');
+ assert.deepEqual(await pinnedNames(),defaultTimerNames,'Upgrade must preserve and consolidate legacy pins');
  await selectTimerView('elyos');
  await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
  await selectTimerView('pinned');
@@ -2024,10 +2026,10 @@ try{
   assert(timerXs.every((x,i)=>i===0||x<timerXs[i-1]),'Countdown priority should read from right to left');
   for(const size of ['small','normal','large']){await page.evaluate(size=>emitWidget({size,rows:[{id:'test',name:'Shugo Festival',icon:'Shugo_Festival_Upcoming.png',time:'0m 06s'}]}),size);await page.locator('.event-hud[data-size="'+size+'"]').waitFor();const rect=await page.locator('.hud').boundingBox();await page.setViewportSize({width:Math.ceil(rect.width),height:Math.ceil(rect.height)});await fits(page.locator('.hud'),page,'event '+size);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));assert(await page.locator('.event-tile output').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)===parseFloat(getComputedStyle(e.previousElementSibling).fontSize)));}
   await page.evaluate(()=>emitWidget({size:'normal',rows:[{id:'field:101014',name:'Divine Ansas',icon:'Field_Boss.png',teleport:'42',time:'',active:true,confidence:'Last seen'}]}));await page.locator('.teleport-badge').waitFor({state:'visible'});await page.locator('.event-source').getByText('Last seen',{exact:true}).waitFor();assert.equal(await page.locator('.teleport-badge').textContent(),'42');assert.equal(await page.locator('.event-tile output').isVisible(),false);
-  const eventIcons=['Abyss_Boss.png','Field_Boss.png','Artifact_Siege.png','Shugo_Festival_Active.png','Shugo_Festival_Upcoming.png','DImensional_Invasion_Active.png','DImensional_Invasion_Upcoming.png'];
-  await page.setViewportSize({width:480,height:300});
+  const eventIcons=['Abyss_Boss.png','Field_Boss.png','Artifact_Siege.png','Shugo_Festival_Active.png','Shugo_Festival_Upcoming.png','DImensional_Invasion_Active.png','DImensional_Invasion_Upcoming.png','Abyss_Outland.png','Spacetime_Rift.png','Reset.png'];
+  await page.setViewportSize({width:480,height:360});
   await page.evaluate(eventIcons=>emitWidget({size:'normal',motion:true,rows:eventIcons.map((icon,i)=>({id:'diamond-'+i,name:icon,icon,time:'3m 00s'}))}),eventIcons);
-  await page.waitForFunction(()=>{const imgs=[...document.querySelectorAll('.event-tile img:not([hidden])')];return imgs.length===7&&imgs.every(i=>i.complete&&i.naturalWidth>0)});
+  await page.waitForFunction(()=>{const imgs=[...document.querySelectorAll('.event-tile img:not([hidden])')];return imgs.length===10&&imgs.every(i=>i.complete&&i.naturalWidth>0)});
   assert.equal(await page.locator('.event-strip').evaluate(e=>getComputedStyle(e).opacity),'0.65');
   assert(await page.locator('.event-tile .event-icon').evaluateAll(es=>es.every(e=>getComputedStyle(e,'::before').animationName==='event-rim-pulse')));
   await fits(page.locator('.hud'),page,'diamond event icons');

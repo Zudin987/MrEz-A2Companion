@@ -210,7 +210,7 @@ console.log("PASS desktop semantic palette contrast");
 
 // Minmax presets are faction-specific supersets of Recommended; countdowns remain live-report based.
 const timerSource=name=>fs.readFileSync(new URL("../assistants/event-timers/"+name+".js",import.meta.url),"utf8");
-const timerPresetData=vm.runInNewContext(["catalog","timer-logic","event-art"].map(timerSource).join("\n")+"\n({items:[...EVENTS,...BOSSES],pins:TimerLogic.presetPins,category:EventArt.category})");
+const timerPresetData=vm.runInNewContext(["catalog","timer-logic","event-art"].map(timerSource).join("\n")+"\n({items:[...EVENTS,...BOSSES],pins:TimerLogic.presetPins,migrate:TimerLogic.migratePins,category:EventArt.category})");
 const pinsFor=mode=>Array.from(timerPresetData.pins(mode,timerPresetData.items,timerPresetData.category));
 for(const [side,prefix,three,six,extra] of [
  ["elyos","101",[8,9,10,15],[12,14,20,22,23],[8,9,10,12,14,15,20]],
@@ -221,14 +221,17 @@ for(const [side,prefix,three,six,extra] of [
   assert.deepEqual(Array.from(timerPresetData.items.filter(i=>i.side===side&&i.respawnHours===hours),i=>i.id).sort(),ids(expected).sort());
  }
  const recommended=pinsFor(side),minmax=pinsFor("minmax-"+side);
- assert.equal(recommended.length,18);
- assert.equal(minmax.length,26);
+ assert.equal(recommended.length,11);
+ assert.equal(minmax.length,19);
  assert.equal(new Set(minmax).size,minmax.length);
  assert.deepEqual(minmax.filter(id=>!recommended.includes(id)).sort(),[...ids(extra),"abyss-outland"].sort());
  assert(recommended.every(id=>minmax.includes(id)));
+ for(const id of ["artifact","boss-nahma","boss-post-siege","field:2001","boss-kaira"]){assert(recommended.includes(id));assert(minmax.includes(id));assert(pinsFor("all").includes(id));}
  assert(minmax.filter(id=>/^field:(101|111)/.test(id)).every(id=>id.startsWith("field:"+prefix)));
 }
 assert.deepEqual(pinsFor("minimal"),["festival-elyos","invasion-elyos"]);
+assert.deepEqual(Array.from(timerPresetData.migrate(["artifact-middle","artifact","boss-middle-nahma","boss-executor-argo","boss-middle-ducal","boss-tamasa-argo-kaira","field:2001","rift","unknown"],timerPresetData.items)),["artifact","boss-nahma","boss-post-siege","field:2001","rift"]);
+assert.deepEqual(Array.from(timerPresetData.items.filter(i=>timerPresetData.category(i)==="abyss"),i=>i.id).sort(),["artifact","boss-kaira","boss-nahma","boss-post-siege","field:2001"].sort());
 assert.deepEqual(pinsFor("all"),Array.from(timerPresetData.items,i=>i.id));
 console.log("PASS faction Minmax timer presets include Recommended plus all 3h/6h bosses and Outland");
 
