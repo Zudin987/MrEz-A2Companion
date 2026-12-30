@@ -632,8 +632,8 @@ mod tests{
 #[cfg(test)] #[test] fn companion_policy_eta_hides_when_damage_stalls(){let mut m=Meter::default();m.note(Hit{target:1,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at:1000,skill:1,dot:false,amount:100,crit:false,dummy:false});m.target_hp(1,1000,1000,1000);m.target_hp(1,800,1000,6000);assert!(m.snapshot(6000).unwrap()["killEta"].is_number());m.target_hp(1,800,1000,12000);assert!(m.snapshot(12000).unwrap()["killEta"].is_null());m.target_hp(1,1000,1000,13000);assert!(m.snapshot(13000).unwrap()["killEta"].is_null());}
 
 #[cfg(test)] #[test] fn companion_extended_policy_bounds(){
- let mut p=Policy::default();assert!(!p.area(Some(20),false));assert!(!p.area(Some(100001),false));p.world=true;p.abyss=true;p.scope=2;p.targets=2;
- assert!(p.eligible(Some(20),false,true));assert!(p.eligible(Some(100001),false,false));assert!(!p.eligible(None,false,true));assert!(!p.actor(false,false,false,false));assert!(p.actor(false,false,true,false));assert!(p.actor(false,true,true,true));assert!(p.actor(false,false,true,true));assert!(!p.actor(false,false,false,true));
+ let mut p=Policy::default();assert!(!p.area(Some(22),false));assert!(!p.area(Some(20),false));assert!(!p.area(Some(100001),false));p.world=true;p.abyss=true;p.scope=2;p.targets=2;
+ assert!(p.eligible(Some(20),false,true));assert!(p.eligible(Some(22),false,true));assert!(!p.area(Some(22),true));assert!(p.eligible(Some(100001),false,false));assert!(!p.eligible(None,false,true));assert!(!p.actor(false,false,false,false));assert!(p.actor(false,false,true,false));assert!(p.actor(false,true,true,true));assert!(p.actor(false,false,true,true));assert!(!p.actor(false,false,false,true));
  let mut m=Meter::default();m.set_policy(p);
  let hit=|actor,own,at|Hit{target:1,npc:7,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own,at,skill:1,dot:false,amount:100,crit:false,dummy:false};
  for i in 2..2000{m.note_scoped(hit(i,false,1000+i as i64),0,true,true);}
