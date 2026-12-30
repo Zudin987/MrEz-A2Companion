@@ -60,6 +60,15 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  assert.equal(start(outland,1506,"2026-12-31T14:40:09Z"),"2027-01-01T02:10:00.000Z");
  for(const e of group.filter(e=>e.kind==="boss"&&e!==nahma)){assert.deepEqual(Array.from(e.days),[4,6]);assert.equal(start(e,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:30:00.000Z");}
  const old=events.find(e=>e.id==="artifact");assert.equal(start(old,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:00:00.000Z");
+ // Lower/Middle match the same regional wall-clock baseline, including DST.
+ for(const server of [1106,1206,1306,1406,1505,1506,2506]){
+  for(const day of ["2026-12-31","2027-07-01"]){
+   const from=day+"T00:00:00Z";
+   assert.equal(start(old,server,from),start(middle,server,from));
+   for(const id of ["tamasa","argo","kaira"])assert.equal(start(events.find(e=>e.id==="boss-executor-"+id),server,from),start(events.find(e=>e.id==="boss-middle-ducal"),server,from));
+   assert.equal(start(events.find(e=>e.id==="boss-nahma"),server,from),start(nahma,server,from));
+  }
+ }
  const stamp=Date.parse("2026-12-31T11:00:00Z"),fallback={at:stamp+3600000},dead={state:"dead",seen:stamp-1000,at:stamp+7200000},up={state:"up",seen:stamp-1000};
  assert.equal(logic.middleBossState([undefined],fallback,stamp,true).at,fallback.at);
  assert.equal(logic.middleBossState([up],fallback,stamp,true).label,"Alive");
@@ -69,7 +78,7 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  assert.equal(logic.middleBossState([dead,undefined],fallback,stamp,true).at,fallback.at);
  assert.equal(logic.middleBossState([dead,{...dead,at:stamp+1800000}],fallback,stamp,true).at,stamp+1800000);
  assert.equal(logic.middleBossState([dead,up],fallback,stamp,true).active,true);
- console.log("PASS Dec 30 Global schedule, all regional clocks, DST, Outland windows and isolated Ariel offset");
+ console.log("PASS Dec 30 Global schedule, all regional clocks, DST, Outland windows and uniform regional baseline");
 }
 
 {
@@ -331,14 +340,14 @@ for(const day of ["2026-12-10","2026-12-12"]){
  }
 }
 const siege=events.find(e=>e.id==="artifact");
-for(const [time,phase,label] of [["12:00:00","prep","Prep in"],["12:04:59","prep","Prep in"],["12:05:00","preparation","Battle in"],["12:10:00","preparation","Battle in"],["12:14:59","preparation","Battle in"],["12:15:00","battle","Battle window"],["12:34:59","battle","Battle window"],["12:35:00","prep","Prep in"]]){
+for(const [time,phase,label] of [["11:59:59","prep","Prep in"],["12:00:00","preparation","Battle in"],["12:09:59","preparation","Battle in"],["12:10:00","battle","Battle window"],["12:29:59","battle","Battle window"],["12:30:00","prep","Prep in"]]){
  const state=logic.siegeState(siege,zone,Date.parse("2026-12-12T"+time+"Z"));
  assert.equal(state.phase,phase,time);assert(state.label.startsWith(label),time);
 }
 // Ariel Dec 30 map countdown: scheduled siege 20:00 MYT, Executors 20:30. Existing prep duration retained provisionally.
 for(const day of ["2026-12-31","2027-01-02"]){
  const at=t=>Date.parse(day+"T"+t+"Z");
- for(const [id,base,actual] of [["artifact","12:05:00","12:00:00"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"12:35:00","12:30:00"])]){
+ for(const [id,base,actual] of [["artifact","12:00:00","12:00:00"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"12:30:00","12:30:00"])]){
   const event=events.find(e=>e.id===id);
   const now=at("12:00:00");
   assert.equal(logic.nextOf(event,zone,now,1506).at,at(actual),id+" Ariel");
@@ -350,17 +359,17 @@ for(const day of ["2026-12-31","2027-01-02"]){
   assert.equal(logic.siegeState(siege,zone,at(time),1506).phase,phase,day+" "+time);
  }
 }
-console.log("PASS Asia schedule offsets, Ariel override and Artifact Siege phase boundaries.");
+console.log("PASS Asia uniform schedule and Artifact Siege phase boundaries.");
 
-const nahma=events.find(e=>e.id==="boss-nahma");assert.equal(nahma.starts[0],1265);
+const nahma=events.find(e=>e.id==="boss-nahma");assert.equal(nahma.starts[0],1260);
 for(const day of ["2027-01-01","2027-01-03"]){
  const at=t=>Date.parse(day+"T"+t+"Z");
  assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1506).at,at("12:00:00"));
- assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1505).at,at("12:05:00"));
+ assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1505).at,at("12:00:00"));
  assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1506).at,at("12:00:00"));
  assert.equal(logic.reminderPhase(at("12:00:00"),at("11:55:00")),"before");
 }
-console.log("PASS Ariel Nahma Friday/Sunday offset and server switching.");
+console.log("PASS Asia Nahma Friday/Sunday schedule and server switching.");
 // Dec 30 Wednesday map screenshot: Kaira 18:00 MYT and Argo 21:30 MYT.
 const screenshotTime=time("2026-12-30T10:05:00Z");
 assert.equal(logic.nextOf(events.find(e=>e.id==="boss-kaira"),zone,screenshotTime,1506).at,time("2026-12-30T10:00:00Z"));
