@@ -97,8 +97,8 @@ const savePrefs=Companion.preference(async v=>{
 },$("save-state"));
 const captureDefaults={dungeon:true,dummy:true,world:false,abyss:false,scope:"party",targets:"boss",protect:true,frames:false,dummySeconds:0};
 const captureKeys=Object.keys(captureDefaults);
-const trackingPresets={personal:{...captureDefaults,scope:"self"},party:{...captureDefaults},all:{...captureDefaults,world:true,targets:"all"},abyss:{...captureDefaults,world:true,abyss:true,targets:"all"}};
-const trackingNames={personal:"Personal",party:"Dungeon/raid bosses & training dummy",all:"All targets except Abyss",abyss:"All targets including Abyss",custom:"Custom tracking"};
+const trackingPresets={party:{...captureDefaults},all:{...captureDefaults,world:true,targets:"all"},abyss:{...captureDefaults,world:true,abyss:true,targets:"all"}};
+const trackingNames={party:"Dungeon / Raid",all:"All PvE",abyss:"All PvE + Abyss",custom:"Custom"};
 function trackingPreset(v){return Object.keys(trackingPresets).find(k=>captureKeys.every(key=>key==="dummySeconds"||v[key]===trackingPresets[k][key]))||"custom";}
 function syncTrackingPreset(){const current=captureRead();$("capture-preset").value=trackingPreset(current);if(appliedPolicy)Companion.put($("active-tracking-preset"),"Tracking: "+trackingNames[trackingPreset(appliedPolicy)]);}
 function captureRead(){return {...Object.fromEntries(captureKeys.map(k=>[k,typeof captureDefaults[k]==="boolean"?$("capture-"+k).checked:k==="dummySeconds"?Number($("capture-"+k).value):$("capture-"+k).value])),protect:true,frames:false};}
@@ -107,9 +107,16 @@ function captureWarning(){const v=captureRead();$("capture-warning").hidden=!(v.
 function captureFields(v){for(const k of captureKeys){const e=$("capture-"+k),value=k==="frames"?false:k==="protect"?true:v?.[k]??captureDefaults[k];if(typeof captureDefaults[k]==="boolean")e.checked=typeof value==="boolean"?value:captureDefaults[k];else{e.value=String(value);if(!e.value)e.value=String(captureDefaults[k]);}}captureWarning();syncTrackingPreset();}
 function captureSync(v){captureFields(v);appliedPolicy=captureRead();syncTrackingPreset();trackingSummary();}
 function trackingNotice(message){trackingMessage=message;Companion.put($("capture-status"),message);trackingSummary();if(ready)paint(true);}
-function trackingUi(){const p=appliedPolicy||captureDefaults;return {enabled:prefs.quickTracking!==false,mode:trackingPreset(p),scope:p.scope,targets:p.targets,dungeon:p.dungeon,dummy:p.dummy,world:p.world,abyss:p.abyss,protect:p.protect,custom:!!prefs.customTrackingPolicy||trackingPreset(p)==="custom",practice:practiceState.active||practiceBusy,busy:trackingWriting,message:trackingMessage};}
-function selectTrackingPreset(key){if(!Object.hasOwn(trackingPresets,key)&&key!=="custom")return;const current=captureRead();if(trackingPreset(current)==="custom"){prefs={...prefs,customTrackingPolicy:current};storePrefs();}const next=key==="custom"?prefs.customTrackingPolicy:trackingPresets[key];if(!next){$("capture-custom").open=true;syncTrackingPreset();return;}captureFields({...next,dummySeconds:current.dummySeconds});void applyTracking();}
-$("capture-preset").add(new Option("Personal · bosses and dummies","personal"));
+function trackingUi(){
+ const active=appliedPolicy||captureDefaults,choice=pendingTracking?.policy||active;
+ const describe=p=>![p.dungeon,p.dummy,p.world,p.abyss].some(Boolean)?"Tracking inactive":
+  trackingNames[trackingPreset(p)]+" · "+({self:"Self only",party:"Self and party",nearby:"Observed nearby"})[p.scope];
+ return {...choice,enabled:prefs.quickTracking!==false,mode:trackingPreset(choice),summary:describe(active),
+  pending:pendingTracking?.version,custom:!!prefs.customTrackingPolicy,practice:practiceState.active||practiceBusy,
+  busy:trackingWriting,message:trackingMessage};
+}
+function selectTrackingPreset(key){if(!Object.hasOwn(trackingPresets,key)&&key!=="custom")return;const current=captureRead();if(!pendingTracking&&trackingPreset(current)==="custom"){prefs={...prefs,customTrackingPolicy:current};storePrefs();}const next=key==="custom"?prefs.customTrackingPolicy:trackingPresets[key];if(!next){$("capture-custom").open=true;syncTrackingPreset();return;}captureFields({...next,dummySeconds:current.dummySeconds});void applyTracking();}
+let trackingVersion=0;
 let pendingTracking=null;
 const pendingBox=MeterRender.el("section","meter-settings-group");
 pendingBox.hidden=true;
@@ -132,10 +139,10 @@ async function applyTracking(immediate=false){
  clearPending();
  if(JSON.stringify(captureRead())===JSON.stringify(appliedPolicy)){trackingNotice("Tracking unchanged.");return;}
  if(!immediate&&live&&!live.idle&&!live.ended){
-  pendingTracking={id:live.id};
+  pendingTracking={id:live.id,version:++trackingVersion,policy:captureRead()};
   pendingBox.hidden=false;
   pendingText.textContent="Changes will apply when this encounter ends. Current tracking continues.";
-  trackingNotice("Tracking change queued · open Tracking to apply now or cancel.");
+  trackingNotice("Tracking change queued for the next encounter.");
   return;
  }
  trackingWriting=true;renderPractice();trackingNotice("Saving tracking…");
@@ -510,7 +517,7 @@ function paintAppearance(overrides={}){
  const warning=scene==="warning";
  const raidDemo={...demo,livePveStats:{accuracy:2480,critical:2150},mapId:warning?600082:600081,boss:true,groupSize:demo.partySize,groupCoverage:true,rosterConfirmed:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,initialHpPercent:100,staggerPercent:(previewFrame%10)*10};
  StandbyCard.setWallpaper(root,wallpaper,look.standbyScene);
- MeterRender.render(root,raidDemo,{...look,playerFilter:"all",enrageDurations:warning?{"600082:42":Math.floor(demo.duration/1000)+15}:{}});
+ MeterRender.render(root,raidDemo,{...look,previewControls:true,quickTracking:prefs.quickTracking,playerFilter:"all",enrageDurations:warning?{"600082:42":Math.floor(demo.duration/1000)+15}:{}});
 
 }
 function paintStandby(look){
@@ -526,7 +533,7 @@ const informationPresets={
 };
 function columnPatch(values){return Object.fromEntries(columnKeys.map((key,i)=>[key,values[i]]));}
 function fitWidth(look){
- return Math.max(look.width,look.showNow?MeterLogic.currentDpsMinWidth(look):0,
+ return Math.max(look.width,
   look.showDamage&&look.metric!=="damage"?470:0);
 }
 let undoDisplay=null;
@@ -540,10 +547,6 @@ function updateColumnNotes(){
   $("display-fit").hidden=width===prefs.width;
   $("display-fit").textContent="Fit meter to columns · "+prefs.width+" → "+width+" px";
  }
- const currentMinWidth=MeterLogic.currentDpsMinWidth(prefs);
- $("current-width").textContent=prefs.showNow&&prefs.width<currentMinWidth
-  ?"On · currently hidden at "+prefs.width+" px. Widen to "+currentMinWidth+" px."
-  :prefs.showNow?"On · visible at current width.":"Off · requires "+currentMinWidth+" px.";
  $("damage-width").textContent=prefs.showDamage&&prefs.metric==="damage"?"Damage is already shown as the main ranking column."
   :prefs.showDamage&&prefs.width<470?"On · currently hidden at "+prefs.width+" px. Widen to 470 px.":prefs.showDamage?"On · visible at current width.":"Off · requires 470 px with DPS ranking.";
 }
@@ -813,7 +816,14 @@ $("history-unpin").onclick=()=>{compareRequest++;comparisonBase=null;renderHisto
 $("history-index").onclick=async()=>{if(historyIndexBusy)return;historyIndexBusy=true;$("history-index").disabled=true;try{for(const f of history.slice(0,historyLimit)){if(Array.isArray(f.players)||historyMetadataCache.has(f.id))continue;const value=await a2.storage.get(f.key);if(history.some(x=>x.id===f.id)&&value?.id===f.id&&Array.isArray(value.rows))historyMetadataCache.set(f.id,MeterLogic.historyMetadata(value));}feedback("Older encounter metadata indexed for this session.");}catch(e){feedback("Could not index all older encounters: "+String(e));}finally{historyIndexBusy=false;$("history-index").disabled=false;historyPage=0;showHistory();}};$("history-prev").onclick=()=>{historyPage=Math.max(0,historyPage-1);showHistory();};$("history-next").onclick=()=>{historyPage++;showHistory();};
 $("appearance-preview").onclick=()=>{previewMode=!previewMode;embedded.clear();$("skills").replaceChildren();$("appearance-preview").textContent=previewMode?"Return to live data":"Preview appearance";paint(true);};
 a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="details-save-size"){detailSize=detailSizeValue(data.size);void saveDetailSize(detailSize);}else if(data?.action==="detail-lock-state")$("detail-lock").checked=data.locked===true;return;}if(name!=="meter")return;
- if(data?.action==="quick-tracking"&&!prefs.lock&&prefs.quickTracking!==false){if(practiceState.active||practiceBusy||!appliedPolicy||quickFight)return;const key=data.value?.key,value=data.value?.value;if(key==="preset"&&["party","all","abyss","personal","custom"].includes(value)){selectTrackingPreset(value);return;}const valid=key==="scope"?["self","party","nearby"].includes(value):key==="targets"?["boss","current","all"].includes(value):["dungeon","dummy","world","abyss"].includes(key)&&typeof value==="boolean";if(valid){const field=$("capture-"+key);if(typeof value==="boolean")field.checked=value;else field.value=value;captureWarning();syncTrackingPreset();void applyTracking();}return;}
+ if(data?.action==="quick-tracking"&&!prefs.lock&&prefs.quickTracking!==false){if(practiceState.active||practiceBusy||!appliedPolicy||quickFight)return;const key=data.value?.key,value=data.value?.value;
+  if(key==="cancel"||key==="restart"){
+   if(pendingTracking&&value===pendingTracking.version&&live?.id===pendingTracking.id&&!trackingWriting){
+    if(key==="cancel")cancelPending.click();else await applyTracking(true);
+   }
+   return;
+  }
+  if(key==="preset"&&["party","all","abyss","custom"].includes(value)){selectTrackingPreset(value);return;}const valid=key==="scope"?["self","party","nearby"].includes(value):key==="targets"?["boss","current","all"].includes(value):["dungeon","dummy","world","abyss"].includes(key)&&typeof value==="boolean";if(valid){const field=$("capture-"+key);if(typeof value==="boolean")field.checked=value;else field.value=value;captureWarning();syncTrackingPreset();void applyTracking();}return;}
  if(data?.action==="pvp-collapse"&&!prefs.lock){pvpCollapsed=true;paint(true);return;}
  if(data?.action==="last-encounter"&&!prefs.lock&&!quickFight&&lastEncounter&&(!live||live.idle)){manualLast=true;standbyForIdle=false;paint(true);return;}
  if(data?.action==="standby"&&!prefs.lock&&!quickFight&&(!live||live.idle)&&gameRunning){manualLast=false;standbyForIdle=true;paint(true);return;}
@@ -831,7 +841,7 @@ const presetAuras={
 };
 const builtins=Object.fromEntries(Object.entries({
  "original":{"meterStyle":"standard","barShape":"original","barFill":"original","barRadius":2,"barOpacity":90,"rowHeight":26,"rowGap":3,"rowRadius":2,"rowStyle":"layered","rowOpacity":78,"barColorMode":"class","barSaturation":95,"barBrightness":100,"barSheen":12,"ownHighlight":"edge","highlightColor":"#e8ce98","highlightStrength":73,"fontFamily":"inter","numberFont":"inter","fontWeight":"semibold","numberWeight":"bold","nameSize":104,"numberSize":104,"smallSize":99,"columnSpacing":5,"cpPresentation":"plain","rateSuffix":true,"panelColor":"#101a28","panelTint":78,"panelSurfaceOpacity":68,"panelRadius":7,"panelBorder":1,"panelBorderColor":"#484c50","panelShadow":"subtle","customTrack":true,"trackColor":"#141c27","trackOpacity":57,"accentColor":"#e8cc9c","customTextColors":true,"nameColor":"#f2f1ee","ownNameColor":"#ffe0a5","dpsColor":"#f7f8fa","cpColor":"#c3cdda","shareColor":"#ded9cc","clockColor":"#f5d5a1","totalColor":"#ead4a3","textShadow":"soft","animation":"smooth","motionRankFlash":false,"motionIntensity":22,"headerStyle":"ledger","relayHeaderOpacity":78,"relayHpHeight":20,"relayHpOpacity":79,"relayHpColor":"#ac5260","barEdge":"line","edgeOpacity":65,"headerSize":100},
- "rounded":{"meterStyle":"standard","barShape":"soft","barBasis":"leader","barOpacity":74,"rowHeight":27,"barFill":"glass","barColorMode":"class","barSaturation":83,"barSheen":21,"ownHighlight":"edge","highlightColor":"#bcefff","highlightStrength":56,"fontFamily":"manrope","numberFont":"inter","numberWeight":"bold","panelColor":"#102334","panelTint":90,"panelRadius":12,"panelBorder":0,"panelBorderColor":"#466d80","panelShadow":"off","opacity":60,"headerStyle":"frost","footerStyle":"minimal","rowStyle":"card","rowGap":5,"rowRadius":7,"accentColor":"#a3e5f8","animation":"gentle","motion":true,"motionIntensity":18,"motionRankFlash":false,"barRadius":7,"rowOpacity":34,"barBrightness":104,"barBorder":0,"fontWeight":"semibold","nameSize":104,"numberSize":104,"smallSize":99,"columnSpacing":5,"cpPresentation":"plain","rateSuffix":true,"panelSurfaceOpacity":29,"customTrack":true,"trackColor":"#11212c","trackOpacity":66,"customTextColors":true,"nameColor":"#dbeefb","ownNameColor":"#adf4e8","dpsColor":"#f3fbff","cpColor":"#bfd4e1","shareColor":"#a9dceb","clockColor":"#c9f2ff","totalColor":"#d5edf8","textShadow":"soft","motionBar":"smooth","motionSpeed":85,"motionRank":"fade","relayHeaderOpacity":74,"relayHpHeight":18,"relayHpOpacity":65,"relayHpColor":"#357893","materialDepth":34,"barEdge":"light","edgeWidth":15,"edgeIntensity":44,"edgeOpacity":72},
+ "rounded":{"meterStyle":"standard","barShape":"soft","barBasis":"leader","barOpacity":74,"rowHeight":27,"barFill":"glass","barColorMode":"class","barSaturation":83,"barSheen":21,"ownHighlight":"edge","highlightColor":"#bcefff","highlightStrength":56,"fontFamily":"manrope","numberFont":"inter","numberWeight":"bold","panelColor":"#102334","panelTint":90,"panelRadius":12,"panelBorder":0,"panelBorderColor":"#466d80","panelShadow":"off","opacity":60,"headerStyle":"frost","groupDpsSize":"medium","footerStyle":"minimal","rowStyle":"card","rowGap":5,"rowRadius":7,"accentColor":"#a3e5f8","animation":"gentle","motion":true,"motionIntensity":18,"motionRankFlash":false,"barRadius":7,"rowOpacity":34,"barBrightness":104,"barBorder":0,"fontWeight":"semibold","nameSize":104,"numberSize":104,"smallSize":99,"columnSpacing":5,"cpPresentation":"plain","rateSuffix":true,"panelSurfaceOpacity":29,"customTrack":true,"trackColor":"#11212c","trackOpacity":66,"customTextColors":true,"nameColor":"#dbeefb","ownNameColor":"#adf4e8","dpsColor":"#f3fbff","cpColor":"#bfd4e1","shareColor":"#a9dceb","clockColor":"#c9f2ff","totalColor":"#d5edf8","textShadow":"soft","motionBar":"smooth","motionSpeed":85,"motionRank":"fade","relayHeaderOpacity":74,"relayHpHeight":18,"relayHpOpacity":65,"relayHpColor":"#357893","materialDepth":34,"barEdge":"light","edgeWidth":15,"edgeIntensity":44,"edgeOpacity":72},
  "combat":{"meterStyle":"standard","barShape":"soft","barBasis":"leader","barOpacity":87,"rowHeight":26,"barFill":"gradient","gradientDirection":"diagonal","barColorMode":"muted","barBrightness":98,"barSaturation":78,"barSheen":0,"ownHighlight":"class","highlightColor":"#f3d396","highlightStrength":63,"fontFamily":"manrope","numberFont":"inter","numberWeight":"bold","panelColor":"#1b191b","panelTint":92,"panelRadius":5,"panelBorder":1,"panelBorderColor":"#6d5435","panelShadow":"subtle","accentColor":"#efc782","headerStyle":"fantasy","footerStyle":"minimal","rowStyle":"edge","rowGap":2,"rowRadius":2,"animation":"gentle","motion":true,"motionIntensity":20,"motionRankFlash":false,"barRadius":2,"rowOpacity":66,"barEdge":"precision","barBorder":0,"fontWeight":"semibold","nameSize":104,"numberSize":104,"smallSize":99,"columnSpacing":5,"cpPresentation":"plain","rateSuffix":true,"panelSurfaceOpacity":73,"customTrack":true,"trackColor":"#201c1c","trackOpacity":54,"customTextColors":true,"nameColor":"#f4ead9","ownNameColor":"#ffe6a6","dpsColor":"#fff4df","cpColor":"#cbbfb4","shareColor":"#e3cda7","clockColor":"#f7ddad","totalColor":"#f2ca88","textShadow":"soft","motionBar":"trail","motionSpeed":100,"relayHeaderOpacity":86,"relayHpHeight":18,"relayHpOpacity":84,"relayHpColor":"#b05f38","edgeWidth":3,"edgeOpacity":67},
  "minimal":{"meterStyle":"obsidian","barShape":"original","barBasis":"leader","barOpacity":82,"rowHeight":23,"barFill":"minimal","ownHighlight":"edge","barColorMode":"muted","barBrightness":108,"fontFamily":"inter","numberFont":"inter","numberWeight":"bold","panelTint":65,"panelColor":"#11171e","panelBorder":0,"panelShadow":"off","headerStyle":"minimal","footerStyle":"minimal","rowStyle":"flat","animation":"instant","motion":false,"showPerformance":false,"rowGap":1,"iconStyle":"mono","highlightColor":"#b6c6d5","panelRadius":0,"accentColor":"#bbc6cf","showColumnLabels":false,"barRadius":0,"rowRadius":0,"rowOpacity":41,"barSaturation":64,"panelSurfaceOpacity":40,"customTrack":true,"trackColor":"#0d131a","trackOpacity":38,"fontWeight":"semibold","nameSize":100,"numberSize":99,"smallSize":96,"columnSpacing":5,"cpPresentation":"plain","rateSuffix":false,"customTextColors":true,"nameColor":"#d7e0e9","ownNameColor":"#ffffff","dpsColor":"#e4ecf3","cpColor":"#adbdcc","shareColor":"#c6d3df","clockColor":"#dae2eb","totalColor":"#c3cbd6","textShadow":"soft","motionBar":"off","motionEntry":"off","motionRank":"off","relayHeaderOpacity":58,"relayHpHeight":16,"relayHpOpacity":61,"relayHpColor":"#81505e"},
  "competitive":{"meterStyle":"standard","barShape":"rounded","barRadius":12,"barBasis":"leader","barOpacity":86,"rowHeight":25,"barFill":"light-glass","barColorMode":"class","barBrightness":96,"barSaturation":88,"barSheen":0,"ownHighlight":"name","highlightStrength":100,"highlightColor":"#ffd69b","fontFamily":"inter","numberFont":"inter","numberWeight":"bold","panelColor":"#131922","panelTint":100,"panelRadius":12,"panelBorder":0,"panelShadow":"off","opacity":74,"accentColor":"#9bd7ed","headerStyle":"relay","footerStyle":"minimal","rowStyle":"relay","rowGap":4,"rowRadius":12,"rowOpacity":100,"animation":"smooth","motion":true,"motionIntensity":15,"motionRankFlash":false,"motionBar":"smooth","motionRank":"slide","barIntensity":100,"customTrack":true,"trackColor":"#29323a","trackOpacity":26,"gaugeFade":100,"customTextColors":true,"nameColor":"#ecf6ff","ownNameColor":"#ffd69b","dpsColor":"#ffffff","cpColor":"#a8d4e3","shareColor":"#c7def2","clockColor":"#acf0ff","totalColor":"#d2e4ec","fontWeight":"semibold","nameSize":103,"numberSize":102,"smallSize":98,"textShadow":"soft","iconStyle":"clean","iconSize":112,"showColumnLabels":false,"panelBorderColor":"#344758","motionSpeed":120,"motionEntry":"fade","motionNumbers":"instant","motionBurst":false,"motionFirst":false,"motionBest":false,"motionLife":false,"motionBoss":false,"hoverBrightness":115,"numberFormat":"full","panelSurfaceOpacity":0,"relayHeaderOpacity":63,"columnSpacing":5,"cpPresentation":"marker","rateSuffix":true,"headerSize":99,"relayHpHeight":16,"relayHpOpacity":70,"relayHpColor":"#a94e56","barEdge":"off","barBorder":0,"barTexture":0,"auraTheme":"off"},

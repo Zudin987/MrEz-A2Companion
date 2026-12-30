@@ -71,28 +71,59 @@ function syncUpdate(){
  updateButton.setAttribute("aria-label",updateButton.title);
 }
 
-function closeTracking(){trackingOpen=false;root.classList.remove("tracking-open");if(trackingPanel)trackingPanel.hidden=true;trackingButton?.setAttribute("aria-expanded","false");const active=document.activeElement;if(active===trackingButton||trackingPanel?.contains(active))active.blur();}
+function closeTracking(){trackingOpen=false;if(trackingFields)resetConfirmation();root.classList.remove("tracking-open");if(trackingPanel)trackingPanel.hidden=true;trackingButton?.setAttribute("aria-expanded","false");const active=document.activeElement;if(active===trackingButton||trackingPanel?.contains(active))active.blur();}
+function resetConfirmation(){
+ trackingFields.confirming=false;
+ trackingFields.apply.textContent="Apply now";
+}
 function buildTracking(){
  trackingButton=MeterRender.action("tracking","Quick tracking",()=>{});trackingButton.className="quick-tracking-button";trackingButton.setAttribute("aria-expanded","false");
  trackingPanel=document.createElement("section");trackingPanel.className="quick-tracking-panel";trackingPanel.hidden=true;
  const make=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text)node.textContent=text;return node;};
  const header=make("header","tracking-head"),heading=make("div","tracking-heading");
- heading.append(make("strong","","Combat tracking"),make("small","","Choose a setup; customize below if needed."));
+ heading.append(make("strong","","Combat tracking"),make("small","","Self and party · PvE encounters"));
  const close=MeterRender.action("hide","Close combat tracking",closeTracking);close.className="tracking-close";header.append(heading,close);trackingPanel.append(header);
- trackingFields={};
+ trackingFields={caption:heading.lastElementChild,choices:new Map()};
  const send=(key,value)=>{void a2.widget.post({action:"quick-tracking",value:{key,value}}).catch(()=>{trackingFields.status.textContent="Could not change tracking.";trackingFields.status.dataset.state="error";});};
- function addSelect(key,label,options,wide=false){const row=make("label",wide?"tracking-select tracking-preset":"tracking-select"),name=make("span","",label),select=make("select");select.setAttribute("aria-label",label);for(const [v,t] of options)select.add(new Option(t,v));row.append(name,select);trackingPanel.append(row);trackingFields[key]=select;select.onchange=()=>send(key,select.value);}
- addSelect("preset","What do you want to track?",[["party","Dungeon / raid bosses & dummy"],["all","All targets excluding Abyss"],["abyss","All targets including Abyss"],["personal","Personal · bosses and dummies"],["custom","Custom"]],true);
- trackingPanel.append(make("div","tracking-section","Players & targets"));
+ for(const [mode,label,detail] of [
+  ["party","Dungeon / Raid","Instance and solo trial bosses, plus dummies"],
+  ["all","All PvE","Adds normal enemies and open-world PvE"],
+  ["abyss","All PvE + Abyss","Also includes supported Abyss PvE"]
+ ]){
+  const button=make("button","tracking-choice");
+  button.type="button";button.append(make("strong","",label),make("small","",detail));
+  button.onclick=()=>send("preset",mode);
+  trackingPanel.append(button);trackingFields.choices.set(mode,button);
+ }
+ const advanced=make("details","tracking-advanced");
+ advanced.append(make("summary","","Customize tracking"));trackingPanel.append(advanced);
+ const restore=make("button","tracking-restore","Restore saved custom");
+ restore.type="button";restore.onclick=()=>send("preset","custom");advanced.append(restore);
+ trackingFields.restore=restore;
+ function addSelect(key,label,options){
+  const row=make("label","tracking-select"),select=make("select");
+  select.setAttribute("aria-label",label);
+  for(const [v,t] of options)select.add(new Option(t,v));
+  row.append(make("span","",label),select);advanced.append(row);
+  trackingFields[key]=select;select.onchange=()=>send(key,select.value);
+ }
  addSelect("scope","Track players",[["self","Self only"],["party","Self and party"],["nearby","Observed nearby players"]]);
  addSelect("targets","Track targets",[["boss","Bosses only"],["current","Current target"],["all","All PvE targets"]]);
- trackingPanel.append(make("div","tracking-section","Areas"));
+ advanced.append(make("div","tracking-section","Areas"));
  for(const [key,label] of [["dungeon","Dungeons, raids & solo trials"],["dummy","Training dummies"],["world","Open world"],["abyss","Abyss"]]){
-  const row=make("label","tracking-toggle"),name=make("span","",label),input=make("input"),switchUI=make("span","tracking-switch");input.type="checkbox";input.setAttribute("aria-label",label);switchUI.setAttribute("aria-hidden","true");row.append(name,input,switchUI);trackingPanel.append(row);trackingFields[key]=input;input.onchange=()=>send(key,input.checked);
+  const row=make("label","tracking-toggle"),name=make("span","",label),input=make("input"),switchUI=make("span","tracking-switch");input.type="checkbox";input.setAttribute("aria-label",label);switchUI.setAttribute("aria-hidden","true");row.append(name,input,switchUI);advanced.append(row);trackingFields[key]=input;input.onchange=()=>send(key,input.checked);
  }
  const footer=make("footer","tracking-footer"),status=make("p","tracking-status");status.setAttribute("role","status");trackingFields.status=status;
  const warning=make("p","tracking-warning");warning.hidden=true;trackingFields.warning=warning;
- footer.append(status,warning,make("small","tracking-note","Changes save automatically. Changing capture rules during combat starts a new measurement."));trackingPanel.append(footer);
+ const pending=make("div","tracking-pending"),cancel=make("button","","Cancel"),apply=make("button","","Apply now");
+ cancel.type=apply.type="button";pending.append(cancel,apply);
+ Object.assign(trackingFields,{pending,apply});
+ cancel.onclick=()=>send("cancel",trackingFields.version);
+ apply.onclick=()=>{
+  if(!trackingFields.confirming){trackingFields.confirming=true;apply.textContent="Confirm restart";return;}
+  send("restart",trackingFields.version);resetConfirmation();
+ };
+ footer.append(status,warning,pending);trackingPanel.append(footer);
  for(const n of [trackingButton,trackingPanel])for(const ev of ["pointerdown","dblclick"])n.addEventListener(ev,e=>e.stopPropagation());
  trackingButton.onclick=()=>{if(trackingOpen){closeTracking();return;}trackingOpen=true;root.classList.add("tracking-open");trackingPanel.hidden=false;trackingButton.setAttribute("aria-expanded","true");};
  trackingPanel.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeTracking();}});
@@ -104,15 +135,32 @@ function syncTracking(prefs,standby){
  const t=prefs.trackingUi,enabled=!!t?.enabled&&!prefs.lock&&!meterLocked&&!prefs.historyView;
  if(!trackingButton&&enabled)buildTracking();if(!trackingButton)return;
  const host=standby?root.querySelector(".standby-portrait"):root.querySelector(".meter-actions");
- if(host&&trackingButton.parentNode!==host)host.append(trackingButton);
+ if(host&&trackingButton.parentNode!==host){
+  if(standby)host.append(trackingButton);else host.prepend(trackingButton);
+  closeTracking();
+ }
+ const anchor=standby?root.querySelector(".standby-card"):root.querySelector(".meter-header");
+ if(anchor&&anchor.nextElementSibling!==trackingPanel)anchor.after(trackingPanel);
  trackingButton.hidden=!enabled||!host;if(!enabled||!host){closeTracking();return;}
- trackingFields.preset.value=t.mode;trackingFields.scope.value=t.scope||"party";trackingFields.targets.value=t.targets||"boss";
- trackingFields.preset.querySelector('option[value="custom"]').disabled=!t.custom&&t.mode!=="custom";
+ const busy=!!(t.practice||t.busy);
+ const active=t.summary||"Self and party";
+ trackingButton.title="Quick tracking · "+active+(t.pending?" · Change queued":"");
+ trackingFields.caption.textContent=t.pending?"Active · "+active:active;
+ for(const [mode,button] of trackingFields.choices){
+  button.disabled=busy;button.setAttribute("aria-pressed",String(t.mode===mode));
+ }
+ trackingFields.scope.value=t.scope||"party";trackingFields.targets.value=t.targets||"boss";
+ trackingFields.restore.hidden=!t.custom||t.mode==="custom"&&!t.pending;
+ trackingFields.restore.disabled=busy;
  for(const key of ["dungeon","dummy","world","abyss"])trackingFields[key].checked=t[key]===true;
- for(const key of ["preset","scope","targets","dungeon","dummy","world","abyss"])trackingFields[key].disabled=!!(t.practice||t.busy);
- trackingFields.status.textContent=t.practice?"Practice active · saved tracking paused":t.busy?"Saving tracking…":t.message||"Tracking saved.";
- trackingFields.status.dataset.state=t.practice||t.busy?"pending":/not saved|could not/i.test(t.message||"")?"error":"ready";
- trackingFields.warning.hidden=!(t.abyss||t.scope==="nearby");trackingFields.warning.textContent=t.abyss?"Abyss may increase CPU/RAM usage.":"Nearby damage depends on data received by your client.";
+ for(const key of ["scope","targets","dungeon","dummy","world","abyss"])trackingFields[key].disabled=busy;
+ if(trackingFields.version!==t.pending){trackingFields.version=t.pending;resetConfirmation();}
+ trackingFields.pending.hidden=!t.pending||busy;
+ trackingFields.status.textContent=t.practice?"Practice active · saved tracking paused":t.busy?"Saving tracking…":
+  t.pending?"Queued for next encounter. Applying now restarts measurement.":t.message||"Changes save automatically.";
+ trackingFields.status.dataset.state=t.practice||t.busy||t.pending?"pending":/not saved|could not/i.test(t.message||"")?"error":"ready";
+ trackingFields.warning.hidden=!(t.abyss||t.scope==="nearby");
+ trackingFields.warning.textContent=[t.abyss&&"Abyss may increase CPU and memory usage.",t.scope==="nearby"&&"Nearby damage depends on data received by your client."].filter(Boolean).join(" ");
  trackingPanel.hidden=!trackingOpen;
 }
 const wallpaperDelivery=StandbyCard.wallpaperDelivery(revision=>a2.widget.post({action:"standby-wallpaper",revision}),value=>StandbyCard.setWallpaper(root,value,current?.prefs?.standbyScene));
@@ -161,7 +209,7 @@ document.addEventListener("keydown",e=>{
  }else return;
  e.preventDefault();
 });
-a2.on("locked",v=>{meterLocked=v===true;if(meterLocked){if(drag){const id=drag.id;drag=null;if(grip?.hasPointerCapture(id))grip.releasePointerCapture(id);}closeTracking();}if(current){syncTracking(current.prefs||{},current.standby);syncUpdate();nowPlaying?.lock(meterLocked||!!current.prefs?.lock);}});
+a2.on("locked",v=>{meterLocked=v===true;root.classList.toggle("host-locked",meterLocked);if(meterLocked){if(drag){const id=drag.id;drag=null;if(grip?.hasPointerCapture(id))grip.releasePointerCapture(id);}closeTracking();}if(current){syncTracking(current.prefs||{},current.standby);syncUpdate();nowPlaying?.lock(meterLocked||!!current.prefs?.lock);}});
 let lastProof="",proofAt=0;
 function reportBoss(){
  const v=current?.view,p=current?.prefs;

@@ -44,8 +44,7 @@ for (const [window,ping] of [[30,51],[60,52],[300,58],[600,61]])assert.equal(m.r
 assert.equal(m.rollingPerformance({rollingPerformance:{ping:61}},30).ping,undefined);
 assert.equal(m.performanceWindow("60"),60);
 assert.equal(m.performanceLabel(42),"10 min");
-assert.equal(m.visibleColumns(364,{}).now,false);
-assert.equal(m.visibleColumns(365,{}).now,true);
+for(const width of [320,398,470,640])assert(!m.visibleColumns(width,{showNow:true}).now,"Recent DPS belongs in tooltips");
 assert.equal(m.visibleColumns(470,{showDamage:true}).damage,true);
 assert.equal(m.visibleColumns(470,{showDamage:true,metric:"damage"}).damage,false);
 
@@ -57,10 +56,6 @@ assert.equal(m.appearance({headerStyle:"silk"}).headerStyle,"silk");
 assert.equal(m.appearance({headerStyle:"unknown"}).headerStyle,undefined);
 assert.equal(m.appearance({meterStyle:"combat"}).meterStyle,"combat");
 assert.equal(m.appearance({meterStyle:"unknown"}).meterStyle,undefined);
-assert.equal(m.visibleColumns(398,{meterStyle:"combat"}).now,false);
-assert.equal(m.visibleColumns(470,{meterStyle:"combat"}).now,true);
-assert.equal(m.visibleColumns(470,{meterStyle:"combat",showDamage:true}).now,false);
-assert.equal(m.visibleColumns(520,{meterStyle:"combat",showDamage:true}).now,true);
 
 const historySource=fs.readFileSync(new URL('../assistants/dps-meter/history-storage.js',import.meta.url),'utf8');
 const History=new Function(historySource+'\nreturn CompanionHistory;')();
@@ -259,7 +254,7 @@ await import("./test-roadmap.mjs");
  console.log("PASS detail card: direct and periodic events, weighted impact, missing data, player identity and new pulls");
 }
 
-{const source=fs.readFileSync(new URL("../assistants/dps-meter/plugin.js",import.meta.url),"utf8");const start=source.indexOf("const captureDefaults="),end=source.indexOf("function syncTrackingPreset",start);const p=new Function(source.slice(start,end)+"return {captureDefaults,trackingPresets,trackingPreset}")();assert.equal(Object.keys(p.trackingPresets).length,4);assert.equal(p.trackingPresets.personal.scope,"self");for(const [key,policy] of Object.entries(p.trackingPresets)){assert.equal(p.trackingPreset(policy),key);assert.equal(policy.protect,true);}assert.equal(p.trackingPresets.party.dummy,true);assert.equal(p.trackingPresets.party.targets,"boss");assert.equal(p.trackingPresets.abyss.abyss,true);assert.equal(p.trackingPresets.abyss.world,true);assert.equal(p.trackingPresets.abyss.targets,"all");assert.equal(p.trackingPresets.all.abyss,false);console.log("PASS tracking presets preserve safety and map to distinct capture policies");}
+{const source=fs.readFileSync(new URL("../assistants/dps-meter/plugin.js",import.meta.url),"utf8");const start=source.indexOf("const captureDefaults="),end=source.indexOf("function syncTrackingPreset",start);const p=new Function(source.slice(start,end)+"return {captureDefaults,trackingPresets,trackingPreset}")();assert.deepEqual(Object.keys(p.trackingPresets),["party","all","abyss"]);assert.equal(p.trackingPreset({...p.captureDefaults,scope:"self"}),"custom");for(const [key,policy] of Object.entries(p.trackingPresets)){assert.equal(p.trackingPreset(policy),key);assert.equal(policy.protect,true);}assert.equal(p.trackingPresets.party.dummy,true);assert.equal(p.trackingPresets.party.targets,"boss");assert.equal(p.trackingPresets.abyss.abyss,true);assert.equal(p.trackingPresets.abyss.world,true);assert.equal(p.trackingPresets.abyss.targets,"all");assert.equal(p.trackingPresets.all.abyss,false);console.log("PASS tracking presets preserve safety and map to distinct capture policies");}
 
 {const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const os=await import("node:os"),path=await import("node:path");const dir=fs.mkdtempSync(path.join(os.tmpdir(),"companion-ux-index-"));try{fs.mkdirSync(path.join(dir,"dps-meter"));fs.writeFileSync(path.join(dir,"dps-meter","index.html"),'<label><span><b>Training duration</b><small>Reset after a trial</small></span><select id="capture-dummySeconds"></select></label><label><b>Invalid</b><input id="a.b"></label><button id="preview">Preview</button><label for="barOpacity">Bar opacity</label><input id="barOpacity"><label>Abyss<input id="capture-abyss"></label><label>Abyss<select id="theme-abyss"></select></label><button id="retention-confirm">Apply retention</button>');fs.writeFileSync(path.join(dir,"dps-meter","plugin.js"),'const cardLabels={standbyPhoto:"Show photo"};');const idx=buildSettingsIndex(dir);assert(idx.some(x=>x.task==="control-id:capture-dummySeconds"&&x.name.includes("Training duration")));assert(idx.some(x=>x.task==="control-id:standbyPhoto"));assert(!idx.some(x=>x.task.includes("a.b")||x.task.includes("retention-confirm")));assert(idx.some(x=>x.task==="control-id:barOpacity"));assert.equal(idx.filter(x=>x.name.includes("Abyss")).length,2);assert.equal(new Set(idx.map(x=>x.name)).size,idx.length);console.log("PASS static settings search indexes safe packaged control labels");}finally{fs.rmSync(dir,{recursive:true,force:true});}}
 
@@ -498,7 +493,7 @@ console.log("PASS slim Relay HP controls and clean class icon preset");
 
 // Header options remain cosmetic across preview, import and per-activity use.
 const expectedHeaders={
- original:["ledger","medium"],rounded:["frost","small"],combat:["fantasy","large"],
+ original:["ledger","medium"],rounded:["frost","medium"],combat:["fantasy","large"],
  minimal:["minimal","small"],competitive:["relay","small"],"high-contrast":["split","large"],
  "standby-silk":["portrait","medium"],aurora:["eclipse","large"],
  "ember-atelier":["forge","medium"],tideglass:["tide","small"]

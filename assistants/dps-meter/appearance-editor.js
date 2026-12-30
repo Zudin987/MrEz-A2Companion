@@ -362,10 +362,10 @@ function mountAppearanceEditor({nav,body,workspace,groups,quickLook,appearance,m
  dismiss.setAttribute("aria-label","Dismiss preview tip");hint.append(tip,dismiss);sample.after(hint);
  async function restoreHints(){if(await a2.storage.get(hintKey).catch(()=>false))hint.hidden=true;}
  const targets=[
-  [".target-hp","hpLayout","Boss health"],[".group-pace,.party-summary","groupDpsSize","Party DPS"],
-  [".meter-summary,.meter-header","headerStyle","Header"],[".meter-footer","look-performance","Ping and FPS"],
+  [".target-hp","hpLayout","Boss health"],[".stat-average,.pace-comparison","groupDpsSize","Party DPS"],
+  [".encounter-stats,.meter-summary,.meter-header","headerStyle","Header"],[".meter-footer","look-performance","Ping and FPS"],
   [".class-icon","iconStyle","Class icons"],[".name","nameSize","Player names"],[".power","cpPresentation","Combat power"],
-  [".metric,.now-dps,.damage-col","numberFont","Damage numbers"],[".share","percentBasis","Percentage"],[".rank","rowHeight","Row height"]
+  [".metric,.damage-col","numberFont","Damage numbers"],[".share","percentBasis","Percentage"],[".rank","rowHeight","Row height"]
  ];
  function hit(e){
   for(const [selector,id,label] of targets){
