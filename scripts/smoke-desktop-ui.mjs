@@ -626,6 +626,7 @@ try{
  // Upgrade from the earlier thirteen-pin profile. Verify the saved identities
  // rather than assuming an empty list, and ensure the new pin is additive.
  const defaultTimerNames=['Dimensional Invasion','Shugo Festival','Watcher Kaira','Soul Ruler Kashapa','Silent Dartan','Eternal Gartua','High Commander Lagta','Guardian Lord Nahma','Argo, the Spirit King','Artifact Siege','Executor Argo','Executor Kaira','Executor Tamasa'].sort();
+  const dec30TimerNames=['Abyss Outland','Middle Abyss Artifact Siege','Enraged Guardian Lord Nahma','Executioner Dramos','Turncoat Ducal','Ravager Marakha'];
  const pinnedNames=async()=> (await timers.locator('.timer-row strong').allTextContents()).sort();
  const selectTimerView=async value=>timers.locator('#view').evaluate((e,value)=>{e.value=value;e.dispatchEvent(new Event('change'));},value);
  await selectTimerView('pinned');
@@ -655,14 +656,14 @@ try{
  await timers.locator('[data-timer-preset="minmax-elyos"]').click();
  assert.equal(await timers.locator('#timer-preset-state').textContent(),'Minmax Elyos');
  assert.equal(await timers.locator('[data-timer-preset="minmax-elyos"]').getAttribute('aria-pressed'),'true');
- assert.deepEqual(await pinnedNames(),[...defaultTimerNames,'Furious Saursus','Bloodfang Pnyn','Heretic Layla','Phantasm Kasia','Divine Ansas','Harvest Manager Moshav','Researcher Setram'].sort());
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames,...dec30TimerNames,'Furious Saursus','Bloodfang Pnyn','Heretic Layla','Phantasm Kasia','Divine Ansas','Harvest Manager Moshav','Researcher Setram'].sort());
  await timers.locator('[data-timer-preset="minmax-asmodian"]').click();
  assert.equal(await timers.locator('#timer-preset-state').textContent(),'Minmax Asmo');
  assert.equal(await timers.locator('[data-timer-preset="minmax-asmodian"]').getAttribute('aria-pressed'),'true');
- assert.deepEqual(await pinnedNames(),[...defaultTimerNames.filter(name=>name!=='Eternal Gartua'),'Immortal Gartua','Advisor Resana','Special Operations Leader Linx','Addicted Hardirun','Drakan Battalion Weapon Guruta','Veteran Shujakan','Dark Shadow Vishwada','Sharp Shylak'].sort());
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames.filter(name=>name!=='Eternal Gartua'),...dec30TimerNames,'Immortal Gartua','Advisor Resana','Special Operations Leader Linx','Addicted Hardirun','Drakan Battalion Weapon Guruta','Veteran Shujakan','Dark Shadow Vishwada','Sharp Shylak'].sort());
  await timers.getByRole('button',{name:'Unpin Advisor Resana',exact:true}).click();
  assert.equal(await timers.locator('#timer-preset-state').textContent(),'Custom');
- assert.equal((await pinnedNames()).length,19);
+ assert.equal((await pinnedNames()).length,25);
  await timers.locator('[data-timer-preset="elyos"]').click();
  await selectTimerView('elyos');
  await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
