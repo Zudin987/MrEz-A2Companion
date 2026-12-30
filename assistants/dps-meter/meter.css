@@ -1826,7 +1826,6 @@ body>.hud.detail-window.player-report{scrollbar-gutter:stable;overscroll-behavio
  --deck:linear-gradient(112deg,#d86d3524,transparent 55%),repeating-linear-gradient(116deg,transparent 0 8px,#ffdb9f05 8px 9px);
  --crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 23C-3 18 7 9 5 6l5 4Q14 5 11 0q8 4 6 13l4-5q4 11-7 15 4-6-1-11 0 4-3 5-3 2-1 6'/%3E%3C/svg%3E")
 }
-.meter.themed-header[data-header-style=forge] .meter-header{box-shadow:inset 2px 0 var(--gold)}
 .meter.themed-header[data-header-style=tide]:not(.is-standby){
  --title-color:#d6fffa;--hp-radius:8px;--hp-inset:9px;
  --deck:radial-gradient(ellipse 80% 160% at 10% 140%,#2db4b42b,transparent);
@@ -2332,6 +2331,7 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .meter[data-bar-fill=brush-stroke] .meter-row:not(.dead) .meter-bar::before{
  background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 190 32%22 preserveAspectRatio=%22none%22%3E%3Cg fill=%22%23ffeeca%22%3E%3Cpath d=%22M0 7Q43 9 103 3Q44 12 0 7M11 27L163 21 41 27zM71 14Q112 11 181 13L144 14z%22 opacity=%22.35%22/%3E%3Cpath d=%22M4 19L81 14 47 17zM37 6L164 0 76 5zM108 29L190 25 127 30zM92 17L183 14 156 16zM0 10L76 9 13 11z%22 opacity=%22.54%22/%3E%3C/g%3E%3Cpath fill=%22%23120a09%22 opacity=%22.46%22 d=%22M0 5L51 2 25 5zM141 7L181 4 168 7zM0 16L117 8 30 16zM26 23L190 16 122 21zM53 31L167 24 94 29z%22/%3E%3Cg stroke=%22%23fff%22 stroke-opacity=%22.4%22 stroke-width=%22.65%22%3E%3Cpath d=%22M3 12L77 7M88 10L142 7M83 20L167 16M38 30L119 25M11 22L61 19%22/%3E%3C/g%3E%3C/svg%3E") 0 center/190px 100% repeat-x;opacity:var(--v-texture)
 }
+.meter[data-header-style=tide] .encounter-stats::before,
 .meter[data-bar-fill=cut-crystal] .meter-row:not(.dead) .meter-bar::before{
  background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 124 30%22 preserveAspectRatio=%22none%22%3E%3Cg fill=%22white%22%3E%3Cpath opacity=%22.33%22 d=%22M0 0H37L14 12ZM37 0H62L47 6ZM47 6L62 0 89 21ZM89 21L124 0 115 19ZM49 30L79 17 93 30Z%22/%3E%3Cpath opacity=%22.19%22 d=%22M14 12L47 6 31 30ZM47 6L31 30 49 30ZM88 0L100 10 124 0Z%22/%3E%3C/g%3E%3Cpath opacity=%22.36%22 fill=%22%230c101c%22 d=%22M0 0L14 12 0 30ZM14 12L37 0 47 6ZM14 12L31 30 11 30ZM47 6L79 17 49 30ZM62 0L88 0 89 21ZM89 21L115 19 93 30ZM115 19L124 0 124 30Z%22/%3E%3Cpath d=%22M0 0L14 12 47 6 79 17 49 30M14 12L31 30M62 0L89 21 115 19M89 21L124 0%22 stroke=%22%23fff%22 fill=%22none%22 stroke-opacity=%22.37%22 stroke-width=%22.65%22/%3E%3C/svg%3E") 0 center/124px 100% repeat-x;opacity:var(--v-texture)
 }
@@ -2577,7 +2577,7 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .standby-behavior-link{width:100%;text-align:left}
 
 /* The title owns its line. Controls never cover text or change width on hover. */
-.meter .meter-header .meter-summary{align-items:flex-start;gap:5px;box-sizing:border-box}
+.meter .meter-header .meter-summary{align-items:center;gap:5px;box-sizing:border-box}
 .meter:not(.is-standby) .meter-header .meter-summary .target{
  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;
  white-space:normal;overflow-wrap:anywhere;align-self:center;line-height:1.28
@@ -2588,7 +2588,7 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .meter .meter-actions button[aria-expanded=true]{background:#abcde427;color:white}
 .meter .meter-actions button[aria-label="More meter actions"] path{stroke-width:2.65}
 .meter .meter-actions .quick-tracking-button{color:var(--gold)}
-.meter .meter-header .history-control{min-width:42px;min-height:23px;justify-content:center;box-sizing:border-box}
+.meter .meter-header .history-control{align-self:center;line-height:1;min-width:42px;min-height:24px;justify-content:center;box-sizing:border-box}
 .meter .history-control:has(:disabled)::after{display:none}
 .meter .history-control:has(:disabled){background:#adcde612;border-color:transparent}
 .meter .meter-header .meter-summary :is(.meter-actions,.history-control)[hidden],
@@ -2681,9 +2681,19 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .meter[data-header-style=eclipse] .encounter-stats{grid-template-areas:"total avg time"}
 .meter[data-header-style=eclipse] .stat-average{flex-direction:column-reverse}
 .meter[data-header-style=eclipse] .stat-time,.meter[data-header-style=tide] .stat-total{text-align:right}
-.meter[data-header-style=tide] .encounter-stats{margin:3px 7px 5px;border-radius:9px;background:linear-gradient(100deg,#4ba7a327,#76dbce13);box-shadow:inset 0 1px #9be8de18}
-.meter[data-header-style=tide] .stat-average{flex-flow:row wrap;justify-content:center;align-items:baseline;gap:3px 7px}
-.meter[data-header-style=tide] .stat-time span{display:none}
+/* Use the same facets as the bars, with a quiet center behind the DPS. */
+.meter[data-header-style=tide] .encounter-stats{
+ position:relative;isolation:isolate;margin:2px 7px 6px;padding-block:6px;border-radius:5px;
+ background:linear-gradient(110deg,#518caa44,#29647532 48%,#498f9b44);
+ box-shadow:inset 0 1px #acffff40,inset 0 -1px #7dbbc52e
+}
+.meter[data-header-style=tide] .encounter-stats::before{
+ content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:.36;
+ mask-image:linear-gradient(90deg,#000,#0004 36% 64%,#000)
+}
+.meter[data-header-style=tide] .encounter-stats>div{gap:3px;justify-content:space-between;align-self:stretch}
+.meter[data-header-style=tide] .encounter-stats span{color:#c0dce6}
+.meter[data-header-style=tide][data-group-dps-size=small] .encounter-stats .stat-average .group-pace-value{font-size:clamp(13px,calc(15px * var(--v-number-size,1)),18px)}
 /* Split and Silk stack secondary information against the featured average. */
 .meter:is([data-header-style=split],[data-header-style=portrait],[data-header-style=silk]) .encounter-stats{
  grid-template-areas:"time avg" "total avg";grid-template-columns:1.1fr 1fr;row-gap:3px;column-gap:12px
