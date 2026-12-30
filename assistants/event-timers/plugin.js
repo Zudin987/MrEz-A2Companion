@@ -5,8 +5,8 @@ const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
 const scheduledSpawns={"field:2001":["2001"],"boss-kaira":["2002"],"boss-nahma":["2003","2004","2005"],"boss-executor-tamasa":["2006"],"boss-executor-argo":["2007"],"boss-executor-kaira":["2008"]};
-// WorldMapFieldNamed IDs are distinct from encounter NPC IDs. Only local map 22 is trusted here.
-const middleSpawns={"boss-middle-nahma":["2201","2204"],"boss-middle-dramos":["2202"],"boss-middle-ducal":["2203"],"boss-middle-marakha":["2205"]};
+// Global Dec 30 A2Tools 2.1.32 field_bosses mapping; only local map 22 is trusted here.
+const middleSpawns={"boss-middle-nahma":["2201","2202"],"boss-middle-dramos":["2203"],"boss-middle-ducal":["2204"],"boss-middle-marakha":["2205"]};
 const middleIds=new Set(Object.values(middleSpawns).flat().map(id=>"field:"+id));
 const reportIds=new Set([...mapBosses,...Object.values(scheduledSpawns).flat().map(id=>"field:"+id),...middleIds]),scheduledActive=new Map(),seenUp=new Map();
 const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
@@ -28,7 +28,7 @@ let server = 0, detectedServer=0, game = false, visible = false, ready = false, 
 let local = new Map(), shared = new Map(), rows = new Map(), order = [];
 const serverCaches = new Map();
 function retainCache(id, entries){if(!validServer(id))return;serverCaches.delete(id);serverCaches.set(id,[...entries].slice(0,64));while(serverCaches.size>16)serverCaches.delete(serverCaches.keys().next().value);}
-function restoreCache(id, entries){if(!validServer(id)||!Array.isArray(entries))return;const restored=new Map(),now=clock();for(const row of entries.slice(0,64)){if(!Array.isArray(row)||!reportIds.has(row[0]))continue;const v=TimerLogic.observation({state:row[1]?.state,reportedAt:row[1]?.seen/1000,nextSpawn:row[1]?.at/1000},now);if(v)restored.set(row[0],v);}retainCache(id,restored);}
+function restoreCache(id, entries, middleMappingCurrent=false){if(!validServer(id)||!Array.isArray(entries))return;const restored=new Map(),now=clock();for(const row of entries.slice(0,64)){if(!Array.isArray(row)||!reportIds.has(row[0])||(!middleMappingCurrent&&middleIds.has(row[0])))continue;const v=TimerLogic.observation({state:row[1]?.state,reportedAt:row[1]?.seen/1000,nextSpawn:row[1]?.at/1000},now);if(v)restored.set(row[0],v);}retainCache(id,restored);}
 function activateCache(id){for(const [key,value] of serverCaches.get(id)||[]){if((local.get(key)?.seen||0)<=value.seen)local.set(key,value);recentMap=Math.max(recentMap,value.seen);}}
 let request = null, retryAt = 0, fetchError = false, nextSave = 0, feedEpoch = 0, followedServer=0, followedKey="", followBusy=false, liveConnected=false, feedSeen=0, followRetry=0;
 let recentMap = 0, lastTick = 0, alert = null, invasion = null, audio = null;
@@ -61,7 +61,7 @@ function rememberCache() {
   nextSave = Date.now() + 60_000;
   cacheDirty = false;
   retainCache(server,local);
-  void saveMaps({version:2,server,servers:[...serverCaches]});
+  void saveMaps({version:3,server,servers:[...serverCaches]});
 }
 function validServer(id){const slots={1:9,2:5,3:23,4:6,5:10};return Number.isInteger(id)&&[1,2].includes(Math.floor(id/1000))&&id%100>=1&&id%100<=(slots[Math.floor(id/100)%10]||0);}
 function switchServer(id) {
@@ -142,6 +142,7 @@ function timer(item, now) {
   if (!next) return null;
   // A published start is not a live match/boss or an inferred end time.
   if(middleSpawns[item.id])return TimerLogic.middleBossState(middleSpawns[item.id].map(id=>local.get("field:"+id)),next,now,game);
+  if(item.id==="abyss-outland")return TimerLogic.outlandState(next,now);
   if(item.startOnly)return {at:next.at,label:next.at<=now?"Scheduled start":null,source:"Server schedule",active:false};
   if(scheduledSpawns[item.id]){
     const ids=scheduledSpawns[item.id],reports=ids.map(id=>{const key="field:"+id,a=local.get(key),b=prefs.community?shared.get(key):null;return {id,info:!a?b:!b||a.seen>=b.seen?a:b};});
@@ -439,7 +440,7 @@ async function start() {
   if(prefs.manualServer)switchServer(prefs.manualServer);
   else if(detectedServer)switchServer(detectedServer);
   $("server-select").value=String(prefs.manualServer);
-  if(remembered?.version===2&&Array.isArray(remembered.servers)){for(const row of remembered.servers.slice(-16)){if(Array.isArray(row))restoreCache(Number(row[0]),row[1]);}}
+  if([2,3].includes(remembered?.version)&&Array.isArray(remembered.servers)){for(const row of remembered.servers.slice(-16)){if(Array.isArray(row))restoreCache(Number(row[0]),row[1],remembered.version===3);}}
   else if(remembered)restoreCache(Number(remembered.server),remembered.bosses);
   if(!server&&validServer(Number(remembered?.server)))switchServer(Number(remembered.server));
   activateCache(server);

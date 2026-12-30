@@ -65,18 +65,31 @@ struct Invite { kind:usize, key:[u64;3], name:String, job:Option<String>, cp:Opt
 fn le(data:&[u8])->u64{data.iter().enumerate().fold(0,|n,(i,b)|n|(u64::from(*b)<<(8*i)))}
 fn classify(op:&[u8], b:&[u8])->Option<Invite>{
     if op==[7,0x97] {
-        // Source layout: room u32, requester u32, unknown u32, class u32, two more u32 fields,
+        // Source layout: room u32, requester u64, class u32, two more u32 fields,
         // length-prefixed nickname, server u16 + four bytes, combat power u32.
         // Only a bounded, nonempty UTF-8 name and known world ID are accepted.
         if b.len()<36 || b.len()>160{return None}
-        let room=le(&b[..4]);let requester=le(&b[4..8]);
+        let room=le(&b[..4]);let requester=le(&b[4..12]);
         let n=usize::from(b[24]);let t=25+n;
         if room==0||requester==0||!(1..=72).contains(&n)||t+10>b.len(){return None}
         let server=le(&b[t..t+2]);
         if !(1000..=2999).contains(&server){return None}
+        // Global 9707 carries an absolute server deadline after its fixed tail.
+        // Keep the previously verified short layout as a legacy fallback.
+        let expiry=match b.len()-t {
+            23 if b[t+2..t+6]==[0;4] && b[t+10..t+14]==[0;4] => {
+                let deadline=le(&b[t+15..t+23]);
+                if deadline<1_000_000_000_000 || requester>>48!=server{return None}
+                deadline
+            },
+            // A short legacy record without the full DBID high bits.
+            // Do not silently treat a truncated Global application as legacy.
+            10..=22 if requester>>48==0=>1,
+            _=>return None,
+        };
         let name=std::str::from_utf8(&b[25..t]).ok()?;
         if name.trim()!=name||name.is_empty()||name.chars().count()>24||name.chars().any(char::is_control){return None}
-        return Some(Invite{kind:1,key:[room,requester|(server<<48),1],name:name.into(),job:JobClass::from_roster_class(le(&b[12..16]) as u32).map(|j|format!("{j:?}")),cp:Some(le(&b[t+6..t+10]) as u32).filter(|v|*v>0),server:server as u16})
+        return Some(Invite{kind:1,key:[room,if expiry==1{requester|(server<<48)}else{requester},expiry],name:name.into(),job:JobClass::from_roster_class(le(&b[12..16]) as u32).map(|j|format!("{j:?}")),cp:Some(le(&b[t+6..t+10]) as u32).filter(|v|*v>0),server:server as u16})
     }
     let (kind,s)=match op{[9,0x92]=>(0,0),[0x0e,0x97]=>(4,1),_=>return None};
     // b excludes opcode. Separate observed layouts, exact length and fixed tail checks.
@@ -91,6 +104,38 @@ fn classify(op:&[u8], b:&[u8])->Option<Invite>{
     let name=std::str::from_utf8(&b[29+s..t]).ok()?;
     if name.trim()!=name || name.is_empty() || name.chars().count()>24 || name.chars().any(char::is_control){return None}
     Some(Invite{kind,key,name:name.into(),job:None,cp:None,server:le(server) as u16})
+}
+// 25 97: exact withdrawn character ID; 0B 97: accepted roster member's ID.
+fn terminal_request(op:&[u8],body:&[u8])->Option<u64>{
+    let id=match op{
+        [0x25,0x97] if body.len()==8=>le(body),
+        [0x0b,0x97] if body.len()>11 && (1..=12).contains(&body[1])=>{
+            let n=usize::from(body[10]);
+            let end=11+n;
+            if !(1..=40).contains(&n)||body.len()<end+12{return None}
+            let name=std::str::from_utf8(&body[11..end]).ok()?;
+            if name.trim().is_empty()||name.chars().any(char::is_control){return None}
+            let level=le(&body[end+4..end+8]);let gear=le(&body[end+8..end+12]);
+            if !(1..=200).contains(&level)||gear>1_000_000{return None}
+            let id=le(&body[2..10]);
+            // Match the roster parser's repeated world and bounded CP tail.
+            let tail=end+12;
+            if !(tail..tail+10).any(|at|{
+                let Some(record)=body.get(at..at+13) else{return false};
+                let world=le(&record[..2]);let cp=le(&record[5..13]);
+                (world==id>>48&&cp<=100_000_000)||((1000..=2999).contains(&world)&&(1..=4).contains(&record[4])&&(1..=100_000_000).contains(&cp))
+            }){return None}
+            id
+        },
+        _=>return None,
+    };
+    (id!=0&&(1000..=2999).contains(&(id>>48))).then_some(id)
+}
+fn server_now()->u64{
+    crate::clock::now_ms().saturating_add(crate::server_clock::offset_ms()).max(0) as u64
+}
+fn expired(invite:&Invite,wall:u64)->bool{
+    invite.kind==1&&invite.key[2]>=1_000_000_000_000&&invite.key[2]<=wall
 }
 #[derive(Clone,PartialEq,Eq)]
 struct Session { port:u16, actor:i64, dbid:Option<u64>, server:u16, name:String, party:u64, finder:Option<u32>, epoch:u64, members:Vec<(String,u16)> }
@@ -123,13 +168,30 @@ impl Runtime {
         self.serial=self.serial.wrapping_add(1);
         self.active=Some(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval)});
     }
+    fn expire_requests(&mut self,wall:u64)->bool{
+        let before=self.requests.len();
+        self.requests.retain(|a|!expired(&a.invite,wall));
+        before!=self.requests.len()
+    }
+    fn resolve_request(&mut self,id:u64)->bool{
+        let Some(room)=self.session.as_ref().and_then(|s|s.finder).map(u64::from) else{return false};
+        let Some(index)=self.requests.iter().position(|a|a.invite.kind==1&&a.invite.key[0]==room&&a.invite.key[1]==id) else{return false};
+        self.dismiss(self.requests[index].id,Instant::now())
+    }
     fn accept(&mut self,invite:Invite,now:Instant)->bool{
         let Some(session)=self.session.as_ref() else{return false};
-        if !self.prefs.allows(invite.kind)||session.dbid==Some(invite.key[1]){return false}
+        if !self.prefs.allows(invite.kind)||session.dbid==Some(invite.key[1])||expired(&invite,server_now()){return false}
         // 9707 may be seen while browsing finder posts. Only our own room,
         // with the local player confirmed as leader, can yield a request toast.
         if invite.kind==1 && (session.finder.map(u64::from)!=Some(invite.key[0])||session.members.iter().any(|(n,server)|n==&invite.name&&*server==invite.server)){return false}
         self.seen.retain(|(_,_,at)|now.saturating_duration_since(*at)<Duration::from_secs(120));
+        // A new application has a different server deadline. Do not let a
+        // previous dismissal/expiry suppress it; ignore older retransmissions.
+        if invite.kind==1 && invite.key[2]>=1_000_000_000_000 {
+            if self.seen.iter().any(|(k,key,_)|*k==1&&key[..2]==invite.key[..2]&&key[2]>invite.key[2]){return false}
+            if self.requests.iter().any(|a|a.invite.kind==1&&a.invite.key[..2]==invite.key[..2]&&a.invite.key[2]>invite.key[2]){return false}
+            if self.requests.iter().any(|a|a.invite.kind==1&&a.invite.key[..2]==invite.key[..2]){return false}
+        }
         // The short packet dedup window must not expire a live applicant.
         if self.requests.iter().any(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key){return false}
         if matches!(invite.kind,1|3)&&self.requests.len()>=MAX_REQUESTS{return false}
@@ -149,7 +211,18 @@ impl Runtime {
     // change arrival order, or play the initial sound again.
     fn refresh_request(&mut self,invite:&Invite)->bool{
         if !matches!(invite.kind,1|3){return false}
-        let Some(id)=self.requests.iter().find(|a|a.invite.kind==invite.kind&&a.invite.key==invite.key).map(|a|a.id) else{return false};
+        let now=server_now();
+        if expired(invite,now){return false}
+        let Some(a)=self.requests.iter_mut().find(|a|a.invite.kind==invite.kind&&(a.invite.key==invite.key||
+            (invite.kind==1&&invite.key[2]>=1_000_000_000_000&&a.invite.key[..2]==invite.key[..2]&&invite.key[2]>a.invite.key[2])))
+            else{return false};
+        if a.invite.key!=invite.key{
+            // A still-live request renewed by the server keeps its row and sound.
+            a.invite.key=invite.key;
+            if self.seen.len()>=128{self.seen.pop_front();}
+            self.seen.push_back((invite.kind,invite.key,Instant::now()));
+        }
+        let id=a.id;
         self.enrich(id,invite.job.clone(),invite.cp)
     }
     fn advance(&mut self,now:Instant){
@@ -175,7 +248,8 @@ impl Runtime {
     fn tick(&mut self,now:Instant)->(bool,bool){
         let before=self.requests.len();
         let prefs=&self.prefs;
-        self.requests.retain(|a|prefs.allows(a.invite.kind));
+        let wall=server_now();
+        self.requests.retain(|a|prefs.allows(a.invite.kind)&&!expired(&a.invite,wall));
         let changed=before!=self.requests.len();
         self.repeat_kind=None;
         let mut due=false;
@@ -384,15 +458,24 @@ fn render(app:&tauri::AppHandle){
     });
 }
 pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
-    if !matches!(op,[9,0x92]|[0x0e,0x97]|[7,0x97]){return}
+    if !matches!(op,[9,0x92]|[0x0e,0x97]|[7,0x97]|[0x25,0x97]|[0x0b,0x97]){return}
     init(app);
     if !ENABLED.load(Ordering::Relaxed){return}
+    if matches!(op,[0x25,0x97]|[0x0b,0x97]){
+        let Some(id)=terminal_request(op,body) else{return};
+        let current=session(app);
+        let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+        let changed=r.sync(current)|r.resolve_request(id);
+        drop(r);
+        if changed{render(app)}
+        return
+    }
     let Some(i)=classify(op,body) else{tracing::debug!("Party notification packet rejected by classifier: {:?}",op);return};
     let identity=i.clone();
     let session=session(app);
     let now=Instant::now();
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
-    let changed=r.sync(session);
+    let changed=r.sync(session)|r.expire_requests(server_now());
     let kind=i.kind;
     let refreshed=r.refresh_request(&i);
     let added=r.accept(i,now);
@@ -560,6 +643,41 @@ mod tests{
         s.finder=Some(1);r.sync(Some(s));assert!(r.accept(request.clone(),now));assert!(!r.accept(request,now));
         let id=r.requests[0].id;assert!(!r.enrich(id,Some("Ranger".into()),Some(1)));
         assert_eq!(r.requests[0].invite.job.as_deref(),Some("Cleric"));assert_eq!(r.requests[0].invite.cp,Some(185420));
+    }
+    #[test]fn companion_notification_global_deadline_and_terminal(){
+        let wall=server_now();let now=Instant::now();
+        let mut b=vec![0;54];b[0]=1;
+        let first=(1301u64<<48)|0x010203040506;
+        b[4..12].copy_from_slice(&first.to_le_bytes());
+        b[24]=6;b[25..31].copy_from_slice(b"Player");
+        b[31..33].copy_from_slice(&1301u16.to_le_bytes());
+        b[37..41].copy_from_slice(&185420u32.to_le_bytes());
+        let deadline=wall+24_320;
+        b[46..54].copy_from_slice(&deadline.to_le_bytes());
+        let i=classify(&[7,0x97],&b).unwrap();
+        assert_eq!(i.key,[1,first,deadline]);
+        for len in 41..54{assert!(classify(&[7,0x97],&b[..len]).is_none());}
+        assert!(!expired(&i,deadline-1));assert!(expired(&i,deadline));
+        let mut r=Runtime::default();r.sync(Some(local()));
+        assert!(r.accept(i.clone(),now));assert!(!r.accept(i.clone(),now));
+        let mut j=i.clone();j.key[1]^=1u64<<40;assert!(r.accept(j.clone(),now));
+        assert_eq!(terminal_request(&[0x25,0x97],&first.to_le_bytes()),Some(first));
+        assert!(terminal_request(&[0x25,0x97],&first.to_le_bytes()[..7]).is_none());
+        assert!(terminal_request(&[0x09,0x97],&first.to_le_bytes()).is_none());
+        assert!(r.resolve_request(first));assert_eq!(r.requests.len(),1);
+        assert!(!r.accept(i.clone(),now));
+        let mut reapplied=i.clone();reapplied.key[2]+=1000;
+        assert!(r.accept(reapplied.clone(),now));assert!(!r.accept(i,now));
+        let serial=r.requests.last().unwrap().id;reapplied.key[2]+=1000;
+        r.refresh_request(&reapplied);assert_eq!(r.requests.last().unwrap().id,serial);assert!(!r.accept(reapplied.clone(),now));
+        let mut joined=vec![0,1];joined.extend(j.key[1].to_le_bytes());joined.push(6);joined.extend(b"Player");
+        assert!(terminal_request(&[0x0b,0x97],&joined).is_none());
+        joined.extend(32u32.to_le_bytes());joined.extend(45u32.to_le_bytes());joined.extend(3000u32.to_le_bytes());
+        joined.extend(1301u16.to_le_bytes());joined.extend([0,0,1]);joined.extend(185420u64.to_le_bytes());
+        assert_eq!(terminal_request(&[0x0b,0x97],&joined),Some(j.key[1]));
+        assert!(r.resolve_request(j.key[1]));assert!(!r.expire_requests(deadline));
+        assert!(!r.expire_requests(deadline+1000));assert!(r.expire_requests(deadline+2000));assert!(r.requests.is_empty());
+        let mut wrong=b.clone();wrong[33]=1;assert!(classify(&[7,0x97],&wrong).is_none());
     }
     #[test]fn companion_notification_late_identity(){
         let now=Instant::now();let mut r=Runtime::default();r.sync(Some(local()));

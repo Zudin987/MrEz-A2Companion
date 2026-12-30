@@ -165,22 +165,56 @@ minimizeRow.append(make("span","","Start minimized to the system tray"),startInT
 $("settings-general").append(loginRow,minimizeRow);
 const analyticsRow=make("label","setting"),analyticsToggle=make("input","switch");
 analyticsToggle.type="checkbox";analyticsToggle.disabled=true;
-analyticsRow.append(make("span","","Share anonymous usage statistics (optional)"),analyticsToggle);
-const analyticsInfo=make("p","muted","Off by default. Sends a random installation ID, app version and enabled assistant choices to Cloudflare. No account, character, hardware or combat data. Reports wait for quiet periods; turning this off stops future reports. Previously reported statistics expire after 180 days.");
+analyticsRow.append(make("span","","Share usage statistics (optional)"),analyticsToggle);
+const analyticsInfo=make("p","muted","Sends a random installation ID, app version and enabled assistant choices to Cloudflare. No account, character, hardware or combat data is sent. Reports wait for quiet periods; disabling stops future reports. Statistics expire after 180 days of inactivity.");
 const analyticsStatus=make("p","muted");analyticsStatus.setAttribute("role","status");
 $("settings-general").append(analyticsRow,analyticsInfo,analyticsStatus);
-async function analyticsConsent(enabled=null){
- if(!invoke)return;
+const analyticsDialog=make("dialog","exit-dialog");
+analyticsDialog.setAttribute("aria-labelledby","analytics-notice-title");
+analyticsDialog.setAttribute("aria-describedby","analytics-notice-copy");
+const analyticsTitle=make("h2","","Help improve MrEz Companion");analyticsTitle.id="analytics-notice-title";
+const analyticsCopy=make("p","","Companion can send limited usage statistics (a random installation ID, app version and enabled assistant choices) to help improve features and reliability. No account, character, hardware or combat data is sent.");analyticsCopy.id="analytics-notice-copy";
+const analyticsHint=make("p","exit-hint","You can change sharing anytime under Settings → General → Usage Statistics. Statistics expire after 180 days of inactivity.");
+const analyticsError=make("p","exit-error");analyticsError.setAttribute("role","alert");analyticsError.hidden=true;
+const analyticsActions=make("div","exit-actions"),analyticsDismiss=make("button","","Dismiss");
+analyticsActions.append(analyticsDismiss);
+analyticsDialog.append(analyticsTitle,analyticsCopy,analyticsHint,analyticsError,analyticsActions);
+document.body.append(analyticsDialog);
+let analyticsState=null,analyticsNoticeReady=false,analyticsDismissed=false,analyticsDeferredToRestore=false;
+function maybeShowAnalyticsNotice(){
+ if(!analyticsNoticeReady||analyticsDeferredToRestore||analyticsDismissed||closed||workspaceHidden||document.hidden||!analyticsState?.noticePending||document.querySelector("dialog[open]"))return;
+ const saved=analyticsState.hasPreference;
+ analyticsHint.textContent=(saved?(analyticsState.enabled?"Your existing sharing preference is enabled. ":"Your existing sharing preference is disabled. "):"Sharing is off until you enable it. ")+"You can change it anytime under Settings → General → Usage Statistics. Statistics expire after 180 days of inactivity.";
+ analyticsDialog.showModal();
+}
+async function analyticsConsent(enabled=null,noticeAck=false){
+ if(!invoke)return false;
  analyticsToggle.disabled=true;
  try{
-  const actual=await invoke("companion_analytics_consent",{enabled});
-  if(typeof actual!=="boolean")throw Error("Analytics preference unavailable.");
-  analyticsToggle.checked=actual;analyticsStatus.textContent="";analyticsToggle.disabled=false;
+  const actual=await invoke("companion_analytics_consent",{enabled,noticeAck});
+  if(typeof actual?.enabled!=="boolean"||typeof actual.noticePending!=="boolean")throw Error("Analytics preference unavailable.");
+  analyticsState=actual;analyticsToggle.checked=actual.enabled;analyticsStatus.textContent="";analyticsToggle.disabled=false;
+  if(!noticeAck)maybeShowAnalyticsNotice();
+  return true;
  }catch{
-  if(enabled!==null){analyticsToggle.checked=!enabled;analyticsToggle.disabled=false;analyticsStatus.textContent="Could not change the preference. Try again.";}
+  if(enabled!==null||noticeAck){analyticsToggle.checked=analyticsState?.enabled??false;analyticsToggle.disabled=false;analyticsStatus.textContent="Could not change the preference. Try again.";}
   else{analyticsStatus.textContent="Usage statistics are unavailable in this build.";}
+  return false;
  }
 }
+async function finishAnalyticsNotice(){
+ if(analyticsDismiss.disabled)return;
+ analyticsDismiss.disabled=true;
+ analyticsError.hidden=true;
+ if(await analyticsConsent(null,true)){analyticsDismissed=true;analyticsDialog.close();}
+ else{analyticsError.textContent="Could not save acknowledgement. Try again; your sharing preference is unchanged.";analyticsError.hidden=false;}
+ analyticsDismiss.disabled=false;
+}
+analyticsDismiss.onclick=()=>void finishAnalyticsNotice();
+analyticsDialog.addEventListener("cancel",event=>{
+ event.preventDefault();void finishAnalyticsNotice();
+});
+document.addEventListener("close",()=>queueMicrotask(maybeShowAnalyticsNotice),true);
 analyticsToggle.onchange=()=>void analyticsConsent(analyticsToggle.checked);
 void analyticsConsent();
 
@@ -1641,7 +1675,7 @@ async function start(){
   }),
   subscribe(listenOwn,"companion-update-status",()=>{if(!workspaceHidden&&!document.hidden)void readUpdate()}),
   subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;$("update-reminder").hidden=true;pveTabEpoch++;if(pveCurrent||pveBaseline)pveClear();syncVisibility();syncRefreshTimer()}),
-  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;lastUpdateRead=0;syncVisibility();syncRefreshTimer();requestVisibleRefresh()}),
+  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;analyticsDeferredToRestore=false;maybeShowAnalyticsNotice();lastUpdateRead=0;syncVisibility();syncRefreshTimer();requestVisibleRefresh()}),
   subscribe(listen,"layout-editing",e=>{if(e.payload===false){layoutEpoch++;$("layout-state").hidden=true}}),
   subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":e.payload==="overlays"?"overlay-visibility":"preferences"))
  ]);
@@ -1666,10 +1700,11 @@ async function start(){
    if(currentSettings?.["companion.resetFailed"]==="true")say("Reset could not finish. Check write access and free disk space before retrying.",true);
    if(recovery==="review")say("Settings recovery: saved values were recovered when available. Assistants, daily recording, automatic updates and unsigned-update permission are off until you review them. Damaged and previous settings are archived locally.",true);
    else if(recovery==="blocked")say("Settings could not be safely archived. Persistent settings writes are blocked. Close Companion and preserve or restore settings.json before restarting.",true);
-   if(startInTray.checked&&loaded&&!closed&&currentSettings&&!recovery&&!document.querySelector("dialog[open]")&&(localStorage.getItem("mrez.workspace.uxWelcome.v1")||localStorage.getItem("mrez.workspace.lastPage")||currentSettings["companion.firstRun.v2"]!=="true"))minimize();
+   if(startInTray.checked&&loaded&&!closed&&currentSettings&&!recovery&&!document.querySelector("dialog[open]")&&(localStorage.getItem("mrez.workspace.uxWelcome.v1")||localStorage.getItem("mrez.workspace.lastPage")||currentSettings["companion.firstRun.v2"]!=="true")){analyticsDeferredToRestore=true;minimize();}
    if(currentSettings?.["companion.firstRun.v2"]==="true"&&loaded&&!closed&&
       !localStorage.getItem("mrez.workspace.uxWelcome.v1")&&!localStorage.getItem("mrez.workspace.lastPage")&&
       !specs.some(s=>enabled(s.id))&&!document.querySelector("dialog[open]"))welcome.showModal();
+   analyticsNoticeReady=true;maybeShowAnalyticsNotice();
   }catch{}
  }
 }

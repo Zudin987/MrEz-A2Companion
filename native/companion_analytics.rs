@@ -4,6 +4,7 @@ use std::{sync::atomic::{AtomicBool,AtomicI64,Ordering},sync::Mutex,time::Durati
 use tauri::Manager;
 
 const CONSENT:&str="companion.analytics.optIn.v1";
+const NOTICE:&str="companion.analytics.notice.v1";
 const ID:&str="companion.analytics.installation.v1";
 const URL:&str="https://mrez-analytics.zudinonline.workers.dev/v1/report";
 // Append only: bit positions are part of the v1 wire protocol.
@@ -91,27 +92,45 @@ pub(crate) fn start(app:tauri::AppHandle){
     // Called from Tauri setup; the Tokio runtime is entered in this task.
     tauri::async_runtime::spawn(async move{sync_task(app);});
 }
+#[derive(serde::Serialize)]
+#[serde(rename_all="camelCase")]
+pub(crate) struct AnalyticsConsentStatus {
+    enabled:bool,
+    has_preference:bool,
+    notice_pending:bool,
+}
+fn consent_status(state:&AppState)->AnalyticsConsentStatus{
+    let has_preference=matches!(state.settings.get(CONSENT).as_deref(),Some("true")|Some("false"));
+    let blocked=state.settings.get("companion.settingsRecovery.v1").is_some()||
+        state.settings.get("companion.resetPending").is_some()||state.settings.get("companion.resetFailed").is_some();
+    AnalyticsConsentStatus{enabled:opted_in(state),has_preference,notice_pending:!blocked&&state.settings.get(NOTICE).as_deref()!=Some("true")}
+}
 #[tauri::command]
-pub(crate) async fn companion_analytics_consent(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:Option<bool>)->Result<bool,String>{
+pub(crate) async fn companion_analytics_consent(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:Option<bool>,notice_ack:Option<bool>)->Result<AnalyticsConsentStatus,String>{
     if window.label()!="settings"{return Err("Open Companion Settings first.".into());}
     let Some(state)=app.try_state::<AppState>() else{return Err("Engine unavailable.".into())};
-    if let Some(enable)=enabled{
+    if notice_ack==Some(true)&&enabled.is_some(){return Err("Dismissal cannot change usage sharing.".into());}
+    if enabled.is_some()||notice_ack==Some(true){
         // Serialize consent mutations, including durable write and task change.
         static CHANGE:tokio::sync::Mutex<()>=tokio::sync::Mutex::const_new(());
         let _guard=CHANGE.lock().await;
-        if enable && (state.settings.get("companion.settingsRecovery.v1").is_some()||state.settings.get("companion.resetPending").is_some()||state.settings.get("companion.resetFailed").is_some()){
+        if enabled==Some(true) && (state.settings.get("companion.settingsRecovery.v1").is_some()||state.settings.get("companion.resetPending").is_some()||state.settings.get("companion.resetFailed").is_some()){
             return Err("Resolve settings recovery or reset first.".into());
         }
         let handle=app.clone();
         tauri::async_runtime::spawn_blocking(move||{
             let state=handle.try_state::<AppState>().ok_or("Engine unavailable.".to_owned())?;
-            let mut updates=vec![(CONSENT,enable.to_string())];
-            if enable && !state.settings.get(ID).is_some_and(|x|valid_id(&x)){updates.push((ID,new_id()?));}
+            let mut updates=Vec::new();
+            if let Some(enable)=enabled{
+                updates.push((CONSENT,enable.to_string()));
+                if enable && !state.settings.get(ID).is_some_and(|x|valid_id(&x)){updates.push((ID,new_id()?));}
+            }
+            if notice_ack==Some(true){updates.push((NOTICE,"true".into()));}
             state.settings.set_batch_durable(&updates).map_err(|_|"Could not save analytics preference.".to_owned())
         }).await.map_err(|_|"Could not save analytics preference.".to_owned())??;
-        sync_task(app.clone());
+        if enabled.is_some(){sync_task(app.clone());}
     }
-    Ok(opted_in(&state))
+    Ok(consent_status(&state))
 }
 #[cfg(test)]
 mod tests{

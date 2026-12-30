@@ -69,6 +69,11 @@ const TimerLogic = (() => {
     if (info.at <= now) return info.seen>=info.at?{label:"Dead",source,seen:info.seen,dead:true}:{at:info.at,label:"Due", source:source + " · awaiting update", seen:info.seen,active:now-info.at<=180_000};
     return {at:info.at, source, seen:info.seen,dead:true};
   }
+  // Global game data specifies a maximum round window, not confirmed entry or combat.
+  function outlandState(next,now){
+    if(now<next.at)return {at:next.at,source:"Server schedule",active:false};
+    return {at:next.at,end:next.end,label:"Round window · "+countdown(next.end,now),source:"Scheduled maximum · may end early",active:true};
+  }
   // Never manufacture an active duration from a schedule, nor let an incomplete
   // two-spawn Nahma report hide the other possible spawn.
   function middleBossState(reports,next,now,game){
@@ -110,9 +115,9 @@ const TimerLogic = (() => {
     const base=["festival-"+side,"invasion-"+side];
     if(mode==="minimal")return base;
     const minmax=mode==="minmax-elyos"||mode==="minmax-asmodian";
-    return [...new Set([...base,...items.filter(i=>category(i)==="abyss"||category(i)==="middle"||minmax&&category(i)==="outland"||i.id==="artifact"||i.kind==="siege"||
+    return [...new Set([...base,...items.filter(i=>category(i)==="abyss"||category(i)==="middle"||minmax&&i.id==="abyss-outland"||i.id==="artifact"||i.kind==="siege"||
       i.side===side&&(/^field:(101|111)02[1-4]$/.test(i.id)||
         minmax&&i.id.startsWith("field:")&&(i.respawnHours===3||i.respawnHours===6))).map(i=>i.id)])];
   }
-  return {presetPins,timezone, nextOf, siegeState, observation, worldBoss, middleBossState, countdown,reminderPhase,showReminder,bossVisible,invasionState,countdownDeadline};
+  return {presetPins,timezone, nextOf, siegeState, observation, worldBoss, middleBossState, outlandState, countdown,reminderPhase,showReminder,bossVisible,invasionState,countdownDeadline};
 })();

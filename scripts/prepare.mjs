@@ -675,6 +675,11 @@ let stream=prepared.get(streamPath)||fs.readFileSync(path.join(upstream,streamPa
 stream=replaceOnce(stream,'                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);','                        self.data_storage.append_mob_hp(real_actor_id, max_hp.value);\n                        self.data_storage.note_companion_spawn_hp(real_actor_id,current_hp.value);','actual spawn HP');
 import {season2Capture} from './season2-capture.mjs';
 stream=season2Capture(stream,replaceOnce);
+const middleFieldPath='src-tauri/src/capture/field_bosses.rs';
+let middleField=fs.readFileSync(path.join(upstream,middleFieldPath),'utf8').replace(/\r\n/g,'\n');
+middleField=replaceOnce(middleField,"    (2600098, 2008), // Executor Kaira\n","    (2600098, 2008), // Executor Kaira\n    // Global Dec 30 Middle Reshanta (A2Tools 189133a).\n    (2600479, 2201), // Enraged Guardian Lord Nahma\n    (2600480, 2202), // Enraged Guardian Lord Nahma\n    (2600520, 2203), // Executioner Dramos\n    (2600521, 2204), // Turncoat Ducal\n    (2600522, 2205), // Ravager Marakha\n",'Dec 30 Middle boss table');
+middleField=replaceOnce(middleField,"        assert_eq!(world_map_id(2600089), Some(2002)); // Watcher Kaira, the Abyss","        assert_eq!(world_map_id(2600089), Some(2002)); // Watcher Kaira, the Abyss\n        for (npc,id) in [(2600479,2201),(2600480,2202),(2600520,2203),(2600521,2204),(2600522,2205)] { assert_eq!(world_map_id(npc),Some(id)); }",'Dec 30 Middle boss test');
+prepared.set(middleFieldPath,middleField);
 import {season2CombatAccuracy,season2Roster} from "./season2-combat-accuracy.mjs";
 stream=season2CombatAccuracy(stream,replaceOnce);
 const jobClassPath="src-tauri/src/entity/job_class.rs";
@@ -1886,8 +1891,9 @@ pulseData=replaceOnce(pulseData,'        if companion_skip_abyss_damage{return;}
             let npc=inner.mob_storage.contains_key(&target_id)&&!inner.known_player_ids.contains(&target_id)&&!inner.summon_storage.contains_key(&target_id);
             use crate::entity::special_damage::SpecialDamage::{Back,Frontal,ShieldBlock,Parry,PerfectBlock};
             let attack=[Back,Frontal,ShieldBlock,Parry,PerfectBlock].iter().any(|flag|pdp.specials().contains(flag));
-            let pvp_out=own&&!on_me&&inner.known_player_ids.contains(&target)&&inner.authoritative_name_ids.contains(&target)&&!in_party(&inner,target)&&attack;
-            let pvp_in=on_me&&!own&&inner.known_player_ids.contains(&actor)&&inner.authoritative_name_ids.contains(&actor)&&!in_party(&inner,actor)&&attack;
+            let outland=inner.current_map_id==Some(190);
+            let pvp_out=own&&!on_me&&inner.known_player_ids.contains(&target)&&inner.authoritative_name_ids.contains(&target)&&(outland||!in_party(&inner,target))&&attack;
+            let pvp_in=on_me&&!own&&inner.known_player_ids.contains(&actor)&&inner.authoritative_name_ids.contains(&actor)&&(outland||!in_party(&inner,actor))&&attack;
             // Confirm party identity independently of the DPS recording policy.
             // Restrict party pulses to instanced PvE; never collect them in Abyss.
             if npc&&!own&&crate::plugins::companion_pulse::party_enabled()
@@ -2407,6 +2413,14 @@ prepared.set('src-tauri/src/companion_analytics.rs',fs.readFileSync(path.join(ro
 prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::companion_updates::start(app.handle().clone());','            crate::companion_updates::start(app.handle().clone());\n            #[cfg(feature = "online")]\n            crate::companion_analytics::start(app.handle().clone());','analytics startup'));
 prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::companion_updates::companion_update_status,','            crate::companion_updates::companion_update_status,\n            #[cfg(feature = "online")]\n            crate::companion_analytics::companion_analytics_consent,','analytics consent command'));
 prepared.set(dataPath,replaceOnce(prepared.get(dataPath),'    pub fn append_damage(&self, pdp: ParsedDamagePacket) {','    pub fn append_damage(&self, pdp: ParsedDamagePacket) {\n        #[cfg(feature = "online")]\n        crate::companion_analytics::note_damage();','local analytics combat deferral'));
+// Global Dec 30 late compatibility fixes, applied after the other capture patches.
+import {applyOutlandFollowup} from './outland-followup.mjs';
+const deathRecapPath='src-tauri/src/combat/death_recap.rs';
+const outlandPatch=applyOutlandFollowup(prepared.get(dataPath),prepared.get(streamPath),
+    prepared.get(deathRecapPath)||fs.readFileSync(path.join(upstream,deathRecapPath),'utf8').replace(/\r\n/g,'\n'),replaceOnce);
+prepared.set(dataPath,outlandPatch.data);
+prepared.set(streamPath,outlandPatch.stream);
+prepared.set(deathRecapPath,outlandPatch.recap);
 brandRuntime(upstream,prepared);
 // A successful close response must mean the Windows surface was actually hidden.
 const checkedClosePath="src-tauri/src/plugins/widgets.rs";

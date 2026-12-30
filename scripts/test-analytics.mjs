@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
+import vm from "node:vm";
 // Cloudflare forbids random generation at module scope, unlike Node.
 const originalUUID=crypto.randomUUID;
 let loaded=false,uuidCalls=0;
@@ -71,5 +72,25 @@ assert.match(native,/task\.abort\(\)/);
 assert.match(native,/Duration::from_secs\(3600\)/);
 assert.match(native,/redirect\(reqwest::redirect::Policy::none\(\)\)/);
 assert.match(ui,/analyticsToggle\.disabled=true/);
+assert.match(native,/const NOTICE:&str="companion.analytics.notice.v1"/);
+assert.match(native,/if let Some\(enable\)=enabled/);
+assert.match(native,/if notice_ack==Some\(true\)/);
+assert.match(ui,/analyticsDismiss\.onclick=\(\)=>void finishAnalyticsNotice\(\)/);
+assert.match(ui,/analyticsConsent\(null,true\)/);
+assert.doesNotMatch(ui,/analyticsDecline|analyticsAccept|Continue without sharing/);
+assert.match(ui,/!analyticsState\?\.noticePending/);
+assert.match(ui,/event\.preventDefault\(\);void finishAnalyticsNotice\(\)/);
+assert.match(native,/if enabled\.is_some\(\)\{sync_task/);
 assert.match(readFileSync(new URL("../native/companion_settings.rs",import.meta.url),"utf8"),/companion.analytics.optIn.v1".into\(\),"false"/);
+// Exercise the exact dismiss function with durable-write success/failure.
+const from=ui.indexOf("async function finishAnalyticsNotice()"),to=ui.indexOf("analyticsDismiss.onclick=",from);
+assert(from>=0&&to>from);
+for(const saved of [true,false]){
+ const calls=[],ctx={analyticsDismiss:{disabled:false},analyticsError:{hidden:true},analyticsDismissed:false,
+  analyticsDialog:{close(){ctx.closed=true}},analyticsConsent:async(...args)=>{calls.push(args);return saved;}};
+ await vm.runInNewContext(ui.slice(from,to)+";finishAnalyticsNotice()",ctx);
+ assert.deepEqual(calls,[[null,true]]);
+ assert.equal(ctx.analyticsDismissed,saved);assert.equal(Boolean(ctx.closed),saved);
+ assert.equal(ctx.analyticsError.hidden,saved);assert.equal(ctx.analyticsDismiss.disabled,false);
+}
 console.log("Analytics: validation, auth, deduplication, metrics, quota, retention and native contract passed.");
