@@ -73,6 +73,14 @@ fn companion_dummy_confirmed_roster_transitions() {
     assert_eq!(both["total"],200);
     assert_eq!(both["partySize"],2);
     assert_eq!(both["groupCoverage"],true);
+    // A known player whose name evidence arrives late can recover matching dummy hits.
+    s.reset_companion_meter();
+    hit(101,901,t+73,false);
+    {let mut inner=s.inner.write();inner.authoritative_name_ids.remove(&103);inner.nickname_storage.remove(&103);}
+    hit(103,901,t+74,false);
+    s.append_nickname_authoritative(103,"Next");
+    hit(103,901,t+75,false);
+    assert_eq!(s.companion_meter_snapshot().unwrap()["total"],300);
     // Even a change that makes the current roster look complete cannot
     // retroactively promote an encounter to fully observed.
     s.set_party_roster(vec![("Own".into(),member(1)),("Next".into(),member(2)),("Ally".into(),member(3))],true);

@@ -856,10 +856,11 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                     let job=member.and_then(|m|m.job).or_else(||inner.actor_jobs.get(&resolved).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
                     let npc=inner.mob_storage[&target_id];
                     let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
-                    let roster=(inner.party_generation,inner.party_members.len().max(1),roster_ready);
-                    if let Some(m)=inner.companion_meter.as_mut(){m.party_context(roster.0,roster.1,roster.2);m.note_scoped_decoded(h,if own{2}else if party{1}else{0},boss,abyss,pdp.multi_hit_count().max(0) as u32,Some(companion_meter::DecodedHit::from_packet(&pdp)));m.party_actor_key(target_id,resolved,player_key);}
+                    let solo=companion_verified_solo(&inner);
+                    let roster=(inner.party_generation,inner.party_members.len().max(1),roster_ready||solo,solo);
+                    if let Some(m)=inner.companion_meter.as_mut(){m.party_context(roster.0,roster.1,roster.2,roster.3);m.note_scoped_decoded(h,if own{2}else if party{1}else{0},boss,abyss,pdp.multi_hit_count().max(0) as u32,Some(companion_meter::DecodedHit::from_packet(&pdp)));m.party_actor_key(target_id,resolved,player_key);}
                 }
-            }else if !dummy&&policy.scope>=1&&!own&&policy.eligible(inner.current_map_id,dummy,boss)&&inner.known_player_ids.contains(&resolved)&&(!inner.nickname_storage.contains_key(&resolved)||policy.scope==1&&!roster_ready){
+            }else if policy.scope>=1&&!own&&policy.eligible(inner.current_map_id,dummy,boss)&&inner.known_player_ids.contains(&resolved)&&(if dummy{!known&&(policy.scope==2||roster_ready&&(inner.nickname_storage.get(&resolved).is_none()||companion_member(&inner,resolved).is_some()))}else{!inner.nickname_storage.contains_key(&resolved)||policy.scope==1&&!roster_ready}){
                 let h=companion_meter::Hit{target:target_id,npc:inner.mob_storage[&target_id],actor:resolved,name:String::new(),job:String::new(),cp:None,own:false,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
                 if let Some(m)=inner.companion_meter.as_mut(){m.note_unresolved_decoded(h,pdp.multi_hit_count().max(0) as u32,boss,abyss,Some(companion_meter::DecodedHit::from_packet(&pdp)));}
             }
@@ -876,6 +877,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  data=replaceOnce(data,'        if joined || left {\n            inner.party_generation += 1;',`        let identity_changed=members.iter().any(|(name,member)|inner.party_members.get(name).is_some_and(|old|old.server_id!=0&&member.server_id!=0&&old.server_id!=member.server_id||old.dbid!=0&&member.dbid!=0&&old.dbid!=member.dbid));
         if joined || left || identity_changed {
             inner.party_generation += 1;`,'roster identity generation');
+ data=data.replace(/inner\.party_generation \+= 1;/g,'inner.party_generation += 1; if let Some(m)=inner.companion_meter.as_mut(){m.party_roster_changed(now_ms());}');
  data+='\n'+fs.readFileSync(path.join(root,'native/companion_roster.rs'),'utf8');
  data=data.replace('mod companion_meter;','#[path="companion_meter.rs"] mod companion_meter;');
  prepared.set(dataPath,data);

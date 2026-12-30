@@ -171,9 +171,9 @@ impl Activity {
 }
 #[derive(Default)]
 struct Actor { player_key:Option<(u16,u64)>, heals:BTreeMap<(i32,bool),i64>, recipients:BTreeMap<i32,i64>, dirty:std::sync::atomic::AtomicBool, activity:Option<Box<Activity>>, dead_at:Option<i64>, dead_ms:i64, first:Option<i64>, effects:Effects, healing:i64, damage_taken:i64, multi_hits:u64, priority:u8, name:String, job:String, cp:Option<i64>, own:bool, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64, dead:bool, deaths:u32, recent:Recent }
-struct Fight { roster:Option<(u64,usize,bool)>, roster_changed:bool, capture_loss:bool, opened:i64, finished:Option<i64>, cap:usize, fallen:std::collections::BTreeSet<String>, initial_hp:Option<f64>, own_casts:BTreeMap<i32,(u32,u8,i64,i64)>, cast_order:VecDeque<(i64,i32)>, cast_order_partial:bool, incoming_recent:VecDeque<(i64,i32,i64,i32)>, incoming_partial:bool, death_recaps:VecDeque<(i64,bool,Vec<(i64,i32,i64,i32)>)>, own_timeline:BTreeMap<i64,(i64,u64,u64)>, own_timeline_partial:bool, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
+struct Fight { roster:Option<(u64,usize,bool,bool)>, roster_changed:bool, capture_loss:bool, opened:i64, finished:Option<i64>, cap:usize, fallen:std::collections::BTreeSet<String>, initial_hp:Option<f64>, own_casts:BTreeMap<i32,(u32,u8,i64,i64)>, cast_order:VecDeque<(i64,i32)>, cast_order_partial:bool, incoming_recent:VecDeque<(i64,i32,i64,i32)>, incoming_partial:bool, death_recaps:VecDeque<(i64,bool,Vec<(i64,i32,i64,i32)>)>, own_timeline:BTreeMap<i64,(i64,u64,u64)>, own_timeline_partial:bool, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
 #[derive(Default)]
-pub(super) struct Meter { roster:Option<(u64,usize,bool)>, pending_loss:BTreeMap<(i32,i32),i64>, party_vitals:BTreeMap<i32,(String,i64,i64,i64)>, last_focus:std::sync::atomic::AtomicI32, last_idle:std::sync::atomic::AtomicBool, checkpoint:std::sync::atomic::AtomicI64, compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:BTreeMap<i32,VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
+pub(super) struct Meter { roster:Option<(u64,usize,bool,bool)>, pending_loss:BTreeMap<(i32,i32),i64>, party_vitals:BTreeMap<i32,(String,i64,i64,i64)>, last_focus:std::sync::atomic::AtomicI32, last_idle:std::sync::atomic::AtomicBool, checkpoint:std::sync::atomic::AtomicI64, compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:BTreeMap<i32,VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
 pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool,pub dummy:bool}
 impl Fight {
  fn expired(&self,at:i64,seconds:u32)->bool {
@@ -183,8 +183,13 @@ impl Fight {
  }
 }
 impl Meter {
- pub(super) fn party_context(&mut self,generation:u64,size:usize,confirmed:bool){
-  self.roster=Some((generation,size,confirmed));
+ pub(super) fn party_context(&mut self,generation:u64,size:usize,confirmed:bool,solo:bool){
+  self.roster=Some((generation,size,confirmed,solo));
+ }
+ pub(super) fn party_roster_changed(&mut self,now:i64){
+  if self.policy.scope!=1{return;}
+  let seconds=self.policy.dummy_seconds;
+  for f in self.fights.values_mut(){if !f.ended&&!f.expired(now,seconds){f.roster_changed=true;}}
  }
  pub fn clear(&mut self){let policy=self.policy;let compact_only=self.compact_only;*self=Self{policy,compact_only,..Self::default()};}
  pub fn party_hp(&mut self,id:i32,name:&str,server:i64,hp:i64,at:i64){if !self.policy.frames||server<=0||hp<0{return}self.party_vitals.retain(|_,(_,_,_,seen)|at.saturating_sub(*seen)<=5000);if self.party_vitals.len()>=EXTENDED_ACTORS&&!self.party_vitals.contains_key(&id){return}self.party_vitals.insert(id,(name.to_owned(),server,hp,at));}
@@ -486,11 +491,16 @@ impl Meter {
   report["unresolvedActors"]=json!(unresolved);
   report["captureIncomplete"]=json!(f.capture_loss||unresolved>0||f.roster_changed);
   if self.policy.scope==1 {
-   if let Some((generation,size,confirmed))=f.roster{
+   if let Some((generation,size,confirmed,solo))=f.roster{
     report["encounterRosterGeneration"]=json!(generation);
     report["encounterPartySize"]=json!(size);
     report["encounterRosterConfirmed"]=json!(confirmed);
     report["encounterRosterChanged"]=json!(f.roster_changed);
+    // Capture membership from the encounter, not a later disbanded roster.
+    let names:std::collections::BTreeSet<_>=f.actors.values().filter(|a|a.priority>=1&&!a.name.trim().is_empty()&&a.name!="You").map(|a|a.name.as_str()).collect();
+    let coverage=confirmed&&!f.roster_changed&&!f.capture_loss&&unresolved==0&&!f.truncated&&f.actors.len()==size&&names.len()==size&&f.actors.values().any(|a|a.own);
+    report["encounterGroupCoverage"]=json!(coverage);
+    report["encounterSolo"]=json!(solo&&coverage&&size==1);
    }
   }
   report["sampleAt"]=json!(now);
@@ -552,6 +562,16 @@ mod tests{
   a.record(41000,100);assert_eq!(a.gap,29);
   a.record(26000,100);assert_eq!(a.gap,14);
   a.record(1000,100);assert!(a.incomplete);
+ }
+ #[test]
+ fn completed_encounter_roster_does_not_change_after_disband(){
+  let mut m=Meter::default();m.policy.scope=1;m.party_context(1,2,true,false);m.note(hit(1,10,1000));m.note(hit(2,10,2000));
+  assert_eq!(m.snapshot(2000).unwrap()["encounterGroupCoverage"],true);
+  m.target_dead_at(1,2100);m.party_roster_changed(2200);m.party_context(2,1,false,false);
+  assert_eq!(m.snapshot(2200).unwrap()["encounterGroupCoverage"],true);
+  let mut m=Meter::default();m.policy.scope=1;m.party_context(1,1,true,true);m.note(hit(1,10,1000));
+  assert_eq!(m.snapshot(1000).unwrap()["encounterSolo"],true);
+  m.party_roster_changed(1100);assert_eq!(m.snapshot(1100).unwrap()["encounterGroupCoverage"],false);
  }
  fn hit(i:i32,skill:i32,at:i64)->Hit{Hit{target:1,npc:7,actor:i,name:format!("P{i}"),job:"Cleric".into(),cp:Some(300000),own:i==1,at,skill,dot:false,amount:100,crit:true,dummy:false}}
  #[test]

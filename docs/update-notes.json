@@ -972,7 +972,7 @@
     },
     {
       "where": "Companion overlays & timers",
-      "change": "Improved standby interaction, overdue boss status and assistant lifecycle safeguards."
+      "change": "Improved standby interaction, overdue boss status and assistant lifecycle safeguards. Update success is confirmed after restarting, independently of release-check availability."
     }
   ]
 }

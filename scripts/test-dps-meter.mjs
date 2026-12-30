@@ -1030,16 +1030,21 @@ console.log("Live meter animation architecture checks passed");
 {
  const map=new Map(),store={get:async k=>map.get(k)??null,set:async(k,v)=>{if(v===null)map.delete(k);else map.set(k,structuredClone(v));}};
  map.set("meter-final-0",{broken:true});map.set("meter-final-1",{id:"pending",last:1000,rows:[]});
+ map.set("meter-final-3",{id:"pending",last:1000,rows:[]});
  const backlog=History.finalBacklog(store);await backlog.load();
- assert.equal(backlog.isolated(),1);assert.equal(backlog.size(),1);
+ assert.equal(backlog.isolated(),2);assert.equal(backlog.size(),1);
  await backlog.stage({id:"new",last:2000,rows:[]});assert.equal(map.get("meter-final-0").broken,true);assert.equal(backlog.size(),2);
  const saved=[];await backlog.replayOne(async v=>saved.push(v.id));assert.deepEqual(saved,["pending"]);
  await backlog.forget(backlog.ids());assert.equal(backlog.size(),0);
  const restart=History.finalBacklog(store);await restart.load();assert.equal(restart.size(),0);assert.equal(restart.isolated(),1);
  assert.equal(map.get("meter-final-0").broken,true);
+ map.set("meter-final-1",{id:"clear",last:1000,rows:[]});map.set("meter-final-2",{id:"clear",last:1000,rows:[]});
+ await restart.load(true);await restart.forget(["clear"]);await restart.load(true);assert.equal(restart.size(),0);assert.equal(restart.isolated(),1);
  const good={id:"backup:1",start:1000,last:11000,duration:10000,total:200,rows:[{id:1,name:"Me",own:true,damage:100,hits:2,crits:1,skills:[]},{id:2,name:"Ally",damage:100,skills:[]}],timeline:[[0,100],[5000,100]],ownTimeline:[[0,100,2,1]]};
  const parse=v=>History.parseBackup(JSON.stringify({version:1,format:"mrez-encounters",records:[v]}));
  assert.equal(parse(good).length,1);
+ const truncated={...good,truncated:true,omittedDamage:100,timeline:[[0,200],[5000,100]]};
+ assert.equal(parse(truncated).length,1);assert.throws(()=>parse({...truncated,truncated:false}));assert.throws(()=>parse({...truncated,omittedDamage:99}));assert.throws(()=>parse({...truncated,omittedDamage:-1}));
  for(const v of [{...good,rows:[good.rows[0],{...good.rows[1],id:1}]},{...good,rows:[{...good.rows[0],deadMs:10001},good.rows[1]]},{...good,timeline:[[0,201]]},{...good,ownTimeline:[[0,101,2,1]]},{...good,timeline:[[5000,100],[0,100]]},{...good,ended:false,outcome:"kill"}])assert.throws(()=>parse(v));
 }
 console.log("PASS final audit: delayed native PvP events, complete counters, 32 rows, stable identity, isolated journal and backup relationships.");

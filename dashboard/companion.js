@@ -1513,16 +1513,21 @@ function renderUpdateContent(u){
  if(show){setText("update-reminder-current","v"+installed);setText("update-reminder-version","v"+u.available);fillUpdateNotes($("update-reminder-notes"),u.notes,3)}
 }
 renderUpdateHistory();
-let updateBusy=false,updateReading=false,updateEpoch=0,lastUpdateRead=0;
+let updateBusy=false,updateReading=false,updateEpoch=0,lastUpdateRead=0,confirmedInstalledUpdate=null;
 async function readUpdate(){
  if(!invoke||updateReading)return;
  updateReading=true;lastUpdateRead=Date.now();const revision=updateEpoch;
  try{
   const u=await readNative("companion_update_status");
   if(revision!==updateEpoch)return;
-  setText("update-status",u.phase==="error"?"Couldn’t check or install the update. Try again later.":u.message);
+  if(typeof u.installedUpdate==="string"&&/^\d+\.\d+\.\d+$/.test(u.installedUpdate))confirmedInstalledUpdate=u.installedUpdate;
+  const receipt=confirmedInstalledUpdate?"Successfully updated to v"+confirmedInstalledUpdate+". ": "";
+  let status=u.phase==="error"?(receipt?(u.available?"Couldn’t check or install the newer update. Try again later.":"Latest-release check unavailable. Try again later."):"Couldn’t check or install the update. Try again later."):u.message;
+  if(receipt&&u.phase==="updated")status=receipt.trim();
+  else if(receipt)status=receipt+status;
+  setText("update-status",status);
   $("update-status").title=u.phase==="error"?String(u.message||""):"";
-  $("update-status").dataset.phase=u.phase;
+  $("update-status").dataset.phase=receipt&&u.phase==="error"&&!u.available?"updated":u.phase;
   $("update-check").textContent=u.phase==="checking"?"Checking…":"Check for updates";
   $("update-install").textContent=u.gameOpen?"Restart Companion and install":u.phase==="retry"||u.phase==="error"?"Retry installation":"Install update";
   $("update-install").title=u.unsignedUpdate&&!u.unsignedOptIn?"Requires explicit unsigned update permission.":u.gameOpen?"Only Companion restarts; AION 2 can stay open.":"";
@@ -1535,7 +1540,7 @@ async function readUpdate(){
   $("update-check").disabled=running;$("update-auto").disabled=u.phase==="installing";$("update-install").disabled=running||(u.unsignedUpdate===true&&u.unsignedOptIn!==true);
   $("update-install").hidden=!["available","retry","error"].includes(u.phase)||!u.available||u.installable===false;
   renderUpdateContent(u);
- }catch(e){if(revision===updateEpoch&&!updateBusy){renderUpdateContent({});setText("update-status","Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;$("update-check").disabled=false}}
+ }catch(e){if(revision===updateEpoch&&!updateBusy){renderUpdateContent({});setText("update-status",confirmedInstalledUpdate?"Successfully updated to v"+confirmedInstalledUpdate+". Release status unavailable.":"Update status unavailable: "+String(e));$("update-install").hidden=true;$("update-auto").disabled=true;$("update-unsigned").disabled=true;$("update-check").disabled=false}}
  finally{updateReading=false;if(revision!==updateEpoch&&!updateBusy)readUpdate()}
 }
 async function updateAction(command,args={}){

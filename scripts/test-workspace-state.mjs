@@ -27,6 +27,14 @@ assert.equal(update.$('update-status').textContent,'Fresh status');
 assert.equal(update.$('update-status').dataset.phase,'current');
 assert.equal(update.$('update-auto').checked,false);
 assert.equal(update.$('update-install').hidden,true);
+let restartPhase="updated";
+const restarted=makeHarness(section('let updateBusy=false,','$("update-check").addEventListener'),'{readUpdate,updateAction}',async()=>{
+ if(restartPhase==="unavailable")throw Error("network unavailable");
+ return {phase:restartPhase,message:"Waiting before the next update check.",installedUpdate:"1.16.3",available:null};
+});
+await restarted.api.readUpdate();assert.equal(restarted.$("update-status").textContent,"Successfully updated to v1.16.3.");
+restartPhase="error";await restarted.api.readUpdate();assert.match(restarted.$("update-status").textContent,/Successfully updated to v1\.16\.3\. Latest-release check unavailable/);assert.equal(restarted.$("update-install").hidden,true);
+restartPhase="unavailable";await restarted.api.readUpdate();assert.match(restarted.$("update-status").textContent,/Successfully updated to v1\.16\.3\. Release status unavailable/);
 let unsignedPermission=false;
 const unsigned=makeHarness(section('let updateBusy=false,','$("update-check").addEventListener'),'{readUpdate,updateAction}',async(command,args)=>{
  if(command==='companion_update_unsigned'){unsignedPermission=args.enabled;return null;}

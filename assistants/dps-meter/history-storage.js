@@ -142,20 +142,21 @@ const CompanionHistory = (() => {
   // Keep only IDs/slots in memory; load one payload at a time for replay.
   function finalBacklog(storage) {
     const limit=32, key=slot=>"meter-final-"+slot;
-    let slots=null;const quarantined=new Set();
+    let slots=null;const quarantined=new Set(),duplicates=new Map();
     async function load(refresh=false){
       if(slots&&!refresh)return;
-      const found=new Map(),invalid=new Set();
+      const found=new Map(),invalid=new Set(),copies=new Map();
       for(let slot=0;slot<limit;slot++){
         let record;
         try{record=await storage.get(key(slot));}catch{invalid.add(slot);continue;}
         if(record===null)continue;
-        if(!record||typeof record.id!=="string"||!record.id||!Array.isArray(record.rows)||found.has(record.id)){
+        if(!record||typeof record.id!=="string"||!record.id||!Array.isArray(record.rows)){
           invalid.add(slot);continue;
         }
+        if(found.has(record.id)){invalid.add(slot);copies.set(slot,record.id);continue;}
         found.set(record.id,{slot,last:record.last||record.start||0});
       }
-      slots=found;quarantined.clear();for(const slot of invalid)quarantined.add(slot);
+      slots=found;quarantined.clear();duplicates.clear();for(const slot of invalid)quarantined.add(slot);for(const [slot,id] of copies)duplicates.set(slot,id);
     }
     async function stage(record){
       await load();
@@ -181,6 +182,13 @@ const CompanionHistory = (() => {
     async function forget(ids){
       await load();
       for(const id of ids){
+        // Remove verified duplicate copies first, so a restart cannot resurrect an acknowledged encounter.
+        for(const [slot,duplicateId] of duplicates){
+          if(duplicateId!==id)continue;
+          const record=await storage.get(key(slot));
+          if(record?.id===id&&Array.isArray(record.rows)){await storage.set(key(slot),null);quarantined.delete(slot);}
+          duplicates.delete(slot);
+        }
         const item=slots.get(id);
         if(item){await storage.set(key(item.slot),null);slots.delete(id);}
       }
@@ -315,7 +323,12 @@ const CompanionHistory = (() => {
       check(v.ended!==false||!["kill","wipe","timed"].includes(v.outcome));
       const startBucket=Math.floor(v.start/5000)*5000,lastBucket=Math.floor(v.last/5000)*5000;
       const validTimeline=(list,width)=>Array.isArray(list)&&list.length<=120&&list.every((b,i)=>Array.isArray(b)&&b.length===width&&Number.isSafeInteger(b[0])&&b[0]%5000===0&&b[0]>=startBucket&&b[0]<=lastBucket&&(!i||b[0]>list[i-1][0])&&b.slice(1).every(count));
-      if(v.timeline!=null)check(validTimeline(v.timeline,2)&&v.timeline.reduce((n,b)=>n+b[1],0)<=v.total);
+      check(optional(v,"omittedDamage",count));
+      if(v.timeline!=null){
+        check(validTimeline(v.timeline,2));
+        const timelineDamage=v.timeline.reduce((n,b)=>n+b[1],0);
+        check(Number.isSafeInteger(timelineDamage)&&timelineDamage-v.total<=(v.truncated===true?(v.omittedDamage||0):0));
+      }
       check(v.castOrder==null||Array.isArray(v.castOrder)&&v.castOrder.length<=256&&v.castOrder.every(x=>Array.isArray(x)&&x.length===2&&Number.isSafeInteger(x[0])&&Number.isInteger(x[1])));
       check(v.deathRecaps==null||Array.isArray(v.deathRecaps)&&v.deathRecaps.length<=8&&v.deathRecaps.every(x=>Array.isArray(x)&&x.length===3&&Number.isSafeInteger(x[0])&&typeof x[1]==="boolean"&&Array.isArray(x[2])&&x[2].length<=128&&x[2].every(e=>Array.isArray(e)&&(e.length===3||e.length===4&&Number.isInteger(e[3]))&&Number.isSafeInteger(e[0])&&Number.isInteger(e[1])&&Number.isFinite(e[2])&&e[2]>=0)));
       check(v.ownTimeline==null||Array.isArray(v.ownTimeline)&&v.ownTimeline.length<=120&&v.ownTimeline.every(b=>Array.isArray(b)&&b.length===4&&b.every(Number.isSafeInteger)&&b[1]>=0&&b[2]>=0&&b[3]>=0&&b[3]<=b[2]));

@@ -19,6 +19,13 @@ fn companion_roster_ready(inner:&Inner)->bool{
         .is_some_and(|m|m.server_id==inner.self_server&&m.dbid!=0&&inner.local_dbid==Some(m.dbid))
 }
 
+// Only explicitly known solo instances with authenticated local identity qualify.
+fn companion_verified_solo(inner:&Inner)->bool{
+    inner.party_members.is_empty()&&!inner.self_in_roster&&inner.local_identity_from_game&&inner.login_started.is_none()
+        &&inner.local_dbid.is_some_and(|id|id!=0)&&inner.self_server!=0
+        &&inner.current_map_id.is_some_and(|map|companion_meter::dungeon_map(map)&&(map==200003||(910000..920000).contains(&map)))
+}
+
 // Some party spawns have a roster-backed name before the authoritative name
 // packet arrives. Reject guesses, duplicates, stale servers and unrelated actors.
 fn companion_dummy_actor(inner:&Inner,id:i32)->bool{
@@ -61,6 +68,21 @@ fn companion_group(inner:&Inner,view:&mut serde_json::Value){
     };
     view["serverId"]=json!(server);
     let mut confirmed=companion_roster_ready(inner);
+    if inner.companion_meter_policy.scope==1 && view["encounterSolo"].as_bool()==Some(true)
+        && (view["idle"].as_bool()==Some(true)||companion_verified_solo(inner)) {
+        view["captureScope"]=json!("self");view["partySize"]=json!(1);view["groupCoverage"]=json!(true);view["rosterConfirmed"]=json!(true);return;
+    }
+    if inner.companion_meter_policy.scope==1 && (view["idle"].as_bool()==Some(true)||view["ended"].as_bool()==Some(true)) {
+        let size=view["encounterPartySize"].as_u64().unwrap_or(1);
+        let confirmed=view["encounterRosterConfirmed"].as_bool()==Some(true)&&view["encounterRosterChanged"].as_bool()!=Some(true);
+        view["partySize"]=json!(size);view["rosterConfirmed"]=json!(confirmed);
+        view["groupCoverage"]=json!(confirmed&&view["encounterGroupCoverage"].as_bool()==Some(true));
+        if confirmed&&size>=2&&inner.current_map_id.is_some_and(|m|(600_000..700_000).contains(&m)) {
+            view["groupSize"]=json!(size);view["groupCurrentDps"]=view["partyCurrentDps"].clone();view["groupAverageDps"]=view["partyAverageDps"].clone();
+            view["groupObserved"]=json!(view["rows"].as_array().map_or(0,Vec::len));
+        }
+        return;
+    }
     let mut party_size=inner.party_members.len().max(1);
     if inner.companion_meter_policy.scope==1{
         if let Some(generation)=view["encounterRosterGeneration"].as_u64(){
