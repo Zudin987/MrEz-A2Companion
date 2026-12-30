@@ -39,6 +39,29 @@ assert.equal(logic.countdownDeadline({at:now+60000},true,now),now+60000);
 assert.equal(logic.countdownDeadline({at:now-30000,end:now+90000,active:true},false,now),now+90000);
 assert.equal(logic.countdownDeadline({at:now-30000,active:true},true,now),Infinity);
 console.log('PASS new companion tools, regional time, UTC resets, local priority and overdue field boss states.');
+{
+ const middle=events.find(e=>e.id==="artifact-middle"), nahma=events.find(e=>e.id==="boss-middle-nahma"), outland=events.find(e=>e.id==="abyss-outland");
+ const group=events.filter(e=>e.area==="Middle Abyss");
+ assert.equal(group.length,5);
+ for(const e of [...group,outland]){assert(e.startOnly);assert.equal(e.minutes,0);assert(!e.serverStartOffsetMinutes&&!e.regionalStartOffsetMinutes);}
+ assert.deepEqual(Array.from(outland.starts),[670,700,730,760,790,820,1210,1240,1270,1300,1330,1360,1390,1420]);
+ const start=(e,server,from)=>new Date(logic.nextOf(e,logic.timezone(server),time(from),server).at).toISOString();
+ assert.equal(start(middle,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:00:00.000Z"); // 20:00 MYT
+ assert.equal(start(middle,1507,"2026-12-31T00:00:00Z"),"2026-12-31T12:00:00.000Z");
+ assert.equal(start(middle,1306,"2026-12-31T00:00:00Z"),"2026-12-31T20:00:00.000Z");
+ assert.equal(start(middle,1106,"2026-12-31T00:00:00Z"),"2027-01-01T02:00:00.000Z");
+ assert.equal(start(middle,1206,"2026-12-31T00:00:00Z"),"2027-01-01T05:00:00.000Z");
+ assert.equal(start(middle,1406,"2026-12-31T00:00:00Z"),"2027-01-01T00:00:00.000Z");
+ assert.equal(start(middle,1306,"2027-07-01T00:00:00Z"),"2027-07-01T19:00:00.000Z"); // summer DST
+ assert.equal(start(middle,1106,"2027-07-01T00:00:00Z"),"2027-07-02T01:00:00.000Z");
+ assert.equal(start(nahma,1506,"2027-01-01T00:00:00Z"),"2027-01-01T12:00:00.000Z");
+ assert.equal(start(outland,1506,"2026-12-31T00:00:00Z"),"2026-12-31T02:10:00.000Z"); // 10:10 MYT
+ assert.equal(start(outland,1506,"2026-12-31T04:40:09Z"),"2026-12-31T11:10:00.000Z"); // break
+ assert.equal(start(outland,1506,"2026-12-31T14:40:09Z"),"2027-01-01T02:10:00.000Z");
+ for(const e of group.filter(e=>e.kind==="boss"&&e!==nahma)){assert.deepEqual(Array.from(e.days),[4,6]);assert.equal(start(e,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:30:00.000Z");}
+ const old=events.find(e=>e.id==="artifact");assert.equal(start(old,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:10:00.000Z");
+ console.log("PASS Dec 30 Global schedule, all regional clocks, DST, Outland windows and isolated Ariel offset");
+}
 
 {
  const source=read("event-timers","plugin.js"),start=source.indexOf("const fired = new Map(), snoozed"),end=source.indexOf("const feedback",start);
@@ -51,7 +74,7 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  assert(source.includes("if(snoozeRemaining(item.id,now))continue;"),"snoozed alert phases must not be delivered");
  console.log("PASS individual timer snooze expiry and event isolation");
 }
-const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
+const art=vm.runInNewContext(read("event-timers","event-art.js")+"\nEventArt");assert.equal(art.category(events.find(e=>e.id==="artifact")),"abyss");assert.equal(art.category(events.find(e=>e.id==="artifact-middle")),"middle");assert.equal(art.category(events.find(e=>e.id==="abyss-outland")),"outland");assert.equal(art.icon(events.find(e=>e.id==="artifact-middle"),false),"Artifact_Siege.png");assert.equal(art.category({id:"field:101002",side:"elyos"}),"elyos");assert.equal(art.category({id:"field:111001",side:"asmodian"}),"asmodian");assert.equal(art.category({id:"field:2001"}),"abyss");assert.equal(art.category({id:"festival-elyos"}),"general");assert.equal(art.icon({id:"festival-elyos"},true),"Shugo_Festival_Active.png");
 
 for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-cards','hidden-cube-radar','event-timers','performance-monitor','dps-meter','combat-pulse'])assert.match(read(id,'companion-build.sha256').trim(),/^[a-f0-9]{64}$/);
 
