@@ -55,7 +55,13 @@ fn companion_workspace_failed_durable_write_keeps_both_values() {
 // Recovery never silently accepts new tracking or update consent. Keep the
 // damaged bytes and the last verified file available for manual restoration.
 const COMPANION_SETTINGS_LIMIT: u64 = 4 * 1024 * 1024;
-const COMPANION_ALL_DISABLED: &str = r#"["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]"#;
+pub(crate) const COMPANION_ASSISTANT_IDS: &[&str] = &[
+    "boss-telegraph", "heal-alert", "objective-tracker", "black-cloud-cards",
+    "hidden-cube-radar", "event-timers", "performance-monitor", "dps-meter", "combat-pulse", "cleric-helper",
+];
+fn companion_all_disabled() -> String {
+    serde_json::to_string(COMPANION_ASSISTANT_IDS).expect("static assistant IDs serialize")
+}
 fn companion_bounded_settings_bytes(file:&std::path::Path)->Option<Vec<u8>>{
     use std::io::Read;
     let f=std::fs::File::open(file).ok()?;
@@ -112,7 +118,7 @@ fn companion_recover_settings(file:&std::path::Path,raw:Option<&[u8]>)->HashMap<
     // but don't auto-start collectors or update installers from uncertain data.
     values.remove("companion.resetPending");
     values.remove("companion.firstRun.v2");
-    values.insert("dpsMeter.pluginsDisabled".into(),COMPANION_ALL_DISABLED.into());
+    values.insert("dpsMeter.pluginsDisabled".into(),companion_all_disabled());
     values.insert("companion.performance.daily".into(),"false".into());
     values.insert("companion.update.auto".into(),"false".into());
     values.insert("companion.update.unsignedOptIn.v1".into(),"false".into());
@@ -165,7 +171,7 @@ fn companion_recovery_archives_and_never_reuses_uncertain_consent(){
     for key in ["companion.update.auto","companion.update.unsignedOptIn.v1","companion.performance.daily"]{
         assert_eq!(recovered.get(key).as_deref(),Some("false"));
     }
-    assert_eq!(recovered.get("dpsMeter.pluginsDisabled").as_deref(),Some(COMPANION_ALL_DISABLED));
+    assert_eq!(recovered.get("dpsMeter.pluginsDisabled").as_deref(),Some(companion_all_disabled().as_str()));
     assert_eq!(std::fs::read(file.with_extension("unreadable-0.json")).unwrap(),b"{damaged");
     assert_eq!(std::fs::read(file.with_extension("recovery-source-0.json")).unwrap(),known.as_bytes());
     assert_eq!(std::fs::read(&file).unwrap(),b"{damaged");
@@ -215,7 +221,7 @@ fn companion_reset_on_boot(file:&std::path::Path, values:&mut HashMap<String,Str
     let mut moved=Vec::new();
     let result=(||->io::Result<()>{
         let root=dir.join("plugin-data");
-        for id in ["boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor","dps-meter","combat-pulse","cleric-helper"]{
+        for &id in COMPANION_ASSISTANT_IDS{
             let source=root.join(id);
             if !source.try_exists()?{continue}
             if !std::fs::symlink_metadata(&root)?.is_dir()||!std::fs::symlink_metadata(&source)?.is_dir(){return Err(io::Error::other("Unexpected assistant directory"))}
@@ -227,8 +233,8 @@ fn companion_reset_on_boot(file:&std::path::Path, values:&mut HashMap<String,Str
                 let path=entry.path();
                 if path.extension().and_then(|v|v.to_str())!=Some("json"){continue}
                 let key=path.file_stem().and_then(|v|v.to_str()).unwrap_or("");
-                if key.starts_with("fight-")||key.starts_with("meter-history")||key.contains("history")||key.contains("presets")
-                    ||matches!(key,"meter-pvp-v1"|"maps"|"cube-discoveries"|"discoveries"|"meter-enrage"|"combos-v1"){continue}
+                if key.starts_with("fight-")||key.starts_with("meter-history")||key.starts_with("meter-final-")||key.contains("history")||key.contains("presets")
+                    ||matches!(key,"meter-pvp-v1"|"maps"|"cube-discoveries"|"discoveries"|"meter-enrage"|"combos-v1"|"combat-combos-v1"){continue}
                 let dest=saved.join(entry.file_name());
                 std::fs::rename(&path,&dest)?;
                 moved.push((path,dest));
@@ -252,15 +258,19 @@ fn companion_reset_preserves_fights_and_does_not_replay(){
     let dir=std::env::temp_dir().join(format!("mrez-reset-{}",std::process::id()));
     let meter=dir.join("plugin-data/dps-meter");
     std::fs::create_dir_all(&meter).unwrap();
+    let combos=dir.join("plugin-data/heal-alert");
+    std::fs::create_dir_all(&combos).unwrap();
+    std::fs::write(combos.join("combat-combos-v1.json"),"{}").unwrap();
     let file=dir.join("settings.json");
     let mut values=HashMap::from([("companion.resetPending".into(),"true".into()),("old".into(),"1".into())]);
-    for key in ["meter-prefs","meter-history-index-v2","fight-42","meter-pvp-v1","meter-appearance-presets"]{
+    for key in ["meter-prefs","meter-history-index-v2","meter-history-intent-v1","meter-final-0","meter-final-31","fight-42","meter-pvp-v1","meter-appearance-presets"]{
         std::fs::write(meter.join(format!("{key}.json")),"{}").unwrap();
     }
     companion_reset_on_boot(&file,&mut values,HashMap::new()).unwrap();
     assert!(!values.contains_key("old"));
     assert!(!meter.join("meter-prefs.json").exists());
-    for key in ["meter-history-index-v2","fight-42","meter-pvp-v1","meter-appearance-presets"]{
+    assert!(combos.join("combat-combos-v1.json").exists());
+    for key in ["meter-history-index-v2","meter-history-intent-v1","meter-final-0","meter-final-31","fight-42","meter-pvp-v1","meter-appearance-presets"]{
         assert!(meter.join(format!("{key}.json")).exists());
     }
     std::fs::write(meter.join("meter-prefs.json"),"new").unwrap();

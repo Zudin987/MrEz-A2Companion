@@ -41,7 +41,8 @@ function show(value){
   if(requests.has(v.kind)){
    const position=(positions.get(v.kind)||0)+1;positions.set(v.kind,position);
    const best=knownCP(v.cp)>0&&knownCP(v.cp)===highest.get(v.kind);
-   entry.heading.textContent=v.preview?'Preview · drag to move':titles[v.kind]+' · #'+position;
+   entry.heading.textContent=v.preview?'Preview · drag to move':titles[v.kind]+' · #'+position+(v.queueFull&&position===1?' · Queue full':'');
+   entry.heading.title=v.queueFull?'Applicant queue full. Dismiss resolved requests to receive new ones.':'';
    if(best)entry.node.classList.add('highest-cp');else entry.node.classList.remove('highest-cp');
    entry.powerLabel.textContent=best?'♛ TOP CP':'COMBAT POWER';
   }

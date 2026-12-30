@@ -60,21 +60,33 @@ fn companion_group(inner:&Inner,view:&mut serde_json::Value){
         inner.local_character_name.as_ref().and_then(|n|inner.player_servers.get(n)).copied().unwrap_or(0)
     };
     view["serverId"]=json!(server);
-    let confirmed=companion_roster_ready(inner);
+    let mut confirmed=companion_roster_ready(inner);
+    let mut party_size=inner.party_members.len().max(1);
+    if inner.companion_meter_policy.scope==1{
+        if let Some(generation)=view["encounterRosterGeneration"].as_u64(){
+            party_size=view["encounterPartySize"].as_u64().unwrap_or(1) as usize;
+            let stable=generation==inner.party_generation&&!view["encounterRosterChanged"].as_bool().unwrap_or(false);
+            confirmed=confirmed&&stable&&view["encounterRosterConfirmed"].as_bool().unwrap_or(false);
+            if !stable{view["captureIncomplete"]=json!(true);}
+        }else{confirmed=false;}
+        if !confirmed{view["groupCoverage"]=json!(false);}
+    }
     view["rosterConfirmed"]=json!(confirmed);
-    view["partySize"]=json!(inner.party_members.len().max(1));
+    view["partySize"]=json!(party_size);
     let size=inner.party_members.len();
-    if !confirmed||size<2||!inner.current_map_id.is_some_and(|m|(600_000..700_000).contains(&m)){return}
+    if !confirmed||size==0{return}
     let (mut current,mut average,mut duplicate)=(0.0,0.0,false);
     let mut seen=std::collections::BTreeSet::new();
     if let Some(rows)=view["rows"].as_array(){
         for row in rows{
-            let Some(name)=row["id"].as_i64().and_then(|id|companion_member(inner,id as i32))else{continue};
+            let Some(name)=row["id"].as_i64().and_then(|id|companion_member(inner,id as i32))else{if inner.companion_meter_policy.scope==1{duplicate=true;}continue};
             if row["name"].as_str()!=Some(name)||!seen.insert(name){duplicate=true;continue}
             current+=row["currentDps"].as_f64().unwrap_or(0.0);
             average+=row["dps"].as_f64().unwrap_or(0.0);
         }
     }
+    if inner.companion_meter_policy.scope==1{view["groupCoverage"]=json!(!duplicate&&seen.len()==size);}
+    if size<2||!inner.current_map_id.is_some_and(|m|(600_000..700_000).contains(&m)){return}
     if inner.companion_meter_policy.frames&&size<=32&&!view["idle"].as_bool().unwrap_or(false)&&!view["ended"].as_bool().unwrap_or(false){
         if let Some(m)=inner.companion_meter.as_ref(){
             let now=now_ms();let mut members:Vec<_>=inner.party_members.iter().collect();members.sort_by(|a,b|a.0.cmp(b.0));
@@ -95,7 +107,6 @@ fn companion_group(inner:&Inner,view:&mut serde_json::Value){
     view["groupCurrentDps"]=json!(current);
     view["groupAverageDps"]=json!(average);
     view["groupObserved"]=json!(seen.len());
-    view["groupCoverage"]=json!(!duplicate&&seen.len()==size);
 }
 
 // Independent bounded cache: only authenticated current party HP/death observations.

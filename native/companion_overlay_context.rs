@@ -10,15 +10,62 @@ fn protect_combat_context(view: Option<&serde_json::Value>, now: i64) -> bool {
         rows.iter().any(|row| row["own"].as_bool() == Some(true) && row["dead"].as_bool() == Some(true)));
     let idle = v["idle"].as_bool() == Some(true) || v["ended"].as_bool() == Some(true);
     if dead && !idle { return true; }
-    // A recent observed clear/wipe is a bounded fallback for the voting or
-    // resurrection menu. It is not proof that a particular screen is open.
+    // Only protect a recent wipe/death from the generic resurrection menu.
+    // This does not override the meter's own result retention or a known loot vote.
     let recent = v["last"].as_i64().is_some_and(|last| now >= last && now-last < 120_000);
-    recent && (dead || matches!(v["outcome"].as_str(), Some("kill" | "wipe")))
+    recent && (v["outcome"].as_str()==Some("wipe") || dead && v["outcome"].as_str()!=Some("kill"))
 }
 pub(crate) fn note_combat(view: Option<&serde_json::Value>) {
     let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
         .map(|d|d.as_millis().min(i64::MAX as u128) as i64).unwrap_or(0);
     COMBAT_PROTECTED.store(protect_combat_context(view,now),Ordering::Relaxed);
+}
+// The existing validated Dice Roll decoder provides positive evidence of
+// a pending vote. A generic cursor/menu event alone is not that evidence.
+// Keep only bounded active roll IDs; no polling, item/player data or history.
+#[derive(Default)]
+struct LootVotes { pending: Vec<(String,i64)> }
+impl LootVotes {
+    fn active(&mut self,now:i64)->bool {
+        self.pending.retain(|(_,until)|*until>now);
+        !self.pending.is_empty()
+    }
+    fn note(&mut self,roll:&crate::capture::loot_rolls::LootRoll,now:i64){
+        use crate::capture::loot_rolls::LootRoll;
+        self.active(now);
+        match roll {
+            LootRoll::Open{roll_id,ends_at,..} if *ends_at>now && *ends_at<=now.saturating_add(60_000) => {
+                if !self.pending.iter().any(|(id,_)|id==roll_id) && self.pending.len()<32 {
+                    self.pending.push((roll_id.clone(),*ends_at));
+                }
+            }
+            LootRoll::Mine{roll_id,..}|LootRoll::Won{roll_id,..} => self.pending.retain(|(id,_)|id!=roll_id),
+            _=>{}
+        }
+    }
+}
+static LOOT_VOTES:std::sync::OnceLock<std::sync::Mutex<LootVotes>>=std::sync::OnceLock::new();
+pub(crate) fn note_loot_vote(roll:&crate::capture::loot_rolls::LootRoll,now:i64){
+    LOOT_VOTES.get_or_init(Default::default).lock().unwrap_or_else(|e|e.into_inner()).note(roll,now);
+}
+pub(crate) fn clear_loot_votes(){
+    if let Some(v)=LOOT_VOTES.get(){v.lock().unwrap_or_else(|e|e.into_inner()).pending.clear();}
+}
+fn loot_voting_active()->bool{
+    LOOT_VOTES.get().is_some_and(|v|v.lock().unwrap_or_else(|e|e.into_inner()).active(crate::clock::now_ms()))
+}
+#[cfg(test)]
+#[test]
+fn companion_loot_vote_is_bounded_and_resolves_by_id(){
+    use crate::capture::loot_rolls::{LootRoll,Player};
+    let mut v=LootVotes::default();
+    let open=|id:&str|LootRoll::Open{roll_id:id.into(),item_id:1,count:1,ends_at:35_000};
+    v.note(&open("one"),1000);v.note(&open("two"),1000);v.note(&open("one"),1000);
+    assert_eq!(v.pending.len(),2);
+    v.note(&LootRoll::Mine{roll_id:"one".into(),roll:10},2000);assert!(v.active(2000));
+    v.note(&LootRoll::Won{roll_id:"two".into(),item_id:1,player:Player{server_id:1000,name:"Player".into()}},3000);
+    assert!(!v.active(3000));
+    v.note(&open("three"),4000);assert!(!v.active(35_000));
 }
 // The integrated window owns the boss card whenever it is open, including
 // while temporarily hidden by focus/menu or resizing. A short lease covers
@@ -63,7 +110,8 @@ pub(crate) fn reconcile_combat(app: &tauri::AppHandle) {
     let handle=app.clone();
     if app.run_on_main_thread(move || {
         let flags=(COMBAT_PROTECTED.load(Ordering::Relaxed) as u8)
-            | ((combat_meter_visible(&handle) as u8)<<1);
+            | ((combat_meter_visible(&handle) as u8)<<1)
+            | ((loot_voting_active() as u8)<<2);
         if COMBAT_LAST_FLAGS.swap(flags,Ordering::Relaxed)!=flags {apply(&handle);}
         COMBAT_RECONCILE_PENDING.store(false,Ordering::Release);
     }).is_err(){COMBAT_RECONCILE_PENDING.store(false,Ordering::Release);}
@@ -77,7 +125,8 @@ fn companion_context_death_and_result_are_bounded() {
     assert!(!protect_combat_context(Some(&json!({"rows":[{"own":true,"dead":false}]})),now));
     assert!(protect_combat_context(Some(&json!({"rows":[{"own":true,"dead":true}]})),now));
     assert!(!protect_combat_context(Some(&json!({"rows":[{"own":false,"dead":true}]})),now));
-    assert!(protect_combat_context(Some(&json!({"idle":true,"outcome":"kill","last":now-1000})),now));
+    assert!(!protect_combat_context(Some(&json!({"idle":true,"outcome":"kill","last":now-1000})),now));
+    assert!(protect_combat_context(Some(&json!({"idle":true,"outcome":"wipe","last":now-1000})),now));
     assert!(!protect_combat_context(Some(&json!({"idle":true,"outcome":"kill","last":now-120000})),now));
     assert!(!protect_combat_context(Some(&json!({"dummy":true,"rows":[{"own":true,"dead":true}]})),now));
     assert!(!protect_combat_context(Some(&json!({"idle":true,"outcome":"kill","last":now+1})),now));

@@ -71,6 +71,15 @@ fn companion_dummy_confirmed_roster_transitions() {
     let both=s.companion_meter_snapshot().unwrap();
     assert_eq!(both["rows"].as_array().unwrap().len(),2);
     assert_eq!(both["total"],200);
+    assert_eq!(both["partySize"],2);
+    assert_eq!(both["groupCoverage"],true);
+    // Even a change that makes the current roster look complete cannot
+    // retroactively promote an encounter to fully observed.
+    s.set_party_roster(vec![("Own".into(),member(1)),("Next".into(),member(2)),("Ally".into(),member(3))],true);
+    let changed=s.companion_meter_snapshot().unwrap();
+    assert_eq!(changed["partySize"],2);
+    assert_eq!(changed["groupCoverage"],false);
+    assert_eq!(changed["captureIncomplete"],true);
     s.note_party_left();
     s.reset_companion_meter();
     hit(103,901,t+80,false);

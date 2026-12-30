@@ -29,7 +29,10 @@ const NowPlaying = (() => {
    for(const key of ["previous","toggle","next"]){
     const b=el("button","music-control");b.type="button";controls[key]=b;
     b.innerHTML=icon(key==="toggle"?"play":key);
-    for(const ev of ["pointerdown","dblclick"])b.addEventListener(ev,e=>e.stopPropagation());
+    b.addEventListener("pointerdown",e=>{e.stopPropagation();b.dataset.pointerFocus="true";});
+    b.addEventListener("dblclick",e=>e.stopPropagation());
+    b.addEventListener("keydown",()=>{delete b.dataset.pointerFocus;});
+    b.addEventListener("blur",()=>{delete b.dataset.pointerFocus;});
     b.onclick=()=>{if(!enabled||locked||!state||b.disabled)return;
      const cmd=key==="toggle"?(state.playing?"pause":"play"):key;
      void post({action:"music-control",token:state.token,command:cmd}).catch(()=>{});

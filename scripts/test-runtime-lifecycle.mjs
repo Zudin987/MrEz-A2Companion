@@ -221,3 +221,6 @@ console.log("PASS workspace visible-only polling, coalesced immediate tray resto
  assert(clears>=3);
 }
 console.log("PASS cooldown sample index reuse, original live stale-check cadence, idle sleep, disconnect, and disposal");
+
+// Exercise behavior audit regressions in the existing CI lifecycle job.
+await import("./test-behavior-reliability.mjs");

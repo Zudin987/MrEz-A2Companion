@@ -142,18 +142,20 @@ const CompanionHistory = (() => {
   // Keep only IDs/slots in memory; load one payload at a time for replay.
   function finalBacklog(storage) {
     const limit=32, key=slot=>"meter-final-"+slot;
-    let slots=null;
-    async function load(){
-      if(slots)return;
-      const found=new Map();
+    let slots=null;const quarantined=new Set();
+    async function load(refresh=false){
+      if(slots&&!refresh)return;
+      const found=new Map(),invalid=new Set();
       for(let slot=0;slot<limit;slot++){
-        const record=await storage.get(key(slot));
+        let record;
+        try{record=await storage.get(key(slot));}catch{invalid.add(slot);continue;}
         if(record===null)continue;
-        if(!record||typeof record.id!=="string"||!record.id||!Array.isArray(record.rows)||found.has(record.id))
-          throw Error("Pending encounter journal needs recovery; slot "+slot+" is invalid or duplicated.");
+        if(!record||typeof record.id!=="string"||!record.id||!Array.isArray(record.rows)||found.has(record.id)){
+          invalid.add(slot);continue;
+        }
         found.set(record.id,{slot,last:record.last||record.start||0});
       }
-      slots=found;
+      slots=found;quarantined.clear();for(const slot of invalid)quarantined.add(slot);
     }
     async function stage(record){
       await load();
@@ -162,9 +164,9 @@ const CompanionHistory = (() => {
       let slot=prior?.slot;
       if(prior&&prior.last>(record.last||record.start||0))return;
       if(slot===undefined){
-        const used=new Set([...slots.values()].map(x=>x.slot));
+        const used=new Set([...quarantined,...[...slots.values()].map(x=>x.slot)]);
         for(let i=0;i<limit;i++)if(!used.has(i)){slot=i;break;}
-        if(slot===undefined)throw Object.assign(Error("32 pending encounters on disk. Free history space or retry recovery."),{code:"HISTORY_BACKLOG_FULL"});
+        if(slot===undefined)throw Object.assign(Error("Pending encounter journal is full, including any isolated slots. Free history space or retry recovery."),{code:"HISTORY_BACKLOG_FULL"});
       }else if(record.skillDetailsComplete===false){
         const old=await storage.get(key(slot));
         if(old?.id===record.id)record={...record,rows:record.rows.map(row=>{
@@ -187,14 +189,18 @@ const CompanionHistory = (() => {
       await load();
       const first=[...slots].sort((a,b)=>a[1].last-b[1].last)[0];
       if(!first)return false;
-      const [id,item]=first,record=await storage.get(key(item.slot));
-      if(record?.id!==id||!Array.isArray(record.rows))throw Error("Pending encounter journal changed unexpectedly.");
-      if(item.last>=cutoff)await save(record);
+      const [id,item]=first;let record;
+      try{record=await storage.get(key(item.slot));}catch{quarantined.add(item.slot);slots.delete(id);return true;}
+      if(record?.id!==id||!Array.isArray(record.rows)){quarantined.add(item.slot);slots.delete(id);return true;}
+      try{if(item.last>=cutoff)await save(record);}catch(error){
+        if(error.code!=="HISTORY_KEY_COLLISION")throw error;
+        quarantined.add(item.slot);slots.delete(id);return true;
+      }
       // Acknowledged archive write (or explicit retention expiry) precedes cleanup.
       await forget([id]);
       return true;
     }
-    return {load,stage,forget,replayOne,has:id=>slots?.has(id)===true,size:()=>slots?.size||0,limit};
+    return {load,stage,forget,replayOne,has:id=>slots?.has(id)===true,ids:()=>[...(slots?.keys()||[])],size:()=>slots?.size||0,isolated:()=>quarantined.size,limit};
   }
 
   // Keep at most one pending snapshot per fight. A failed final cannot hold
@@ -249,7 +255,7 @@ const CompanionHistory = (() => {
       },
       retry(){for(const job of pending.values()){job.after=0;job.blocked=false;}void drain();},
       forget(ids){for(const id of ids)pending.delete(id);status();void drain();},
-      size:()=>pending.size
+      ids:()=>[...pending.keys()],size:()=>pending.size
     };
   }
   // Import records under a stable local key when two observers used the same fight ID.
@@ -272,23 +278,54 @@ const CompanionHistory = (() => {
     const check=(ok)=>{if(!ok)throw Error("Invalid encounter backup.");};
     check(data?.version===1&&data.format==="mrez-encounters"&&Array.isArray(data.records)&&data.records.length>0&&data.records.length<=10);
     const ids=new Set();
+    const count=n=>Number.isSafeInteger(n)&&n>=0;
+    const nonnegative=n=>Number.isFinite(n)&&n>=0;
+    const optional=(o,k,valid)=>o[k]==null||valid(o[k]);
+    const close=(n,expected,tolerance=1)=>nonnegative(n)&&Math.abs(n-expected)<=Math.max(tolerance,Math.abs(expected)*1e-12);
+    const counters=o=>["hits","crits","misses","resists","multiHits","deaths"].every(k=>optional(o,k,count))&&(o.crits==null||o.hits==null||o.crits<=o.hits);
     for(const v of data.records){
       check(typeof v?.id==="string"&&/^[a-zA-Z0-9:_-]{1,55}$/.test(v.id)&&!ids.has(fightKey(v.id)));
       ids.add(fightKey(v.id));
       check(Number.isSafeInteger(v.start)&&Number.isSafeInteger(v.last)&&v.last>=v.start&&v.last<=Date.now()+86400000);
-      check(Number.isFinite(v.duration)&&v.duration>0&&Number.isFinite(v.total)&&v.total>=0);
+      check(count(v.duration)&&v.duration>=1000&&count(v.total));
+      // Active checkpoints can include time since the last hit, while native
+      // finalized snapshots use their encounter end as last.
+      check(v.duration>=Math.max(1000,v.last-v.start));
+      if(v.ended===true||v.outcome==="timed")check(v.duration===Math.max(1000,v.last-v.start));
+      check(v.dummy!==true||v.outcome!=="timed"||[30,60,120,180,300].includes(v.dummySeconds)&&v.duration===v.dummySeconds*1000);
+      check(optional(v,"partyAverageDps",n=>close(n,v.total*1000/v.duration)));
+      check(optional(v,"partyCurrentDps",nonnegative));
       check(Array.isArray(v.rows)&&v.rows.length>0&&v.rows.length<=32);
       check([v.timeline,v.ownCasts,v.review?.buffs,v.review?.events,v.review?.markers].every(list=>list==null||Array.isArray(list)&&list.length<=120&&list.every(x=>x&&typeof x==="object")));
       check(v.review?.buffMarkers==null||Array.isArray(v.review.buffMarkers)&&v.review.buffMarkers.length<=24&&v.review.buffMarkers.every(x=>x&&Number.isFinite(x.ms)&&x.ms>=0&&typeof x.label==="string"&&x.label.length<=90));
       check([v.notes,v.session,v.targetName,v.runLabel].every(x=>x==null||typeof x==="string"&&x.length<=500));
       check(v.importOrigin==null||typeof v.importOrigin==="string"&&/^[a-zA-Z0-9:_-]{1,55}$/.test(v.importOrigin));
+      const rowIds=new Set();
       for(const row of v.rows){
-        check(typeof row?.name==="string"&&row.name.length<=128&&Number.isFinite(row.damage)&&row.damage>=0);
-        check(Array.isArray(row.skills)&&row.skills.length<=96&&row.skills.every(s=>s&&Number.isFinite(s.damage)&&Number.isInteger(s.code)));
+        check(Number.isSafeInteger(row?.id)&&row.id>=-2147483648&&row.id<=2147483647&&!rowIds.has(row.id));rowIds.add(row.id);
+        check(typeof row?.name==="string"&&row.name.length<=128&&count(row.damage)&&counters(row));
+        check(optional(row,"dps",n=>close(n,row.damage*1000/v.duration))&&optional(row,"currentDps",nonnegative));
+        check(optional(row,"share",n=>close(n,v.total?row.damage*100/v.total:0,0.1)&&n<=100));
+        check(optional(row,"omitted",count)&&optional(row,"damageTaken",count)&&optional(row,"deadMs",n=>count(n)&&n<=v.duration));
+        check(optional(row,"healing",count)&&optional(row,"hps",nonnegative));
+        check(Array.isArray(row.skills)&&row.skills.length<=96&&row.skills.every(s=>s&&count(s.damage)&&Number.isInteger(s.code)&&counters(s)));
+        check(row.skills.reduce((n,s)=>n+s.damage,0)+(row.omitted||0)<=row.damage);
       }
+      check(v.rows.reduce((n,r)=>n+r.damage,0)===v.total&&v.rows.filter(r=>r.own===true).length<=1);
+      check(v.ended!==false||!["kill","wipe","timed"].includes(v.outcome));
+      const startBucket=Math.floor(v.start/5000)*5000,lastBucket=Math.floor(v.last/5000)*5000;
+      const validTimeline=(list,width)=>Array.isArray(list)&&list.length<=120&&list.every((b,i)=>Array.isArray(b)&&b.length===width&&Number.isSafeInteger(b[0])&&b[0]%5000===0&&b[0]>=startBucket&&b[0]<=lastBucket&&(!i||b[0]>list[i-1][0])&&b.slice(1).every(count));
+      if(v.timeline!=null)check(validTimeline(v.timeline,2)&&v.timeline.reduce((n,b)=>n+b[1],0)<=v.total);
       check(v.castOrder==null||Array.isArray(v.castOrder)&&v.castOrder.length<=256&&v.castOrder.every(x=>Array.isArray(x)&&x.length===2&&Number.isSafeInteger(x[0])&&Number.isInteger(x[1])));
       check(v.deathRecaps==null||Array.isArray(v.deathRecaps)&&v.deathRecaps.length<=8&&v.deathRecaps.every(x=>Array.isArray(x)&&x.length===3&&Number.isSafeInteger(x[0])&&typeof x[1]==="boolean"&&Array.isArray(x[2])&&x[2].length<=128&&x[2].every(e=>Array.isArray(e)&&(e.length===3||e.length===4&&Number.isInteger(e[3]))&&Number.isSafeInteger(e[0])&&Number.isInteger(e[1])&&Number.isFinite(e[2])&&e[2]>=0)));
       check(v.ownTimeline==null||Array.isArray(v.ownTimeline)&&v.ownTimeline.length<=120&&v.ownTimeline.every(b=>Array.isArray(b)&&b.length===4&&b.every(Number.isSafeInteger)&&b[1]>=0&&b[2]>=0&&b[3]>=0&&b[3]<=b[2]));
+      if(v.ownTimeline!=null){
+        const own=v.rows.find(r=>r.own===true);
+        check(validTimeline(v.ownTimeline,4)&&v.ownTimeline.reduce((n,b)=>n+b[1],0)<=(own?.damage||0));
+        if(own?.hits!=null)check(v.ownTimeline.reduce((n,b)=>n+b[2],0)<=own.hits);
+        if(own?.crits!=null)check(v.ownTimeline.reduce((n,b)=>n+b[3],0)<=own.crits);
+        if(v.timeline!=null){const group=new Map(v.timeline);check(v.ownTimeline.every(b=>group.has(b[0])&&b[1]<=group.get(b[0])));}
+      }
       check(v.deathSkillNames==null||typeof v.deathSkillNames==="object"&&!Array.isArray(v.deathSkillNames)&&Object.keys(v.deathSkillNames).length<=64&&Object.entries(v.deathSkillNames).every(([k,n])=>/^\d{1,10}$/.test(k)&&(n==null||typeof n==="string"&&n.length<=256)));
       check(JSON.stringify(v).length<=1048576);
     }

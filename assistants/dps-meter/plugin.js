@@ -8,17 +8,10 @@ const managed=(look)=>({...look,...managedMeter});
 let prefs=managed(defaults),history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastFinalSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="settings",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
 let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
-let combatMenuOpen=false;
-function protectedResult(now=Date.now()){
- const v=live||retained;
- if(!combatMenuOpen||standbyForIdle||!v||v.dummy||v.mapId!==standbyTelemetry?.mapId||!Number.isFinite(idleSince)||now-idleSince>=120000)return null;
- return v.outcome==="kill"||v.outcome==="wipe"||MeterLogic.rows(v).some(r=>r.own&&r.dead)?v:null;
-}
-const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:protectedResult()||MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
-a2.on("gameMenu",value=>{combatMenuOpen=value===true;if(ready)paint(true)});
+const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
 function scheduleIdlePaint(){
  const mode=MeterLogic.visibilityMode(prefs.visibilityMode);
- const deadline=protectedResult()?idleSince+120000:(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;
+ const deadline=(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;
  if(idleDeadline===deadline&&idleTimer!==null)return;
  clearTimeout(idleTimer);idleTimer=null;idleDeadline=deadline;
  const remaining=deadline===null?0:deadline-Date.now();
@@ -83,7 +76,7 @@ function renderPvp(){
  const current=pvp?.view(),official=selected===pvp?.key()?pvpAccuracy.officialFor(character):null,paintSig=JSON.stringify([selected,current,profiles.find(p=>p.key===selected)?.total,official]);
  if(pvpHistorySig===paintSig)return;pvpHistorySig=paintSig;
  const total=profiles.find(p=>p.key===selected)?.total||{};
- totals.replaceChildren(...PvpSessions.kinds.map(k=>{const box=MeterRender.el("div","pvp-history-stat "+k);box.append(MeterRender.el("small","",k==="kill"?"Observed kills":k==="death"?"Observed deaths":"Official Abyss assists"),MeterRender.el("strong","",k==="assist"?(official?.assist?.toLocaleString()??"—"):Number(total[k]||0).toLocaleString()));return box;}));
+ totals.replaceChildren(...PvpSessions.kinds.map(k=>{const box=MeterRender.el("div","pvp-history-stat "+k);box.append(MeterRender.el("small","",k==="kill"?"Observed kills":k==="death"?"Observed deaths":"Estimated assists"),MeterRender.el("strong","",Number(total[k]||0).toLocaleString()),MeterRender.el("small","","Official Abyss: "+(official?.[k]?.toLocaleString()??"—")));return box;}));
  $("pvp-current").textContent=current?"Active · "+current.location+" · "+PvpSessions.kinds.map(k=>current.counts[k]).join(" / ")+" est. A":"No active session.";$("pvp-end").disabled=!current;
  const rows=(data?.sessions||[]).filter(s=>s.key===selected);
  list.replaceChildren(...rows.map(s=>{const row=MeterRender.el("div","pvp-history-row");const info=MeterRender.el("div","");info.append(MeterRender.el("strong","",PvpSessions.location(s.map)),MeterRender.el("small","muted",new Date(s.start).toLocaleString()+" · "+MeterLogic.elapsed(Math.max(0,s.last-s.start))));row.append(info,MeterRender.el("strong","pvp-history-score",PvpSessions.kinds.map(k=>s.counts[k]).join(" / ")));return row;}));
@@ -160,21 +153,21 @@ async function applyTracking(immediate=false){
 $("capture-preset").onchange=()=>selectTrackingPreset($("capture-preset").value);
 for(const k of captureKeys)$("capture-"+k).addEventListener("change",()=>{captureWarning();syncTrackingPreset();void applyTracking();});
 const historyKey=CompanionHistory.fightKey,historyLimit=CompanionHistory.capacity;
-function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,visitId:v.visitId,autoRunExcluded:v.autoRunExcluded,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
+function summarize(v){const own=MeterLogic.rows(v).find(r=>r.own);return {id:v.id,key:historyKey(v.id),serverId:v.serverId,observedCount:MeterLogic.rows(v).length,unresolvedActors:v.unresolvedActors,captureIncomplete:v.captureIncomplete,rosterConfirmed:v.rosterConfirmed,initialHpPercent:v.initialHpPercent,groupCoverage:v.groupCoverage,observedOnly:v.observedOnly,skillDetailsComplete:v.skillDetailsComplete,detailsLimited:MeterLogic.coverage(v)==="Limited",dummy:v.dummy,dummySeconds:v.dummySeconds,session:v.session,targetName:v.targetName,attempt:v.attempt,outcome:v.outcome,start:v.start,last:v.last,duration:v.duration,total:v.total,performance:v.performance,ownDps:own?.dps,ownDamage:own?.damage,runLabel:v.runLabel,visitId:v.visitId,autoRunExcluded:v.autoRunExcluded,importOrigin:v.importOrigin,runHealing:own?.healing,runDeaths:own?.deaths,ownName:own?.name,mapId:v.mapId,npc:v.npc,captureScope:v.captureScope,truncated:v.truncated===true,...MeterLogic.historyMetadata(v)};}
 const archive=CompanionHistory.open(a2.storage,summarize);
 const finalBacklog=CompanionHistory.finalBacklog(a2.storage);
-let backlogTimer=null,backlogBusy=false,backlogError="",backlogDelay=2000,writerStatus={message:"",count:0,failed:false};
+let backlogTimer=null,backlogBusy=false,backlogError="",backlogDelay=2000,refreshBacklog=false,writerStatus={message:"",count:0,failed:false};
 function historyStatus(){
- const durable=finalBacklog.size(),failed=writerStatus.failed||!!backlogError;
+ const durable=finalBacklog.size(),isolated=finalBacklog.isolated(),failed=writerStatus.failed||!!backlogError||isolated>0;
  $("history-retry").hidden=!failed;
- $("history-save-status").textContent=[writerStatus.message||(writerStatus.count?writerStatus.count+" awaiting save":""),durable?durable+" pending on disk":"",backlogError].filter(Boolean).join(" · ");
+ $("history-save-status").textContent=[writerStatus.message||(writerStatus.count?writerStatus.count+" awaiting save":""),durable?durable+" pending on disk":"",isolated?isolated+" isolated journal slot(s); preserved for recovery":"",backlogError].filter(Boolean).join(" · ");
 }
 function scheduleBacklog(delay=0){
  if(backlogTimer!==null||backlogBusy)return;
  backlogTimer=setTimeout(()=>{
   backlogTimer=null;backlogBusy=true;
   void queueHistory(async()=>{
-   await finalBacklog.load();
+   await finalBacklog.load(refreshBacklog);refreshBacklog=false;
    if(finalBacklog.size())await finalBacklog.replayOne(record=>persistFight(record),MeterLogic.retentionStart(savedRetention));
    backlogError="";backlogDelay=2000;
   }).catch(e=>{backlogError=String(e.message||e);backlogDelay=Math.min(120000,backlogDelay*2);})
@@ -255,10 +248,10 @@ const saves=CompanionHistory.writer((view,current,final)=>queueHistory(async()=>
  writerStatus=state;historyStatus();
  if(state.message)feedback(state.message);
 });
-$("history-retry").onclick=()=>{saves.retry();retryBacklog();};
+$("history-retry").onclick=()=>{refreshBacklog=true;saves.retry();retryBacklog();};
 function saveSignature(view){
- return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.visitId,view.attempt,view.skillDetailsComplete,
-  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms,view.review?.buffMarkers?.at(-1)?.ms]);
+ return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.visitId,view.attempt,view.skillDetailsComplete,view.mapId,view.npc,view.initialHpPercent,view.partySize,view.captureScope,view.rosterConfirmed,view.groupCoverage,view.captureIncomplete,view.unresolvedActors,view.observedOnly,view.truncated,view.detailsLimited,view.dummy,view.dummySeconds,
+  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken,r.omitted,r.partialSkills,r.own]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms,view.review?.buffMarkers?.at(-1)?.ms]);
 }
 function remember(view,force=false){
  if(!prefs.record||!view?.id||!MeterLogic.rows(view).length)return;
@@ -290,7 +283,7 @@ for(const button of document.querySelectorAll("[data-history-quick]"))button.onc
 $("history-outcome").addEventListener("change",()=>{historyQuick=["kill","wipe"].includes($("history-outcome").value)?$("history-outcome").value:"recent";for(const b of document.querySelectorAll("[data-history-quick]"))b.setAttribute("aria-pressed",String(b.dataset.historyQuick===historyQuick));});
 let compareRequest=0;
 function syncCompareChoices(){const select=$("history-compare-select"),choices=history.filter(f=>f.id!==selected?.id&&f.id!==live?.id),signature=JSON.stringify(choices.map(f=>[f.id,f.last,f.targetName]));if(select.dataset.signature!==signature){select.dataset.signature=signature;select.replaceChildren(new Option("Select a comparison",""),...choices.map(f=>new Option((f.targetName||"Encounter")+" · "+(Number.isFinite(f.last)?new Date(f.last).toLocaleString():"Saved fight"),String(f.id))));}select.value=comparisonBase&&comparisonBase.id!==selected?.id?String(comparisonBase.id):"";select.disabled=!selected||!choices.length;select.hidden=select.disabled;document.querySelector('label[for="history-compare-select"]').hidden=select.disabled;}
-function drawComparison(){syncCompareChoices();const node=$("history-comparison");$("history-unpin").hidden=!comparisonBase;$("history-pin").disabled=!selected;node.textContent="";if(!comparisonBase||!selected)return;if(comparisonBase.id===selected.id){node.textContent="Baseline: "+(comparisonBase.targetName||"Encounter")+". Select another saved encounter to compare.";return;}const c=MeterLogic.compareFights(comparisonBase,selected);if(!c){node.textContent="Personal combat data is unavailable for one encounter.";return;}const delta=n=>Number.isFinite(n)?(n>=0?"+":"−")+MeterLogic.fmt(Math.abs(n)):"—";node.textContent="Compared with "+(comparisonBase.targetName||"Encounter")+" · DPS "+delta(c.dps)+" · Damage "+delta(c.damage)+" · Duration "+(Number.isFinite(c.duration)?(c.duration>=0?"+":"−")+MeterLogic.elapsed(Math.abs(c.duration)):"—")+(c.comparable?"":" · Different encounter conditions or partial capture; not a like-for-like comparison.");const pairs=Object.entries(c.changes);if(pairs.length){const grid=document.createElement("div");grid.className="effect-compare";const labels={crit:"Direct crit",double:"Double",perfect:"Perfect",multi:"Multi-hit",front:"Front",back:"Back",shield:"Shield block",parry:"Parry",perfectBlock:"Perfect block"};for(const [k,v] of pairs){const row=document.createElement("span");row.textContent=labels[k]+": "+(v>=0?"+":"−")+Math.abs(v).toFixed(1)+" pp";grid.append(row);}node.append(grid);}if(c.training){const note=document.createElement("small");note.textContent=c.comparable&&c.sameDuration?"Matching dummy duration. Keep gear, buffs, rotation and target conditions controlled when testing a stat.":"For meaningful dummy testing, compare the same character, target, capture scope and duration.";const a=comparisonBase.performance||{},b=selected.performance||{};for(const [key,label] of [["accuracyStat","Accuracy bonus"],["criticalStat","Critical Hit"]])if(Number.isFinite(a[key])&&Number.isFinite(b[key]))note.textContent+=" · "+label+" "+Math.round(a[key])+" → "+Math.round(b[key]);node.append(note);}}
+function drawComparison(){syncCompareChoices();const node=$("history-comparison");$("history-unpin").hidden=!comparisonBase;$("history-pin").disabled=!selected;node.textContent="";if(!comparisonBase||!selected)return;if(comparisonBase.id===selected.id){node.textContent="Baseline: "+(comparisonBase.targetName||"Encounter")+". Select another saved encounter to compare.";return;}const c=MeterLogic.compareFights(comparisonBase,selected);if(!c){node.textContent="Personal combat data is unavailable for one encounter.";return;}const delta=n=>Number.isFinite(n)?(n>=0?"+":"−")+MeterLogic.fmt(Math.abs(n)):"—";node.textContent="Compared with "+(comparisonBase.targetName||"Encounter")+" · DPS "+delta(c.dps)+" · Damage "+delta(c.damage)+" · Duration "+(Number.isFinite(c.duration)?(c.duration>=0?"+":"−")+MeterLogic.elapsed(Math.abs(c.duration)):"—")+(c.comparable?"":" · Different encounter conditions or partial capture; not a like-for-like comparison.");const pairs=Object.entries(c.changes);if(pairs.length){const grid=document.createElement("div");grid.className="effect-compare";const labels={crit:"Direct crit",double:"Double",perfect:"Perfect",multi:"Multi-hit",front:"Front",back:"Back",shield:"Shield block",parry:"Parry",perfectBlock:"Perfect block"};for(const [k,v] of pairs){const row=document.createElement("span");row.textContent=labels[k]+": "+(v>=0?"+":"−")+Math.abs(v).toFixed(1)+" pp";grid.append(row);}node.append(grid);}if(c.training){const note=document.createElement("small");note.textContent=c.comparable&&c.sameDuration?"Matching dummy duration. Keep gear, buffs, rotation and target conditions controlled when testing a stat.":"For meaningful dummy testing, compare the same character, target, capture scope and duration.";const a=comparisonBase.performance||{},b=selected.performance||{};for(const [key,label] of [["pveAccuracyStat","PvE Accuracy"],["effectiveCriticalStat","Critical Hit (effective)"],["accuracyStat","Raw accuracy bonus (legacy)"],["criticalStat","Raw critical rating (legacy)"]])if(Number.isFinite(a[key])&&Number.isFinite(b[key]))note.textContent+=" · "+label+" "+Math.round(a[key])+" → "+Math.round(b[key]);node.append(note);}}
 function showHistory(){const sort=$("history-sort").value,personal=f=>Number.isFinite(f.ownDps)?f.ownDps:null,list=filteredHistory();$("history-custom").hidden=$("history-period").value!=="custom";const unknown=history.filter(f=>!Array.isArray(f.players)&&!historyMetadataCache.has(f.id)).length;Companion.put($("history-filter-count"),list.length+" of "+history.length+" fights");$("history-index").hidden=!unknown;Companion.put($("history-index-note"),unknown?unknown+" older fights can be indexed for player filters.":"");const pages=Math.max(1,Math.ceil(list.length/12));$("history-page").parentElement.hidden=pages<2;historyPage=Math.min(historyPage,pages-1);const nodes=[],visitCounts=new Map();if(sort==="recent"||sort==="oldest"){for(const f of history){const key=f.id!==live?.id?MeterLogic.visitKey(f):null;if(key)visitCounts.set(key,(visitCounts.get(key)||0)+1);}}let day="",previousVisit=null;for(const f of list.slice(historyPage*12,historyPage*12+12)){const date=f.last?new Date(f.last).toLocaleDateString(): "Unknown date";if((sort==="recent"||sort==="oldest")&&date!==day){nodes.push(MeterRender.el("h3","history-date",date));day=date;previousVisit=null;}const visit=f.id!==live?.id?MeterLogic.visitKey(f):null;if((sort==="recent"||sort==="oldest")&&visit&&visit!==previousVisit){const count=visitCounts.get(visit);if(count)nodes.push(MeterRender.el("h3","history-date","Dungeon visit · "+count+(count===1?" encounter":" encounters")));}previousVisit=visit;const b=MeterRender.el("button","history-card");b.type="button";b.dataset.coverage=MeterLogic.coverage(f);b.title=b.dataset.coverage+" coverage";b.setAttribute("aria-current",String(selected?.id===f.id));b.append(MeterRender.el("strong","",f.targetName||"Encounter"),MeterRender.el("strong","history-score",MeterLogic.fmt(personal(f))+" DPS"),MeterRender.el("small","",(f.attempt?"Try "+f.attempt+" · ":"")+(f.outcome==="wipe"?"Wipe · ":f.outcome==="kill"?"Clear · ":f.outcome==="timed"?"Timed · ":"")+MeterLogic.elapsed(f.duration)+" · "+MeterLogic.fmt(f.total)+" total · "+(f.last?new Date(f.last).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"")),MeterRender.el("small","history-score",(Number.isFinite(f.performance?.ping)?Math.round(f.performance.ping)+" ms":"—")+" · "+(Number.isFinite(f.performance?.fps)?Math.round(f.performance.fps)+" FPS":"—")));b.onclick=async()=>{const token=++historyLoad;try{const fight=await a2.storage.get(f.key);if(token!==historyLoad)return;if(!fight||!Array.isArray(fight.rows)){feedback("Saved encounter details are unavailable.");return;}cancelSingleDelete();selected=fight;historyDetailId=MeterLogic.rows(fight).find(r=>r.own)?.id??MeterLogic.rows(fight)[0]?.id??null;historyDirty=true;renderHistoryReport(true);showHistory();if(matchMedia("(max-width: 800px)").matches)$("history-back").focus({preventScroll:true});}catch(e){feedback(String(e));}};nodes.push(b);}if(!nodes.length)nodes.push(MeterRender.el("p","empty","No recorded fights match."));$("history").replaceChildren(...nodes);$("history-page").textContent=(historyPage+1)+" / "+pages+" · "+list.length+" fights";$("history-prev").disabled=historyPage===0;$("history-next").disabled=historyPage>=pages-1;historyDirty=false;drawComparison();}
 function renderHistoryReport(force=false){
  drawComparison();if(selected)CombatReview.render(selected,comparisonBase,history);if($("report-preview").dataset.id!==String(selected?.id??"")){$("report-preview").dataset.id=String(selected?.id??"");$("report-preview").textContent="";}renderRun();const report=$("history-report"),workspace=$("history-workspace");report.hidden=!selected;$("history-empty").hidden=!!selected;workspace.classList.toggle("has-report",!!selected);$("history-back").hidden=!selected;
@@ -350,10 +343,10 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
 function paintDetails(current){
  if(!current){void detailOverlay(null);return;}
  const {row:detail,view:v,status:detailStatus}=current;
- const {id,start,targetName,duration,performance,truncated,captureScope,observedOnly,timeline}=v;
- const rows=MeterLogic.rows(v).map(({id,damage})=>({id,damage}));
+ const {id,start,targetName,duration,performance,truncated,captureScope,observedOnly,timeline,serverId,mapId,npc,initialHpPercent,rosterConfirmed,groupCoverage,captureIncomplete,unresolvedActors,partySize,skillDetailsComplete,detailsLimited,dummy,dummySeconds,outcome,idle,ended,retained}=v;
+ const rows=MeterLogic.rows(v).map(({id,damage,own,omitted,partialSkills})=>({id,damage,own,omitted,partialSkills}));
  void detailOverlay({detail,detailSize,detailSession,autoFit:detailAutoFit,view:{classArtwork:prefs.classArtwork,id,start,targetName,duration,performance:detail.own?performance:null,
-  truncated,captureScope,observedOnly,timeline,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],deathSkillNames:detail.own?v.deathSkillNames:null,ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,review:{markers:v.review?.markers,buffMarkers:detail.own?v.review?.buffMarkers:[]},rows:rows.map(r=>({...r,own:detail.own&&r.id===detail.id})),detailStatus}});
+  truncated,captureScope,observedOnly,timeline,serverId,mapId,npc,initialHpPercent,rosterConfirmed,groupCoverage,captureIncomplete,unresolvedActors,partySize,skillDetailsComplete,detailsLimited,dummy,dummySeconds,outcome,idle,ended,retained,ownCasts:detail.own?v.ownCasts:[],castOrder:detail.own?v.castOrder:[],castOrderPartial:detail.own?v.castOrderPartial:false,deathRecaps:detail.own?v.deathRecaps:[],deathSkillNames:detail.own?v.deathSkillNames:null,ownTimeline:detail.own?v.ownTimeline:null,ownTimelinePartial:detail.own?v.ownTimelinePartial:true,review:{markers:v.review?.markers,buffMarkers:detail.own?v.review?.buffMarkers:[]},rows,detailStatus}});
 }
 let buffSample=null;
 a2.on("companionBuffSample",data=>{buffSample={...data,at:Date.now()};});
@@ -381,7 +374,7 @@ a2.on("companionStandby",value=>{
  if(!live||live.idle||wasOutside||value?.outside||activeMeterTab==="appearance")paint();
 });
 a2.on("game",value=>{
- gameRunning=value?.running===true;if(!gameRunning)combatMenuOpen=false;
+ gameRunning=value?.running===true;
  if(!gameRunning){pvpAccuracy.reset();pvpCollapsed=false;if(pvp?.disconnect())pvpChanged();pvpPending=[];character=null;schedulePvp();syncPractice({active:false},true);buffSample=null;standbyTelemetry=null;forgetEncounter();renderPvp();}
  paint();
 });
@@ -515,7 +508,7 @@ function paintAppearance(overrides={}){
  // Only the warning sample uses a timed map. The standard preview keeps
  // the no-timer behavior of the easy encounter.
  const warning=scene==="warning";
- const raidDemo={...demo,livePveStats:{accuracy:2480,critical:2150},mapId:warning?600082:600081,boss:true,groupSize:demo.partySize,groupCoverage:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,initialHpPercent:100,staggerPercent:(previewFrame%10)*10};
+ const raidDemo={...demo,livePveStats:{accuracy:2480,critical:2150},mapId:warning?600082:600081,boss:true,groupSize:demo.partySize,groupCoverage:true,rosterConfirmed:true,captureScope:"party",hpStale:false,hpAgeMs:0,groupCurrentDps:demo.partyCurrentDps,groupAverageDps:demo.partyAverageDps,initialHpPercent:100,staggerPercent:(previewFrame%10)*10};
  StandbyCard.setWallpaper(root,wallpaper,look.standbyScene);
  MeterRender.render(root,raidDemo,{...look,playerFilter:"all",enrageDurations:warning?{"600082:42":Math.floor(demo.duration/1000)+15}:{}});
 
@@ -799,9 +792,17 @@ $("history-delete").onclick=()=>{if(deleteBusy||!selected||selected.id===live?.i
 $("history-delete-cancel").onclick=()=>{cancelSingleDelete();$("history-delete").focus();};
 $("history-delete-accept").onclick=()=>{const entry=deleteEntry;if(!entry||deleteBusy||entry.id===live?.id)return;deleteBusy=true;cancelSingleDelete();void queueHistory(async()=>{try{if(entry.id===live?.id)throw Error("Cannot delete the encounter currently being recorded.");await removeHistory([entry]);if(selected?.id===entry.id){historyLoad++;selected=null;historyDetailId=null;renderHistoryReport(true);showHistory();$("history-content").focus({preventScroll:true});}feedback("Encounter deleted.");}finally{deleteBusy=false;paint(true);}}).catch(()=>{});};
 function cancelClear(){clearEntries=null;$("clear-confirm").hidden=true;$("clear").hidden=false;}
- $("clear").onclick=()=>{if(!history.length){feedback("No saved encounters to clear.");return;}clearEntries=[...history];$("clear-question").textContent="Delete "+clearEntries.length+" saved encounter"+(clearEntries.length===1?"":"s")+"? This cannot be undone.";$("clear-confirm").hidden=false;$("clear").hidden=true;$("clear-cancel").focus();};
+ $("clear").onclick=()=>{void queueHistory(async()=>{
+  await finalBacklog.load();
+  const ids=[...new Set([...history.map(e=>e.id),...finalBacklog.ids(),...saves.ids()])];
+  if(!ids.length){feedback("No saved or pending encounters to clear.");return;}
+  clearEntries=ids;$("clear-question").textContent="Delete "+ids.length+" saved or pending encounter"+(ids.length===1?"":"s")+"? This cannot be undone. New combat can still be recorded."+(finalBacklog.isolated()?" Isolated recovery slots are preserved.":"");
+  $("clear-confirm").hidden=false;$("clear").hidden=true;$("clear-cancel").focus();
+ }).catch(()=>{});};
  $("clear-cancel").onclick=()=>{cancelClear();$("clear").focus();};
- $("clear-accept").onclick=()=>{if(!clearEntries)return;const entries=clearEntries;cancelClear();cancelSingleDelete();$("clear").focus();historyEpoch++;saves.forget(entries.map(e=>e.id));historyLoad++;quickToken++;if(quickFight)detached.clear();quickFight=null;selected=null;historyDetailId=null;renderHistoryReport(true);lastSaved=live?saveSignature(live):"";lastFinalSaved=lastSaved;void queueHistory(async()=>{await removeHistory(entries);paint(true);}).catch(()=>{});};
+ $("clear-accept").onclick=()=>{if(!clearEntries)return;const ids=clearEntries;cancelClear();cancelSingleDelete();$("clear").focus();historyEpoch++;saves.forget(ids);historyLoad++;quickToken++;if(quickFight)detached.clear();quickFight=null;selected=null;historyDetailId=null;renderHistoryReport(true);lastSaved=live?saveSignature(live):"";lastFinalSaved=lastSaved;
+  void queueHistory(async()=>{saves.forget(ids);await finalBacklog.forget(ids);await removeHistory(history.filter(e=>ids.includes(e.id)));historyStatus();paint(true);}).catch(()=>{});
+ };
 $("live").onclick=()=>{historyLoad++;previewMode=false;selectMeterTab("live");$("meter-tab-live").focus({preventScroll:true});};
 for(const id of historyFilterIds){const el=$(id);el.addEventListener(el.tagName==="SELECT"?"change":"input",()=>{historyPage=0;showHistory();});}
 $("history-reset").addEventListener("click",()=>{historyQuick="recent";for(const b of document.querySelectorAll("[data-history-quick]"))b.setAttribute("aria-pressed",String(b.dataset.historyQuick==="recent"));});
@@ -1568,7 +1569,7 @@ function trackingEvidence(){
   onlyOwn&&v.rosterConfirmed===false?"Only your hits are confirmed. If you joined mid-run, wait for a roster refresh or rejoin the group when safe. Nearby tracking can include outsiders. Earlier hits cannot be recovered.":
   onlyOwn&&v.dummy?"Waiting for confirmed teammates hitting this exact dummy. Check that you are grouped and using the same target.":
   onlyOwn&&v.partySize>1?"Roster detected. No teammate hits matched this target yet.":"";
- const warning=previewMode?"Sample encounter · return to live to see your combat.":issue?issue:!v?"":v.unresolvedActors>0?"Some player identities are still pending.":v.groupCoverage===false?"Incomplete party data. Only observed members are shown.":v.truncated?"Actor limit reached. The ranking is incomplete.":v.idle?"Showing the previous encounter.":"";
+ const warning=previewMode?"Sample encounter · return to live to see your combat.":issue?issue:!v?"":v.unresolvedActors>0?"Some player identities are still pending.":v.captureIncomplete?"Some observed damage could not be attributed.":v.groupCoverage===false?"Incomplete party data. Only observed members are shown.":v.truncated?"Actor limit reached. The ranking is incomplete.":v.idle?"Showing the previous encounter.":"";
  if(v||previewMode){Companion.put(reason,warning);reason.hidden=!warning||practiceState.active;}else{reason.hidden=true;}
  if(!$("tracking-info").open)return;
  const lines=[({party:"Self and party",self:"Self only",nearby:"Observed nearby"})[p.scope],

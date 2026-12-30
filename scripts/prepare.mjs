@@ -842,21 +842,25 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             let known=inner.known_player_ids.contains(&resolved)
                 && inner.nickname_storage.get(&resolved).is_some_and(|name|!name.trim().is_empty())
                 && (!dummy||companion_dummy_actor(&inner,resolved));
-            let party=!own&&(!dummy||(known&&companion_roster_ready(&inner)))&&companion_member(&inner,resolved).is_some();
+            let roster_ready=companion_roster_ready(&inner);
+            let party=!own&&(!dummy||(known&&roster_ready))&&companion_member(&inner,resolved).is_some();
             let boss=inner.boss_entity_ids.contains(&target_id);let policy=inner.companion_meter_policy;
             let abyss=matches!(inner.current_map_id,Some(20..=23));
             if policy.eligible(inner.current_map_id,dummy,boss) && policy.actor(own,party,known,dummy) {
                 let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else{None});
                 if let Some(name)=name {
                     let member=inner.party_members.get(&name).filter(|_|own||party);
+                    let player_key=member.filter(|m|m.dbid!=0&&m.server_id!=0&&roster_ready&&
+                        (own&&inner.local_dbid==Some(m.dbid)||!own&&inner.authoritative_name_ids.contains(&resolved)&&inner.player_servers.get(&name)==Some(&m.server_id))).map(|m|(m.server_id,m.dbid));
                     let cp=member.map(|m|m.combat_power).filter(|v|*v>0).or_else(||if own{stated_for(&inner.self_combat_power,inner.local_character_name.as_deref().map(str::trim)).filter(|v|*v>0)}else{None});
                     let job=member.and_then(|m|m.job).or_else(||inner.actor_jobs.get(&resolved).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
                     let npc=inner.mob_storage[&target_id];
                     let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
-                    if let Some(m)=inner.companion_meter.as_mut(){m.note_scoped_decoded(h,if own{2}else if party{1}else{0},boss,abyss,pdp.multi_hit_count().max(0) as u32,Some(companion_meter::DecodedHit::from_packet(&pdp)));}
+                    let roster=(inner.party_generation,inner.party_members.len().max(1),roster_ready);
+                    if let Some(m)=inner.companion_meter.as_mut(){m.party_context(roster.0,roster.1,roster.2);m.note_scoped_decoded(h,if own{2}else if party{1}else{0},boss,abyss,pdp.multi_hit_count().max(0) as u32,Some(companion_meter::DecodedHit::from_packet(&pdp)));m.party_actor_key(target_id,resolved,player_key);}
                 }
-            }else if policy.scope>=1&&!dummy&&policy.eligible(inner.current_map_id,false,boss)&&inner.known_player_ids.contains(&resolved)&&!inner.nickname_storage.contains_key(&resolved){
-                let h=companion_meter::Hit{target:target_id,npc:inner.mob_storage[&target_id],actor:resolved,name:String::new(),job:String::new(),cp:None,own:false,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy:false};
+            }else if !dummy&&policy.scope>=1&&!own&&policy.eligible(inner.current_map_id,dummy,boss)&&inner.known_player_ids.contains(&resolved)&&(!inner.nickname_storage.contains_key(&resolved)||policy.scope==1&&!roster_ready){
+                let h=companion_meter::Hit{target:target_id,npc:inner.mob_storage[&target_id],actor:resolved,name:String::new(),job:String::new(),cp:None,own:false,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
                 if let Some(m)=inner.companion_meter.as_mut(){m.note_unresolved_decoded(h,pdp.multi_hit_count().max(0) as u32,boss,abyss,Some(companion_meter::DecodedHit::from_packet(&pdp)));}
             }
         }
@@ -869,6 +873,9 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         }
         inner.loot_identity.applied = false;
         inner.login_started = None;`,'clear combat when a different character logs in');
+ data=replaceOnce(data,'        if joined || left {\n            inner.party_generation += 1;',`        let identity_changed=members.iter().any(|(name,member)|inner.party_members.get(name).is_some_and(|old|old.server_id!=0&&member.server_id!=0&&old.server_id!=member.server_id||old.dbid!=0&&member.dbid!=0&&old.dbid!=member.dbid));
+        if joined || left || identity_changed {
+            inner.party_generation += 1;`,'roster identity generation');
  data+='\n'+fs.readFileSync(path.join(root,'native/companion_roster.rs'),'utf8');
  data=data.replace('mod companion_meter;','#[path="companion_meter.rs"] mod companion_meter;');
  prepared.set(dataPath,data);
@@ -913,7 +920,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                     if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}
                                 if let Some(targets)=v["targets"].as_array_mut(){for target in targets{if let Some(npc)=target["npc"].as_i64(){target["name"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}}}
                                     if let Some((ping,fps,rolling))=performance{v["ping"]=ping;v["fps"]=fps;v["rollingPerformance"]=rolling;}
-                                    if let Some(value)=sheet.values.get(&104){v["accuracyStat"]=serde_json::json!(value);}if let Some(value)=sheet.values.get(&128){v["criticalStat"]=serde_json::json!(value);}
+                                    if let Some(ref ratings)=live_pve_stats{v["pveAccuracyStat"]=ratings["accuracy"].clone();v["effectiveCriticalStat"]=ratings["critical"].clone();}
                                     let meter_skill_name=|code:i32|{
                                         thread_local!{static NAMES:std::cell::RefCell<std::collections::BTreeMap<i32,Value>>=Default::default();}
                                         NAMES.with(|cache|{
@@ -1121,7 +1128,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  prepared.set(pluginPath,plugins);
  const menusPath='src-tauri/src/game_menus.rs';
  let menus=prepared.get(menusPath)||fs.readFileSync(path.join(upstream,menusPath),'utf8').replace(/\r\n/g,'\n');
- menus=replaceOnce(menus,'pub fn apply(app: &tauri::AppHandle) {','pub(crate) fn menu_hides(app:&tauri::AppHandle,label:&str)->bool {\n    if crate::plugins::companion_party_notifications::overlays_hidden(){return true;}\n    if crate::layout::editing(){return false;}\n    if label=="pw_objective-tracker_tracked-objectives" && combat_meter_visible(app){return true;}\n    if matches!(label,"pw_dps-meter_meter"|"pw_objective-tracker_tracked-objectives") && COMBAT_PROTECTED.load(Ordering::Relaxed){return false;}\n    if label=="pw_objective-tracker_tracked-objectives"{return menu_open() && !crate::plugins::shows_in_menus(app,"pw_dps-meter_meter");}\n    menu_open() && (crate::plugins::is_plugin_window(label)||crate::plugins::widgets::parse_label(label).is_some()) && !crate::plugins::shows_in_menus(app,label)\n}\npub(crate) fn hold_for_menu(window:&tauri::WebviewWindow){\n    crate::platform::window::hide_in_place(window);\n    let mut list=hidden().lock().unwrap_or_else(|p|p.into_inner());\n    if !list.iter().any(|label| label==window.label()){list.push(window.label().to_string());}\n}\npub fn apply(app: &tauri::AppHandle) {','per-assistant menu policy');
+ menus=replaceOnce(menus,'pub fn apply(app: &tauri::AppHandle) {','pub(crate) fn menu_hides(app:&tauri::AppHandle,label:&str)->bool {\n    if crate::plugins::companion_party_notifications::overlays_hidden(){return true;}\n    if crate::layout::editing(){return false;}\n    if label=="pw_objective-tracker_tracked-objectives" && combat_meter_visible(app){return true;}\n    if matches!(label,"pw_dps-meter_meter"|"pw_objective-tracker_tracked-objectives") && loot_voting_active(){return true;}\n    if matches!(label,"pw_dps-meter_meter"|"pw_objective-tracker_tracked-objectives") && COMBAT_PROTECTED.load(Ordering::Relaxed){return false;}\n    if label=="pw_objective-tracker_tracked-objectives"{return menu_open() && !crate::plugins::shows_in_menus(app,"pw_dps-meter_meter");}\n    menu_open() && (crate::plugins::is_plugin_window(label)||crate::plugins::widgets::parse_label(label).is_some()) && !crate::plugins::shows_in_menus(app,label)\n}\npub(crate) fn hold_for_menu(window:&tauri::WebviewWindow){\n    crate::platform::window::hide_in_place(window);\n    let mut list=hidden().lock().unwrap_or_else(|p|p.into_inner());\n    if !list.iter().any(|label| label==window.label()){list.push(window.label().to_string());}\n}\npub fn apply(app: &tauri::AppHandle) {','per-assistant menu policy');
  menus=replaceFunction(menus,'pub fn apply(app: &tauri::AppHandle) {','#[cfg(test)]',[
  'pub fn apply(app: &tauri::AppHandle) {',
  '    let old=std::mem::take(&mut *hidden().lock().unwrap_or_else(|p|p.into_inner()));',
@@ -1365,7 +1372,7 @@ settingsSource=replaceOnce(settingsSource,"        let missing = !file_path.exis
                 && !file_path.with_extension("last-good.json").exists() {
                 values.insert("companion.performance.daily".into(),"false".into());
                 values.insert("companion.firstRun.v2".into(),"true".into());
-                values.insert("dpsMeter.pluginsDisabled".into(), r#"["dps-meter","boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor"]"#.into());
+                values.insert("dpsMeter.pluginsDisabled".into(), companion_all_disabled());
             }
         }`,"fresh install visibility defaults");
 settingsSource=replaceOnce(settingsSource,'Ok(text) => serde_json::from_str(&text).unwrap_or_default(),\n                Err(_) => HashMap::new(),','Ok(text) => companion_read_settings(&file_path,&text),\n                Err(_) => companion_recover_settings(&file_path,None),','recover malformed settings');
@@ -1384,7 +1391,7 @@ settingsSource=replaceOnce(settingsSource,'        let recovery_blocked=values.g
             let defaults={
                 let mut values:HashMap<String,String>=HashMap::new();
 ${freshVisibility}
-                values.insert("dpsMeter.pluginsDisabled".into(),COMPANION_ALL_DISABLED.into());
+                values.insert("dpsMeter.pluginsDisabled".into(),companion_all_disabled());
                 values.insert("companion.firstRun.v2".into(),"true".into());
                 values.insert("companion.performance.daily".into(),"false".into());
                 values
@@ -1402,11 +1409,23 @@ plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,"mod companion_policy;","mod companion_policy;\npub(crate) mod companion_workspace;","workspace restore module");
 plugins=replaceFunction(plugins,"pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {","/// Hide a plugin",`pub async fn plugin_set_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<PluginsView, String> {
     if !companion_workspace::known(&id) { return Err("unknown assistant".into()); }
-    let _mutation = companion_workspace::mutation()?;
-    let host=host(&app)?;
-    set_disabled(&app,&id,!enabled);
-    apply_companion_enabled(&app,&id,enabled);
-    Ok(view(&app,&host))
+    tauri::async_runtime::spawn_blocking(move || {
+        let _mutation = companion_workspace::mutation()?;
+        let host=host(&app)?;
+        let state=app.try_state::<AppState>().ok_or("Engine is not ready.")?;
+        let mut ids=disabled(&app);
+        ids.retain(|x|x!=&id);
+        if !enabled {ids.push(id.clone());}
+        let value=serde_json::to_string(&ids).map_err(|e|e.to_string())?;
+        state.settings.set_batch_durable(&[(DISABLED_KEY,value)])
+            .map_err(|e|format!("Could not save assistant state. Previous settings retained. {e}"))?;
+        host.set_off(&app,&id,!enabled);
+        apply_companion_enabled(&app,&id,enabled);
+        crate::app::sync_plugin_hotkeys(&app);
+        sync_game_hiding(&app);
+        crate::game_menus::apply(&app);
+        Ok(view(&app,&host))
+    }).await.map_err(|e|e.to_string())?
 }
 
 fn apply_companion_enabled(app: &tauri::AppHandle, id: &str, enabled: bool) {
@@ -1588,6 +1607,7 @@ assembler=replaceOnce(assembler,"        self.accumulator.append(data);","      
 assembler=replaceOnce(assembler,"            let snapshot = self.accumulator.snapshot().to_vec();\n            let consumed = processor.consume_stream(&snapshot);","            let consumed = processor.consume_stream(self.accumulator.snapshot());","avoid cloning the full TCP buffer");
 prepared.set(assemblerPath,assembler);
 let combatData=prepared.get(dataPath);
+combatData=replaceOnce(combatData,"        self.loot_rolls.lock().push(crate::capture::loot_rolls::LootRollEvent { at, roll });","        if self.inner.read().companion_mode {crate::game_menus::note_loot_vote(&roll,at);}\n        self.loot_rolls.lock().push(crate::capture::loot_rolls::LootRollEvent { at, roll });","bounded Companion loot vote context");
 combatData=replaceOnce(combatData,`            if attacker == me && target_id != me && !in_party(&inner, target) {
                 self.kda.lock().note_my_hit(target, pdp.timestamp());
             }`,`            // Companion only credits observed hostile damage, not nearby heals/buffs.
@@ -2108,7 +2128,7 @@ prepared.set(pluginPath,plugins);
         inner.own_party_key
     }
     pub fn party_generation(&self) -> u64 {`,'local finder leader context');
- d=replaceOnce(d,'crate::plugins::companion_pet_collection::begin_login();','crate::plugins::companion_pet_collection::begin_login();\n        if self.inner.read().companion_mode {self.forget_abnormals();}\n        crate::plugins::companion_party_notifications::new_session();','party notification login boundary');
+ d=replaceOnce(d,'crate::plugins::companion_pet_collection::begin_login();','crate::plugins::companion_pet_collection::begin_login();\n        if self.inner.read().companion_mode {self.forget_abnormals();}\n        crate::plugins::companion_party_notifications::new_session();\n        crate::game_menus::clear_loot_votes();','party notification login boundary');
  prepared.set(dataPath,d);
  let a=prepared.get(appKey);
  a=replaceOnce(a,'            crate::plugins::companion_probe_start,','            crate::plugins::companion_probe_start,\n            crate::plugins::companion_party_notifications::companion_presentation,\n            crate::plugins::companion_party_notifications::companion_party_preferences,\n            crate::plugins::companion_party_notifications::companion_party_preview,\n            crate::plugins::companion_party_notifications::companion_party_overlay_preview,\n            crate::plugins::companion_party_notifications::companion_party_notice,','party notification commands');
@@ -2378,5 +2398,15 @@ const mediaWidgetPath="public/src/js/pluginWidget.js";
 prepared.set(mediaWidgetPath,replaceOnce(prepared.get(mediaWidgetPath)||fs.readFileSync(path.join(upstream,mediaWidgetPath),"utf8").replace(/\r\n/g,"\n"),'    if (payload.event === "widget" || payload.event === "locked" || payload.event === "language" || payload.event === "clock") {','    if (payload.event === "widget" || payload.event === "locked" || payload.event === "language" || payload.event === "clock" || (id === "dps-meter" && name === "meter" && payload.event === "companionMusic")) {',"isolated media event delivery"));
 
 brandRuntime(upstream,prepared);
+// A successful close response must mean the Windows surface was actually hidden.
+const checkedClosePath="src-tauri/src/plugins/widgets.rs";
+let checkedClose=prepared.get(checkedClosePath);
+const closeAt=checkedClose.indexOf("pub fn plugin_widget_close(");
+if(closeAt<0)throw Error("widget close command missing");
+const closeHide="        crate::platform::window::hide_in_place(&widget);";
+const hideAt=checkedClose.indexOf(closeHide,closeAt);
+if(hideAt<0)throw Error("widget close hide missing");
+checkedClose=checkedClose.slice(0,hideAt)+closeHide+'\n        #[cfg(target_os="windows")]\n        if widget.is_visible().map_err(|e|e.to_string())? {return Err("Overlay is still visible; close will be retried.".into());}'+checkedClose.slice(hideAt+closeHide.length);
+prepared.set(checkedClosePath,checkedClose);
 for(const [name,data] of prepared)fs.writeFileSync(path.join(upstream,name),data);
 console.log('Prepared '+prepared.size+' files at upstream '+actual);

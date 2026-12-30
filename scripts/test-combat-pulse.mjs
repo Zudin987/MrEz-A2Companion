@@ -394,3 +394,20 @@ assert(widgetSource.includes("queue.take(now)"),"Combat Pulse visual renderer mu
 assert(pulseSource.includes("entry.el.animate("),"Combat Pulse effects must animate independently after hit ingestion");
 assert(!/setInterval\s*\(/.test(pulseSource),"Combat Pulse must not add a permanent polling loop");
 console.log("PASS Combat Pulse frame batching and event-independent effect lifecycle");
+
+// The personal damage rate cannot add healing/incoming or grouped totals.
+{
+ const previous=globalThis.document,children=[];
+ globalThis.document={createElement:()=>({style:{},remove(){children.splice(children.indexOf(this),1);}})};
+ const rate=P.rateDisplay({append(n){children.push(n);}});
+ const p=P.normalize({displayMode:"Fixed — Stack",showRate:true,healing:true,incoming:true});
+ try{
+  rate.add({...hit,amount:300,kind:"heal"},p);
+  rate.add({...hit,amount:300,kind:"incoming"},p);
+  rate.add({...hit,amount:300,total:true},p);
+  assert.equal(children.length,0);
+  rate.add({...hit,amount:300,kind:"damage"},p);
+  assert.equal(children.length,1);assert.equal(children[0].textContent,"100 DMG/s");
+ }finally{rate.clear();globalThis.document=previous;}
+}
+console.log("PASS Combat Pulse damage rate excludes healing, incoming and grouped totals");

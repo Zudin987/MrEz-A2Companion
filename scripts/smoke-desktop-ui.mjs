@@ -2094,7 +2094,7 @@ try{
  // and retain readable keyboard focus without extra blur handlers.
  await widget('dps-meter','meter',520,700,async page=>{
   const kda={location:'Abyss',counts:{kill:3,death:1,assist:5},total:{kill:9,death:3,assist:12}};
-  const waitOpacity=expected=>page.waitForFunction(value=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-value)<.01,expected);
+  const waitOpacity=async expected=>{try{await page.waitForFunction(value=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-value)<.01,expected,{timeout:5000});}catch(e){const actual=await page.evaluate(()=>{const root=document.querySelector('#meter'),css=getComputedStyle(root);return {opacity:css.opacity,overall:css.getPropertyValue('--overall'),idle:css.getPropertyValue('--standby-idle'),className:root.className,hover:root.matches(':hover'),focus:document.activeElement?.outerHTML.substring(0,180)};});throw Error('Expected standby opacity '+expected+'; '+JSON.stringify(actual),{cause:e});}};
   for(const stacked of [false,true]){
    const token=stacked?102:101;
    await page.evaluate(({stacked,kda,token})=>{
@@ -2103,7 +2103,7 @@ try{
    },{stacked,kda,token});
    const player=page.locator('.now-playing');await player.waitFor();
    await page.mouse.move(510,690);
-   const idle=stacked?.75:.36;await waitOpacity(idle);
+   const idle=stacked?.65:.36;await waitOpacity(idle);
    for(const [label,command] of [['Previous track','previous'],['Pause','pause'],['Next track','next']]){
     const btn=player.getByRole('button',{name:label,exact:true});
     await btn.click();await waitOpacity(.8);
@@ -2172,7 +2172,7 @@ try{
   assert(!await page.locator('.combat-kda').isVisible());
   assert(await page.locator('#meter').evaluate(e=>e.querySelector('.combat-boss-stack').getBoundingClientRect().bottom<=e.querySelector('.standby-portrait').getBoundingClientRect().top+1));
   await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(510,550);
-  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-.75)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
+  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-.65)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
   const surface=await page.locator('#meter').evaluate(e=>{
    const boss=e.querySelector('.combat-boss-card'),pvp=e.querySelector('.standby-pvp'),stack=e.querySelector('.combat-boss-stack');
    const sides=node=>{const s=getComputedStyle(node);return ['Top','Right','Bottom','Left'].map(side=>parseFloat(s['border'+side+'Width']));};
@@ -2184,7 +2184,7 @@ try{
   await page.locator('.standby-portrait').hover();
   await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-1)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
   await page.mouse.move(510,550);
-  await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-.75)<.02);
+  await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-.65)<.02);
   await fits(page.locator('.hud'),page,'standby Boss HP and KDA');
   await preview(page,{path:path.join(output,'standby-boss-kda.png')});
   // Every stacked combination shares the same resting/hover opacity.
@@ -2193,7 +2193,7 @@ try{
    const stacked=bosses.length>0||!!pvp;
    await page.waitForFunction(stacked=>document.querySelector('#meter').classList.contains('has-combat-accessories')===stacked,stacked);
    await page.mouse.move(510,550);
-   await page.waitForFunction(expected=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-expected)<.02,stacked?.75:.45);
+   await page.waitForFunction(expected=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-expected)<.02,stacked?.65:.45);
    await page.locator('.standby-portrait').hover();
    await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-1)<.02);
    await page.mouse.move(510,550);
@@ -2258,7 +2258,7 @@ try{
   const metrics=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
   const stress=fixture(32,false,100,80,true,'dps');
   Object.assign(stress.prefs,{auraTheme:'dragon',animation:'smooth',motionBar:'smooth',motionProtect:true,playerFilter:'all'});
-  Object.assign(stress.view,{id:'force-stress',captureScope:'party'});
+  Object.assign(stress.view,{id:'force-stress',captureScope:'nearby'});
   const beforeStress=await metrics();
   const samples=await page.evaluate(async v=>{
    const intervals=[];let last=performance.now();
@@ -2272,7 +2272,7 @@ try{
   },stress);
   const afterStress=await metrics();
   await cdp.detach();
-  assert(samples.rows>0&&samples.rows<=32);
+  assert.equal(samples.rows,32);
   console.log('Synthetic 32-player renderer',JSON.stringify({...samples,taskMs:(afterStress.TaskDuration-beforeStress.TaskDuration)*1000,heapMiB:afterStress.JSHeapUsedSize/1048576}));
   // Protected nearby capture must still interpolate the actual fill; expensive effects stay off.
   for(const barShape of ['original','rounded']){
@@ -2324,7 +2324,7 @@ try{
    await page.evaluate(v=>emitWidget(v),{...live,view:{...live.view,memoryPressure:true}});
    assert.equal(await page.locator('.meter-bar').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
   }
-  const compact=fixture(10,false,100,80,false,'dps');compact.prefs={...compact.prefs,compact:true,width:520,playerFilter:'top5',showNow:true,showDamage:true,quickHistory:[{id:'saved:1',targetName:'Old boss',ownDps:30000}],enrageDurations:{'600002:7':300}};compact.view.mapId=600002;compact.view.npc=7;compact.view.duration=83000;compact.view.killEta=60000;compact.view.hpPercent=50;compact.view.hpCurrent=3400000;compact.view.hpMax=6800000;compact.view.attempt=2;compact.view.partyCurrentDps=123000;compact.view.partyAverageDps=110000;compact.view.rows.forEach((r,i)=>{r.own=i===9;r.currentDps=10000-i*100;r.deaths=0;});
+  const compact=fixture(10,false,100,80,false,'dps');compact.prefs={...compact.prefs,compact:true,width:520,playerFilter:'top5',showNow:true,showDamage:true,quickHistory:[{id:'saved:1',targetName:'Old boss',ownDps:30000}],enrageDurations:{'600002:7':300}};Object.assign(compact.view,{captureScope:"party",rosterConfirmed:true,groupCoverage:true,initialHpPercent:100,hpStale:false,hpAgeMs:0,boss:true});compact.view.mapId=600002;compact.view.npc=7;compact.view.duration=83000;compact.view.killEta=60000;compact.view.hpPercent=50;compact.view.hpCurrent=3400000;compact.view.hpMax=6800000;compact.view.attempt=2;compact.view.partyCurrentDps=123000;compact.view.partyAverageDps=110000;compact.view.rows.forEach((r,i)=>{r.own=i===9;r.currentDps=10000-i*100;r.deaths=0;});
   await page.evaluate(v=>emitWidget(v),compact);await page.waitForFunction(()=>document.querySelectorAll('.meter-row').length===5);assert.equal(await page.locator('.meter-row.own').count(),1);assert.equal(await page.locator('.player-deaths').first().textContent(),'');await page.getByText('HP 3.40M / 6.80M',{exact:true}).waitFor();await page.getByText('Try 2',{exact:true}).waitFor();await page.getByText('ETA 01:00',{exact:true}).waitFor();await page.getByText('Enrage 03:37',{exact:true}).waitFor();assert.equal(await page.locator('.meter-head .damage-col').isVisible(),true);await page.getByRole('combobox',{name:'Quick encounter history'}).selectOption('saved:1');await page.waitForFunction(()=>window.testEvents.some(e=>e.action==='history'&&e.value==='saved:1'));
   assert(await page.locator('.meter-header').evaluate(e=>e.getBoundingClientRect().height<=32));
   assert.equal(await page.locator('.meter-summary .history-mode').textContent(),'Live');

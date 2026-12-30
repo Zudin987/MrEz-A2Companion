@@ -7,8 +7,8 @@ const m=vm.runInContext(read("meter-logic")+"\nMeterLogic",context);
 const history=vm.runInContext(read("history-storage")+"\nCompanionHistory",context);
 const review=vm.runInContext(read("combat-review")+"\nCombatReview",context);
 const me={id:1,job:"Cleric",name:"PrivateName",own:true,damage:9000,hits:12,dps:150,skills:[{code:1,damage:9000}],skillDetailsIncluded:true};
-const fight={id:"3:100",start:100,last:60100,total:9000,duration:60000,mapId:600081,npc:7,serverId:2,captureScope:"party",dummy:true,dummySeconds:60,outcome:"timed",rows:[me],targetName:"Training",notes:"My private notes"};
-assert.equal(m.filtered(Array.from({length:32},(_,id)=>({id})),"all").length,20);
+const fight={id:"3:100",start:100,last:60100,total:9000,duration:60000,mapId:600081,npc:7,serverId:2,captureScope:"party",rosterConfirmed:true,groupCoverage:true,partySize:1,dummy:true,dummySeconds:60,outcome:"timed",rows:[me],targetName:"Training",notes:"My private notes"};
+assert.equal(m.filtered(Array.from({length:32},(_,id)=>({id})),"all").length,32);
 assert.equal(m.compareFights(fight,{...fight}).comparable,true);
 for(const change of [{serverId:3},{duration:180000},{dummySeconds:300},{dummy:false},{truncated:true}]){
  assert.equal(m.compareFights(fight,{...fight,...change}).comparable,false);
@@ -23,7 +23,7 @@ let acc=m.sample(null,{...fight,sampleAt:100,ping:50,fps:100});
 acc=m.sample(acc,{...fight,sampleAt:1100,ping:150,fps:10});
 acc=m.sample(acc,{...fight,sampleAt:1100,ping:0,fps:10});
 assert.equal(m.averages(acc).ping,100);assert.equal(m.averages(acc).fps,55);
-const pace={...fight,mapId:600082,dummy:false,elapsed:20000,boss:true,hpCurrent:800,hpMax:1000,hpStale:false,groupCurrentDps:150,groupAverageDps:150,groupSize:2,groupCoverage:true};
+const pace={...fight,mapId:600082,dummy:false,initialHpPercent:100,hpAgeMs:0,elapsed:20000,boss:true,hpCurrent:800,hpMax:1000,hpStale:false,groupCurrentDps:150,groupAverageDps:150,groupSize:2,groupCoverage:true};
 assert.equal(m.groupPace({...pace,hpAgeMs:5001},{"600082:7":60}).tone,"unknown");
 assert.equal(m.groupPace({...pace,hpAgeMs:5000},{"600082:7":60}).tone,"good");
 const easyPace={...pace,mapId:600081,hpAgeMs:0};
@@ -35,7 +35,7 @@ assert.equal(review.ingest(delta(),fight).rows[0].skills[0].damage,9000);
 assert.equal(review.ingest(delta(),{...fight,serverId:4}).skillDetailsComplete,false);
 const backup=JSON.stringify({format:"mrez-encounters",version:1,records:[fight]});
 assert.equal(history.parseBackup(backup).length,1);
-for(const bad of [{rows:[]},{duration:-1},{id:"../file"},{rows:[{...me,skills:Array(97).fill(me.skills[0])}]}]){
+for(const bad of [{total:1},{duration:61000},{rows:[{...me,dps:9999}]},{rows:[{...me,crits:13}]},{rows:[{...me,skills:[{code:1,damage:-1}]}]},{rows:[]},{duration:-1},{id:"../file"},{rows:[{...me,skills:Array(97).fill(me.skills[0])}]}]){
  assert.throws(()=>history.parseBackup(JSON.stringify({format:"mrez-encounters",version:1,records:[{...fight,...bad}]})));
 }
 const sampleBuff=(damage,at,ids,prev)=>review.ingest({...fight,rows:[{...me,damage}],sampleAt:at},prev,{identity:"2:PrivateName",at,buffs:ids.map(id=>({id,name:"Buff "+id}))});
@@ -44,7 +44,7 @@ assert.equal(sample.review.buffs.find(b=>b.id===1).alignedDamage,100);
 assert.equal(sample.review.buffs.find(b=>b.id===1).observedEnds,1);
 assert.equal(sample.review.buffs.find(b=>b.id===2).observedStarts,1);
 sample=sampleBuff(1000,9000,[2],sample);assert.equal(sample.review.buffs.find(b=>b.id===2).alignedDamage,100);
-const friend={...fight,id:"friend",rows:[{...me,name:"Friend"}]};assert.equal(m.compareFights(fight,friend).comparable,false);assert.equal(m.rotationComparable(fight,friend),true);assert.equal(m.rotationComparable(fight,{...friend,serverId:3}),false);
+const friend={...fight,id:"friend",rows:[{...me,name:"Friend"}]};assert.equal(m.compareFights(fight,friend).comparable,false);assert.equal(m.rotationComparable(fight,friend),false);assert.equal(m.rotationComparable(fight,{...friend,serverId:3}),false);
 const oldSample=sampleBuff(100,1000,[1],null);
 const repeat=review.ingest({...fight,sampleAt:1500},oldSample,{identity:"2:PrivateName",at:1000,buffs:[{id:1,name:"Buff 1"}]});
 assert.equal(repeat.review.buffTicks,1);
@@ -112,7 +112,7 @@ const castView={...fight,castOrder:[[1300,1],[1100,2]],ownCasts:[{code:2,name:"O
 assert.equal(m.rotation(castView,15)[0].name,"Observed");assert.equal(m.rotation(castView,15)[1].gap,200);
 assert.doesNotMatch(JSON.stringify(m.publicReport(fight)),/PrivateName|private notes|serverId/);
 assert.throws(()=>history.parseBackup(JSON.stringify({format:"mrez-encounters",version:1,records:[{...fight,castOrder:Array(257).fill([100,1])}]})));
-const runBase={id:"a",runLabel:"R",serverId:2,ownName:"Me",ownClass:"cleric",mapId:600001,start:1000,last:6000,duration:5000,ownDamage:1000,runHealing:10,runDeaths:0,outcome:"kill"};
+const runBase={id:"a",runLabel:"R",serverId:2,ownName:"Me",ownClass:"cleric",mapId:600001,npc:7,initialHpPercent:100,captureScope:"self",start:1000,last:6000,duration:5000,ownDamage:1000,runHealing:10,runDeaths:0,outcome:"kill"};
 const runB={...runBase,id:"b",start:7000,last:12000,outcome:"wipe"};
 const run=m.runSummary([runBase,runB,{...runB,id:"overlap",start:8000,last:11000},{...runB,id:"other",serverId:3}],runBase);
 assert.equal(run.included.length,2);assert.equal(run.overlap,1);assert.equal(run.dps,200);assert.equal(run.downtime,1000);
@@ -155,7 +155,7 @@ console.log('PASS appearance migration, input bounds and sparse timeline cases')
 const clear={...fight,dummy:false,outcome:"kill",initialHpPercent:100};
 const clearEntry={...clear,ownName:me.name,ownClass:"cleric",ownDps:150};
 assert.equal(m.compareFights(clear,{...clear,outcome:"wipe"}).comparable,false);
-for(const change of [{initialHpPercent:60},{groupCoverage:false},{serverId:undefined},{skillDetailsComplete:false},{truncated:true}]){
+for(const change of [{captureIncomplete:true},{rosterConfirmed:false},{rosterConfirmed:undefined},{initialHpPercent:undefined},{initialHpPercent:60},{groupCoverage:false},{serverId:undefined},{skillDetailsComplete:false},{truncated:true}]){
  const bad={...clear,...change};
  assert.equal(m.compareFights(clear,bad).comparable,false);
  assert.equal(m.personalBest([{...clearEntry,...change}],clear),null);
@@ -234,8 +234,8 @@ console.log("PASS faction Minmax timer presets include exactly Recommended plus 
 
 
 // Automatic groups must never fall back to a time-gap estimate for modern records.
-const autoA={...visitA,visitId:"1700000000000-321-1",npc:7,captureScope:"party",partySize:2,groupCoverage:true};
-const autoB={...visitB,visitId:autoA.visitId,npc:8,captureScope:"party",partySize:2,groupCoverage:true};
+const autoA={...visitA,visitId:"1700000000000-321-1",npc:7,captureScope:"party",partySize:2,rosterConfirmed:true,groupCoverage:true};
+const autoB={...visitB,visitId:autoA.visitId,npc:8,captureScope:"party",partySize:2,rosterConfirmed:true,groupCoverage:true};
 const otherVisit={...autoB,id:"new-visit",visitId:"1700000000001-321-2"};
 const autoGroup=m.automaticVisit([autoB,otherVisit,autoA],autoA);
 assert.equal(autoGroup.records.length,2);
@@ -257,3 +257,13 @@ for(const incomplete of [{groupCoverage:false},{groupCoverage:undefined},{initia
 assert.equal(m.automaticVisit([autoA],{...autoA,autoRunExcluded:true}),null);
 assert.equal(m.suggestedVisit([visitA,{...visitB,visitId:autoA.visitId}],visitA),null);
 console.log("PASS automatic dungeon groups: observed visit boundaries, overrides, source and identity isolation, incomplete capture exclusion");
+assert.equal(m.predictionReady(pace),true);
+for(const change of [{hpAgeMs:null},{hpAgeMs:-1},{hpAgeMs:5001},{initialHpPercent:null},{captureIncomplete:true},{rosterConfirmed:false},{captureScope:"nearby"}])assert.equal(m.predictionReady({...pace,...change}),false);
+assert.equal(m.coverage({...clear,captureIncomplete:true}),"Partial");
+const effective=m.averages(m.sample(null,{...fight,sampleAt:100,pveAccuracyStat:2500,effectiveCriticalStat:2100}));
+assert.equal(effective.pveAccuracyStat,2500);assert.equal(effective.effectiveCriticalStat,2100);
+assert.equal(m.rotationComparable(fight,{...fight}),true);
+console.log("PASS strict prediction evidence, persistent capture gaps, effective combat ratings and identity matching");
+
+assert.equal(m.rates({hits:3,crits:4,misses:0,resists:0}).crit,null);
+assert.equal(m.rates({hits:3,crits:1,misses:-1,resists:0}).hit,null);
