@@ -2172,7 +2172,7 @@ try{
   assert(!await page.locator('.combat-kda').isVisible());
   assert(await page.locator('#meter').evaluate(e=>e.querySelector('.combat-boss-stack').getBoundingClientRect().bottom<=e.querySelector('.standby-portrait').getBoundingClientRect().top+1));
   await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(510,550);
-  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-.75)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
+  await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-.65)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
   const surface=await page.locator('#meter').evaluate(e=>{
    const boss=e.querySelector('.combat-boss-card'),pvp=e.querySelector('.standby-pvp'),stack=e.querySelector('.combat-boss-stack');
    const sides=node=>{const s=getComputedStyle(node);return ['Top','Right','Bottom','Left'].map(side=>parseFloat(s['border'+side+'Width']));};
@@ -2184,7 +2184,7 @@ try{
   await page.locator('.standby-portrait').hover();
   await page.waitForFunction(()=>{const root=document.querySelector('#meter'),portrait=getComputedStyle(root.querySelector('.standby-portrait')),boss=getComputedStyle(root.querySelector('.combat-boss-stack')),kda=getComputedStyle(root.querySelector('.standby-pvp'));return Math.abs(+getComputedStyle(root).opacity-1)<.02&&[portrait,boss,kda].every(s=>+s.opacity===1)});
   await page.mouse.move(510,550);
-  await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-.75)<.02);
+  await page.waitForFunction(()=>Math.abs(+getComputedStyle(document.querySelector('#meter')).opacity-.65)<.02);
   await fits(page.locator('.hud'),page,'standby Boss HP and KDA');
   await preview(page,{path:path.join(output,'standby-boss-kda.png')});
   // Every stacked combination shares the same resting/hover opacity.
