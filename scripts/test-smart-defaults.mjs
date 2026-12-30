@@ -24,9 +24,11 @@ assert.ok(outputPatch,'Cooldown alert output mapper missing from staged plugin')
 const output=vm.runInNewContext(slice(cooldown,'const outputModes=','const outputPatch=')+outputPatch[0]+'\n({outputModes,outputMode,outputPatch})');
 for(const [id] of output.outputModes)assert.equal(output.outputMode(output.outputPatch(id)),id);
 const timer=read('event-timers');
-const restore=vm.runInNewContext(slice(timer,'function restore(raw)','function rememberCache()')+'restore',{defaults:{pins:[]},presetNames:{minimal:'Minimal'},CHIMES:{chime:true},validServer:()=>false,byId:new Map(),items:[]});
+const timerCatalog=read('event-timers','catalog.js'),timerLogic=read('event-timers','timer-logic.js');
+const restore=vm.runInNewContext(timerCatalog+'\n'+timerLogic+'\nconst items=[...EVENTS,...BOSSES];\n'+slice(timer,'function restore(raw)','function rememberCache()')+'restore',{defaults:{pins:[]},presetNames:{minimal:'Minimal'},CHIMES:{chime:true},validServer:()=>false});
 const t=restore({motion:false,sound:true,alerts:false,leadMinutes:15,pins:[]});
 assert.equal(t.motion,true);assert.equal(t.sound,true);assert.equal(t.alerts,false);assert.equal(t.leadMinutes,15);
+assert.deepEqual(Array.from(restore({pins:["artifact-middle","boss-middle-nahma","boss-executor-argo","boss-middle-ducal"]}).pins),["artifact","boss-nahma","boss-post-siege"]);
 const cube=read('hidden-cube-radar','panel.js');
 assert.match(cube,/Object.assign\(preferences,\{enabled:true,radar:true,compact:false\}\)/);
 assert.match(cube,/option==="sound" && !editedPreferences/);
