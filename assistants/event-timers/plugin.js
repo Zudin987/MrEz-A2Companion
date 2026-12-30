@@ -5,7 +5,10 @@ const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
 const mapBosses = new Set(BOSSES.map(item => item.id));
 const scheduledSpawns={"field:2001":["2001"],"boss-kaira":["2002"],"boss-nahma":["2003","2004","2005"],"boss-executor-tamasa":["2006"],"boss-executor-argo":["2007"],"boss-executor-kaira":["2008"]};
-const reportIds=new Set([...mapBosses,...Object.values(scheduledSpawns).flat().map(id=>"field:"+id)]),scheduledActive=new Map(),seenUp=new Map();
+// WorldMapFieldNamed IDs are distinct from encounter NPC IDs. Only local map 22 is trusted here.
+const middleSpawns={"boss-middle-nahma":["2201","2204"],"boss-middle-dramos":["2202"],"boss-middle-ducal":["2203"],"boss-middle-marakha":["2205"]};
+const middleIds=new Set(Object.values(middleSpawns).flat().map(id=>"field:"+id));
+const reportIds=new Set([...mapBosses,...Object.values(scheduledSpawns).flat().map(id=>"field:"+id),...middleIds]),scheduledActive=new Map(),seenUp=new Map();
 const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
 let prefs = {...defaults,preset:"minimal",pins:[...defaults.pins]};
 let pinCache=null;
@@ -24,8 +27,8 @@ function isPinned(id){effectivePins();return pinCache.set.has(id);}
 let server = 0, detectedServer=0, game = false, visible = false, ready = false, cacheDirty = false;
 let local = new Map(), shared = new Map(), rows = new Map(), order = [];
 const serverCaches = new Map();
-function retainCache(id, entries){if(!validServer(id))return;serverCaches.delete(id);serverCaches.set(id,[...entries].slice(0,60));while(serverCaches.size>16)serverCaches.delete(serverCaches.keys().next().value);}
-function restoreCache(id, entries){if(!validServer(id)||!Array.isArray(entries))return;const restored=new Map(),now=clock();for(const row of entries.slice(0,60)){if(!Array.isArray(row)||!reportIds.has(row[0]))continue;const v=TimerLogic.observation({state:row[1]?.state,reportedAt:row[1]?.seen/1000,nextSpawn:row[1]?.at/1000},now);if(v)restored.set(row[0],v);}retainCache(id,restored);}
+function retainCache(id, entries){if(!validServer(id))return;serverCaches.delete(id);serverCaches.set(id,[...entries].slice(0,64));while(serverCaches.size>16)serverCaches.delete(serverCaches.keys().next().value);}
+function restoreCache(id, entries){if(!validServer(id)||!Array.isArray(entries))return;const restored=new Map(),now=clock();for(const row of entries.slice(0,64)){if(!Array.isArray(row)||!reportIds.has(row[0]))continue;const v=TimerLogic.observation({state:row[1]?.state,reportedAt:row[1]?.seen/1000,nextSpawn:row[1]?.at/1000},now);if(v)restored.set(row[0],v);}retainCache(id,restored);}
 function activateCache(id){for(const [key,value] of serverCaches.get(id)||[]){if((local.get(key)?.seen||0)<=value.seen)local.set(key,value);recentMap=Math.max(recentMap,value.seen);}}
 let request = null, retryAt = 0, fetchError = false, nextSave = 0, feedEpoch = 0, followedServer=0, followedKey="", followBusy=false, liveConnected=false, feedSeen=0, followRetry=0;
 let recentMap = 0, lastTick = 0, alert = null, invasion = null, audio = null;
@@ -80,7 +83,7 @@ function acceptMap(map) {
   for (const [boss, raw] of Object.entries(map.bosses)) {
     const id = "field:" + boss;
     const entry = TimerLogic.observation(raw, now);
-    if (!reportIds.has(id) || !entry || (local.get(id)?.seen ?? 0) > entry.seen) continue;
+    if (!reportIds.has(id) || (middleIds.has(id)&&map.map!==22) || !entry || (local.get(id)?.seen ?? 0) > entry.seen) continue;
     const prior = local.get(id);
     if (!prior || prior.seen !== entry.seen || prior.state !== entry.state || prior.at !== entry.at) cacheDirty = true;
     local.set(id, entry);
@@ -109,7 +112,7 @@ async function fetchCommunity() {
 }
 function acceptShared(boss,raw,now=clock()){
  const id="field:"+boss,entry=TimerLogic.observation(raw,now);
- if(reportIds.has(id)&&entry&&entry.seen>=(shared.get(id)?.seen||0))shared.set(id,entry);
+ if(reportIds.has(id)&&!middleIds.has(id)&&entry&&entry.seen>=(shared.get(id)?.seen||0))shared.set(id,entry);
 }
 async function syncFollow(){
  if(followBusy||Date.now()<followRetry||typeof a2.followBosses!=="function")return;
@@ -138,6 +141,7 @@ function timer(item, now) {
   const next = TimerLogic.nextOf(item, TimerLogic.timezone(server), now, server);
   if (!next) return null;
   // A published start is not a live match/boss or an inferred end time.
+  if(middleSpawns[item.id])return TimerLogic.middleBossState(middleSpawns[item.id].map(id=>local.get("field:"+id)),next,now,game);
   if(item.startOnly)return {at:next.at,label:next.at<=now?"Scheduled start":null,source:"Server schedule",active:false};
   if(scheduledSpawns[item.id]){
     const ids=scheduledSpawns[item.id],reports=ids.map(id=>{const key="field:"+id,a=local.get(key),b=prefs.community?shared.get(key):null;return {id,info:!a?b:!b||a.seen>=b.seen?a:b};});
@@ -331,7 +335,7 @@ function tick() {
   for(const [id,notice] of notices)if(notice.end<=now||!isPinned(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
   const isBoss=item=>mapBosses.has(item.id)||!!scheduledSpawns[item.id];
   const deadline=({item,state})=>TimerLogic.countdownDeadline(state,isBoss(item),now);
-  const due=pinned.filter(({item,state})=>!snoozeRemaining(item.id,now)&&(!prefs.horizon||state.active||!Number.isFinite(state.at)||state.at-now<=prefs.horizon*60000)).filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):(item.id==="artifact"&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
+  const due=pinned.filter(({item,state})=>!snoozeRemaining(item.id,now)&&(!prefs.horizon||state.active||!Number.isFinite(state.at)||state.at-now<=prefs.horizon*60000)).filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):((item.id==="artifact"||middleSpawns[item.id])&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
     .sort((a,b)=>deadline(a)-deadline(b)||a.item.name.localeCompare(b.item.name));
   const testing=!!(alert?.test&&alert.end>now);const notice = game&&prefs.overlay&&alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&(due.length||notice)) ? {
