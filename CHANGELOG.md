@@ -4,7 +4,7 @@ Write each release's user-facing changes in `docs/releases/<version>.md` before 
 
 ## 1.16.3
 
-See [release notes](docs/releases/1.16.3.md) for combat accuracy, history recovery, PvP attribution, standby and assistant reliability.
+See [release notes](docs/releases/1.16.3.md) for combat accuracy, history recovery, December 30 Global compatibility, Abyss timers and HP tracking, optional usage statistics, appearance and assistant reliability.
 
 ## 1.16.2
 

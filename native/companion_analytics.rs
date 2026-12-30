@@ -38,7 +38,7 @@ fn safe_to_report(state:&AppState)->bool{
     let now=crate::clock::now_ms();
     let last=LAST_COMBAT.load(Ordering::Relaxed);
     let parsed=state.port_detector.last_parsed_at_ms();
-    map>0 && !(20..=23).contains(&map) && map<600000
+    map>0 && !(20..=23).contains(&map) && map!=190 && map<600000
         &&state.data_storage.local_player_id().is_some()
         &&!state.capture_suspended.load(Ordering::Relaxed)
         &&state.port_detector.locked_port_now().is_some()

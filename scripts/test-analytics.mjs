@@ -70,6 +70,7 @@ const ui=readFileSync(new URL("../dashboard/companion.js",import.meta.url),"utf8
 assert.match(native,/==Some\("true"\)/);
 assert.match(native,/task\.abort\(\)/);
 assert.match(native,/Duration::from_secs\(3600\)/);
+assert.match(native,/!\(20\.\.=23\)\.contains\(&map\) && map!=190/);
 assert.match(native,/redirect\(reqwest::redirect::Policy::none\(\)\)/);
 assert.match(ui,/analyticsToggle\.disabled=true/);
 assert.match(native,/const NOTICE:&str="companion.analytics.notice.v1"/);

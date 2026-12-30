@@ -955,24 +955,24 @@
   ],
   "1.16.3": [
     {
-      "where": "DPS Meter",
-      "change": "More reliable party and dummy capture, solo-instance coverage and boss predictions; All Players shows up to 32 nearby players."
+      "where": "DPS Meter & PvE Stats",
+      "change": "More reliable DPS, party/dummy capture, boss predictions, Accuracy and Critical ratings; All Players shows up to 32."
     },
     {
-      "where": "PvE Stat Check & Player Details",
-      "change": "More consistent Accuracy and Critical ratings and unavailable indicators when hit data is incomplete."
+      "where": "Event Timers & Boss HP",
+      "change": "One Abyss tab, shared siege and five-minute boss timers, new event icons, Outland and Middle Abyss boss HP support."
     },
     {
-      "where": "Combat History",
-      "change": "Preserve valid truncated backups and recover encounter history safely; clearing pending records removes duplicate copies."
+      "where": "Combat History & PvP",
+      "change": "Safer history recovery, evidence-based Abyss attribution, and Outland personal kills/deaths kept separate."
     },
     {
-      "where": "Abyss PvP",
-      "change": "Abyss event location and character attribution use captured evidence, with official totals kept separate."
+      "where": "Combat Pulse & overlays",
+      "change": "New offline font choices, appearance refinements, improved standby and party notification reliability."
     },
     {
-      "where": "Companion overlays & timers",
-      "change": "Improved standby, timers and assistant reliability. Restart confirms update success independently of the latest-release check."
+      "where": "Settings & Updates",
+      "change": "Optional usage statistics with a one-time notice; restart confirms successful updates even if the release check fails."
     }
   ]
 }
