@@ -428,3 +428,15 @@ for(const [name,[face,weight]] of Object.entries(P.fontFaces)){
 }
 assert.match(P.fonts.Qahiri,/Segoe UI.*sans-serif/);
 console.log("PASS six local fonts, legacy preferences, glyph fallback and genuine weights");
+
+// Separate enable state, remembered frequency, and channel-local presentation.
+let partyPrefs=P.normalize({partyMode:"Frequent",partyFont:"Qahiri",partyFormat:"Compact",partyColorTheme:"Custom",partyNormalColor:"#102030"});
+partyPrefs=P.setPartyEnabled(partyPrefs,false);assert.equal(partyPrefs.partyMode,"Off");assert.equal(partyPrefs.partyFrequency,"Frequent");
+partyPrefs=P.setPartyEnabled(P.restorePreferences(partyPrefs),true);assert.equal(partyPrefs.partyMode,"Frequent");
+const personalLook=P.selectLook(partyPrefs,"Precision");assert.equal(personalLook.partyFont,"Qahiri");assert.equal(personalLook.partyFormat,"Compact");assert.equal(personalLook.partyNormalColor,"#102030");
+const disabled=P.setPartyEnabled(partyPrefs,false),saved=P.selectPartyLook(disabled,{partyMode:"Rare",partyFont:"Sniglet",font:"Rationale"});
+assert.equal(saved.partyMode,"Off");assert.equal(saved.partyFrequency,"Rare");assert.equal(saved.partyFont,"Sniglet");assert.equal(saved.font,disabled.font);
+assert.equal(P.setPartyFrequency(disabled,"Balanced").partyMode,"Off");
+assert.equal(P.normalize({partyNormalColor:"url(x)",partyFont:"bad"}).partyNormalColor,P.base.partyNormalColor);
+assert(pulseSource.includes("cluster.prepend(fx)")&&pulseSource.includes("item.nodes.cluster.prepend(layer)"));
+console.log("PASS independent party appearance, retained frequency, saved looks and effect anchoring");

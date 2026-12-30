@@ -38,7 +38,7 @@ function connectionContext(state,map,server,name){
 }
 const objectiveMaps=new Set([20,21,22,23]);
 function readiness(id,map){
- if(id==="combat-pulse")return ["Waiting for personal PvE damage","neutral"];
+ if(id==="combat-pulse")return ["Waiting for PvE combat hits","neutral"];
  if(id==="dps-meter")return ["Waiting for eligible PvE hits","neutral"];
  if(id==="event-timers")return ["Server schedules and boss-map timers","good"];
  if(id==="performance-monitor")return ["Waiting for readings","neutral"];

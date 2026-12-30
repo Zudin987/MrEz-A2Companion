@@ -222,3 +222,56 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
  .pulse-preview:not(:has(.pulse-hit))::after{content:"Waiting for next simulated hit";position:absolute;bottom:7px;left:8px;font:11px/1.3 "Segoe UI",sans-serif;color:#a7b4c5;pointer-events:none}
 .pulse-preview:has(.pulse-hit)::after{content:none}
 .pulse-page .pulse-preview-tools :is(button,select){min-width:0;max-width:100%}
+
+/* Consistent channel settings and a preview that does not resize between tabs. */
+.pulse-page .pulse-preview{height:clamp(235px,31vw,390px)}
+.pulse-page .pulse-preview-card{align-self:start}
+.pulse-page .pulse-preview:not(:has(.pulse-hit)):not(:has(.party-pulse-hit))::after{content:"Waiting for next simulated hit"}
+.pulse-page .pulse-preview:has(.party-pulse-hit)::after{content:none}
+.pulse-anchor-tools{display:flex;align-items:center;gap:8px;min-height:35px;margin-top:6px}
+.pulse-anchor-tools button{font-size:11px;padding:5px 8px}
+.pulse-anchor-tools button[hidden],.pulse-color-details[hidden]{display:none!important}
+.pulse-anchor-tools button[aria-pressed=true]{border-color:#90a8ff;background:#29354c}
+.pulse-settings{column-gap:18px}
+.pulse-page .pulse-range output{min-width:76px;white-space:nowrap;font-size:11px}
+.pulse-page .pulse-presets{grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0 10px}
+.pulse-page #combat-flow{margin:0;color:inherit;background:#222a36;border-color:#394453;width:auto;font-size:inherit}
+.pulse-page #combat-flow[aria-pressed=true]{border-color:#90a8ff;background:#29354c;color:inherit}
+.pulse-page .pulse-native-choice{grid-column:1/-1;min-height:0;padding:7px 0 3px}
+.pulse-native-choice select{position:absolute;width:1px!important;height:1px!important;opacity:0;pointer-events:none;overflow:hidden;clip-path:inset(50%)}
+.pulse-choice-grid,.pulse-palette-grid{grid-column:1/-1;display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:5px}
+.pulse-choice-grid button,.pulse-palette-grid button{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:8px;background:#222a36;border:1px solid #394453;border-radius:8px;text-align:left}
+.pulse-choice-grid button[aria-pressed=true],.pulse-palette-grid button[aria-pressed=true]{border-color:#90a8ff;background:#29354c}
+.pulse-choice-grid button b{font-size:12px}.pulse-choice-grid button small{font-size:10px;color:#acb9ca}
+.pulse-placement-mini{display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;height:42px;width:100%;background:#171e29;border-radius:5px;overflow:hidden;gap:1px}
+.pulse-placement-mini i{font:600 11px/1.05 Segoe UI,sans-serif;color:#bdc9d8}
+.pulse-placement-mini i:last-child{color:#ffd078}
+.pulse-placement-mini[data-mode="Dynamic"] i{position:absolute}
+.pulse-placement-mini[data-mode="Dynamic"] i:nth-child(1){left:8%;top:5px}
+.pulse-placement-mini[data-mode="Dynamic"] i:nth-child(2){right:8%;top:16px;color:#ffd078}
+.pulse-placement-mini[data-mode="Dynamic"] i:nth-child(3){left:28%;bottom:4px;color:#bdc9d8}
+.pulse-placement-mini[data-mode="Fixed — Replace"] i,.pulse-placement-mini[data-mode="Fixed — Accumulate"] i:first-child{font-size:16px;color:#ffd078}
+.pulse-palette-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,92px),1fr))}
+.pulse-palette-grid button{font-size:11px;align-items:center;text-align:center}
+.pulse-swatches{display:flex;gap:3px;width:100%}.pulse-swatches i{height:10px;flex:1;border-radius:2px}
+.pulse-color-details{grid-column:1/-1;border:1px solid #394453;border-radius:7px;padding:8px 10px;margin:3px 0}
+.pulse-color-details summary,.pulse-custom summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ink)}
+.pulse-custom[open] summary{margin-bottom:10px}
+.pulse-custom .pulse-custom-row{margin-top:5px}
+#pulse-shared{border-top:1px solid var(--pulse-line)}
+.pulse-hit .pulse-text{isolation:isolate}
+.pulse-hit .pulse-text>.pulse-fx,.pulse-hit .pulse-text>.pulse-burst{z-index:-1;left:50%;top:50%}
+.pulse-look-major{isolation:isolate}
+.pulse-look-major>img{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:140%;height:auto;max-width:none;z-index:-1;opacity:.72}
+.pulse-look-sample{overflow:visible;padding:3px 12px;justify-items:center}
+.pulse-page .pulse-preset{overflow:hidden}
+.party-pulse-hit .party-amount-line strong{font-synthesis:none;font-weight:400}
+.pulse-page .pulse-anchor{width:24px;height:24px;font-size:14px;background:#172439b0}
+@media(max-width:569px){.pulse-page .pulse-settings{grid-template-columns:1fr}}
+@media(min-width:960px){.pulse-page .pulse-preview{height:clamp(280px,31vw,390px)}}
+
+/* Wide layout scrolls settings independently so the simulation stays in view. */
+@media(min-width:960px){
+ .pulse-page .pulse-editor{max-height:670px;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+ .pulse-page .pulse-tabs{position:sticky;top:-14px;z-index:4;background:#20252e;padding-top:9px}
+}
