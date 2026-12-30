@@ -2683,9 +2683,9 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .meter[data-header-style=eclipse] .stat-time,.meter[data-header-style=tide] .stat-total{text-align:right}
 /* Use the same facets as the bars, with a quiet center behind the DPS. */
 .meter[data-header-style=tide] .encounter-stats{
- position:relative;isolation:isolate;margin:2px 7px 6px;padding-block:6px;border-radius:5px;
+ position:relative;isolation:isolate;margin:0;padding-block:10px;border:0;border-radius:0;
  background:linear-gradient(110deg,#518caa44,#29647532 48%,#498f9b44);
- box-shadow:inset 0 1px #acffff40,inset 0 -1px #7dbbc52e
+ box-shadow:none
 }
 .meter[data-header-style=tide] .encounter-stats::before{
  content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:.36;
