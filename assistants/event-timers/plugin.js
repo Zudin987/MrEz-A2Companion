@@ -137,6 +137,8 @@ function timer(item, now) {
   if(item.id==="artifact")return TimerLogic.siegeState(item,TimerLogic.timezone(server),now,server);
   const next = TimerLogic.nextOf(item, TimerLogic.timezone(server), now, server);
   if (!next) return null;
+  // A published start is not a live match/boss or an inferred end time.
+  if(item.startOnly)return {at:next.at,label:next.at<=now?"Scheduled start":null,source:"Server schedule",active:false};
   if(scheduledSpawns[item.id]){
     const ids=scheduledSpawns[item.id],reports=ids.map(id=>{const key="field:"+id,a=local.get(key),b=prefs.community?shared.get(key):null;return {id,info:!a?b:!b||a.seen>=b.seen?a:b};});
     const old=scheduledActive.get(item.id);const at=next.at<=now?next.at:old;
