@@ -9,6 +9,9 @@ let catalog=read(objective,'catalog.js');
 const from=catalog.indexOf('{'),to=catalog.lastIndexOf('}');
 const defs=JSON.parse(catalog.slice(from,to+1));
 for(const [npc,name] of [[2600079,'Dimensional Core'],[2600151,'Dimensional Core · Upper Abyss'],[2600152,'Dimensional Core · Upper Abyss'],[2600153,'Dimensional Core · Upper Abyss']])if(!defs[npc])defs[npc]={name,type:'corridor'};
+// Native HP allows these exact NPCs in Middle Reshanta. Register them explicitly
+// so a missing generic boss flag or name cannot suppress a valid HP sample.
+for(const [npc,name] of [[2600520,'Executioner Dramos'],[2600521,'Turncoat Ducal'],[2600522,'Ravager Marakha']])defs[npc]={name,type:'abyss',map:22};
 write(objective,'catalog.js',catalog.slice(0,from)+JSON.stringify(defs,null,2)+catalog.slice(to+1));
 let s=read(objective,'plugin.js');
 s=rep(s,'types: Array.isArray(src.types) ? types.filter((type) => src.types.includes(type)) : types,','types: [...types],');
@@ -51,6 +54,7 @@ s=s.slice(0,a)+[
 '      const {entity,npc,hp,max,at}=row;',
 '      if(!Number.isSafeInteger(entity)||entity<=0||!Number.isSafeInteger(npc)||!Number.isSafeInteger(at)||at<tracker.since||at>now+3000||now-at>15000||',
 '         !Number.isSafeInteger(hp)||hp<0||!Number.isSafeInteger(max)||max<=0||hp>max)continue;',
+'      if([2600520,2600521,2600522].includes(npc)&&tracker.map!==22)continue;',
 '      let def=tracker.definition(npc);',
 '      // A known but excluded NPC must not be reclassified as an unknown boss.',
 '      if(!def&&!Object.hasOwn(CATALOG,npc)&&row.boss===true){',

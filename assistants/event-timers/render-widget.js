@@ -11,7 +11,7 @@ a2.on("widget",view=>{
   if(row.active!==!!item.active){row.active=!!item.active;row.icon.classList.remove("wiggle");void row.icon.offsetWidth;row.icon.classList.add("wiggle");}
   if(row.source.textContent!==(item.confidence||""))row.source.textContent=item.confidence||"";
   row.source.hidden=!item.confidence;
-  EventArt.update(row.icon,Object.hasOwn(item,"icon")?item.icon:"Field_Boss.png");row.time.textContent=item.time||"";row.time.hidden=!item.time;row.badge.textContent=item.teleport||"";row.badge.hidden=!item.teleport;row.badge.title=item.teleport?"Teleport "+item.teleport:"";row.el.classList.toggle("active",!!item.active);if(row.name.textContent!==String(item.name||""))row.name.textContent=String(item.name||"");row.name.title=item.name;
+  EventArt.update(row.icon,Object.hasOwn(item,"icon")?item.icon:"Field_Boss.png");row.time.textContent=item.time||"";row.time.hidden=!item.time;row.badge.textContent=item.teleport||"";row.badge.hidden=!item.teleport;row.badge.title=item.teleport?"Teleport "+item.teleport:"";row.el.classList.toggle("active",!!item.active);if(row.name.textContent!==String(item.name||""))row.name.textContent=String(item.name||"");row.name.title=item.details?item.name+" · "+item.details:item.name;
  }
  const ordered=items.map(i=>rows.get(i.id||i.name).el);if(ordered.some((e,i)=>list.children[i]!==e))list.append(...ordered);
 });

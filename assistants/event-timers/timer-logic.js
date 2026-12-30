@@ -74,19 +74,15 @@ const TimerLogic = (() => {
     if(now<next.at)return {at:next.at,source:"Server schedule",active:false};
     return {at:next.at,end:next.end,label:"Round window · "+countdown(next.end,now),source:"Scheduled maximum · may end early",active:true};
   }
-  // Never manufacture an active duration from a schedule, nor let an incomplete
-  // two-spawn Nahma report hide the other possible spawn.
-  function middleBossState(reports,next,now,game){
-    if(game){
-      const recent=reports.filter(r=>r&&r.seen<=now+30000&&now-r.seen<=45000&&r.state==="up");
-      if(recent.length)return {label:"Alive",source:"Game map",active:true,seen:Math.max(...recent.map(r=>r.seen))};
-      const dead=reports.filter(r=>r&&r.state==="dead"&&r.seen<=now+30000&&now-r.seen<=DAY&&Number.isFinite(r.at)&&r.at>=now-8000&&r.at>r.seen);
-      if(dead.length&&dead.length===reports.length){
-        const r=dead.reduce((a,b)=>a.at<=b.at?a:b);
-        return {at:r.at,label:r.at<=now?"Scheduled start":null,source:"Game map",active:false,seen:r.seen};
-      }
-    }
-    return {at:next.at,label:next.at<=now?"Scheduled start":null,source:"Server schedule",active:false};
+  // Fixed Abyss boss display window; reports never extend or shorten it.
+  function fixedBossState(next,now){
+    const active=next.at<=now&&now<next.end;
+    return {at:next.at,end:next.end,active,label:active?countdown(next.end,now):null,source:"Server schedule"};
+  }
+  function migratePins(pins,items){
+    const aliases={"artifact-middle":"artifact","boss-middle-nahma":"boss-nahma","boss-tamasa-argo-kaira":"boss-post-siege","boss-executor-tamasa":"boss-post-siege","boss-executor-argo":"boss-post-siege","boss-executor-kaira":"boss-post-siege","boss-middle-dramos":"boss-post-siege","boss-middle-ducal":"boss-post-siege","boss-middle-marakha":"boss-post-siege"};
+    const valid=new Set(items.map(i=>i.id));
+    return [...new Set((Array.isArray(pins)?pins:[]).filter(id=>typeof id==="string").map(id=>Object.hasOwn(aliases,id)?aliases[id]:id).filter(id=>valid.has(id)))];
   }
   // Scheduled invasion windows are opportunities, never confirmed openings.
   function invasionState(event,zone,now,confirmed){
@@ -115,9 +111,9 @@ const TimerLogic = (() => {
     const base=["festival-"+side,"invasion-"+side];
     if(mode==="minimal")return base;
     const minmax=mode==="minmax-elyos"||mode==="minmax-asmodian";
-    return [...new Set([...base,...items.filter(i=>category(i)==="abyss"||category(i)==="middle"||minmax&&i.id==="abyss-outland"||i.id==="artifact"||i.kind==="siege"||
+    return [...new Set([...base,...items.filter(i=>category(i)==="abyss"||minmax&&i.id==="abyss-outland"||i.id==="artifact"||i.kind==="siege"||
       i.side===side&&(/^field:(101|111)02[1-4]$/.test(i.id)||
         minmax&&i.id.startsWith("field:")&&(i.respawnHours===3||i.respawnHours===6))).map(i=>i.id)])];
   }
-  return {presetPins,timezone, nextOf, siegeState, observation, worldBoss, middleBossState, outlandState, countdown,reminderPhase,showReminder,bossVisible,invasionState,countdownDeadline};
+  return {presetPins,timezone, nextOf, siegeState, observation, worldBoss, fixedBossState, migratePins, outlandState, countdown,reminderPhase,showReminder,bossVisible,invasionState,countdownDeadline};
 })();

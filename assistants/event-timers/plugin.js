@@ -3,12 +3,9 @@ const defaults = {overlay:true, lock:false, alerts:true, sound:false, chime:"chi
 const presetNames={minimal:"Minimal",elyos:"Recommended · Elyos",asmodian:"Recommended · Asmo","minmax-elyos":"Minmax Elyos","minmax-asmodian":"Minmax Asmo",all:"Enable All"};
 const items = [...EVENTS, ...BOSSES];
 const byId = new Map(items.map(item => [item.id, item]));
-const mapBosses = new Set(BOSSES.map(item => item.id));
-const scheduledSpawns={"field:2001":["2001"],"boss-kaira":["2002"],"boss-nahma":["2003","2004","2005"],"boss-executor-tamasa":["2006"],"boss-executor-argo":["2007"],"boss-executor-kaira":["2008"]};
-// Global Dec 30 A2Tools 2.1.32 field_bosses mapping; only local map 22 is trusted here.
-const middleSpawns={"boss-middle-nahma":["2201","2202"],"boss-middle-dramos":["2203"],"boss-middle-ducal":["2204"],"boss-middle-marakha":["2205"]};
-const middleIds=new Set(Object.values(middleSpawns).flat().map(id=>"field:"+id));
-const reportIds=new Set([...mapBosses,...Object.values(scheduledSpawns).flat().map(id=>"field:"+id),...middleIds]),scheduledActive=new Map(),seenUp=new Map();
+// Only respawning field bosses use reports; all Abyss events are scheduled.
+const mapBosses = new Set(BOSSES.filter(item=>!item.fixedBoss).map(item=>item.id));
+const reportIds=mapBosses;
 const clock = () => typeof a2.now === "function" ? a2.now() : Date.now();
 let prefs = {...defaults,preset:"minimal",pins:[...defaults.pins]};
 let pinCache=null;
@@ -28,7 +25,7 @@ let server = 0, detectedServer=0, game = false, visible = false, ready = false, 
 let local = new Map(), shared = new Map(), rows = new Map(), order = [];
 const serverCaches = new Map();
 function retainCache(id, entries){if(!validServer(id))return;serverCaches.delete(id);serverCaches.set(id,[...entries].slice(0,64));while(serverCaches.size>16)serverCaches.delete(serverCaches.keys().next().value);}
-function restoreCache(id, entries, middleMappingCurrent=false){if(!validServer(id)||!Array.isArray(entries))return;const restored=new Map(),now=clock();for(const row of entries.slice(0,64)){if(!Array.isArray(row)||!reportIds.has(row[0])||(!middleMappingCurrent&&middleIds.has(row[0])))continue;const v=TimerLogic.observation({state:row[1]?.state,reportedAt:row[1]?.seen/1000,nextSpawn:row[1]?.at/1000},now);if(v)restored.set(row[0],v);}retainCache(id,restored);}
+function restoreCache(id, entries, _middleMappingCurrent=false){if(!validServer(id)||!Array.isArray(entries))return;const restored=new Map(),now=clock();for(const row of entries.slice(0,64)){if(!Array.isArray(row)||!reportIds.has(row[0]))continue;const v=TimerLogic.observation({state:row[1]?.state,reportedAt:row[1]?.seen/1000,nextSpawn:row[1]?.at/1000},now);if(v)restored.set(row[0],v);}retainCache(id,restored);}
 function activateCache(id){for(const [key,value] of serverCaches.get(id)||[]){if((local.get(key)?.seen||0)<=value.seen)local.set(key,value);recentMap=Math.max(recentMap,value.seen);}}
 let request = null, retryAt = 0, fetchError = false, nextSave = 0, feedEpoch = 0, followedServer=0, followedKey="", followBusy=false, liveConnected=false, feedSeen=0, followRetry=0;
 let recentMap = 0, lastTick = 0, alert = null, invasion = null, audio = null;
@@ -53,7 +50,7 @@ function restore(raw) {
     horizon:[0,5,10,15,30].includes(raw.horizon)?raw.horizon:0,
     leadMinutes:[1,3,5,10,15].includes(Number(raw.leadMinutes))?Number(raw.leadMinutes):5,
     autoFactionPins:raw.autoFactionPins===true,
-    pins:[...new Set(Array.isArray(raw.pins) ? raw.pins.flatMap(id=>id==="boss-tamasa-argo-kaira"?["boss-executor-tamasa","boss-executor-argo","boss-executor-kaira"]:[id]).filter(id => byId.has(id)) : [])].slice(0, items.length)
+    pins:TimerLogic.migratePins(raw.pins,items), abyssPinsVersion:1
   };
 }
 function rememberCache() {
@@ -69,7 +66,7 @@ function switchServer(id) {
   if(server){retainCache(server,local);if(cacheDirty)rememberCache();}
   server = id;
   local.clear();
-  shared.clear();scheduledActive.clear();seenUp.clear();
+  shared.clear();
   fired.clear();notices.clear();snoozed.clear();alert=null;fetchError=false;followRetry=0;lastTick=0;
   feedEpoch += 1;
   recentMap = retryAt = feedSeen = 0; liveConnected=false;
@@ -83,7 +80,7 @@ function acceptMap(map) {
   for (const [boss, raw] of Object.entries(map.bosses)) {
     const id = "field:" + boss;
     const entry = TimerLogic.observation(raw, now);
-    if (!reportIds.has(id) || (middleIds.has(id)&&map.map!==22) || !entry || (local.get(id)?.seen ?? 0) > entry.seen) continue;
+    if (!reportIds.has(id) || !entry || (local.get(id)?.seen ?? 0) > entry.seen) continue;
     const prior = local.get(id);
     if (!prior || prior.seen !== entry.seen || prior.state !== entry.state || prior.at !== entry.at) cacheDirty = true;
     local.set(id, entry);
@@ -92,7 +89,7 @@ function acceptMap(map) {
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
 }
 async function fetchCommunity() {
-  if (!server || !prefs.community || (!visible && (!game || !prefs.pins.length)) || request || Date.now() < retryAt) return;
+  if (!server || !prefs.community || (!visible && (!game || !prefs.pins.some(id=>mapBosses.has(id)))) || request || Date.now() < retryAt) return;
   const captured = feedEpoch;
   retryAt = Date.now() + (liveConnected ? 120_000 : 30_000);
   request = a2.bossTimers(server);
@@ -112,11 +109,11 @@ async function fetchCommunity() {
 }
 function acceptShared(boss,raw,now=clock()){
  const id="field:"+boss,entry=TimerLogic.observation(raw,now);
- if(reportIds.has(id)&&!middleIds.has(id)&&entry&&entry.seen>=(shared.get(id)?.seen||0))shared.set(id,entry);
+ if(reportIds.has(id)&&entry&&entry.seen>=(shared.get(id)?.seen||0))shared.set(id,entry);
 }
 async function syncFollow(){
  if(followBusy||Date.now()<followRetry||typeof a2.followBosses!=="function")return;
- const ids=prefs.community&&server&&game?[...new Set(prefs.pins.flatMap(id=>mapBosses.has(id)?[id.slice(6)]:scheduledSpawns[id]||[]))].sort((a,b)=>Number(b.length<6)-Number(a.length<6)||a.localeCompare(b)).slice(0,50):[];
+ const ids=prefs.community&&server&&game?[...new Set(prefs.pins.filter(id=>mapBosses.has(id)).map(id=>id.slice(6)))].sort((a,b)=>Number(b.length<6)-Number(a.length<6)||a.localeCompare(b)).slice(0,50):[];
  const target=ids.length?server:0,key=ids.join(",");
  if(followedServer===target&&followedKey===key)return;
  followBusy=true;
@@ -133,39 +130,15 @@ a2.on("bossLive",m=>{
  else if(m.type==="boss"){acceptShared(m.boss,m.entry);feedSeen=Date.now();}
 });
 function timer(item, now) {
-  if (mapBosses.has(item.id)&&!scheduledSpawns[item.id]) return TimerLogic.worldBoss(local.get(item.id), prefs.community ? shared.get(item.id) : null, now, game);
+  if (mapBosses.has(item.id)) return TimerLogic.worldBoss(local.get(item.id), prefs.community ? shared.get(item.id) : null, now, game);
   const side = String(server)[0] === "2" ? "asmodian" : String(server)[0] === "1" ? "elyos" : null;
   if (item.side && item.side !== side) return null;
   if(item.id.startsWith("invasion"))return TimerLogic.invasionState(item,TimerLogic.timezone(server),now,game?invasion:null);
   if(item.id==="artifact")return TimerLogic.siegeState(item,TimerLogic.timezone(server),now,server);
   const next = TimerLogic.nextOf(item, TimerLogic.timezone(server), now, server);
   if (!next) return null;
-  // A published start is not a live match/boss or an inferred end time.
-  if(middleSpawns[item.id])return TimerLogic.middleBossState(middleSpawns[item.id].map(id=>local.get("field:"+id)),next,now,game);
   if(item.id==="abyss-outland")return TimerLogic.outlandState(next,now);
-  if(item.startOnly)return {at:next.at,label:next.at<=now?"Scheduled start":null,source:"Server schedule",active:false};
-  if(scheduledSpawns[item.id]){
-    const ids=scheduledSpawns[item.id],reports=ids.map(id=>{const key="field:"+id,a=local.get(key),b=prefs.community?shared.get(key):null;return {id,info:!a?b:!b||a.seen>=b.seen?a:b};});
-    const old=scheduledActive.get(item.id);const at=next.at<=now?next.at:old;
-    if(at!==undefined){
-      // Retain the spawn identity even after the scheduled window expires,
-      // so a later live report can correct an unconfirmed result.
-      scheduledActive.set(item.id,at);
-      const recent=reports.filter(r=>r.info&&r.info.seen>=at&&r.info.seen<=now+30000);
-      const alive=recent.filter(r=>r.info.state==="up");
-      const freshAlive=alive.filter(r=>now-r.info.seen<=45000);
-      if(alive.length){const previous=seenUp.get(item.id);seenUp.set(item.id,{at,ids:[...new Set([...(previous?.at===at?previous.ids:[]),...alive.map(r=>r.id)])]});}
-      const known=seenUp.get(item.id),needed=item.id==="boss-nahma"&&known?.at===at?known.ids:ids;
-      const dead=needed.every(id=>recent.some(r=>r.id===id&&r.info.state==="dead"));
-      if(!dead&&(freshAlive.length||now<at+180000)){
-        return {at,active:true,label:freshAlive.length?"Alive": "Due / unconfirmed",source:freshAlive.length?"Boss report":"Schedule · awaiting confirmation"};
-      }
-      if(notices.get(item.id)?.at<=at)notices.delete(item.id);
-      const later=next.at<=now?TimerLogic.nextOf(item,TimerLogic.timezone(server),next.end+1,server):next;
-      return later?{at:later.at,end:later.end,source:dead?"Boss defeated":"Previous spawn unconfirmed",dead:dead||undefined}:null;
-    }
-    return {at:next.at,end:next.end,source:"Server schedule"};
-  }
+  if(item.fixedBoss)return TimerLogic.fixedBossState(next,now);
   const chance = item.id.startsWith("invasion");
   return {
     at: next.at,end:next.end, label:next.at <= now ? TimerLogic.countdown(next.end,now) : null,
@@ -180,6 +153,7 @@ function star(item) {
   const icon=EventArt.create(EventArt.icon(item,false));
   const name = document.createElement("strong");
   name.textContent = item.name;
+  if(item.members?.length){name.title=item.members.join(" · ");row.title=name.title;}
   const info = document.createElement("small");
   const reminder=document.createElement("small");reminder.className="event-reminder-state";head.append(name, info,reminder);
   const time = document.createElement("time");
@@ -232,7 +206,7 @@ function render(list, now) {
   const words = $("search").value.trim().toLowerCase();
   const selected = $("view").value;
   const shown = list.filter(({item, state}) => {
-    if (words && !`${item.name} ${item.area ?? ""}`.toLowerCase().includes(words)) return false;
+    if (words && !`${item.name} ${item.area ?? ""} ${(item.members||[]).join(" ")}`.toLowerCase().includes(words)) return false;
     if (selected === "pinned") return isPinned(item.id);
     return EventArt.category(item)===selected;
   });
@@ -320,7 +294,7 @@ function confidence(state){
 function tick() {
   if (!ready) return;
   const now = clock();
-  const candidates=visible?items:[...new Set([...effectivePins(),...Object.keys(scheduledSpawns)])].map(id=>byId.get(id)).filter(Boolean);
+  const candidates=visible?items:effectivePins().map(id=>byId.get(id)).filter(Boolean);
   const list = candidates.flatMap(item => {
     const state = timer(item, now);
     return state ? [{item, state}] : [];
@@ -334,13 +308,13 @@ function tick() {
   window.reportAssistant?.(!pinned.length?"No pins · browse events":pinned.length+" pinned · reminders "+(prefs.alerts?"on":"off"));
   checkAlerts(pinned, now);
   for(const [id,notice] of notices)if(notice.end<=now||!isPinned(id)||id.startsWith("invasion")&&notice.phase==="start"&&!(game&&invasion?.id===id&&invasion.end>now))notices.delete(id);
-  const isBoss=item=>mapBosses.has(item.id)||!!scheduledSpawns[item.id];
+  const isBoss=item=>mapBosses.has(item.id);
   const deadline=({item,state})=>TimerLogic.countdownDeadline(state,isBoss(item),now);
-  const due=pinned.filter(({item,state})=>!snoozeRemaining(item.id,now)&&(!prefs.horizon||state.active||!Number.isFinite(state.at)||state.at-now<=prefs.horizon*60000)).filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):((item.id==="artifact"||middleSpawns[item.id])&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
+  const due=pinned.filter(({item,state})=>!snoozeRemaining(item.id,now)&&(!prefs.horizon||state.active||!Number.isFinite(state.at)||state.at-now<=prefs.horizon*60000)).filter(({item,state})=>isBoss(item)?TimerLogic.bossVisible(state,now,prefs.leadMinutes*60000):(item.id==="artifact"&&state.active)||TimerLogic.showReminder(state,now,prefs.leadMinutes*60000)||notices.has(item.id))
     .sort((a,b)=>deadline(a)-deadline(b)||a.item.name.localeCompare(b.item.name));
   const testing=!!(alert?.test&&alert.end>now);const notice = game&&prefs.overlay&&alert && alert.end > now && !due.length&&!testing ? alert.message : "";
   void overlay((testing||game&&prefs.overlay&&(due.length||notice)) ? {
-    rows: testing?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,confidence:confidence(state),icon:EventArt.icon(item,state.active===true),time:(mapBosses.has(item.id)||scheduledSpawns[item.id])&&state.active?"":state.label ?? TimerLogic.countdown(state.at, now),teleport:EventArt.teleport(item,server),active:state.active===true})) : [],
+    rows: testing?[{id:"test",name:"Shugo Festival · Test",icon:"Shugo_Festival_Upcoming.png",time:TimerLogic.countdown(alert.end,now),active:false}]:prefs.overlay && game ? due.slice(0,24).map(({item, state}) => ({id:item.id,name:item.name,details:item.members?.join(" · "),confidence:confidence(state),icon:EventArt.icon(item,state.active===true),time:mapBosses.has(item.id)&&state.active?"":state.label ?? TimerLogic.countdown(state.at, now),teleport:EventArt.teleport(item,server),active:state.active===true})) : [],
     notice:due.length>24?`${due.length-24} more due · see Event Timers`:notice,motion:prefs.motion&&!reducedByWorkspace,size:prefs.size
   } : null);
   if (cacheDirty && Date.now() >= nextSave) rememberCache();
@@ -434,9 +408,10 @@ async function start() {
   await a2.ready();
   const [settings, remembered] = await Promise.all(["preferences","maps"].map(key => a2.storage.get(key)));
   prefs = restore(settings);
+  prefs.abyssPinsVersion=1;
   if(Object.hasOwn(presetNames,prefs.preset)){prefs.pins=presetPins(prefs.preset);prefs.autoFactionPins=prefs.preset!=="all";}
   renderPreset();
-  if(settings?.communityVersion!==1||settings?.visualVersion!==1||settings?.pins?.includes("boss-tamasa-argo-kaira"))void savePrefs(prefs);
+  if(settings?.communityVersion!==1||settings?.visualVersion!==1||settings?.abyssPinsVersion!==1)void savePrefs(prefs);
   if(prefs.manualServer)switchServer(prefs.manualServer);
   else if(detectedServer)switchServer(detectedServer);
   $("server-select").value=String(prefs.manualServer);
