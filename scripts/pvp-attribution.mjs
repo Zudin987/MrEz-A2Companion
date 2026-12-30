@@ -49,7 +49,7 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
  // is not assumed to be on the player's team. Missing evidence fails closed.
  pub fn companion_assist_side(map: Option<i32>, own: u16, killer: u16, victim: Option<u16>, party_killer: bool, party_victim: bool, pairing: Option<&[(u16,u8)]>) -> bool {
     let Some(victim) = victim else { return false; };
-    if map.is_none() || party_victim || ![own,killer,victim].iter().all(|s| (1000..=2999).contains(s)) || killer == victim { return false; }
+    if map.is_none() || map==Some(190) || party_victim || ![own,killer,victim].iter().all(|s| (1000..=2999).contains(s)) || killer == victim { return false; }
     let abyss = matches!(map, Some(20..=23));
     if abyss {
         if let Some(pairs) = pairing {
@@ -79,6 +79,7 @@ export function applyCompanionPvp(data,kda,matchup,replaceOnce) {
         assert!(!companion_assist_side(Some(100001),1304,1304,Some(2303),false,false,None));
         assert!(companion_assist_side(Some(100001),1304,1304,Some(2303),true,false,None));
         assert!(!companion_assist_side(None,1304,1304,Some(2303),true,false,None));
+        assert!(!companion_assist_side(Some(190),1304,1304,Some(2303),true,false,None));
     }
     #[test]
     fn companion_scope_consumes_uncredited_death_and_rejects_stale_evidence() {
