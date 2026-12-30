@@ -96,7 +96,7 @@ const TimerLogic = (() => {
     const base=["festival-"+side,"invasion-"+side];
     if(mode==="minimal")return base;
     const minmax=mode==="minmax-elyos"||mode==="minmax-asmodian";
-    return [...new Set([...base,...items.filter(i=>category(i)==="abyss"||i.id==="artifact"||i.kind==="siege"||
+    return [...new Set([...base,...items.filter(i=>category(i)==="abyss"||category(i)==="middle"||minmax&&category(i)==="outland"||i.id==="artifact"||i.kind==="siege"||
       i.side===side&&(/^field:(101|111)02[1-4]$/.test(i.id)||
         minmax&&i.id.startsWith("field:")&&(i.respawnHours===3||i.respawnHours===6))).map(i=>i.id)])];
   }
