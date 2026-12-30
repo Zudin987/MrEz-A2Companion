@@ -413,11 +413,11 @@ let unblock;const deferredUi=makeSave(),deferredWrites=[];const queued=api.prefe
 console.log("PASS premium preference failure, retry and coalescing");
 
 const timerSource=read("event-timers","plugin.js");
-const restoreTimers=new Function("CHIMES","byId","items",
+const restoreTimers=new Function("CHIMES","byId","items","TimerLogic",
  timerSource.slice(timerSource.indexOf("const defaults"),timerSource.indexOf("const items"))+
  timerSource.slice(timerSource.indexOf("function restore(raw)"),timerSource.indexOf("function rememberCache()"))+
  timerSource.slice(timerSource.indexOf("function validServer"),timerSource.indexOf("function switchServer"))+
- "\nreturn restore")({},new Map(),[]);
+ "\nreturn restore")({},new Map([...events,...bosses].map(item=>[item.id,item])),[...events,...bosses],logic);
 assert.equal(restoreTimers(null).preset,"minimal");
 assert.equal(restoreTimers({pins:[]}).preset,"custom");
 for(const preset of ["minimal","elyos","asmodian","all"])assert.equal(restoreTimers({preset}).preset,preset);
@@ -428,6 +428,7 @@ assert.equal(restoreTimers(null).autoFactionPins,true);
 assert.equal(restoreTimers({pins:[]}).autoFactionPins,false);
 assert.equal(new Set(restoreTimers(null).pins).size,2);
 assert.equal(restoreTimers({pins:[]}).pins.length,0);
+assert.deepEqual(Array.from(restoreTimers({pins:["artifact","artifact-middle","boss-middle-nahma","boss-executor-argo","boss-middle-ducal","rift"]}).pins),["artifact","boss-nahma","boss-post-siege","rift"]);
 assert.equal(restoreTimers({visualVersion:1}).community,true);
 assert.equal(restoreTimers({visualVersion:1,community:true}).community,true);
 assert.equal(restoreTimers({communityVersion:1}).community,true);
