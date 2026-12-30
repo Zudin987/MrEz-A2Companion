@@ -224,3 +224,6 @@ console.log("PASS cooldown sample index reuse, original live stale-check cadence
 
 // Exercise behavior audit regressions in the existing CI lifecycle job.
 await import("./test-behavior-reliability.mjs");
+
+// Worker/D1 and desktop analytics privacy contract. No external requests.
+await import("./test-analytics.mjs");
