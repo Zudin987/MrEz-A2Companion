@@ -163,6 +163,27 @@ startInTray.onchange=()=>{
 };
 minimizeRow.append(make("span","","Start minimized to the system tray"),startInTray);
 $("settings-general").append(loginRow,minimizeRow);
+const analyticsRow=make("label","setting"),analyticsToggle=make("input","switch");
+analyticsToggle.type="checkbox";analyticsToggle.disabled=true;
+analyticsRow.append(make("span","","Share anonymous usage statistics (optional)"),analyticsToggle);
+const analyticsInfo=make("p","muted","Off by default. Sends a random installation ID, app version and enabled assistant choices to Cloudflare. No account, character, hardware or combat data. Reports wait for quiet periods; turning this off stops future reports. Previously reported statistics expire after 180 days.");
+const analyticsStatus=make("p","muted");analyticsStatus.setAttribute("role","status");
+$("settings-general").append(analyticsRow,analyticsInfo,analyticsStatus);
+async function analyticsConsent(enabled=null){
+ if(!invoke)return;
+ analyticsToggle.disabled=true;
+ try{
+  const actual=await invoke("companion_analytics_consent",{enabled});
+  if(typeof actual!=="boolean")throw Error("Analytics preference unavailable.");
+  analyticsToggle.checked=actual;analyticsStatus.textContent="";analyticsToggle.disabled=false;
+ }catch{
+  if(enabled!==null){analyticsToggle.checked=!enabled;analyticsToggle.disabled=false;analyticsStatus.textContent="Could not change the preference. Try again.";}
+  else{analyticsStatus.textContent="Usage statistics are unavailable in this build.";}
+ }
+}
+analyticsToggle.onchange=()=>void analyticsConsent(analyticsToggle.checked);
+void analyticsConsent();
+
 async function setLogin(enabled){
  if(!invoke)return;
  login.disabled=true;

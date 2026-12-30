@@ -2399,6 +2399,12 @@ prepared.set(profilePath,replaceOnce(prepared.get(profilePath),'    let (id, nam
 const mediaWidgetPath="public/src/js/pluginWidget.js";
 prepared.set(mediaWidgetPath,replaceOnce(prepared.get(mediaWidgetPath)||fs.readFileSync(path.join(upstream,mediaWidgetPath),"utf8").replace(/\r\n/g,"\n"),'    if (payload.event === "widget" || payload.event === "locked" || payload.event === "language" || payload.event === "clock") {','    if (payload.event === "widget" || payload.event === "locked" || payload.event === "language" || payload.event === "clock" || (id === "dps-meter" && name === "meter" && payload.event === "companionMusic")) {',"isolated media event delivery"));
 
+// Optional anonymous usage statistics; no dependency or new capture pipeline.
+prepared.set(libPath,prepared.get(libPath)+'\n#[cfg(feature = "online")]\nmod companion_analytics;\n');
+prepared.set('src-tauri/src/companion_analytics.rs',fs.readFileSync(path.join(root,'native/companion_analytics.rs'),'utf8'));
+prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::companion_updates::start(app.handle().clone());','            crate::companion_updates::start(app.handle().clone());\n            #[cfg(feature = "online")]\n            crate::companion_analytics::start(app.handle().clone());','analytics startup'));
+prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::companion_updates::companion_update_status,','            crate::companion_updates::companion_update_status,\n            #[cfg(feature = "online")]\n            crate::companion_analytics::companion_analytics_consent,','analytics consent command'));
+prepared.set(dataPath,replaceOnce(prepared.get(dataPath),'    pub fn append_damage(&self, pdp: ParsedDamagePacket) {','    pub fn append_damage(&self, pdp: ParsedDamagePacket) {\n        #[cfg(feature = "online")]\n        crate::companion_analytics::note_damage();','local analytics combat deferral'));
 brandRuntime(upstream,prepared);
 // A successful close response must mean the Windows surface was actually hidden.
 const checkedClosePath="src-tauri/src/plugins/widgets.rs";

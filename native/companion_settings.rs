@@ -121,6 +121,7 @@ fn companion_recover_settings(file:&std::path::Path,raw:Option<&[u8]>)->HashMap<
     values.insert("dpsMeter.pluginsDisabled".into(),companion_all_disabled());
     values.insert("companion.performance.daily".into(),"false".into());
     values.insert("companion.update.auto".into(),"false".into());
+    values.insert("companion.analytics.optIn.v1".into(),"false".into());
     values.insert("companion.update.unsignedOptIn.v1".into(),"false".into());
     values
 }
