@@ -134,7 +134,7 @@ fn restore_attempt(app:&tauri::AppHandle){
  let now=unix_now();if last>now||now-last>=900{return}
  let Some(at)=Instant::now().checked_sub(Duration::from_secs(now-last)) else{return};
  let mut s=lock();
- if s.last_check.is_none_or(|old|at.saturating_duration_since(old)>=Duration::from_secs(1)){s.last_check=Some(at);if s.status.installed_update.is_none()&&s.status.phase=="idle"{s.status.phase="error".into();s.status.message="Waiting before the next update check.".into();}}
+ if s.last_check.is_none_or(|old|at.saturating_duration_since(old)>=Duration::from_secs(1)){s.last_check=Some(at);if s.status.phase!="updated"{s.status.phase="error".into();s.status.message="Waiting before the next update check.".into();}}
 }
 fn rate_until(app:&tauri::AppHandle)->u64{
  app.try_state::<AppState>().and_then(|s|s.settings.get(RATE_LIMIT)).and_then(|v|v.parse::<u64>().ok()).unwrap_or(0)
