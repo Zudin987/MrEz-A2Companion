@@ -186,7 +186,7 @@ const EVENTS = [
       1260
     ],
     "regionalStartOffsetMinutes": {"Asia/Seoul": 5},
-    "serverStartOffsetMinutes": {"1506": 10},
+    "serverStartOffsetMinutes": {"1506": 0},
     "preparationMinutes": 10,
     "scheduledWindowMinutes": 30,
     "minutes": 15
@@ -229,12 +229,12 @@ const EVENTS = [
     "starts": [
       1265
     ],
-    "serverStartOffsetMinutes": {"1506": 5},
+    "serverStartOffsetMinutes": {"1506": -5},
     "minutes": 15
   },
-  {"id":"boss-executor-tamasa","kind":"boss","name":"Executor Tamasa","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
-  {"id":"boss-executor-argo","kind":"boss","name":"Executor Argo","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
-  {"id":"boss-executor-kaira","kind":"boss","name":"Executor Kaira","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":10},"minutes":15},
+  {"id":"boss-executor-tamasa","kind":"boss","name":"Executor Tamasa","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":0},"minutes":15},
+  {"id":"boss-executor-argo","kind":"boss","name":"Executor Argo","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":0},"minutes":15},
+  {"id":"boss-executor-kaira","kind":"boss","name":"Executor Kaira","side":null,"days":[4,6],"starts":[1290],"regionalStartOffsetMinutes":{"Asia/Seoul":5},"serverStartOffsetMinutes":{"1506":0},"minutes":15},
   // Global Dec 30: published regional wall-clock starts only; no inferred duration,
   // preparation phase or inherited Lower Abyss server-group offset.
   {"id":"abyss-outland","kind":"event","name":"Abyss Outland","area":"Outland","side":null,"days":[0,1,2,3,4,5,6],"starts":[670,700,730,760,790,820,1210,1240,1270,1300,1330,1360,1390,1420],"minutes":0,"startOnly":true},
