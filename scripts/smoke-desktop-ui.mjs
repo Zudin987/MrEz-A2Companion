@@ -665,10 +665,11 @@ try{
  await timers.locator('[data-timer-preset="minmax-asmodian"]').click();
  assert.equal(await timers.locator('#timer-preset-state').textContent(),'Minmax Asmo');
  assert.equal(await timers.locator('[data-timer-preset="minmax-asmodian"]').getAttribute('aria-pressed'),'true');
- assert.deepEqual(await pinnedNames(),[...defaultTimerNames.filter(name=>name!=='Eternal Gartua'),...dec30TimerNames,'Immortal Gartua','Advisor Resana','Special Operations Leader Linx','Addicted Hardirun','Drakan Battalion Weapon Guruta','Veteran Shujakan','Dark Shadow Vishwada','Sharp Shylak'].sort());
+ const minmaxAsmoNames=[...defaultTimerNames.filter(name=>name!=='Eternal Gartua'),...dec30TimerNames,'Immortal Gartua','Advisor Resana','Special Operations Leader Linx','Addicted Hardirun','Drakan Battalion Weapon Guruta','Veteran Shujakan','Dark Shadow Vishwada','Sharp Shylak'].sort();
+ assert.deepEqual(await pinnedNames(),minmaxAsmoNames);
  await timers.getByRole('button',{name:'Unpin Advisor Resana',exact:true}).click();
  assert.equal(await timers.locator('#timer-preset-state').textContent(),'Custom');
- assert.equal((await pinnedNames()).length,25);
+ assert.deepEqual(await pinnedNames(),minmaxAsmoNames.filter(name=>name!=='Advisor Resana'));
  await timers.locator('[data-timer-preset="elyos"]').click();
  await selectTimerView('elyos');
  await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
