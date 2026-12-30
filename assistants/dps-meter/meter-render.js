@@ -101,7 +101,7 @@ const MeterRender=(()=>{
   cell.classList.toggle("rate-number",rate);
   cell.classList.toggle("long-number",long);
   cell.classList.toggle("very-long-number",long&&label.length>12);
-  cell.title=Number.isFinite(value)?MeterLogic.numberLabel(value,"full",rate):"";
+  cell.title=cell.fullLabel=Number.isFinite(value)?MeterLogic.numberLabel(value,"full",rate):"";
   cell.setAttribute("aria-label",label);
  }
  function createLivePveStats(){
@@ -325,7 +325,7 @@ const MeterRender=(()=>{
    entry.flash=entry.line.animate([{outline:"2px solid var(--mark)",outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],{duration:400});
   }
   if(entry.place!==i){entry.place=i;put(entry.rank,String(i+1));entry.rank.dataset.place=String(i+1);}
-  entry.line.classList.toggle("long-name",(r.name||"").length>11);put(entry.name,r.name||"Unknown");entry.name.title=r.name||"Unknown";
+  entry.line.classList.toggle("long-name",(r.name||"").length>11);put(entry.name,r.name||"Unknown");
   put(entry.power,MeterLogic.compactPower(r.cp));
   if(Number.isFinite(r.cp))entry.power.title=Math.round(r.cp).toLocaleString("en-US")+" combat power";
   else entry.power.removeAttribute("title");
@@ -336,9 +336,17 @@ const MeterRender=(()=>{
 
   updateNumber(entry.damage,r.damage,prefs.numberFormat,false,ctx.active&&motion(prefs));
   updateNumber(entry.metric,r[metric],prefs.numberFormat,prefs.rateSuffix&&metric==="dps",ctx.active&&motion(prefs));
-  const recent=ctx.live&&Number.isFinite(r.currentDps)?"Last 5s · "+MeterLogic.numberLabel(r.currentDps,"full",false)+" DPS":"";
-  entry.metric.title=[Number.isFinite(r[metric])?MeterLogic.numberLabel(r[metric],"full",prefs.rateSuffix&&metric==="dps"):"",recent].filter(Boolean).join(" · ");
-  if(ctx.nameTip&&recent)entry.name.title+=" · "+recent;
+  // Reuse the precise label and only reformat the five-second sample when it changes.
+  const sample=ctx.live&&Number.isFinite(r.currentDps)?r.currentDps:null;
+  if(entry.recentSample!==sample){
+   entry.recentSample=sample;
+   entry.recentTip=sample===null?"":"Last 5s · "+MeterLogic.format(sample,"full")+" DPS";
+  }
+  const tip=entry.recentTip,exact=entry.metric.fullLabel||"";
+  const metricTip=tip&&exact?exact+" · "+tip:tip||exact;
+  const nameTip=(r.name||"Unknown")+(ctx.nameTip&&tip?" · "+tip:"");
+  if(entry.metric.title!==metricTip)entry.metric.title=metricTip;
+  if(entry.name.title!==nameTip)entry.name.title=nameTip;
   put(entry.share,MeterLogic.percentage(r,metric,leader,prefs.percentBasis));
   entry.share.title=prefs.percentBasis==="leader"?"Percentage of highest "+(metric==="damage"?"damage":"average DPS"):"Share of tracked damage";
   const fill=MeterLogic.ratio(r,metric,leader,prefs.barBasis);
@@ -449,7 +457,9 @@ const MeterRender=(()=>{
   // The stylesheet still honours the OS reduced-motion accessibility setting.
   const auraActive=!document.hidden&&!!root.getClientRects().length&&!root.classList.contains("collapsed")&&prefs.historyView!==true&&!!view&&!view.retained;
   const sample=!!prefs.previewControls&&!onAction;
+  state.historyControl.inert=sample;
   root.classList.toggle("sample-controls",sample);
+  state.sampleTracking.parentElement.inert=sample;
   state.sampleTracking.hidden=!sample||prefs.quickTracking===false;
   if(prefs.lock||!onAction)state.closeMenu();
   const historical=prefs.historyView===true;
@@ -457,11 +467,11 @@ const MeterRender=(()=>{
   const fillMotion=root.classList.contains("smooth-fill")&&liveGauge;
   const fillDuration=time(style.animation==="gentle"?480:300,style),gaugeDuration=Math.min(320,time(240,style));
   const gaugeKey=String(view?.id??"")+":"+String(view?.target??view?.npc??"")+":"+String(view?.mapId??"");
-  const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;state.pace.hidden=!group;root.classList.toggle("has-group-pace",!!group);
+  const group=!historical&&prefs.showParty!==false&&style.showHeader!==false?MeterLogic.groupPace(view,prefs.enrageDurations):null;
   root.classList.toggle("low-panel",prefs.opacity<45&&style.lowOpacityProtection);
   const raid=!!group&&group.active;root.classList.toggle("raid-focus",raid);
   const inCombat=!!view&&!view.idle&&!view.ended&&!view.retained&&!historical;
-  const partial=group?.partial||view?.truncated||view?.captureIncomplete||view?.unresolvedActors>0||view?.groupCoverage===false||!!gap;
+  const partial=group?.partial||view?.observedOnly||view?.captureScope==="party"&&view?.rosterConfirmed===false||view?.truncated||view?.captureIncomplete||view?.unresolvedActors>0||view?.groupCoverage===false||!!gap;
   const label=selfOnly?"Personal DPS":nearby||partial?"Observed DPS":group?.label||(view?.groupSize>4?"Force DPS":"Party DPS");
   const elapsed=view?.duration??view?.elapsed;
   const average=group?.average??view?.partyAverageDps??(Number.isFinite(view?.total)&&elapsed>0?view.total*1000/elapsed:null);
@@ -471,7 +481,6 @@ const MeterRender=(()=>{
   state.averageCell.title=[Number.isFinite(average)?"Encounter average · "+MeterLogic.format(average,"full")+" DPS":"Average unavailable",
    inCombat&&Number.isFinite(recent)?"Last 5s · "+MeterLogic.format(recent,"full")+" DPS":"",
    group?.partial?"Observed players · "+group.coverage:""].filter(Boolean).join("\n");
-  state.pace.hidden=true;
   if(group){
    const predictive=prefs.showPrediction!==false;
    const key=String(view?.id??"")+":"+String(view?.target??view?.npc??"");
@@ -482,12 +491,14 @@ const MeterRender=(()=>{
    const status=group.partial?(group.active?"Partial capture":"Partial avg"):!group.active?"Final avg":!predictive?"":required?(pending?"Reassessing pace":({bad:"Behind",warn:"Near",good:"Ahead"})[tone]||"Sampling"):group.tone==="bad"?"Enraged":group.status||"Pace unavailable";
    put(state.paceRequired,required?MeterLogic.fmt(group.required)+"/s":"—");
    put(state.paceStatus,status);
-   put(state.paceNeed,required&&Number.isFinite(group.ratio)&&!pending?(group.ratio>=1?"+":"−")+Math.round(Math.abs(group.ratio-1)*100)+"% pace":"");
+   put(state.paceNeed,required&&Number.isFinite(group.ratio)&&!pending?(group.ratio>=1?"+":"−")+Math.round(Math.abs(group.ratio-1)*100)+"% recent pace":"");
    state.pace.hidden=!group.active||!predictive||group.partial||(!required&&!["Enraged","HP stale","Late start","Sampling"].includes(status));
    state.paceRequiredLabel.hidden=state.paceRequired.hidden=!required;
-   state.paceStatus.hidden=!status;state.paceNeed.hidden=!required||pending;state.paceStatus.dataset.quality=pending?"unknown":tone;
+   state.paceStatus.hidden=!status;state.paceNeed.hidden=!required||pending;
+   // The status reflects the last stable comparison while the next sample settles.
+   state.paceStatus.dataset.quality=tone;
    state.pace.title=group.reason+(Number.isFinite(group.paceRate)?" · Recent pace "+MeterLogic.fmt(group.paceRate)+"/s":"");
-  }else state.stablePace=null;
+  }else{state.pace.hidden=true;state.stablePace=null;}
   root.classList.add("hide-now");root.classList.toggle("hide-damage",!columns.damage);root.classList.toggle("hide-party",prefs.showParty===false);root.classList.toggle("hide-performance",prefs.showPerformance===false);const metric=prefs.metric==="damage"?"damage":"dps";if(state.metric!==null&&state.metric!==metric){state.sortKey="metric";state.descending=true;}state.sortKey??="metric";if(state.sortKey==="damage"&&root.classList.contains("hide-damage")||state.sortKey==="share"&&prefs.share===false)state.sortKey="metric";const key=state.sortKey==="metric"||state.sortKey==="share"&&style.percentBasis==="leader"?metric:state.sortKey;
   if(root.dataset.metric!==metric)root.dataset.metric=metric;
   const all=MeterLogic.rows(view),leader=all.reduce((max,r)=>Math.max(max,Number.isFinite(r[metric])?r[metric]:0),0);const ranked=all.sort((a,b)=>(b[key]||0)-(a[key]||0)||a.id-b.id),places=new Map(ranked.map((r,i)=>[r.id,i]));const filtered=MeterLogic.filtered(ranked,prefs.playerFilter);const rows=state.descending?filtered:filtered.slice().sort((a,b)=>(a[key]||0)-(b[key]||0)||places.get(a.id)-places.get(b.id));
