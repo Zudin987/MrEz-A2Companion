@@ -4,7 +4,7 @@ Source: [December 30 Global patch notes](https://aion2.plaync.com/en-us/board/up
 
 ## Time basis
 
-Use the existing region-based IANA server clock (New York, Los Angeles, Berlin, São Paulo, Seoul), not a fixed PST offset. [Independent Global timing cross-check](https://timesaver.gg/blog/aion-2-middle-abyss) corroborates regional wall-clock schedules. AS defaults to KST (UTC+9); MYT (UTC+8) is one hour behind. The official published starts therefore yield nominal MYT: Outland 10:10–12:40 and 19:10–22:40, every 30 minutes; Middle siege and Enraged Nahma 20:00; three Middle bosses 20:30. These are NOT live-observed Ariel group times. Do not copy Lower Abyss regional/server delays. Keep its observed 20:10 prep, 20:20 battle, 20:40 Executors and 20:10 Nahma unchanged. New starts are scheduled only, not active duration or confirmed spawn. Local middle-boss map reports take precedence only when fresh alive or when every relevant spawn has a valid next time; otherwise the official schedule remains the fallback. Recommended adds Middle events; Minmax/All includes Outland, which is also individually pinnable. Local time and DST tests cover all 5 Global server clocks.
+Use the existing region-based IANA server clock (New York, Los Angeles, Berlin, São Paulo, Seoul), not a fixed PST offset. [Independent Global timing cross-check](https://timesaver.gg/blog/aion-2-middle-abyss) corroborates regional wall-clock schedules. AS defaults to KST (UTC+9); MYT (UTC+8) is one hour behind. The official published starts therefore yield nominal MYT: Outland 10:10–12:40 and 19:10–22:40, every 30 minutes; Middle siege and Enraged Nahma 20:00; three Middle bosses 20:30. The December 30 Ariel (1506) in-game countdown screenshots corroborate these starts and indicate Lower siege 20:00, Executors 20:30 and Lower Nahma 20:00 MYT. Replace the obsolete Ariel-specific offsets only; retain the existing ten-minute Lower siege preparation model provisionally (the map countdown does not distinguish preparation from battle). Saturday and Sunday retain the same weekly pattern pending live verification. Argo 21:30 and Kaira 18:00 MYT agree with existing scheduled fallback values. New starts are scheduled only, not active duration or confirmed spawn. Local middle-boss map reports take precedence only when fresh alive or when every relevant spawn has a valid next time; otherwise the official schedule remains the fallback. Recommended adds Middle events; Minmax/All includes Outland, which is also individually pinnable. Local time and DST tests cover all 5 Global server clocks.
 
 ## Capture and HP
 
@@ -12,13 +12,15 @@ Middle Reshanta map 22 is already in the native 20–23 Abyss scope. [Map data](
 
 ## Independent references
 
+[Aion 2 Maps December 30 guide](https://aion2maps.com/guides/patch-2026-12-30/) corroborates Outland windows, Middle Abyss Thursday/Saturday siege and bosses, Friday/Sunday Enraged Nahma, and confirms no skill damage/healing changes. HP remains packet-derived; do not infer new damage multipliers, buff IDs, or wire formats from the patch.
+
 [NOIA2 field-boss parser](https://github.com/ZDYoung0519/NOIA2/blob/00fa90340cd6e33710b7d9bca7f884a15278204a/src-tauri/src/dps_meter/capture/parser/field_boss_timer.rs) independently identifies map 22 and WorldMapFieldNamed IDs: Nahma 2201 and 2204, Dramos 2202, Ducal 2203, Marakha 2205. These are wired through the existing local map feed; no new community subscription, service, or polling. This is reference evidence, not a live Global packet verification.
 
 [Global 2.0.17.1 map data](https://aion2.gaming.tools/maps/190) identifies Abyss Outland as map 190. Exclude it from ordinary PvE/practice capture and faction/party assist inference; label valid existing personal KDA events separately from official Abyss observations. No new combat decoding or speculative map-range expansion.
 
 ## Live validation still required
 
-- Confirm AS/Ariel offsets and Middle siege preparation behavior in game; validate Sunday and both physical Nahma spawns.
+- Confirm actual Lower and Middle siege preparation/battle transitions, weekend timings and both physical Nahma spawns in game.
 - Confirm that Global packets use map 190 and verify the solo PvP protocol before adding combat capture scope. Do not expand to guessed IDs or classify unknown maps as Abyss. Timer support does not imply combat decoding.
 - Verify Global damage packets after the chat damage-display UI change (direct damage, DoT, critical, miss/resist, party and PvP), comparing same-session damage log with the meter. Official patch does not establish a wire-format change; do not change decoding on assumption.
 - Verify new boss NPCs, HP, observed kills and map-report IDs. Do not enable new raid warnings from generic Attack skill labels. Confirm new Dissipation of Power effect ID and actual stack behavior separately.
