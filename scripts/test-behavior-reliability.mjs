@@ -32,7 +32,7 @@ console.log("PASS overlay mode handoff waits for retry, refuses permanent failur
 {
  const now=182000,item={id:"boss-nahma"};
  const local=new Map([["field:42",{state:"up",seen:now-1000}]]);
- const ctx=vm.createContext({mapBosses:new Set(),scheduledSpawns:{[item.id]:[42]},TimerLogic:{timezone(){},nextOf(i,z,n){return n>200000?{at:86401000,end:86402000}:{at:1000,end:200000}}},
+ const ctx=vm.createContext({mapBosses:new Set(),middleSpawns:{},scheduledSpawns:{[item.id]:[42]},TimerLogic:{timezone(){},nextOf(i,z,n){return n>200000?{at:86401000,end:86402000}:{at:1000,end:200000}}},
    local,shared:new Map(),prefs:{community:false},game:true,server:1,scheduledActive:new Map([[item.id,1000]]),seenUp:new Map(),notices:new Map()});
  const source=read("assistants/event-timers/plugin.js");
  const timer=vm.runInContext(part(source,"function timer(item, now)","function star(item)")+"\ntimer",ctx);
