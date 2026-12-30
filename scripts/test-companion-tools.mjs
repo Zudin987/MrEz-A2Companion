@@ -59,7 +59,7 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  assert.equal(start(outland,1506,"2026-12-31T04:40:09Z"),"2026-12-31T11:10:00.000Z"); // break
  assert.equal(start(outland,1506,"2026-12-31T14:40:09Z"),"2027-01-01T02:10:00.000Z");
  for(const e of group.filter(e=>e.kind==="boss"&&e!==nahma)){assert.deepEqual(Array.from(e.days),[4,6]);assert.equal(start(e,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:30:00.000Z");}
- const old=events.find(e=>e.id==="artifact");assert.equal(start(old,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:10:00.000Z");
+ const old=events.find(e=>e.id==="artifact");assert.equal(start(old,1506,"2026-12-31T00:00:00Z"),"2026-12-31T12:00:00.000Z");
  const stamp=Date.parse("2026-12-31T11:00:00Z"),fallback={at:stamp+3600000},dead={state:"dead",seen:stamp-1000,at:stamp+7200000},up={state:"up",seen:stamp-1000};
  assert.equal(logic.middleBossState([undefined],fallback,stamp,true).at,fallback.at);
  assert.equal(logic.middleBossState([up],fallback,stamp,true).label,"Alive");
@@ -335,10 +335,10 @@ for(const [time,phase,label] of [["12:00:00","prep","Prep in"],["12:04:59","prep
  const state=logic.siegeState(siege,zone,Date.parse("2026-12-12T"+time+"Z"));
  assert.equal(state.phase,phase,time);assert(state.label.startsWith(label),time);
 }
-// Ariel live observation, 17 Dec 2026: prep 20:10 MYT, battle 20:20, Executors 20:40.
-for(const day of ["2026-12-17","2026-12-19"]){
+// Ariel Dec 30 map countdown: scheduled siege 20:00 MYT, Executors 20:30. Existing prep duration retained provisionally.
+for(const day of ["2026-12-31","2027-01-02"]){
  const at=t=>Date.parse(day+"T"+t+"Z");
- for(const [id,base,actual] of [["artifact","12:05:00","12:10:00"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"12:35:00","12:40:00"])]){
+ for(const [id,base,actual] of [["artifact","12:05:00","12:00:00"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"12:35:00","12:30:00"])]){
   const event=events.find(e=>e.id===id);
   const now=at("12:00:00");
   assert.equal(logic.nextOf(event,zone,now,1506).at,at(actual),id+" Ariel");
@@ -346,21 +346,25 @@ for(const day of ["2026-12-17","2026-12-19"]){
   assert.equal(logic.nextOf(event,zone,now,1506).at,at(actual),id+" cache after server switch");
   assert.equal(logic.reminderPhase(at(actual),at(actual)-300000),"before");
  }
- for(const [time,phase] of [["12:09:59","prep"],["12:10:00","preparation"],["12:19:59","preparation"],["12:20:00","battle"],["12:39:59","battle"],["12:40:00","prep"]]){
+ for(const [time,phase] of [["11:59:59","prep"],["12:00:00","preparation"],["12:09:59","preparation"],["12:10:00","battle"],["12:29:59","battle"],["12:30:00","prep"]]){
   assert.equal(logic.siegeState(siege,zone,at(time),1506).phase,phase,day+" "+time);
  }
 }
 console.log("PASS Asia schedule offsets, Ariel override and Artifact Siege phase boundaries.");
 
 const nahma=events.find(e=>e.id==="boss-nahma");assert.equal(nahma.starts[0],1265);
-for(const day of ["2026-12-18","2026-12-20"]){
+for(const day of ["2027-01-01","2027-01-03"]){
  const at=t=>Date.parse(day+"T"+t+"Z");
- assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1506).at,at("12:10:00"));
+ assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1506).at,at("12:00:00"));
  assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1505).at,at("12:05:00"));
- assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1506).at,at("12:10:00"));
- assert.equal(logic.reminderPhase(at("12:10:00"),at("12:05:00")),"before");
+ assert.equal(logic.nextOf(nahma,zone,at("12:00:00"),1506).at,at("12:00:00"));
+ assert.equal(logic.reminderPhase(at("12:00:00"),at("11:55:00")),"before");
 }
 console.log("PASS Ariel Nahma Friday/Sunday offset and server switching.");
+// Dec 30 Wednesday map screenshot: Kaira 18:00 MYT and Argo 21:30 MYT.
+const screenshotTime=time("2026-12-30T10:05:00Z");
+assert.equal(logic.nextOf(events.find(e=>e.id==="boss-kaira"),zone,screenshotTime,1506).at,time("2026-12-30T10:00:00Z"));
+assert.equal(logic.nextOf(bosses.find(e=>e.id==="field:2001"),zone,screenshotTime,1506).at,time("2026-12-30T13:30:00Z"));
 const inv=events.find(e=>e.id==="invasion-elyos");const chance=logic.nextOf(inv,zone,now);const unconfirmed=logic.invasionState(inv,zone,chance.at+1000,null);assert.equal(unconfirmed.active,false);assert(unconfirmed.at>chance.at);const confirmed=logic.invasionState(inv,zone,chance.at+1000,{id:inv.id,at:chance.at,end:chance.at+180000});assert.equal(confirmed.active,true);assert.equal(confirmed.source,"Game confirmed");assert.equal(logic.invasionState(inv,zone,chance.at+180001,{id:inv.id,at:chance.at,end:chance.at+180000}).active,false);
 
 assert.equal(logic.reminderPhase(now+600000,now,600000),"before");
