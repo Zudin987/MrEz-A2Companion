@@ -224,13 +224,13 @@ console.log("PASS skill icon ranks, procs, stance variants, exact IDs and class 
 // A three-look gallery only; legacy saved appearances are not rewritten.
 {
  const previous=P.simplifyLook({...P.preset("Seraph"),partyMode:"Balanced",partyMotion:"Rise",partyScale:130,partyShake:160,partyWidth:410,partyHeight:260,anchorX:27,anchorY:68,personalWidth:610,group:"Combined",minDamage:1000,critOnly:true,healing:true,reducedMotion:true,lock:false});
- assert.equal(previous.preset,"Custom");assert.equal(previous.effect,"Wing");assert.equal(previous.font,"Elegant");
+ assert.equal(previous.preset,"Custom");assert.equal(previous.effect,"Wing");assert.equal(previous.font,"Rationale");
  const focus=P.selectLook(previous,"Precision"),flow=P.selectLook(previous,"Impact"),impact=P.selectLook(previous,"Ascendant");
  for(const look of [focus,flow,impact])for(const key of ["partyMode","partyMotion","partyScale","partyShake","partyWidth","partyHeight","anchorX","anchorY","personalWidth","group","minDamage","critOnly","healing","reducedMotion","lock"])assert.deepEqual(look[key],previous[key],key);
  assert.equal(focus.displayMode,"Fixed — Replace");assert.equal(focus.effect,"Clean");assert.equal(focus.shakeStrength,20);
  assert.equal(flow.displayMode,"Dynamic");assert.equal(flow.layout,"Central");assert.equal(flow.format,"Compact");assert.equal(flow.motion,"Rise");assert.equal(flow.heavyMotion,"Impact");assert.equal(flow.effect,"Lightning");
  assert.equal(impact.heavyMotion,"Impact");assert.equal(impact.effect,"Divine");assert.deepEqual(impact.tierEffect,[false,false,false,true,true]);assert(impact.tierScale[4]>flow.tierScale[4]);assert(impact.tierLife[4]>flow.tierLife[4]);assert.equal(impact.shakeStrength,125);assert.equal(P.shakeProfile(impact,4,{kind:"damage",crit:true}).amplitude,0,"Respect reduced motion");
- assert.equal(P.selectLook(previous,"Custom",previous).effect,"Wing");assert.equal(P.selectLook(previous,"Custom",previous).font,"Elegant");assert.equal(P.selectLook(previous,"Custom",previous).preset,"Custom");
+ assert.equal(P.selectLook(previous,"Custom",previous).effect,"Wing");assert.equal(P.selectLook(previous,"Custom",previous).font,"Rationale");assert.equal(P.selectLook(previous,"Custom",previous).preset,"Custom");
  assert.equal(P.selectLook(previous,"invalid").effect,"Wing");assert.equal(P.cleanCustom([{name:"Old Seraph",prefs:previous}])[0].prefs.effect,"Wing");
  console.log("PASS three distinct looks, existing custom preservation, independent party settings and safety");
 }
@@ -249,7 +249,7 @@ console.log("PASS skill icon ranks, procs, stance variants, exact IDs and class 
  console.log("PASS independent channel resets, unified filter, custom colors, migrated preferences and adaptive capacity");
 }
 
-{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-colorTheme","pulse-partyMode","pulse-shakeStrength","pulse-duration","pulse-partyShake","pulse-effect","pulse-reducedMotion"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-partyY","pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale","pulse-damageFilter","pulse-glow","pulse-group","pulse-partySource","pulse-partyName","pulse-minDamage","pulse-exclude","pulse-dot","pulse-summon","pulse-emphasis","pulse-healing","pulse-incoming","pulse-pvp","pulse-abyss","pulse-skillName","pulse-backMark","pulse-iconScale","pulse-effectIntensity","pulse-anchorX","pulse-anchorY"])assert(!ids.has("control-id:"+key),key);assert(P.fontWeightFor("Action")>P.fontWeightFor("Elegant"));console.log("PASS simplified settings search and font weight automation");}
+{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-colorTheme","pulse-partyMode","pulse-shakeStrength","pulse-duration","pulse-partyShake","pulse-effect","pulse-reducedMotion"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-partyY","pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale","pulse-damageFilter","pulse-glow","pulse-group","pulse-partySource","pulse-partyName","pulse-minDamage","pulse-exclude","pulse-dot","pulse-summon","pulse-emphasis","pulse-healing","pulse-incoming","pulse-pvp","pulse-abyss","pulse-skillName","pulse-backMark","pulse-iconScale","pulse-effectIntensity","pulse-anchorX","pulse-anchorY"])assert(!ids.has("control-id:"+key),key);assert(P.fontWeightFor("Chakra Petch")>P.fontWeightFor("Rationale"));console.log("PASS simplified settings search and font weight automation");}
 
 
 // Sustained skill totals: exact observations, bounded windows and class fairness.
@@ -411,3 +411,20 @@ console.log("PASS Combat Pulse frame batching and event-independent effect lifec
  }finally{rate.clear();globalThis.document=previous;}
 }
 console.log("PASS Combat Pulse damage rate excludes healing, incoming and grouped totals");
+
+// Local font collection and migration are shared by the live and preview renderer.
+assert.deepEqual(Object.keys(P.fonts),["Google Sans","Chakra Petch","Jersey 15","Qahiri","Rationale","Sniglet"]);
+for(const [old,expected] of Object.entries({Arena:"Chakra Petch",Radiant:"Rationale",Modern:"Google Sans","Classic RPG":"Rationale",Action:"Chakra Petch",Elegant:"Rationale",Technical:"Google Sans",Heavy:"Chakra Petch"})){
+ const migrated=P.restorePreferences({settingsVersion:3,font:old,weight:900,italic:true,anchorX:27,normalColor:"#123456"});
+ assert.equal(migrated.font,expected);assert.equal(migrated.weight,P.fontWeightFor(expected));assert.equal(migrated.italic,false);assert.equal(migrated.anchorX,27);assert.equal(migrated.normalColor,"#123456");
+}
+const fontCss=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.css",import.meta.url),"utf8");
+for(const [name,[face,weight]] of Object.entries(P.fontFaces)){
+ const slug=name.toLowerCase().replaceAll(" ","-");
+ const dir=new URL("../assistants/combat-pulse/assets/fonts/",import.meta.url);
+ assert.equal(fs.readFileSync(new URL(slug+".woff2",dir)).toString("ascii",0,4),"wOF2");
+ assert.match(fs.readFileSync(new URL(slug+"-OFL.txt",dir),"utf8"),/SIL OPEN FONT LICENSE Version 1.1/i);
+ assert(fontCss.includes("font-family:"+face));assert.equal(P.normalize({font:name,weight:900}).weight,weight);
+}
+assert.match(P.fonts.Qahiri,/Segoe UI.*sans-serif/);
+console.log("PASS six local fonts, legacy preferences, glyph fallback and genuine weights");

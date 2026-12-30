@@ -1475,6 +1475,13 @@ try{
    await frame.getByRole('tab',{name:'Customize',exact:true}).click();
    assert.equal(await frame.locator('#pulse-displayMode').inputValue(),'Dynamic');
    assert.equal(await frame.locator('#pulse-format').inputValue(),'Compact');
+   assert.deepEqual(await frame.locator('#pulse-font option').allTextContents(),['Google Sans','Chakra Petch','Jersey 15','Qahiri','Rationale','Sniglet']);
+   assert(await frame.locator('#preview').evaluate(async()=>{
+    const P=globalThis.CombatPulse;
+    const loaded=await Promise.all(Object.values(P.fontFaces).map(([face,weight])=>document.fonts.load(weight+' 24px '+face,'0123456789,.KMB×')));
+    return loaded.every(faces=>faces.length===1&&faces[0].status==='loaded');
+   }),'All six Combat Pulse fonts load offline');
+
    for(const removed of ['spacing','precision','separator','iconOpacity','iconGap','iconBorder','iconMode','iconSide','criticalScale','weight','italic','overlapMode','maxVisible','groupMs','partySide','partyY','effectTier','distance','critOnly','heavyOnly','hitBreakdown','separateRegions','healing','incoming','abyss','pvp','dot','summon','exclude','minDamage','damageFilter','group','emphasis','glow','effectIntensity','skillName','backMark','iconScale','partySource','partyName','anchorX','anchorY'])assert.equal(await frame.locator('#pulse-'+removed).count(),0,removed);
    await frame.locator('#pulse-colorTheme').selectOption('High contrast');assert(await frame.locator('#pulse-normalColor').isHidden());
    await frame.locator('#pulse-colorTheme').selectOption('Custom');assert(await frame.locator('#pulse-normalColor').isVisible());

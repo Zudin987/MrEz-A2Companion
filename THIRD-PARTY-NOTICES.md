@@ -23,3 +23,7 @@ The game metadata delta and selected login/currency decoder changes derive from 
 ## DPS Meter typography
 
 The meter embeds unmodified Latin variable WOFF2 files from Fontsource. [Inter](https://github.com/rsms/inter) © 2020 The Inter Project Authors is from @fontsource-variable/inter 6.0.1. [Manrope](https://github.com/googlefonts/manrope) © 2018 The Manrope Project Authors is from @fontsource-variable/manrope 6.0.0. Both are distributed under SIL Open Font License 1.1. The complete licenses are included in the DPS Meter bundle under assets/fonts/inter-OFL.txt and assets/fonts/manrope-OFL.txt.
+
+## Combat Pulse typography
+
+Google Sans, Chakra Petch, Jersey 15, Qahiri, Rationale and Sniglet are supplied by the user under SIL Open Font License 1.1. The bundled WOFF2 files are combat-character subsets of the supplied Medium or Regular TTFs, with independent internal face names (including for the reserved name Rationale). Original copyright and full license notices are included under combat-pulse/assets/fonts. No external font requests are required.

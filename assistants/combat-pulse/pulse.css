@@ -1,3 +1,10 @@
+/* Offline, single-weight combat number fonts. See assets/fonts for OFL notices. */
+@font-face{font-family:PulseFace1;src:url("assets/fonts/google-sans.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:PulseFace2;src:url("assets/fonts/chakra-petch.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:PulseFace3;src:url("assets/fonts/jersey-15.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:PulseFace4;src:url("assets/fonts/qahiri.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:PulseFace5;src:url("assets/fonts/rationale.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:PulseFace6;src:url("assets/fonts/sniglet.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
 *{box-sizing:border-box}
 .pulse-stage{position:relative;overflow:hidden;isolation:isolate;min-height:200px}
 .pulse-hit{position:absolute;display:flex;align-items:center;white-space:nowrap;pointer-events:none;line-height:1.1;font-variant-numeric:tabular-nums lining-nums;will-change:transform,opacity}
@@ -115,7 +122,7 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 
 /* Three purposeful, original style previews; the same palette and number format
    used by the live renderer, with no extra animation or image for quiet styles. */
-.pulse-look-sample{position:relative;isolation:isolate;display:grid;align-content:center;justify-items:start;gap:4px;min-height:54px;max-width:100%;width:100%;overflow:hidden;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.35px;text-shadow:0 1px 3px #000}
+.pulse-look-sample{position:relative;isolation:isolate;display:grid;align-content:center;justify-items:start;gap:4px;min-height:54px;max-width:100%;width:100%;overflow:hidden;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:0;text-shadow:0 1px 3px #000}
 .pulse-look-sample>span{position:relative;z-index:1;white-space:nowrap;max-width:100%}
 .pulse-look-minor{font-size:12px;color:var(--sample-normal);opacity:.84}
 .pulse-look-major{font-size:clamp(16px,2.5vw,22px);color:var(--sample-critical)}
@@ -151,7 +158,7 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .pulse-text{gap:0;align-items:center}
 .pulse-badges{position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:.12em;display:flex;flex-direction:column;align-items:flex-start;gap:.045em;line-height:1;white-space:nowrap;letter-spacing:0}
 .pulse-badges:empty,.pulse-badges>span:empty{display:none}
-.pulse-hit .pulse-badges .pulse-count,.pulse-hit[data-total="true"] .pulse-badges .pulse-count{font-size:.38em;color:#65dfef;font-weight:800;margin:0;align-self:flex-start}
+.pulse-hit .pulse-badges .pulse-count,.pulse-hit[data-total="true"] .pulse-badges .pulse-count{font-size:.38em;color:#65dfef;font-weight:inherit;margin:0;align-self:flex-start}
 .pulse-hit .pulse-badges .pulse-critical{font-size:.25em;color:#ff4d55;font-weight:800;margin:0;align-self:flex-start;text-shadow:0 1px 2px #000,0 0 .2em #ff4d5580}
 .pulse-hit .pulse-text>small{font:500 .5133em/1.1 Segoe UI,sans-serif;top:calc(100% + .10em);max-width:none}
 .party-amount-line{position:relative;display:table;font-size:calc(24px * var(--party-scale,1));padding-right:1.15em}
@@ -169,7 +176,8 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 }
 .pulse-hit .pulse-text>small{font-size:max(10px,.48em);font-weight:600;text-shadow:0 1px 2px #000,0 0 3px #000}
 .pulse-hit[data-style=Precision] .pulse-number{font-variant-numeric:tabular-nums}
-.pulse-hit[data-critical=true] .pulse-number{font-weight:900}
+.pulse-hit,.pulse-look-sample{font-synthesis:none}
+.pulse-hit[data-critical=true] .pulse-number{font-weight:inherit}
 .pulse-hit[data-stack=true]{padding-bottom:max(13px,.62em)}
 .party-amount-line{padding-right:1.5em}
 .party-pulse-hit .party-amount-line .pulse-badges{width:1.35em}

@@ -56,6 +56,7 @@ function syncPreviewVisibility(){
  $("preview-title").textContent=isParty?"Party preview":"Personal preview";
 }
 function update(){
+ engine.prepareFont(prefs);
  controls.get("reducedMotion").disabled=workspaceReduced;
  partyPreview.configure(prefs);syncPreviewVisibility();
  for(const [key,node] of controls){const v=key==="reducedMotion"?effectivePulse().reducedMotion:getValue(key);if(node.type==="checkbox")node.checked=!!v;else node.value=v;const out=node.parentElement.querySelector("output");if(out)out.textContent=describeImpact(key,v,node);}
@@ -77,7 +78,7 @@ async function changed(key,value){
  if(key==="colorTheme")prefs=P.setColorTheme(prefs,value);
  else prefs[key]=value;
  if(key==="displayMode")prefs.flowAnchor=false;
- if(key==="font"){prefs.weight=P.fontWeightFor(value);prefs.italic=value==="Elegant";}
+ if(key==="font"){prefs.weight=P.fontWeightFor(value);prefs.italic=false;}
  if(key==="shakeStrength")prefs.impactShake=value===0?"Off":"Adaptive";
  if(["normalColor","criticalColor","strongColor","heavyColor"].includes(key))prefs.colorTheme="Custom";
  if(!key.startsWith("party")&&!["overlay","lock","scale","opacity","duration","shakeStrength","reducedMotion"].includes(key))prefs.preset="Custom";
