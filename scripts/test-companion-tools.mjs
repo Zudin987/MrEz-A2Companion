@@ -324,19 +324,23 @@ const colored=vm.runInNewContext(read("dps-meter","meter-logic.js")+"\nMeterLogi
 assert.equal(events.filter(x=>x.id.startsWith("boss-executor-")).length,3);assert.equal(bosses.find(x=>x.id==="field:2001").starts.join(","),"630,1350");
 
 
-// Asia live report: Artifact Siege and all three Executors start five minutes
-// after the previous schedule. Do not shift other regions or reminder lead times.
+// Uniform Global regional server-clock starts: Asia 21:00 siege / 21:30 Executors
+// (20:00 / 20:30 MYT). No obsolete Asia-specific five-minute offsets.
 for(const day of ["2026-12-10","2026-12-12"]){
- for(const [id,oldMinute,newMinute] of [["artifact","00","05"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"30","35"])]){
-  const e=events.find(x=>x.id===id),old=Date.parse(day+"T12:"+oldMinute+":00Z"),expected=Date.parse(day+"T12:"+newMinute+":00Z");
-  const next=logic.nextOf(e,zone,old);
-  assert.equal(next.at,expected,id+" Asia start");assert.equal(next.end,expected+(id==="artifact"?1800000:900000),id+" duration");
-  assert.equal(logic.reminderPhase(next.at,old),"before");assert.equal(logic.reminderPhase(next.at,expected),"start");
-  assert.equal(logic.reminderPhase(next.at,old-1000),null);
-  assert.equal(logic.nextOf(e,zone,expected).at,expected);
-  assert(logic.nextOf(e,zone,next.end).at>expected);
-  const berlin=Date.parse(day+"T20:"+oldMinute+":00Z");
-  assert.equal(logic.nextOf(e,"Europe/Berlin",berlin-60000).at,berlin,id+" other region unchanged");
+ for(const [id,minute] of [["artifact","00"],...["tamasa","argo","kaira"].map(x=>["boss-executor-"+x,"30"])]){
+  const event=events.find(x=>x.id===id);
+  const expected=Date.parse(day+"T12:"+minute+":00Z");
+  const before=expected-300000;
+  const next=logic.nextOf(event,zone,before);
+  assert.equal(next.at,expected,id+" Asia start");
+  assert.equal(next.end,expected+(id==="artifact"?1800000:900000),id+" duration");
+  assert.equal(logic.reminderPhase(expected,before),"before");
+  assert.equal(logic.reminderPhase(expected,expected),"start");
+  assert.equal(logic.reminderPhase(expected,before-1000),null);
+  assert.equal(logic.nextOf(event,zone,expected).at,expected);
+  assert(logic.nextOf(event,zone,next.end).at>expected);
+  const berlin=Date.parse(day+"T20:"+minute+":00Z");
+  assert.equal(logic.nextOf(event,"Europe/Berlin",berlin-60000).at,berlin,id+" Berlin");
  }
 }
 const siege=events.find(e=>e.id==="artifact");
