@@ -378,6 +378,7 @@ assert.equal(logic.bossVisible({at:now+600000},now),false);
 // Invasion art is always selected by active state; no legacy fallback image is needed.
 assert.equal(art.icon({id:"invasion-elyos"},true),"DImensional_Invasion_Active.png");
 assert.equal(art.icon({id:"invasion-elyos"},false),"DImensional_Invasion_Upcoming.png");
+for(const [id,file] of [["abyss-outland","Abyss_Outland.png"],["rift","Spacetime_Rift.png"],["daily","Reset.png"],["weekly","Reset.png"]]){const item=events.find(e=>e.id===id);assert(item,id);for(const active of [false,true])assert.equal(art.icon(item,active),file);assert(fs.existsSync(path.join(bundle,"event-timers","assets","events",file)),file+" missing");}
 for (const file of ["DImensional_Invasion_Active.png","DImensional_Invasion_Upcoming.png"]) assert(fs.existsSync(path.join(bundle,"event-timers","assets","events",file)),file+" missing");
 
 // Coalesced preference writes preserve the last intended value; failed writes remain visible and retryable.
