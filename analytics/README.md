@@ -26,7 +26,7 @@ The existing D1 binding must be named **DB**.
 
 Add both of the following as **Secret**, not plaintext variables:
 
-- `DASHBOARD_PASSWORD`: a strong randomly generated password of at least 24
+- `DASHBOARD_PASSWORD`: a strong randomly generated password of at least 16
   ASCII characters, stored in your password manager.
 - `INSTALLATION_SALT`: a different random secret of at least 32 ASCII
   characters. Keep this unchanged across deployments or installation counts

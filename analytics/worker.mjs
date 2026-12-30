@@ -9,7 +9,7 @@ const hex = bytes => Array.from(new Uint8Array(bytes), b=>b.toString(16).padStar
 async function digest(s) { return hex(await crypto.subtle.digest("SHA-256",encoder.encode(s))); }
 async function validAdmin(request,env) {
   // Dashboard password is a Cloudflare secret, never a client-side value.
-  if(typeof env.DASHBOARD_PASSWORD!=="string" || env.DASHBOARD_PASSWORD.length<24) return false;
+  if(typeof env.DASHBOARD_PASSWORD!=="string" || env.DASHBOARD_PASSWORD.length<16) return false;
   const auth=request.headers.get("Authorization")||"";
   if(auth.length>512 || !auth.startsWith("Basic ")) return false;
   let actual; try { actual=atob(auth.slice(6)); } catch { return false; }
