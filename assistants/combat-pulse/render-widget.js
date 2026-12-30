@@ -30,7 +30,7 @@ a2.on("widget",view=>{
  if(channel==="personal"&&!engine)engine=CombatPulse.renderer(document.getElementById("personal-stage"),(id,name,job)=>CombatIcons.resolvePulse(id,name,job));
  if(view.epoch!==epoch){clearTimeout(ackTimer);ackTimer=0;epoch=view.epoch;last=0;clear();engine?.reset();latencySum=latencyCount=stale=diagAt=0;}
  memoryPressure=view.memoryPressure===true;engine?.setMemoryPressure(memoryPressure);
- const relevant=Object.fromEntries(Object.entries(view.prefs||{}).filter(([k])=>!["personalWidth","personalHeight","partyWidth","partyHeight"].includes(k)&&(channel==="party"?k.startsWith("party")||k==="reducedMotion":!k.startsWith("party"))));const next=JSON.stringify(relevant);if(next!==signature){signature=next;prefs=CombatPulse.simplifyLook(view.prefs);clear();party.configure(prefs);}else if(view.prefs?.personalHeight)prefs.personalHeight=view.prefs.personalHeight;
+ const relevant=Object.fromEntries(Object.entries(view.prefs||{}).filter(([k])=>!["personalWidth","personalHeight","partyWidth","partyHeight"].includes(k)&&(channel==="party"?k.startsWith("party")||k==="reducedMotion":!k.startsWith("party"))));const next=JSON.stringify(relevant);if(next!==signature){signature=next;prefs=CombatPulse.simplifyLook(view.prefs);if(channel==="personal")engine?.prepareFont(prefs);clear();party.configure(prefs);}else if(view.prefs?.personalHeight)prefs.personalHeight=view.prefs.personalHeight;
  if(view.clear){clear();return;}
  const hits=(Array.isArray(view.hits)?view.hits:[]).slice(-128).filter(h=>h&&Number.isSafeInteger(h.seq)&&h.seq>last);engine?.prewarm(hits.filter(h=>!h.party&&CombatPulse.freshHit(h)));
  for(const h of hits){

@@ -25,7 +25,7 @@
   "standbyInfo",
   "auraPlate","auraPlateStyle","auraPlateOpacity","auraPlateMotion","auraTexture","auraFrame","auraParticles",
   "barOpacity","barIntensity","rowHeight","auraTheme","auraSpeed","auraIntensity","motion-preset","barFill","barBasis","percentBasis","ownHighlight",
-  "pulse-format","pulse-font","pulse-duration","pulse-reducedMotion","cooldown-layout","buff-layout","horizon","lead-minutes","volume"];
+  "pulse-format","pulse-font","pulse-partyFormat","pulse-partyFont","pulse-duration","pulse-reducedMotion","cooldown-layout","buff-layout","horizon","lead-minutes","volume"];
  window.a2?.on?.("companionDisplayProfile",request=>{
   if(!Number.isSafeInteger(request?.ticket)||stopped)return;
   const values={},keys=request.layout?sizes:presentation;
@@ -364,10 +364,15 @@
    if(parent){target=parent;message=why;}
   }
   if(target.closest(".pulse-panel")&&target.closest(".pulse-control")?.hidden){
-   const dependency={"pulse-layout":"pulse-displayMode","pulse-stackSpacing":"pulse-displayMode","pulse-transition":"pulse-displayMode","pulse-showRate":"pulse-displayMode","pulse-effect":"pulse-reducedMotion","pulse-shakeStrength":"pulse-reducedMotion","pulse-partyShake":"pulse-partyMode","pulse-partyMotion":"pulse-partyMode","pulse-partyScale":"pulse-partyMode","pulse-partyOpacity":"pulse-partyMode","pulse-partyLock":"pulse-partyMode","pulse-normalColor":"pulse-colorTheme","pulse-criticalColor":"pulse-colorTheme","pulse-strongColor":"pulse-colorTheme","pulse-heavyColor":"pulse-colorTheme"};
+   const dependency={"pulse-layout":"pulse-displayMode","pulse-stackSpacing":"pulse-displayMode","pulse-transition":"pulse-displayMode","pulse-showRate":"pulse-displayMode","pulse-effect":"pulse-reducedMotion","pulse-shakeStrength":"pulse-reducedMotion","pulse-partyShake":"pulse-reducedMotion","pulse-partyNormalColor":"pulse-partyColorTheme","pulse-partyCriticalColor":"pulse-partyColorTheme","pulse-normalColor":"pulse-colorTheme","pulse-criticalColor":"pulse-colorTheme","pulse-strongColor":"pulse-colorTheme","pulse-heavyColor":"pulse-colorTheme"};
    const key=dependency[target.id];
    if(key&&find(key))guide(key,"This control depends on the highlighted option. Your settings are unchanged.");
   }
+  if(target.id==="pulse-displayMode"||target.id==="pulse-colorTheme"||target.id==="pulse-partyColorTheme"){
+   const selector=target.id==="pulse-displayMode"?"[data-placement][aria-pressed=true]":target.id==="pulse-partyColorTheme"?"[data-party-palette][aria-pressed=true]":"[data-palette][aria-pressed=true]";
+   target=root.querySelector(selector)||target;
+  }
+  if(target.closest(".pulse-color-details")&&!target.closest(".pulse-color-details").hidden)target.closest(".pulse-color-details").open=true;
   if(target.id==="view"&&!target.getClientRects().length){
    target=root.querySelector(".event-tabs:not([hidden]) [aria-pressed=true]")||root.querySelector("#event-browse")||target;
   }

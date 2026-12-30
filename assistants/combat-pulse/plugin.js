@@ -1,6 +1,6 @@
 "use strict";
 const P=CombatPulse,$=id=>document.getElementById(id),preview=$("preview"),status=$("status");
-let customPresets=[],prefs=P.simplifyLook(),visible=false,game=false,ready=false,paused=false,previewTimer=0,mode="Normal combat",serial=0,history=[],seq=0,epoch=Date.now().toString(36),lastDelivery=0,receivedAt=0,generation=null;
+let customPresets=[],partyPresets=[],prefs=P.simplifyLook(),visible=false,game=false,ready=false,paused=false,previewTimer=0,mode="Normal combat",serial=0,history=[],seq=0,epoch=Date.now().toString(36),lastDelivery=0,receivedAt=0,generation=null;
 const engine=P.renderer($("personal-preview"),(id,name,job)=>CombatIcons.resolvePulse(id,name,job)),buffer=new P.HitBuffer(),previewQueue=new P.StreamQueue();
 const previewRate=P.rateDisplay($("personal-preview"));
 const partyPreview=P.partyRenderer($("party-preview"),(id,name,job)=>CombatIcons.resolvePulse(id,name,job));
@@ -17,7 +17,7 @@ function describeImpact(key,v,node){
  const label=v===0?"Off":v<=25?"Subtle":v<=50?"Light":v<=100?"Strong":v<=150?"Heavy":"Extreme";
  node.setAttribute("aria-valuetext",v+" · "+label);
  node.title=label;
- return String(v);
+ return v+" · "+label;
 }
 function clearPreviewQueue(){previewRate.clear();partyPreview.clear();cancelAnimationFrame(previewFrame);previewFrame=0;previewQueue.clear();buffer.clear();}
 function previewEnqueue(hit){previewQueue.push({...hit,received:Date.now()},performance.now(),P.groupMode(prefs)==="Accumulating");if(previewQueue.length&&!previewFrame)previewFrame=requestAnimationFrame(renderPreview);}
@@ -25,44 +25,56 @@ function renderPreview(now){previewFrame=0;const {hits,pressure}=previewQueue.ta
 const overlay=Companion.overlay("floater",()=>({width:prefs.personalWidth,height:prefs.personalHeight}),s=>status.textContent=s||"");
 const partyOverlay=Companion.overlay("party-pulse",()=>({width:prefs.partyWidth,height:prefs.partyHeight}),s=>status.textContent=s||"");
 const save=Companion.preference(v=>a2.storage.set("pulse-prefs",v),$("save-status"));
-const tabs=["Personal","Party","Customize"];
-let activeTab="Personal",movingAnchor=false;
+const tabs=["Personal","Party"];
+let activeTab="Personal",movingAnchor=false,editingAnchor=false;
 const controls=new Map(),panels=new Map(),previewModes=["Normal combat","Fast rotation","Sustained damage","Critical hits","Heavy hits","Exceptional hits","Manual"];
 const schema={
- Personal:[["overlay","Enable Personal Pulse","bool"],["lock","Lock personal overlay","bool"],["scale","Number size (%)",50,200,5],["opacity","Text opacity (%)",20,100,5],["shakeStrength","Personal impact shake (%)",0,200,5],["duration","Number duration",P.durationModes]],
- Party:[["partyMode","Party highlights",["Off","Rare","Balanced","Frequent"]],["partyLock","Lock party overlay","bool"],["partyMotion","Party animation",["Fade","Rise","Impact","Spotlight"]],["partyScale","Party highlight size (%)",50,200,5],["partyOpacity","Party opacity (%)",20,100,5],["partyShake","Party impact shake (%)",0,200,5]],
- Customize:[["displayMode","Placement",P.displayModes],["stackSpacing","Stack spacing",["Compact","Balanced","Spacious"]],["transition","Stack motion",["Smooth","Snappy"]],["showRate","Visible damage/s (last 3s)","bool"],["layout","Dynamic layout",P.layouts],["font","Font",Object.keys(P.fonts)],["format","Number format",["Full","Compact"]],["colorTheme","Damage color theme",[...Object.keys(P.colorThemes),"Custom"]],["normalColor","Normal color","color"],["criticalColor","Critical color","color"],["strongColor","Strong color","color"],["heavyColor","Heavy color","color"],["effect","Impact effect",P.effects],["reducedMotion","Reduced motion","bool"]]
+ Personal:[["overlay","Enable overlay","bool"],["lock","Lock overlay","bool"],["scale","Size",50,200,5],["opacity","Opacity",20,100,5],["font","Font",Object.keys(P.fonts)],["format","Number format",["Full","Compact"]],["colorTheme","Color theme",[...Object.keys(P.colorThemes),"Custom"]],["normalColor","Normal","color"],["criticalColor","Critical","color"],["strongColor","Strong","color"],["heavyColor","Heavy","color"],["displayMode","Placement",P.displayModes],["layout","Direction",P.layouts],["duration","Duration",P.durationModes],["stackSpacing","Stack spacing",["Compact","Balanced","Spacious"]],["transition","Stack transition",["Smooth","Snappy"]],["showRate","Show damage/sec","bool"],["shakeStrength","Impact shake",0,200,5],["effect","Impact effect",P.effects]],
+ Party:[["partyEnabled","Enable overlay","bool"],["partyLock","Lock overlay","bool"],["partyScale","Size",50,200,5],["partyOpacity","Opacity",20,100,5],["partyFont","Font",Object.keys(P.fonts)],["partyFormat","Number format",["Full","Compact"]],["partyColorTheme","Color theme",["Class colors","Custom"]],["partyNormalColor","Normal","color"],["partyCriticalColor","Critical","color"],["partyMode","Highlight frequency",["Rare","Balanced","Frequent"]],["partyShake","Impact shake",0,200,5],["partyMotion","Animation style",["Fade","Rise","Impact","Spotlight"]]],
+ Shared:[["reducedMotion","Reduced motion","bool"]]
 };
 const groups={
- Personal:[["Personal overlay","Unlock to move or drag the lower-right corner to resize.",["overlay","lock"]],["Feedback","",["scale","shakeStrength","opacity","duration"]]],
- Party:[["Teammate highlights","Highlights from all confirmed teammates in supported instanced PvE.",["partyMode","partyMotion","partyScale","partyOpacity","partyShake","partyLock"]]],
- Customize:[["Placement","Drag the preview marker when using fixed placement.",["displayMode","layout","stackSpacing","transition","showRate"]],["Appearance","",["format","font","colorTheme","normalColor","criticalColor","strongColor","heavyColor"]],["Animation & accessibility","",["effect","reducedMotion"]]]
+ Personal:[["Overlay","Unlock to move or resize either overlay.",["overlay","lock"]],["Appearance","",["font","format","scale","opacity","colorTheme","normalColor","criticalColor","strongColor","heavyColor"]],["Behavior","",["displayMode","layout","duration","stackSpacing","transition","showRate"]],["Animation","",["shakeStrength","effect"]]],
+ Party:[["Overlay","Unlock to move or resize either overlay.",["partyEnabled","partyLock"]],["Appearance","",["partyFont","partyFormat","partyScale","partyOpacity","partyColorTheme","partyNormalColor","partyCriticalColor"]],["Behavior","Highlights from confirmed teammates in supported instanced PvE.",["partyMode"]],["Animation","",["partyShake","partyMotion"]]],
+ Shared:[["Accessibility","Applies to both overlays.",["reducedMotion"]]]
 };
-const styleSummary={Precision:"Single hit · minimal",Impact:"Punchy · electric",Ascendant:"Layered · cinematic"};
-const notes={shakeStrength:"0 Off · 25 Subtle · 50 Light · 100 Strong · 150 Heavy · 200 Extreme",partyMode:"Rare: standout damage. Balanced: strong hits and skill totals. Frequent: more sustained highlights.",reducedMotion:"Gentle transitions; disables shake and impact art.",colorTheme:"Select Custom to edit individual colors."};
+const styleSummary={Precision:"Single hit · minimal",Impact:"Punchy · electric",Ascendant:"Layered · cinematic","Combat Flow":"Vertical stack"};
+const notes={partyMode:"Important hits and skill totals",reducedMotion:"Gentle transitions without shake or impact art."};
+const placementLabels={"Dynamic":["Dynamic","Floating numbers"],"Fixed — Replace":["Fixed","Replace last hit"],"Fixed — Accumulate":["Accumulate","Combine damage"],"Fixed — Stack":["Stack","Vertical history"]};
+function demoPrefs(){return activeTab==="Party"&&prefs.partyMode==="Off"?{...effectivePulse(),partyMode:prefs.partyFrequency}:effectivePulse();}
 const rangeKeys=new Set(["partyScale","partyOpacity","partyShake","shakeStrength","scale","opacity"]);
-function getValue(key){return prefs[key];}
+function getValue(key){return key==="partyEnabled"?prefs.partyMode!=="Off":key==="partyMode"?prefs.partyFrequency:prefs[key];}
 function syncPreviewVisibility(){
  const isParty=activeTab==="Party";
  preview.dataset.previewChannel=isParty?"party":"personal";
  $("personal-preview").hidden=isParty;
- $("party-preview").hidden=!isParty||prefs.partyMode==="Off";
- $("party-preview-off").hidden=!isParty||prefs.partyMode!=="Off";
- $("pulse-anchor").hidden=activeTab!=="Customize"||!P.fixed(prefs);
+ $("party-preview").hidden=!isParty;
+ $("edit-anchor").hidden=isParty||!P.fixed(prefs);
+ if(isParty||!P.fixed(prefs))editingAnchor=false;
+ $("edit-anchor").setAttribute("aria-pressed",String(editingAnchor));
+ $("edit-anchor").textContent=editingAnchor?"Done positioning":"Position anchor";
+ $("pulse-anchor").hidden=!editingAnchor;
  $("anchor-hint").hidden=$("pulse-anchor").hidden;
  $("pulse-anchor").style.left=prefs.anchorX+"%";
  $("pulse-anchor").style.top=P.anchorPercent(prefs)+"%";
  $("pulse-anchor").setAttribute("aria-label","Fixed anchor, "+prefs.anchorX+"% horizontal, "+P.anchorPercent(prefs)+"% vertical. Drag or use arrow keys.");
  $("preview-title").textContent=isParty?"Party preview":"Personal preview";
+ $("preview-state").textContent=paused?"Preview paused":(isParty?prefs.partyMode==="Off":!prefs.overlay)?"Overlay off · Preview":"Simulated combat";
 }
 function update(){
+ engine.prepareFont(prefs);
  controls.get("reducedMotion").disabled=workspaceReduced;
- partyPreview.configure(prefs);syncPreviewVisibility();
+ partyPreview.configure(demoPrefs());syncPreviewVisibility();
  for(const [key,node] of controls){const v=key==="reducedMotion"?effectivePulse().reducedMotion:getValue(key);if(node.type==="checkbox")node.checked=!!v;else node.value=v;const out=node.parentElement.querySelector("output");if(out)out.textContent=describeImpact(key,v,node);}
- for(const b of document.querySelectorAll("[data-preset]"))b.setAttribute("aria-pressed",String(b.dataset.preset===prefs.preset));$("combat-flow").setAttribute("aria-pressed",String(prefs.displayMode==="Fixed — Stack"&&prefs.flowAnchor));
- const customNote=$("pulse-custom-active");if(customNote)customNote.hidden=prefs.preset!=="Custom";
+ for(const b of document.querySelectorAll("[data-preset]"))b.setAttribute("aria-pressed",String(b.dataset.preset==="Combat Flow"?prefs.displayMode==="Fixed — Stack"&&prefs.flowAnchor:b.dataset.preset===prefs.preset));
+ for(const b of document.querySelectorAll("[data-placement]"))b.setAttribute("aria-pressed",String(b.dataset.placement===prefs.displayMode));
+ for(const b of document.querySelectorAll("[data-palette]")){b.setAttribute("aria-pressed",String(b.dataset.palette===prefs.colorTheme));if(b.dataset.palette==="Custom")b.querySelectorAll("i").forEach((dot,i)=>dot.style.backgroundColor=prefs[["normalColor","criticalColor","strongColor","heavyColor"][i]]);}
+ for(const b of document.querySelectorAll("[data-party-palette]")){b.setAttribute("aria-pressed",String(b.dataset.partyPalette===prefs.partyColorTheme));if(b.dataset.partyPalette==="Custom")b.querySelectorAll("i").forEach((dot,i)=>dot.style.backgroundColor=prefs[["partyNormalColor","partyCriticalColor"][i]]);}
+ for(const [id,theme] of [["personal-colors",prefs.colorTheme],["party-colors",prefs.partyColorTheme]]){const details=$(id);details.hidden=theme!=="Custom";if(details.hidden)details.open=false;}
+ const customNote=$("pulse-custom-active");if(customNote)customNote.hidden=prefs.preset!=="Custom"||prefs.flowAnchor;
+ const frequencyNote=controls.get("partyMode").closest(".pulse-control").querySelector("small");frequencyNote.textContent=({Rare:"Standout hits",Balanced:"Important hits and skill totals",Frequent:"More active combat highlights"})[prefs.partyFrequency];
  const relevant=[["layout",!P.fixed(prefs)],["normalColor",prefs.colorTheme==="Custom"],["criticalColor",prefs.colorTheme==="Custom"],["strongColor",prefs.colorTheme==="Custom"],["heavyColor",prefs.colorTheme==="Custom"]];
- for(const key of ["partyMotion","partyScale","partyOpacity","partyShake","partyLock"])relevant.push([key,prefs.partyMode!=="Off"&&(key!=="partyShake"||!effectivePulse().reducedMotion)]);
+ relevant.push(["partyNormalColor",prefs.partyColorTheme==="Custom"],["partyCriticalColor",prefs.partyColorTheme==="Custom"],["partyShake",!effectivePulse().reducedMotion]);
  const stack=prefs.displayMode==="Fixed — Stack";
  relevant.push(["stackSpacing",stack],["transition",stack&&!effectivePulse().reducedMotion],["showRate",stack]);
  relevant.push(["shakeStrength",!effectivePulse().reducedMotion],["effect",!effectivePulse().reducedMotion]);
@@ -75,13 +87,16 @@ async function changed(key,value){
  if(!ready){update();return;}
  if(key==="lock"){if(lockBusy)return;lockBusy=true;const n=controls.get(key);n.disabled=true;try{await a2.widgets.lock(value);}catch(e){status.textContent="Unable to change overlay lock: "+String(e);return;}finally{lockBusy=false;n.disabled=false;update();}}
  if(key==="colorTheme")prefs=P.setColorTheme(prefs,value);
+ else if(key==="partyEnabled")prefs=P.setPartyEnabled(prefs,value);
+ else if(key==="partyMode")prefs=P.setPartyFrequency(prefs,value);
  else prefs[key]=value;
- if(key==="displayMode")prefs.flowAnchor=false;
- if(key==="font"){prefs.weight=P.fontWeightFor(value);prefs.italic=value==="Elegant";}
+ if(key==="displayMode"){prefs.flowAnchor=false;editingAnchor=false;}
+ if(key==="font"){prefs.weight=P.fontWeightFor(value);prefs.italic=false;}
  if(key==="shakeStrength")prefs.impactShake=value===0?"Off":"Adaptive";
  if(["normalColor","criticalColor","strongColor","heavyColor"].includes(key))prefs.colorTheme="Custom";
  if(!key.startsWith("party")&&!["overlay","lock","scale","opacity","duration","shakeStrength","reducedMotion"].includes(key))prefs.preset="Custom";
- prefs=P.simplifyLook(prefs);if(key.startsWith("party")){history=history.filter(h=>!h.party);partyAck=seq;}else if(key==="overlay"&&!value){history=history.filter(h=>h.party);acknowledged=seq;}update();clearPreviewQueue();engine.clear();void save(prefs);send();if(visible)sample(true);if(key==="partyMode")syncPreview();
+ if(value==="Custom"&&(key==="colorTheme"||key==="partyColorTheme"))$(key==="colorTheme"?"personal-colors":"party-colors").open=true;
+ prefs=P.simplifyLook(prefs);if(key.startsWith("party")){history=history.filter(h=>!h.party);partyAck=seq;}else if(key==="overlay"&&!value){history=history.filter(h=>h.party);acknowledged=seq;}update();clearPreviewQueue();engine.clear();void save(prefs);send();if(visible)sample(true);if(key==="partyMode"||key==="partyEnabled")syncPreview();
 }
 function control(parent,spec){
  const [key,label,kind,max,step]=spec,l=document.createElement("label"),caption=document.createElement("span"),node=document.createElement(Array.isArray(kind)?"select":"input");
@@ -97,81 +112,87 @@ function control(parent,spec){
   sliderFrame=requestAnimationFrame(()=>{
    if(!visible||document.hidden||paused)return;
    const original=prefs;
-   try{prefs=P.simplifyLook({...prefs,[key]:Number(node.value)});engine.clear();clearPreviewQueue();partyPreview.configure(prefs);sample(true);}
+   try{prefs=P.simplifyLook({...prefs,[key]:Number(node.value)});engine.clear();clearPreviewQueue();partyPreview.configure(demoPrefs());sample(true);}
    finally{prefs=original;}
   });
  });}
  else l.append(node);
  node.addEventListener("change",()=>{if(node.type==="number"&&node.value===""){update();return;}void changed(key,node.type==="checkbox"?node.checked:["number","range"].includes(node.type)?Number(node.value):node.value);});
  parent.append(l);controls.set(key,node);
+ if(key==="displayMode"){
+  const cards=document.createElement("div");cards.className="pulse-choice-grid";
+  for(const [value,[title,description]] of Object.entries(placementLabels)){const b=document.createElement("button"),mini=document.createElement("span"),text=document.createElement("b"),sub=document.createElement("small");b.type="button";b.dataset.placement=value;mini.className="pulse-placement-mini";mini.dataset.mode=value;mini.innerHTML=value==="Dynamic"?"<i>2,800</i><i>86,420</i><i>12,450</i>":value==="Fixed — Stack"?"<i>2,800</i><i>12,450</i><i>86,420</i>":value==="Fixed — Accumulate"?"<i>128,450</i><i>×12</i>":"<i>86,420</i>";text.textContent=title;sub.textContent=description;b.append(mini,text,sub);b.onclick=()=>void changed(key,value);cards.append(b);}
+  l.classList.add("pulse-native-choice");node.tabIndex=-1;node.setAttribute("aria-hidden","true");parent.append(cards);
+ }
+ if(key==="colorTheme"||key==="partyColorTheme"){const palettes=document.createElement("div");palettes.className="pulse-palette-grid";for(const [name,colors] of Object.entries(key==="partyColorTheme"?{"Class colors":["#ff9a89","#a9e0a4","#bad9ff","#c0a6f5"],Custom:["#e8edf7","#ffdc8b"]}:{...P.colorThemes,Custom:["#9ba4b8","#ffd078","#96daed","#e0d0f7"]})){const b=document.createElement("button");b.type="button";if(key==="partyColorTheme")b.dataset.partyPalette=name;else b.dataset.palette=name;const dots=document.createElement("span");dots.className="pulse-swatches";for(const color of colors){const dot=document.createElement("i");dot.style.backgroundColor=color;dots.append(dot);}b.append(dots,document.createTextNode(name));b.onclick=()=>void changed(key,name);palettes.append(b);}l.classList.add("pulse-native-choice");node.tabIndex=-1;node.setAttribute("aria-hidden","true");parent.append(palettes);}
+
 }
 function group(parent,title,description){const section=document.createElement("section"),h=document.createElement("h3"),p=document.createElement("p"),grid=document.createElement("div");section.className="pulse-group";section.dataset.controls="true";h.textContent=title;p.textContent=description;grid.className="pulse-settings";section.append(h);if(description)section.append(p);section.append(grid);parent.append(section);return grid;}
-function tab(name){activeTab=name;for(const [n,p] of panels)p.hidden=n!==name;for(const b of document.querySelectorAll(".pulse-tabs [role=tab]")){const on=b.dataset.tab===name;b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;}syncPreviewVisibility();engine.clear();clearPreviewQueue();if(ready)syncPreview();}
+function tab(name){if(activeTab!==name)document.querySelector(".pulse-editor").scrollTop=0;editingAnchor=false;activeTab=name;for(const [n,p] of panels)p.hidden=n!==name;for(const b of document.querySelectorAll(".pulse-tabs [role=tab]")){const on=b.dataset.tab===name;b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;}syncPreviewVisibility();engine.clear();clearPreviewQueue();if(ready)syncPreview();}
 function applyLook(name){
- if(!ready)return;
+ if(!ready)return;editingAnchor=false;
  prefs=name==="Combat Flow"?P.combatFlow(prefs):P.selectLook(prefs,name);
  update();clearPreviewQueue();engine.clear();void save(prefs);send();if(visible)sample(true);
 }
 function lookCard(name){
- const button=document.createElement("button"),swatch=document.createElement("span"),minor=document.createElement("span"),major=document.createElement("span"),label=document.createElement("b"),sub=document.createElement("small"),look=P.simplifyLook(P.preset(name));
- button.type="button";button.className="pulse-preset";button.dataset.preset=name;
+ const button=document.createElement("button"),swatch=document.createElement("span"),minor=document.createElement("span"),major=document.createElement("span"),label=document.createElement("b"),sub=document.createElement("small"),look=name==="Combat Flow"?P.combatFlow(P.preset("Impact")):P.simplifyLook(P.preset(name));
+ button.type="button";button.className="pulse-preset";button.dataset.preset=name;if(name==="Combat Flow")button.id="combat-flow";
  swatch.className="pulse-look-sample";swatch.style.fontFamily=P.fonts[look.font];swatch.style.fontWeight=look.weight;
  swatch.style.setProperty("--sample-normal",look.normalColor);swatch.style.setProperty("--sample-critical",look.criticalColor);
  minor.className="pulse-look-minor";minor.textContent=P.amountText(18420,look);
  major.className="pulse-look-major";major.textContent=P.amountText(864200,look);
- if(name==="Ascendant"&&P.effectAssets[look.effect]){const art=document.createElement("img");art.src=P.effectUrl(look.effect);art.alt="";swatch.append(art);}
+ if(name==="Ascendant"&&P.effectAssets[look.effect]){const art=document.createElement("img");art.src=P.effectUrl(look.effect);art.alt="";major.prepend(art);}
  swatch.append(minor,major);label.textContent=name;sub.textContent=styleSummary[name];
  button.append(swatch,label,sub);button.onclick=()=>applyLook(name);return button;
 }
 for(const [index,name] of tabs.entries()){
  const b=document.createElement("button");b.type="button";b.dataset.tab=name;b.id="pulse-tab-"+index;b.setAttribute("role","tab");b.setAttribute("aria-controls","pulse-panel-"+index);b.textContent=name;b.onclick=()=>tab(name);b.onkeydown=e=>{const delta=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(!delta&&!["Home","End"].includes(e.key))return;e.preventDefault();const i=e.key==="Home"?0:e.key==="End"?tabs.length-1:(index+delta+tabs.length)%tabs.length;tab(tabs[i]);$("pulse-tab-"+i).focus();};document.querySelector(".pulse-tabs").append(b);
  const section=document.createElement("section");section.id="pulse-panel-"+index;section.className="pulse-panel";section.setAttribute("role","tabpanel");section.setAttribute("aria-labelledby",b.id);
- if(name==="Personal"){
-  const gallery=document.createElement("section"),h=document.createElement("h3"),list=document.createElement("div"),note=document.createElement("p");gallery.className="pulse-group";h.textContent="Choose your style";list.className="pulse-presets";
-  for(const preset of P.featuredPresets)list.append(lookCard(preset));
-  note.id="pulse-custom-active";note.className="pulse-custom-active";note.textContent="Custom look · Save in Customize to reuse it.";note.hidden=true;
-  const flow=document.createElement("button");
-  flow.type="button";flow.id="combat-flow";flow.textContent="Combat Flow · vertical stack";
-  flow.title="Apply a spacious stack with full numbers, gold crits and a 3-second filtered outgoing damage readout";
-  flow.onclick=()=>applyLook("Combat Flow");
-  gallery.append(h,list,flow,note);section.append(gallery);
- }
  const specs=new Map(Object.values(schema).flat().map(s=>[s[0],s]));
- for(const [title,description,keys] of groups[name]){const grid=group(section,title,description);for(const key of keys)control(grid,specs.get(key));}
- if(name==="Personal")section.insertBefore(section.children[1],section.firstChild);
- if(name==="Customize"){
-  const custom=document.createElement("div");custom.className="pulse-group pulse-custom";custom.innerHTML='<h3>Saved looks</h3><div class="pulse-custom-row"><input id="pulse-custom-name" maxlength="32" placeholder="Preset name" aria-label="Preset name"><button type="button" id="pulse-custom-save">Save current</button></div><div class="pulse-custom-row"><select id="pulse-custom-list" aria-label="Saved looks"></select><button type="button" id="pulse-custom-load">Load</button><button type="button" id="pulse-custom-rename">Rename</button><button type="button" id="pulse-custom-delete">Delete</button></div>';section.append(custom);
+ for(const [title,description,keys] of groups[name]){
+  const grid=group(section,title,description);
+  if(title==="Appearance"&&name==="Personal"){
+   const gallery=document.createElement("div"),note=document.createElement("p");gallery.className="pulse-presets";for(const preset of [...P.featuredPresets,"Combat Flow"])gallery.append(lookCard(preset));note.id="pulse-custom-active";note.className="pulse-custom-active";note.textContent="Custom look";note.hidden=true;grid.before(gallery,note);
+  }
+  const colorKeys=name==="Personal"?["normalColor","criticalColor","strongColor","heavyColor"]:["partyNormalColor","partyCriticalColor"];
+  for(const key of keys.filter(k=>!colorKeys.includes(k)))control(grid,specs.get(key));
+  if(title==="Appearance"){const custom=document.createElement("details"),summary=document.createElement("summary"),colors=document.createElement("div");custom.id=name==="Personal"?"personal-colors":"party-colors";summary.textContent="Custom colors";colors.className="pulse-settings";custom.className="pulse-color-details";custom.open=false;custom.append(summary,colors);grid.append(custom);for(const key of colorKeys)control(colors,specs.get(key));}
  }
- if(name!=="Customize"){
-  const footer=document.createElement("div"),reset=document.createElement("button");footer.className="pulse-channel-footer";reset.type="button";reset.id=name==="Personal"?"reset-personal":"reset-party";reset.textContent=name==="Personal"?"Reset personal settings":"Reset party settings";
-  reset.onclick=()=>{if(!ready)return;prefs=P.resetChannel(prefs,name==="Personal"?"personal":"party");update();clearPreviewQueue();engine.clear();void save(prefs);send();if(visible)sample(true);};
-  footer.append(reset);section.append(footer);
- }
- if(name==="Party"){const note=document.createElement("p");note.className="pulse-scope";note.textContent="Damage highlights never change DPS Meter totals.";section.append(note);}
+ const prefix=name==="Personal"?"pulse-custom":"party-custom",custom=document.createElement("details");custom.className="pulse-group pulse-custom";custom.innerHTML='<summary>Saved looks</summary><div class="pulse-custom-row"><input id="'+prefix+'-name" maxlength="32" placeholder="Look name" aria-label="Look name"><button type="button" id="'+prefix+'-save">Save current</button></div><div class="pulse-custom-row"><select id="'+prefix+'-list" aria-label="Saved looks"></select><button type="button" id="'+prefix+'-load">Apply</button><button type="button" id="'+prefix+'-rename">Rename</button><button type="button" id="'+prefix+'-delete">Delete</button></div>';section.append(custom);
+ const footer=document.createElement("div"),reset=document.createElement("button");footer.className="pulse-channel-footer";reset.type="button";reset.id=name==="Personal"?"reset-personal":"reset-party";reset.textContent=name==="Personal"?"Reset personal settings":"Reset party settings";
+ reset.onclick=()=>{if(!ready)return;prefs=P.resetChannel(prefs,name==="Personal"?"personal":"party");update();clearPreviewQueue();engine.clear();void save(prefs);send();if(visible)sample(true);};
+ footer.append(reset);section.append(footer);
  $("panels").append(section);panels.set(name,section);
 }
+const shared=group($("pulse-shared"),...groups.Shared[0].slice(0,2));control(shared,schema.Shared[0]);
 tab("Personal");update();
+$("edit-anchor").onclick=()=>{editingAnchor=!editingAnchor;syncPreviewVisibility();if(editingAnchor)$("pulse-anchor").focus();};
 const anchor=$("pulse-anchor");
 function anchorPosition(x,y){
  prefs.flowAnchor=false;prefs.anchorX=Math.round(Math.max(5,Math.min(95,x)));prefs.anchorY=Math.round(Math.max(5,Math.min(95,y)));syncPreviewVisibility();
 }
 function anchorFromPointer(e){const r=preview.getBoundingClientRect();anchorPosition((e.clientX-r.left)/Math.max(1,r.width)*100,(e.clientY-r.top)/Math.max(1,r.height)*100);}
-function saveAnchor(){engine.clear();clearPreviewQueue();void save(prefs);send();if(visible)sample(true);}
+function saveAnchor(){prefs.preset="Custom";update();engine.clear();clearPreviewQueue();void save(prefs);send();if(visible)sample(true);}
 anchor.addEventListener("pointerdown",e=>{if(!ready||e.button!==0)return;e.preventDefault();movingAnchor=true;anchor.setPointerCapture(e.pointerId);anchorFromPointer(e);});
 anchor.addEventListener("pointermove",e=>{if(movingAnchor)anchorFromPointer(e);});
 anchor.addEventListener("pointerup",e=>{if(!movingAnchor)return;movingAnchor=false;anchorFromPointer(e);saveAnchor();});
 anchor.addEventListener("pointercancel",()=>{if(movingAnchor){movingAnchor=false;saveAnchor();}});
 anchor.addEventListener("lostpointercapture",()=>{if(movingAnchor){movingAnchor=false;saveAnchor();}});
 anchor.addEventListener("keydown",e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!ready||!d)return;e.preventDefault();const step=e.shiftKey?5:1;anchorPosition(prefs.anchorX+d[0]*step,P.anchorPercent(prefs)+d[1]*step);saveAnchor();});
-function refreshCustom(selected=""){const n=$("pulse-custom-list");n.replaceChildren(new Option("Select saved look",""));for(const x of customPresets)n.append(new Option(x.name,x.name));n.value=selected;}
-async function persistCustom(next,selected=""){try{await a2.storage.set("pulse-custom-presets",next);customPresets=next;refreshCustom(selected);}catch(e){status.textContent="Unable to save looks: "+String(e);}}
-$("pulse-custom-save").onclick=()=>{if(!ready)return;const name=$("pulse-custom-name").value.trim();if(!name||name.length>32||customPresets.some(x=>x.name===name)||customPresets.length>=16){status.textContent="Use a unique name (up to 16 saved looks).";return;}void persistCustom([...customPresets,{name,prefs:P.normalize(prefs)}],name);};
-$("pulse-custom-load").onclick=()=>{if(!ready)return;const x=customPresets.find(x=>x.name===$("pulse-custom-list").value);if(!x)return;prefs=P.selectLook(prefs,"Custom",x.prefs);update();clearPreviewQueue();engine.clear();void save(prefs);send();sample(true);};
-$("pulse-custom-rename").onclick=()=>{if(!ready)return;const old=$("pulse-custom-list").value,name=$("pulse-custom-name").value.trim();if(!old||!name||name.length>32||customPresets.some(x=>x.name===name))return;void persistCustom(customPresets.map(x=>x.name===old?{...x,name}:x),name);};
-$("pulse-custom-delete").onclick=()=>{if(!ready)return;const old=$("pulse-custom-list").value;if(old)void persistCustom(customPresets.filter(x=>x.name!==old));};refreshCustom();
+function setupLooks(isParty){
+ const prefix=isParty?"party-custom":"pulse-custom",storage=isParty?"pulse-party-presets":"pulse-custom-presets",list=()=>isParty?partyPresets:customPresets,field=suffix=>$(prefix+"-"+suffix);
+ function refresh(selected=""){const n=field("list");n.replaceChildren(new Option("Select saved look",""));for(const x of list())n.append(new Option(x.name,x.name));n.value=selected;}
+ let busy=false;
+ async function persist(next,selected=""){if(busy)return;busy=true;try{await a2.storage.set(storage,next);if(isParty)partyPresets=next;else customPresets=next;refresh(selected);}catch(e){status.textContent="Unable to save looks: "+String(e);}finally{busy=false;}}
+ field("save").onclick=()=>{if(!ready||busy)return;const name=field("name").value.trim();if(!name||name.length>32||list().some(x=>x.name===name)||list().length>=16){status.textContent="Use a unique name (up to 16 saved looks).";return;}void persist([...list(),{name,prefs:P.normalize(prefs)}],name);};
+ field("load").onclick=()=>{if(!ready)return;const x=list().find(x=>x.name===field("list").value);if(!x)return;prefs=isParty?P.selectPartyLook(prefs,x.prefs):P.selectLook(prefs,"Custom",x.prefs);update();clearPreviewQueue();engine.clear();void save(prefs);send();sample(true);};
+ field("rename").onclick=()=>{if(!ready||busy)return;const old=field("list").value,name=field("name").value.trim();if(!old||!name||name.length>32||list().some(x=>x.name===name))return;void persist(list().map(x=>x.name===old?{...x,name}:x),name);};
+ field("delete").onclick=()=>{if(!ready||busy)return;const old=field("list").value;if(old)void persist(list().filter(x=>x.name!==old));};refresh();return refresh;
+}
+const refreshCustom=setupLooks(false),refreshParty=setupLooks(true);
 for(const m of previewModes)$("preview-mode").append(new Option(m,m));
 $("preview-mode").onchange=e=>{mode=e.target.value;engine.clear();clearPreviewQueue();syncPreview();};$("preview-background").onchange=e=>preview.dataset.bg=e.target.value;
-$("preview-pause").onclick=()=>{paused=!paused;$("preview-pause").textContent=paused?"Resume":"Pause";$("preview-pause").setAttribute("aria-pressed",String(paused));$("preview-state").textContent=paused?"Preview paused · live effects stay active":"Simulated combat";$("preview-state").dataset.paused=String(paused);syncPreview();};$("preview-heavy").onclick=()=>sample(true);
+$("preview-pause").onclick=()=>{paused=!paused;$("preview-pause").textContent=paused?"Resume":"Pause";$("preview-pause").setAttribute("aria-pressed",String(paused));syncPreviewVisibility();$("preview-state").dataset.paused=String(paused);syncPreview();};$("preview-heavy").onclick=()=>sample(true);
 const iconIds=Object.keys(globalThis.CompanionSkillIndex?.byId||{}).filter(x=>/^\d+$/.test(x)).map(Number);
 function sample(force=false){
  if(!ready||!visible||document.hidden)return;
@@ -184,26 +205,26 @@ function sample(force=false){
  const h={amount:sustained?22000:n,skill:id,name:sustained?"Periodic skill":"Example skill",target:1,kind:"damage",at,
   crit:!sustained&&(force||mode==="Critical hits"||mode==="Exceptional hits"||k%7===2||k%7===6),dot:sustained,multi:rapid&&k%4===0?3:0};
  if(activeTab==="Party"){
-  if(prefs.partyMode==="Off")return;
+  const partyPrefs=demoPrefs();
   const ph={...h,party:true,actor,actorName,job:actor===10?"Sorcerer":"Ranger"};
-  if(!sustained&&(force||!partyPreview.model.players.has(actor+":"+actorName))){for(let i=0;i<8;i++)partyPreview.model.offer({...ph,amount:20000+i*7000},prefs);}
-  if(rapid&&k%3===0)for(let i=0;i<4;i++)partyPreview.hit({...ph,amount:Math.max(10000,Math.round(n/2)),dot:true},prefs);
-  else partyPreview.hit({...ph,amount:force?1286420:ph.amount},prefs);
+  if(!sustained&&(force||!partyPreview.model.players.has(actor+":"+actorName))){for(let i=0;i<8;i++)partyPreview.model.offer({...ph,amount:20000+i*7000},partyPrefs);}
+  if(rapid&&k%3===0)for(let i=0;i<4;i++)partyPreview.hit({...ph,amount:Math.max(10000,Math.round(n/2)),dot:true},partyPrefs);
+  else partyPreview.hit({...ph,amount:force?1286420:ph.amount},partyPrefs);
   return;
  }
- const demoPrefs={...prefs,adaptive:false};
- if(force||mode==="Manual"){previewRate.add(h,prefs);engine.hit(h,demoPrefs);return;}
+ const personalDemo={...effectivePulse(),adaptive:false};
+ if(force||mode==="Manual"){previewRate.add(h,prefs);engine.hit(h,personalDemo);return;}
  const hits=rapid&&k%3===0?Array.from({length:3},(_,i)=>({...h,amount:Math.round(n/3),at:h.at+i*8})): [h];
- for(const hit of hits){previewRate.add(hit,prefs);for(const output of buffer.push(hit,demoPrefs))previewEnqueue(output);}
+ for(const hit of hits){previewRate.add(hit,prefs);for(const output of buffer.push(hit,personalDemo))previewEnqueue(output);}
 }
 let lastSample=0;
 const samplePeriod=()=>({"Fast rotation":150,"Sustained damage":650,"Heavy hits":720}[mode]||420);
 function previewTick(){
  previewTimer=0;
- if(!ready||!visible||document.hidden||paused||mode==="Manual"||activeTab==="Party"&&prefs.partyMode==="Off")return;
+ if(!ready||!visible||document.hidden||paused||mode==="Manual")return;
  const now=Date.now();
  if(now-lastSample>=samplePeriod()){lastSample=now;sample();}
- for(const h of buffer.flush(prefs,now))previewEnqueue(h);
+ if(activeTab!=="Party")for(const h of buffer.flush(prefs,now))previewEnqueue(h);
  previewTimer=setTimeout(previewTick,P.previewWakeDelay(lastSample+samplePeriod(),buffer,prefs,Date.now()));
 }
 function syncPreview(){
@@ -252,6 +273,6 @@ a2.on("widget-message",({name,data})=>{if(!["floater","party-pulse"].includes(na
  if(Number.isSafeInteger(data.ack)&&data.ack<=seq){if(name==="party-pulse")partyAck=Math.max(partyAck,data.ack);else acknowledged=Math.max(acknowledged,data.ack);history=history.filter(h=>h.seq>(h.party?partyAck:acknowledged));}if(name==="floater"&&data.diagnostics){const d=data.diagnostics;const ms=Number.isFinite(d.meanMs)?Math.round(d.meanMs)+" ms":"—";$("pulse-diagnostics").textContent=`Decoded hit → animation submission: ${ms} average · ${d.shown} displayed/updated · ${d.suppressed} layout suppressions · ${d.dropped} render queue drops · ${d.peak} peak queue`;}});
 a2.on("game",v=>{if(v?.running===false){game=false;send();}});a2.on("visible",v=>{visible=v!==false;syncPreview();});document.addEventListener("visibilitychange",syncPreview);
 window.addEventListener("pagehide",()=>{clearTimeout(sizeSave);if(sizeSave)void save(prefs);cancelAnimationFrame(sliderFrame);clearTimeout(previewTimer);clearPreviewQueue();engine.destroy();},{once:true});
-(async()=>{await a2.ready();const saved=await a2.storage.get("pulse-prefs");prefs=P.restorePreferences(saved);customPresets=P.cleanCustom(await a2.storage.get("pulse-custom-presets"));refreshCustom();update();await a2.widgets.lock(prefs.lock);ready=true;if(saved&&saved.settingsVersion!==3)void save(prefs);document.body.dataset.pulseReady="true";update();syncPreview();window.reportAssistant?.("Waiting for personal damage");})().catch(e=>{status.textContent="Unable to load settings: "+String(e);});
+(async()=>{await a2.ready();const saved=await a2.storage.get("pulse-prefs");prefs=P.restorePreferences(saved);customPresets=P.cleanCustom(await a2.storage.get("pulse-custom-presets"));partyPresets=P.cleanCustom(await a2.storage.get("pulse-party-presets"));refreshCustom();refreshParty();update();await a2.widgets.lock(prefs.lock);ready=true;if(saved&&saved.settingsVersion!==3)void save(prefs);document.body.dataset.pulseReady="true";update();syncPreview();window.reportAssistant?.("Waiting for combat hits");})().catch(e=>{status.textContent="Unable to load settings: "+String(e);});
 
 

@@ -66,7 +66,13 @@ export function buildSettingsIndex(bundle){
     for(const group of groups.matchAll(/\["[^"]+","[^"]*",\[([^\]]+)\]\]/g)){
      for(const m of group[1].matchAll(/"([A-Za-z][A-Za-z0-9]*)"/g)){
       const key=m[1],label=labels.get(key);
-      if(label)add(tab,module,label,key==="overlay"||key==="lock"?key:"pulse-"+key);
+      if(label){
+       // The short visible labels are deliberately identical across channels.
+       // Search needs channel context so "personal impact shake" and "party
+       // impact shake" resolve to distinct controls, without changing UI labels.
+       const channel=key==="reducedMotion"?"":key.startsWith("party")?"Party ":"Personal ";
+       add(tab,module,channel+label,key==="overlay"||key==="lock"?key:"pulse-"+key);
+      }
      }
     }
    }

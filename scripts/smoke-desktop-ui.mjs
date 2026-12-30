@@ -249,7 +249,7 @@ try{
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();
  // Generated Pulse controls must resolve across tabs without changing preferences.
- await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('personal impact shake');await shell.locator('#quick-query').press('Enter');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('party impact shake');await shell.locator('#quick-results [aria-selected=true]').filter({hasText:'Party Impact shake'}).waitFor();await shell.locator('#quick-query').fill('personal impact shake');await shell.locator('#quick-results [aria-selected=true]').filter({hasText:'Personal Impact shake'}).waitFor();await shell.locator('#quick-query').press('Enter');
  const pulseSearch=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await pulseSearch.locator('body[data-pulse-ready="true"]').waitFor();
  await pulseSearch.locator('#pulse-shakeStrength:focus').waitFor({state:'visible'});
@@ -1376,8 +1376,26 @@ try{
  // DPS: the After combat section intentionally exposes both Return to Standby and
  // Keep results across map changes instead of hiding the latter behind a disclosure.
  // The direct Standby customization shortcut remains; Now Playing stays in Appearance.
- const budget={'cleric-helper':8,'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':17,'combat-pulse':22};
+ // Combat Pulse: preview, channel enable/lock, direct font/format/size/opacity,
+ // placement, animation and shared accessibility are separate decisions. A visual
+ // preset, palette or placement gallery is one mutually exclusive choice, not
+ // one decision per card; nested custom colors and saved looks are on demand.
+ // Enforce both a decision budget and a raw visible-control ceiling per channel.
+ const budget={'cleric-helper':8,'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':17,'combat-pulse':26};
  const counts={},regressionFailures=[];
+ async function pulseDecisionCount(frame){
+  return frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible').evaluateAll(nodes=>{
+   const groups=new Set();let standalone=0;
+   for(const node of nodes){
+    if(node.getAttribute('aria-hidden')==='true')continue;
+    const details=node.closest('details');
+    if(details&&node!==details.querySelector(':scope > summary'))continue;
+    const group=node.closest('.pulse-presets,.pulse-choice-grid,.pulse-palette-grid,.pulse-tabs');
+    if(group)groups.add(group);else standalone++;
+   }
+   return standalone+groups.size;
+  });
+ }
  function recordFailure(scope,error){
   const detail={scope,error:String(error?.stack||error)};
   regressionFailures.push(detail);console.error("FAIL "+scope+"\n"+detail.error);
@@ -1415,17 +1433,21 @@ try{
    assert(size&&size.width>=35&&size.height>=20,'Floater switch must not collapse');
    assert.equal(await frame.locator('#pulse-shakeStrength').inputValue(),'100');
    assert.equal(await toggle.getAttribute('role'),'switch');
-   assert.deepEqual(await frame.locator('.pulse-tabs [role=tab]').allTextContents(),['Personal','Party','Customize']);
+   assert.deepEqual(await frame.locator('.pulse-tabs [role=tab]').allTextContents(),['Personal','Party']);
    assert.deepEqual(await frame.locator('#preview-mode option').allTextContents(),['Normal combat','Fast rotation','Sustained damage','Critical hits','Heavy hits','Exceptional hits','Manual']);
    await frame.getByRole('tab',{name:'Party',exact:true}).click();
    // Opt-in teammate lane: a fresh user gets personal-only feedback, and
    // the party preview runs independently and follows all teammates.
-   assert.equal(await frame.locator('#pulse-partyMode').inputValue(),'Off');
+   assert.equal(await frame.locator('#pulse-partyMode').inputValue(),'Balanced');assert(!(await frame.locator('#pulse-partyEnabled').isChecked()));
    assert.equal(await frame.locator('#pulse-partySource').count(),0);
    assert.equal(await frame.locator('#pulse-partyName').count(),0);
    assert(await frame.locator('#personal-preview').isHidden());
-   await frame.locator('#pulse-partyMode').selectOption('Balanced');
+   await frame.locator('#pulse-partyEnabled').check();await frame.locator('#pulse-partyMode').selectOption('Balanced');
    assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'55');
+   await frame.locator('[data-party-palette="Custom"]').click();
+   assert(await frame.locator('#pulse-partyNormalColor').isVisible(),'Explicit custom palette exposes color controls');
+   await frame.locator('[data-party-palette="Class colors"]').click();
+   assert(await frame.locator('#pulse-partyNormalColor').isHidden(),'Class colors hide custom controls');
    await frame.locator('#preview-mode').selectOption('Manual');
    await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
    await frame.locator('#party-preview .party-pulse-hit').first().waitFor();
@@ -1450,6 +1472,13 @@ try{
     }finally{party.clear();personal.destroy();partyStage.remove();personalStage.remove();}
    });
    assert.deepEqual(sustained,{partyAmount:'66,000',partyCount:'×3',partySkill:'Periodic skill',personalCount:'×3'});
+   const oldPersonalFont=await frame.locator('#pulse-font').inputValue();
+   await frame.locator('#pulse-partyFont').selectOption('Qahiri');
+   await frame.locator('#pulse-partyFormat').selectOption('Compact');
+   await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
+   assert.equal(await frame.locator('#pulse-font').inputValue(),oldPersonalFont);
+   assert.equal(await frame.locator('#party-preview .party-pulse-hit strong').first().textContent(),'1.3M');
+   await frame.locator('#pulse-partyFont').selectOption('Google Sans');await frame.locator('#pulse-partyFormat').selectOption('Full');
    const oldPersonalShake=await frame.locator('#pulse-shakeStrength').inputValue();
    await frame.locator('#pulse-partyShake').fill('165');await frame.locator('#pulse-partyShake').dispatchEvent('change');
    assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'165');
@@ -1462,8 +1491,8 @@ try{
    await frame.getByRole('tab',{name:'Party',exact:true}).click();
    assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'165','Personal reset must preserve party shake');
    await frame.getByRole('tab',{name:'Personal',exact:true}).click();
-   assert.equal(await frame.locator('.pulse-preset').count(),3);
-   assert.deepEqual(await frame.locator('.pulse-preset').evaluateAll(nodes=>nodes.map(n=>n.dataset.preset)),['Precision','Impact','Ascendant']);
+   assert.equal(await frame.locator('.pulse-preset').count(),4);
+   assert.deepEqual(await frame.locator('.pulse-preset').evaluateAll(nodes=>nodes.map(n=>n.dataset.preset)),['Precision','Impact','Ascendant','Combat Flow']);
    await frame.locator('[data-preset="Impact"]').click();
    await frame.locator('#pulse-shakeStrength').fill('110');await frame.locator('#pulse-shakeStrength').dispatchEvent('change');
    await frame.getByRole('tab',{name:'Party',exact:true}).click();
@@ -1471,16 +1500,24 @@ try{
    assert.equal(await frame.locator('#pulse-partyMode').inputValue(),'Balanced');
    assert.equal(await frame.locator('#pulse-partyShake').inputValue(),'55');
    assert.equal(await frame.locator('#pulse-shakeStrength').inputValue(),'110','Party reset must preserve personal shake');
-   await frame.locator('#pulse-partyMode').selectOption('Off');assert(await frame.locator('#party-preview').isHidden());
-   await frame.getByRole('tab',{name:'Customize',exact:true}).click();
+   await frame.locator('#pulse-partyMode').selectOption('Frequent');await frame.locator('#pulse-partyEnabled').uncheck();assert(await frame.locator('#party-preview').isVisible());assert.equal(await frame.locator('#pulse-partyMode').inputValue(),'Frequent');await frame.locator('#pulse-partyEnabled').check();assert.equal(await frame.locator('#pulse-partyMode').inputValue(),'Frequent');await frame.locator('#pulse-partyEnabled').uncheck();
+   await frame.getByRole('tab',{name:'Personal',exact:true}).click();
    assert.equal(await frame.locator('#pulse-displayMode').inputValue(),'Dynamic');
    assert.equal(await frame.locator('#pulse-format').inputValue(),'Compact');
+   assert.deepEqual(await frame.locator('#pulse-font option').allTextContents(),['Google Sans','Chakra Petch','Jersey 15','Qahiri','Rationale','Sniglet']);
+   assert(await frame.locator('#preview').evaluate(async()=>{
+    const P=globalThis.CombatPulse;
+    const loaded=await Promise.all(Object.values(P.fontFaces).map(([face,weight])=>document.fonts.load(weight+' 24px '+face,'0123456789,.KMB×')));
+    return loaded.every(faces=>faces.length===1&&faces[0].status==='loaded');
+   }),'All six Combat Pulse fonts load offline');
+
    for(const removed of ['spacing','precision','separator','iconOpacity','iconGap','iconBorder','iconMode','iconSide','criticalScale','weight','italic','overlapMode','maxVisible','groupMs','partySide','partyY','effectTier','distance','critOnly','heavyOnly','hitBreakdown','separateRegions','healing','incoming','abyss','pvp','dot','summon','exclude','minDamage','damageFilter','group','emphasis','glow','effectIntensity','skillName','backMark','iconScale','partySource','partyName','anchorX','anchorY'])assert.equal(await frame.locator('#pulse-'+removed).count(),0,removed);
-   await frame.locator('#pulse-colorTheme').selectOption('High contrast');assert(await frame.locator('#pulse-normalColor').isHidden());
-   await frame.locator('#pulse-colorTheme').selectOption('Custom');assert(await frame.locator('#pulse-normalColor').isVisible());
+   assert.equal(await frame.locator('#personal-colors').evaluate(node=>node.open),false,'Custom colors start collapsed');
+   await frame.locator('[data-palette="High contrast"]').click();assert(await frame.locator('#pulse-normalColor').isHidden());
+   await frame.locator('[data-palette="Custom"]').click();assert(await frame.locator('#pulse-normalColor').isVisible());
    await frame.getByRole('tab',{name:'Personal',exact:true}).click();
    await frame.locator('#combat-flow').click();
-   await frame.getByRole('tab',{name:'Customize',exact:true}).click();
+   await frame.getByRole('tab',{name:'Personal',exact:true}).click();
    assert.equal(await frame.locator('#pulse-displayMode').inputValue(),'Fixed — Stack');
    assert.equal(await frame.locator('#pulse-stackSpacing').inputValue(),'Spacious');
    assert(await frame.locator('#pulse-showRate').isChecked());
@@ -1501,6 +1538,7 @@ try{
    await frame.getByRole('button',{name:'Test heavy hit',exact:true}).click();
    await frame.locator('#preview .pulse-fx').first().waitFor({state:'attached'});
    await frame.locator('#preview .pulse-fx').first().evaluate(img=>img.decode());
+   assert(await frame.locator('#preview .pulse-fx').first().evaluate(img=>img.parentElement.classList.contains('pulse-text')&&!!img.parentElement.querySelector('.pulse-number')),'Effect anchored to damage number');
    await page.waitForTimeout(190);
    await preview(frame.locator('.pulse-preview-card'),{path:path.join(output,'combat-pulse-impact-art.png')});
    const stackResult=await frame.locator('#preview').evaluate(async()=>{
@@ -1572,8 +1610,8 @@ try{
    assert.equal(fixedSafety.length,3);assert.ok(fixedSafety.every(x=>x.count===1&&x.x==='260px'&&x.y==='162px'),'Fixed replace must use identical anchor: '+JSON.stringify(fixedSafety));
    assert(motionSafety.peak>=2,'Motion fixture failed to produce concurrent hits: '+JSON.stringify(motionSafety));
    assert.equal(motionSafety.overlaps,0,'Moving damage labels must not collide: '+JSON.stringify(motionSafety));
-   await frame.getByRole('tab',{name:'Customize',exact:true}).click();
-   await frame.locator("#pulse-displayMode").selectOption("Fixed — Stack");
+   await frame.getByRole('tab',{name:'Personal',exact:true}).click();
+   await frame.locator('[data-placement="Fixed — Stack"]').click();await frame.locator("#edit-anchor").click();
    assert(await frame.locator("#pulse-anchor").isVisible());assert(await frame.locator("#pulse-layout").isHidden());
    const marker=frame.locator("#pulse-anchor");const initialAnchor=await marker.getAttribute("aria-label");
    await marker.press("ArrowLeft");assert.notEqual(await marker.getAttribute("aria-label"),initialAnchor);
@@ -1581,7 +1619,7 @@ try{
    await page.mouse.move(anchorRect.x+anchorRect.width/2,anchorRect.y+anchorRect.height/2);
    await page.mouse.down();await page.mouse.move(stageRect.x+stageRect.width*.65,stageRect.y+stageRect.height*.70,{steps:4});await page.mouse.up();
    assert.match(await marker.getAttribute("aria-label"),/65% horizontal, 70% vertical/);
-   await frame.locator("#pulse-displayMode").selectOption("Dynamic");
+   await frame.locator('[data-placement="Dynamic"]').click();
    assert(await frame.locator("#pulse-anchor").isHidden());assert(await frame.locator("#pulse-layout").isVisible());
    assert.equal(await frame.locator('#pulse-glow').count(),0);
    await frame.locator('#preview-mode').selectOption('Normal combat');
@@ -1664,6 +1702,15 @@ try{
    assert(await frame.getByRole('button',{name:'Customize Standby Card ›',exact:true}).isVisible(),'Standby customization shortcut must remain accessible');
    assert(await frame.locator('#nowPlaying').isHidden(),'Music opt-in belongs in Standby appearance, not primary overlay settings');
   }
+  let partyControlBudget=null;
+  if(name==='combat-pulse'){
+   await frame.getByRole('tab',{name:'Party',exact:true}).click();
+   const visible=await frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible').count();
+   const decisions=await pulseDecisionCount(frame);
+   partyControlBudget={visible,decisions,visibleLimit:27,decisionLimit:24};
+   assert(decisions>0&&decisions<=24&&visible<=27,'Party Pulse control budget: '+JSON.stringify(partyControlBudget));
+   await frame.getByRole('tab',{name:'Personal',exact:true}).click();
+  }
   const primary=frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible');
   const count=await primary.count();
   const duplicateIds=await frame.locator("body").evaluate(body=>{
@@ -1675,9 +1722,11 @@ try{
   });
   assert.deepEqual(duplicateIds,[],name+" controls should have one owner");
   const controls=await primary.evaluateAll(nodes=>nodes.map(node=>({tag:node.tagName,id:node.id||null,label:(node.getAttribute("aria-label")||node.closest("label")?.innerText||node.textContent||node.getAttribute("title")||"").trim().slice(0,140),disabled:!!node.disabled})));
-  counts[name]={visible:count,limit:budget[name],fixture:'isolated assistant (not whole workspace)',decisionCount:null,controls};
+  const decisions=name==='combat-pulse'?await pulseDecisionCount(frame):count;
+  counts[name]={visible:count,limit:budget[name],fixture:'isolated assistant (not whole workspace)',decisionCount:decisions,controls,...(partyControlBudget?{party:partyControlBudget,visibleLimit:40}:{})};
   fs.writeFileSync(path.join(output,'control-counts.json'),JSON.stringify(counts,null,2));
-  assert(count>0&&count<=budget[name],name+' has '+count+' primary controls. Document the use case before raising its budget.');
+  assert(decisions>0&&decisions<=budget[name],name+' has '+decisions+' primary decisions ('+count+' visible controls). Document the use case before raising its budget.');
+  if(name==='combat-pulse')assert(count<=40,'Personal Pulse visible-control ceiling: '+count);
   await preview(page,{path:path.join(output,name+'.png'),fullPage:true});
   await page.setViewportSize({width:680,height:950});await page.waitForTimeout(250);await check();
   const grid=frame.locator('.layout-grid').first();
