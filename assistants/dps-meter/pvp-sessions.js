@@ -2,7 +2,7 @@ const PvpSessions=(()=>{
  const kinds=["kill","death","assist"],zero=()=>({kill:0,death:0,assist:0});
  const timeout=v=>[1,3,5,10,15,30].includes(Number(v))?Number(v):5;
  const identity=c=>{const n=typeof c?.name==="string"?c.name.trim().slice(0,100):"",s=c?.serverId;return n&&(typeof s==="number"&&Number.isFinite(s)&&s>0||typeof s==="string"&&s.trim()&&s!=="0")?JSON.stringify([String(s),n]):null;};
- const location=x=>x>=20&&x<=23?"Abyss":x?"Map "+x:"Unknown location";
+ const location=x=>x===190?"Abyss Outland":x>=20&&x<=23?"Abyss":x?"Map "+x:"Unknown location";
  function create(saved=null){
   if(saved!==null&&(!saved||saved.version!==1||!Array.isArray(saved.profiles)||!Array.isArray(saved.sessions)||!Array.isArray(saved.seen)))throw Error("Invalid PvP history; existing data was not overwritten.");
   const data=saved||{version:1,profiles:[],sessions:[],seen:[]};
@@ -27,6 +27,7 @@ const PvpSessions=(()=>{
    // Only legacy events with neither field may use current telemetry.
    const explicit=Object.hasOwn(e,"mapId")||Object.hasOwn(e,"map_id"),raw=Object.hasOwn(e,"mapId")?e.mapId:e.map_id;
    const eventMap=explicit?(Number.isSafeInteger(raw)&&raw>0?raw:null):map;
+   if(eventMap===190&&e.kind==="assist")return false;
    expire(e.at,minutes);
    if(active&&active.map!==eventMap)end();
    let p=profile();
