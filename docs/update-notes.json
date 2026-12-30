@@ -956,7 +956,7 @@
   "1.16.3": [
     {
       "where": "DPS Meter",
-      "change": "More reliable party coverage, training dummy capture and boss predictions; All Players can display up to 32 nearby players."
+      "change": "More reliable party and dummy capture, solo-instance coverage and boss predictions; All Players shows up to 32 nearby players."
     },
     {
       "where": "PvE Stat Check & Player Details",
@@ -964,7 +964,7 @@
     },
     {
       "where": "Combat History",
-      "change": "Improved save recovery, backup validation, personal record safeguards and clearing saved and pending encounters."
+      "change": "Preserve valid truncated backups and recover encounter history safely; clearing pending records removes duplicate copies."
     },
     {
       "where": "Abyss PvP",
@@ -972,7 +972,7 @@
     },
     {
       "where": "Companion overlays & timers",
-      "change": "Improved standby interaction, overdue boss status and assistant lifecycle safeguards. Update success is confirmed after restarting, independently of release-check availability."
+      "change": "Improved standby, timers and assistant reliability. Restart confirms update success independently of the latest-release check."
     }
   ]
 }
