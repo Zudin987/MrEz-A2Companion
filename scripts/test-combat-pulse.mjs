@@ -440,3 +440,13 @@ assert.equal(P.setPartyFrequency(disabled,"Balanced").partyMode,"Off");
 assert.equal(P.normalize({partyNormalColor:"url(x)",partyFont:"bad"}).partyNormalColor,P.base.partyNormalColor);
 assert(pulseSource.includes("cluster.prepend(fx)")&&pulseSource.includes("item.nodes.cluster.prepend(layer)"));
 console.log("PASS independent party appearance, retained frequency, saved looks and effect anchoring");
+
+// Search must retain channel context after the visible controls were standardized.
+{
+ const {buildSettingsIndex}=await import("./ux-settings-index.mjs");
+ const {fileURLToPath}=await import("node:url");
+ const rows=buildSettingsIndex(fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");
+ const matches=q=>rows.filter(r=>q.split(" ").every(word=>(r.name+" "+r.desc).toLowerCase().includes(word))).map(r=>r.task);
+ for(const [query,id] of [["personal impact shake","pulse-shakeStrength"],["party impact shake","pulse-partyShake"],["personal font","pulse-font"],["party font","pulse-partyFont"],["personal lock overlay","lock"],["party lock overlay","pulse-partyLock"],["party enable overlay","pulse-partyEnabled"]])assert.deepEqual(matches(query),["control-id:"+id],query);
+}
+console.log("PASS scoped Personal and Party settings search");

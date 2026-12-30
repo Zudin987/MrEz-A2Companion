@@ -249,7 +249,7 @@ try{
  assert.equal(await shell.locator('#quick-query').getAttribute('aria-activedescendant'),await shell.locator('#quick-results [aria-selected=true]').getAttribute('id'));
  await shell.locator('#quick-query').press('Enter');await shell.locator('#performance h1').waitFor();
  // Generated Pulse controls must resolve across tabs without changing preferences.
- await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('personal impact shake');await shell.locator('#quick-query').press('Enter');
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('party impact shake');await shell.locator('#quick-results [aria-selected=true]').filter({hasText:'Party Impact shake'}).waitFor();await shell.locator('#quick-query').fill('personal impact shake');await shell.locator('#quick-results [aria-selected=true]').filter({hasText:'Personal Impact shake'}).waitFor();await shell.locator('#quick-query').press('Enter');
  const pulseSearch=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await pulseSearch.locator('body[data-pulse-ready="true"]').waitFor();
  await pulseSearch.locator('#pulse-shakeStrength:focus').waitFor({state:'visible'});
