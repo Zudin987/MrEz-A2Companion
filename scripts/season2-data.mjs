@@ -88,6 +88,12 @@ export function applySeason2Data(upstream){
   }
   fs.writeFileSync(file,JSON.stringify(table,null,2)+'\n');
  }
+ // Global Dec 30 skill-effect labels, independently confirmed by aion2-combat-meter #55.
+ // Metadata names only, not stack/damage or player classification logic.
+ const cloudFile=path.join(upstream,'src/data/i18n/abnormals/en.json');
+ const cloud=JSON.parse(fs.readFileSync(cloudFile,'utf8'));
+ for(let i=1;i<=12;i++)cloud[String(162200000+i)]=`Cursed Cloud [${i<=5||i===9?'Player':'NPC'}]`;
+ fs.writeFileSync(cloudFile,JSON.stringify(cloud,null,2)+'\n');
  // December dungeon metadata: Emon is the final encounter, not Pydeon/Ellyde.
  // Preserve the older Emon ID and add the stage-specific and Bakarma variants.
  const bossesFile=path.join(upstream,'src/data/dungeon_bosses.json');

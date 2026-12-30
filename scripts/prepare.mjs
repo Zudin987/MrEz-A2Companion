@@ -2413,6 +2413,14 @@ prepared.set('src-tauri/src/companion_analytics.rs',fs.readFileSync(path.join(ro
 prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::companion_updates::start(app.handle().clone());','            crate::companion_updates::start(app.handle().clone());\n            #[cfg(feature = "online")]\n            crate::companion_analytics::start(app.handle().clone());','analytics startup'));
 prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::companion_updates::companion_update_status,','            crate::companion_updates::companion_update_status,\n            #[cfg(feature = "online")]\n            crate::companion_analytics::companion_analytics_consent,','analytics consent command'));
 prepared.set(dataPath,replaceOnce(prepared.get(dataPath),'    pub fn append_damage(&self, pdp: ParsedDamagePacket) {','    pub fn append_damage(&self, pdp: ParsedDamagePacket) {\n        #[cfg(feature = "online")]\n        crate::companion_analytics::note_damage();','local analytics combat deferral'));
+// Global Dec 30 late compatibility fixes, applied after the other capture patches.
+import {applyOutlandFollowup} from './outland-followup.mjs';
+const deathRecapPath='src-tauri/src/combat/death_recap.rs';
+const outlandPatch=applyOutlandFollowup(prepared.get(dataPath),prepared.get(streamPath),
+    prepared.get(deathRecapPath)||fs.readFileSync(path.join(upstream,deathRecapPath),'utf8').replace(/\r\n/g,'\n'),replaceOnce);
+prepared.set(dataPath,outlandPatch.data);
+prepared.set(streamPath,outlandPatch.stream);
+prepared.set(deathRecapPath,outlandPatch.recap);
 brandRuntime(upstream,prepared);
 // A successful close response must mean the Windows surface was actually hidden.
 const checkedClosePath="src-tauri/src/plugins/widgets.rs";
