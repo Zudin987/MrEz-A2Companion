@@ -668,7 +668,7 @@ try{
  await selectTimerView('elyos');
  await timers.getByRole('button',{name:'Pin Rotten Kutar',exact:true}).click();
  await selectTimerView('pinned');
- assert.deepEqual(await pinnedNames(),[...defaultTimerNames,'Rotten Kutar'].sort());
+ assert.deepEqual(await pinnedNames(),[...defaultTimerNames,...dec30TimerNames.filter(name=>name!=='Abyss Outland'),'Rotten Kutar'].sort());
  await route('performance');
  const perf=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await shell.evaluate(()=>testPluginEvent({plugin:'performance-monitor',event:'companionPerformance',data:{
