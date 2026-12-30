@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
-import worker,{validate,UPSERT,SUMMARY} from "../analytics/worker.mjs";
+// Cloudflare forbids random generation at module scope, unlike Node.
+const originalUUID=crypto.randomUUID;
+let loaded=false,uuidCalls=0;
+crypto.randomUUID=function(){
+  assert(loaded,"Worker must not generate randomness during module initialization");
+  uuidCalls++;
+  return originalUUID.call(this);
+};
+const {default:worker,validate,UPSERT,SUMMARY}=await import("../analytics/worker.mjs");
+loaded=true;
+assert.equal(uuidCalls,0);
+
 const db=new DatabaseSync(":memory:");
 db.exec(readFileSync(new URL("../analytics/schema.sql",import.meta.url),"utf8"));
 const binding={prepare(sql){return {bind(...args){return {async run(){return db.prepare(sql).run(...args)},all(){return db.prepare(sql).all(...args)}}}}},async batch(statements){return statements.map(s=>({results:s.all()}))}};
@@ -14,6 +25,8 @@ assert.equal(validate(good),true);
 for(const value of [null,[],{...good,name:"never"},{...good,id:"0".repeat(32)},{...good,id:"A".repeat(32)},{...good,assistants:1024},{...good,assistants:1.5},{...good,version:"<script>"},{...good,version:"01.2.3"}]) assert.equal(Boolean(validate(value)),false);
 assert.equal((await worker.fetch(new Request(base+"/dashboard"),env)).status,401);
 assert.equal((await worker.fetch(access(),{...env,DASHBOARD_PASSWORD:""})).status,401);
+assert.equal(uuidCalls,1,"Generate one salt lazily and reuse across requests");
+crypto.randomUUID=originalUUID;
 assert.equal((await worker.fetch(report(),{...env,INSTALLATION_SALT:""})).status,503);
 assert.equal((await worker.fetch(report({...good,extra:"x".repeat(1000)}),env)).status,400);
 assert.equal((await worker.fetch(report(good,{"Content-Type":"text/plain"}),env)).status,400);

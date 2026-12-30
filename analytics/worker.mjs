@@ -19,8 +19,12 @@ async function validAdmin(request,env) {
 }
 // Local best-effort protection in addition to Cloudflare's edge limits.
 // No IP is persisted; isolate-local salted keys expire and the map is bounded.
-const salt=crypto.randomUUID(), buckets=new Map();
+// Workers prohibit generating random values during module initialization.
+// Initialize once, synchronously inside the first request handler instead.
+let salt;
+const buckets=new Map();
 async function allowed(request,scope,limit) {
+  salt ??= crypto.randomUUID();
   const now=Math.floor(Date.now()/60000);
   const key=await digest(salt+":"+scope+":"+now+":"+(request.headers.get("CF-Connecting-IP")||"unknown"));
   if(buckets.size>=4096) {
