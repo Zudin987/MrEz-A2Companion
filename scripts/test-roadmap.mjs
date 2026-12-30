@@ -221,16 +221,16 @@ for(const [side,prefix,three,six,extra] of [
   assert.deepEqual(Array.from(timerPresetData.items.filter(i=>i.side===side&&i.respawnHours===hours),i=>i.id).sort(),ids(expected).sort());
  }
  const recommended=pinsFor(side),minmax=pinsFor("minmax-"+side);
- assert.equal(recommended.length,13);
- assert.equal(minmax.length,20);
+ assert.equal(recommended.length,18);
+ assert.equal(minmax.length,26);
  assert.equal(new Set(minmax).size,minmax.length);
- assert.deepEqual(minmax.filter(id=>!recommended.includes(id)).sort(),ids(extra).sort());
+ assert.deepEqual(minmax.filter(id=>!recommended.includes(id)).sort(),[...ids(extra),"abyss-outland"].sort());
  assert(recommended.every(id=>minmax.includes(id)));
  assert(minmax.filter(id=>/^field:(101|111)/.test(id)).every(id=>id.startsWith("field:"+prefix)));
 }
 assert.deepEqual(pinsFor("minimal"),["festival-elyos","invasion-elyos"]);
 assert.deepEqual(pinsFor("all"),Array.from(timerPresetData.items,i=>i.id));
-console.log("PASS faction Minmax timer presets include exactly Recommended plus all 3h/6h bosses");
+console.log("PASS faction Minmax timer presets include Recommended plus all 3h/6h bosses and Outland");
 
 
 // Automatic groups must never fall back to a time-gap estimate for modern records.
