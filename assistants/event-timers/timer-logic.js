@@ -69,6 +69,20 @@ const TimerLogic = (() => {
     if (info.at <= now) return info.seen>=info.at?{label:"Dead",source,seen:info.seen,dead:true}:{at:info.at,label:"Due", source:source + " · awaiting update", seen:info.seen,active:now-info.at<=180_000};
     return {at:info.at, source, seen:info.seen,dead:true};
   }
+  // Never manufacture an active duration from a schedule, nor let an incomplete
+  // two-spawn Nahma report hide the other possible spawn.
+  function middleBossState(reports,next,now,game){
+    if(game){
+      const recent=reports.filter(r=>r&&r.seen<=now+30000&&now-r.seen<=45000&&r.state==="up");
+      if(recent.length)return {label:"Alive",source:"Game map",active:true,seen:Math.max(...recent.map(r=>r.seen))};
+      const dead=reports.filter(r=>r&&r.state==="dead"&&r.seen<=now+30000&&now-r.seen<=DAY&&Number.isFinite(r.at)&&r.at>=now-8000&&r.at>r.seen);
+      if(dead.length&&dead.length===reports.length){
+        const r=dead.reduce((a,b)=>a.at<=b.at?a:b);
+        return {at:r.at,label:r.at<=now?"Scheduled start":null,source:"Game map",active:false,seen:r.seen};
+      }
+    }
+    return {at:next.at,label:next.at<=now?"Scheduled start":null,source:"Server schedule",active:false};
+  }
   // Scheduled invasion windows are opportunities, never confirmed openings.
   function invasionState(event,zone,now,confirmed){
     if(confirmed?.id===event.id&&confirmed.at<=now&&confirmed.end>now)return {at:confirmed.at,end:confirmed.end,label:countdown(confirmed.end,now),source:"Game confirmed",active:true};
@@ -100,5 +114,5 @@ const TimerLogic = (() => {
       i.side===side&&(/^field:(101|111)02[1-4]$/.test(i.id)||
         minmax&&i.id.startsWith("field:")&&(i.respawnHours===3||i.respawnHours===6))).map(i=>i.id)])];
   }
-  return {presetPins,timezone, nextOf, siegeState, observation, worldBoss, countdown,reminderPhase,showReminder,bossVisible,invasionState,countdownDeadline};
+  return {presetPins,timezone, nextOf, siegeState, observation, worldBoss, middleBossState, countdown,reminderPhase,showReminder,bossVisible,invasionState,countdownDeadline};
 })();
