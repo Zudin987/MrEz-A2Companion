@@ -840,7 +840,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         Some(draft.finish())
     }
     pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
- data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            inner.companion_objective_focus=None;\n            if let Some(m)=inner.companion_meter.as_mut(){m.clear();}','meter zone reset');
+ data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            inner.companion_objective_focus=None;\n            if let Some(m)=inner.companion_meter.as_mut(){if from==Some(map_id)&&companion_meter::dungeon_map(map_id){m.same_map_load(now_ms());}else{m.clear();}}','meter zone reset');
  data=replaceOnce(data,'        self.capture_own_hit(&inner, &pdp, resolved);',`        // Only selected-scope observed damage to a known PvE entity, including training dummies. The
         // disabled path is a single Option check; no strings or maps allocated.
         if inner.companion_meter.is_some() && inner.mob_storage.contains_key(&target_id)
@@ -1141,7 +1141,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  prepared.set(pluginPath,plugins);
  const menusPath='src-tauri/src/game_menus.rs';
  let menus=prepared.get(menusPath)||fs.readFileSync(path.join(upstream,menusPath),'utf8').replace(/\r\n/g,'\n');
- menus=replaceOnce(menus,'pub fn apply(app: &tauri::AppHandle) {','pub(crate) fn menu_hides(app:&tauri::AppHandle,label:&str)->bool {\n    if crate::plugins::companion_party_notifications::overlays_hidden(){return true;}\n    if crate::layout::editing(){return false;}\n    if label=="pw_objective-tracker_tracked-objectives" && combat_meter_visible(app){return true;}\n    if matches!(label,"pw_dps-meter_meter"|"pw_objective-tracker_tracked-objectives"){return combat_menu_hides(menu_open(),crate::plugins::shows_in_menus(app,"pw_dps-meter_meter"),COMBAT_PROTECTED.load(Ordering::Relaxed),loot_voting_active());}\n    menu_open() && (crate::plugins::is_plugin_window(label)||crate::plugins::widgets::parse_label(label).is_some()) && !crate::plugins::shows_in_menus(app,label)\n}\npub(crate) fn hold_for_menu(window:&tauri::WebviewWindow){\n    crate::platform::window::hide_in_place(window);\n    let mut list=hidden().lock().unwrap_or_else(|p|p.into_inner());\n    if !list.iter().any(|label| label==window.label()){list.push(window.label().to_string());}\n}\npub fn apply(app: &tauri::AppHandle) {','per-assistant menu policy');
+ menus=replaceOnce(menus,'pub fn apply(app: &tauri::AppHandle) {','pub(crate) fn menu_hides(app:&tauri::AppHandle,label:&str)->bool {\n    if crate::plugins::companion_party_notifications::overlays_hidden(){return true;}\n    if crate::layout::editing(){return false;}\n    if label=="pw_objective-tracker_tracked-objectives" && combat_meter_visible(app){return true;}\n    if matches!(label,"pw_dps-meter_meter"|"pw_objective-tracker_tracked-objectives"){return combat_menu_hides(menu_open(),crate::plugins::shows_in_menus(app,"pw_dps-meter_meter"),COMBAT_PROTECTED.load(Ordering::Relaxed),loot_voting_active());}\n    menu_open() && (crate::plugins::is_plugin_window(label)||crate::plugins::widgets::parse_label(label).is_some()) && !crate::plugins::shows_in_menus(app,label)\n}\npub(crate) fn hold_for_menu(window:&tauri::WebviewWindow){\n    crate::platform::window::hide_in_place(window);\n    let mut list=hidden().lock().unwrap_or_else(|p|p.into_inner());\n    if !list.iter().any(|label| label==window.label()){if window.label()==\"pw_dps-meter_meter\"{tracing::debug!(\"DPS meter: menu visibility hold\");}list.push(window.label().to_string());}\n}\npub fn apply(app: &tauri::AppHandle) {','per-assistant menu policy');
  menus=replaceFunction(menus,'pub fn apply(app: &tauri::AppHandle) {','#[cfg(test)]',[
  'pub fn apply(app: &tauri::AppHandle) {',
  '    let old=std::mem::take(&mut *hidden().lock().unwrap_or_else(|p|p.into_inner()));',
@@ -1156,6 +1156,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  '            if crate::app::widget_needs_focus_hold(app,&label){crate::app::hold_widget_for_focus(&window);continue;}',
  '        }',
  '        if !crate::platform::window::reveal_in_place(&window){crate::platform::window::show_on_top_without_focus(&window);}',
+ '        if label=="pw_dps-meter_meter"{tracing::debug!(visible=?window.is_visible(),"DPS meter: menu visibility released");}',
  '    }',
  '    {let mut list=hidden().lock().unwrap_or_else(|p|p.into_inner());for label in keep{if !list.contains(&label){list.push(label);}}}',
  '    for window in crate::layout::pieces(app){',
@@ -2441,6 +2442,48 @@ const outlandPatch=applyOutlandFollowup(prepared.get(dataPath),prepared.get(stre
 prepared.set(dataPath,outlandPatch.data);
 prepared.set(streamPath,outlandPatch.stream);
 prepared.set(deathRecapPath,outlandPatch.recap);
+// Dec 31 follow-up; bounded existing capture and overlay paths.
+{
+ let d=prepared.get(dataPath);
+ d=replaceOnce(d,'        // Not damage: a spirit and its owner naming each other.',`
+        // Heal-only NPC skills from the client effect table (Skeeve Dec 30).
+        if inner.companion_mode && inner.mob_storage.contains_key(&target_id)
+            && matches!(skill_code, 1000790 | 1001030 | 1001040 | 1001300 | 1010000 | 1214460 | 1215920 | 1216080 | 1216230 | 1216330 | 1216620 | 1216860 | 1217320 | 1217460 | 1217980 | 1218745 | 1219045 | 1220140 | 1220570 | 1221490 | 1221760 | 1222670 | 1222790 | 1223030 | 1223520 | 1223750 | 1224365 | 1224410 | 1224730 | 1225210 | 1225330 | 1225370 | 1226010 | 1227100 | 1227650 | 1228850 | 1232230 | 1233020 | 1235120 | 1236460 | 1237140 | 1238550 | 1239620 | 1240580 | 1241230 | 1242730 | 1242900 | 1243520 | 1243580 | 1500290 | 1503310 | 1503810 | 1601837 | 1602662 | 1604501 | 1607025 | 1610101 | 1801892 | 1804427 | 1900306 | 1900465 | 1900514 | 1900908 | 1900910 | 1900911 | 1910071 | 1910121 | 1910412 | 1980200 | 1980230 | 1980410 | 1990000) {return;}
+
+        // Not damage: a spirit and its owner naming each other.`,'NPC healing exclusion');
+ d=replaceOnce(d,'    pub fn companion_map_id(&self) -> Option<i32> {',`    pub fn companion_boss_engagement(&self,id:i32,engaged:bool){
+        let mut inner=self.inner.write();
+        if inner.boss_entity_ids.contains(&id){if let Some(m)=inner.companion_meter.as_mut(){m.boss_engagement(id,engaged);}}
+    }
+    pub fn companion_capture_gap(&self){if let Some(m)=self.inner.write().companion_meter.as_mut(){m.capture_gap(now_ms());}}
+    pub fn companion_map_id(&self) -> Option<i32> {`,'boss engagement and capture gap');
+ d=replaceOnce(d,'        inner.authoritative_name_ids.insert(uid);\n        append_nickname_inner_with_force(&mut inner, uid, nickname, true);\n        rebind_roster_after_naming',`        if inner.companion_mode && inner.nickname_storage.get(&uid).is_some_and(|old|old!=nickname){inner.actor_jobs.remove(&uid);}
+        inner.authoritative_name_ids.insert(uid);
+        append_nickname_inner_with_force(&mut inner, uid, nickname, true);
+        rebind_roster_after_naming`,'invalidate recycled class');
+ prepared.set(dataPath,d);
+ let s=prepared.get(streamPath);
+ s=replaceOnce(s,'        self.parse_map_load_packet(packet);',`        self.parse_map_load_packet(packet);
+        let n=read_varint(packet,0).length;
+        if n>0 && packet.get(n as usize..n as usize+2)==Some(&[0x21,0x8d][..]){
+            let at=n as usize+2;let id=read_varint(packet,at);
+            if id.length>0&&id.value>0{
+                let body=packet.get(at+id.length as usize..).unwrap_or_default();
+                if body==[0,0]{self.data_storage.companion_boss_engagement(id.value,false);}
+                else if body.len()==10&&body.starts_with(&[1,1]){self.data_storage.companion_boss_engagement(id.value,true);}
+            }
+        }`,'confirmed boss engage/disengage frames');
+ prepared.set(streamPath,s);
+ let j=prepared.get(jobClassPath);
+ j=replaceOnce(j,'    pub fn convert_from_skill(skill_code: i32) -> Option<JobClass> {','    pub fn convert_from_skill(skill_code: i32) -> Option<JobClass> {\n        // Predation is shared: retain damage, never infer its class.\n        if skill_code / 10_000 == 1134 {return None;}','shared Predation class inference');
+ j+='\n#[cfg(test)]\n#[test]\nfn companion_shared_predation_is_not_a_class(){assert!(JobClass::convert_from_skill(11340028).is_none());assert_eq!(JobClass::convert_from_skill(17010000),Some(JobClass::Cleric));}\n';
+ prepared.set(jobClassPath,j);
+ let c=prepared.get(pingDispatchPath);
+ c=replaceOnce(c,'                if !contains_any(&cap.data, &COMBAT_SIGNATURES) {\n                    continue;\n                }','                let key=(cap.src_port.min(cap.dst_port),cap.src_port.max(cap.dst_port));\n                if !contains_any(&cap.data, &COMBAT_SIGNATURES) && !assemblers.contains_key(&key) {continue;}','retain continuation of candidate stream');
+ c=replaceOnce(c,'                slot.0 += 1;\n                slot.1 = now;\n            }\n\n            // A flow locks','                if contains_any(&cap.data,&COMBAT_SIGNATURES){slot.0 += 1;slot.1 = now;}\n            }\n\n            // A flow locks','candidate signature rate remains strict');
+ c=replaceOnce(c,'                        assembler.lose_bytes();','                        if !unlocked {self.data_storage.companion_capture_gap();}\n                        assembler.lose_bytes();','mark confirmed capture gaps');
+ prepared.set(pingDispatchPath,c);
+}
 brandRuntime(upstream,prepared);
 // A successful close response must mean the Windows surface was actually hidden.
 const checkedClosePath="src-tauri/src/plugins/widgets.rs";
