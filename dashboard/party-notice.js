@@ -11,7 +11,7 @@ function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;if
 function build(v,id){
  const kind=typeof v.kind==='string'?v.kind:'',alert=alerts.has(kind),preview=v.preview===true;
  const job=typeof v.job==='string'?v.job.trim().toLowerCase():'',key=({guardian:'templar',elementalist:'spiritmaster',fighter:'brawler'})[job]||job;
- const known=Object.hasOwn(icons,key),label=known?(job==='fighter'?'Brawler':job[0].toUpperCase()+job.slice(1)):'';
+ const known=Object.hasOwn(icons,key),label=known?key[0].toUpperCase()+key.slice(1):'';
  const card=el('article',alert?'notice-row alert':'notice-row');card.style.setProperty('--accent',alert?'#ffe1a0':colors[key]||'#e8d5aa');
  const icon=el('span','icon');if(known&&!alert){const img=el('img');img.src=icons[key];img.alt='';img.decoding='async';icon.append(img)}else icon.textContent=alert?'!':'';if(!alert&&!known)icon.className='icon unknown';
  const copy=el('div',alert?'copy alert-copy':'copy');copy.append(el('h1','',titles[kind]||'Notification'));

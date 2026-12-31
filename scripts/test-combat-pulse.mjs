@@ -218,6 +218,15 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
  assert.equal(icons.resolvePulse(15069999,"Unknown skill"),"assets/classes/sorcerer.png");
  assert.equal(icons.resolvePulse(99999999,"Unknown skill","Fighter"),"assets/classes/brawler.png");
  assert.equal(icons.resolvePulse(99999999,"Unknown skill"),null,"Unknown class uses generic visual fallback");
+ for(const [raw,official] of [["Guardian","Templar"],["Elementalist","Spiritmaster"],["Fighter","Brawler"],["Gladiator","Gladiator"],["Assassin","Assassin"],["Ranger","Ranger"],["Sorcerer","Sorcerer"],["Cleric","Cleric"],["Chanter","Chanter"]]){
+  assert.equal(icons.displayClass(raw),official);assert.equal(icons.displayClass(official),official);
+ }
+ assert.equal(icons.displayClass("unknown"),"");
+ const pulseSource=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.js",import.meta.url),"utf8");
+ assert(pulseSource.includes("CombatIcons.displayClass(row.job)"));
+ assert(pulseSource.includes("partyColors[className]"));
+ assert(pulseSource.includes('label.title=row.actorName+(className?" · "+className:"")'));
+
 }
 console.log("PASS skill icon ranks, procs, stance variants, exact IDs and class fallbacks");
 

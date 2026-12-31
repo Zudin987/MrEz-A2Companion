@@ -92,7 +92,7 @@ function discoveryUi(g){const button=$(g.key==="buffs"?"add-buff":"add-skill"),n
  discoverPending.set(g.key,true);g.expand=true;$(g.search).value="";$(g.list+"-selected-only").checked=false;settings(g,true);Companion.put(note,g.key==="buffs"?"Gain a new timed buff in game or search the list below. Click Add again to cancel.":"Use a new skill in game or search the list below. Click Add again to cancel.");};}
 for(const g of groups){discoveryUi(g);$(g.key==="buffs"?"copy-buff-alerts":"copy-skill-alerts").onclick=()=>{const entries=selected(g);if(entries.length<2){feedback("Select at least two entries first.");return;}const [sourceId,source]=entries[0],keys=["popup","tts","lead","message","timer"];let count=0;for(const [id] of entries.slice(1)){const target=config(g)[id];for(const k of keys){if(Object.hasOwn(source,k))target[k]=source[k];else delete target[k];}count++;}if(g.key==="cooldowns")void save(structuredClone(prefs));else void saveBuff(structuredClone(buffPrefs));settings(g,true);render();feedback("Copied alert options to "+count+" selected entries.");};}
 // Suggest only observed, named entries for the active character. Never enable tracking here.
-const trackerClasses={11:"Gladiator",12:"Templar",13:"Assassin",14:"Ranger",15:"Sorcerer",16:"Elementalist",17:"Cleric",18:"Chanter",19:"Brawler"};
+const trackerClasses={11:"Gladiator",12:"Templar",13:"Assassin",14:"Ranger",15:"Sorcerer",16:"Spiritmaster",17:"Cleric",18:"Chanter",19:"Brawler"};
 let trackerClass="";
 a2.on("character",character=>{trackerClass=trackerClasses[character?.classId]||"";});
 function offerStarter(g){
@@ -104,7 +104,7 @@ function offerStarter(g){
   const identity=live.identity,already=config(g);
   const patterns={Gladiator:/cleave|whirlwind|rage|smash/i,Templar:/shield|guard|protection|taunt/i,
    Assassin:/ambush|poison|shadow|rune/i,Ranger:/arrow|trap|bow|shot/i,Sorcerer:/flame|frost|ice|meteor/i,
-   Elementalist:/spirit|summon|command/i,Brawler:/punch|kick|fist|counter/i};
+   Spiritmaster:/spirit|summon|command/i,Brawler:/punch|kick|fist|counter/i};
   const fav=trackerClass==="Cleric"?/radiant recovery|divine aura|condemnation|earth.s retribution|bolt|debilitating mark/i:
    trackerClass==="Chanter"?/mantra|protection|blessing|burst/i:patterns[trackerClass];
   const choices=[...g.known].reverse().filter(([id])=>!already[id]?.selected)

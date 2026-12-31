@@ -9,6 +9,7 @@ const CombatIcons=(()=>{
  const classFromCode={11:"gladiator",12:"templar",13:"assassin",14:"ranger",15:"sorcerer",16:"spiritmaster",17:"cleric",18:"chanter",19:"brawler"};
  const knownJobs=new Set(Object.values(classFromCode));
  const classKey=job=>{const key=String(job||"").toLowerCase().replace(/[^a-z]/g,"");return Object.hasOwn(aliases,key)?aliases[key]:key;};
+ const displayClass=job=>{const key=classKey(job);return knownJobs.has(key)?key[0].toUpperCase()+key.slice(1):"";};
  const byClass=local?.byClassName||{};
  const ambiguous=new Set(local?.ambiguousNames||[]);
  const knownClassNames=new Set(Object.values(byClass).flatMap(map=>Object.keys(map)));
@@ -63,5 +64,5 @@ const CombatIcons=(()=>{
   // Reserve a visible box before lazy loading; a display:none ancestor may never load.
   el.dataset.combatIcon="true";el.replaceChildren(img);img.src=url;
  }
- return {resolve,resolvePulse,paint};
+ return {resolve,resolvePulse,paint,displayClass};
 })();

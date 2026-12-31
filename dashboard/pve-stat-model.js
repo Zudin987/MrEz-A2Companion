@@ -18,7 +18,11 @@ const PveStatModel = (function buildModel(catalog){
   const pos=o.pos==="front"?base.front:o.pos==="back"?base.back:0;
   return {accuracy:round(Math.max(0,base.weapon+base.bonus+addA)*base.af+base.pve),accuracyRaw:round(Math.max(0,base.weapon+base.bonus+addA)+base.pve),critical:round(Math.max(0,base.crit+addC)*base.cf+pos+(o.doom?200:0))};
  }
- function displayClass(value){return /^(fighter|brawler)$/i.test(String(value??""))?"Brawler":value;}
+ function displayClass(value){
+  const key=typeof value==="string"?value.trim().toLowerCase():"";
+  const names={guardian:"Templar",elementalist:"Spiritmaster",fighter:"Brawler",gladiator:"Gladiator",templar:"Templar",assassin:"Assassin",ranger:"Ranger",sorcerer:"Sorcerer",spiritmaster:"Spiritmaster",cleric:"Cleric",chanter:"Chanter",brawler:"Brawler"};
+  return Object.hasOwn(names,key)?names[key]:value;
+ }
  function mapTarget(map){return ({600081:"ludra-easy",600082:"ludra-nm",600083:"ludra-hm",600093:"horn"})[map]||null;}
  function compareAccuracy(s,b){return b?.accBasis==="raw"?s?.accuracyRaw:s?.accuracy;}
  function assessment(n,r){
