@@ -195,7 +195,7 @@ let analyticsState=null,analyticsNoticeReady=false,analyticsDismissed=false,anal
 function maybeShowAnalyticsNotice(){
  if(!analyticsNoticeReady||analyticsDeferredToRestore||analyticsDismissed||closed||workspaceHidden||document.hidden||!analyticsState?.noticePending||document.querySelector("dialog[open]"))return;
  const saved=analyticsState.hasPreference;
- analyticsHint.textContent=(saved?(analyticsState.enabled?"Your existing sharing preference is enabled. ":"Your existing sharing preference is disabled. "):"Sharing is off until you enable it. ")+"You can change it anytime under Settings → General → Usage Statistics. Statistics expire after 180 days of inactivity.";
+ analyticsHint.textContent=(analyticsState.defaultEnabled&&analyticsState.enabled?"Usage Statistics is enabled by default. Reporting starts after this notice is dismissed. ":saved?(analyticsState.enabled?"Your existing sharing preference is enabled. ":"Your existing sharing preference is disabled. "):"Sharing is off until you enable it. ")+"You can change it anytime under Settings → General → Usage Statistics. Statistics expire after 180 days of inactivity.";
  analyticsDialog.showModal();
 }
 async function analyticsConsent(enabled=null,noticeAck=false){
