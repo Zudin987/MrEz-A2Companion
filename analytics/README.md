@@ -84,11 +84,11 @@ standard retention period. Avoid exporting raw D1 rows.
 - **New / returning (30 days)**: active installations first seen during the
   last 30 days / previously seen before that window; mutually exclusive.
 - **Version distribution / assistant adoption**: each 30-day active
-  installation's first successful report of its most recent UTC day.
+  installation's first successful report of its most recent UTC day, refreshed immediately on a version change.
   An enabled assistant is not proof that the user actively used it. The ten
   assistant positions are append-only in protocol v1. No subfeature settings.
 
-The one-time notice has only a dismiss control. Acknowledgement is saved durably and does not change sharing; new or unknown preferences remain off in the unrestricted Global build. For a distribution independently reviewed and approved for opt-out analytics, set the build-time environment variable `MREZ_ANALYTICS_POLICY=reviewed-opt-out` before compiling; the Windows workflow also accepts the explicitly approved repository Actions variable `MREZ_ANALYTICS_POLICY` (exact value `reviewed-opt-out`). Leave it unset for the unrestricted Global installer. On first settings read only, an unset legacy preference is durably initialized to enabled, an installation ID is generated, and the updated notice is shown before sending any reports. A stored manual choice (including false) or recovery/reset is never migrated. Dismissal only acknowledges the notice; it does not change the preference. An automatically enabled preference does not authorize reporting if the app later runs in a build without the reviewed opt-out policy. Explicitly setting the toggle takes precedence. No new location lookup or polling is added. A reset turns
+The one-time notice has only a dismiss control. Acknowledgement is saved durably and does not change sharing; new or unknown preferences remain off in the unrestricted Global build. For a distribution independently reviewed and approved for opt-out analytics, set the build-time environment variable `MREZ_ANALYTICS_POLICY=reviewed-opt-out` before compiling; the Windows workflow also accepts the explicitly approved repository Actions variable `MREZ_ANALYTICS_POLICY` (exact value `reviewed-opt-out`). Leave it unset for the unrestricted Global installer. At startup or the first settings read, an unset legacy preference is durably initialized to enabled, an installation ID is generated, and the updated notice is shown before sending any reports. A stored manual choice (including false) or recovery/reset is never migrated. Dismissal only acknowledges the notice; it does not change the preference. An automatically enabled preference does not authorize reporting if the app later runs in a build without the reviewed opt-out policy. Explicitly setting the toggle takes precedence. No new location lookup or polling is added. A reset turns
 it off and may create a new installation ID after re-consent. Opting out does
 not delete earlier server records; it halts future requests (an already
 transmitted report cannot be recalled). Automatic expiry is 180 days of
@@ -101,11 +101,11 @@ HTTPS client when a report is due. One attempt per hour, no failure retries,
 no redirects, 3-second connect and 5-second whole-request timeout. Reports
 are postponed in Abyss, raids, unknown capture/identity, or for at least 90
 seconds after observed damage; combat cannot be detected perfectly, and a
-fight can begin mid-request. No new packet capture; only a local timestamp
+fight can begin mid-request. Capture freshness allows up to 120 seconds of inactivity, while the 90-second combat quiet period and map/identity/port checks remain. Settings shows process-local last report status on opening; no IDs, response bodies or error details are saved. No new packet capture; only a local timestamp
 is reused from the existing damage path. Disabled consent cancels the task.
 
-D1 deduplicates hourly reports to one accepted row update per installation
-per UTC day. A transactional cap limits new/updated installations to
+D1 deduplicates unchanged-version reports to one accepted row update per installation
+per UTC day; a version change updates the existing row immediately and counts against the same daily budget. Deploy the updated worker.mjs; no schema migration is necessary. A transactional cap limits new/updated installations to
 10,000 per day. This is deliberately below free D1 write quotas, including
 index and maintenance costs. Worker request quotas still apply (each send
 counts even when the SQL update is a no-op). Stay free and monitor Worker

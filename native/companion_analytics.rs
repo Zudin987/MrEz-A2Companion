@@ -1,6 +1,6 @@
 //! Usage sharing; only a random ID, version and enabled-assistant bitmask leave the device.
 use crate::app::AppState;
-use std::{sync::atomic::{AtomicBool,AtomicI64,Ordering},sync::Mutex,time::Duration};
+use std::{sync::atomic::{AtomicBool,AtomicI64,AtomicU8,Ordering},sync::Mutex,time::Duration};
 use tauri::Manager;
 
 const CONSENT:&str="companion.analytics.optIn.v1";
@@ -15,6 +15,9 @@ const URL:&str="https://mrez-analytics.zudinonline.workers.dev/v1/report";
 const ASSISTANTS:[&str;10]=["boss-telegraph","heal-alert","objective-tracker","black-cloud-cards","hidden-cube-radar","event-timers","performance-monitor","dps-meter","combat-pulse","cleric-helper"];
 static ENABLED:AtomicBool=AtomicBool::new(false);
 static LAST_COMBAT:AtomicI64=AtomicI64::new(0);
+// Local, process-only status; never log or transmit identifiers or errors.
+static REPORT_STATUS:AtomicU8=AtomicU8::new(0);
+fn report_status()->&'static str{match REPORT_STATUS.load(Ordering::Relaxed){1=>"waiting",2=>"deferred",3=>"accepted",4=>"failed",_=>"idle"}}
 static TASK:Mutex<Option<tokio::task::JoinHandle<()>>>=Mutex::new(None);
 
 fn valid_id(id:&str)->bool{id.len()==32&&id.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))&&id.bytes().any(|b|b!=b'0')}
@@ -58,7 +61,7 @@ fn safe_to_report(state:&AppState)->bool{
         &&state.data_storage.local_player_id().is_some()
         &&!state.capture_suspended.load(Ordering::Relaxed)
         &&state.port_detector.locked_port_now().is_some()
-        &&parsed>0&&now>=parsed&&now-parsed<=30_000
+        &&parsed>0&&now>=parsed&&now-parsed<=120_000
         &&last>0&&now>=last&&now-last>=90_000
 }
 #[derive(serde::Serialize)]
@@ -70,11 +73,13 @@ fn sync_task(app:tauri::AppHandle){
     if !reporting_allowed(&state)||id.is_none(){
         ENABLED.store(false,Ordering::Release);
         if let Some(task)=slot.take(){task.abort();}
+        REPORT_STATUS.store(0,Ordering::Relaxed);
         return;
     }
     if slot.as_ref().is_some_and(|t|!t.is_finished()){return;}
     let id=id.unwrap();
     LAST_COMBAT.store(crate::clock::now_ms(),Ordering::Relaxed);
+    REPORT_STATUS.store(1,Ordering::Relaxed);
     ENABLED.store(true,Ordering::Release);
     let handle=app.clone();
     *slot=Some(tokio::spawn(async move{
@@ -84,6 +89,7 @@ fn sync_task(app:tauri::AppHandle){
             let Some(state)=handle.try_state::<AppState>() else{break};
             if !ENABLED.load(Ordering::Acquire)||!reporting_allowed(&state){break;}
             if !safe_to_report(&state){
+                REPORT_STATUS.store(2,Ordering::Relaxed);
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 continue;
             }
@@ -91,14 +97,21 @@ fn sync_task(app:tauri::AppHandle){
             let assistants=ASSISTANTS.iter().enumerate().fold(0u16,|mask,(i,name)|
                 if crate::plugins::plugin_on(&handle,name){mask|(1<<i)}else{mask});
             if ENABLED.load(Ordering::Acquire)&&reporting_allowed(&state)&&safe_to_report(&state){
+                let mut accepted=false;
                 if let Ok(body)=serde_json::to_vec(&Report{id:&id,version:&version,assistants}){
                     if let Ok(client)=reqwest::Client::builder().connect_timeout(Duration::from_secs(3))
                         .timeout(Duration::from_secs(5)).redirect(reqwest::redirect::Policy::none()).build(){
-                        // A fresh short-lived client avoids a persistent analytics socket.
-                        // Do not read response bodies, retry failures or log IDs.
-                        let _=client.post(URL).header("Content-Type","application/json").body(body).send().await;
+                        // No response bodies, retries, or sensitive logs.
+                        accepted=client.post(URL).header("Content-Type","application/json").body(body).send().await
+                            .is_ok_and(|response|response.status()==reqwest::StatusCode::NO_CONTENT);
                     }
                 }
+                REPORT_STATUS.store(if accepted{3}else{4},Ordering::Relaxed);
+            }else{
+                // Combat may have started since the first safety check.
+                REPORT_STATUS.store(2,Ordering::Relaxed);
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                continue;
             }
             tokio::time::sleep(Duration::from_secs(3600)).await;
         }
@@ -106,7 +119,11 @@ fn sync_task(app:tauri::AppHandle){
 }
 pub(crate) fn start(app:tauri::AppHandle){
     // Called from Tauri setup; the Tokio runtime is entered in this task.
-    tauri::async_runtime::spawn(async move{sync_task(app);});
+    tauri::async_runtime::spawn(async move{
+        // Initialize eligible, previously unset settings even when starting in the tray.
+        let _=update_consent(app.clone(),None,None).await;
+        sync_task(app);
+    });
 }
 #[derive(serde::Serialize)]
 #[serde(rename_all="camelCase")]
@@ -115,18 +132,22 @@ pub(crate) struct AnalyticsConsentStatus {
     has_preference:bool,
     notice_pending:bool,
     default_enabled:bool,
+    report_status:&'static str,
 }
 fn consent_status(state:&AppState)->AnalyticsConsentStatus{
     let has_preference=matches!(state.settings.get(CONSENT).as_deref(),Some("true")|Some("false"));
     let blocked=settings_blocked(state);
-    AnalyticsConsentStatus{enabled:opted_in(state),has_preference,default_enabled:state.settings.get(AUTO).as_deref()==Some("true")&&reviewed_default_on(),notice_pending:!blocked&&state.settings.get(NOTICE).as_deref()!=Some("true")}
+    AnalyticsConsentStatus{enabled:opted_in(state),has_preference,default_enabled:state.settings.get(AUTO).as_deref()==Some("true")&&reviewed_default_on(),notice_pending:!blocked&&state.settings.get(NOTICE).as_deref()!=Some("true"),report_status:if !opted_in(state){"disabled"}else if !reporting_allowed(state){"notice"}else{report_status()}}
 }
 #[tauri::command]
 pub(crate) async fn companion_analytics_consent(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:Option<bool>,notice_ack:Option<bool>)->Result<AnalyticsConsentStatus,String>{
     if window.label()!="settings"{return Err("Open Companion Settings first.".into());}
+    update_consent(app,enabled,notice_ack).await
+}
+async fn update_consent(app:tauri::AppHandle,enabled:Option<bool>,notice_ack:Option<bool>)->Result<AnalyticsConsentStatus,String>{
     let Some(state)=app.try_state::<AppState>() else{return Err("Engine unavailable.".into())};
     if notice_ack==Some(true)&&enabled.is_some(){return Err("Dismissal cannot change usage sharing.".into());}
-    // The first dashboard read initializes an unset preference in approved builds.
+    // Startup or the first settings read initializes an unset preference in approved builds.
     // Serialize migration, manual choice and acknowledgement. Once written,
     // the preference is never migrated again, even across version upgrades.
     static CHANGE:tokio::sync::Mutex<()>=tokio::sync::Mutex::const_new(());
