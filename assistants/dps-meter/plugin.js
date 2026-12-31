@@ -8,7 +8,7 @@ const managed=(look)=>({...look,...managedMeter});
 let prefs=managed(defaults),history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastFinalSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="settings",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
 let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
-const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince);
+const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince,Date.now(),gameRunning?standbyTelemetry:null);
 function scheduleIdlePaint(){
  const mode=MeterLogic.visibilityMode(prefs.visibilityMode);
  const deadline=(live&&!live.idle)||!Number.isFinite(idleSince)||mode==="always"||mode==="immediate"?null:idleSince+Number(mode)*1000;

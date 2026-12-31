@@ -10,10 +10,10 @@ fn protect_combat_context(view: Option<&serde_json::Value>, now: i64) -> bool {
         rows.iter().any(|row| row["own"].as_bool() == Some(true) && row["dead"].as_bool() == Some(true)));
     let idle = v["idle"].as_bool() == Some(true) || v["ended"].as_bool() == Some(true);
     if dead && !idle { return true; }
-    // Only protect a recent wipe/death from the generic resurrection menu.
-    // This does not override the meter's own result retention or a known loot vote.
+    // A recent clear, wipe or own death also protects the result when the
+    // cursor-derived menu signal cannot identify voting/resurrection directly.
     let recent = v["last"].as_i64().is_some_and(|last| now >= last && now-last < 120_000);
-    recent && (v["outcome"].as_str()==Some("wipe") || dead && v["outcome"].as_str()!=Some("kill"))
+    recent && (dead || matches!(v["outcome"].as_str(), Some("kill" | "wipe")))
 }
 pub(crate) fn note_combat(view: Option<&serde_json::Value>) {
     let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
@@ -54,6 +54,30 @@ pub(crate) fn clear_loot_votes(){
 fn loot_voting_active()->bool{
     LOOT_VOTES.get().is_some_and(|v|v.lock().unwrap_or_else(|e|e.into_inner()).active(crate::clock::now_ms()))
 }
+// Combat context is an exception to ordinary menu hiding, not to manual hiding,
+// focus/game visibility or the integrated boss card ownership rules.
+fn combat_menu_hides(menu:bool, show_in_menus:bool, protected:bool, voting:bool)->bool {
+    menu && !show_in_menus && !protected && !voting
+}
+// Share the exception with the display/standby policy on the existing meter
+// heartbeat. Bind generic menu protection to this exact encounter.
+pub(crate) fn combat_visibility(view:Option<&serde_json::Value>)->serde_json::Value {
+    let protected=if menu_open() && COMBAT_PROTECTED.load(Ordering::Relaxed) {
+        view.and_then(|v|v["id"].as_str())
+    } else {None};
+    serde_json::json!({"lootVoting":loot_voting_active(),"protectedEncounter":protected})
+}
+#[cfg(test)]
+#[test]
+fn companion_combat_menu_keeps_votes_and_death_visible(){
+    assert!(combat_menu_hides(true,false,false,false));
+    assert!(!combat_menu_hides(true,false,false,true));
+    assert!(!combat_menu_hides(true,false,true,false));
+    assert!(!combat_menu_hides(true,false,true,true));
+    assert!(!combat_menu_hides(false,false,false,false));
+    assert!(!combat_menu_hides(true,true,false,false));
+}
+
 #[cfg(test)]
 #[test]
 fn companion_loot_vote_is_bounded_and_resolves_by_id(){
@@ -62,9 +86,11 @@ fn companion_loot_vote_is_bounded_and_resolves_by_id(){
     let open=|id:&str|LootRoll::Open{roll_id:id.into(),item_id:1,count:1,ends_at:35_000};
     v.note(&open("one"),1000);v.note(&open("two"),1000);v.note(&open("one"),1000);
     assert_eq!(v.pending.len(),2);
+    assert!(!combat_menu_hides(true,false,false,v.active(1000)));
     v.note(&LootRoll::Mine{roll_id:"one".into(),roll:10},2000);assert!(v.active(2000));
     v.note(&LootRoll::Won{roll_id:"two".into(),item_id:1,player:Player{server_id:1000,name:"Player".into()}},3000);
     assert!(!v.active(3000));
+    assert!(combat_menu_hides(true,false,false,v.active(3000)));
     v.note(&open("three"),4000);assert!(!v.active(35_000));
 }
 // The integrated window owns the boss card whenever it is open, including
@@ -125,7 +151,9 @@ fn companion_context_death_and_result_are_bounded() {
     assert!(!protect_combat_context(Some(&json!({"rows":[{"own":true,"dead":false}]})),now));
     assert!(protect_combat_context(Some(&json!({"rows":[{"own":true,"dead":true}]})),now));
     assert!(!protect_combat_context(Some(&json!({"rows":[{"own":false,"dead":true}]})),now));
-    assert!(!protect_combat_context(Some(&json!({"idle":true,"outcome":"kill","last":now-1000})),now));
+    assert!(protect_combat_context(Some(&json!({"idle":true,"outcome":"kill","last":now-1000})),now));
+    assert!(protect_combat_context(Some(&json!({"idle":true,"rows":[{"own":true,"dead":true}],"last":now-1000})),now));
+    assert!(!protect_combat_context(Some(&json!({"rows":[{"own":true,"dead":false}],"last":now-1000})),now));
     assert!(protect_combat_context(Some(&json!({"idle":true,"outcome":"wipe","last":now-1000})),now));
     assert!(!protect_combat_context(Some(&json!({"idle":true,"outcome":"kill","last":now-120000})),now));
     assert!(!protect_combat_context(Some(&json!({"dummy":true,"rows":[{"own":true,"dead":true}]})),now));

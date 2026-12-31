@@ -64,11 +64,15 @@ console.log("PASS fixed Abyss boss windows, stale field reports and reminder vis
  for(const patch of [{captureIncomplete:true},{rosterConfirmed:false},{groupCoverage:false},{initialHpPercent:30},{unresolvedActors:1},{skillDetailsComplete:false}]){
    assert.notEqual(signature(full),signature({...full,...patch}));
  }
- const resolve=new Function("live","manualLast","lastEncounter","retained","prefs","idleSince","MeterLogic",part(plugin,"const currentDisplay=","function scheduleIdlePaint()")+"\nreturn currentDisplay()");
+ const resolve=new Function("live","manualLast","lastEncounter","retained","prefs","idleSince","MeterLogic","gameRunning","standbyTelemetry",part(plugin,"const currentDisplay=","function scheduleIdlePaint()")+"\nreturn currentDisplay()");
  const final={...full,idle:true,outcome:"kill"};
  assert.equal(resolve(final,false,null,null,{visibilityMode:"immediate"},Date.now(),M),null);
  assert.equal(resolve(final,false,null,null,{visibilityMode:"always"},Date.now(),M),final);
  assert.equal(resolve({...full,idle:false},false,null,null,{visibilityMode:"immediate"},null,M).id,full.id);
+ const telemetry={mapId:full.mapId,combatVisibility:{lootVoting:true}};
+ assert.equal(resolve(final,false,null,null,{visibilityMode:"immediate"},Date.now(),M,true,telemetry),final);
+ assert.equal(resolve(final,false,null,null,{visibilityMode:"immediate"},Date.now(),M,false,telemetry),null);
+
 }
 console.log("PASS detached evidence, archive metadata changes and result retention");
 {
