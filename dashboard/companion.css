@@ -582,3 +582,35 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
 #workspace-content .overlay-help button{white-space:normal;min-width:0;max-width:100%}
 #workspace-content .overlay-help{gap:8px}
 #notice{max-height:calc(100vh - 32px);overflow:auto}
+
+/* Adaptive settings workspace. Widths are CSS/logical pixels, not monitor
+   resolution; compact behavior and the independently rendered overlays stay intact. */
+.rail-shortcuts{display:none}
+@media(min-width:1100px){
+ #directory #cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:none;border:0;border-radius:0;overflow:visible}
+ #directory #cards>.card{border:1px solid var(--border);border-radius:var(--radius);background:var(--panel);min-width:0;align-items:start}
+ #directory #cards>.card .actions{justify-content:flex-end;align-self:center}
+ #session-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1400px){
+ body{grid-template-columns:232px minmax(0,1fr)}
+ .rail-shortcuts{display:grid;gap:3px;margin-top:12px;padding-top:8px;border-top:1px solid var(--border)}
+ .rail-shortcuts button{min-height:36px;font-size:12px}
+ .rail-shortcuts button[aria-current=location]{background:#26334b;color:var(--text);box-shadow:inset 3px 0 var(--accent)}
+ #workspace-content>.pane,#assistant-stage{max-width:1920px;width:100%}
+ #preferences:not([hidden]){display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px 24px;align-items:start}
+ #preferences>*{grid-column:1/-1}
+ #preferences>.workspace-local-tabs{grid-column:1;position:sticky;top:0;display:flex;flex-direction:column;gap:4px;margin:0;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--panel)}
+ #preferences>.workspace-local-tabs>button{min-height:40px;padding:8px 10px;text-align:left;border:0;border-radius:6px}
+ #preferences>.workspace-local-tabs>button[aria-selected=true]{background:#26334b;box-shadow:inset 3px 0 var(--accent)}
+ #preferences>.workspace-local-body{grid-column:2}
+ #preferences .workspace-local-page>.panel{max-width:1100px}
+ #preferences .workspace-local-page>#party-notification-settings{max-width:1440px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;align-items:start}
+ #party-notification-settings>*{grid-column:1/-1}
+ #party-notification-settings>.notify-category{grid-column:auto;min-width:0}
+ .workspace-local-tabs:not(#preference-pages){position:sticky;top:0;z-index:2;background:var(--bg)}
+}
+@media(min-width:1850px){
+ #directory #cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #session-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

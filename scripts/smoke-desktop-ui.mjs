@@ -423,7 +423,7 @@ try{
  assert.equal(await shell.locator('#experimental').count(),0);
  const workspaceCounts=[];
  const countControls=async root=>({buttons:await root.locator('button:visible').count(),choices:await root.locator('input:visible,select:visible,textarea:visible').count(),disclosures:await root.locator('summary:visible').count()});
- for(const width of [1107,1000,920,760,620,420]){
+ for(const width of [2560,1920,1440,1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
   for(const tab of ['overview','directory','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','pulse','meter','pve-stat','preferences','diagnostics']){
    await route(tab);
@@ -446,6 +446,23 @@ try{
    fs.writeFileSync(path.join(output,'workspace-control-counts.json'),JSON.stringify(workspaceCounts,null,2));
    if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab))assert(await shell.locator('#'+(tab==='objective'?'meter':tab)+' .assistant-back').isVisible(),'Missing return navigation: '+tab);
    if(tab==='overview')assert(body.buttons<=6,'Home exceeds six actions at '+width);
+   if(tab==='directory'){
+    const columns=await shell.locator('#cards').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length);
+    if(width>=1100)assert.equal(columns,width>=1850?3:2,'Assistant cards use available width');
+    assert.equal(await shell.locator('.rail-shortcuts').isVisible(),width>=1400);
+    if(width>=1400){
+     await shell.locator('[data-shortcut="timers"]').click();
+     assert(await shell.locator('#timers').isVisible(),'Direct assistant shortcut');
+     assert.equal(await shell.locator('[data-shortcut="timers"]').getAttribute('aria-current'),'location');
+     await route('directory');
+    }
+   }
+   if(tab==='preferences'&&width>=1400){
+    await shell.locator('#preference-pages-notifications-tab').click();
+    const nav=await shell.locator('#preference-pages').boundingBox(),panel=await shell.locator('#party-notification-settings').boundingBox();
+    assert(nav&&panel&&nav.x+nav.width<panel.x,'Wide settings navigation should sit beside the controls');
+    await shell.locator('#preference-pages-updates-tab').click();
+   }
    if(width===1107)await preview(shell,{path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
  }
@@ -1333,13 +1350,18 @@ try{
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:2',targetName:'Tracked boss',rows:[]}});
  });
  await shell.waitForFunction(()=>window.testMeterPayload?.view?.id==='test:2'&&!window.testMeterPayload.standby);
- for(const width of [1107,760,420]){
+ for(const width of [2560,1920,1440,1107,760,420]){
   await shell.setViewportSize({width,height:999});
   await meter.locator('#meter-tab-appearance').click();
   for(const key of ['presets','customize','layout','bars','text','standby']){
    await appearancePage(key);
    assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0);
    assert(await meter.locator('.appearance-preview-panel').isVisible());
+   if(width>=1440){
+    const preview=await meter.locator('.appearance-preview-panel').boundingBox(),options=await meter.locator('.appearance-options').boundingBox();
+    assert(preview&&options&&preview.x+preview.width<=options.x&&Math.abs(preview.y-options.y)<3,'Wide appearance preview beside controls');
+    assert(await meter.locator('.editor-review-slot').evaluate(e=>e.clientHeight>=720),'Wide appearance editor shows more rows');
+   }
    const size=await meter.locator('body').evaluate(e=>({scroll:e.scrollWidth,width:document.documentElement.clientWidth}));assert(size.scroll<=size.width+3,'appearance '+key+' overflow at '+width);
   }
   await meter.locator('#meter-tab-settings').click();
