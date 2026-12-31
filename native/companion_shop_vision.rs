@@ -384,7 +384,10 @@ pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:St
             if cached.as_ref().is_some_and(|c|c.size!=size){return None;}
             let manual_mode=manual.is_some();
             let (value,next)=party_alignment(sample,&names,manual)?;
-            if !manual_mode && value["positions"].as_array().is_some_and(|p|!p.is_empty()) {
+            let matched=value["positions"].as_array().map_or(0,|p|p.len());
+            // Partial cached matches still save capture cost briefly, but
+            // force a full rediscovery quickly if some rows aren't matched.
+            if !manual_mode && matched>0 && (matched==names.len()||cached.as_ref().is_none_or(|c|c.at.elapsed()<Duration::from_secs(3))) {
                 if let Some(region)=region.or(next) {
                     *CACHE.lock().unwrap_or_else(|e|e.into_inner())=Some(PartyCache{names,region,size,at:cached.map(|c|c.at).unwrap_or_else(Instant::now)});
                 }
@@ -394,6 +397,16 @@ pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:St
     }
     #[cfg(not(target_os="windows"))]
     Ok(None)
+}
+
+// The game uses cyan MP for most classes and purple resource bars for
+// others. Out-of-range rows are dimmed. Color alone never identifies a
+// teammate or an alert: the paired slanted geometry and OCR still must agree.
+#[cfg(any(target_os="windows",test))]
+fn party_bar_color(c:u32,red:bool)->bool {
+    let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
+    if red {r>95&&r>g+32&&r>b+18}
+    else {(g>70&&b>85&&g>r+30&&b>r+40)||(r>65&&b>90&&b>r+20&&r>g+26&&b>g+50)}
 }
 
 // Find stacked HP/MP bands before OCR. Coordinates refer to the scaled client.
@@ -406,8 +419,7 @@ fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
         for x in 0..=w {
             if x<w {
                 let c=colors[(y*w+x) as usize];
-                let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
-                if g>95 && b>115 && g>r+40 && b>r+55 {continue;}
+                if party_bar_color(c,false) {continue;}
             }
             let len=x-start;
             if (16..=900).contains(&len) {
@@ -415,8 +427,7 @@ fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
                     let mut hits=0;
                     for dx in (2..len.min(96)).step_by(2) {
                         let c=colors[((y-dy)*w+start+dx) as usize];
-                        let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
-                        if r>115 && r>g+42 && r>b+22 {hits+=1;}
+                        if party_bar_color(c,true) {hits+=1;}
                     }
                     hits>=(len.min(96)/10).max(3)
                 });
@@ -487,9 +498,8 @@ fn party_icon_at_span(colors:&[u32],w:i32,h:i32,name:[f64;4],span:i32)->Option<[
         let mut best=None;let mut start=x0;
         for x in x0..=x1{
             if x<x1 {
-                let c=colors[(y*w+x) as usize];let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
-                let matches=if red {r>120&&r>g+45&&r>b+25}else{g>100&&b>100&&g>r+40&&b>r+40};
-                if matches{continue;}
+                let c=colors[(y*w+x) as usize];
+                if party_bar_color(c,red){continue;}
             }
             let len=x-start;
             // The cyan band's slanted left edge extends further left than
@@ -541,17 +551,17 @@ fn party_icon_at_span(colors:&[u32],w:i32,h:i32,name:[f64;4],span:i32)->Option<[
 // observed pair and agreement of all observed pairs; never assign by slot.
 #[cfg(any(target_os="windows",test))]
 fn party_icon_positions(colors:&[u32],w:i32,h:i32,names:&[(String,[f64;4])])->Option<Vec<(String,[f64;4])>>{
-    let observed:Vec<_>=names.iter().filter_map(|(_,name)|party_icon_from_bars(colors,w,h,*name).map(|icon|(icon,name[1]))).collect();
-    let (first,ny)=*observed.first()?;
+    let observed:Vec<_>=names.iter().filter_map(|(id,name)|party_icon_from_bars(colors,w,h,*name).map(|icon|(icon,name[1],id))).collect();
+    let (first,ny,_)=*observed.first()?;
     let radius=first[2]*w as f64/2.0;
     let x=first[0]+first[2]/2.0;let offset=first[1]+first[3]/2.0-ny;
-    if observed.iter().any(|(icon,ny)|{
+    if observed.iter().any(|(icon,ny,_)|{
         let cx=icon[0]+icon[2]/2.0;let dy=icon[1]+icon[3]/2.0-ny;
         (cx-x).abs()*w as f64>radius*0.4||(icon[2]-first[2]).abs()*w as f64>radius*0.5||(dy-offset).abs()*h as f64>radius*0.45
     }){return None;}
     let mut icons=Vec::new();
     for (name,r) in names{
-        let icon=[x-first[2]/2.0,r[1]+offset-first[3]/2.0,first[2],first[3]];
+        let icon=observed.iter().find(|(_,_,id)|*id==name).map(|(icon,_,_)|*icon).unwrap_or([x-first[2]/2.0,r[1]+offset-first[3]/2.0,first[2],first[3]]);
         if icon[0]<0.0||icon[1]<0.0||icon[0]+icon[2]>1.0||icon[1]+icon[3]>1.0||
            icon[0]+icon[2]>=r[0]{return None;}
         icons.push((name.clone(),icon));
@@ -581,14 +591,20 @@ fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->O
         let engine=OcrEngine::TryCreateFromUserProfileLanguages().ok()?;
         let panel=party_panel(&sample.colors,w,h,names.len() as i32);
         // A crop from a known HUD still needs geometry and OCR verification.
-        let normalize=|v:&str|v.split('[').next().unwrap_or("").chars().filter(|c|!c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>();
-        let recognize=|[ox,oy,cw,ch]:[i32;4],local_panel:bool|->Option<Vec<(String,[f64;4])>>{
+        let normalize=|v:&str|v.split(|c|c=='['||c=='［'||c=='【').next().unwrap_or("").chars().filter(|c|!c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>();
+        let recognize=|[ox,oy,cw,ch]:[i32;4],local_panel:bool,boost:bool|->Option<Vec<(String,[f64;4])>>{
             let writer=DataWriter::new().ok()?;
             let zoom=if local_panel && cw.max(ch)<=1200 {2}else{1};
             let mut pixels=Vec::with_capacity((cw*ch*zoom*zoom*4) as usize);
             for y in 0..ch*zoom {for x in 0..cw*zoom {
                 let c=sample.colors[((oy+y/zoom)*w+ox+x/zoom) as usize];
-                pixels.extend_from_slice(&[(c&255) as u8,((c>>8)&255) as u8,((c>>16)&255) as u8,255]);
+                let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
+                if boost{
+                    // White glyphs against black improve local OCR on faded
+                    // teal names. Geometry always uses the original capture.
+                    let v=if g>r+12&&b>r+12&&g>45&&b>45{255}else{0};
+                    pixels.extend_from_slice(&[v,v,v,255]);
+                }else{pixels.extend_from_slice(&[b as u8,g as u8,r as u8,255]);}
             }}
             writer.WriteBytes(&pixels).ok()?;drop(pixels);
             let buffer=writer.DetachBuffer().ok()?;
@@ -657,9 +673,18 @@ fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->O
             }
             Some(verified)
         };
-        let mut verified=panel.and_then(|p|recognize(p,true)).unwrap_or_default();
+        let mut verified=panel.and_then(|p|recognize(p,true,false)).unwrap_or_default();
         if verified.len()<names.len(){
-            if let Some(full)=recognize([0,0,w,h],crop!=[0,0,1000,1000]){
+            if let Some(local)=panel.or_else(||(crop!=[0,0,1000,1000]).then_some([0,0,w,h])){
+                if let Some(boosted)=recognize(local,true,true){
+                    // Retain the better independently verified observation,
+                    // rather than combining possibly contradictory OCR boxes.
+                    if boosted.len()>verified.len(){verified=boosted;}
+                }
+            }
+        }
+        if verified.len()<names.len(){
+            if let Some(full)=recognize([0,0,w,h],crop!=[0,0,1000,1000],false){
                 if full.len()>verified.len(){verified=full;}
             }
         }
@@ -713,7 +738,7 @@ pub(crate) fn fit_cleric_party(window:&tauri::WebviewWindow,data:&serde_json::Va
 
 #[cfg(test)]
 mod party_panel_tests {
-    use super::{party_panel,party_icon_from_bars,party_icon_positions};
+    use super::{party_panel,party_icon_from_bars,party_icon_positions,party_bar_color};
     #[test]
     fn requires_repeated_pairs_and_finds_shifted_scaled_rows() {
         for (x,y,pitch) in [(213,199,60),(71,103,40),(380,210,85),(35,80,24)] {
@@ -731,6 +756,34 @@ mod party_panel_tests {
             let [left,top,w,h]=party_panel(&pixels,900,720,4).unwrap();
             assert!(left<=x && left+w>x+pitch*2 && top<y && top+h>y+4*pitch);
         }
+    }
+    #[test]
+    fn dimmed_and_purple_resource_bars_reanchor_shifted_hud() {
+        for (ox,oy) in [(165,120),(265,170)] {
+            let (w,h)=(900,720);
+            let mut pixels=vec![0u32;(w*h) as usize];
+            let nx=ox+70;let pitch=53;let ny=oy+26;
+            let colors=[(0xf03051,0x08c4e2),(0x991a32,0x751da4),(0xb94e5e,0x09c7ed),(0x961a2f,0x097686)];
+            let mut names=Vec::new();
+            for (row,(hp,mp)) in colors.into_iter().enumerate(){
+                assert!(party_bar_color(hp,true)&&party_bar_color(mp,false));
+                let row=row as i32;let top=ny+row*pitch+18;
+                for dy in 0..13 {
+                    if dy==6{continue;}
+                    for x in (nx-26-dy)..(nx-26-dy+165){
+                        pixels[((top+dy)*w+x) as usize]=if dy<6{hp}else{mp};
+                    }
+                }
+                names.push((format!("P{row}"),[nx as f64/w as f64,(ny+row*pitch) as f64/h as f64,70.0/w as f64,14.0/h as f64]));
+            }
+            assert!(party_panel(&pixels,w,h,4).is_some());
+            for (_,r) in &names{assert!(party_icon_from_bars(&pixels,w,h,*r).is_some());}
+            let icons=party_icon_positions(&pixels,w,h,&names).unwrap();
+            assert_eq!(icons.len(),4);
+            assert!((icons[3].1[1]-icons[0].1[1]-3.0*pitch as f64/h as f64).abs()<1e-9);
+        }
+        assert!(!party_bar_color(0x446044,false));
+        assert!(!party_bar_color(0x808080,true));
     }
     #[test]
     fn class_icon_rects_follow_slanted_bars_not_name_width() {

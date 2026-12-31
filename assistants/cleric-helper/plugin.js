@@ -45,17 +45,18 @@ async function align(){
   const targets=rows.filter(row=>row.dead===true||row.position===false);
   const points=Array.isArray(sample?.positions)?sample.positions:[];
   const matched=rows.filter(row=>points.filter(p=>p.name===row.name).length===1);
+  const stateDetail=" · Death "+rows.filter(r=>r.dead===true).length+" · Far "+rows.filter(r=>r.position===false).length+" · Unknown health "+rows.filter(r=>r.dead==null).length+" · Unknown range "+rows.filter(r=>r.position==null).length;
   const details=sample?.alignmentSource?" · "+sample.alignmentSource+(Array.isArray(sample.region)?" · ROI "+sample.region.join(", "):""):"";
   const view=matched.length?ClericAlignment.payload(sample,matched,prefs.opacity):null;
   const visibleTargets=targets.filter(row=>matched.includes(row));
   if(!testing&&!targets.length){
    void present(null,null);
-   $("align-status").textContent=view?"Located "+matched.length+"/"+rows.length+" teammates. No alerts."+details:"Waiting for party icons in the foreground game.";
+   $("align-status").textContent=view?"Located "+matched.length+"/"+rows.length+" teammates. No verified alerts."+details+stateDetail:"Waiting for party icons in the foreground game."+stateDetail;
    return;
   }
   if(view&&testing)view.test=true;
-  if(view&&(testing||visibleTargets.length)){void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate icons."+details+(visibleTargets.length<targets.length?" · Retrying unmatched alerts.":"");}
-  else{void present(null,null);$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party.":"Waiting for verified party icons · retrying automatically.";}
+  if(view&&(testing||visibleTargets.length)){void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate icons."+details+stateDetail+(visibleTargets.length<targets.length?" · Retrying unmatched alerts.":"");}
+  else{void present(null,null);$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party.":"Waiting for verified party icons · retrying automatically."+stateDetail;}
  }catch(e){if(valid()){void present(null,null);$("align-status").textContent="Alignment unavailable · retrying automatically.";}}
  finally{alignBusy=false;if(epoch!==alignEpoch&&ready&&prefs.overlay&&prefs.mode==="native"&&rows.length&&!previewTimer)render();}
 }

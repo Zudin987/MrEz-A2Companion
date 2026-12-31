@@ -75,6 +75,16 @@ console.log("PASS shared runtime: acknowledgement, deduplication, off-during-ope
  events.get("pagehide")();await resize(130);assert.deepEqual(calls,[100,120],"disposed widget must not send area");
 }
 console.log("PASS shared widget: coalesced resize IPC and disposal");
+{
+ const widgetSource=fs.readFileSync(new URL("../assistants/shared/widget.js",import.meta.url),"utf8");
+ const posted=[],events=new Map();
+ const a2={widget:{name:"native-party",post:async v=>posted.push(v),area:()=>{throw Error("Native icon bounds must stay under physical fit control")}},on:(event,fn)=>events.set(event,fn),ready:async()=>{}};
+ vm.runInNewContext(widgetSource,{a2});
+ await Promise.resolve();await Promise.resolve();
+ events.get("widget")({companionDelivery:7});
+ assert.equal(posted[0].ready,true);assert.equal(posted[1].companionDelivery,7);
+}
+console.log("PASS native party widget: direct delivery acknowledgement without generic area/resize/drag");
 
 {
  const widgetSource=fs.readFileSync(new URL("../assistants/shared/widget.js",import.meta.url),"utf8");

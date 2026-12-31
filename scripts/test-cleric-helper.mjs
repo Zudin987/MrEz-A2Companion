@@ -130,6 +130,7 @@ function widgetHarness() {
   assert.match(css, /\.hud\[hidden\]\{display:none!important\}/);
   assert.match(css, /\.tile\{[^}]*background:transparent/);
   assert.match(css, /\.tile\.far\{border-color:#f0b35a/);
+  assert.match(css, /\.hud\.native\{[^}]*width:100%[^}]*min-width:0[^}]*max-width:none/,'native layout must not inherit 190px minimum width');
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
   assert.doesNotMatch(css, /\.ready\b|@keyframes/);
   assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /\.ready\b|HEALTH_TEXT=\{[^}]*ready/i);
@@ -303,6 +304,7 @@ for (const [stored, expected] of [
   assert.match(health, /dbid==0/);
   assert.match(health, /inner\.party_generation,inner\.zone_generation,inner\.instance_generation/);
   assert.match(health, /companion_cleric_health\.len\(\)>=32/);
+  assert.match(health, /if \*was_dead\{20000\}else\{5000\}/);
   assert.match(health, /companion_cleric_health\.insert\(id,\(name,server,dbid,dead,now,party_gen,zone_gen,inst_gen\)\)/);
 
   const prep = read('scripts/prepare.mjs');
@@ -316,6 +318,7 @@ for (const [stored, expected] of [
   assert.match(block, /cleric_own_position: Option<\(\[f32;3\],u64,u64,u64,u64\)>/);
   assert.match(block, /"dead":dead,"eligible":null/);
   assert.match(block, /companion_cleric_health\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
+  assert.equal((block.match(/if \*dead\{20000\}else\{5000\}/g)||[]).length,2,'explicit death has bounded longer lifetime in both cache and lookup');
   assert.match(block, /cleric_positions\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
   assert.match(block, /cleric_positions\.len\(\)>=32/);
   assert.match(block, /map==0\|\|current_map!=Some\(map\)/);
@@ -352,6 +355,9 @@ for (const [stored, expected] of [
   w.emit({mode:'native',rows:[{name:'Dead near',dead:true,position:true,eligible:false,anchor}]});
   assert.equal(w.hud.children[0].children[1].textContent,'☠');
   assert(!w.hud.children[0].classList.contains('dead-near'));
+  w.emit({mode:'native',test:true,rows:[{name:'Healthy',dead:false,position:true,anchor},{name:'Unknown',anchor:[.1,.3,.2,.05]}]});
+  assert.equal(w.hud.children.length,2,'alignment test draws every verified icon, regardless of live alerts');
+  assert(w.hud.classList.contains('testing'));
   w.emit({mode:'native',rows:[{name:'Invalid',dead:true,anchor:[1,2,3,4]}]});assert(w.hud.hidden);
 }
 {
@@ -420,3 +426,18 @@ console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded nat
  assert.equal(p.overlayCalls.at(-1),null,'switching to native closes the strip preview');
 }
 console.log('PASS exclusive overlay handoff with delayed close and superseding roster update');
+
+{
+ const rows=[{name:"Ally",position:false,dead:false},{name:"Other",position:true,dead:false}];
+ let sample={rect:{x:0,y:0,width:1920,height:1080},positions:[{name:"Ally",iconRect:[.1,.2,.02,.03555]},{name:"Other",iconRect:[.1,.25,.02,.03555]}]};
+ const p=pluginHarness({overlay:true,mode:"native"},{align:async()=>sample});
+ await p.flush();p.handlers.get("clericRoster")(rows);await p.flush();
+ const original=p.nativeCalls.at(-1);assert.equal(original.mode,"native");assert.equal(original.rows[0].position,false);
+ sample={...sample,positions:sample.positions.map(pt=>({...pt,iconRect:[pt.iconRect[0]+.14,pt.iconRect[1]+.12,...pt.iconRect.slice(2)]}))};
+ p.handlers.get("clericRoster")([{...rows[0],position:true,dead:true},rows[1]]);await p.flush();
+ const relocated=p.nativeCalls.at(-1);assert.equal(relocated.rows[0].dead,true);assert(relocated.bounds[0]>original.bounds[0]+200);assert(relocated.bounds[1]>original.bounds[1]+100);
+ assert.match(p.nodes.get("align-status").textContent,/Death 1 · Far 0/);
+ assert.equal(p.overlayCalls.length,1);
+ p.handlers.get("clericRoster")([{...rows[0],position:true,dead:false},rows[1]]);await p.flush();assert.equal(p.nativeCalls.at(-1),null);
+}
+console.log("PASS native alerts follow relocated HUD; test displays healthy and unknown matched icons");

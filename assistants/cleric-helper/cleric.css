@@ -11,7 +11,7 @@ html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
 .tile.far{border-color:#f0b35a}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 /* Class-icon indicators only: no redrawn names or text over the game HUD. */
-.hud.native{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.hud.native{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;display:block;pointer-events:none}
 .hud.native .tile{position:absolute;max-width:none;min-width:0;border:0;padding:0;display:grid;place-items:center;overflow:visible;--icon-color:#f0b35a}
 .hud.native .tile::before{content:"";position:absolute;width:70.71%;height:70.71%;box-sizing:border-box;transform:rotate(45deg);border:clamp(1px,.055em,3px) solid var(--icon-color);box-shadow:0 0 3px #000,0 0 4px var(--icon-color);pointer-events:none}
 .hud.native .name{display:none}
@@ -20,7 +20,8 @@ html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
 .hud.native .tile.dead.far{--icon-color:#f0b35a}
 .hud.native .mark{position:relative;z-index:1;font:800 .52em/1 "Segoe UI Symbol","Segoe UI",sans-serif;color:#ff5555;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000;-webkit-text-stroke:.025em #151719}
 .hud.native .tile.res-near .mark{color:#50e879}
-.hud.native.testing .tile:not(.dead):not(.far){--icon-color:#65eddb}
+.hud.native.testing .tile{--icon-color:#65eddb}
+.hud.native.testing .tile::before{border-width:clamp(2px,.07em,4px)}
 
 /* Preserve the simple strip and opacity control; distinguish unknown using the existing dashed border. */
 .hud:not(.native) .tile .name,.hud:not(.native) .mark{text-shadow:0 1px 2px #000,-1px 0 #111820,1px 0 #111820}

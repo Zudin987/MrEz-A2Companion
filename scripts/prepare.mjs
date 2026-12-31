@@ -2228,7 +2228,7 @@ prepared.set(pluginPath,plugins);
         let now=now_ms() as u64;
         let (party_gen,zone_gen,inst_gen,current_map)=(inner.party_generation,inner.zone_generation,inner.instance_generation,inner.current_map_id);
         // Drop observations from a previous party, map load or instance boundary.
-        inner.companion_cleric_health.retain(|_,(_,_,_,_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000);
+        inner.companion_cleric_health.retain(|_,(_,_,_,dead,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=(if *dead{20000}else{5000}));
         inner.cleric_positions.retain(|_,(_,_,_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=8000);
         if inner.cleric_own_position.is_some_and(|(_,at,party,zone,inst)|party!=party_gen||zone!=zone_gen||inst!=inst_gen||now.saturating_sub(at)>5000){inner.cleric_own_position=None;}
         let mut own_position=inner.cleric_own_position.filter(|(_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000);
@@ -2243,7 +2243,7 @@ prepared.set(pluginPath,plugins);
         let mut members:Vec<_>=inner.party_members.iter().filter(|(name,_)|name.as_str()!=own).collect();
         members.sort_by(|a,b|a.1.slot.cmp(&b.1.slot).then_with(||a.0.cmp(b.0)));
         members.into_iter().map(|(name,member)|{
-            let mut samples=inner.companion_cleric_health.iter().filter(|(id,(n,server,dbid,_,at,party,zone,inst))|n==name&&member.dbid!=0&&*server==member.server_id&&*dbid==member.dbid&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000&&companion_member(&inner,**id)==Some(name.as_str()));
+            let mut samples=inner.companion_cleric_health.iter().filter(|(id,(n,server,dbid,dead,at,party,zone,inst))|n==name&&member.dbid!=0&&*server==member.server_id&&*dbid==member.dbid&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=(if *dead{20000}else{5000})&&companion_member(&inner,**id)==Some(name.as_str()));
             let first=samples.next();let dead=if samples.next().is_none(){first.map(|(_,(_,_,_,dead,_,_,_,_))|*dead)}else{None};
             let key=if member.server_id!=0&&member.dbid!=0{Some((u64::from(member.server_id)<<48)|(member.dbid&0x0000_ffff_ffff_ffff))}else{None};
             let range=key.and_then(|key|{
