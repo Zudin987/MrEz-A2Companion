@@ -96,9 +96,45 @@ function edgeConeHeading(colors,w=192,h=192,aspect=1){
  if(rival>peak*.72)return null;
  return {degrees:best,confidence:Math.min(.95,.35+peak/100)*(1-rival/(peak*2)),method:"edges",width:widths[best]};
 }
+// A translucent filled cone can have no bright ridge at all. Compare its
+// warm tint against adjacent terrain across three radial bands; require two
+// agreeing boundaries and a unique sector, never an isolated gold icon.
+function filledConeHeading(colors,w=192,h=192,aspect=1){
+ if(!colors||colors.length!==w*h||w<64||h<64||!finite(aspect)||aspect<.4||aspect>2.5)return null;
+ const cx=(w-1)/2,cy=(h-1)/2,r=Math.min(cx*aspect,cy),bands=[];
+ for(const f of [.26,.42,.58]){
+  const profile=[];
+  for(let i=0;i<72;i++){
+   const a=i*Math.PI/36;let sum=0;
+   for(const offset of [-.035,0,.035]){
+    const d=r*(f+offset),x=Math.round(cx+Math.sin(a)*d/aspect),y=Math.round(cy-Math.cos(a)*d);
+    const c=colors[y*w+x],red=c>>16&255,g=c>>8&255,b=c&255;
+    sum+=Math.min(red-b,g-b);
+   }
+   profile.push(sum/3);
+  }
+  bands.push(profile);
+ }
+ const mean=(p,i)=> (p[(i+71)%72]+p[i%72]+p[(i+1)%72])/3;
+ const scores=Array(72).fill(0);
+ for(let i=0;i<72;i++)for(let half=7;half<=13;half++){
+  let score=0,support=0;
+  for(const p of bands){
+   const left=mean(p,i+72-half+2)-mean(p,i+72-half-2);
+   const right=mean(p,i+half-2+72)-mean(p,i+half+2);
+   const v=Math.min(left,right);
+   if(v>=9){score+=v;support++;}
+  }
+  if(support>=2)scores[i]=Math.max(scores[i],score/3);
+ }
+ const best=scores.indexOf(Math.max(...scores)),peak=scores[best];
+ const rival=Math.max(...scores.filter((_,i)=>Math.abs(delta(best*5,i*5))>30));
+ if(peak<12||rival>peak*.65)return null;
+ return {degrees:best*5,confidence:Math.min(.85,.45+peak/100)*(1-rival/(peak*2)),method:"filled"};
+}
 function hybridConeHeading(colors,w=192,h=192,aspect=1){
  const edge=edgeConeHeading(colors,w,h,aspect),color=coneHeading(colors,w,h,aspect);
- if(!edge)return color;if(!color)return edge;
+ if(!edge)return color?.confidence>=.4?color:filledConeHeading(colors,w,h,aspect)||color;if(!color)return edge;
  const difference=delta(edge.degrees,color.degrees);
  // Color is a fallback, not a justification to average inconsistent headings.
  if(Math.abs(difference)>30)return edge.confidence>=.65?edge:null;
@@ -520,7 +556,7 @@ function locateMinimap(colors,aspect,center=null,skipAnchors=false){
    const roi=[Math.round((x-rx)*1000/w),Math.round((y-radius)*1000/h),Math.round(rx*2000/w),Math.round(radius*2000/h)];
    if(!validMinimapRegion(roi))continue;
    for(let j=0;j<n;j++)for(let i=0;i<n;i++)buffer[j*n+i]=pixel(Math.round(x+(i/(n-1)*2-1)*rx),Math.round(y+(j/(n-1)*2-1)*radius));
-   const heading=geometric?edgeConeHeading(buffer,n,n):coneHeading(buffer,n,n);
+   const heading=geometric?(edgeConeHeading(buffer,n,n)||filledConeHeading(buffer,n,n)):coneHeading(buffer,n,n);
    if(!heading||heading.confidence<(geometric?.5:.55))continue;
    // Give preference to candidates whose visible cone extends over multiple
    // radial bands, rather than a small gold icon close to the player marker.
@@ -709,7 +745,7 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 

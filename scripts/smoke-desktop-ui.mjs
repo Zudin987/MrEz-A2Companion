@@ -1725,19 +1725,20 @@ try{
   if(name==='hidden-cube-radar'){
    for(const id of ['radar-enabled','radar']){const fixed=frame.locator('#'+id);assert(await fixed.isHidden()&&await fixed.isDisabled()&&await fixed.isChecked(),id+' must be hardcoded on');}assert(await frame.locator('#sound').isChecked());assert(!await frame.locator('#compact').isChecked());assert.equal(await frame.locator('#volume').inputValue(),'50');
    const nav=frame.locator('#directional-navigation'), fine=frame.locator('#radar-display-fine-tuning');
-   assert(await nav.isVisible());assert.equal(await nav.isChecked(),false);
+   assert(await nav.isVisible());assert.equal(await nav.isChecked(),true);
    // Hidden Cube's isolated SDK adapter namespaces storage keys with "cube-".
    // Assert each write independently so an earlier write cannot satisfy the restore.
    const key='cube-directional-navigation';
    const writes=()=>page.evaluate(k=>window.writes.filter(x=>x===k).length,key);
    const before=await writes();
-   await nav.check();
-   await page.waitForFunction(({key,before})=>window.writes.filter(x=>x===key).length>before,{key,before},{timeout:8000});
-   assert.equal(await nav.isChecked(),true);
-   const enabledWrites=await writes();
    await nav.uncheck();
-   await page.waitForFunction(({key,before})=>window.writes.filter(x=>x===key).length>before,{key,before:enabledWrites},{timeout:8000});
+   await page.waitForFunction(({key,before})=>window.writes.filter(x=>x===key).length>before,{key,before},{timeout:8000});
    assert.equal(await nav.isChecked(),false);
+   const disabledWrites=await writes();
+   await nav.check();
+   await page.waitForFunction(({key,before})=>window.writes.filter(x=>x===key).length>before,{key,before:disabledWrites},{timeout:8000});
+   assert.equal(await nav.isChecked(),true);
+   await nav.uncheck();
    const arrowTest=frame.getByRole('button',{name:'Test navigation arrow',exact:true});
    assert(await arrowTest.isVisible(),'Independent navigation test must remain directly accessible');
    await arrowTest.click();

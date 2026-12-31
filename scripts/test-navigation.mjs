@@ -274,6 +274,28 @@ console.log('PASS frameless marker fallback notices and compact viewport bounds'
  assert.equal(N.guidance(last,{camera:{degrees:90,until:now-1}},now).mode,'North up');
 }
 console.log('PASS hybrid geometry, ambiguous edges, stationary camera rotation and safe fallback');
+{
+ const frame=(heading,rival=null)=>{
+  const colors=new Uint32Array(192*192);
+  for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+   const dx=x-95.5,dy=95.5-y,r=Math.hypot(dx,dy),angle=N.norm(Math.atan2(dx,dy)*180/Math.PI);
+   const terrain=85+(x*13+y*7)%20;
+   const inside=r>=10&&r<=74&&[heading,rival].filter(Number.isFinite).some(h=>Math.abs(N.delta(h,angle))<=52);
+   colors[y*192+x]=((terrain+(inside?36:0))<<16)|((terrain+(inside?27:0))<<8)|(terrain+(inside?4:0));
+  }
+  return colors;
+ };
+ for(const angle of [0,45,90,180,270,355]){
+  const pixels=frame(angle);
+  assert.equal(N.coneHeading(pixels),null,'Dim filled cone is below the bright-gold threshold');
+  const h=N.hybridConeHeading(pixels);
+  assert.ok(h&&h.confidence>=.4&&Math.abs(N.delta(h.degrees,angle))<=5,'Translucent cone '+angle);
+ }
+ assert.equal(N.filledConeHeading(frame(0,180)),null,'Competing sectors rejected');
+ assert.equal(N.filledConeHeading(frame(null)),null,'Terrain alone cannot create a heading');
+ console.log('PASS translucent filled cone detection and ambiguity rejection');
+}
+
 
 {
  let worker,terminated=0,posts=0;

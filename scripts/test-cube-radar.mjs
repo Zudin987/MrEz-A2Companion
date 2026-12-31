@@ -26,6 +26,26 @@ export async function testCubeRadar(bundle) {
  assert(widget.startsWith(engine),'Radar widget must include its navigation engine before startup');
  assert.match(fs.readFileSync(path.join(bundle,'hidden-cube-radar/camera-worker.js'),'utf8'),/importScripts\("navigation\.js"\)/);
 
+ // Run the shipped navigation widget branch, not just the panel's preview
+ // status. A simulation must render even with no game/minimap/position.
+ {
+  const el=()=>({style:{},dataset:{},children:[],append(child){this.children.push(child);},replaceChildren(){this.children=[];}});
+  const body=el(),head=el(),handlers=new Map(),posts=[];
+  let paint=null;
+  const doc={body,head,hidden:false,createElement:el,addEventListener(){}};
+  const sdk={on:(name,fn)=>handlers.set(name,fn),ready:async()=>{},widget:{name:"navigation",areas:async()=>{},post:async data=>posts.push(data)}};
+  const win={a2:sdk,innerWidth:232,innerHeight:132,addEventListener(){}};
+  vm.runInNewContext(widget,{window:win,document:doc,URLSearchParams,location:{search:""},performance:{now:()=>100},
+   requestAnimationFrame:fn=>{paint=fn;return 1;},cancelAnimationFrame(){},setTimeout:()=>1,clearTimeout(){}});
+  for(let i=0;i<20;i++)await Promise.resolve();
+  assert.ok(posts.some(p=>p.ready===true),"Navigation widget sends actual ready handshake");
+  const until=Date.now()+30000;
+  handlers.get("widget")({navigation:{east:24,north:36,height:8,until,freshUntil:until,heading:{camera:{degrees:0,until}},preview:true}});
+  assert.ok(paint,"Preview schedules actual renderer");paint(120);
+  const card=body.children[0];assert.equal(card.style.display,"grid");assert.equal(card.children[1].textContent,"↑ 8 m above");assert.match(card.children[2].textContent,/Test/);
+  handlers.get("widget")({navigation:null});assert.equal(card.style.display,"none");
+ }
+
  const modelEnd=panel.indexOf('// hidden-cube-radar/panel.js');
  assert.ok(modelEnd>0);
  const create=vm.runInNewContext(panel.slice(0,modelEnd)+'return HiddenCubeRadar.create;}\ncube_panel(null,null)',{window:{}});
@@ -128,12 +148,12 @@ export async function testCubeRadar(bundle) {
  }
  const node=()=>({handlers:new Map(),value:'',checked:false,valueAsNumber:100,textContent:'',style:{},classList:{toggle(){}},dataset:{},addEventListener(name,fn){this.handlers.set(name,fn);},setAttribute(){},closest(){return null;},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:768,height:432};},getContext(){return {createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){}};}});
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
- let opens=0,closes=0,sends=0,ack=false,failOpen=4,captures=0,cameraDegrees=0,cameraConfidence=.9,lastNavigation=null;const captureRegions=[];const stored=new Map([['discovery-history',[{type:'large',at:100}]],['cube-minimap-config',{region:'',north:false}]]);
+ let opens=0,closes=0,sends=0,ack=false,failOpen=4,captures=0,cameraDegrees=0,cameraConfidence=.9,markerVisible=true,locatedRegion=[800,50,150,200],lastNavigation=null;const captureRegions=[];const stored=new Map([['discovery-history',[{type:'large',at:100}]],['cube-minimap-config',{region:'',north:false}]]);
  const event=(name,...args)=>{for(const fn of listeners.get(name)||[])fn(...args);};
  const sampleMarker=new Uint32Array(192*192);sampleMarker[95*192+95]=sampleMarker[95*192+96]=0xffffff;
  const a2={
   cubeMinimapCenter:async()=>[875,150],
-  sampleCubeMinimap:async roi=>{captures++;captureRegions.push(Array.from(roi));return {rect:{width:2560,height:1440},colors:roi[2]===1000?new Uint32Array(1152*648):sampleMarker};},
+  sampleCubeMinimap:async roi=>{captures++;captureRegions.push(Array.from(roi));return {rect:{width:2560,height:1440},colors:roi[2]===1000?new Uint32Array(1152*648):markerVisible?sampleMarker:new Uint32Array(192*192)};},
   on(name,fn){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn);},
   storage:{get:async key=>stored.get(key)??null,set:async(key,value)=>{stored.set(key,value);}},now:()=>now,ready:async()=>{},
   widgets:{locked:async()=>false,lock:async()=>{},open:async()=>{opens++;if(failOpen-->0)throw Error('transient open');},
@@ -143,7 +163,7 @@ export async function testCubeRadar(bundle) {
  const nav=vm.runInNewContext(fs.readFileSync(path.join(bundle,'hidden-cube-radar/navigation.js'),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout});
  const context={window:win,document,a2,Date:class extends Date{static now(){return now;}},setTimeout:schedule,clearTimeout:cancel,
   setInterval:(fn,ms)=>schedule(fn,ms,ms),clearInterval:cancel,
-  DirectionNavigation:{...nav,locateMinimapAt:()=>[800,50,150,200],controller:()=>({update(value){lastNavigation=value;},active:()=>false,ready(){}}),cameraProcessor:()=>({process:async kind=>kind==="locate"?[800,50,150,200]:({degrees:cameraDegrees,confidence:cameraConfidence}),close(){}})},
+  DirectionNavigation:{...nav,locateMinimapAt:()=>[800,50,150,200],controller:()=>({update(value){lastNavigation=value;},active:()=>false,ready(){}}),cameraProcessor:()=>({process:async kind=>kind==="locate"?locatedRegion:({degrees:cameraDegrees,confidence:cameraConfidence}),close(){}})},
   CubeWaypoint:{mountPreview(){}},console};
  vm.runInNewContext(panel.slice(0,panel.indexOf('const real=window.a2;'))+'\ncube_panel(document,a2);',context);
  await settle();
@@ -155,7 +175,7 @@ export async function testCubeRadar(bundle) {
  testArrow.handlers.get('click')();await settle();assert.equal(lastNavigation,null);
  testArrow.handlers.get('click')();await advance(30001);assert.equal(lastNavigation,null,'arrow preview expires');
  assert.equal(captures,captureStart);
- event('game',{running:true});event('character',bag);
+ event('game',{running:true});event('visible',true);event('character',bag);
  event('decoded:map-position',{map:7,...point()},{at:now});
  event('decoded:cube-spawn',spawn(),{at:now});
  await advance(16000);assert.equal(stored.get('discovery-history').length,2);assert.deepEqual(Object.keys(stored.get('discovery-history')[0]).sort(),['at','type']);assert.ok(opens>=5,'repeated transient opens recover beyond former retry limit');
@@ -171,7 +191,7 @@ export async function testCubeRadar(bundle) {
  event('decoded:cube-spawn',spawn(2),{at:now});
  const region=nodes.get('cube-minimap-region'),toggle=nodes.get('directional-navigation');
  assert.equal(region.value,'');assert.ok(!nodes.has('cube-north-up'),'No hidden confirmation control');
- toggle.checked=true;toggle.handlers.get('change')();
+ assert.equal(toggle.checked,true,"Untouched installation automatically enables guidance");
  await advance(2000);
  assert.ok(captureRegions.some(r=>r.join(',')==='0,0,1000,1000'),'Saved false north preference cannot block automatic search');
  assert.ok(captureRegions.some(r=>r.join(',')==='800,50,150,200'),'Automatically detected region is sampled');
@@ -205,7 +225,25 @@ export async function testCubeRadar(bundle) {
  assert.equal(stored.get('cube-minimap-config').region,manual.join(','),'cancel preserves last region');
  cameraConfidence=.1;event('decoded:map-position',{map:7,...point()},{at:now});event('decoded:cube-spawn',spawn(3),{at:now});
  await advance(3600);assert.equal(lastNavigation,null,'weak cone cannot publish arrow');
- assert.equal(captureRegions.at(-1).join(','),'0,0,1000,1000','failed manual region automatically searches again');
+ assert.equal(captureRegions.at(-1).join(','),manual.join(','),'Missing heading alone must not discard a correctly centered manual region');
+ assert.match(nodes.get('cube-detection-status').textContent,/minimap verified.*waiting for camera evidence/);
+ event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});
+ event('decoded:own-heading-turn',{entity:1,yaw:word(0)},{at:now});await advance(100);
+ assert.ok(lastNavigation?.heading.character,'Verified character heading works without a camera heading');
+ assert.equal(lastNavigation.heading.camera,null);
+ const beforeLiveTest=captures;testArrow.handlers.get('click')();await advance(300);
+ assert.equal(lastNavigation?.preview,true);assert.ok(captures>beforeLiveTest,'Live capture continues during independent preview');
+ testArrow.handlers.get('click')();await advance(100);
+ assert.ok(lastNavigation?.heading.character&&!lastNavigation.preview,'Stopping preview resumes live guidance');
+ // Actual geometry loss must automatically replace the invalid hint.
+ markerVisible=false;locatedRegion=[50,80,100,180];await advance(3800);
+ assert.ok(captureRegions.some(r=>r.join(',')==='0,0,1000,1000'),'Geometry loss restarts full discovery');
+ markerVisible=true;cameraConfidence=.9;await advance(500);
+ assert.equal(captureRegions.at(-1).join(','),locatedRegion.join(','),'Confirmed relocated map replaces the stale hint without setup');
+ event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});await advance(200);
+ assert.ok(lastNavigation?.heading.camera,'Camera resumes automatically after relocation');
+ toggle.checked=false;toggle.handlers.get('change')();const disabledAt=captures;await advance(1000);
+ assert.equal(stored.get('directional-navigation'),false,'Explicit disable is persisted');assert.equal(captures,disabledAt);assert.equal(lastNavigation,null);
  console.log('PASS staged Hidden Cube: pose expiry, partial bag, map/collection lifecycle and automatic overlay recovery');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)await testCubeRadar(process.argv[2]);
