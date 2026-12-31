@@ -3,7 +3,7 @@ let prefs={overlay:false,lock:false,opacity:90,mode:"strip",alignment:"auto",man
 const feedback=s=>{$("feedback").textContent=s;};
 const overlay=Companion.overlay("party",{width:600,height:28},feedback);
 const nativeOverlay=Companion.overlay("native-party",{width:300,height:300},feedback);
-let nativeAligned=false,alignBusy=false,alignEpoch=0,testUntil=0,nextCheck=0;
+let nativeAligned=false,alignBusy=false,alignEpoch=0,testUntil=0,nextCheck=0,lastAttempt=0;
 const present=ClericAlignment.exclusiveOverlay({strip:overlay,native:nativeOverlay});
 const save=Companion.preference(v=>a2.storage.set("appearance",v),$("save-status"));
 const sampleRows=[
@@ -26,11 +26,11 @@ function render(){
   nextCheck=Date.now()+6000;
  }
  if(needed&&!nativeAligned)void present("strip",{rows,opacity:prefs.opacity});
- if(alignBusy)return;
+ if(alignBusy||Date.now()-lastAttempt<850)return;
  void align();
 }
 async function align(){
- alignBusy=true;const epoch=alignEpoch,signature=ClericAlignment.key(rows),names=rows.map(r=>r.name);
+ alignBusy=true;lastAttempt=Date.now();const epoch=alignEpoch,signature=ClericAlignment.key(rows),names=rows.map(r=>r.name);
  const valid=()=>ready&&epoch===alignEpoch&&prefs.overlay&&prefs.mode==="native"&&!previewTimer&&ClericAlignment.key(rows)===signature;
  try{
   const manual=prefs.alignment==="manual"?ClericAlignment.manualRects(prefs.manual,rows):null;
@@ -40,22 +40,23 @@ async function align(){
   const targets=rows.filter(row=>row.dead===true||row.position===false);
   const points=Array.isArray(sample?.positions)?sample.positions:[];
   const matched=rows.filter(row=>points.filter(p=>p.name===row.name).length===1);
+  const details=sample?.alignmentSource?" · "+sample.alignmentSource+(Array.isArray(sample.region)?" · ROI "+sample.region.join(", "):""):"";
   const view=matched.length&&targets.every(row=>matched.includes(row))?ClericAlignment.payload(sample,matched,prefs.opacity):null;
   if(!testing&&!targets.length){
    void present(null,null);
-   $("align-status").textContent=view?"Located "+matched.length+"/"+rows.length+" teammates. No alerts.":"Waiting for party names in the foreground game.";
+   $("align-status").textContent=view?"Located "+matched.length+"/"+rows.length+" teammates. No alerts."+details:"Waiting for party names in the foreground game.";
    return;
   }
   if(view&&testing)view.test=true;
-  if(view){nativeAligned=true;void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate names.";}
-  else{nativeAligned=false;void present("strip",{rows,opacity:prefs.opacity});$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party. Showing standalone strip.":"Party panel not confidently located. Showing standalone strip.";}
+  if(view){nativeAligned=true;void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate names."+details;}
+  else{nativeAligned=false;void present("strip",{rows,opacity:prefs.opacity});$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party. Showing standalone strip.":"Party geometry or OCR not verified. Showing standalone strip; automatic retry or manual alignment available.";}
  }catch(e){if(valid()){nativeAligned=false;void present("strip",rows.some(r=>r.dead===true||r.position===false)||testUntil>Date.now()?{rows,opacity:prefs.opacity}:null);$("align-status").textContent="Alignment unavailable. Showing standalone strip.";}}
  finally{alignBusy=false;if(epoch!==alignEpoch&&ready&&prefs.overlay&&prefs.mode==="native"&&rows.length&&!previewTimer)render();}
 }
 const retryAlignment=$("retry-alignment");
 retryAlignment.onclick=()=>{
  if(!ready||!prefs.overlay||prefs.mode!=="native"||!rows.length){$("align-status").textContent="Enable the overlay and join a party first.";return;}
- testUntil=Date.now()+12000;
+ testUntil=Date.now()+12000;nextCheck=0;lastAttempt=0;
  $("align-status").textContent="Return to AION 2 within 12 seconds to see matched names.";
  nativeAligned=false;alignEpoch++;render();
 };
@@ -86,7 +87,7 @@ $("preview").onclick=startPreview;
 a2.on("companionTask",task=>{if(task==="preview")startPreview();});
 a2.on("companionPreview",value=>{if(value===true&&!previewTimer)startPreview();});
 function clearRows(){clearTimeout(timer);timer=0;rows=[];render();}
-a2.on("clericRoster",data=>{const next=Array.isArray(data)?data.slice(0,5):[];if(ClericAlignment.key(next)!==ClericAlignment.key(rows)){nextCheck=0;testUntil=0;nativeAligned=false;alignEpoch++;}rows=next;if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;render();});
+a2.on("clericRoster",data=>{const next=Array.isArray(data)?data.slice(0,5):[];if(ClericAlignment.key(next)!==ClericAlignment.key(rows)){nextCheck=0;lastAttempt=0;testUntil=0;nativeAligned=false;alignEpoch++;}if(next.some((r,i)=>r.dead!==rows[i]?.dead||r.position!==rows[i]?.position)){lastAttempt=0;nativeAligned=false;}rows=next;if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;render();});
 a2.on("game",data=>{if(data?.running===false)clearRows();});
 $("overlay").onchange=()=>{prefs.overlay=$("overlay").checked;void save({...prefs});render();};
 $("opacity").oninput=()=>{prefs.opacity=Number($("opacity").value);$("percent").textContent=prefs.opacity+"%";render();};

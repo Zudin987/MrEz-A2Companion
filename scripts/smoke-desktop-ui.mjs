@@ -1414,12 +1414,14 @@ try{
  // DPS: the After combat section intentionally exposes both Return to Standby and
  // Keep results across map changes instead of hiding the latter behind a disclosure.
  // The direct Standby customization shortcut remains; Now Playing stays in Appearance.
+ // Hidden Cube: keep the independent Test navigation arrow directly visible so
+ // users can inspect the real overlay even with no cube, camera detection or navigation enabled.
  // Combat Pulse: preview, channel enable/lock, direct font/format/size/opacity,
  // placement, animation and shared accessibility are separate decisions. A visual
  // preset, palette or placement gallery is one mutually exclusive choice, not
  // one decision per card; nested custom colors and saved looks are on demand.
  // Enforce both a decision budget and a raw visible-control ceiling per channel.
- const budget={'cleric-helper':8,'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':10,'event-timers':24,'performance-monitor':10,'dps-meter':17,'combat-pulse':26};
+ const budget={'cleric-helper':8,'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':11,'event-timers':24,'performance-monitor':10,'dps-meter':17,'combat-pulse':26};
  const counts={},regressionFailures=[];
  async function pulseDecisionCount(frame){
   return frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible').evaluateAll(nodes=>{
@@ -1736,6 +1738,16 @@ try{
    await nav.uncheck();
    await page.waitForFunction(({key,before})=>window.writes.filter(x=>x===key).length>before,{key,before:enabledWrites},{timeout:8000});
    assert.equal(await nav.isChecked(),false);
+   const arrowTest=frame.getByRole('button',{name:'Test navigation arrow',exact:true});
+   assert(await arrowTest.isVisible(),'Independent navigation test must remain directly accessible');
+   await arrowTest.click();
+   const stopArrowTest=frame.getByRole('button',{name:'Stop navigation test',exact:true});
+   assert.equal(await stopArrowTest.getAttribute('aria-pressed'),'true');
+   assert.match(await frame.locator('#cube-navigation-test-status').textContent(),/43 m · 8 m above/);
+   assert.equal(await nav.isChecked(),false,'Testing the arrow must not enable live navigation');
+   await stopArrowTest.click();
+   assert.equal(await arrowTest.getAttribute('aria-pressed'),'false');
+   assert.equal(await frame.locator('#cube-navigation-test-status').textContent(),'');
    assert.equal(await fine.evaluate(node=>node.open),false);
    assert(await frame.locator('#opacity').isHidden());assert(await frame.locator('#size').isHidden());
    const fineSummary=fine.locator(':scope > summary');

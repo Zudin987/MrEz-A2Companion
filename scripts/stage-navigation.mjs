@@ -54,7 +54,7 @@ for(const id of [cube]){
  // Keep navigation.js separately for the camera worker's importScripts.
  edit(id,'widget.js',s=>engine+'\n;\n'+'if(window.a2?.widget?.name==="navigation" || new URLSearchParams(location.search).get("name")==="navigation"){DirectionNavigation.mount(window.a2);}else{\n'+s+'\n}\n');
 }
-edit(cube,'index.html',s=>{s=once(s,'<script src="panel.js"></script>','<script src="waypoint.js"></script><script src="panel.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Floating direction guide','Moves within the central game area. Camera-first; a fresh character heading can be used as a labeled fallback. Radar retains last known locations.')+'<details><summary>Camera calibration</summary><button type="button" id="cube-calibrate-center">Calibrate minimap center (5s)</button><button type="button" id="cube-select-region">Select minimap region (5s)</button><button type="button" id="cube-cancel-region" hidden>Cancel selection</button><canvas id="cube-region-picker" hidden width="1" height="1" style="width:100%;height:auto;touch-action:none;cursor:crosshair"></canvas><p id="cube-calibration-note" role="status">Automatic detection is enabled. Calibrate only if needed.</p><label class="field"><span><b>Direction reference</b><small>Character direction is not camera direction.</small></span><select id="cube-reference"><option value="auto">Camera + character fallback</option><option value="camera">Camera only</option></select></label><label class="field" style="display:grid;gap:8px;border-top:0;padding:4px 0 10px"><span><b>Minimap region</b><small>Optional advanced override (0–1000 client units). Clear to restore automatic detection.</small></span><input id="cube-minimap-region" type="text" placeholder="800,70,190,260" style="box-sizing:border-box;width:100%"></label><button id="cube-rediscover" type="button">Re-detect minimap automatically</button><label class="field"><span><b>North correction</b><small>Leave Auto unless the arrow is consistently rotated.</small></span><select id="cube-north-correction"><option value="auto">Auto</option><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label><canvas id="cube-minimap-preview" width="192" height="192" style="display:block;width:144px;height:144px;max-width:100%;border-radius:8px;background:#181a1c"></canvas><p id="cube-camera-status" role="status">Waiting for camera detection</p><p id="cube-position-debug" style="font-size:11px"></p><pre id="cube-position-sources" style="font-size:11px;white-space:pre-wrap;margin:4px 0"></pre><p style="font-size:11px">To learn movement scale, walk and refresh your position twice while a cube is detected. Preview shows the last captured minimap.</p><button type="button" id="cube-record-debug">Record 6-second minimap sample</button><button type="button" id="cube-export-debug" disabled>Save local sample</button><p id="cube-record-status" role="status">Optional. Cropped minimap and coordinate observations only; never uploaded automatically.</p></details>'+checkbox('cube-proximity-voice','Proximity voice','Announce the selected cube at distance milestones.')+'<details><summary>Recent discoveries</summary><p id="cube-discoveries">No confirmed discoveries yet.</p><button type="button" id="cube-clear-history" disabled>Clear history</button></details>');
+edit(cube,'index.html',s=>{s=once(s,'<script src="panel.js"></script>','<script src="waypoint.js"></script><script src="panel.js"></script>');const re=/<span hidden style="display:none"><input id="radar-enabled" type="checkbox" checked disabled><input id="radar" type="checkbox" checked disabled><\/span>/;if(!re.test(s))throw Error('Missing radar setting'); s=s.replace(re,m=>m+checkbox('directional-navigation','Floating direction guide','Moves within the central game area. Camera-first; a fresh character heading can be used as a labeled fallback. Radar retains last known locations.')+'<button type="button" id="cube-test-navigation" aria-pressed="false">Test navigation arrow</button><p id="cube-navigation-test-status" role="status"></p><details><summary>Camera calibration</summary><button type="button" id="cube-calibrate-center">Calibrate minimap center (5s)</button><button type="button" id="cube-select-region">Select minimap region (5s)</button><button type="button" id="cube-cancel-region" hidden>Cancel selection</button><canvas id="cube-region-picker" hidden width="1" height="1" style="width:100%;height:auto;touch-action:none;cursor:crosshair"></canvas><p id="cube-calibration-note" role="status">Automatic detection is enabled. Calibrate only if needed.</p><label class="field"><span><b>Direction reference</b><small>Character direction is not camera direction.</small></span><select id="cube-reference"><option value="auto">Camera + character fallback</option><option value="camera">Camera only</option></select></label><label class="field" style="display:grid;gap:8px;border-top:0;padding:4px 0 10px"><span><b>Minimap region</b><small>Optional advanced override (0–1000 client units). Clear to restore automatic detection.</small></span><input id="cube-minimap-region" type="text" placeholder="800,70,190,260" style="box-sizing:border-box;width:100%"></label><button id="cube-rediscover" type="button">Re-detect minimap automatically</button><label class="field"><span><b>North correction</b><small>Leave Auto unless the arrow is consistently rotated.</small></span><select id="cube-north-correction"><option value="auto">Auto</option><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label><canvas id="cube-minimap-preview" width="192" height="192" style="display:block;width:144px;height:144px;max-width:100%;border-radius:8px;background:#181a1c"></canvas><p id="cube-detection-status" role="status"></p><p id="cube-camera-status" role="status">Waiting for camera detection</p><p id="cube-position-debug" style="font-size:11px"></p><pre id="cube-position-sources" style="font-size:11px;white-space:pre-wrap;margin:4px 0"></pre><p style="font-size:11px">To learn movement scale, walk and refresh your position twice while a cube is detected. Preview shows the last captured minimap.</p><button type="button" id="cube-record-debug">Record 6-second minimap sample</button><button type="button" id="cube-export-debug" disabled>Save local sample</button><p id="cube-record-status" role="status">Optional. Cropped minimap and coordinate observations only; never uploaded automatically.</p></details>'+checkbox('cube-proximity-voice','Proximity voice','Announce the selected cube at distance milestones.')+'<details><summary>Recent discoveries</summary><p id="cube-discoveries">No confirmed discoveries yet.</p><button type="button" id="cube-clear-history" disabled>Clear history</button></details>');
  // Keep the independent overlay switch visible; group the two cosmetic sliders.
  const appearance=/<label class="field"><span><b>Background opacity<\/b>[\s\S]*?<\/label><label class="field"><span><b>Radar size<\/b>[\s\S]*?<\/label>/;
  if(!appearance.test(s))throw Error('Missing radar appearance fields');
@@ -71,6 +71,17 @@ edit(cube,'panel.js',s=>{
  s=once(s,'const widgetName = "radar";',`const widgetName = "radar";
   const navigation=DirectionNavigation.controller(a2);
   const navSelector=DirectionNavigation.targetSelector();
+  let arrowTestUntil=0,arrowTestTimer=null,discoveryUntil=0;
+  const arrowTest=document.getElementById("cube-test-navigation");
+  function stopArrowTest(){arrowTestUntil=0;clearTimeout(arrowTestTimer);arrowTestTimer=null;arrowTest.textContent="Test navigation arrow";arrowTest.setAttribute("aria-pressed","false");setText("cube-navigation-test-status","");navigation.update(null);}
+  arrowTest.addEventListener("click",()=>{
+    if(calibrating||navDisposed)return;
+    if(arrowTestUntil>Date.now()){stopArrowTest();refreshNavigation();return;}
+    discoveryUntil=0;arrowTestUntil=Date.now()+30000;
+    arrowTest.textContent="Stop navigation test";arrowTest.setAttribute("aria-pressed","true");
+    setText("cube-navigation-test-status","Simulated arrow · 43 m · 8 m above · ends in 30 seconds.");
+    arrowTestTimer=setTimeout(()=>{stopArrowTest();refreshNavigation();},30000);refreshNavigation();
+  });
   let navEnabled=false, camera=null, navSampling=false, navTimer=null, navEpoch=0, navDisposed=false, cameraWanted=false;
   const regionInput=document.getElementById("cube-minimap-region");
   let region=null, autoRegion=null, manualRejected=false, nextSearch=0, configEdited=false, cameraStarted=0;
@@ -86,7 +97,7 @@ edit(cube,'panel.js',s=>{
   const picker=document.getElementById("cube-region-picker"), selectButton=document.getElementById("cube-select-region"), cancelButton=document.getElementById("cube-cancel-region");
   let pickerAspect=0, pickerStart=null, pickerTimeout=null;
   function clearPicker(){clearTimeout(pickerTimeout);pickerTimeout=null;pickerAspect=0;pickerStart=null;picker.hidden=true;picker.width=picker.height=1;cancelButton.hidden=true;}
-  function beginCalibration(){calibrating=true;centerButton.disabled=selectButton.disabled=true;camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navEpoch++;clearTimeout(navTimer);navTimer=null;navigation.update(null);}
+  function beginCalibration(){stopArrowTest();discoveryUntil=0;calibrating=true;centerButton.disabled=selectButton.disabled=true;camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navEpoch++;clearTimeout(navTimer);navTimer=null;navigation.update(null);}
   function endCalibration(){clearPicker();calibrating=false;centerButton.disabled=selectButton.disabled=false;update();}
   cancelButton.addEventListener("click",()=>{clearTimeout(centerTimer);centerTimer=null;navEpoch++;endCalibration();setText("cube-calibration-note","Selection cancelled; previous region retained.");});
   selectButton.addEventListener("click",()=>{
@@ -168,14 +179,14 @@ edit(cube,'panel.js',s=>{
   function configure(persist=true){const p=regionInput.value.split(",").map(Number);region=DirectionNavigation.validMinimapRegion(p)?p:null;manualRejected=false;camera=null;cameraTracker.reset();resetTerrain();autoRegion=null;nextSearch=0;calibration.reset();cameraProcessor.close();navEpoch++;if(persist)void a2.storage.set("cube-minimap-config",{region:regionInput.value,north:true}).catch(()=>{});}
   function editCalibration(){if(calibrating){clearTimeout(centerTimer);centerTimer=null;endCalibration();}configEdited=true;configure();update();}
   regionInput.addEventListener("change",editCalibration);
-  document.getElementById("cube-rediscover").onclick=()=>{if(calibrating)return;manualRejected=!!region;camera=null;autoRegion=null;nextSearch=0;cameraTracker.reset();resetTerrain();calibration.invalidate();cameraProcessor.close();navEpoch++;update();};
+  document.getElementById("cube-rediscover").onclick=()=>{if(calibrating||!preferences.enabled)return;stopArrowTest();discoveryUntil=Date.now()+12000;manualRejected=!!region;camera=null;autoRegion=null;nextSearch=0;cameraTracker.reset();resetTerrain();calibration.invalidate();cameraProcessor.close();navEpoch++;update();};
   void a2.storage.get("cube-minimap-config").then(v=>{if(v&&!configEdited){regionInput.value=typeof v.region==="string"?v.region:"";configure(false);update();}}).catch(()=>{});
   function sampleCamera(active){
    if(calibrating)return;
    if(navDisposed||!active){if(cameraWanted){cameraWanted=false;camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navEpoch++;clearTimeout(navTimer);navTimer=null;}return;}
    cameraWanted=true;
    if(navSampling||navTimer!==null)return;
-   navTimer=setTimeout(async()=>{navTimer=null;if(calibrating)return;const live=model.snapshot();if(!navEnabled||!preferences.enabled||!live.running||live.paused||!live.targets.length){refreshNavigation(live);return;}navSampling=true;cameraStarted=Date.now();const epoch=navEpoch;
+   navTimer=setTimeout(async()=>{navTimer=null;if(calibrating)return;const live=model.snapshot();if(!preferences.enabled||!live.running||live.paused||(!(navEnabled&&live.targets.length)&&discoveryUntil<=Date.now())){refreshNavigation(live);return;}navSampling=true;cameraStarted=Date.now();const epoch=navEpoch;
     try{
      const roi=(!manualRejected&&region)||autoRegion;
      if(!roi){
@@ -204,6 +215,7 @@ edit(cube,'panel.js',s=>{
   }
   function refreshNavigation(state=model.snapshot()){
     if(navDisposed)return;
+    if(arrowTestUntil>Date.now()){sampleCamera(false);navigation.update({east:24,north:36,height:8,until:arrowTestUntil,freshUntil:arrowTestUntil,heading:{camera:{degrees:0,until:arrowTestUntil}},preview:true});return;}
     const navActive=preferences.enabled&&state.running&&!state.paused;
     if(!navActive)navSelector.reset();
     const target=navActive?navSelector.choose(state.targets):null;
@@ -220,16 +232,18 @@ edit(cube,'panel.js',s=>{
     // Camera orientation belongs to the camera, not the position stream.
     // Keep sampling during stationary or missing fixes; stop when no cube or
     // when game/assistant is inactive. One in-flight capture, no frame backlog.
-    sampleCamera(!!(navEnabled&&navActive&&state.targets.length));
+    sampleCamera(!!(navActive&&((navEnabled&&state.targets.length)||discoveryUntil>now)));
     if(panelVisible){
       const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":manualRejected&&!autoRegion?"Manual region unverified · searching automatically":!state.targets.length?"Watching for cubes":!visual&&rawAge>1500?"Position not current · dash or use a skill to refresh":!direction?"Direction unverified · arrow paused":character?"Character direction fallback · not camera":!target?"Waiting for reliable cube coordinates":visual&&target.distance<=visual.error?"Inside estimated cube area · refresh position":visual?"Estimated player position · terrain tracking":"Confirmed player position · camera tracking";
       const d=terrain.diagnostics();setText("cube-position-debug","Position age: "+(Number.isFinite(rawAge)?Math.max(0,Math.round(rawAge))+" ms":"unknown")+" · terrain "+(d.calibrated?"calibrated":"learning")+" · matches "+d.samples+" / rejected "+d.rejected+" · corrections "+d.corrections);
+      const roi=(!manualRejected&&region)||autoRegion;
+      setText("cube-detection-status",roi?((!manualRejected&&region)?"Manual region":"Verified automatic region")+" · "+roi.join(", ")+" · "+(cameraFresh?"camera verified":"waiting for camera evidence"):calibration.pending()?"HUD anchors found · confirming geometry":discoveryUntil>now?"Searching entire game client (12-second test)":"No verified minimap region");
       setText("cube-camera-status",status);
       setText("cube-position-sources",state.positionSources.map(s=>s.source+": "+s.count+" fixes · "+Math.max(0,Math.round(now-s.at))+" ms ago").join("\\n")||"Waiting for position events");
     }
     navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:Math.min(state.positionUntil,state.positionFreshUntil,direction.until),freshUntil:state.positionFreshUntil,positionOld:state.positionOld,estimated:Boolean(visual),heightUnknown:Boolean(visual),uncertain:target.uncertain,requireHeading:true,projection:visual?null:state.projection,heading:{camera:worldCamera,character,travel:null}}:null);
   }
-  window.addEventListener("pagehide",()=>{navDisposed=true;navEpoch++;resetTerrain();cameraProcessor.close();clearTimeout(navTimer);clearTimeout(centerTimer);clearPicker();},{once:true});
+  window.addEventListener("pagehide",()=>{navDisposed=true;stopArrowTest();discoveryUntil=0;navEpoch++;resetTerrain();cameraProcessor.close();clearTimeout(navTimer);clearTimeout(centerTimer);clearPicker();},{once:true});
   const historyClear=document.getElementById("cube-clear-history");
   let discoveryLog=[],historyLoaded=false,historyCutoff=0,lastDiscoveries="";
   function syncDiscoveryHistory(state){
