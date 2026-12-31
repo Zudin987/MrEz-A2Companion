@@ -6,6 +6,23 @@ const titles={partyInvite:'Party invitation',partyRequest:'Party join request',f
 const alerts=new Set(['partyReady','forceReady','arenaReady','battlefieldReady','matchCancelled']);
 const colors={gladiator:'#e68b77',templar:'#e5c477',assassin:'#bd9be9',ranger:'#91d28a',sorcerer:'#8abcf4',spiritmaster:'#b49ae8',cleric:'#a4e2d6',chanter:'#e6c888',brawler:'#ed927d'};
 const dismissing=new Set(),cards=new Map(),requests=new Set(['partyRequest','forceRequest']);
+// Global server IDs from the official character index (cross-checked with Glass Cannon's server catalog).
+const serverNames={"1101":"Siel","1102":"Nezekan","1103":"Vaizel","1104":"Kaisinel","1105":"Yustiel","1106":"Ariel","1107":"Fregion","1108":"Meslamtaeda","1109":"Hithanya","1201":"Siel","1202":"Nezekan","1203":"Vaizel","1204":"Kaisinel","1205":"Yustiel","1301":"Siel","1302":"Nezekan","1303":"Vaizel","1304":"Kaisinel","1305":"Yustiel","1306":"Ariel","1307":"Fregion","1308":"Meslamtaeda","1309":"Hithanya","1310":"Nania","1311":"Tahavatha","1312":"Luteros","1313":"Phernos","1314":"Daminu","1315":"Kasaka","1316":"Bakarma","1317":"Tsenka","1318":"Kochi","1319":"Ishtar","1320":"Tiamat","1321":"Gauss","1322":"Lamuatan","1323":"Nathara","1401":"Siel","1402":"Nezekan","1403":"Vaizel","1404":"Kaisinel","1405":"Yustiel","1406":"Ariel","1501":"Siel","1502":"Nezekan","1503":"Vaizel","1504":"Kaisinel","1505":"Yustiel","1506":"Ariel","1507":"Fregion","1508":"Meslamtaeda","1509":"Hithanya","1510":"Nania","2101":"Israphel","2102":"Zikel","2103":"Triniel","2104":"Lumiel","2105":"Marchutan","2106":"Azphel","2107":"Ereshkigal","2108":"Beritra","2109":"Nemon","2201":"Israphel","2202":"Zikel","2203":"Triniel","2204":"Lumiel","2205":"Marchutan","2301":"Israphel","2302":"Zikel","2303":"Triniel","2304":"Lumiel","2305":"Marchutan","2306":"Azphel","2307":"Ereshkigal","2308":"Beritra","2309":"Nemon","2310":"Hadala","2311":"Ludra","2312":"Ulgorn","2313":"Munin","2314":"Odar","2315":"Zemurru","2316":"Kromede","2317":"Quai","2318":"Baba","2319":"Fafnir","2320":"Indnath","2321":"Agnita","2322":"Atiel","2323":"Tassin","2401":"Israphel","2402":"Zikel","2403":"Triniel","2404":"Lumiel","2405":"Marchutan","2406":"Azphel","2501":"Israphel","2502":"Zikel","2503":"Triniel","2504":"Lumiel","2505":"Marchutan","2506":"Azphel","2507":"Ereshkigal","2508":"Beritra","2509":"Nemon","2510":"Hadala"};
+const serverName=id=>Number.isInteger(id)&&Object.hasOwn(serverNames,id)?serverNames[id]:'';
+const signatureOf=v=>JSON.stringify([typeof v.kind==='string'?v.kind:'',String(v.name||''),String(v.job||''),Number(v.cp)||0,v.preview===true,serverName(v.serverId),v.cpCached===true]);
+let countdownTimer=null;
+function updateCountdowns(){
+ const now=performance.now();let active=false;
+ for(const entry of cards.values()){
+  if(entry.expiresAt==null)continue;
+  const seconds=Math.max(0,Math.ceil((entry.expiresAt-now)/1000));
+  const title=entry.headingBase+' · '+seconds+'s';
+  if(entry.heading.textContent!==title)entry.heading.textContent=title;
+  if(seconds>0)active=true;
+ }
+ if(active&&countdownTimer===null)countdownTimer=setInterval(updateCountdowns,250);
+ if(!active&&countdownTimer!==null){clearInterval(countdownTimer);countdownTimer=null;}
+}
 const knownCP=v=>Number.isFinite(v)&&v>0?v:0;
 function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function build(v,id){
@@ -17,14 +34,14 @@ function build(v,id){
  const copy=el('div',alert?'copy alert-copy':'copy');copy.append(el('h1','',titles[kind]||'Notification'));
  const name=el('p','name',alert?(kind==='matchCancelled'?'Match cancelled':'Ready to enter?'):String(v.name||'Unknown player'));
  name.title=name.textContent;copy.append(name);
- copy.append(el('p','meta',alert?(kind==='matchCancelled'?'Queue ended':'Respond in game'):(label||'Unknown class')));
+ const meta=el('p','meta',alert?(kind==='matchCancelled'?'Queue ended':'Respond in game'):[label||'Unknown class',serverName(v.serverId)].filter(Boolean).join(' · '));meta.title=meta.textContent;copy.append(meta);
  card.append(icon,copy);
- if(!alert){const power=el('div','power'),value=knownCP(v.cp);power.append(el('p','power-label','COMBAT POWER'));power.append(el('p',value>0?'power-value':'power-value missing',value>0?value.toLocaleString('en-US'):'—'));card.append(power);}
+ if(!alert){const power=el('div','power'),value=knownCP(v.cp);power.append(el('p','power-label',v.cpCached===true?'LAST KNOWN CP':'COMBAT POWER'));power.append(el('p',value>0?'power-value':'power-value missing',value>0?value.toLocaleString('en-US'):'—'));card.append(power);}
  if(preview){card.classList.add('preview');card.title='Drag to position the notification';card.onpointerdown=e=>{if(e.button===0&&!e.target.closest('button'))void invoke('companion_party_overlay_preview',{action:'drag'}).catch(()=>{});};}
  const button=el('button','',preview?'✓':'×');button.type='button';button.title=preview?'Save position and close preview':'Dismiss notification';button.setAttribute('aria-label',preview?button.title:'Dismiss '+(v.name||titles[kind]||'notification'));
  button.onclick=async()=>{if(button.disabled||dismissing.has(id))return;dismissing.add(id);button.disabled=true;try{const rev=updates;const next=preview?await invoke('companion_party_overlay_preview',{action:'finish'}):await invoke('companion_party_notice',{id:v.id});if(rev===updates)show(next);}catch{}finally{dismissing.delete(id);const current=cards.get(id);if(current)current.button.disabled=false;}};
  card.append(button);
- return {node:card,button,heading:copy.children[0],powerLabel:alert?null:card.children[2].children[0],signature:JSON.stringify([kind,String(v.name||''),String(v.job||''),Number(v.cp)||0,v.preview===true])};
+ return {node:card,button,heading:copy.children[0],powerLabel:alert?null:card.children[2].children[0],signature:signatureOf(v),headingBase:'',expiresAt:null};
 }
 function show(value){
  const rows=(Array.isArray(value)?value:value?[value]:[]).filter(v=>v&&typeof v==='object');
@@ -35,13 +52,15 @@ function show(value){
   if(requests.has(v.kind))highest.set(v.kind,Math.max(highest.get(v.kind)||0,knownCP(v.cp)));
  });
  for(const [key,v] of unique){
-  const signature=JSON.stringify([typeof v.kind==='string'?v.kind:'',String(v.name||''),String(v.job||''),Number(v.cp)||0,v.preview===true]);
+  const signature=signatureOf(v);
   let entry=cards.get(key);
   if(!entry||entry.signature!==signature){const next=build(v,key);if(entry)entry.node.replaceWith(next.node);entry=next;entry.signature=signature;cards.set(key,entry);}
   if(requests.has(v.kind)){
    const position=(positions.get(v.kind)||0)+1;positions.set(v.kind,position);
    const best=knownCP(v.cp)>0&&knownCP(v.cp)===highest.get(v.kind);
-   entry.heading.textContent=v.preview?'Preview · drag to move':titles[v.kind]+' · #'+position+(v.queueFull&&position===1?' · Queue full':'');
+   entry.headingBase=v.preview?'Preview · drag to move':titles[v.kind]+' · #'+position+(v.queueFull&&position===1?' · Queue full':'');
+   entry.expiresAt=!v.preview&&Number.isFinite(v.expiresInMs)&&v.expiresInMs>=0?performance.now()+v.expiresInMs:null;
+   if(entry.expiresAt===null)entry.heading.textContent=entry.headingBase;
    entry.heading.title=v.queueFull?'Applicant queue full. Dismiss resolved requests to receive new ones.':'';
    if(best)entry.node.classList.add('highest-cp');else entry.node.classList.remove('highest-cp');
    entry.powerLabel.textContent=best?'♛ TOP CP':'COMBAT POWER';
@@ -52,5 +71,6 @@ function show(value){
  const current=Array.from(root.children);
  if(ordered.length!==current.length||ordered.some((node,i)=>node!==current[i]))root.append(...ordered);
  root.hidden=ordered.length===0;
+ updateCountdowns();
 }
 (async()=>{if(!invoke||!listen)return;await listen('party-notice-changed',e=>{updates++;show(e.payload)});const rev=updates;const v=await invoke('companion_party_notice',{id:null});if(rev===updates)show(v)})().catch(()=>{});
