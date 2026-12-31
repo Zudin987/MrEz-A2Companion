@@ -415,7 +415,7 @@ fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
             }).count();
             if hits>score {
                 score=hits;
-                let left=(x-pitch/2).max(0);
+                let left=(x-pitch).max(0); // Include the full class diamond left of the bars.
                 let top=(y-count*pitch-pitch/2).max(0);
                 let right=(x+len.max(bl).max(pitch*4)+pitch/2).min(w);
                 let bottom=(y+(count+1)*pitch+pitch/2).min(h);
@@ -426,6 +426,87 @@ fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
     best
 }
 
+// Locate the class diamond from the adjacent, slanted HP/MP pair. Both
+// reference HUD scales use the same proportions; the OCR box is only an
+// identity/row anchor, never the overlay rectangle. No class artwork is used.
+#[cfg(any(target_os="windows",test))]
+fn party_icon_from_bars(colors:&[u32],w:i32,h:i32,name:[f64;4])->Option<[f64;4]> {
+    if w<=0||h<=0||colors.len()!=w as usize*h as usize||!name.iter().all(|v|v.is_finite()){return None;}
+    let nx=(name[0]*w as f64).round() as i32;
+    let ny=(name[1]*h as f64).round() as i32;
+    let span=(name[3]*h as f64).round() as i32;
+    if !(5..=100).contains(&span)||nx<0||nx>=w||ny<0||ny>=h{return None;}
+    let x0=(nx-span*5).max(0);let x1=(nx+span*12).min(w);
+    let y0=(ny+span*2/3).max(0);let y1=(ny+span*4).min(h);
+    // Pick the longest bar segment whose left edge is left of the name.
+    let run=|y:i32,red:bool|->Option<i32>{
+        let mut best=None;let mut start=x0;
+        for x in x0..=x1{
+            if x<x1 {
+                let c=colors[(y*w+x) as usize];let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
+                let matches=if red {r>120&&r>g+45&&r>b+25}else{g>100&&b>100&&g>r+40&&b>r+40};
+                if matches{continue;}
+            }
+            let len=x-start;
+            if len>=2*span && start>=nx-span*4 && start<=nx && best.map_or(true,|(_,n)|len>n){best=Some((start,len));}
+            start=x+1;
+        }
+        best.map(|(x,_)|x)
+    };
+    // Require contiguous red and cyan bands, matching their diagonal starts.
+    // This rejects unrelated red icons and disconnected terrain/run hits.
+    let mut candidates=Vec::new();
+    let mut y=y0;
+    while y<y1{
+        let Some(red_x)=run(y,true) else {y+=1;continue};
+        let red_top=y;
+        while y<y1&&run(y,true).is_some(){y+=1;}
+        let red_h=y-red_top;if red_h<2{continue;}
+        let mut cyan_top=y;
+        while cyan_top<y1&&cyan_top-y<= (span/3).max(2)&&run(cyan_top,false).is_none(){cyan_top+=1;}
+        if cyan_top>=y1||cyan_top-y>(span/3).max(2){continue;}
+        let mut bottom=cyan_top;let mut cyan_x=None;
+        while bottom<y1{
+            let Some(x)=run(bottom,false) else{break};
+            cyan_x=Some(x);bottom+=1;
+        }
+        let cyan_h=bottom-cyan_top;let stack=bottom-red_top;
+        if cyan_h<2||stack<span*2/3||stack>span*2+4||red_h>cyan_h*2||cyan_h>red_h*2{continue;}
+        let Some(left)=cyan_x else{continue};
+        let slant=red_x-left;
+        if slant<stack/3||slant>stack*2{continue;}
+        let radius=stack as f64*1.42;
+        let cx=left as f64-radius-(stack as f64*0.12).max(1.0);
+        let cy=red_top as f64-stack as f64*0.22;
+        let rect=[(cx-radius)/w as f64,(cy-radius)/h as f64,2.0*radius/w as f64,2.0*radius/h as f64];
+        if rect[0]>=0.0&&rect[1]>=0.0&&rect[0]+rect[2]<=1.0&&rect[1]+rect[3]<=1.0{candidates.push(rect);}
+    }
+    (candidates.len()==1).then(||candidates[0])
+}
+
+// Project verified names onto the common class-icon column, including a dead
+// or depleted row whose colored bars may be missing. Require at least one
+// observed pair and agreement of all observed pairs; never assign by slot.
+#[cfg(any(target_os="windows",test))]
+fn party_icon_positions(colors:&[u32],w:i32,h:i32,names:&[(String,[f64;4])])->Option<Vec<(String,[f64;4])>>{
+    let observed:Vec<_>=names.iter().filter_map(|(_,name)|party_icon_from_bars(colors,w,h,*name).map(|icon|(icon,name[1]))).collect();
+    let (first,ny)=*observed.first()?;
+    let radius=first[2]*w as f64/2.0;
+    let x=first[0]+first[2]/2.0;let offset=first[1]+first[3]/2.0-ny;
+    if observed.iter().any(|(icon,ny)|{
+        let cx=icon[0]+icon[2]/2.0;let dy=icon[1]+icon[3]/2.0-ny;
+        (cx-x).abs()*w as f64>radius*0.4||(icon[2]-first[2]).abs()*w as f64>radius*0.5||(dy-offset).abs()*h as f64>radius*0.45
+    }){return None;}
+    let mut icons=Vec::new();
+    for (name,r) in names{
+        let icon=[x-first[2]/2.0,r[1]+offset-first[3]/2.0,first[2],first[3]];
+        if icon[0]<0.0||icon[1]<0.0||icon[0]+icon[2]>1.0||icon[1]+icon[3]>1.0||
+           icon[0]+icon[2]>=r[0]{return None;}
+        icons.push((name.clone(),icon));
+    }
+    Some(icons)
+}
+
 #[cfg(target_os="windows")]
 fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->Option<(serde_json::Value,Option<[i32;4]>)>{
     use serde_json::json;
@@ -433,21 +514,9 @@ fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->O
     let crop=sample.client_region;
     let manual_mode=manual.is_some();
     let mut detected_region=None;
-    // Verify the characteristic red HP / cyan MP bars immediately below a name.
-    // At least one row must still have both colors: otherwise fail closed.
-    let bars=|r:[f64;4]|->bool{
-        let x=(r[0]*w as f64) as i32;let y=((r[1]+r[3])*h as f64) as i32;
-        let span=(r[3]*h as f64).max(5.0) as i32;
-        let x0=(x-span*3).max(0);let x1=(x+span*12).min(w);
-        let mut red_at=None;
-        for py in y.max(0)..(y+span*2).min(h){let mut red=0;let mut cyan=0;
-            for px in x0..x1{let c=sample.colors[(py*w+px) as usize];let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
-                if r>120&&r>g+45&&r>b+25{red+=1;}if b>100&&g>100&&r+40<g&&r+40<b{cyan+=1;}
-            }
-            if red>=(span*2).max(8){red_at=Some(py);}
-            if cyan>=(span*2).max(8)&&red_at.is_some_and(|p|py-p<=span*2){return true;}
-        }false
-    };
+    // Exact name matching still identifies teammates; a paired slanted
+    // bar anchor establishes their icon geometry and rules out chat names.
+    let bars=|r:[f64;4]| party_icon_from_bars(&sample.colors,w,h,r).is_some();
     let positions:Vec<(String,[f64;4])>=if let Some(rects)=manual {
         if !rects.iter().copied().any(bars){return None;}
         names.iter().cloned().zip(rects).collect()
@@ -539,11 +608,12 @@ fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->O
     if positions.iter().any(|(_,r)|(r[0]-first[0]).abs()>0.025_f64.max(first[3]*h as f64/w as f64*2.0)){return None;}
     let mut ys:Vec<_>=positions.iter().map(|(_,r)|r[1]).collect();ys.sort_by(f64::total_cmp);
     if ys.windows(2).any(|v|v[1]-v[0]<first[3] || v[1]-v[0]>first[3]*9.0*names.len() as f64){return None;}
+    let positions=party_icon_positions(&sample.colors,w,h,&positions)?;
     let rect=sample.rect;
     let source=if manual_mode{"manual geometry"}else if detected_region.is_some()&&crop==[0,0,1000,1000]{"geometry + OCR"}else if crop!=[0,0,1000,1000]{"cached region + OCR"}else{"full-client verification"};
     let mapped=positions.into_iter().map(|(name,r)|{
         let r=[(crop[0] as f64+r[0]*crop[2] as f64)/1000.0,(crop[1] as f64+r[1]*crop[3] as f64)/1000.0,r[2]*crop[2] as f64/1000.0,r[3]*crop[3] as f64/1000.0];
-        json!({"name":name,"rect":r})
+        json!({"name":name,"iconRect":r})
     }).collect::<Vec<_>>();
     Some((json!({"rect":{"x":rect.x,"y":rect.y,"width":rect.width,"height":rect.height},"positions":mapped,"alignmentSource":source,"region":detected_region.or(Some(crop))}),detected_region))
 }
@@ -576,7 +646,7 @@ pub(crate) fn fit_cleric_party(window:&tauri::WebviewWindow,data:&serde_json::Va
 
 #[cfg(test)]
 mod party_panel_tests {
-    use super::party_panel;
+    use super::{party_panel,party_icon_from_bars,party_icon_positions};
     #[test]
     fn requires_repeated_pairs_and_finds_shifted_scaled_rows() {
         for (x,y,pitch) in [(213,199,60),(71,103,40),(380,210,85),(35,80,24)] {
@@ -595,4 +665,42 @@ mod party_panel_tests {
             assert!(left<=x && left+w>x+pitch*2 && top<y && top+h>y+4*pitch);
         }
     }
+    #[test]
+    fn class_icon_rects_follow_slanted_bars_not_name_width() {
+        // Geometry measured across two provided HUD scales, synthesized
+        // without storing any game artwork or character names.
+        for (ox,oy,span,band,pitch) in [(0,0,13,6,54),(160,70,19,8,71),(210,90,9,4,36)] {
+            let (w,h)=(900,720);
+            let mut pixels=vec![0u32;(w*h) as usize];
+            let nx=ox+span*8;let ny=oy+100;
+            let red_top=ny+span+4;let red_x=nx-span*2;
+            let stack=band*2+1;
+            let cyan_left=red_x-stack+1;
+            for row in [0,2] { // dead middle row has no colored bars
+                for dy in 0..stack {
+                    if dy==band{continue;}
+                    let y=red_top+row*pitch+dy;
+                    for x in (red_x-dy)..(red_x-dy+span*10) {
+                        pixels[(y*w+x) as usize]=if dy<band{0xf1304b}else{0x0bc8e8};
+                    }
+                }
+            }
+            let names=(0..3).map(|i|(format!("P{i}"),[nx as f64/w as f64,(ny+i*pitch) as f64/h as f64,
+                (span*(4+i)) as f64/w as f64,span as f64/h as f64])).collect::<Vec<_>>();
+            let icons=party_icon_positions(&pixels,w,h,&names).unwrap();
+            assert_eq!(icons.len(),3);
+            let radius=stack as f64*1.42;
+            let expected_x=cyan_left as f64-radius-(stack as f64*0.12).max(1.0);
+            let expected_y=red_top as f64-stack as f64*0.22;
+            for (i,(_,r)) in icons.iter().enumerate(){
+                assert!(((r[0]+r[2]/2.0)*w as f64-expected_x).abs()<1.0);
+                assert!(((r[1]+r[3]/2.0)*h as f64-expected_y-i as f64*pitch as f64).abs()<1.0);
+                assert!((r[2]*w as f64-r[3]*h as f64).abs()<1.0);
+                assert!(r[0]+r[2]<names[i].1[0]);
+            }
+            assert!(party_icon_from_bars(&pixels,w,h,names[1].1).is_none());
+            assert!(party_icon_positions(&vec![0;(w*h) as usize],w,h,&names).is_none());
+        }
+    }
+
 }

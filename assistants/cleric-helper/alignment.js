@@ -12,16 +12,17 @@ const ClericAlignment=(()=>{
   const r=sample?.rect,points=sample?.positions;
   if(!r||![r.x,r.y,r.width,r.height].every(finite)||r.width<600||r.height<340||!Array.isArray(points)||points.length!==rows.length||new Set(points.map(p=>p.name)).size!==rows.length)return null;
   const mapped=[];
-  for(const row of rows){const p=points.find(p=>p.name===row.name),a=p?.rect;
+  for(const row of rows){const p=points.find(p=>p.name===row.name),a=p?.iconRect;
    if(!Array.isArray(a)||a.length!==4||!a.every(finite)||a[0]<0||a[1]<0||a[2]<=0||a[3]<=0||a[0]+a[2]>1||a[1]+a[3]>1)return null;
    const [x,y,w,h]=[a[0]*r.width,a[1]*r.height,a[2]*r.width,a[3]*r.height];
-   // Leave room beside the native label for the resurrection/range marker.
+   // Only occupy the icon diamond, never the name or health bars.
+   if(Math.abs(w-h)>Math.max(w,h)*.15||Math.min(w,h)<12)return null;
    mapped.push({...row,x,y,w,h});
   }
   const left=Math.max(0,Math.floor(Math.min(...mapped.map(p=>p.x))-2));
   const top=Math.max(0,Math.floor(Math.min(...mapped.map(p=>p.y))-2));
-  const right=Math.min(r.width,Math.ceil(Math.max(...mapped.map(p=>p.x+p.w+p.h*12))+4));
-  const bottom=Math.min(r.height,Math.max(top+24,Math.ceil(Math.max(...mapped.map(p=>p.y+p.h*1.5))+4)));
+  const right=Math.min(r.width,Math.max(left+24,Math.ceil(Math.max(...mapped.map(p=>p.x+p.w))+4)));
+  const bottom=Math.min(r.height,Math.max(top+24,Math.ceil(Math.max(...mapped.map(p=>p.y+p.h))+4)));
   const width=right-left,height=bottom-top;
   if(width<24||height<24||width>1600||height>1600)return null;
   return {mode:'native',opacity,bounds:[Math.round(r.x+left),Math.round(r.y+top),Math.round(width),Math.round(height)],rows:mapped.map(({x,y,w,h,...row})=>({...row,anchor:[(x-left)/width,(y-top)/height,w/width,h/height]}))};
