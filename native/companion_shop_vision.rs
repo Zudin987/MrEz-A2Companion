@@ -12,6 +12,8 @@ pub struct Sample {
     colors: Vec<u32>,
     #[serde(skip)]
     dimensions: [i32;2],
+    #[serde(skip)]
+    client_region: [i32;4],
     #[serde(skip_serializing_if = "Option::is_none")]
     card_samples: Option<Vec<CardSample>>,
 }
@@ -140,9 +142,10 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>, party: bo
         // screen DC used by Companion's screenshot code, with no layered capture flag.
         let (roi_x,roi_y,roi_width,roi_height,columns,rows)=if party {
             let scale=(2560.0/width as f64).min(1440.0/height as f64).min(1.0);
-            (origin.x,origin.y,width,height,(width as f64*scale).round() as i32,(height as f64*scale).round() as i32)
+            let (left,top,span_w,span_h)=cube_region_pixels(origin.x,origin.y,width,height,cube_roi.unwrap_or([0,0,1000,1000]));
+            (left,top,span_w,span_h,(span_w as f64*scale).round().max(1.0) as i32,(span_h as f64*scale).round().max(1.0) as i32)
         } else if let Some([x,y,w,h])=cube_roi {
-            { let (left,top,span_w,span_h)=cube_region_pixels(origin.x,origin.y,width,height,[x,y,w,h]); (left,top,span_w,span_h,if w==1000 {768}else{192},if h==1000 {432}else{192}) }
+            { let (left,top,span_w,span_h)=cube_region_pixels(origin.x,origin.y,width,height,[x,y,w,h]); (left,top,span_w,span_h,if w==1000 {1152}else{192},if h==1000 {648}else{192}) }
         } else {(roi_x,roi_y,roi_width,roi_height,COLUMNS,ROWS)};
         let source = GetDC(None);
         if source.0.is_null() {
@@ -179,7 +182,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>, party: bo
                 read_scaled(columns, rows, roi_x, roi_y, roi_width, roi_height, pixels)?;
                 Some(pixels.chunks_exact(4).map(|pixel| u32::from_le_bytes([pixel[0],pixel[1],pixel[2],0])).collect::<Vec<_>>())
             };
-            let colors = if party || columns == 768 { read_colors(&mut Vec::new()) } else { TIMER_PIXELS.with(|scratch| read_colors(&mut scratch.borrow_mut())) }?;
+            let colors = if party || columns == 1152 { read_colors(&mut Vec::new()) } else { TIMER_PIXELS.with(|scratch| read_colors(&mut scratch.borrow_mut())) }?;
             let card_samples = anchors.as_ref().and_then(|points| {
                 let viewport_x = origin.x + (width - sample_width) / 2;
                 let viewport_y = origin.y + (height - sample_height) / 2;
@@ -205,6 +208,7 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>, party: bo
                 rect: Rect { x: origin.x, y: origin.y, width, height },
                 colors,
                 dimensions:[columns,rows],
+                client_region: if party {cube_roi.unwrap_or([0,0,1000,1000])} else {[0,0,1000,1000]},
                 card_samples,
             })
         }).flatten();
@@ -340,7 +344,27 @@ pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:St
         {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();if last.is_some_and(|t|now.duration_since(t)<Duration::from_millis(750)){return Ok(None);}*last=Some(now);}
         if BUSY.swap(true,Ordering::AcqRel){return Ok(None);}
         struct Release;impl Drop for Release{fn drop(&mut self){BUSY.store(false,Ordering::Release);}}
-        return tauri::async_runtime::spawn_blocking(move || {let _release=Release;let sample=capture(None,None,true)?;party_alignment(sample,&names,manual)}).await.map_err(|_|"Party alignment failed".into());
+        // Cache geometry only (never pixels). A failed verification invalidates
+        // the crop and the next eligible observation searches the full client.
+        struct PartyCache { names:Vec<String>, region:[i32;4], size:[i32;2], at:Instant }
+        static CACHE:Mutex<Option<PartyCache>>=Mutex::new(None);
+        return tauri::async_runtime::spawn_blocking(move || {
+            let _release=Release;
+            let cached={let mut cache=CACHE.lock().unwrap_or_else(|e|e.into_inner());
+                cache.take().filter(|c|manual.is_none()&&c.names==names&&c.at.elapsed()<Duration::from_secs(12))};
+            let region=cached.as_ref().map(|c|c.region);
+            let sample=capture(None,region,true)?;
+            let size=[sample.rect.width,sample.rect.height];
+            if cached.as_ref().is_some_and(|c|c.size!=size){return None;}
+            let manual_mode=manual.is_some();
+            let (value,next)=party_alignment(sample,&names,manual)?;
+            if !manual_mode && value["positions"].as_array().is_some_and(|p|p.len()==names.len()) {
+                if let Some(region)=region.or(next) {
+                    *CACHE.lock().unwrap_or_else(|e|e.into_inner())=Some(PartyCache{names,region,size,at:cached.map(|c|c.at).unwrap_or_else(Instant::now)});
+                }
+            }
+            Some(value)
+        }).await.map_err(|_|"Party alignment failed".into());
     }
     #[cfg(not(target_os="windows"))]
     Ok(None)
@@ -348,7 +372,7 @@ pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:St
 
 // Find stacked HP/MP bands before OCR. Coordinates refer to the scaled client.
 // Keep only a small set of candidates, never a persistent bitmap or scan thread.
-#[cfg(target_os="windows")]
+#[cfg(any(target_os="windows",test))]
 fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
     let mut bands:Vec<(i32,i32,i32)>=Vec::new();
     for y in (3..h).step_by(2) {
@@ -360,18 +384,18 @@ fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
                 if g>95 && b>115 && g>r+40 && b>r+55 {continue;}
             }
             let len=x-start;
-            if (32..=520).contains(&len) {
-                let red=(2..=20.min(y)).any(|dy|{
+            if (16..=900).contains(&len) {
+                let red=(1..=((len/8).clamp(5,36)).min(y)).any(|dy|{
                     let mut hits=0;
-                    for dx in (8..len.min(68)).step_by(3) {
+                    for dx in (2..len.min(96)).step_by(2) {
                         let c=colors[((y-dy)*w+start+dx) as usize];
                         let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
                         if r>115 && r>g+42 && r>b+22 {hits+=1;}
                     }
-                    hits>=6
+                    hits>=(len.min(96)/10).max(3)
                 });
                 if red {
-                    if let Some(row)=bands.iter_mut().rev().find(|row|y-row.1<16 && (row.0-start).abs()<14) {
+                    if let Some(row)=bands.iter_mut().rev().find(|row|y-row.1<(len/12).clamp(4,22) && (row.0-start).abs()<(len/10).clamp(6,30)) {
                         row.2=row.2.max(len);
                     } else if bands.len()<96 {bands.push((start,y,len));}
                 }
@@ -384,17 +408,17 @@ fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
     for &(x,y,len) in &bands {
         for &(bx,by,bl) in &bands {
             let pitch=by-y;
-            if !(25..=155).contains(&pitch)||(bx-x).abs()>14||len.max(bl)>pitch*5||len.max(bl)<pitch*2 {continue;}
+            if !(16..=220).contains(&pitch)||(bx-x).abs()>(pitch/4).clamp(5,30)||len.max(bl)>pitch*9||len.max(bl)<pitch {continue;}
             let hits=bands.iter().filter(|&&(px,py,_)|{
                 let delta=py-y;
-                (px-x).abs()<=14 && delta>=0 && delta<=count*pitch+6 && ((delta+pitch/2)%pitch-pitch/2).abs()<=6
+                (px-x).abs()<=(pitch/4).clamp(5,30) && delta>=0 && delta<=(count+1)*pitch+6 && ((delta+pitch/2)%pitch-pitch/2).abs()<=(pitch/8).clamp(3,12)
             }).count();
             if hits>score {
                 score=hits;
-                let left=(x-pitch/4).max(0);
+                let left=(x-pitch/2).max(0);
                 let top=(y-count*pitch-pitch/2).max(0);
-                let right=(x+pitch*4).min(w);
-                let bottom=(y+count*pitch+pitch/2).min(h);
+                let right=(x+len.max(bl).max(pitch*4)+pitch/2).min(w);
+                let bottom=(y+(count+1)*pitch+pitch/2).min(h);
                 best=Some([left,top,right-left,bottom-top]);
             }
         }
@@ -403,22 +427,25 @@ fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
 }
 
 #[cfg(target_os="windows")]
-fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->Option<serde_json::Value>{
+fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->Option<(serde_json::Value,Option<[i32;4]>)>{
     use serde_json::json;
     let [w,h]=sample.dimensions;
+    let crop=sample.client_region;
+    let manual_mode=manual.is_some();
+    let mut detected_region=None;
     // Verify the characteristic red HP / cyan MP bars immediately below a name.
     // At least one row must still have both colors: otherwise fail closed.
     let bars=|r:[f64;4]|->bool{
         let x=(r[0]*w as f64) as i32;let y=((r[1]+r[3])*h as f64) as i32;
-        let span=(r[3]*h as f64).max(8.0) as i32;
+        let span=(r[3]*h as f64).max(5.0) as i32;
         let x0=(x-span*3).max(0);let x1=(x+span*12).min(w);
         let mut red_at=None;
         for py in y.max(0)..(y+span*2).min(h){let mut red=0;let mut cyan=0;
             for px in x0..x1{let c=sample.colors[(py*w+px) as usize];let (r,g,b)=((c>>16)&255,(c>>8)&255,c&255);
                 if r>120&&r>g+45&&r>b+25{red+=1;}if b>100&&g>100&&r+40<g&&r+40<b{cyan+=1;}
             }
-            if red>=span*3{red_at=Some(py);}
-            if cyan>=span*3&&red_at.is_some_and(|p|py-p<=span){return true;}
+            if red>=(span*2).max(8){red_at=Some(py);}
+            if cyan>=(span*2).max(8)&&red_at.is_some_and(|p|py-p<=span*2){return true;}
         }false
     };
     let positions:Vec<(String,[f64;4])>=if let Some(rects)=manual {
@@ -431,56 +458,94 @@ fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->O
         struct Apartment;impl Drop for Apartment{fn drop(&mut self){unsafe{RoUninitialize();}}}
         let _apartment=Apartment;
         let engine=OcrEngine::TryCreateFromUserProfileLanguages().ok()?;
-        let writer=DataWriter::new().ok()?;
         let panel=party_panel(&sample.colors,w,h,names.len() as i32);
-        // An empty/depleted row may lack either bar. Keep the full-client fallback.
-        let [ox,oy,cw,ch]=panel.unwrap_or([0,0,w,h]);
-        let zoom=if panel.is_some() && cw.max(ch)<=1200 {2}else{1};
-        let mut pixels=Vec::with_capacity((cw*ch*zoom*zoom*4) as usize);
-        for y in 0..ch*zoom {
-            for x in 0..cw*zoom {
+        // A crop from a known HUD still needs geometry and OCR verification.
+        let normalize=|v:&str|v.split('[').next().unwrap_or("").chars().filter(|c|!c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>();
+        let recognize=|[ox,oy,cw,ch]:[i32;4],local_panel:bool|->Option<Vec<(String,[f64;4])>>{
+            let writer=DataWriter::new().ok()?;
+            let zoom=if local_panel && cw.max(ch)<=1200 {2}else{1};
+            let mut pixels=Vec::with_capacity((cw*ch*zoom*zoom*4) as usize);
+            for y in 0..ch*zoom {for x in 0..cw*zoom {
                 let c=sample.colors[((oy+y/zoom)*w+ox+x/zoom) as usize];
                 pixels.extend_from_slice(&[(c&255) as u8,((c>>8)&255) as u8,((c>>16)&255) as u8,255]);
+            }}
+            writer.WriteBytes(&pixels).ok()?;drop(pixels);
+            let buffer=writer.DetachBuffer().ok()?;
+            let bitmap=SoftwareBitmap::CreateCopyFromBuffer(&buffer,BitmapPixelFormat::Bgra8,cw*zoom,ch*zoom).ok()?;
+            let result=engine.RecognizeAsync(&bitmap).ok()?.get().ok()?;
+            let lines=result.Lines().ok()?;
+            let mut found:Vec<(String,[f64;4])>=Vec::new();
+            for i in 0..lines.Size().ok()?{
+                let words=lines.GetAt(i).ok()?.Words().ok()?;
+                let mut tokens=Vec::new();
+                for j in 0..words.Size().ok()? {
+                    let word=words.GetAt(j).ok()?;
+                    let b=word.BoundingRect().ok()?;
+                    tokens.push((word.Text().ok()?.to_string(),b));
+                }
+                // OCR may split a character name into several words. Exact
+                // normalized matches only; never fuzzy-match or assign by slot.
+                for j in 0..tokens.len(){
+                    let mut text=String::new();
+                    let first=tokens[j].1;
+                    let mut right=first.X+first.Width;
+                    for k in j..(j+4).min(tokens.len()){
+                        let (part,b)=&tokens[k];
+                        if k>j && b.X-right>first.Height*1.4 {break;}
+                        text.push_str(part);right=b.X+b.Width;
+                        let token=normalize(&text);if token.is_empty(){continue;}
+                        let mut matches=names.iter().filter(|n|normalize(n)==token);
+                        let Some(name)=matches.next() else{continue};
+                        if matches.next().is_some(){continue;}
+                        let z=zoom as f64;
+                        let r=[(ox as f64+first.X as f64/z)/w as f64,(oy as f64+first.Y as f64/z)/h as f64,
+                            (right-first.X) as f64/z/w as f64,first.Height as f64/z/h as f64];
+                        if r[3]>0.0 && r[3]<0.09 {found.push((name.clone(),r));}
+                        break;
+                    }
+                }
+            }
+            let mut verified=Vec::new();
+            for name in names {
+                let candidates:Vec<_>=found.iter().filter(|(n,_)|n==name).collect();
+                let anchored:Vec<_>=candidates.iter().filter(|p|bars(p.1)).collect();
+                if anchored.len()==1 {verified.push((name.clone(),anchored[0].1));}
+            }
+            if local_panel && !verified.is_empty() {
+                let first=verified[0].1;
+                for name in names {
+                    if verified.iter().any(|(n,_)|n==name){continue;}
+                    let candidates:Vec<_>=found.iter().filter(|(n,r)|n==name&&(r[0]-first[0]).abs()<first[3]*h as f64/w as f64*2.0).collect();
+                    if candidates.len()==1 {verified.push((name.clone(),candidates[0].1));}
+                }
+            }
+            Some(verified)
+        };
+        let mut verified=panel.and_then(|p|recognize(p,true)).unwrap_or_default();
+        if verified.len()<names.len(){
+            if let Some(full)=recognize([0,0,w,h],crop!=[0,0,1000,1000]){
+                if full.len()>verified.len(){verified=full;}
             }
         }
-        writer.WriteBytes(&pixels).ok()?;drop(pixels);
-        let buffer=writer.DetachBuffer().ok()?;
-        let bitmap=SoftwareBitmap::CreateCopyFromBuffer(&buffer,BitmapPixelFormat::Bgra8,cw*zoom,ch*zoom).ok()?;
-        let result=engine.RecognizeAsync(&bitmap).ok()?.get().ok()?;
-        let lines=result.Lines().ok()?;
-        let mut found:Vec<(String,[f64;4])>=Vec::new();
-        for i in 0..lines.Size().ok()?{let words=lines.GetAt(i).ok()?.Words().ok()?;
-            for j in 0..words.Size().ok()?{let word=words.GetAt(j).ok()?;let text=word.Text().ok()?.to_string();
-                let base=|v:&str|v.split('[').next().unwrap_or("").to_lowercase();
-                let token=base(&text);
-                if token.is_empty(){continue;}
-                let mut matches=names.iter().filter(|n|base(n)==token);
-                let Some(name)=matches.next() else{continue};
-                if matches.next().is_some(){continue;}
-                let b=word.BoundingRect().ok()?;
-                let z=zoom as f64;
-                let r=[(ox as f64+b.X as f64/z)/w as f64,(oy as f64+b.Y as f64/z)/h as f64,
-                       b.Width as f64/z/w as f64,b.Height as f64/z/h as f64];
-                if r[3]>0.0 && r[3]<0.06 {found.push((name.clone(),r));}
-            }
-        }
-        // Ignore duplicate labels outside the panel. Never assign by slot alone.
-        let mut verified=Vec::new();
-        for name in names {
-            let candidates:Vec<_>=found.iter().filter(|(n,_)|n==name).collect();
-            let anchored:Vec<_>=candidates.iter().filter(|p|bars(p.1)).collect();
-            if anchored.len()==1 {verified.push((name.clone(),anchored[0].1));}
-            else if candidates.len()==1 && panel.is_some(){verified.push((name.clone(),candidates[0].1));}
+        if let Some([x,y,rw,rh])=panel {
+            let rx=crop[0]+x*crop[2]/w;let ry=crop[1]+y*crop[3]/h;
+            let rr=crop[0]+(x+rw)*crop[2]/w;let rb=crop[1]+(y+rh)*crop[3]/h;
+            if rr>rx && rb>ry && verified.iter().all(|(_,r)|r[0]*w as f64>=x as f64 && r[1]*h as f64>=y as f64 && (r[0]+r[2])*(w as f64)<=(x+rw) as f64 && (r[1]+r[3])*(h as f64)<=(y+rh) as f64) {detected_region=Some([rx,ry,rr-rx,rb-ry]);}
         }
         verified
     };
     if positions.is_empty()||!positions.iter().any(|(_,r)|bars(*r)){return None;}
     let first=positions[0].1;
-    if positions.iter().any(|(_,r)|(r[0]-first[0]).abs()>0.025){return None;}
+    if positions.iter().any(|(_,r)|(r[0]-first[0]).abs()>0.025_f64.max(first[3]*h as f64/w as f64*2.0)){return None;}
     let mut ys:Vec<_>=positions.iter().map(|(_,r)|r[1]).collect();ys.sort_by(f64::total_cmp);
     if ys.windows(2).any(|v|v[1]-v[0]<first[3] || v[1]-v[0]>first[3]*9.0*names.len() as f64){return None;}
     let rect=sample.rect;
-    Some(json!({"rect":{"x":rect.x,"y":rect.y,"width":rect.width,"height":rect.height},"positions":positions.into_iter().map(|(name,r)|json!({"name":name,"rect":r})).collect::<Vec<_>>() }))
+    let source=if manual_mode{"manual geometry"}else if detected_region.is_some()&&crop==[0,0,1000,1000]{"geometry + OCR"}else if crop!=[0,0,1000,1000]{"cached region + OCR"}else{"full-client verification"};
+    let mapped=positions.into_iter().map(|(name,r)|{
+        let r=[(crop[0] as f64+r[0]*crop[2] as f64)/1000.0,(crop[1] as f64+r[1]*crop[3] as f64)/1000.0,r[2]*crop[2] as f64/1000.0,r[3]*crop[3] as f64/1000.0];
+        json!({"name":name,"rect":r})
+    }).collect::<Vec<_>>();
+    Some((json!({"rect":{"x":rect.x,"y":rect.y,"width":rect.width,"height":rect.height},"positions":mapped,"alignmentSource":source,"region":detected_region.or(Some(crop))}),detected_region))
 }
 
 // Apply only a bounded rectangle within the real foreground game client.
@@ -509,19 +574,19 @@ pub(crate) fn fit_cleric_party(window:&tauri::WebviewWindow,data:&serde_json::Va
     {let _=(window,data);false}
 }
 
-#[cfg(all(test,target_os="windows"))]
+#[cfg(test)]
 mod party_panel_tests {
     use super::party_panel;
     #[test]
     fn requires_repeated_pairs_and_finds_shifted_scaled_rows() {
-        for (x,y,pitch) in [(213,199,60),(71,103,40),(380,210,85)] {
+        for (x,y,pitch) in [(213,199,60),(71,103,40),(380,210,85),(35,80,24)] {
             let mut pixels=vec![0u32;900*720];
             for i in 0..5 {
                 let row=y+i*pitch;
                 let len=if i==1 {pitch*2}else{pitch*3};
                 for dy in -6..6 {
                     for dx in 0..len {
-                        pixels[((row+dy)*900+x+dx) as usize]=if dy<0 {0xf1304b}else{0x0bc8e8};
+                        pixels[((row+dy)*900+x+dx+dy/2) as usize]=if dy<0 {0xf1304b}else{0x0bc8e8};
                     }
                 }
                 if i==0 {assert!(party_panel(&pixels,900,720,4).is_none());}

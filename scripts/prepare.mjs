@@ -2167,19 +2167,20 @@ prepared.set(pluginPath,plugins);
     }
     let seq = next_seq();
      let mut data=data;`,'native party fit');
- widgets=replaceOnce(widgets,'    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));',`    if id=="cleric-helper" && name=="party" {
+ widgets=replaceOnce(widgets,'    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));',`    if (id=="cleric-helper" && name=="party") || (id=="hidden-cube-radar" && name=="navigation") {
+        let is_preview=|v:&Value| if id=="hidden-cube-radar"{v.get("navigation").and_then(|n|n.get("preview")).and_then(Value::as_bool)==Some(true)}else{v.get("preview").and_then(Value::as_bool)==Some(true)};
         if let Some(w)=app.get_webview_window(&label(&id,&name)){
-            if data.get("preview").and_then(Value::as_bool)==Some(true){
+            if is_preview(&data){
                 // User-requested sample can be positioned even when the game is closed.
                 crate::platform::window::show_on_top_without_focus(&w);
-            }else if last_sent().lock().unwrap_or_else(|p|p.into_inner()).get(&label(&id,&name)).is_some_and(|(_,v)|v.get("preview").and_then(Value::as_bool)==Some(true)){
+            }else if last_sent().lock().unwrap_or_else(|p|p.into_inner()).get(&label(&id,&name)).is_some_and(|(_,v)|is_preview(v)){
                 if super::game_hides(&app,&id){super::hold_for_game(&w);}
                 else if crate::game_menus::menu_hides(&app,w.label()){crate::game_menus::hold_for_menu(&w);}
                 else if crate::app::widget_needs_focus_hold(&app,w.label()){crate::app::hold_widget_for_focus(&w);}
             }
         }
     }
-    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));`,'cleric explicit overlay preview');
+    last_sent().lock().unwrap_or_else(|p| p.into_inner()).insert(label(&id, &name), (seq, data.clone()));`,'cleric and cube explicit overlay preview');
  prepared.set(widgetPath,widgets);
 
  let a=prepared.get(appKey);

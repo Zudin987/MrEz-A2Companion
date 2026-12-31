@@ -133,7 +133,7 @@ export async function testCubeRadar(bundle) {
  const sampleMarker=new Uint32Array(192*192);sampleMarker[95*192+95]=sampleMarker[95*192+96]=0xffffff;
  const a2={
   cubeMinimapCenter:async()=>[875,150],
-  sampleCubeMinimap:async roi=>{captures++;captureRegions.push(Array.from(roi));return {rect:{width:2560,height:1440},colors:roi[2]===1000?new Uint32Array(768*432):sampleMarker};},
+  sampleCubeMinimap:async roi=>{captures++;captureRegions.push(Array.from(roi));return {rect:{width:2560,height:1440},colors:roi[2]===1000?new Uint32Array(1152*648):sampleMarker};},
   on(name,fn){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn);},
   storage:{get:async key=>stored.get(key)??null,set:async(key,value)=>{stored.set(key,value);}},now:()=>now,ready:async()=>{},
   widgets:{locked:async()=>false,lock:async()=>{},open:async()=>{opens++;if(failOpen-->0)throw Error('transient open');},
@@ -147,6 +147,14 @@ export async function testCubeRadar(bundle) {
   CubeWaypoint:{mountPreview(){}},console};
  vm.runInNewContext(panel.slice(0,panel.indexOf('const real=window.a2;'))+'\ncube_panel(document,a2);',context);
  await settle();
+ const testArrow=nodes.get('cube-test-navigation');
+ const captureStart=captures;testArrow.handlers.get('click')();await settle();
+ assert.equal(lastNavigation?.preview,true,'actual navigation controller receives simulated arrow without game or cube');
+ assert.equal(lastNavigation.height,8);assert.equal(lastNavigation.east,24);
+ await advance(1000);assert.equal(captures,captureStart,'preview must never capture');
+ testArrow.handlers.get('click')();await settle();assert.equal(lastNavigation,null);
+ testArrow.handlers.get('click')();await advance(30001);assert.equal(lastNavigation,null,'arrow preview expires');
+ assert.equal(captures,captureStart);
  event('game',{running:true});event('character',bag);
  event('decoded:map-position',{map:7,...point()},{at:now});
  event('decoded:cube-spawn',spawn(),{at:now});

@@ -292,7 +292,7 @@ function cameraProcessor({create=()=>new Worker("camera-worker.js"),schedule=set
   }catch{disabled=true;return Promise.resolve(local(kind,colors,aspect,at,key));}
   return new Promise(resolve=>{
    const id=++sequence;
-   pending={id,kind,colors,aspect,at,key,resolve,timer:schedule(fail,kind==="locate"?1500:250)};
+   pending={id,kind,colors,aspect,at,key,resolve,timer:schedule(fail,kind==="locate"?3000:250)};
    try{worker.postMessage({id,kind,colors,aspect,at,key});}catch{fail();}
   });
  }
@@ -364,6 +364,7 @@ function mergeDiscoveries(previous,observed){
 // Discovery frames are intentionally bounded; dimensions are independent of
 // physical client aspect. Legacy 480×270 replay frames remain supported.
 function discoveryDimensions(colors){
+ if(colors?.length===1152*648)return [1152,648];
  if(colors?.length===768*432)return [768,432];
  if(colors?.length===480*270)return [480,270];
  return null;
@@ -392,9 +393,101 @@ function regionFromCenter(center,edge,aspect){
  const roi=[Math.round(x-rx),Math.round(y-r),Math.round(2*rx),Math.round(2*r)];
  return validMinimapRegion(roi)?roi:null;
 }
-function locateMinimap(colors,aspect,center=null){
+// Sparse contrast masks measured from the user's HUD references. No artwork,
+// names, terrain or screenshots are retained. All coordinates scale together.
+const HUD_MASKS={
+ star:[27,32,["---------","-+++++++-","-+++.+++-","-+.---.+-","-++---++-","-++.+.++-","-+++++++-","-+.---.+-","---------"]],
+ filter:[27,25,["-----...-","-.......-","--+++++--","--.+++.--","---.+.---","----+----","----.----","----.----","---------"]],
+ map:[30,35,["------.--","-----+.+-","-++-..-+.", ".++.-+++-","-+....+.-","-.-++-.--","-...+.---","-+++-+++-","-...-...-"]],
+ swap:[27,25,["---------","--.------","-.+....--","--+.....-","---------","-.....+--","--.++++.-","------.--","---------"]]
+};
+function locateHudAnchors(colors,w,h,aspect){
+ const ratio=w/(h*aspect),gray=new Uint8Array(w*h);
+ for(let i=0;i<gray.length;i++){const c=colors[i];gray[i]=(77*(c>>16&255)+150*(c>>8&255)+29*(c&255))>>8;}
+ const scales=[.20,.25,.31,.39,.49,.61,.76,.95,1.19,1.49,1.86].filter(s=>s*35<=h*.18);
+ const matches=[];
+ for(const s of scales){
+  const patterns={};
+  for(const [key,[mw,mh,rows]] of Object.entries(HUD_MASKS)){
+   const pos=[],neg=[];
+   for(let j=0;j<9;j++)for(let i=0;i<9;i++){
+    const off=Math.round((j-4)*mh*s/9)*w+Math.round((i-4)*mw*s*ratio/9);
+    if(rows[j][i]==="+")pos.push(off);else if(rows[j][i]==="-")neg.push(off);
+   }
+   patterns[key]={pos,neg};
+  }
+  const score=(k,x,y,threshold=35)=>{
+   const p=patterns[k],at=y*w+x;
+   if(x<Math.ceil(s*18*ratio)||x>=w-Math.ceil(s*18*ratio)||y<Math.ceil(s*19)||y>=h-Math.ceil(s*19))return -1;
+   // Reject most terrain cheaply before scoring the complete contrast mask.
+   if(gray[at+p.pos[0]]<95||gray[at+p.pos[p.pos.length-1]]<95)return -1;
+   let a=0,b=0;for(const d of p.pos)a+=gray[at+d];a/=p.pos.length;
+   if(a<120)return -1;
+   for(const d of p.neg)b+=gray[at+d];b/=p.neg.length;
+   return a-b>=threshold?a-b:-1;
+  };
+  const bestNear=(k,x,y,rx,ry,t)=>{
+   let best=null;
+   for(let py=Math.max(0,Math.round(y-ry));py<=Math.min(h-1,y+ry);py++)
+   for(let px=Math.max(0,Math.round(x-rx));px<=Math.min(w-1,x+rx);px++){
+    const v=score(k,px,py,t);if(v>=0&&(!best||v>best.v))best={x:px,y:py,v};
+   }return best;
+  };
+  const step=Math.max(1,Math.floor(s*2)),edge=Math.ceil(s*20),stars=[];
+  for(let y=edge;y<h-edge-48*s;y+=step)for(let x=edge;x<w-edge-90*s*ratio;x+=step){
+   const v=score("star",x,y,45);if(v<0)continue;
+   const filter=bestNear("filter",x,y+54*s,4*s*ratio+1,6*s+1,32);if(!filter)continue;
+   if(Math.abs(filter.x-x)>5*s*ratio+1)continue;
+   const quality=v+filter.v;
+   if(stars.some(p=>Math.hypot(p.x-x,p.y-y)<s*10&&p.quality>=quality))continue;
+   stars.push({x,y,quality});
+   stars.sort((a,b)=>b.quality-a.quality);if(stars.length>12)stars.length=12;
+  }
+  for(const star of stars){
+   const mapY=star.y-53*s;
+   const left=Math.max(0,Math.round(star.x+25*s*ratio)),maps=[];
+   for(let y=Math.max(edge,Math.round(mapY-8*s-1));y<=Math.min(h-edge,mapY+8*s+1);y++)
+   for(let x=Math.round(left+90*s*ratio);x<Math.min(w-edge,left+800*s*ratio);x+=step){
+    const v=score("map",x,y,40);if(v<0)continue;
+    if(maps.some(p=>Math.hypot(p.x-x,p.y-y)<s*12&&p.v>=v))continue;
+    maps.push({x,y,v});maps.sort((a,b)=>b.v-a.v);if(maps.length>8)maps.length=8;
+   }
+   for(const map of maps){
+    const right=map.x+20*s*ratio,top=map.y+21*s;
+    if(right>=w||top<0)continue;
+    let swap=null;
+    for(let y=Math.round(top+95*s);y<Math.min(h-edge,top+850*s);y++){
+     const p=bestNear("swap",map.x,y,4*s*ratio+1,0,25);
+     if(p&&(!swap||p.v>swap.v))swap=p;
+    }
+    if(!swap)continue;
+    const bottom=swap.y+16*s,ww=right-left,hh=bottom-top;
+    if(bottom>h||ww<40||hh<35||ww/(hh*ratio)<.45||ww/(hh*ratio)>2.4)continue;
+    const roi=[Math.round(left*1000/w),Math.round(top*1000/h),Math.round(ww*1000/w),Math.round(hh*1000/h)];
+    if(!validMinimapRegion(roi))continue;
+    // The player marker is centered in the map terrain, independent of cone colour.
+    const cx=Math.round((left+right)/2),cy=Math.round((top+bottom)/2);
+    let pale=0;
+    for(let y=Math.max(0,cy-Math.ceil(hh*.045));y<=Math.min(h-1,cy+Math.ceil(hh*.045));y++)
+    for(let x=Math.max(0,cx-Math.ceil(ww*.045));x<=Math.min(w-1,cx+Math.ceil(ww*.045));x++){const c=colors[y*w+x],r=c>>16&255,g=c>>8&255,b=c&255;if(Math.min(r,g,b)>146&&Math.max(r,g,b)-Math.min(r,g,b)<65)pale++;}
+    if(pale<2)continue;
+    matches.push({roi,quality:star.quality+map.v+swap.v+Math.min(20,pale)});
+   }
+  }
+ }
+ matches.sort((a,b)=>b.quality-a.quality);
+ const best=matches[0];
+ if(!best||matches.some(m=>m.quality>best.quality-18&&Math.hypot(m.roi[0]+m.roi[2]/2-best.roi[0]-best.roi[2]/2,m.roi[1]+m.roi[3]/2-best.roi[1]-best.roi[3]/2)>25))return null;
+ return best.roi;
+}
+
+function locateMinimap(colors,aspect,center=null,skipAnchors=false){
  const dims=discoveryDimensions(colors);if(!dims||!finite(aspect)||aspect<.5||aspect>4)return null;
  const [w,h]=dims,scale=h/270, ratio=w/(h*aspect), pixel=(x,y)=>colors[y*w+x]||0;
+ if(!center&&!skipAnchors){const anchored=locateHudAnchors(colors,w,h,aspect);if(anchored)return anchored;}
+ // Full-resolution anchors are only searched on discovery. Keep the legacy
+ // cone fallback at its former capture size to bound work on nonmatching HUDs.
+ if(w===1152&&!center){const reduced=new Uint32Array(768*432);for(let y=0;y<432;y++)for(let x=0;x<768;x++)reduced[y*768+x]=colors[Math.floor(y*1.5)*w+Math.floor(x*1.5)];return locateMinimap(reduced,aspect,null,true);}
  if(center&&(!Array.isArray(center)||center.length!==2||!center.every(v=>finite(v)&&v>=0&&v<=1000)))return null;
  const anchors=new Map(),candidates=[],patch=new Uint32Array(48*48),image=new Uint32Array(96*96);
  const pale=c=>{const r=c>>16&255,g=c>>8&255,b=c&255;return Math.min(r,g,b)>185&&Math.max(r,g,b)-Math.min(r,g,b)<55;};
@@ -582,7 +675,7 @@ function mount(a2){
   // Native side reads only the foreground game client bounds, never captures pixels.
   void a2.widget.post({action:"cube-navigation-fit"}).catch(()=>{}).finally(()=>{
    fitPending=false;
-   if(!disposed&&!document.hidden&&p&&p.until>Date.now())fitTimer=setTimeout(()=>{fitTimer=0;fit();},750);
+   if(!disposed&&!document.hidden&&p&&!p.preview&&p.until>Date.now())fitTimer=setTimeout(()=>{fitTimer=0;fit();},750);
   });
  }
  function locate(){
@@ -616,7 +709,7 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 

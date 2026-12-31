@@ -437,3 +437,32 @@ console.log('PASS bounded cone optical flow, direct precedence, incoherent motio
  assert.equal(c.propose([85,80,40,60]),null,'small maps cannot confirm widely displaced centers');
 }
 console.log('PASS multiscale discovery, ultrawide/4:3, offset center, ambiguous frames, manual region and center confidence');
+
+// Independently positioned visual anchors with no camera cone. The fixture
+// paints only abstract contrast points and a center marker, not game artwork.
+{
+ const masks=[
+  [27,32,["---------","-+++++++-","-+++.+++-","-+.---.+-","-++---++-","-++.+.++-","-+++++++-","-+.---.+-","---------"]],
+  [27,25,["-----...-","-.......-","--+++++--","--.+++.--","---.+.---","----+----","----.----","----.----","---------"]],
+  [30,35,["------.--","-----+.+-","-++-..-+. ", ".++.-+++-","-+....+.-","-.-++-.--","-...+.---","-+++-+++-","-...-...-"]],
+  [27,25,["---------","--.------","-.+....--","--+.....-","---------","-.....+--","--.++++.-","------.--","---------"]]
+ ];
+ for(const [sx,sy,scale,width,height] of [[100,160,.76,220,155],[560,200,.95,320,265]]){
+  const w=1152,h=648,p=new Uint32Array(w*h).fill(0x222222);
+  const star=[sx,sy],filter=[sx,sy+54*scale],map=[sx+width,sy-53*scale],swap=[sx+width,sy-53*scale+height];
+  const points=[star,filter,map,swap];
+  function draw(i){const [mw,mh,rows]=masks[i], [cx,cy]=points[i];for(let y=0;y<9;y++)for(let x=0;x<9;x++)if(rows[y][x]==="+"){
+   const px=Math.round(cx+(x-4)*mw*scale/9),py=Math.round(cy+(y-4)*mh*scale/9);
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)p[(py+dy)*w+px+dx]=0xeeeeee;
+  }}
+  const left=sx+25*scale,right=sx+width+20*scale,top=map[1]+21*scale,bottom=swap[1]+16*scale;
+  const cx=Math.round((left+right)/2),cy=Math.round((top+bottom)/2);p[cy*w+cx]=p[cy*w+cx+1]=0xffffff;
+  draw(0);draw(1);draw(2);
+  assert.equal(N.locateHudAnchors(p,w,h,16/9),null,'missing fourth anchor must not verify');
+  draw(3);
+  const roi=N.locateHudAnchors(p,w,h,16/9);
+  assert(roi,'four independent anchors locate a shifted HUD without a camera cone');
+  assert(Math.abs(roi[0]-left/w*1000)<18&&Math.abs(roi[1]-top/h*1000)<18);
+ }
+ console.log('PASS multiscale minimap anchors, independent placement and incomplete geometry rejection');
+}
