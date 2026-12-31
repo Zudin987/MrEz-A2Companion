@@ -2717,7 +2717,7 @@ try{
  // Notification overlay: actual page, transparency, long names, type labels,
  // and dismiss action. Native Windows transparency is separately live-tested.
  {
-  const page=await browser.newPage({viewport:{width:490,height:116}});
+  const page=await browser.newPage({viewport:{width:410,height:90}});
   try{
    await page.addInitScript(()=>{
     let value={id:1,kind:'partyRequest',name:'VeryLongCharacterName123',repeat:true};let handler;
@@ -2738,10 +2738,11 @@ try{
    await page.locator('#notice').waitFor({state:'hidden'});
    assert.equal(await page.evaluate(()=>window.previewAction),'finish');
 
-   await page.setViewportSize({width:490,height:224});
-   await page.evaluate(()=>showPartyNotice([{id:2,kind:'partyRequest',name:'Test player',job:'Cleric',cp:123456,repeat:false},{id:3,kind:'forceRequest',name:'Other player',job:'Ranger',cp:98765,repeat:false}]));
-   await page.getByText('Force join request').waitFor();assert.equal(await page.locator('.notice-row').count(),2);assert.equal(await page.locator('.icon img').count(),2);assert(await page.locator('.notice-row').nth(0).locator('.meta').getByText('Cleric',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(0).locator('.power-value').getByText('123,456',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(1).locator('.power-value').getByText('98,765',{exact:true}).isVisible());
+   await page.setViewportSize({width:410,height:174});
+   await page.evaluate(()=>showPartyNotice([{id:2,kind:'partyRequest',name:'Test player',job:'Cleric',cp:123456,serverId:1506,expiresInMs:24000,repeat:false},{id:3,kind:'forceRequest',name:'Other player',job:'Ranger',cp:98765,repeat:false}]));
+   await page.getByText('Force join request').waitFor();assert.equal(await page.locator('.notice-row').count(),2);assert.equal(await page.locator('.icon img').count(),2);assert(await page.locator('.notice-row').nth(0).locator('.meta').getByText('Cleric · Ariel',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(0).locator('.power-value').getByText('123,456',{exact:true}).isVisible());assert(await page.locator('.notice-row').nth(1).locator('.power-value').getByText('98,765',{exact:true}).isVisible());
    assert(await page.evaluate(()=>[...document.querySelectorAll('.notice-row')].every(e=>e.getBoundingClientRect().bottom<=innerHeight)));
+   assert.match(await page.locator('.notice-row').nth(0).locator('h1').textContent(),/· \d+s$/);assert(await page.evaluate(()=>[...document.querySelectorAll('h1,.meta,.power-value')].every(e=>e.scrollWidth<=e.clientWidth)));
    await page.evaluate(()=>showPartyNotice(Array.from({length:12},(_,i)=>({id:10+i,kind:'partyRequest',name:'Applicant '+i,cp:i===4||i===10?250000:i===0?null:100000+i}))));
    await page.locator('.notice-row').nth(11).waitFor({state:'attached'});
    assert.equal(await page.locator('.notice-row').count(),12);

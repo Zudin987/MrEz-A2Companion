@@ -15,9 +15,9 @@ const KEY: &str = "companion.partyNotifications.v1";
 const POSITION_KEY: &str = "companion.partyNotificationPosition.v1";
 const KINDS: [&str;10] = ["partyInvite","partyRequest","forceInvite","forceRequest","dungeonInvite","partyReady","forceReady","arenaReady","battlefieldReady","matchCancelled"];
 const SOUNDS: [&str;6] = ["doublePing","softPop","crystalTap","digitalChirp","bellTick","arcadeBlip"];
-const NOTICE_WIDTH: f64 = 490.0;
-const NOTICE_ROW_STEP: f64 = 108.0;
-const NOTICE_MIN_HEIGHT: f64 = 116.0;
+const NOTICE_WIDTH: f64 = 410.0;
+const NOTICE_ROW_STEP: f64 = 84.0;
+const NOTICE_MIN_HEIGHT: f64 = 90.0;
 const NOTICE_TOP: f64 = 80.0;
 const NOTICE_MARGIN_X: f64 = 24.0;
 const NOTICE_MARGIN_BOTTOM: f64 = 12.0;
@@ -286,7 +286,8 @@ impl Runtime {
         self.last_sound=Some(now);true
     }
     fn view(&self)->Value{
-        let rows:Vec<_>=self.active.iter().chain(self.requests.iter()).map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"job":a.invite.job,"cp":a.invite.cp,"repeat":self.prefs.events[a.invite.kind].repeat,"queueFull":self.requests.len()>=MAX_REQUESTS})).collect();
+        let wall=server_now();
+        let rows:Vec<_>=self.active.iter().chain(self.requests.iter()).map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"job":a.invite.job,"cp":a.invite.cp,"serverId":a.invite.server,"expiresInMs":(a.invite.kind==1&&a.invite.key[2]>=1_000_000_000_000).then(||a.invite.key[2].saturating_sub(wall)),"repeat":self.prefs.events[a.invite.kind].repeat,"queueFull":self.requests.len()>=MAX_REQUESTS})).collect();
         if rows.is_empty(){Value::Null}else{json!(rows)}
     }
     // Sample content is never inserted into the live queue or sound lifecycle.
@@ -294,7 +295,7 @@ impl Runtime {
         let live=self.view();
         if !live.is_null(){self.preview_until=None;return live}
         if self.preview_until.is_some_and(|until|Instant::now()<until){
-            json!([{"id":0,"kind":"partyRequest","name":"Preview player","job":"Cleric","cp":245800,"preview":true}])
+            json!([{"id":0,"kind":"partyRequest","name":"Preview player","job":"Cleric","cp":245800,"serverId":1506,"preview":true}])
         }else{Value::Null}
     }
 }
@@ -384,7 +385,7 @@ fn notice_top(work_height:f64)->f64{
 fn notice_size(count:usize,work_width:f64,work_height:f64)->(f64,f64){
     let count=count.max(1) as f64;
     let width=NOTICE_WIDTH.min((work_width-notice_margin_x(work_width)*2.0).max(1.0));
-    let desired=(count*NOTICE_ROW_STEP+8.0).max(NOTICE_MIN_HEIGHT);
+    let desired=(count*NOTICE_ROW_STEP+6.0).max(NOTICE_MIN_HEIGHT);
     let max_height=(work_height-notice_top(work_height)-NOTICE_MARGIN_BOTTOM).max(1.0);
     (width,desired.min(max_height).max(1.0))
 }
@@ -632,7 +633,7 @@ mod tests{
         let mut b=vec![0;41];b[0]=1;b[4]=22;b[24]=6;b[25..31].copy_from_slice(b"Player");b[31..33].copy_from_slice(&1301u16.to_le_bytes());
         b[12..16].copy_from_slice(&32u32.to_le_bytes());b[37..41].copy_from_slice(&185420u32.to_le_bytes());
         let request=classify(&[7,0x97],&b).unwrap();assert_eq!(request.kind,1);
-        assert_eq!(request.job.as_deref(),Some("Cleric"));assert_eq!(request.cp,Some(185420));
+        assert_eq!(request.job.as_deref(),Some("Cleric"));assert_eq!(request.cp,Some(185420));assert_eq!(request.server,1301);
         for (code,expected) in [(5,"Gladiator"),(12,"Templar"),(14,"Ranger"),(17,"Assassin"),(22,"Elementalist"),(28,"Sorcerer"),(36,"Chanter")]{
             b[12..16].copy_from_slice(&(code as u32).to_le_bytes());assert_eq!(classify(&[7,0x97],&b).unwrap().job.as_deref(),Some(expected));
         }
@@ -643,6 +644,7 @@ mod tests{
         s.finder=Some(1);r.sync(Some(s));assert!(r.accept(request.clone(),now));assert!(!r.accept(request,now));
         let id=r.requests[0].id;assert!(!r.enrich(id,Some("Ranger".into()),Some(1)));
         assert_eq!(r.requests[0].invite.job.as_deref(),Some("Cleric"));assert_eq!(r.requests[0].invite.cp,Some(185420));
+        assert_eq!(r.view()[0]["serverId"],1301);assert!(r.view()[0]["expiresInMs"].is_null());
     }
     #[test]fn companion_notification_global_deadline_and_terminal(){
         let wall=server_now();let now=Instant::now();
@@ -660,6 +662,7 @@ mod tests{
         assert!(!expired(&i,deadline-1));assert!(expired(&i,deadline));
         let mut r=Runtime::default();r.sync(Some(local()));
         assert!(r.accept(i.clone(),now));assert!(!r.accept(i.clone(),now));
+        let view=r.view();assert_eq!(view[0]["serverId"],1301);assert!(view[0]["expiresInMs"].as_u64().is_some_and(|ms|ms>0&&ms<=24_320));
         let mut j=i.clone();j.key[1]^=1u64<<40;assert!(r.accept(j.clone(),now));
         assert_eq!(terminal_request(&[0x25,0x97],&first.to_le_bytes()),Some(first));
         assert!(terminal_request(&[0x25,0x97],&first.to_le_bytes()[..7]).is_none());
@@ -800,14 +803,14 @@ mod tests{
         assert!(r.display_view().is_null());
     }
     #[test]fn companion_notification_window_layout(){
-        assert_eq!(notice_size(1,1920.0,1040.0),(490.0,116.0));
-        assert_eq!(notice_size(2,1920.0,1040.0),(490.0,224.0));
-        let (w,h)=notice_size(128,1366.0,728.0);assert_eq!(w,490.0);assert!(h>0.0&&h<=728.0-80.0-12.0+0.001);
+        assert_eq!(notice_size(1,1920.0,1040.0),(410.0,90.0));
+        assert_eq!(notice_size(2,1920.0,1040.0),(410.0,174.0));
+        let (w,h)=notice_size(128,1366.0,728.0);assert_eq!(w,410.0);assert!(h>0.0&&h<=728.0-80.0-12.0+0.001);
         let (w,h)=notice_size(2,400.0,250.0);assert!(w<=400.0);assert!(h<=250.0-80.0-12.0+0.001);assert!(h>0.0);
         assert_eq!(notice_size(3,400.0,250.0).1,notice_size(2,400.0,250.0).1);
-        assert_eq!(notice_origin((0,0,1920,1040),1.0,490.0,116.0),(1920-490-24,80));
-        assert_eq!(notice_origin((0,0,1920,1040),1.5,490.0,116.0),(1920-735-36,120));
-        assert_eq!(notice_origin((-1920,0,1920,1040),1.0,490.0,116.0),(-514,80));
+        assert_eq!(notice_origin((0,0,1920,1040),1.0,410.0,90.0),(1920-410-24,80));
+        assert_eq!(notice_origin((0,0,1920,1040),1.5,410.0,90.0),(1920-615-36,120));
+        assert_eq!(notice_origin((-1920,0,1920,1040),1.0,410.0,90.0),(-434,80));
         let (w,h)=notice_size(2,300.0,200.0);let (x,y)=notice_origin((0,0,300,200),1.0,w,h);assert!(x>=0&&y>=0&&x as f64+w<=300.0&&y as f64+h<=200.0);
     }
 }

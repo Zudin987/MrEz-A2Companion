@@ -53,6 +53,7 @@ function noticeHarness(invoke, initial) {
   root.id = 'notice'; root.hidden = true;
   let created = 0, handler = null, listenCalls = 0;
   const invokeCalls = [];
+  let now=0, nextTimer=0;const timers=new Map();
   const document = {
     getElementById(id) { assert.equal(id, 'notice'); return root; },
     createElement(tag) { created++; return element(tag); }
@@ -75,10 +76,10 @@ function noticeHarness(invoke, initial) {
       }
     }
   };
-  vm.runInNewContext(read('dashboard/party-notice.js'), { window, document, Set, Map, Number, String, Array, JSON, console });
+  vm.runInNewContext(read('dashboard/party-notice.js'), { window, document, Set, Map, Number, String, Array, JSON, console, performance:{now:()=>now}, setInterval:fn=>{const id=++nextTimer;timers.set(id,fn);return id},clearInterval:id=>timers.delete(id) });
   const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
   return {
-    root, invokeCalls, flush, get created() { return created; },
+    root, invokeCalls, flush, advance(ms){now+=ms;for(const fn of [...timers.values()])fn();},get timerCount(){return timers.size;}, get created() { return created; },
     emit(rows) { assert(handler, 'event listener registered'); handler({ payload: rows }); },
     get handler() { return handler; }
   };
@@ -241,6 +242,23 @@ function cardParts(card) {
 }
 
 {
+  const h=noticeHarness(async()=>null);await h.flush();
+  const applicant={id:301,kind:'partyRequest',name:'Cross-server',job:'Cleric',cp:185420,serverId:1506,expiresInMs:24320};
+  h.emit([applicant]);
+  const card=h.root.children[0],parts=cardParts(card);
+  assert.equal(parts.meta.textContent,'Cleric · Ariel');
+  assert.equal(parts.h1.textContent,'Party join request · #1 · 25s');
+  assert.equal(h.timerCount,1);
+  h.advance(1320);assert.equal(parts.h1.textContent,'Party join request · #1 · 23s');
+  assert.equal(h.root.children[0],card,'countdown does not rebuild card');
+  h.advance(23000);assert.equal(parts.h1.textContent,'Party join request · #1 · 0s');assert.equal(h.timerCount,0);
+  h.emit([{...applicant,serverId:9999,expiresInMs:null}]);
+  assert.equal(cardParts(h.root.children[0]).meta.textContent,'Cleric');
+  assert.equal(cardParts(h.root.children[0]).h1.textContent,'Party join request · #1');
+  h.emit([applicant]);assert.equal(h.timerCount,1);h.emit([]);assert.equal(h.timerCount,0);
+}
+
+{
   // Initial invoke response must not overwrite a newer event payload.
   let resolveInitial;
   const rows = [{ id: 1, kind: 'partyInvite', name: 'Initial', job: 'Ranger', cp: 1000 }];
@@ -332,7 +350,8 @@ function cardParts(card) {
   assert.match(html, /@keyframes notice-in/);
   assert.match(html, /\.notice-row\.highest-cp\{border-color:#e2b957/);
   assert.doesNotMatch(html, /infinite/);
-  assert.match(html, /@media\(max-width:430px\)/);
+  assert.match(html, /@media\(max-width:360px\)/);
+  assert.match(html, /height:78px;min-width/);
   assert.match(html, /@media\(prefers-reduced-motion:reduce\)/);
   assert.match(html, /<main id="notice" aria-label="Party and matchmaking notifications" aria-live="polite" hidden>/);
   assert.match(html, /<script defer src="party-notice\.js"><\/script>/);
