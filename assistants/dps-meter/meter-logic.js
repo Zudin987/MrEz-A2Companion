@@ -203,9 +203,14 @@ const MeterLogic=(()=>{
  }
  function visibilityMode(value,legacy=false){return ["always","30","60","180","300","immediate"].includes(value)?value:legacy===true?"immediate":"30";}
  function freezeEncounter(v){return v?{...v,idle:true,retained:true,elapsed:v.duration,killEta:null,partyCurrentDps:0,groupCurrentDps:null,targets:[],targetLocked:false,rows:rows(v).map(r=>({...r,currentDps:0}))}:null;}
- function visibleEncounter(live,last,prefs,idleSince,now=Date.now()){
+ function visibleEncounter(live,last,prefs,idleSince,now=Date.now(),telemetry=null){
   const v=live||last;if(!v)return null;if(live&&!live.idle)return live;
   if(!live&&prefs.preserveEncounter===false)return null;
+  // A real pending vote or a protected death/clear menu takes priority over
+  // the idle timeout. Never resurrect a dummy or a result from another map.
+  const context=telemetry?.combatVisibility;
+  if(!v.dummy&&Number.isInteger(v.mapId)&&v.mapId===telemetry?.mapId&&
+    (context?.lootVoting===true||typeof v.id==="string"&&context?.protectedEncounter===v.id))return v;
   const mode=visibilityMode(prefs.visibilityMode,prefs.idle);
   if(mode==="always")return v;if(mode==="immediate")return null;
   return Number.isFinite(idleSince)&&now-idleSince<Number(mode)*1000?v:null;

@@ -187,6 +187,39 @@ assert.equal(m.visibleEncounter(visibilityFixture,null,{visibilityMode:"30"},100
 assert.equal(m.visibleEncounter(visibilityFixture,null,{visibilityMode:"30"},1000,31000),null);
 assert.equal(m.visibilityMode(undefined,true),"immediate");
 console.log("PASS visibility retention");
+// The native menu exception must also keep the combat view, rather than
+// allowing the independent after-combat timeout to replace it with Standby.
+{
+ const result={...visibilityFixture,id:"boss:1",mapId:600081,ended:true,outcome:"kill",total:100,rows:[{id:1,own:true,damage:100,dead:false}]};
+ const prefs={overlay:true,preserveEncounter:true,visibilityMode:"30"};
+ const now=60_000,select=(live,last,context,settings=prefs,mapId=600081)=>m.visibleEncounter(live,last,settings,1000,now,{mapId,combatVisibility:context});
+ const vote={lootVoting:true,protectedEncounter:null},clear={lootVoting:false,protectedEncounter:result.id};
+ const output=(shown,patch={})=>m.meterOutput({prefs,gameRunning:true,hasIdentity:true,live:result,shown,standbyForIdle:false,...patch}).kind;
+ assert.equal(output(select(result,null,vote)),"fight","vote outlasts idle timeout");
+ assert.equal(select(result,null,vote,{...prefs,visibilityMode:"immediate"}),result,"vote takes priority over immediate standby");
+ assert.equal(output(select(result,null,clear)),"fight","unclassified boss-clear menu protects result");
+ assert.equal(output(select(result,null,{})),"standby","normal timer resumes when menu/vote ends");
+ assert.equal(output(select(result,null,vote),{standbyForIdle:true}),"standby","manual standby still wins");
+ assert.equal(output(select(result,null,vote),{prefs:{...prefs,overlay:false}}),"hidden");
+ const frozen=m.freezeEncounter(result);
+ assert.equal(select(null,frozen,vote),frozen,"vote keeps retained result after target removal");
+ assert.equal(select(null,frozen,vote,{...prefs,preserveEncounter:false}),null);
+ assert.equal(select(null,frozen,vote,prefs,600082),null,"no stale result from another map");
+ assert.equal(select(null,null,vote),null,"reset cannot resurrect a result");
+ assert.equal(select({...result,dummy:true},null,vote),null,"training result not protected");
+ const dead={...result,id:"boss:2",idle:false,ended:false,outcome:null,rows:[{id:1,own:true,dead:true},{id:2,own:false,damage:500}]};
+ const continued={...dead,total:800,rows:[...dead.rows.slice(0,1),{id:2,own:false,damage:800}]};
+ assert.equal(select(dead,null,{}),dead);
+ assert.equal(select(continued,null,{}),continued,"party damage continues while own player is dead");
+ const wipe={...continued,idle:true,ended:true,outcome:"wipe"};
+ assert.equal(output(select(wipe,null,{protectedEncounter:wipe.id}),{live:wipe}),"fight","resurrection menu preserves wipe");
+ assert.equal(select(wipe,null,{protectedEncounter:result.id}),null,"old encounter protection cannot carry over");
+ assert.equal(select(wipe,null,{}),null,"revival/menu close restores timeout");
+ const next={...dead,id:"boss:3",rows:[{id:1,own:true,dead:false}],total:10};
+ assert.equal(select(next,wipe,clear),next,"new pull takes priority");
+}
+console.log("PASS voting/death result protection, standby, manual override and encounter resets");
+
 
 const paceFixture={mapId:600082,npc:7,boss:true,groupSize:4,groupCoverage:true,rosterConfirmed:true,initialHpPercent:100,hpAgeMs:0,groupCurrentDps:100000,groupAverageDps:100000,captureScope:"party",hpCurrent:20000000,hpMax:30000000,hpStale:false,elapsed:100000};
 const paceDurations={"600082:7":300,"600081:7":300,"600083:7":240};
