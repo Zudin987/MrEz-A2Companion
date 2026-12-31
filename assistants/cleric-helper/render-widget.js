@@ -26,12 +26,13 @@ function updateTile(t,row,native){
  const signature=name+"|"+health+"|"+range+"|"+native+"|"+res+"|"+JSON.stringify(row.anchor);
  if(t.signature===signature)return;
  t.signature=signature;
- put(t.name,name);
- const status=native&&health==="dead"?(range==="far"?"FAR":res==="no"?"NO RES":range==="near"?(res==="yes"?"CAN RES":"IN RANGE"):""):HEALTH_TEXT[health];
- put(t.mark,status);t.tile.classList.toggle("res-near",native&&health==="dead"&&range==="near"&&res==="yes");
+ put(t.name,native?"":name);t.name.hidden=native;
+ put(t.mark,HEALTH_TEXT[health]);
+ t.tile.classList.toggle("res-near",native&&health==="dead"&&range==="near"&&res==="yes");
+ t.tile.classList.toggle("dead-near",native&&health==="dead"&&range==="near"&&res!=="no");
  if(native&&Array.isArray(row.anchor)){
-  const [x,y,w,h]=row.anchor;t.tile.style.left=(x*100)+"%";t.tile.style.top=(y*100)+"%";t.tile.style.fontSize=(h*100)+"vh";
- }else{t.tile.style.left="";t.tile.style.top="";t.tile.style.fontSize="";}
+  const [x,y,w,h]=row.anchor;t.tile.style.left=(x*100)+"%";t.tile.style.top=(y*100)+"%";t.tile.style.width=(w*100)+"%";t.tile.style.height=(h*100)+"%";t.tile.style.fontSize=(h*100)+"vh";
+ }else{t.tile.style.left="";t.tile.style.top="";t.tile.style.width="";t.tile.style.height="";t.tile.style.fontSize="";}
  t.tile.classList.toggle("dead",health==="dead");
  t.tile.classList.toggle("alive",health==="alive");
  t.tile.classList.toggle("far",range==="far");
@@ -48,7 +49,7 @@ a2.on("widget",v=>{
  for(const row of rows){
   const key=typeof row?.name==="string"?row.name.trim().slice(0,MAX_NAME):"";
   if(!key||seen.has(key))continue;
-  if(native&&(!Array.isArray(row.anchor)||row.anchor.length!==4||!row.anchor.every(n=>Number.isFinite(n)&&n>=0&&n<=1)||(v.test!==true&&row.dead!==true&&row.position!==false)))continue;
+  if(native&&(!Array.isArray(row.anchor)||row.anchor.length!==4||!row.anchor.every(n=>Number.isFinite(n)&&n>=0&&n<=1)||row.anchor[2]<=0||row.anchor[3]<=0||row.anchor[0]+row.anchor[2]>1||row.anchor[1]+row.anchor[3]>1||(v.test!==true&&row.dead!==true&&row.position!==false)))continue;
   seen.add(key);
   let t=tiles.get(key);
   if(!t){t=createTile();tiles.set(key,t);}

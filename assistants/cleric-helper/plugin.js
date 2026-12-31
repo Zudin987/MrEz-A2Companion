@@ -44,11 +44,11 @@ async function align(){
   const view=matched.length&&targets.every(row=>matched.includes(row))?ClericAlignment.payload(sample,matched,prefs.opacity):null;
   if(!testing&&!targets.length){
    void present(null,null);
-   $("align-status").textContent=view?"Located "+matched.length+"/"+rows.length+" teammates. No alerts."+details:"Waiting for party names in the foreground game.";
+   $("align-status").textContent=view?"Located "+matched.length+"/"+rows.length+" teammates. No alerts."+details:"Waiting for party icons in the foreground game.";
    return;
   }
   if(view&&testing)view.test=true;
-  if(view){nativeAligned=true;void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate names."+details;}
+  if(view){nativeAligned=true;void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate icons."+details;}
   else{nativeAligned=false;void present("strip",{rows,opacity:prefs.opacity});$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party. Showing standalone strip.":"Party geometry or OCR not verified. Showing standalone strip; automatic retry or manual alignment available.";}
  }catch(e){if(valid()){nativeAligned=false;void present("strip",rows.some(r=>r.dead===true||r.position===false)||testUntil>Date.now()?{rows,opacity:prefs.opacity}:null);$("align-status").textContent="Alignment unavailable. Showing standalone strip.";}}
  finally{alignBusy=false;if(epoch!==alignEpoch&&ready&&prefs.overlay&&prefs.mode==="native"&&rows.length&&!previewTimer)render();}
@@ -57,7 +57,7 @@ const retryAlignment=$("retry-alignment");
 retryAlignment.onclick=()=>{
  if(!ready||!prefs.overlay||prefs.mode!=="native"||!rows.length){$("align-status").textContent="Enable the overlay and join a party first.";return;}
  testUntil=Date.now()+12000;nextCheck=0;lastAttempt=0;
- $("align-status").textContent="Return to AION 2 within 12 seconds to see matched names.";
+ $("align-status").textContent="Return to AION 2 within 12 seconds to see matched class icons.";
  nativeAligned=false;alignEpoch++;render();
 };
 function syncMode(){

@@ -8,9 +8,9 @@
 <section class="surface">
   <div class="tool-intro"><div><h2>Party overlay</h2><p>Compact teammate health and estimated range.</p></div><button id="preview" type="button">Preview / position</button></div>
   <label class="setting"><span><b>Show party overlay</b><small>Display when a fresh party roster is available.</small></span><input id="overlay" type="checkbox" role="switch"></label>
-  <label class="setting"><span><b>Display mode</b><small>Native mode follows game party names and is always click-through.</small></span><select id="mode"><option value="strip">Standalone strip</option><option value="native">Native party names (experimental)</option></select></label>
+  <label class="setting"><span><b>Display mode</b><small>Native mode highlights game class icons and is always click-through.</small></span><select id="mode"><option value="strip">Standalone strip</option><option value="native">Native party icons (experimental)</option></select></label>
   <div id="native-settings" hidden>
-    <label class="setting"><span><b>Alignment</b><small>Automatic locates HP and MP bars, then checks names locally with Windows OCR.</small></span><select id="alignment"><option value="auto">Automatic</option><option value="manual">Manual</option></select></label>
+    <label class="setting"><span><b>Alignment</b><small>Automatic locates party icons from the HP/MP geometry and verifies teammate identity locally.</small></span><select id="alignment"><option value="auto">Automatic</option><option value="manual">Manual</option></select></label>
     <div id="manual-settings" hidden>
       <p>Enter teammate names in the exact top-to-bottom HUD order (exclude yourself). Use game-client percentages for the first teammate's name and row spacing. Reconfirm after any roster or HUD change.</p>
       <label class="setting"><span>Names (comma separated)</span><input id="order" type="text" maxlength="250"></label>
@@ -30,6 +30,6 @@
 <section class="surface">
   <h2>Overlay indicators</h2>
   <div class="cleric-legend" aria-label="Party state legend"><span>In range</span><span class="far">Out of range</span><span class="unknown">Range unknown</span><span class="dead">☠ Dead</span></div>
-  <p>Range is an estimated indicator based on fresh observations. Revival availability remains unknown. Native mode shows red names for dead allies, amber for far allies, green IN RANGE for nearby dead allies and red FAR for distant dead allies.</p>
+  <p>Range is an estimated indicator based on fresh observations. Revival availability remains unknown. Native mode highlights class icons: amber outline for out-of-range allies, a red skull for dead allies, and a green outline for nearby dead allies (estimated range, not guaranteed resurrection).</p>
 </section>
 <script src="/_sdk/a2.js"></script><script src="runtime.js"></script><script src="alignment.js"></script><script src="plugin.js"></script><script src="assistant-layout.js"></script></body></html>

@@ -336,21 +336,30 @@ for (const [stored, expected] of [
   const w=widgetHarness();
   const anchor=[.1,.1,.2,.05];
   w.emit({mode:'native',opacity:90,rows:[{name:'Normal',dead:false,position:true,anchor},{name:'Far',dead:false,position:false,anchor},{name:'Dead near',dead:true,position:true,eligible:null,anchor},{name:'Dead far',dead:true,position:false,anchor},{name:'Unknown',dead:null,position:null,anchor}]});
-  assert.equal(w.hud.children.length,3,'normal and unknown native names are untouched');
-  assert.equal(w.hud.children[0].children[0].textContent,'Far');
-  assert.equal(w.hud.children[1].children[1].textContent,'IN RANGE');
-  assert.equal(w.hud.children[2].children[1].textContent,'FAR');
+  assert.equal(w.hud.children.length,3,'normal and unknown native icons are untouched');
+  assert.equal(w.hud.children[0].children[0].textContent,'','Original party name must not be drawn');
+  assert(w.hud.children[0].children[0].hidden);
+  assert.equal(w.hud.children[0].children[1].textContent,'');
+  assert(w.hud.children[0].classList.contains('far'));
+  assert.equal(w.hud.children[0].style.width,'20%');
+  assert.equal(w.hud.children[1].children[1].textContent,'☠');
+  assert(w.hud.children[1].classList.contains('dead-near'));
+  assert.equal(w.hud.children[2].children[1].textContent,'☠');
+  assert(w.hud.children[2].classList.contains('far'));
   w.emit({mode:'native',rows:[{name:'Dead near',dead:true,position:true,eligible:true,anchor}]});
-  assert.equal(w.hud.children[0].children[1].textContent,'CAN RES');
+  assert.equal(w.hud.children[0].children[1].textContent,'☠');
+  assert(w.hud.children[0].classList.contains('res-near'));
   w.emit({mode:'native',rows:[{name:'Dead near',dead:true,position:true,eligible:false,anchor}]});
-  assert.equal(w.hud.children[0].children[1].textContent,'NO RES');
+  assert.equal(w.hud.children[0].children[1].textContent,'☠');
+  assert(!w.hud.children[0].classList.contains('dead-near'));
   w.emit({mode:'native',rows:[{name:'Invalid',dead:true,anchor:[1,2,3,4]}]});assert(w.hud.hidden);
 }
 {
  const a=vm.runInNewContext(read('assistants/cleric-helper/alignment.js')+'\nClericAlignment');
  const rows=[{name:'A',position:false},{name:'B',dead:true,position:true}];
- const sample={rect:{x:-1920,y:100,width:1920,height:1080},positions:[{name:'B',rect:[.1,.3,.04,.012]},{name:'A',rect:[.1,.25,.04,.012]}]};
- const view=a.payload(sample,rows,70);assert(view);assert(view.bounds[0]<0);assert.equal(view.rows[0].name,'A');assert(view.rows[0].anchor[1]<view.rows[1].anchor[1]);
+ const sample={rect:{x:-1920,y:100,width:1920,height:1080},positions:[{name:'B',iconRect:[.1,.3,.02,.03555]},{name:'A',iconRect:[.1,.25,.02,.03555]}]};
+ const view=a.payload(sample,rows,70);assert(view);assert(view.bounds[0]<0);assert(view.bounds[2]<50,'Only icon width is occupied');
+ assert.equal(a.payload({...sample,positions:sample.positions.map(p=>({name:p.name,rect:p.iconRect}))},rows,90),null,'Reject legacy name rectangles');assert.equal(view.rows[0].name,'A');assert(view.rows[0].anchor[1]<view.rows[1].anchor[1]);
  assert.equal(a.payload({...sample,positions:[sample.positions[0],sample.positions[0]]},rows,90),null);
  const config={roster:a.key(rows),order:['B','A'],x:.1,y:.25,pitch:.05,width:.04,height:.012};
  assert.equal(a.manualRects(config,rows)[0][1],.3);
@@ -370,7 +379,7 @@ console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded nat
   await p.flush();p.handlers.get('clericRoster')(rows);p.nodes.get('retry-alignment').onclick();await p.flush();
   assert.equal(scans,0,'disabled/strip attempted capture');
  }
- const sample={rect:{x:0,y:0,width:1920,height:1080},positions:[{name:'Ally',rect:[.1,.2,.05,.016]}]};
+ const sample={rect:{x:0,y:0,width:1920,height:1080},positions:[{name:'Ally',iconRect:[.1,.2,.02,.03555]}]};
  const p=pluginHarness({overlay:true,mode:'native'},{align:async()=>sample});
  await p.flush();p.handlers.get('clericRoster')(rows);await p.flush();
  assert.equal(p.nativeCalls.at(-1).rows[0].name,'Ally');
