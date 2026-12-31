@@ -840,7 +840,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         Some(draft.finish())
     }
     pub fn companion_map_id(&self) -> Option<i32> {`,'meter snapshot');
- data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            inner.companion_objective_focus=None;\n            if let Some(m)=inner.companion_meter.as_mut(){if from==Some(map_id)&&companion_meter::dungeon_map(map_id){m.same_map_load(now_ms());}else{m.clear();}}','meter zone reset');
+ data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            inner.companion_objective_focus=None;\n            // A map load reallocates entity IDs, even on the same map. Never carry an active fight across it.\n            if let Some(m)=inner.companion_meter.as_mut(){m.clear();}','meter zone reset');
  data=replaceOnce(data,'        self.capture_own_hit(&inner, &pdp, resolved);',`        // Only selected-scope observed damage to a known PvE entity, including training dummies. The
         // disabled path is a single Option check; no strings or maps allocated.
         if inner.companion_meter.is_some() && inner.mob_storage.contains_key(&target_id)

@@ -235,14 +235,16 @@ impl Runtime {
         let Some(a)=self.requests.iter_mut().find(|a|a.invite.kind==invite.kind&&(a.invite.key==invite.key||
             (invite.kind==1&&invite.key[2]>=1_000_000_000_000&&a.invite.key[..2]==invite.key[..2]&&invite.key[2]>a.invite.key[2])))
             else{return false};
-        if a.invite.key!=invite.key{
+        let renewed=a.invite.key!=invite.key;
+        if renewed{
             // A still-live request renewed by the server keeps its row and sound.
             a.invite.key=invite.key;
             if self.seen.len()>=128{self.seen.pop_front();}
             self.seen.push_back((invite.kind,invite.key,Instant::now()));
         }
         let id=a.id;
-        self.enrich(id,invite.job.clone(),invite.cp)
+        // Refresh the UI even when class and CP did not change.
+        renewed | self.enrich(id,invite.job.clone(),invite.cp)
     }
     fn advance(&mut self,now:Instant){
         self.active=None;
@@ -708,7 +710,9 @@ mod tests{
         let mut reapplied=i.clone();reapplied.key[2]+=1000;
         assert!(r.accept(reapplied.clone(),now));assert!(!r.accept(i,now));
         let serial=r.requests.last().unwrap().id;reapplied.key[2]+=1000;
-        r.refresh_request(&reapplied);assert_eq!(r.requests.last().unwrap().id,serial);assert!(!r.accept(reapplied.clone(),now));
+        assert!(r.refresh_request(&reapplied));assert_eq!(r.requests.last().unwrap().id,serial);assert!(!r.accept(reapplied.clone(),now));
+        assert!(!r.refresh_request(&reapplied));
+        assert_eq!(r.requests.last().unwrap().invite.key[2],deadline+2000);
         let mut joined=vec![0,1];joined.extend(j.key[1].to_le_bytes());joined.push(6);joined.extend(b"Player");
         assert!(terminal_request(&[0x0b,0x97],&joined).is_none());
         joined.extend(32u32.to_le_bytes());joined.extend(45u32.to_le_bytes());joined.extend(3000u32.to_le_bytes());

@@ -1,4 +1,26 @@
 {
+  "1.16.4": [
+    {
+      "where": "DPS Meter",
+      "change": "Improved combat capture and boss reset handling; the three-dot button now opens Companion directly."
+    },
+    {
+      "where": "Party & Matchmaking",
+      "change": "Smaller request cards show the server, verified expiry countdown and last-known CP when available."
+    },
+    {
+      "where": "Cleric Helper",
+      "change": "Native class-icon alerts follow more HUD positions and scales without switching to the separate strip."
+    },
+    {
+      "where": "Hidden Cube Radar",
+      "change": "Automatic navigation, improved minimap and camera detection, and an independent arrow test."
+    },
+    {
+      "where": "Event Timers & Workspace",
+      "change": "Abyss boss icons remain visible for three minutes; maximized settings and display layouts adapt more cleanly."
+    }
+  ],
   "1.15.31": [
     {
       "where": "Party & Matchmaking",

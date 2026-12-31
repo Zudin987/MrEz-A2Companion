@@ -83,6 +83,8 @@ assert.match(ui,/!analyticsState\?\.noticePending/);
 assert.match(ui,/event\.preventDefault\(\);void finishAnalyticsNotice\(\)/);
 assert.match(native,/sync_task\(app\.clone\(\)\)/);
 assert.match(native,/option_env!\("MREZ_ANALYTICS_POLICY"\)/);
+const workflow=readFileSync(new URL("../.github/workflows/windows.yml",import.meta.url),"utf8");
+assert.match(workflow,/MREZ_ANALYTICS_POLICY:\s*\$\{\{ vars\.MREZ_ANALYTICS_POLICY \}\}/,"CI must use an explicitly approved policy, never assume review");
 assert.match(native,/reviewed && preference\.is_none\(\) && !blocked && !reset/);
 assert.match(native,/enabled && \(!automatic \|\| notice_ack\)/);
 assert.match(native,/updates\.push\(\(AUTO,"false"\.into\(\)\)\)/);

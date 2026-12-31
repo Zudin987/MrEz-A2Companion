@@ -70,6 +70,9 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 60
+    # Unset for the unrestricted Global build. Explicitly set only after distribution review.
+    env:
+      MREZ_ANALYTICS_POLICY: ${{ vars.MREZ_ANALYTICS_POLICY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

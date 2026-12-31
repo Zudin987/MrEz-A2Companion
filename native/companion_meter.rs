@@ -224,7 +224,7 @@ impl Meter {
  fn mark_capture_loss(&mut self,h:&Hit){self.mark_capture_loss_at(h.target,h.npc,h.at);}
  fn mark_capture_loss_at(&mut self,target:i32,npc:i32,at:i64){
   let seconds=self.policy.dummy_seconds;
-  if let Some(f)=self.fights.get_mut(&target).filter(|f|!f.ended&&f.npc==npc&&at>=f.start.saturating_sub(if f.dummy{if seconds>0{0}else{DUMMY_IDLE}}else{IDLE})&&at.saturating_sub(f.last)<IDLE){f.capture_loss=true;return}
+  if let Some(f)=self.fights.get_mut(&target).filter(|f|!f.ended&&f.npc==npc&&at>=f.start.saturating_sub(if f.dummy{if seconds>0{0}else{DUMMY_IDLE}}else{IDLE})&&!f.expired(at,seconds)){f.capture_loss=true;return}
   let key=(target,npc);
   if !self.pending_loss.contains_key(&key)&&self.pending_loss.len()>=32{
    if let Some(old)=self.pending_loss.iter().min_by_key(|(_,at)|**at).map(|(k,_)|*k){self.pending_loss.remove(&old);}
@@ -343,7 +343,7 @@ impl Meter {
  pub fn heal_detail(&mut self,actor:i32,target:i32,skill:i32,hot:bool,amount:i64,at:i64){
   if self.compact_only||amount<=0{return}
   let Some(f)=self.focus.and_then(|id|self.fights.get_mut(&id))else{return};
-  if f.dummy||f.ended||at<f.start||at.saturating_sub(f.last)>=IDLE{return}
+  if f.dummy||f.ended||at<f.start||f.expired(at,self.policy.dummy_seconds){return}
   let Some(a)=f.actors.get_mut(&actor)else{return};
   if !a.own{return}
   if skill>0&&(a.heals.len()<32||a.heals.contains_key(&(skill,hot))){
@@ -355,21 +355,21 @@ impl Meter {
  }
  pub fn healing(&mut self,actor:i32,amount:i64,at:i64){
   if amount<=0{return}let Some(f)=self.focus.and_then(|id|self.fights.get_mut(&id))else{return};
-  if f.dummy||f.ended||at<f.start||at.saturating_sub(f.last)>=IDLE{return}
+  if f.dummy||f.ended||at<f.start||f.expired(at,self.policy.dummy_seconds){return}
   if let Some(a)=f.actors.get_mut(&actor){a.healing=a.healing.saturating_add(amount);}
  }
  #[cfg(test)]
  pub fn incoming(&mut self,source:i32,target:i32,amount:i64,at:i64){self.incoming_skill(source,target,amount,at,0);}
  pub fn incoming_skill(&mut self,source:i32,target:i32,amount:i64,at:i64,skill:i32){
   if amount<=0||self.focus!=Some(source){return}let Some(f)=self.fights.get_mut(&source)else{return};
-  if f.dummy||f.ended||at<f.start||at.saturating_sub(f.last)>=IDLE{return}
+  if f.dummy||f.ended||at<f.start||f.expired(at,self.policy.dummy_seconds){return}
   if let Some(a)=f.actors.get_mut(&target){a.damage_taken=a.damage_taken.saturating_add(amount);if a.own&&!self.compact_only { while f.incoming_recent.front().is_some_and(|(t,_,_,_)|at.saturating_sub(*t)>15000){f.incoming_recent.pop_front();} if f.incoming_recent.len()>=INCOMING_RECENT{f.incoming_recent.pop_front();f.incoming_partial=true;} f.incoming_recent.push_back((at,source,amount,skill)); }}
  }
  // Add a confirmed party healer to an existing encounter without starting or extending it.
  pub fn support(&mut self,id:i32,name:&str,own:bool,amount:i64,at:i64){
   if amount<=0||(!own&&self.policy.scope==0)||name.is_empty(){return}
   let Some(f)=self.focus.and_then(|t|self.fights.get_mut(&t))else{return};
-  if f.ended||f.dummy||at<f.start||at.saturating_sub(f.last)>=IDLE{return}
+  if f.ended||f.dummy||at<f.start||f.expired(at,self.policy.dummy_seconds){return}
   if !f.actors.contains_key(&id)&&f.actors.len()>=f.cap{
    let priority=if own{2}else{1};
    let evict=f.actors.iter().filter(|(_,a)|a.priority<priority).min_by_key(|(_,a)|(a.priority,a.damage)).map(|(&key,_)|key);
@@ -415,13 +415,6 @@ impl Meter {
   let row=self.pending_misses.entry(key).or_insert((at,0,0));row.0=at;if resist{row.2=row.2.saturating_add(1)}else{row.1=row.1.saturating_add(1)}true
  }
  pub fn no_damage(&mut self,target:i32,actor:i32,skill:i32,resist:bool)->bool{let Some(f)=self.fights.get_mut(&target) else{return false};if f.ended{return false}let Some(a)=f.actors.get_mut(&actor) else{return false};a.dirty.store(true,std::sync::atomic::Ordering::Relaxed);if resist{a.resists=a.resists.saturating_add(1)}else{a.misses=a.misses.saturating_add(1)}let key=(skill,false);if a.skills.contains_key(&key)||a.skills.len()<(if a.priority==0{24}else{SKILLS}){let s=a.skills.entry(key).or_default();if resist{s.resists=s.resists.saturating_add(1)}else{s.misses=s.misses.saturating_add(1)}}true}
- pub fn same_map_load(&mut self,now:i64){
-  let seconds=self.policy.dummy_seconds;
-  self.fights.retain(|_,f|f.boss&&!f.dummy&&!f.ended&&!f.disengaged&&!f.expired(now,seconds)&&f.hp_raw.is_some_and(|(hp,max)|hp>0&&hp<max));
-  if self.fights.is_empty(){self.clear();return}
-  self.pending_damage.clear();self.pending_misses.clear();self.pending_loss.clear();self.party_vitals.clear();
-  if self.focus.is_none_or(|id|!self.fights.contains_key(&id)){self.focus=self.fights.keys().next().copied();}if self.locked.is_some_and(|id|!self.fights.contains_key(&id)){self.locked=None;}
- }
  pub fn boss_engagement(&mut self,id:i32,engaged:bool){if let Some(f)=self.fights.get_mut(&id){if f.boss&&!f.dummy{f.disengaged=!engaged;if engaged{f.await_pull=false;}}}}
  pub fn capture_gap(&mut self,at:i64){let seconds=self.policy.dummy_seconds;for f in self.fights.values_mut(){if !f.ended&&!f.expired(at,seconds){f.capture_loss=true;}}}
  pub fn invalidate_target_hp(&mut self,id:i32){if let Some(f)=self.fights.get_mut(&id){f.hp=None;f.hp_raw=None;f.hp_samples.clear();f.last_hp_loss=None;f.initial_hp=None;}}
@@ -498,7 +491,7 @@ impl Meter {
   report["deathRecaps"]=json!(f.death_recaps);
   report["ownTimeline"]=json!(f.own_timeline.iter().filter(|(at,_)|f.timeline.front().is_some_and(|(t,_)|**at>=*t)).map(|(&at,&(damage,hits,crits))|(at,damage,hits,crits)).collect::<Vec<_>>());
   report["ownTimelinePartial"]=json!(f.own_timeline_partial);
-  let unresolved=self.pending_damage.values().filter(|events|events.iter().any(|(h,_,_,_,_)|h.target==id&&h.npc==f.npc&&h.at>=(if f.dummy&&self.policy.dummy_seconds>0{f.start}else{f.start.saturating_sub(if f.dummy{DUMMY_IDLE}else{IDLE})})&&h.at.saturating_sub(f.last)<IDLE&&(!f.dummy||self.policy.dummy_seconds==0||h.at<=end))).count();
+  let unresolved=self.pending_damage.values().filter(|events|events.iter().any(|(h,_,_,_,_)|h.target==id&&h.npc==f.npc&&h.at>=(if f.dummy&&self.policy.dummy_seconds>0{f.start}else{f.start.saturating_sub(if f.dummy{DUMMY_IDLE}else{IDLE})})&&h.at.saturating_sub(f.last)<f.idle_limit()&&(!f.dummy||self.policy.dummy_seconds==0||h.at<=end))).count();
   report["unresolvedActors"]=json!(unresolved);
   report["captureIncomplete"]=json!(f.capture_loss||unresolved>0||f.roster_changed);
   if self.policy.scope==1 {
@@ -871,8 +864,10 @@ fn companion_training_lab_finish_preserves_totals_and_clock(){
 #[test]
 fn companion_dec31_boss_continuity_and_reset(){
  let mut m=Meter::default();let hit=|at|Hit{target:1,npc:7,actor:1,name:"Me".into(),job:"Cleric".into(),cp:None,own:true,at,skill:1,dot:false,amount:100,crit:false,dummy:false};
- m.note(hit(1000));m.target_hp(1,700,1000,2000);m.same_map_load(70000);m.note(hit(71000));assert_eq!(m.snapshot(71000).unwrap()["total"],200);m.capture_gap(71100);
+ m.note(hit(1000));m.target_hp(1,700,1000,2000);m.mark_capture_loss_at(1,7,70000);assert_eq!(m.snapshot(70000).unwrap()["captureIncomplete"],true);m.incoming(1,1,50,70001);m.healing(1,20,70002);assert_eq!(m.fights[&1].actors[&1].damage_taken,50);assert_eq!(m.fights[&1].actors[&1].healing,20);m.note(hit(71000));assert_eq!(m.snapshot(71000).unwrap()["total"],200);m.capture_gap(71100);
  m.boss_engagement(1,false);m.target_hp(1,1000,1000,72000);assert_eq!(m.snapshot(72000).unwrap()["outcome"],"reset");m.note(hit(74000));assert_eq!(m.snapshot(74000).unwrap()["total"],200);
  m.boss_engagement(1,true);m.note(hit(75000));assert_eq!(m.snapshot(75000).unwrap()["total"],100);m.target_hp(1,600,1000,76000);m.target_hp(1,1000,1000,77000);assert_eq!(m.snapshot(77000).unwrap()["outcome"],serde_json::Value::Null);
- m.same_map_load(500000);assert!(m.snapshot(500000).is_none());
+ // Actual map loads clear session-scoped entity IDs; long phase pauses without a load still continue.
+ let old=m.snapshot(77000).unwrap()["id"].clone();m.clear();assert!(m.snapshot(78000).is_none());
+ m.note(hit(79000));let fresh=m.snapshot(79000).unwrap();assert_ne!(fresh["id"],old);assert_eq!(fresh["total"],100);
 }
