@@ -358,7 +358,7 @@ pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:St
             if cached.as_ref().is_some_and(|c|c.size!=size){return None;}
             let manual_mode=manual.is_some();
             let (value,next)=party_alignment(sample,&names,manual)?;
-            if !manual_mode && value["positions"].as_array().is_some_and(|p|p.len()==names.len()) {
+            if !manual_mode && value["positions"].as_array().is_some_and(|p|!p.is_empty()) {
                 if let Some(region)=region.or(next) {
                     *CACHE.lock().unwrap_or_else(|e|e.into_inner())=Some(PartyCache{names,region,size,at:cached.map(|c|c.at).unwrap_or_else(Instant::now)});
                 }
@@ -431,10 +431,28 @@ fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
 // identity/row anchor, never the overlay rectangle. No class artwork is used.
 #[cfg(any(target_os="windows",test))]
 fn party_icon_from_bars(colors:&[u32],w:i32,h:i32,name:[f64;4])->Option<[f64;4]> {
+    // OCR bounds can contain only the lowercase glyphs, not the full font
+    // height. The bar pair itself confirms the icon's actual scale.
+    let span=(name[3]*h as f64).round() as i32;
+    if !(4..=100).contains(&span){return None;}
+    if let Some(icon)=party_icon_at_span(colors,w,h,name,span.max(5)){return Some(icon);}
+    let mut found:Option<[f64;4]>=None;
+    for scale in [1.25,1.5,1.8,0.8]{
+        let alternate=(span as f64*scale).round() as i32;
+        if let Some(icon)=party_icon_at_span(colors,w,h,name,alternate){
+            if let Some(prior)=found{
+                if (prior[0]-icon[0]).abs()*w as f64>3.0||(prior[1]-icon[1]).abs()*h as f64>3.0||(prior[2]-icon[2]).abs()*w as f64>4.0{return None;}
+            }else{found=Some(icon);}
+        }
+    }
+    found
+}
+
+#[cfg(any(target_os="windows",test))]
+fn party_icon_at_span(colors:&[u32],w:i32,h:i32,name:[f64;4],span:i32)->Option<[f64;4]> {
     if w<=0||h<=0||colors.len()!=w as usize*h as usize||!name.iter().all(|v|v.is_finite()){return None;}
     let nx=(name[0]*w as f64).round() as i32;
     let ny=(name[1]*h as f64).round() as i32;
-    let span=(name[3]*h as f64).round() as i32;
     if !(5..=100).contains(&span)||nx<0||nx>=w||ny<0||ny>=h{return None;}
     let x0=(nx-span*5).max(0);let x1=(nx+span*12).min(w);
     let y0=(ny+span*2/3).max(0);let y1=(ny+span*4).min(h);
@@ -470,6 +488,8 @@ fn party_icon_from_bars(colors:&[u32],w:i32,h:i32,name:[f64;4])->Option<[f64;4]>
             let Some(x)=run(bottom,false) else{break};
             cyan_x=Some(x);bottom+=1;
         }
+        // A clipped cyan run is not a measured icon scale. Try a larger OCR span.
+        if bottom==y1{continue;}
         let cyan_h=bottom-cyan_top;let stack=bottom-red_top;
         if cyan_h<2||stack<span*2/3||stack>span*2+4||red_h>cyan_h*2||cyan_h>red_h*2{continue;}
         let Some(left)=cyan_x else{continue};
@@ -580,11 +600,26 @@ fn party_alignment(sample:Sample,names:&[String],manual:Option<Vec<[f64;4]>>)->O
                 let anchored:Vec<_>=candidates.iter().filter(|p|bars(p.1)).collect();
                 if anchored.len()==1 {verified.push((name.clone(),anchored[0].1));}
             }
-            if local_panel && !verified.is_empty() {
+            if !verified.is_empty() {
                 let first=verified[0].1;
+                // Full-client OCR may find the party when the initial region
+                // was wrong. Extend to depleted rows only with two verified
+                // row anchors (or inside a geometry-verified local crop).
+                let pitch=if verified.len()>=2{
+                    let mut yy=verified.iter().map(|(_,r)|r[1]).collect::<Vec<_>>();
+                    yy.sort_by(f64::total_cmp);
+                    yy.windows(2).map(|v|v[1]-v[0]).filter(|p|*p>=first[3]*1.5&&*p<=first[3]*9.0).min_by(f64::total_cmp)
+                }else{None};
                 for name in names {
                     if verified.iter().any(|(n,_)|n==name){continue;}
-                    let candidates:Vec<_>=found.iter().filter(|(n,r)|n==name&&(r[0]-first[0]).abs()<first[3]*h as f64/w as f64*2.0).collect();
+                    let candidates:Vec<_>=found.iter().filter(|(n,r)|{
+                        if n!=name||(r[0]-first[0]).abs()>=first[3]*h as f64/w as f64*2.0{return false;}
+                        if let Some(step)=pitch{
+                            let index=(r[1]-first[1])/step;
+                            return index.abs()<=names.len() as f64+1.0&&(index-index.round()).abs()<0.18;
+                        }
+                        local_panel && (r[1]-first[1]).abs()<=first[3]*9.0*names.len() as f64
+                    }).collect();
                     if candidates.len()==1 {verified.push((name.clone(),candidates[0].1));}
                 }
             }
@@ -698,6 +733,9 @@ mod party_panel_tests {
                 assert!((r[2]*w as f64-r[3]*h as f64).abs()<1.0);
                 assert!(r[0]+r[2]<names[i].1[0]);
             }
+            // A lowercase-only OCR box may be much shorter than the font.
+            let mut short=names[0].1;short[3]*=0.58;
+            assert!(party_icon_from_bars(&pixels,w,h,short).is_some());
             assert!(party_icon_from_bars(&pixels,w,h,names[1].1).is_none());
             assert!(party_icon_positions(&vec![0;(w*h) as usize],w,h,&names).is_none());
         }

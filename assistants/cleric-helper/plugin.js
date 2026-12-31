@@ -2,8 +2,13 @@ const $=id=>document.getElementById(id);
 let prefs={overlay:false,lock:false,opacity:90,mode:"strip",alignment:"auto",manual:null},rows=[],ready=false,timer=0,previewTimer=0,previewRequested=false;
 const feedback=s=>{$("feedback").textContent=s;};
 const overlay=Companion.overlay("party",{width:600,height:28},feedback);
-const nativeOverlay=Companion.overlay("native-party",{width:300,height:300},feedback);
-let nativeAligned=false,alignBusy=false,alignEpoch=0,testUntil=0,nextCheck=0,lastAttempt=0;
+const nativeOverlay=Companion.overlay("native-party",{width:300,height:300},message=>{
+ feedback(message);
+ // A native fit may fail when the user switches focus mid-capture. Reset
+ // the paused writer so the next verified heartbeat can reopen it.
+ if(message.startsWith("Overlay paused")){nextCheck=0;void present(null,null);}
+});
+let alignBusy=false,alignEpoch=0,testUntil=0,nextCheck=0,lastAttempt=0;
 const present=ClericAlignment.exclusiveOverlay({strip:overlay,native:nativeOverlay});
 const save=Companion.preference(v=>a2.storage.set("appearance",v),$("save-status"));
 const sampleRows=[
@@ -16,16 +21,16 @@ function render(){
  if(!ready)return;
  const active=prefs.overlay&&rows.length&&!previewTimer;
  if(!active||prefs.mode!=="native"){
-  testUntil=0;nextCheck=0;nativeAligned=false;alignEpoch++;
+  testUntil=0;nextCheck=0;alignEpoch++;
   void present("strip",previewTimer?{rows:sampleRows,opacity:prefs.opacity,preview:true}:active?{rows,opacity:prefs.opacity}:null);return;
  }
  const needed=rows.some(r=>r.dead===true||r.position===false);
  if(!needed&&testUntil<=Date.now()){
-  nativeAligned=false;void present(null,null);
+  void present(null,null);
   if(Date.now()<nextCheck)return;
   nextCheck=Date.now()+6000;
  }
- if(needed&&!nativeAligned)void present("strip",{rows,opacity:prefs.opacity});
+ // Native mode never silently opens the separate strip. Keep retrying alignment.
  if(alignBusy||Date.now()-lastAttempt<850)return;
  void align();
 }
@@ -41,16 +46,17 @@ async function align(){
   const points=Array.isArray(sample?.positions)?sample.positions:[];
   const matched=rows.filter(row=>points.filter(p=>p.name===row.name).length===1);
   const details=sample?.alignmentSource?" · "+sample.alignmentSource+(Array.isArray(sample.region)?" · ROI "+sample.region.join(", "):""):"";
-  const view=matched.length&&targets.every(row=>matched.includes(row))?ClericAlignment.payload(sample,matched,prefs.opacity):null;
+  const view=matched.length?ClericAlignment.payload(sample,matched,prefs.opacity):null;
+  const visibleTargets=targets.filter(row=>matched.includes(row));
   if(!testing&&!targets.length){
    void present(null,null);
    $("align-status").textContent=view?"Located "+matched.length+"/"+rows.length+" teammates. No alerts."+details:"Waiting for party icons in the foreground game.";
    return;
   }
   if(view&&testing)view.test=true;
-  if(view){nativeAligned=true;void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate icons."+details;}
-  else{nativeAligned=false;void present("strip",{rows,opacity:prefs.opacity});$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party. Showing standalone strip.":"Party geometry or OCR not verified. Showing standalone strip; automatic retry or manual alignment available.";}
- }catch(e){if(valid()){nativeAligned=false;void present("strip",rows.some(r=>r.dead===true||r.position===false)||testUntil>Date.now()?{rows,opacity:prefs.opacity}:null);$("align-status").textContent="Alignment unavailable. Showing standalone strip.";}}
+  if(view&&(testing||visibleTargets.length)){void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate icons."+details+(visibleTargets.length<targets.length?" · Retrying unmatched alerts.":"");}
+  else{void present(null,null);$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party.":"Waiting for verified party icons · retrying automatically.";}
+ }catch(e){if(valid()){void present(null,null);$("align-status").textContent="Alignment unavailable · retrying automatically.";}}
  finally{alignBusy=false;if(epoch!==alignEpoch&&ready&&prefs.overlay&&prefs.mode==="native"&&rows.length&&!previewTimer)render();}
 }
 const retryAlignment=$("retry-alignment");
@@ -58,25 +64,27 @@ retryAlignment.onclick=()=>{
  if(!ready||!prefs.overlay||prefs.mode!=="native"||!rows.length){$("align-status").textContent="Enable the overlay and join a party first.";return;}
  testUntil=Date.now()+12000;nextCheck=0;lastAttempt=0;
  $("align-status").textContent="Return to AION 2 within 12 seconds to see matched class icons.";
- nativeAligned=false;alignEpoch++;render();
+ alignEpoch++;render();
 };
 function syncMode(){
  retryAlignment.hidden=prefs.mode!=="native";
+ $("preview").textContent=prefs.mode==="native"?"Test native icons":previewTimer?"Close preview":"Preview / position";
  $("strip-lock").hidden=prefs.mode==="native";
  $("mode").value=prefs.mode;$("alignment").value=prefs.alignment;$("native-settings").hidden=prefs.mode!=="native";$("manual-settings").hidden=prefs.mode!=="native"||prefs.alignment!=="manual";
 }
-$("mode").onchange=()=>{alignEpoch++;prefs.mode=$("mode").value==="native"?"native":"strip";syncMode();void save({...prefs});render();};
-$("alignment").onchange=()=>{nativeAligned=false;alignEpoch++;prefs.alignment=$("alignment").value==="manual"?"manual":"auto";syncMode();void save({...prefs});render();};
+$("mode").onchange=()=>{alignEpoch++;prefs.mode=$("mode").value==="native"?"native":"strip";if(previewTimer)stopPreview();syncMode();void save({...prefs});render();};
+$("alignment").onchange=()=>{alignEpoch++;prefs.alignment=$("alignment").value==="manual"?"manual":"auto";syncMode();void save({...prefs});render();};
 $("calibrate").onclick=()=>{
  const order=$("order").value.split(",").map(s=>s.trim()).filter(Boolean);
  const n=id=>Number($(id).value)/100;
  const manual={roster:ClericAlignment.key(rows),order,x:n("manual-x"),y:n("manual-y"),pitch:n("manual-pitch"),height:n("manual-height"),width:n("manual-height")*5};
  if(!rows.length||!ClericAlignment.manualRects(manual,rows)){$("align-status").textContent="Enter each current teammate once and valid percentages.";return;}
- prefs.manual=manual;nativeAligned=false;alignEpoch++;void save({...prefs});render();
+ prefs.manual=manual;alignEpoch++;void save({...prefs});render();
 };
-function stopPreview(){if(!previewTimer)return;clearTimeout(previewTimer);previewTimer=0;$("preview").textContent="Preview / position";$("preview-status").textContent="Preview ended. Overlay position is saved automatically.";render();}
+function stopPreview(){if(!previewTimer)return;clearTimeout(previewTimer);previewTimer=0;$("preview").textContent=prefs.mode==="native"?"Test native icons":"Preview / position";$("preview-status").textContent="Preview ended. Overlay position is saved automatically.";render();}
 function startPreview(){
  if(!ready){previewRequested=true;return;}
+ if(prefs.mode==="native"){retryAlignment.onclick();return;}
  if(previewTimer){stopPreview();return;}
  if(prefs.lock){$("preview-status").textContent="Unlock the overlay before dragging.";return;}
  if(rows.length&&prefs.overlay&&prefs.mode==="strip"){$("preview-status").textContent="Live roster is already visible. Drag it to move.";return;}
@@ -87,11 +95,11 @@ $("preview").onclick=startPreview;
 a2.on("companionTask",task=>{if(task==="preview")startPreview();});
 a2.on("companionPreview",value=>{if(value===true&&!previewTimer)startPreview();});
 function clearRows(){clearTimeout(timer);timer=0;rows=[];render();}
-a2.on("clericRoster",data=>{const next=Array.isArray(data)?data.slice(0,5):[];if(ClericAlignment.key(next)!==ClericAlignment.key(rows)){nextCheck=0;lastAttempt=0;testUntil=0;nativeAligned=false;alignEpoch++;}if(next.some((r,i)=>r.dead!==rows[i]?.dead||r.position!==rows[i]?.position)){lastAttempt=0;nativeAligned=false;}rows=next;if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;render();});
+a2.on("clericRoster",data=>{const next=Array.isArray(data)?data.slice(0,5):[];if(ClericAlignment.key(next)!==ClericAlignment.key(rows)){nextCheck=0;lastAttempt=0;testUntil=0;alignEpoch++;}if(next.some((r,i)=>r.dead!==rows[i]?.dead||r.position!==rows[i]?.position)){lastAttempt=0;}rows=next;if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;render();});
 a2.on("game",data=>{if(data?.running===false)clearRows();});
 $("overlay").onchange=()=>{prefs.overlay=$("overlay").checked;void save({...prefs});render();};
 $("opacity").oninput=()=>{prefs.opacity=Number($("opacity").value);$("percent").textContent=prefs.opacity+"%";render();};
 $("opacity").onchange=()=>void save({...prefs});
 $("lock").onchange=async()=>{const v=await Companion.lock($("lock"),prefs.lock,feedback);if(v!==null){prefs.lock=v;void save({...prefs});if(v&&previewTimer)stopPreview();}};
-(async()=>{for(const id of ["overlay","lock","opacity","preview","mode","alignment","calibrate"])$(id).disabled=true;await a2.ready();const v=await a2.storage.get("appearance");const stored=Number(v?.opacity);prefs={overlay:v?.overlay===true,lock:v?.lock===true,opacity:Number.isFinite(stored)?Math.max(20,Math.min(100,stored)):90,mode:v?.mode==="native"?"native":"strip",alignment:v?.alignment==="manual"?"manual":"auto",manual:v?.manual??null};syncMode();if(prefs.manual){$("order").value=Array.isArray(prefs.manual.order)?prefs.manual.order.join(", "):"";for(const id of ["x","y","pitch","height"])if(Number.isFinite(prefs.manual[id]))$("manual-"+id).value=prefs.manual[id]*100;}await a2.widgets.lock(prefs.lock);$("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("percent").textContent=prefs.opacity+"%";for(const id of ["overlay","lock","opacity","preview","mode","alignment","calibrate"])$(id).disabled=false;ready=true;render();if(previewRequested){previewRequested=false;startPreview();}})().catch(e=>feedback(String(e)));
+(async()=>{for(const id of ["overlay","lock","opacity","preview","mode","alignment","calibrate"])$(id).disabled=true;await a2.ready();const v=await a2.storage.get("appearance");const stored=Number(v?.opacity);prefs={overlay:v?.overlay===true,lock:v?.lock===true,opacity:Number.isFinite(stored)?Math.max(20,Math.min(100,stored)):90,mode:v?.mode==="native"?"native":"strip",alignment:v?.alignment==="manual"?"manual":"auto",manual:v?.manual??null};syncMode();if(prefs.manual){$("order").value=Array.isArray(prefs.manual.order)?prefs.manual.order.join(", "):"";for(const id of ["x","y","pitch","height"])if(Number.isFinite(prefs.manual[id]))$("manual-"+id).value=prefs.manual[id]*100;}if(prefs.mode==="native"&&a2.widgets.close)await a2.widgets.close("party").catch(()=>{});await a2.widgets.lock(prefs.lock);$("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("percent").textContent=prefs.opacity+"%";for(const id of ["overlay","lock","opacity","preview","mode","alignment","calibrate"])$(id).disabled=false;ready=true;render();if(previewRequested){previewRequested=false;startPreview();}})().catch(e=>feedback(String(e)));
 window.addEventListener("pagehide",()=>{ready=false;alignEpoch++;clearTimeout(timer);clearTimeout(previewTimer);timer=0;previewTimer=0;},{once:true});
