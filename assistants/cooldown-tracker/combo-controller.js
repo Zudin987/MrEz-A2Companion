@@ -90,7 +90,7 @@ window.comboController=(()=>{
     const catalogue=node("details");catalogue.className="combo-catalog";catalogue.append(node("summary","Browse class skill catalog"));
     const job=node("select"),query=node("input"),results=node("select");
     job.setAttribute("aria-label","Class");query.type="search";query.placeholder="Search skill name";query.setAttribute("aria-label","Search class skills");results.setAttribute("aria-label","Catalog skill");
-    const classes=["Gladiator","Templar","Assassin","Ranger","Sorcerer","Elementalist","Cleric","Chanter","Brawler"];
+    const classes=["Gladiator","Templar","Assassin","Ranger","Sorcerer","Spiritmaster","Cleric","Chanter","Brawler"];
     for(const [i,n] of classes.entries())job.append(new Option(n,String(i+11)));
     if(r.id>=11000000&&r.id<20000000)job.value=String(Math.floor(r.id/1000000));
     function fill(){const q=query.value.toLowerCase().trim();results.replaceChildren(new Option("Choose exact skill variant",""));for(const [id,name] of (globalThis.CompanionComboCatalog||[]).filter(([id,name])=>Math.floor(id/1000000)===Number(job.value)&&name.toLowerCase().includes(q)).slice(0,200))results.append(new Option(name+" · "+id,String(id)));}

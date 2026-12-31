@@ -359,6 +359,32 @@ assert.equal(m.historyContent({mapId:200003,dummy:true}),"dummy");assert.equal(m
 
 assert.equal(m.job("Brawler"),"fighter");assert.equal(m.displayJob("Fighter"),"Brawler");assert.equal(m.displayJob("Brawler"),"Brawler");assert.equal(m.color("Brawler"),m.color("Fighter"));
 const standbySource=fs.readFileSync(new URL("../assistants/dps-meter/standby.js",import.meta.url),"utf8");const standbyTest=vm.runInNewContext(standbySource.replace("return { profile, render, validWallpaper, setWallpaper, readWallpaper, wallpaperDelivery };","return { classLabel, wallpaperDelivery };")+"\nStandbyCard",{MeterLogic:m,MeterRender:{el:()=>{}}});assert.equal(standbyTest.classLabel(19,""),"Brawler");assert.equal(standbyTest.classLabel(null,"Fighter"),"Brawler");assert.equal(standbyTest.classLabel(null,"Brawler"),"Brawler");assert.equal(standbyTest.classLabel(null,"권성"),"Brawler");console.log("Brawler display aliases passed");
+{
+// Canonical Global labels everywhere, without changing saved history/filter keys.
+const classNames=[["Gladiator","Gladiator",11],["Guardian","Templar",12],["Assassin","Assassin",13],["Ranger","Ranger",14],["Sorcerer","Sorcerer",15],["Elementalist","Spiritmaster",16],["Cleric","Cleric",17],["Chanter","Chanter",18],["Fighter","Brawler",19]];
+const detailSource=fs.readFileSync(new URL("../assistants/dps-meter/meter-render.js",import.meta.url),"utf8");
+const headerCode=detailSource.match(/const className=MeterLogic\.displayJob\(r\.job\);put\(st\.sub,.*?;$/m)?.[0];
+assert(headerCode,"Skill detail header must use display label");
+const detailHeader=new Function("MeterLogic","r","v","st","put",headerCode);
+for(const [raw,official,id] of classNames){
+ assert.equal(m.displayJob(raw),official);
+ assert.equal(m.displayJob(official),official);
+ assert.equal(m.job(raw),m.job(official));
+ assert.equal(standbyTest.classLabel(id,""),official);
+ assert.equal(standbyTest.classLabel(null,raw),official);
+ const st={sub:{}};detailHeader(m,{job:raw},{targetName:"Boss"},st,(node,label)=>node.textContent=label);
+ assert.equal(st.sub.textContent,official+" · Boss");
+}
+assert.equal(standbyTest.classLabel(null,"정령성"),"Spiritmaster");
+assert.equal(m.displayJob("unknown"),"");
+const meterHtml=fs.readFileSync(new URL("../assistants/dps-meter/index.html",import.meta.url),"utf8");
+assert(meterHtml.includes('<b>Spiritmaster</b></span><input type="color" id="color_elementalist"'));
+assert(meterHtml.includes('<b>Brawler</b></span><input type="color" id="color_fighter"'));
+assert(meterHtml.includes('<option value="elementalist">Spiritmaster</option>'));
+assert(meterHtml.includes('<option value="fighter">Brawler</option>'));
+console.log("PASS Global class labels for live and history skill detail, Standby, appearance and filters");
+}
+
 
 // A new character can emit KDA before its first location snapshot.
 const switchMap=PvP.create();switchMap.character({name:"First",serverId:1301});switchMap.area(20);assert(switchMap.add(ev("kill",1),t,5));switchMap.character({name:"Second",serverId:1301});assert(switchMap.add(ev("death",2,t+1),t+1,5));assert.equal(switchMap.view().location,"Unknown location");assert(switchMap.area(700001));assert.equal(switchMap.view().location,"Map 700001");assert.equal(switchMap.view().counts.death,1);assert.equal(switchMap.view().total.kill,0);

@@ -21,6 +21,8 @@ assert.equal(M.scenario(base,{ranger:true}).critical,1760);
 assert.equal(M.scenario(base,{ranger:true,bow:true}).critical,1980);
 assert.equal(M.scenario(base,{aura:'mantra10',accord:true}).accuracy,1305);
 assert.equal(M.displayClass('Fighter'),'Brawler');assert.equal(M.displayClass('fighter'),'Brawler');assert.equal(M.displayClass('Brawler'),'Brawler');assert.equal(M.displayClass('Cleric'),'Cleric');
+for(const [raw,official] of [['Guardian','Templar'],[' Elementalist ','Spiritmaster'],['Spiritmaster','Spiritmaster'],['sorcerer','Sorcerer'],['gladiator','Gladiator'],['assassin','Assassin'],['ranger','Ranger'],['cleric','Cleric'],['chanter','Chanter']])assert.equal(M.displayClass(raw),official);
+
 for(const id of ['trans-deus','trans-arkanis'])assert.match(M.catalog.find(x=>x.id===id).name,/S1 historical/);
 assert.equal(M.scenario(null,{}),null);
 assert.equal(M.assessment(1750,[1700,1850]).kind,'warn');

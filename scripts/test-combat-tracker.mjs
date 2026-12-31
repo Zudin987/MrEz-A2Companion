@@ -6,6 +6,13 @@ import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
 const root=path.dirname(fileURLToPath(import.meta.url)),dir=process.argv[2]?path.join(process.argv[2],"heal-alert"):path.join(root,"../assistants/cooldown-tracker");
 const read=f=>fs.readFileSync(path.join(dir,f),"utf8");
+ const trackerSource=read("plugin.js"),comboSource=read("combo-controller.js");
+ const trackerClasses=vm.runInNewContext("("+trackerSource.match(/const trackerClasses=(\{[^;]+\});/)[1]+")");
+ const comboClasses=vm.runInNewContext(comboSource.match(/const classes=(\[[^;]+\]);/)[1]);
+ assert.equal(trackerClasses[16],"Spiritmaster");assert.equal(trackerClasses[19],"Brawler");
+ assert.deepEqual(Array.from(comboClasses),Object.values(trackerClasses));
+ assert(trackerSource.includes("Spiritmaster:/spirit|summon|command/i"));
+
 const ctx=vm.createContext({});vm.runInContext(read("combo-model.js"),ctx);
 const M=ctx.CombatCombos,now=100000,empty=new Map();
 const c=M.normalize([{id:"burst",name:"Burst",lead:5,rules:[{kind:"skill",id:1,minCharges:1},{kind:"buff",id:2}]}])[0];
