@@ -147,7 +147,7 @@ function widgetHarness() {
 }
 
 function pluginHarness(stored, options = {}) {
-  const nodes = new Map(), handlers = new Map(), overlayCalls = [], nativeCalls = [], lockCalls = [], saves = [], widgetLocks = [], windowEvents = new Map();
+  const nodes = new Map(), handlers = new Map(), overlayCalls = [], nativeCalls = [], lockCalls = [], saves = [], widgetLocks = [], widgetCloses = [], windowEvents = new Map();
   const make = id => {
     const node = { id, value: '', checked: false, disabled: false, textContent: '', oninput: null, onchange: null };
     nodes.set(id, node);
@@ -168,7 +168,7 @@ function pluginHarness(stored, options = {}) {
     ready: async () => {},
     clericAlign: options.align|| (async()=>null),
     storage: { get: async key => { assert.equal(key, 'appearance'); return stored; }, set: async (key, value) => { assert.equal(key, 'appearance'); } },
-    widgets: { lock: async value => { widgetLocks.push(value); } }
+    widgets: { lock: async value => { widgetLocks.push(value); },close:async name=>widgetCloses.push(name) }
   };
   const document = { getElementById: id => { assert(nodes.has(id), 'missing element #' + id); return nodes.get(id); } };
   const window = { addEventListener: (name, fn) => windowEvents.set(name, fn) };
@@ -178,7 +178,7 @@ function pluginHarness(stored, options = {}) {
     clearTimeout(id) { timers.delete(id); }
   });
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-  return { nodes, handlers, overlayCalls, nativeCalls, lockCalls, saves, widgetLocks, windowEvents, timers, flush };
+  return { nodes, handlers, overlayCalls, nativeCalls, lockCalls, saves, widgetLocks, widgetCloses, windowEvents, timers, flush };
 }
 
 {
@@ -364,9 +364,9 @@ for (const [stored, expected] of [
  const config={roster:a.key(rows),order:['B','A'],x:.1,y:.25,pitch:.05,width:.04,height:.012};
  assert.equal(a.manualRects(config,rows)[0][1],.3);
  assert.equal(a.manualRects(config,[rows[1],rows[0]]),null,'manual mapping invalidated on roster order change');
- const p=pluginHarness({overlay:true,mode:'native'},{align:async()=>sample});await p.flush();p.handlers.get('clericRoster')(rows);await p.flush();assert.equal(p.nativeCalls.at(-1).mode,'native');assert.equal(p.overlayCalls.at(-1),null);
+ const p=pluginHarness({overlay:true,mode:'native'},{align:async()=>sample});await p.flush();p.handlers.get('clericRoster')(rows);await p.flush();assert.equal(p.nativeCalls.at(-1).mode,'native');assert.equal(p.overlayCalls.length,1,'native mode never opens the strip');assert.deepEqual(p.widgetCloses,['party'],'native mode closes any cached strip');
  p.handlers.get('clericRoster')([]);await p.flush();assert.equal(p.nativeCalls.at(-1),null);
- const fallback=pluginHarness({overlay:true,mode:'native'});await fallback.flush();fallback.handlers.get('clericRoster')(rows);await fallback.flush();assert.equal(fallback.nativeCalls.length,1,'never open the native widget when alignment is missing');assert.equal(fallback.overlayCalls.at(-1).rows.length,2);
+ const fallback=pluginHarness({overlay:true,mode:'native'});await fallback.flush();fallback.handlers.get('clericRoster')(rows);await fallback.flush();assert.equal(fallback.nativeCalls.length,1,'never open the native widget when alignment is missing');assert.equal(fallback.overlayCalls.length,1,'failed native alignment does not open standalone strip');
 }
 console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded native cache and fixed preferences.');
 
@@ -383,11 +383,12 @@ console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded nat
  const p=pluginHarness({overlay:true,mode:'native'},{align:async()=>sample});
  await p.flush();p.handlers.get('clericRoster')(rows);await p.flush();
  assert.equal(p.nativeCalls.at(-1).rows[0].name,'Ally');
+ p.handlers.get('clericRoster')([{name:'Ally',position:false},{name:'Other',dead:true}]);await p.flush();assert.equal(p.nativeCalls.at(-1).rows[0].name,'Ally','verified alert is retained even when another alert cannot align');
  p.handlers.get('clericRoster')([{name:'Ally',position:true},{name:'Other',dead:true}]);await p.flush();
- assert.equal(p.nativeCalls.at(-1),null,'missing alert identity must fall back');
+ assert.equal(p.nativeCalls.at(-1),null,'unverified alert identity must remain untouched');
  p.handlers.get('clericRoster')([{name:'Ally',position:true}]);await p.flush();
- p.nodes.get('retry-alignment').onclick();await p.flush();
- assert.equal(p.nativeCalls.at(-1).test,true);
+ p.nodes.get('preview').onclick();await p.flush();
+ assert.equal(p.nativeCalls.at(-1).test,true);assert.equal(p.overlayCalls.length,1,'native preview tests real icons, not a sample strip');
  p.nodes.get('overlay').checked=false;p.nodes.get('overlay').onchange();await p.flush();
  assert.equal(p.nativeCalls.at(-1),null);
 }
@@ -411,5 +412,11 @@ console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded nat
  assert.equal(calls.at(-1)[1].id,3);
  const closing=present(null,null);releaseClose();await closing;
  assert.equal(active.size,0);
+}
+{
+ const p=pluginHarness({overlay:true,mode:'strip'});await p.flush();
+ p.nodes.get('preview').onclick();await p.flush();assert.equal(p.overlayCalls.at(-1).preview,true);
+ p.nodes.get('mode').value='native';p.nodes.get('mode').onchange();await p.flush();
+ assert.equal(p.overlayCalls.at(-1),null,'switching to native closes the strip preview');
 }
 console.log('PASS exclusive overlay handoff with delayed close and superseding roster update');
