@@ -271,8 +271,14 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 @media(max-width:569px){.pulse-page .pulse-settings{grid-template-columns:1fr}}
 @media(min-width:960px){.pulse-page .pulse-preview{height:clamp(280px,31vw,390px)}}
 
-/* Wide layout scrolls settings independently so the simulation stays in view. */
+/* Let the docked settings frame grow with all controls. The outer Companion
+   workspace owns scrolling; do not trap the wheel inside an inner editor. */
 @media(min-width:960px){
- .pulse-page .pulse-editor{max-height:670px;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
- .pulse-page .pulse-tabs{position:sticky;top:-14px;z-index:4;background:#20252e;padding-top:9px}
+ .pulse-page .pulse-preview-card{position:static}
+ .pulse-page .pulse-editor{max-height:none;overflow:visible;scrollbar-gutter:auto}
+ .pulse-page .pulse-tabs{position:static}
+}
+@media(min-width:1320px){
+ body.pulse-page{grid-template-columns:minmax(360px,.7fr) minmax(0,1.3fr)}
+ .pulse-page .pulse-choice-grid,.pulse-page .pulse-presets{grid-template-columns:repeat(4,minmax(0,1fr))}
 }

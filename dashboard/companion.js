@@ -135,6 +135,17 @@ const navArt=Object.freeze({
 });
 function iconFor(tab){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");path.setAttribute("d",navArt[tab]||navArt.overview);svg.append(path);return svg;}
 for(const b of document.querySelectorAll(".rail [data-tab]"))b.querySelector(".nav-icon").replaceChildren(iconFor(b.dataset.tab));
+// The maximized workspace exposes direct assistant routes without duplicating
+// any settings, loading additional assistant frames, or changing compact navigation.
+const shortcuts=make("div","rail-shortcuts");
+shortcuts.setAttribute("role","group");shortcuts.setAttribute("aria-label","Assistant shortcuts");
+shortcuts.append(make("div","navlabel","ASSISTANTS"));
+for(const spec of specs.filter(s=>!["meter","objective"].includes(s.tab))){
+ const button=make("button","");button.type="button";button.dataset.shortcut=spec.tab;button.title=spec.name;
+ const icon=make("span","nav-icon");icon.setAttribute("aria-hidden","true");icon.append(iconFor(spec.tab));
+ button.append(icon,make("span","nav-text",spec.name));button.onclick=()=>nav(spec.tab);shortcuts.append(button);
+}
+document.querySelector(".rail nav").append(shortcuts);
 // The shell owns routes, never collection preferences. Preserve previous task IDs.
 const pageOwner=tab=>tab==="objective"?"meter":tab==="diagnostics"?"preferences":
  specs.some(s=>s.tab===tab&&tab!=="meter")?"directory":tab;
@@ -457,7 +468,8 @@ function nav(tab){
  scrollPositions.set(activeTab,main.scrollTop);
  activeTab=tab;pveTabEpoch++;if(tab==="pve-stat")void pveRefresh();else if(pveCurrent||pveBaseline)pveClear();
  try{localStorage.setItem("mrez.workspace.lastPage",tab)}catch{}
- for(const b of document.querySelectorAll(".rail nav button"))b.toggleAttribute("aria-current",b===target);
+ for(const b of document.querySelectorAll(".rail nav button[data-tab]"))b.toggleAttribute("aria-current",b===target);
+ for(const b of shortcuts.querySelectorAll("button")){if(b.dataset.shortcut===tab)b.setAttribute("aria-current","location");else b.removeAttribute("aria-current");}
  target.setAttribute("aria-current","page");
  for(const pane of document.querySelectorAll(".pane"))pane.hidden=pane.id!==tab;
  setText("breadcrumb",routeName(tab)||target.title);
@@ -1102,7 +1114,7 @@ async function refresh(){
   if(activeTab==="preferences"||Date.now()-lastUpdateRead>=15000)await readUpdate();
  }finally{finishRefresh()}
 }
-for(const b of document.querySelectorAll(".rail nav button"))b.addEventListener("click",()=>nav(b.dataset.tab));
+for(const b of document.querySelectorAll(".rail nav button[data-tab]"))b.addEventListener("click",()=>nav(b.dataset.tab));
 
 $("tray").addEventListener("click",minimize);
 function minimize(){invoke?.("close_settings_window")?.catch(e=>say(String(e),true))}
@@ -1196,7 +1208,7 @@ $("quick-open").onclick=openQuick;$("quick-close").onclick=()=>quickDialog.close
 query.addEventListener("input",()=>{quickIndex=0;drawQuick()});
 query.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();quickDialog.close();return;}const buttons=[...$("quick-results").querySelectorAll("button")];if(!buttons.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();quickIndex=(quickIndex+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;drawQuick();$("quick-results").querySelector(".selected")?.scrollIntoView({block:"nearest"});}else if(e.key==="Enter"){e.preventDefault();buttons[quickIndex]?.click();}});
 document.addEventListener("keydown",e=>{
- const items=[...document.querySelectorAll(".rail [data-tab]")].filter(node=>!node.disabled&&!node.hidden);
+ const items=[...document.querySelectorAll(".rail nav button")].filter(node=>!node.disabled&&!node.hidden&&node.getClientRects().length);
  const i=items.indexOf(e.target);
  if(i<0||!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;
  e.preventDefault();items[e.key==="Home"?0:e.key==="End"?items.length-1:(i+(e.key==="ArrowDown"?1:-1)+items.length)%items.length].focus();

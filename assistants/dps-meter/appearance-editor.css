@@ -121,3 +121,24 @@
 /* Keep focused controls visible when tabbing near the editor toolbar. */
 #meter-appearance :is(button,input,select,summary):focus-visible{outline:2px solid #9abfff;outline-offset:2px;scroll-margin-block:12px 72px}
 #meter-appearance :is(button,select){min-width:0}
+
+/* Roomier editor at maximized settings widths. Keep a bounded review slot
+   (no vh sizing: the containing iframe is resized to its content). */
+@media(min-width:1100px){
+ #meter-appearance .appearance-layout{grid-template-columns:minmax(320px, 0.8fr) minmax(0,1.6fr);gap:24px}
+ #meter-appearance .appearance-preview-panel{max-width:620px;width:100%;justify-self:center}
+ #meter-appearance .editor-review-slot{height:720px}
+ #meter-panel-settings .settings-page-body>.editor-page:not([hidden]):has(>#meter-general){
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px;align-items:start
+ }
+ #meter-panel-settings .settings-page-body>.editor-page:has(>#meter-general)>.editor-page-title{grid-column:1/-1}
+}
+@media(min-width:1600px){
+ #meter-appearance .appearance-layout{grid-template-columns:minmax(0,620px) minmax(0,1fr)}
+ #meter-appearance .editor-review-slot{height:840px}
+}
+@container options (min-width:620px){
+ #meter-appearance .editor-page .theme-gallery:not(.look-featured){grid-template-columns:repeat(auto-fit,minmax(148px,1fr))}
+ #meter-appearance #quick-look-controls{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #meter-appearance .look-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

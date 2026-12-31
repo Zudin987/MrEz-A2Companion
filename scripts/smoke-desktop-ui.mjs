@@ -423,7 +423,7 @@ try{
  assert.equal(await shell.locator('#experimental').count(),0);
  const workspaceCounts=[];
  const countControls=async root=>({buttons:await root.locator('button:visible').count(),choices:await root.locator('input:visible,select:visible,textarea:visible').count(),disclosures:await root.locator('summary:visible').count()});
- for(const width of [1107,1000,920,760,620,420]){
+ for(const width of [2560,1920,1440,1107,1000,920,760,620,420]){
   await shell.setViewportSize({width,height:999});
   for(const tab of ['overview','directory','overlay-visibility','raid','combat','objective','utility','cube','timers','performance','pulse','meter','pve-stat','preferences','diagnostics']){
    await route(tab);
@@ -446,6 +446,32 @@ try{
    fs.writeFileSync(path.join(output,'workspace-control-counts.json'),JSON.stringify(workspaceCounts,null,2));
    if(['raid','combat','objective','utility','cube','timers','performance','meter'].includes(tab))assert(await shell.locator('#'+(tab==='objective'?'meter':tab)+' .assistant-back').isVisible(),'Missing return navigation: '+tab);
    if(tab==='overview')assert(body.buttons<=6,'Home exceeds six actions at '+width);
+   if(tab==='directory'){
+    const columns=await shell.locator('#cards').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length);
+    if(width>=1100)assert.equal(columns,width>=1850?3:2,'Assistant cards use available width');
+    assert.equal(await shell.locator('.rail-shortcuts').isVisible(),width>=1400);
+    if(width>=1400){
+     await shell.locator('[data-shortcut="timers"]').click();
+     assert(await shell.locator('#timers').isVisible(),'Direct assistant shortcut');
+     assert.equal(await shell.locator('[data-shortcut="timers"]').getAttribute('aria-current'),'location');
+     await route('directory');
+    }
+   }
+   if(tab==='meter'&&width===2560){
+    const meter= shell.locator('.embedded-panel[data-assistant="dps-meter"]:visible').frameLocator('iframe');
+    const previous=await meter.locator('.meter-tabs [aria-selected=true]').getAttribute('id');
+    await meter.locator('#meter-tab-history').click();
+    const history=await meter.locator('#meter-panel-history').boundingBox();
+    assert(history&&history.width<=1241,'History must not stretch to the full workspace');
+    assert.equal(await meter.locator('#history-preview').evaluate(e=>getComputedStyle(e).maxWidth),'740px');
+    await meter.locator('#'+previous).click();
+   }
+   if(tab==='preferences'&&width>=1400){
+    await shell.locator('#preference-pages-notifications-tab').click();
+    const nav=await shell.locator('#preference-pages').boundingBox(),panel=await shell.locator('#party-notification-settings').boundingBox();
+    assert(nav&&panel&&nav.x+nav.width<panel.x,'Wide settings navigation should sit beside the controls');
+    await shell.locator('#preference-pages-updates-tab').click();
+   }
    if(width===1107)await preview(shell,{path:path.join(output,'workspace-'+tab+'.png'),fullPage:true});
   }
  }
@@ -1333,13 +1359,18 @@ try{
   testPluginEvent({plugin:'dps-meter',event:'companionMeter',data:{id:'test:2',targetName:'Tracked boss',rows:[]}});
  });
  await shell.waitForFunction(()=>window.testMeterPayload?.view?.id==='test:2'&&!window.testMeterPayload.standby);
- for(const width of [1107,760,420]){
+ for(const width of [2560,1920,1440,1107,760,420]){
   await shell.setViewportSize({width,height:999});
   await meter.locator('#meter-tab-appearance').click();
   for(const key of ['presets','customize','layout','bars','text','standby']){
    await appearancePage(key);
    assert.equal(await meter.locator('#meter-appearance summary:visible').count(),0);
    assert(await meter.locator('.appearance-preview-panel').isVisible());
+   if(width>=1440){
+    const preview=await meter.locator('.appearance-preview-panel').boundingBox(),options=await meter.locator('.appearance-options').boundingBox();
+    assert(preview&&options&&preview.x+preview.width<=options.x&&Math.abs(preview.y-options.y)<3,'Wide appearance preview beside controls');
+    assert(await meter.locator('.editor-review-slot').evaluate(e=>e.clientHeight>=720),'Wide appearance editor shows more rows');
+   }
    const size=await meter.locator('body').evaluate(e=>({scroll:e.scrollWidth,width:document.documentElement.clientWidth}));assert(size.scroll<=size.width+3,'appearance '+key+' overflow at '+width);
   }
   await meter.locator('#meter-tab-settings').click();
@@ -1427,6 +1458,20 @@ try{
   };
   await check();
   if(name==='cleric-helper'){
+   // A content-sized frame must grow and shrink even when per-mode controls appear.
+   await page.waitForFunction(()=>document.querySelector('iframe').style.height!=='');
+   const child=await (await page.locator('iframe').elementHandle()).contentFrame();
+   for(const width of [1600,680]){
+    await page.setViewportSize({width,height:950});
+    await frame.locator('#mode').selectOption('native');
+    await frame.locator('#alignment').selectOption('manual');
+    await frame.locator('#manual-settings').waitFor();
+    await child.waitForFunction(()=>document.documentElement.scrollHeight<=innerHeight+3&&document.body.getBoundingClientRect().bottom<=innerHeight+3);
+    await frame.locator('#alignment').selectOption('auto');
+    await frame.locator('#mode').selectOption('strip');
+    await child.waitForFunction(()=>Math.abs(innerHeight-document.body.getBoundingClientRect().height)<=8);
+   }
+   await page.setViewportSize({width:1200,height:950});
    await frame.locator('#preview').click();
    await frame.locator('#preview-status').filter({hasText:'Drag the sample roster'}).waitFor();
    await frame.locator('#preview').click();
@@ -1435,6 +1480,15 @@ try{
   }
   if(name==='combat-pulse'){
    await frame.locator('body[data-pulse-ready=true]').waitFor();
+   await page.setViewportSize({width:1600,height:950});
+   await page.waitForFunction(()=>document.querySelector('iframe').style.height!=='');
+   const child=await (await page.locator('iframe').elementHandle()).contentFrame();
+   for(const tab of ['Party','Personal']){
+    await frame.getByRole('tab',{name:tab,exact:true}).click();
+    await child.waitForFunction(()=>document.documentElement.scrollHeight<=innerHeight+3);
+    assert(await frame.locator('.pulse-editor').evaluate(e=>getComputedStyle(e).overflowY==='visible'&&e.scrollHeight<=e.clientHeight+3),'Pulse should not have an independently scrolling editor');
+   }
+   await page.setViewportSize({width:1200,height:950});
    const toggle=frame.locator('#overlay');
    const size=await toggle.boundingBox();
    assert(size&&size.width>=35&&size.height>=20,'Floater switch must not collapse');
