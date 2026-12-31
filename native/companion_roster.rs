@@ -68,6 +68,11 @@ fn companion_group(inner:&Inner,view:&mut serde_json::Value){
     };
     view["serverId"]=json!(server);
     let mut confirmed=companion_roster_ready(inner);
+    if inner.companion_meter_policy.scope==1&&view["observedOnly"].as_bool()==Some(true){
+        // Anonymous or non-roster force rows are observed, not authenticated.
+        view["rosterConfirmed"]=json!(false);view["groupCoverage"]=json!(false);
+        view["partySize"]=view["encounterPartySize"].clone();return;
+    }
     if inner.companion_meter_policy.scope==1 && view["encounterSolo"].as_bool()==Some(true)
         && (view["idle"].as_bool()==Some(true)||companion_verified_solo(inner)) {
         view["captureScope"]=json!("self");view["partySize"]=json!(1);view["groupCoverage"]=json!(true);view["rosterConfirmed"]=json!(true);return;
@@ -147,4 +152,34 @@ fn companion_cleric_health(inner:&mut Inner,id:i32,dead:bool){
     inner.companion_cleric_health.retain(|_,(_,_,_,was_dead,at,party,zone,inst)|now.saturating_sub(*at)<=(if *was_dead{20000}else{5000})&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen);
     if inner.companion_cleric_health.len()>=32&&!inner.companion_cleric_health.contains_key(&id){inner.companion_cleric_health.clear();}
     inner.companion_cleric_health.insert(id,(name,server,dbid,dead,now,party_gen,zone_gen,inst_gen));
+}
+
+#[cfg(test)]
+#[test]
+fn companion_ludra_brawler_missing_remote_names_pipeline(){
+    for (map,npc) in [(600081,2301038),(600082,2301014),(600083,2300290)]{
+        for scope in ["party","nearby","self"]{
+            let s=DataStorage::new();s.enable_companion_mode();s.set_companion_meter(true);
+            s.set_local_player_id(Some(101));s.append_nickname_authoritative(101,"Brawler test");
+            s.note_map_load(map);s.append_mob(901,npc);s.register_boss(901);
+            s.set_companion_meter_policy(&serde_json::json!({"scope":scope,"targets":"current"}));
+            let hit=|actor,skill,at|{let mut p=ParsedDamagePacket::new();p.set_actor_id(actor);p.set_target_id(901);p.set_skill_code(skill);p.set_damage(100);p.set_timestamp(at);p};
+            // Other force members are genuine observed class-skill actors, but their name packets are late.
+            for id in 102..=110{s.append_damage(hit(id,17010000,1000+i64::from(id)));}
+            s.append_damage(hit(101,19010000,1200));
+            let v=s.companion_meter_snapshot().unwrap();
+            assert_eq!(v["rows"].as_array().unwrap().len(),if scope=="self"{1}else{10});
+            assert_eq!(v["total"],if scope=="self"{100}else{1000});
+            if scope=="party"{assert_eq!(v["groupCoverage"],false);assert_eq!(v["observedOnly"],true);}
+            if scope!="self"{
+                assert!(v["rows"].as_array().unwrap().iter().any(|r|r["name"]=="Observed player #102"));
+                s.append_nickname_authoritative(102,"Named remote");
+                s.append_damage(hit(102,17010000,1300));
+                let v=s.companion_meter_snapshot().unwrap();
+                assert_eq!(v["rows"].as_array().unwrap().len(),10);
+                assert_eq!(v["total"],1100);
+                assert!(v["rows"].as_array().unwrap().iter().any(|r|r["name"]=="Named remote"));
+            }
+        }
+    }
 }

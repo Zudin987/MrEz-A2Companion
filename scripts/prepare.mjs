@@ -856,8 +856,16 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             let party=!own&&(!dummy||(known&&roster_ready))&&companion_member(&inner,resolved).is_some();
             let boss=inner.boss_entity_ids.contains(&target_id);let policy=inner.companion_meter_policy;
             let abyss=matches!(inner.current_map_id,Some(20..=23));
-            if policy.eligible(inner.current_map_id,dummy,boss) && policy.actor(own,party,known,dummy) {
-                let name=inner.nickname_storage.get(&resolved).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else{None});
+            // Ludra is an isolated force instance. If remote names/roster are late,
+            // retain actually observed player damage without claiming membership.
+            // Never infer an actor from a mob/summon or unknown skill alone.
+            let raid_observed=policy.scope>=1&&!own&&!party&&!dummy&&boss
+                &&inner.current_map_id.is_some_and(|map|companion_meter::ludra_boss(map,inner.mob_storage[&target_id]))
+                &&inner.known_player_ids.contains(&resolved)&&!inner.mob_storage.contains_key(&resolved)
+                &&!inner.summon_storage.contains_key(&resolved)&&!inner.confirmed_summon_ids.contains(&resolved)
+                &&!inner.summon_spawn_ids.contains(&resolved);
+            if policy.eligible(inner.current_map_id,dummy,boss) && (policy.actor(own,party,known,dummy)||raid_observed) {
+                let name=inner.nickname_storage.get(&resolved).filter(|n|!n.trim().is_empty()).cloned().or_else(||if own{inner.local_character_name.clone().or_else(||Some("You".to_string()))}else if raid_observed{Some(format!("Observed player #{resolved}"))}else{None});
                 if let Some(name)=name {
                     let member=inner.party_members.get(&name).filter(|_|own||party);
                     let player_key=member.filter(|m|m.dbid!=0&&m.server_id!=0&&roster_ready&&

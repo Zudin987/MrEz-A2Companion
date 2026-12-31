@@ -21,6 +21,14 @@ impl Default for Policy{fn default()->Self{Self{dungeon:true,dummy:true,world:fa
 // the 600000-series expedition/raid range. Keep explicit IDs, not a broad 910000 wildcard.
 // https://aion2.gaming.tools/maps/dungeon/bosschallenge
 // https://aion2.gaming.tools/maps/dungeon/awaken
+// Map-specific closed raid bosses, not adds or open-world NPCs.
+pub(super) fn ludra_boss(map:i32,npc:i32)->bool{match map{
+ 600081=>matches!(npc,2301030|2301031|2301032|2301038),
+ 600082=>matches!(npc,2301006|2301007|2301008|2301014),
+ 600083=>matches!(npc,2300282|2300283|2300284|2300290),
+ _=>false
+}}
+fn ludra_boss_npc(npc:i32)->bool{[600081,600082,600083].iter().any(|&map|ludra_boss(map,npc))}
 pub(super) fn dungeon_map(map:i32)->bool{(600_000..700_000).contains(&map)||matches!(map,200003|910011|910012|910013|910014|910015|910016|910021|910022|910023|910024|910025|910026|910031|910032|910033|910034|910035|910036|910041|910042|910043|910044|910045|910046|910051|910052|910053|910054|910055|910056|910057|910061|910062|910063|910064|910065|910066|910067)}
 impl Policy{
  pub fn parse(v:&Value)->Self{let d=Self::default();Self{dungeon:v["dungeon"].as_bool().unwrap_or(d.dungeon),dummy:v["dummy"].as_bool().unwrap_or(d.dummy),world:v["world"].as_bool().unwrap_or(false),abyss:v["abyss"].as_bool().unwrap_or(false),scope:match v["scope"].as_str(){Some("self")=>0,Some("nearby")=>2,_=>1},targets:match v["targets"].as_str(){Some("current")=>1,Some("all")=>2,_=>0},protect:true,frames:false,dummy_seconds:v["dummySeconds"].as_u64().filter(|n|matches!(*n,0|30|60|120|180|300)).unwrap_or(0) as u32}}
@@ -265,13 +273,13 @@ impl Meter {
  }
  fn note_scoped_inner(&mut self,h:Hit,priority:u8,boss:bool,abyss:bool,multi:u32,decoded:Option<DecodedHit>) {
   let cap=if self.policy.scope==2 && !(abyss&&self.policy.protect){EXTENDED_ACTORS}else{ACTORS};
-  if self.policy.targets==1&&self.focus!=Some(h.target)&&(!h.own||h.dot){return;}
+  if self.policy.targets==1&&self.focus!=Some(h.target)&&(!h.own||h.dot)&&!(boss&&ludra_boss_npc(h.npc)){return;}
   // A timed run has a fixed opening even when older observations arrive late.
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|h.at<f.start){return;}
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|!f.ended&&h.at.saturating_sub(f.start)>=i64::from(self.policy.dummy_seconds)*1000){if let Some(f)=self.fights.get_mut(&h.target){f.ended=true;f.outcome=Some("timed");}return;}
   if h.dummy&&self.policy.dummy_seconds>0&&self.fights.get(&h.target).is_some_and(|f|f.outcome==Some("timed")){return;}
 
-  if h.amount<=0 || (!h.own&&(self.policy.scope==0||self.policy.scope==1&&priority==0)) || (h.dummy && h.dot && !self.fights.contains_key(&h.target)){return}
+  if h.amount<=0 || (!h.own&&(self.policy.scope==0||self.policy.scope==1&&priority==0&&!(boss&&!h.dummy&&ludra_boss_npc(h.npc)))) || (h.dummy && h.dot && !self.fights.contains_key(&h.target)){return}
   if h.dummy && self.policy.dummy_seconds==0 && !h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){self.fights.remove(&h.target);}
   if h.dummy && self.policy.dummy_seconds==0 && h.dot && self.fights.get(&h.target).is_some_and(|f|h.at.saturating_sub(f.direct)>=DUMMY_IDLE){return}
   // Single-target combat never needs to scan the fight map for unrelated stale targets.
@@ -493,7 +501,9 @@ impl Meter {
   report["ownTimelinePartial"]=json!(f.own_timeline_partial);
   let unresolved=self.pending_damage.values().filter(|events|events.iter().any(|(h,_,_,_,_)|h.target==id&&h.npc==f.npc&&h.at>=(if f.dummy&&self.policy.dummy_seconds>0{f.start}else{f.start.saturating_sub(if f.dummy{DUMMY_IDLE}else{IDLE})})&&h.at.saturating_sub(f.last)<f.idle_limit()&&(!f.dummy||self.policy.dummy_seconds==0||h.at<=end))).count();
   report["unresolvedActors"]=json!(unresolved);
-  report["captureIncomplete"]=json!(f.capture_loss||unresolved>0||f.roster_changed);
+  let observed_force=self.policy.scope==1&&f.boss&&ludra_boss_npc(f.npc)&&f.actors.values().any(|a|!a.own&&a.priority==0);
+  if observed_force{report["observedOnly"]=json!(true);}
+  report["captureIncomplete"]=json!(f.capture_loss||unresolved>0||f.roster_changed||observed_force);
   if self.policy.scope==1 {
    if let Some((generation,size,confirmed,solo))=f.roster{
     report["encounterRosterGeneration"]=json!(generation);
@@ -502,7 +512,7 @@ impl Meter {
     report["encounterRosterChanged"]=json!(f.roster_changed);
     // Capture membership from the encounter, not a later disbanded roster.
     let names:std::collections::BTreeSet<_>=f.actors.values().filter(|a|a.priority>=1&&!a.name.trim().is_empty()&&a.name!="You").map(|a|a.name.as_str()).collect();
-    let coverage=confirmed&&!f.roster_changed&&!f.capture_loss&&unresolved==0&&!f.truncated&&f.actors.len()==size&&names.len()==size&&f.actors.values().any(|a|a.own);
+    let coverage=confirmed&&!observed_force&&!f.roster_changed&&!f.capture_loss&&unresolved==0&&!f.truncated&&f.actors.len()==size&&names.len()==size&&f.actors.values().any(|a|a.own);
     report["encounterGroupCoverage"]=json!(coverage);
     report["encounterSolo"]=json!(solo&&coverage&&size==1);
    }
@@ -870,4 +880,28 @@ fn companion_dec31_boss_continuity_and_reset(){
  // Actual map loads clear session-scoped entity IDs; long phase pauses without a load still continue.
  let old=m.snapshot(77000).unwrap()["id"].clone();m.clear();assert!(m.snapshot(78000).is_none());
  m.note(hit(79000));let fresh=m.snapshot(79000).unwrap();assert_ne!(fresh["id"],old);assert_eq!(fresh["total"],100);
+}
+
+#[cfg(test)]
+#[test]
+fn companion_ludra_observed_force_all_difficulties(){
+ for (map,npcs) in [(600081,[2301030,2301031,2301032,2301038]),(600082,[2301006,2301007,2301008,2301014]),(600083,[2300282,2300283,2300284,2300290])]{
+  for npc in npcs{
+   assert!(ludra_boss(map,npc));assert!(!ludra_boss(600001,npc));
+   for scope in [0,1,2]{for targets in [0,1,2]{
+    let mut m=Meter::default();m.policy.scope=scope;m.policy.targets=targets;m.party_context(1,10,false,false);
+    let hit=|actor,at|Hit{target:901,npc,actor,name:if actor==1{"Brawler".into()}else{format!("Observed player #{actor}")},job:"Fighter".into(),cp:None,own:actor==1,at,skill:19010000,dot:false,amount:100,crit:false,dummy:false};
+    for actor in 2..=10{m.note_scoped(hit(actor,1000+i64::from(actor)),0,true,false);}
+    m.note_scoped(hit(1,1100),2,true,false);
+    let v=m.snapshot(1200).unwrap();assert_eq!(v["rows"].as_array().unwrap().len(),if scope==0{1}else{10});
+    assert_eq!(v["total"],if scope==0{100}else{1000});
+    if scope==1{assert_eq!(v["observedOnly"],true);assert_eq!(v["captureIncomplete"],true);assert_eq!(v["encounterGroupCoverage"],false);}
+    m.target_dead_at(901,1300);m.target_spawned(901);m.note_scoped(hit(1,2400),2,true,false);
+    m.note_scoped(hit(2,2500),0,true,false);
+    assert_eq!(m.snapshot(2600).unwrap()["rows"].as_array().unwrap().len(),if scope==0{1}else{2});
+   }}
+  }
+ }
+ let mut m=Meter::default();m.note_scoped(Hit{target:1,npc:7,actor:2,name:"Other".into(),job:"Fighter".into(),cp:None,own:false,at:1000,skill:19010000,dot:false,amount:100,crit:false,dummy:false},0,true,false);
+ assert!(m.snapshot(1100).is_none(),"party fallback must not affect other bosses");
 }
