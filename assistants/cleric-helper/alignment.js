@@ -10,7 +10,7 @@ const ClericAlignment=(()=>{
  }
  function payload(sample,rows,opacity){
   const r=sample?.rect,points=sample?.positions;
-  if(!r||![r.x,r.y,r.width,r.height].every(finite)||r.width<600||r.height<340||!Array.isArray(points)||points.length!==rows.length||new Set(points.map(p=>p.name)).size!==rows.length)return null;
+  if(!rows.length||!r||![r.x,r.y,r.width,r.height].every(finite)||r.width<600||r.height<340||!Array.isArray(points)||points.length!==rows.length||new Set(points.map(p=>p.name)).size!==rows.length)return null;
   const mapped=[];
   for(const row of rows){const p=points.find(p=>p.name===row.name),a=p?.iconRect;
    if(!Array.isArray(a)||a.length!==4||!a.every(finite)||a[0]<0||a[1]<0||a[2]<=0||a[3]<=0||a[0]+a[2]>1||a[1]+a[3]>1)return null;
@@ -26,6 +26,15 @@ const ClericAlignment=(()=>{
   const width=right-left,height=bottom-top;
   if(width<24||height<24||width>1600||height>1600)return null;
   return {mode:'native',opacity,bounds:[Math.round(r.x+left),Math.round(r.y+top),Math.round(width),Math.round(height)],rows:mapped.map(({x,y,w,h,...row})=>({...row,anchor:[(x-left)/width,(y-top)/height,w/width,h/height]}))};
+ }
+ // Geometry-only results are never joined to live names. Simulated states
+ // rotate so even a two-row party sees all three examples during the test.
+ function testPayload(sample,opacity,simulated,phase=0){
+  if(sample?.preview!==true||!Array.isArray(sample.positions)||sample.positions.length<2||sample.positions.length>5)return null;
+  const states=[{dead:false,position:false},{dead:true,position:false},{dead:true,position:true,eligible:true}];
+  const rows=sample.positions.map((p,i)=>({name:p.name,...(simulated?states[(i+phase)%states.length]:{})}));
+  const view=payload(sample,rows,opacity);
+  return view?{...view,test:true,simulated}:null;
  }
  // Both overlay writers are individually coalesced. Serialize their handoff
  // so no new window opens before the previous close request has completed.
@@ -49,5 +58,5 @@ const ClericAlignment=(()=>{
    }finally{running=false;}
   };
  }
- return {key,manualRects,payload,exclusiveOverlay};
+ return {key,manualRects,payload,testPayload,exclusiveOverlay};
 })();

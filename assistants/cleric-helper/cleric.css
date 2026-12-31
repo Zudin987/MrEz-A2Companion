@@ -17,10 +17,13 @@ html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
 .hud.native .name{display:none}
 .hud.native .tile.dead{--icon-color:#ff5555}
 .hud.native .tile.dead-near{--icon-color:#50e879}
-.hud.native .tile.dead.far{--icon-color:#f0b35a}
+.hud.native .tile.dead.far{--icon-color:#ff5555}
 .hud.native .mark{position:relative;z-index:1;font:800 .52em/1 "Segoe UI Symbol","Segoe UI",sans-serif;color:#ff5555;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000;-webkit-text-stroke:.025em #151719}
 .hud.native .tile.res-near .mark{color:#50e879}
-.hud.native.testing .tile{--icon-color:#65eddb}
+.hud.native.testing:not(.simulated) .tile{--icon-color:#65eddb}
+.hud.native.simulated .tile.res-near::before{animation:cleric-test-pulse .8s ease-in-out infinite alternate}
+@keyframes cleric-test-pulse{from{opacity:1}to{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.hud.native.simulated .tile.res-near::before{animation:none!important}}
 .hud.native.testing .tile::before{border-width:clamp(2px,.07em,4px)}
 
 /* Preserve the simple strip and opacity control; distinguish unknown using the existing dashed border. */

@@ -132,7 +132,8 @@ function widgetHarness() {
   assert.match(css, /\.tile\.far\{border-color:#f0b35a/);
   assert.match(css, /\.hud\.native\{[^}]*width:100%[^}]*min-width:0[^}]*max-width:none/,'native layout must not inherit 190px minimum width');
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
-  assert.doesNotMatch(css, /\.ready\b|@keyframes/);
+  assert.doesNotMatch(css, /\.ready\b/);
+  assert.match(css,/\.hud\.native\.simulated \.tile\.res-near::before\{animation:cleric-test-pulse/);
   assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /\.ready\b|HEALTH_TEXT=\{[^}]*ready/i);
   const manifest = JSON.parse(read('assistants/cleric-helper/manifest.json'));
   assert.equal(manifest.id, 'cleric-helper');
@@ -331,6 +332,8 @@ for (const [stored, expected] of [
   assert.match(block, /if matches!\(opcode,\[0x1c,0x92\]\|\[0x23,0x36\]/);
   assert.match(read('assistants/cleric-helper/render-widget.js'), /eligible===true/);
   assert.doesNotMatch(read('assistants/cleric-helper/plugin.js'), /eligible/);
+  assert.match(block,/!companion_roster_ready\(&inner\) \|\| inner.party_members.is_empty\(\)/);
+  assert.match(health,/!companion_roster_ready\(inner\)/);
   const ui = read('assistants/cleric-helper/index.html');
   assert.match(ui, /estimated indicator/);
   assert.match(ui, /revival availability remains unknown/i);
@@ -386,7 +389,8 @@ console.log('PASS Cleric Helper: keyed overlay states, context-bound bounded nat
   assert.equal(scans,0,'disabled/strip attempted capture');
  }
  const sample={rect:{x:0,y:0,width:1920,height:1080},positions:[{name:'Ally',iconRect:[.1,.2,.02,.03555]}]};
- const p=pluginHarness({overlay:true,mode:'native'},{align:async()=>sample});
+ const preview={...sample,preview:true,positions:[{name:"Test row 1",iconRect:[.1,.2,.02,.03555]},{name:"Test row 2",iconRect:[.1,.25,.02,.03555]}]};
+ const p=pluginHarness({overlay:true,mode:'native'},{align:async names=>names.length?sample:preview});
  await p.flush();p.handlers.get('clericRoster')(rows);await p.flush();
  assert.equal(p.nativeCalls.at(-1).rows[0].name,'Ally');
  p.handlers.get('clericRoster')([{name:'Ally',position:false},{name:'Other',dead:true}]);await p.flush();assert.equal(p.nativeCalls.at(-1).rows[0].name,'Ally','verified alert is retained even when another alert cannot align');
@@ -441,3 +445,30 @@ console.log('PASS exclusive overlay handoff with delayed close and superseding r
  p.handlers.get("clericRoster")([{...rows[0],position:true,dead:false},rows[1]]);await p.flush();assert.equal(p.nativeCalls.at(-1),null);
 }
 console.log("PASS native alerts follow relocated HUD; test displays healthy and unknown matched icons");
+
+{
+ const a=vm.runInNewContext(read('assistants/cleric-helper/alignment.js')+'\nClericAlignment');
+ const sample={preview:true,rect:{x:0,y:0,width:1920,height:1080},positions:[{name:"Test row 1",iconRect:[.1,.2,.02,.03555]},{name:"Test row 2",iconRect:[.1,.25,.02,.03555]}]};
+ assert.equal(a.testPayload({...sample,preview:false},80,true,0),null);
+ const first=a.testPayload(sample,80,true,0),next=a.testPayload(sample,80,true,1);
+ assert(first.rows[0].position===false&&!first.rows[0].dead);
+ assert(first.rows[1].dead===true&&first.rows[1].position===false);
+ assert(next.rows[1].dead===true&&next.rows[1].position===true&&next.rows[1].eligible===true);
+ const calls=[];
+ const p=pluginHarness({overlay:true,mode:"native"},{align:async(names,manual)=>{calls.push([Array.from(names),manual]);return sample;}});
+ await p.flush();
+ p.handlers.get("clericRoster")({rows:[],status:"Waiting for packet party roster"});await p.flush();
+ assert.equal(calls.length,0,"idle empty roster never captures");
+ p.nodes.get("retry-alignment").onclick();await p.flush();
+ assert.equal(calls.length,1);assert.deepEqual(calls[0],[[],null]);assert.equal(p.nativeCalls.at(-1).test,true);assert.equal(p.nativeCalls.at(-1).simulated,false);
+ p.handlers.get("clericRoster")({rows:[],status:"Waiting for packet party roster"});await p.flush();
+ assert.equal(p.nativeCalls.at(-1).test,true,"empty heartbeat must not stop the validation");
+ p.nodes.get("preview").onclick();await p.flush();
+ assert.equal(p.nativeCalls.at(-1).test,true);assert.equal(p.nativeCalls.at(-1).simulated,true);
+ const w=widgetHarness();w.emit(p.nativeCalls.at(-1));
+ assert.equal(w.hud.children.length,2);assert(w.hud.classList.contains("simulated"));assert(w.hud.children[0].classList.contains("far"));assert.equal(w.hud.children[1].children[1].textContent,"☠");
+ w.emit(next);assert(w.hud.children[1].classList.contains("res-near"));
+ p.nodes.get("overlay").checked=false;p.nodes.get("overlay").onchange();await p.flush();assert.equal(p.nativeCalls.at(-1),null);
+ assert.equal(p.timers.size,0,"disabling clears test timers");
+}
+console.log("PASS visual tests without packet roster, all simulated states, and disabled cleanup");

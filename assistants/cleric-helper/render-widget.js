@@ -44,7 +44,7 @@ function updateTile(t,row,native){
 }
 a2.on("widget",v=>{
  const rows=Array.isArray(v?.rows)?v.rows.slice(0,MAX_ROWS):[];
- const native=v?.mode==="native";hud.classList.toggle("native",native);hud.classList.toggle("testing",native&&v.test===true);
+ const native=v?.mode==="native";hud.classList.toggle("native",native);hud.classList.toggle("testing",native&&v.test===true);hud.classList.toggle("simulated",native&&v.test===true&&v.simulated===true);
  const seen=new Set(),ordered=[];
  for(const row of rows){
   const key=typeof row?.name==="string"?row.name.trim().slice(0,MAX_NAME):"";

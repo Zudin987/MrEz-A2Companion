@@ -2203,8 +2203,8 @@ prepared.set(pluginPath,plugins);
  p=p.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"|"cleric-helper"');
  p=replaceOnce(p,'                        companion_party_notifications::heartbeat(&app,tracker_connected);',`                        companion_party_notifications::heartbeat(&app,tracker_connected);
                         if second_due && plugin_on(&app,"cleric-helper") {
-                            let rows=app.try_state::<AppState>().map(|s|s.data_storage.companion_cleric_roster(tracker_connected)).unwrap_or_default();
-                            emit_plugin(&app,"cleric-helper",serde_json::json!({"plugin":"cleric-helper","event":"clericRoster","data":rows}));
+                            let (rows,status)=app.try_state::<AppState>().map(|s|(s.data_storage.companion_cleric_roster(tracker_connected),s.data_storage.companion_cleric_status(tracker_connected))).unwrap_or_default();
+                            emit_plugin(&app,"cleric-helper",serde_json::json!({"plugin":"cleric-helper","event":"clericRoster","data":{"rows":rows,"status":status}}));
                         } else if second_due { if let Some(s)=app.try_state::<AppState>(){s.data_storage.companion_cleric_disable();} }`,'cleric independent roster heartbeat');
  prepared.set(pluginPath,p);
  let d=prepared.get(dataPath);
@@ -2214,9 +2214,18 @@ prepared.set(pluginPath,plugins);
  d=replaceOnce(d,'        companion_health(&mut inner,entity_id,true);','        companion_cleric_health(&mut inner,entity_id,true);\n        companion_health(&mut inner,entity_id,true);','cleric explicit death observation');
  d=replaceOnce(d,'        let from = inner.current_map_id.replace(map_id);','        inner.companion_cleric_health.clear();\n        inner.cleric_positions.clear();\n        inner.cleric_own_position=None;\n        let from = inner.current_map_id.replace(map_id);','cleric map boundary');
  d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_disable(&self){let mut inner=self.inner.write();if inner.companion_cleric_enabled{inner.companion_cleric_enabled=false;inner.companion_cleric_health.clear();inner.cleric_positions.clear();inner.cleric_own_position=None;}}
+    pub fn companion_cleric_status(&self,connected:bool)->&'static str{
+        let inner=self.inner.read();
+        if !connected{return "Waiting for game packet connection"}
+        if inner.login_started.is_some()||!inner.local_identity_from_game||inner.local_character_name.is_none(){return "Waiting for local character identity"}
+        if inner.party_members.is_empty(){return "Waiting for packet party roster"}
+        if !companion_roster_ready(&inner){return "Waiting for verified local party membership"}
+        if inner.party_members.len()>6{return "Party roster exceeds supported size"}
+        "Packet roster received"
+    }
     pub fn companion_cleric_roster(&self,connected:bool)->Vec<serde_json::Value>{
         let mut inner=self.inner.write();
-        if !connected || inner.login_started.is_some() || !inner.local_identity_from_game || !inner.self_in_roster || inner.party_members.len()<2 || inner.party_members.len()>6{
+        if !connected || inner.login_started.is_some() || !inner.local_identity_from_game || !companion_roster_ready(&inner) || inner.party_members.is_empty() || inner.party_members.len()>6{
             inner.companion_cleric_enabled=false;
             inner.companion_cleric_health.clear();
             inner.cleric_positions.clear();

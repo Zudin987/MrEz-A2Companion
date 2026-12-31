@@ -359,7 +359,8 @@ pub(crate) fn fit_cube_navigation(window: &tauri::WebviewWindow) {
 pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:String,names:Vec<String>,manual:Option<Vec<[f64;4]>>) -> Result<Option<serde_json::Value>,String> {
     if window.label()!="settings" || plugin!="cleric-helper" || !super::plugin_on(window.app_handle(),&plugin) {return Err("Party alignment unavailable".into());}
     if super::companion_memory::pressured(){return Ok(None);}
-    if names.is_empty() || names.len()>5 || names.iter().any(|n|n.is_empty()||n.chars().count()>48) {return Ok(None);}
+    if names.len()>5 || names.iter().any(|n|n.is_empty()||n.chars().count()>48) {return Ok(None);}
+    if names.is_empty()&&manual.is_some(){return Ok(None);}
     if manual.as_ref().is_some_and(|v|v.len()!=names.len() || v.iter().any(|r|r.iter().any(|n|!n.is_finite()||*n<0.0||*n>1.0)||r[2]<=0.0||r[3]<=0.0||r[0]+r[2]>1.0||r[1]+r[3]>1.0)){return Ok(None);}
     #[cfg(target_os="windows")]
     {
@@ -382,12 +383,14 @@ pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:St
             let sample=capture(None,region,true)?;
             let size=[sample.rect.width,sample.rect.height];
             if cached.as_ref().is_some_and(|c|c.size!=size){return None;}
+            // Empty names are an explicit geometry-only test request, never
+            // a live identity or a source of health/range observations.
             let manual_mode=manual.is_some();
-            let (value,next)=party_alignment(sample,&names,manual)?;
+            let (value,next)=if names.is_empty(){party_preview_alignment(sample)?}else{party_alignment(sample,&names,manual)?};
             let matched=value["positions"].as_array().map_or(0,|p|p.len());
             // Partial cached matches still save capture cost briefly, but
             // force a full rediscovery quickly if some rows aren't matched.
-            if !manual_mode && matched>0 && (matched==names.len()||cached.as_ref().is_none_or(|c|c.at.elapsed()<Duration::from_secs(3))) {
+            if !manual_mode && matched>0 && (names.is_empty()||matched==names.len()||cached.as_ref().is_none_or(|c|c.at.elapsed()<Duration::from_secs(3))) {
                 if let Some(region)=region.or(next) {
                     *CACHE.lock().unwrap_or_else(|e|e.into_inner())=Some(PartyCache{names,region,size,at:cached.map(|c|c.at).unwrap_or_else(Instant::now)});
                 }
@@ -413,6 +416,11 @@ fn party_bar_color(c:u32,red:bool)->bool {
 // Keep only a small set of candidates, never a persistent bitmap or scan thread.
 #[cfg(any(target_os="windows",test))]
 fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
+    party_layout(colors,w,h,count).map(|(roi,_,_)|roi)
+}
+#[cfg(any(target_os="windows",test))]
+fn party_layout(colors:&[u32],w:i32,h:i32,count:i32)->Option<([i32;4],Vec<(i32,i32,i32)>,i32)> {
+    if w<=0||h<=0||colors.len()!=w as usize*h as usize{return None;}
     let mut bands:Vec<(i32,i32,i32)>=Vec::new();
     for y in (3..h).step_by(2) {
         let mut start=0;
@@ -446,17 +454,18 @@ fn party_panel(colors:&[u32],w:i32,h:i32,count:i32)->Option<[i32;4]> {
         for &(bx,by,bl) in &bands {
             let pitch=by-y;
             if !(16..=220).contains(&pitch)||(bx-x).abs()>(pitch/4).clamp(5,30)||len.max(bl)>pitch*9||len.max(bl)<pitch {continue;}
-            let hits=bands.iter().filter(|&&(px,py,_)|{
+            let matches=|&(px,py,_):&(i32,i32,i32)|{
                 let delta=py-y;
                 (px-x).abs()<=(pitch/4).clamp(5,30) && delta>=0 && delta<=(count+1)*pitch+6 && ((delta+pitch/2)%pitch-pitch/2).abs()<=(pitch/8).clamp(3,12)
-            }).count();
+            };
+            let hits=bands.iter().copied().filter(matches).count();
             if hits>score {
                 score=hits;
                 let left=(x-pitch).max(0); // Include the full class diamond left of the bars.
                 let top=(y-count*pitch-pitch/2).max(0);
                 let right=(x+len.max(bl).max(pitch*4)+pitch/2).min(w);
                 let bottom=(y+(count+1)*pitch+pitch/2).min(h);
-                best=Some([left,top,right-left,bottom-top]);
+                best=Some(([left,top,right-left,bottom-top],bands.iter().copied().filter(matches).collect(),pitch));
             }
         }
     }
@@ -544,6 +553,40 @@ fn party_icon_at_span(colors:&[u32],w:i32,h:i32,name:[f64;4],span:i32)->Option<[
         if rect[0]>=0.0&&rect[1]>=0.0&&rect[0]+rect[2]<=1.0&&rect[1]+rect[3]<=1.0{candidates.push(rect);}
     }
     (candidates.len()==1).then(||candidates[0])
+}
+
+// Test the visible party HUD with no packet roster and no OCR identity.
+// The measured geometry is intentionally anonymous and never enters live alerts.
+#[cfg(any(target_os="windows",test))]
+fn party_preview_icons(colors:&[u32],w:i32,h:i32)->Option<([i32;4],Vec<[f64;4]>)>{
+    let (roi,bands,pitch)=party_layout(colors,w,h,5)?;
+    let mut icons=Vec::new();
+    for (x,y,_) in bands{
+        let span=(pitch/4).clamp(5,60);
+        let name=[(x+pitch*3/5) as f64/w as f64,(y-pitch*9/20) as f64/h as f64,span as f64/w as f64,span as f64/h as f64];
+        if let Some(icon)=party_icon_from_bars(colors,w,h,name){
+            if !icons.iter().any(|r:&[f64;4]|((r[1]-icon[1])*h as f64).abs()<pitch as f64*0.35){icons.push(icon);}
+        }
+    }
+    icons.sort_by(|a,b|a[1].total_cmp(&b[1]));
+    if icons.len()<2||icons.len()>6{return None;}
+    let first=icons[0];let cx=first[0]+first[2]/2.0;
+    if icons.iter().any(|r|((r[0]+r[2]/2.0-cx)*w as f64).abs()>first[2]*w as f64*0.25||(r[2]-first[2]).abs()>first[2]*0.3){return None;}
+    // The renderer is bounded to five visible indicators.
+    icons.truncate(5);
+    Some((roi,icons))
+}
+#[cfg(target_os="windows")]
+fn party_preview_alignment(sample:Sample)->Option<(serde_json::Value,Option<[i32;4]>)>{
+    use serde_json::json;
+    let [w,h]=sample.dimensions;let crop=sample.client_region;
+    let ([x,y,rw,rh],icons)=party_preview_icons(&sample.colors,w,h)?;
+    let region=[crop[0]+x*crop[2]/w,crop[1]+y*crop[3]/h,rw*crop[2]/w,rh*crop[3]/h];
+    let positions=icons.into_iter().enumerate().map(|(i,r)|{
+        let r=[(crop[0] as f64+r[0]*crop[2] as f64)/1000.0,(crop[1] as f64+r[1]*crop[3] as f64)/1000.0,r[2]*crop[2] as f64/1000.0,r[3]*crop[3] as f64/1000.0];
+        json!({"name":format!("Test row {}",i+1),"iconRect":r})
+    }).collect::<Vec<_>>();
+    Some((json!({"preview":true,"rect":sample.rect,"positions":positions,"alignmentSource":"Visual geometry test","region":region}),Some(region)))
 }
 
 // Project verified names onto the common class-icon column, including a dead
@@ -738,7 +781,7 @@ pub(crate) fn fit_cleric_party(window:&tauri::WebviewWindow,data:&serde_json::Va
 
 #[cfg(test)]
 mod party_panel_tests {
-    use super::{party_panel,party_icon_from_bars,party_icon_positions,party_bar_color};
+    use super::{party_panel,party_icon_from_bars,party_icon_positions,party_bar_color,party_preview_icons};
     #[test]
     fn requires_repeated_pairs_and_finds_shifted_scaled_rows() {
         for (x,y,pitch) in [(213,199,60),(71,103,40),(380,210,85),(35,80,24)] {
@@ -755,6 +798,25 @@ mod party_panel_tests {
             }
             let [left,top,w,h]=party_panel(&pixels,900,720,4).unwrap();
             assert!(left<=x && left+w>x+pitch*2 && top<y && top+h>y+4*pitch);
+        }
+    }
+    #[test]
+    fn geometry_only_preview_two_rows_and_relocation(){
+        for (x,y,pitch,stack) in [(215,150,53,13),(330,240,42,11)]{
+            let (w,h)=(900,720);
+            let mut pixels=vec![0u32;(w*h) as usize];
+            for row in 0..2{
+                for dy in 0..stack{
+                    if dy==stack/2{continue;}
+                    for px in x-dy..x-dy+pitch*3{
+                        pixels[((y+row*pitch+dy)*w+px) as usize]=if dy<stack/2{0xf03051}else if row==0{0x08c4e2}else{0x751da4};
+                    }
+                }
+                if row==0{assert!(party_preview_icons(&pixels,w,h).is_none());}
+            }
+            let (_,icons)=party_preview_icons(&pixels,w,h).expect("two visible rows require no packet names");
+            assert_eq!(icons.len(),2);
+            assert!(((icons[1][1]-icons[0][1])*h as f64-pitch as f64).abs()<2.0);
         }
     }
     #[test]
