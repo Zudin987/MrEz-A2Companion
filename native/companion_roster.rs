@@ -183,3 +183,24 @@ fn companion_ludra_brawler_missing_remote_names_pipeline(){
         }
     }
 }
+
+#[cfg(test)]
+#[test]
+fn companion_ludra_map_reload_preserves_roster_identity(){
+    for map in [600081,600082,600083]{
+        let s=DataStorage::new();s.enable_companion_mode();s.set_companion_meter(true);
+        s.set_local_identity_from_game(101,Some("Brawler test".into()));s.note_self_server(1304);
+        s.note_map_load(map);
+        let members=(1u8..=10).map(|slot|{
+            let name=if slot==1{"Brawler test".into()}else{format!("Member{slot}")};
+            (name,PartyMember{slot,level:45,gear_score:3000,combat_power:100000,server_id:1304,dbid:(1304u64<<48)|u64::from(slot),job:Some(JobClass::Fighter)})
+        }).collect();
+        s.set_party_roster(members,true);
+        s.append_nickname_authoritative(102,"Member2");
+        s.note_map_load(map);
+        let inner=s.inner.read();
+        assert_eq!(inner.party_members.len(),10);
+        assert_eq!(inner.local_player_id,Some(101));
+        assert_eq!(companion_member(&inner,102),Some("Member2"));
+    }
+}

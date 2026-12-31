@@ -28,6 +28,7 @@ pub(super) fn ludra_boss(map:i32,npc:i32)->bool{match map{
  600083=>matches!(npc,2300282|2300283|2300284|2300290),
  _=>false
 }}
+fn ludra_split_npc(npc:i32)->bool{matches!(npc,2301030|2301031|2301006|2301007|2300282|2300283)}
 fn ludra_boss_npc(npc:i32)->bool{[600081,600082,600083].iter().any(|&map|ludra_boss(map,npc))}
 pub(super) fn dungeon_map(map:i32)->bool{(600_000..700_000).contains(&map)||matches!(map,200003|910011|910012|910013|910014|910015|910016|910021|910022|910023|910024|910025|910026|910031|910032|910033|910034|910035|910036|910041|910042|910043|910044|910045|910046|910051|910052|910053|910054|910055|910056|910057|910061|910062|910063|910064|910065|910066|910067)}
 impl Policy{
@@ -182,7 +183,7 @@ impl Activity {
 struct Actor { player_key:Option<(u16,u64)>, heals:BTreeMap<(i32,bool),i64>, recipients:BTreeMap<i32,i64>, dirty:std::sync::atomic::AtomicBool, activity:Option<Box<Activity>>, dead_at:Option<i64>, dead_ms:i64, first:Option<i64>, effects:Effects, healing:i64, damage_taken:i64, multi_hits:u64, priority:u8, name:String, job:String, cp:Option<i64>, own:bool, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64, dead:bool, deaths:u32, recent:Recent }
 struct Fight { disengaged:bool, await_pull:bool, roster:Option<(u64,usize,bool,bool)>, roster_changed:bool, capture_loss:bool, opened:i64, finished:Option<i64>, cap:usize, fallen:std::collections::BTreeSet<String>, initial_hp:Option<f64>, own_casts:BTreeMap<i32,(u32,u8,i64,i64)>, cast_order:VecDeque<(i64,i32)>, cast_order_partial:bool, incoming_recent:VecDeque<(i64,i32,i64,i32)>, incoming_partial:bool, death_recaps:VecDeque<(i64,bool,Vec<(i64,i32,i64,i32)>)>, own_timeline:BTreeMap<i64,(i64,u64,u64)>, own_timeline_partial:bool, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
 #[derive(Default)]
-pub(super) struct Meter { roster:Option<(u64,usize,bool,bool)>, pending_loss:BTreeMap<(i32,i32),i64>, party_vitals:BTreeMap<i32,(String,i64,i64,i64)>, last_focus:std::sync::atomic::AtomicI32, last_idle:std::sync::atomic::AtomicBool, checkpoint:std::sync::atomic::AtomicI64, compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:BTreeMap<i32,VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
+pub(super) struct Meter { roster:Option<(u64,usize,bool,bool)>, pending_loss:BTreeMap<(i32,i32),i64>, party_vitals:BTreeMap<i32,(String,i64,i64,i64)>, last_focus:std::sync::atomic::AtomicI32, last_idle:std::sync::atomic::AtomicBool, checkpoint:std::sync::atomic::AtomicI64, compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:BTreeMap<i32,VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, ludra_local_split:Option<(i32,i64)>, own_at:i64, attempts:BTreeMap<i32,u32> }
 pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool,pub dummy:bool}
 impl Fight {
  fn idle_limit(&self)->i64{if self.boss&&!self.dummy&&!self.disengaged&&self.hp_raw.is_some_and(|(hp,max)|hp>0&&hp<max){LIVE_BOSS_IDLE}else{IDLE}}
@@ -332,6 +333,14 @@ impl Meter {
    }
   }
   if h.own&&!self.compact_only{while f.own_timeline.first_key_value().is_some_and(|(at,_)|*at<cutoff){f.own_timeline.pop_first();}if bucket>=cutoff{let v=f.own_timeline.entry(bucket).or_default();v.0=v.0.saturating_add(i64::from(h.amount));v.1=v.1.saturating_add(1);v.2=v.2.saturating_add(u64::from(h.crit));}}
+  // A ten-member force may engage two bosses simultaneously. Keep the
+  // player's arena, while retaining bounded opening hits for either target.
+  if boss&&ludra_split_npc(h.npc){
+   if h.own&&!h.dot{self.note_ludra_local_incoming(h.target,h.npc,h.at);}
+   if self.locked.is_none()&&self.ludra_local_split.is_some_and(|(id,_)|id==h.target){self.focus=Some(h.target);}
+   return;
+  }
+  if h.own&&boss&&!h.dot{self.ludra_local_split=None;}
   let keep=self.focus.filter(|id|*id!=h.target).and_then(|id|self.fights.get(&id)).is_some_and(|old|old.boss&&!boss&&!old.ended&&!old.expired(h.at,self.policy.dummy_seconds));
   if h.own{self.own_at=h.at;if self.locked.is_none()&&((self.policy.targets==1&&!h.dot)||self.policy.targets!=1&&!keep||self.focus.is_none()){self.focus=Some(h.target);}}else if self.locked.is_none()&&(self.focus.is_none()||h.at.saturating_sub(self.own_at)>IDLE){self.focus=Some(h.target);}
  }
@@ -368,6 +377,16 @@ impl Meter {
  }
  #[cfg(test)]
  pub fn incoming(&mut self,source:i32,target:i32,amount:i64,at:i64){self.incoming_skill(source,target,amount,at,0);}
+ // A local incoming hit can identify the split arena before the first own attack.
+ pub fn note_ludra_local_incoming(&mut self,source:i32,npc:i32,at:i64){
+  if !ludra_split_npc(npc){return;}
+  let stable=self.ludra_local_split.is_some_and(|(id,last)|id!=source&&
+   self.fights.get(&id).map_or(at.saturating_sub(last)<IDLE,|f|!f.ended&&!f.expired(at,self.policy.dummy_seconds)));
+  if stable{return;}
+  self.ludra_local_split=Some((source,at));
+  self.own_at=at;
+  if self.locked.is_none()&&self.fights.get(&source).is_some_and(|f|!f.ended){self.focus=Some(source);}
+ }
  pub fn incoming_skill(&mut self,source:i32,target:i32,amount:i64,at:i64,skill:i32){
   if amount<=0||self.focus!=Some(source){return}let Some(f)=self.fights.get_mut(&source)else{return};
   if f.dummy||f.ended||at<f.start||f.expired(at,self.policy.dummy_seconds){return}
@@ -427,7 +446,7 @@ impl Meter {
  pub fn capture_gap(&mut self,at:i64){let seconds=self.policy.dummy_seconds;for f in self.fights.values_mut(){if !f.ended&&!f.expired(at,seconds){f.capture_loss=true;}}}
  pub fn invalidate_target_hp(&mut self,id:i32){if let Some(f)=self.fights.get_mut(&id){f.hp=None;f.hp_raw=None;f.hp_samples.clear();f.last_hp_loss=None;f.initial_hp=None;}}
  pub fn target_hp(&mut self,id:i32,hp:i64,max:i64,at:i64){if max>0&&hp>=0&&hp<=max{if let Some(f)=self.fights.get_mut(&id){if f.ended||at<f.start||f.hp.is_some_and(|(_,t)|at<t){return}if f.boss&&!f.dummy&&f.disengaged&&hp==max&&f.hp_raw.is_some_and(|(old,m)|m==max&&old>0&&old<max){f.ended=true;f.finished=Some(f.last);f.outcome=Some("reset");f.await_pull=true;return}if f.expired(at,self.policy.dummy_seconds){return}if at.saturating_sub(f.start)<=5000{f.initial_hp.get_or_insert(hp as f64*100.0/max as f64);}if f.hp_raw.is_some_and(|(old,m)|hp>old||m!=max){f.hp_samples.clear();f.last_hp_loss=None;}else if f.hp_raw.is_some_and(|(old,_)|hp<old){f.last_hp_loss=Some(at);}f.hp_raw=Some((hp,max));f.hp=Some((hp as f64*100.0/max as f64,at));while f.hp_samples.front().is_some_and(|(t,_)|at.saturating_sub(*t)>20_000){f.hp_samples.pop_front();}if f.hp_samples.back().is_none_or(|(t,_)|at.saturating_sub(*t)>=1000){if f.hp_samples.len()>=21{f.hp_samples.pop_front();}f.hp_samples.push_back((at,hp));}}}}
- pub fn target_spawned(&mut self,id:i32){self.pending_loss.retain(|(target,_),_|*target!=id);self.pending_damage.remove(&id);self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
+ pub fn target_spawned(&mut self,id:i32){if self.ludra_local_split.is_some_and(|(target,_)|target==id)&&self.fights.get(&id).is_some_and(|f|f.ended){self.ludra_local_split=None;}self.pending_loss.retain(|(target,_),_|*target!=id);self.pending_damage.remove(&id);self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
  pub fn target_dead(&mut self,id:i32){self.target_dead_at(id,0);}
  pub fn target_dead_at(&mut self,id:i32,at:i64){
   if let Some(f)=self.fights.get_mut(&id){if self.pending_damage.values().any(|q|q.iter().any(|(h,_,_,_,_)|h.target==id&&h.npc==f.npc&&h.at>=f.start.saturating_sub(IDLE))){f.capture_loss=true;}}
@@ -904,4 +923,25 @@ fn companion_ludra_observed_force_all_difficulties(){
  }
  let mut m=Meter::default();m.note_scoped(Hit{target:1,npc:7,actor:2,name:"Other".into(),job:"Fighter".into(),cp:None,own:false,at:1000,skill:19010000,dot:false,amount:100,crit:false,dummy:false},0,true,false);
  assert!(m.snapshot(1100).is_none(),"party fallback must not affect other bosses");
+}
+
+#[cfg(test)]
+#[test]
+fn companion_ludra_split_follows_local_arena(){
+ for (rahu,ketu,final_npc) in [(2301030,2301031,2301038),(2301006,2301007,2301014),(2300282,2300283,2300290)]{
+  let mut m=Meter::default();
+  let hit=|target,npc,actor,at|Hit{target,npc,actor,name:format!("P{actor}"),job:"Fighter".into(),cp:None,own:actor==1,at,skill:19010000,dot:false,amount:100,crit:false,dummy:false};
+  m.note_scoped(hit(20,ketu,8,1000),1,true,false);
+  m.note_scoped(hit(10,rahu,2,1100),1,true,false);
+  assert!(m.snapshot(1150).is_none());
+  m.note_ludra_local_incoming(10,rahu,1200);
+  assert_eq!(m.snapshot(1250).unwrap()["target"],10);
+  m.note_scoped(hit(10,rahu,1,1300),2,true,false);
+  m.note_scoped(hit(20,ketu,1,1400),2,true,false);
+  assert_eq!(m.snapshot(1500).unwrap()["target"],10);
+  assert_eq!(m.snapshot(1500).unwrap()["total"],200);
+  m.target_dead_at(10,1600);
+  m.note_scoped(hit(30,final_npc,1,1700),2,true,false);
+  assert_eq!(m.snapshot(1800).unwrap()["target"],30);
+ }
 }
