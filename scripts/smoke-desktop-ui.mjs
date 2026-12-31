@@ -457,6 +457,15 @@ try{
      await route('directory');
     }
    }
+   if(tab==='meter'&&width===2560){
+    const meter= shell.locator('.embedded-panel[data-assistant="dps-meter"]:visible').frameLocator('iframe');
+    const previous=await meter.locator('.meter-tabs [aria-selected=true]').getAttribute('id');
+    await meter.locator('#meter-tab-history').click();
+    const history=await meter.locator('#meter-panel-history').boundingBox();
+    assert(history&&history.width<=1241,'History must not stretch to the full workspace');
+    assert.equal(await meter.locator('#history-preview').evaluate(e=>getComputedStyle(e).maxWidth),'740px');
+    await meter.locator('#'+previous).click();
+   }
    if(tab==='preferences'&&width>=1400){
     await shell.locator('#preference-pages-notifications-tab').click();
     const nav=await shell.locator('#preference-pages').boundingBox(),panel=await shell.locator('#party-notification-settings').boundingBox();
@@ -1449,6 +1458,20 @@ try{
   };
   await check();
   if(name==='cleric-helper'){
+   // A content-sized frame must grow and shrink even when per-mode controls appear.
+   await page.waitForFunction(()=>document.querySelector('iframe').style.height!=='');
+   const child=await (await page.locator('iframe').elementHandle()).contentFrame();
+   for(const width of [1600,680]){
+    await page.setViewportSize({width,height:950});
+    await frame.locator('#mode').selectOption('native');
+    await frame.locator('#alignment').selectOption('manual');
+    await frame.locator('#manual-settings').waitFor();
+    await child.waitForFunction(()=>document.documentElement.scrollHeight<=innerHeight+3&&document.body.getBoundingClientRect().bottom<=innerHeight+3);
+    await frame.locator('#alignment').selectOption('auto');
+    await frame.locator('#mode').selectOption('strip');
+    await child.waitForFunction(()=>Math.abs(innerHeight-document.body.getBoundingClientRect().height)<=8);
+   }
+   await page.setViewportSize({width:1200,height:950});
    await frame.locator('#preview').click();
    await frame.locator('#preview-status').filter({hasText:'Drag the sample roster'}).waitFor();
    await frame.locator('#preview').click();
@@ -1457,6 +1480,15 @@ try{
   }
   if(name==='combat-pulse'){
    await frame.locator('body[data-pulse-ready=true]').waitFor();
+   await page.setViewportSize({width:1600,height:950});
+   await page.waitForFunction(()=>document.querySelector('iframe').style.height!=='');
+   const child=await (await page.locator('iframe').elementHandle()).contentFrame();
+   for(const tab of ['Party','Personal']){
+    await frame.getByRole('tab',{name:tab,exact:true}).click();
+    await child.waitForFunction(()=>document.documentElement.scrollHeight<=innerHeight+3);
+    assert(await frame.locator('.pulse-editor').evaluate(e=>getComputedStyle(e).overflowY==='visible'&&e.scrollHeight<=e.clientHeight+3),'Pulse should not have an independently scrolling editor');
+   }
+   await page.setViewportSize({width:1200,height:950});
    const toggle=frame.locator('#overlay');
    const size=await toggle.boundingBox();
    assert(size&&size.width>=35&&size.height>=20,'Floater switch must not collapse');

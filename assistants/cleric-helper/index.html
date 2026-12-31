@@ -1,7 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cleric Helper</title><link rel="stylesheet" href="assistant.css"><link rel="stylesheet" href="tools.css">
-<style>.cleric-legend{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.cleric-legend span{border:1px solid #8190a365;border-radius:5px;padding:4px 9px;font-size:12px;color:var(--ink)}.cleric-legend .far{border-color:#f0b35a}.cleric-legend .unknown{border-style:dashed}.cleric-legend .dead{border-color:#ba575f;color:#ff7979}.cleric-opacity{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.cleric-opacity output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}</style>
-</head><body class="desktop-assistant">
+<style>.cleric-legend{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.cleric-legend span{border:1px solid #8190a365;border-radius:5px;padding:4px 9px;font-size:12px;color:var(--ink)}.cleric-legend .far{border-color:#f0b35a}.cleric-legend .unknown{border-style:dashed}.cleric-legend .dead{border-color:#ba575f;color:#ff7979}.cleric-opacity{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.cleric-opacity output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+/* Keep the legend beside the controls on wide settings windows. */
+@media(min-width:1000px){body.cleric-page{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;align-items:start}body.cleric-page>.surface{min-width:0;margin:0}}
+</style>
+</head><body class="desktop-assistant cleric-page">
 <section class="surface">
   <div class="tool-intro"><div><h2>Party overlay</h2><p>Compact teammate health and estimated range.</p></div><button id="preview" type="button">Preview / position</button></div>
   <label class="setting"><span><b>Show party overlay</b><small>Display when a fresh party roster is available.</small></span><input id="overlay" type="checkbox" role="switch"></label>
@@ -29,4 +32,4 @@
   <div class="cleric-legend" aria-label="Party state legend"><span>In range</span><span class="far">Out of range</span><span class="unknown">Range unknown</span><span class="dead">☠ Dead</span></div>
   <p>Range is an estimated indicator based on fresh observations. Revival availability remains unknown. Native mode shows red names for dead allies, amber for far allies, green IN RANGE for nearby dead allies and red FAR for distant dead allies.</p>
 </section>
-<script src="/_sdk/a2.js"></script><script src="runtime.js"></script><script src="alignment.js"></script><script src="plugin.js"></script></body></html>
+<script src="/_sdk/a2.js"></script><script src="runtime.js"></script><script src="alignment.js"></script><script src="plugin.js"></script><script src="assistant-layout.js"></script></body></html>

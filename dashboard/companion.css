@@ -614,3 +614,9 @@ button.primary:hover:not(:disabled) {color:#101318;background:#a2b6ff}
  #directory #cards{grid-template-columns:repeat(3,minmax(0,1fr))}
  #session-list{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* Individual tools need different comfortable reading widths on large displays. */
+@media(min-width:1400px){
+ #workspace-content>#cleric,#assistant-stage:has(>.embedded-panel[data-assistant="cleric-helper"]:not([hidden])){max-width:1280px}
+ #workspace-content>#pulse,#assistant-stage:has(>.embedded-panel[data-assistant="combat-pulse"]:not([hidden])){max-width:1600px}
+}

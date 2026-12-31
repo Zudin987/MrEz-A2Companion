@@ -2736,3 +2736,11 @@ body>.hud.detail-window.player-report{opacity:.9;width:min(var(--detail-width,46
 .meter .tracking-advanced .tracking-select{margin-top:4px}
 .meter .tracking-pending{display:flex;justify-content:flex-end;gap:6px}
 .meter .tracking-pending[hidden],.meter .tracking-restore[hidden]{display:none}
+
+/* History is a reading workspace, not a full-screen meter. Keep the encounter
+   list and inspector proportional even when other settings use the wide shell. */
+@media(min-width:1250px){
+ #meter-panel-history{width:100%;max-width:1240px;margin-inline:auto}
+ #meter-panel-history .history-workspace{grid-template-columns:minmax(320px,390px) minmax(0,1fr);gap:20px}
+ #meter-panel-history #history-preview{max-width:740px;margin-inline:0 auto}
+}

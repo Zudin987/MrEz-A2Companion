@@ -496,7 +496,7 @@
  // The native host provides visibility separately from document.visibilityState.
  window.a2?.on?.("visible",value=>{visible=value!==false;if(visible){previous=0;request()}else if(frame!==null){cancelAnimationFrame(frame);frame=null}syncReadoutTimer()});
  // Programmatic preference restoration may not dispatch an input event.
- function syncReadoutTimer(){if(shown()){if(timer===null)timer=setInterval(readouts,1000);readouts();}else if(timer!==null){clearInterval(timer);timer=null;}}
+ function syncReadoutTimer(){if(shown()&&!document.body.classList.contains("cleric-page")){if(timer===null)timer=setInterval(readouts,1000);readouts();}else if(timer!==null){clearInterval(timer);timer=null;}}
  document.addEventListener("visibilitychange",syncReadoutTimer);syncReadoutTimer();
  addEventListener("pagehide",()=>{stopped=true;clearInterval(timer);if(frame!==null)cancelAnimationFrame(frame);observer.disconnect();tabObserver.disconnect()},{once:true});
  request();
