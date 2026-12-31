@@ -127,11 +127,11 @@ function cardParts(card) {
   assert.equal(first.button.getAttribute('aria-label'), 'Dismiss Alice');
   assert.equal(first.button.type, 'button');
 
-  // Guardian maps to the Templar icon without altering the displayed class.
+  // Display the same canonical Global class name used by the icon.
   assert.match(second.img.src, /^data:image\/png;base64,/);
   assert.equal(second.h1.textContent, 'Party invitation');
   assert.equal(second.name.textContent, '<b>Bob</b>');
-  assert.equal(second.meta.textContent, 'Guardian');
+  assert.equal(second.meta.textContent, 'Templar');
   assert.equal(second.power.children[1].textContent, '—');
   assert.equal(second.power.children[1].className, 'power-value missing');
 
@@ -194,6 +194,22 @@ function cardParts(card) {
   assert.match(late.img.src,/^data:image\/png;base64,/);
   assert.equal(late.meta.textContent,'Brawler');
   assert.equal(late.power.children[1].textContent,'185,420');
+
+  // Every invite/request type uses the canonical Global name and matching icon.
+  for(const kind of ['partyInvite','partyRequest','forceInvite','forceRequest']){
+    for(const [raw,expected] of [
+      ['Guardian','Templar'],[' Elementalist ','Spiritmaster'],['Fighter','Brawler'],
+      ['Gladiator','Gladiator'],['Templar','Templar'],['Assassin','Assassin'],
+      ['Ranger','Ranger'],['Sorcerer','Sorcerer'],['Spiritmaster','Spiritmaster'],
+      ['Cleric','Cleric'],['Chanter','Chanter'],['Brawler','Brawler']
+    ]){
+      h.emit([{id:42,kind,name:'Class test',job:raw}]);
+      const actual=cardParts(h.root.children[0]);
+      assert.equal(actual.meta.textContent,expected,kind+' '+raw);
+      h.emit([{id:42,kind,name:'Class test',job:expected}]);
+      assert.equal(actual.img.src,cardParts(h.root.children[0]).img.src);
+    }
+  }
 
   // Keep all applicants in arrival order, independent of CP and other notices.
   const many = Array.from({ length: 12 }, (_, i) => ({
