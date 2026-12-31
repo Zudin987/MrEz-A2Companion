@@ -8,7 +8,7 @@ function element(tag) {
   let text = '', classes = new Set(), parent = null;
   const attrs = new Map();
   const el = {
-    tagName: tag.toUpperCase(), children: [], style: {}, hidden: false, title: '',
+    tagName: tag.toUpperCase(), children: [], style: {}, dataset: {}, hidden: false, title: '',
     get textContent() { return text; }, set textContent(value) { text = String(value); },
     get className() { return [...classes].join(' '); },
     set className(value) { classes = new Set(String(value).split(/\s+/).filter(Boolean)); },
@@ -133,7 +133,7 @@ function widgetHarness() {
   assert.match(css, /\.hud\.native\{[^}]*width:100%[^}]*min-width:0[^}]*max-width:none/,'native layout must not inherit 190px minimum width');
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
   assert.doesNotMatch(css, /\.ready\b/);
-  assert.match(css,/\.hud\.native\.simulated \.tile\.res-near::before\{animation:cleric-test-pulse/);
+  assert.match(css,/\.hud\.native \.tile\.res-near::before\{animation:cleric-test-pulse/);
   assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /\.ready\b|HEALTH_TEXT=\{[^}]*ready/i);
   const manifest = JSON.parse(read('assistants/cleric-helper/manifest.json'));
   assert.equal(manifest.id, 'cleric-helper');
@@ -317,7 +317,7 @@ for (const [stored, expected] of [
   assert.match(block, /companion_cleric_health: std::collections::HashMap<i32, \(String, u16, u64, bool, u64, u64, u64, u64\)>/);
   assert.match(block, /cleric_positions: std::collections::HashMap<u64,\(u32,u32,\[f32;3\],u64,u64,u64,u64\)>/);
   assert.match(block, /cleric_own_position: Option<\(\[f32;3\],u64,u64,u64,u64\)>/);
-  assert.match(block, /"dead":dead,"eligible":null/);
+  assert.match(block, /"dead":dead,"eligible":eligible,"distance":distance_m/);
   assert.match(block, /companion_cleric_health\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
   assert.equal((block.match(/if \*dead\{20000\}else\{5000\}/g)||[]).length,2,'explicit death has bounded longer lifetime in both cache and lookup');
   assert.match(block, /cleric_positions\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
@@ -326,6 +326,7 @@ for (const [stored, expected] of [
   assert.match(block, /party!=party_gen\|\|zone!=zone_gen\|\|inst!=inst_gen\|\|own_party!=party_gen\|\|own_zone!=zone_gen\|\|own_inst!=inst_gen/);
   assert.match(block, /map==0\|\|current_map\.and_then\(\|m\|u32::try_from\(m\)\.ok\(\)\)!=Some\(map\)/);
   assert.match(block, /distance\.is_finite\(\)/);
+  assert.match(block, /let eligible=if dead==Some\(true\)\{distance_m.map\(\|m\|m<=40.0\)\}else\{None\}/);
   assert.match(block, /own_instance!=instance/);
   assert.match(block, /cleric_positions\.remove\(&key\)/);
   assert.match(block, /own_party_sample/);
@@ -345,15 +346,16 @@ for (const [stored, expected] of [
   assert.equal(w.hud.children.length,3,'normal and unknown native icons are untouched');
   assert.equal(w.hud.children[0].children[0].textContent,'','Original party name must not be drawn');
   assert(w.hud.children[0].children[0].hidden);
-  assert.equal(w.hud.children[0].children[1].textContent,'');
+  assert.equal(w.hud.children[0].children[1].textContent,'!');
   assert(w.hud.children[0].classList.contains('far'));
   assert.equal(w.hud.children[0].style.width,'20%');
-  assert.equal(w.hud.children[1].children[1].textContent,'☠');
-  assert(w.hud.children[1].classList.contains('dead-near'));
-  assert.equal(w.hud.children[2].children[1].textContent,'☠');
+  assert.equal(w.hud.children[1].children[1].textContent,'☠?');
+  assert(!w.hud.children[1].classList.contains('dead-near'));
+  assert.equal(w.hud.children[2].children[1].textContent,'☠?');
   assert(w.hud.children[2].classList.contains('far'));
-  w.emit({mode:'native',rows:[{name:'Dead near',dead:true,position:true,eligible:true,anchor}]});
-  assert.equal(w.hud.children[0].children[1].textContent,'☠');
+  w.emit({mode:'native',rows:[{name:'Dead near',dead:true,position:true,eligible:true,distance:22,anchor}]});
+  assert.equal(w.hud.children[0].children[1].textContent,'✚');
+  assert.equal(w.hud.children[0].dataset.distance,'22m');
   assert(w.hud.children[0].classList.contains('res-near'));
   w.emit({mode:'native',rows:[{name:'Dead near',dead:true,position:true,eligible:false,anchor}]});
   assert.equal(w.hud.children[0].children[1].textContent,'☠');

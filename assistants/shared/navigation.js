@@ -12,8 +12,11 @@ function guidance(target,heading,now=Date.now()){
  const camera=heading?.camera,character=stale?null:heading?.character,travel=stale?null:heading?.travel;
  const valid=h=>h&&finite(h.degrees)&&finite(h.until)&&h.until>now;
  const h=valid(camera)?camera:valid(character)?character:valid(travel)?travel:null;
- if(target.requireCamera&&!valid(camera)||target.requireHeading&&!valid(camera)&&!valid(character))return null;
- return {angle:norm(bearing-(h?.degrees??0)),mode:valid(camera)?"Camera relative":valid(character)?"Character relative":h?"Travel relative":"North up",distance:Math.hypot(target.east,target.north),height:stale||target.heightUnknown||!finite(target.height)?null:target.height,estimated:target.estimated,stale};
+ const distance=Math.hypot(target.east,target.north);
+ const close=!stale&&distance<=Math.max(3,finite(target.error)?target.error+1:0);
+ if(!close&&(target.requireCamera&&!valid(camera)||target.requireHeading&&!valid(camera)&&!valid(character)))return null;
+ const height=stale||target.heightUnknown||!finite(target.height)?null:target.height;
+ return {close,angle:close?(height!==null&&height<=-3?180:0):norm(bearing-(h?.degrees??0)),mode:valid(camera)?"Camera relative":valid(character)?"Character relative":h?"Travel relative":"North up",distance,height,estimated:target.estimated,stale};
 }
 // Keep the current cube unless another is meaningfully closer. Use stable target identity across refreshed objects.
 function proximityCue(target,heading,now=Date.now()){
@@ -21,9 +24,13 @@ function proximityCue(target,heading,now=Date.now()){
  const range=Math.hypot(target.distance,target.height),milestone=[10,25,50,80].find(n=>range<=n);
  if(milestone===undefined)return null;
  const g=guidance(target,{camera:heading},now);
- const direction=g?.mode==="Camera relative"?(g.angle<45||g.angle>=315?", ahead":g.angle<135?", right":g.angle<225?", behind":", left"):"";
+ const direction=g?.mode==="Camera relative"&&!g.close?(g.angle<45||g.angle>=315?", ahead":g.angle<135?", right":g.angle<225?", behind":", left"):"";
  const vertical=Math.abs(target.height)>=3?", "+Math.round(Math.abs(target.height))+" metres "+(target.height>0?"above":"below"):"";
  return {milestone,text:"within "+milestone+" metres"+direction+vertical};
+}
+function captureDelay(distance,elapsed,hasRegion){
+ const period=!hasRegion?250:finite(distance)&&distance<=25?90:200;
+ return Math.max(10,period-Math.max(0,elapsed));
 }
 function targetSelector(){
  let previous=null;
@@ -298,7 +305,7 @@ function terrainPosition(){
    }
   }
   frame=image;frameAt=at;
-  if(fix&&[fix.x,fix.y,fix.z,fix.at].every(finite)&&fix.at!==seenFix&&Math.abs(at-fix.at)<=180){
+  if(fix&&[fix.x,fix.y,fix.z,fix.at].every(finite)&&fix.at!==seenFix&&(Math.abs(at-fix.at)<=180||(lastShift&&priorAt<=fix.at&&fix.at<=at))){
    seenFix=fix.at;
    // Register the packet at its actual time instead of the latest frame.
    // Only interpolate when both surrounding frames matched.
@@ -735,9 +742,9 @@ function floatingPosition(angle,distance,width,height,cardWidth,cardHeight){
 // Keep visual state separate from positioning and heading confidence.
 function presentation(g,preview=false){
  const vertical=finite(g.height)&&Math.abs(g.height)>=3;
- const nearby=g.distance<2&&!vertical;
+ const nearby=(g.close||g.distance<2)&&!vertical;
  return {
-  state:g.stale?"stale":nearby?"nearby":"tracking",
+  state:g.stale?"stale":g.close?(vertical?(g.height>0?"above":"below"):"nearby"):nearby?"nearby":"tracking",
   status:g.stale?"LAST KNOWN":nearby?"NEARBY":"",
   distance:String(Math.round(g.distance)),
   elevation:!finite(g.height)?"Elevation unknown":vertical?(g.height>0?"↑ ":"↓ ")+Math.round(Math.abs(g.height))+" m "+(g.height>0?"above":"below"):"Same level",
@@ -761,6 +768,8 @@ function mount(a2){
  .cube-nav__arrow::before{background:linear-gradient(180deg,var(--tip),var(--face) 58%,var(--edge));clip-path:polygon(50% 5%,88% 86%,50% 64%,12% 86%)}
  .cube-nav__arrow::after{background:linear-gradient(162deg,#fff 0%,#fff8 34%,transparent 85%);clip-path:polygon(50% 8%,50% 61%,16% 81%);opacity:.85}
  .cube-nav[data-state=nearby] .cube-nav__arrow{--tip:#f2fff4;--face:#91f6c4;--edge:#24aa77;filter:drop-shadow(0 1px 1px #000) drop-shadow(0 2px 3px #000e) drop-shadow(0 0 5px #7af0b880)}
+ .cube-nav[data-state=nearby] .cube-nav__arrow::before{clip-path:polygon(50% 8%,92% 50%,50% 92%,8% 50%);}
+ .cube-nav[data-state=nearby] .cube-nav__arrow::after{display:none}
  .cube-nav[data-state=stale] .cube-nav__arrow{--tip:#ffe1bd;--face:#e5ad74;--edge:#9e6945}
  .cube-nav__elevation,.cube-nav__notice{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000,0 0 4px #000,0 0 7px #000;-webkit-text-stroke:.35px #111;paint-order:stroke fill}
  .cube-nav__elevation{font-size:15px;line-height:19px;font-weight:750;letter-spacing:.01em;color:#fff8e9}
@@ -788,15 +797,16 @@ function mount(a2){
    if(!disposed&&p&&p.until>Date.now())fitTimer=setTimeout(()=>{fitTimer=0;fit();},750);
   });
  }
+ let close=false;
  function locate(){
   const w=viewport.width,h=viewport.height,cw=Math.min(MARKER_WIDTH,Math.max(0,w-10)),ch=Math.min(MARKER_HEIGHT,Math.max(0,h-10));
-  const pos=mode!=="Camera relative"||p?.positionOld||p?.uncertain||(finite(p?.freshUntil)&&p.freshUntil<=Date.now())?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
+  const pos=close?{x:(w-cw)/2,y:Math.max(0,h*.63-ch/2)}:mode!=="Camera relative"||p?.positionOld||p?.uncertain||(finite(p?.freshUntil)&&p.freshUntil<=Date.now())?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
   card.style.transform="translate3d("+pos.x.toFixed(2)+"px,"+pos.y.toFixed(2)+"px,0)";
  }
  function stop(){cancelAnimationFrame(frame);frame=0;angle=orbitDistance=null;clearFit();card.style.display="none";}
  function paint(t){frame=0;if(!p){stop();return;}const now=Date.now(),q=!p.positionOld&&(!finite(p.freshUntil)||p.freshUntil>now)?p.projection:null,dt=q?Math.max(0,Math.min(now,q.until)-q.at):0;
  const g=guidance({...p,east:p.east+(q?.east||0)*dt,north:p.north+(q?.north||0)*dt,height:finite(p.height)?p.height+(q?.height||0)*dt:null},p.heading,now);
- if(!g){stop();return;}if(mode!==g.mode){mode=g.mode;angle=orbitDistance=null;}card.style.display="grid";card.hidden=false;
+ if(!g){stop();return;}if(mode!==g.mode||close!==g.close){mode=g.mode;close=g.close;angle=orbitDistance=null;}card.style.display="grid";card.hidden=false;
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
  angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+angle+"deg)";
@@ -804,7 +814,7 @@ function mount(a2){
  locate();
  const ui=presentation(g,p.preview);
  if(card.dataset.state!==ui.state)card.dataset.state=ui.state;
- const note=markerNotice(g,p.preview);
+ const note=g.close?(finite(g.height)&&Math.abs(g.height)>=3?"DIRECTLY "+(g.height>0?"ABOVE":"BELOW"):finite(g.height)?"NEARBY":"HORIZONTAL NEARBY"):markerNotice(g,p.preview);
  if(notice.textContent!==note)notice.textContent=note;
  if(height.textContent!==ui.elevation)height.textContent=ui.elevation;
  if(height.dataset.kind!==ui.elevationKind)height.dataset.kind=ui.elevationKind;
@@ -819,7 +829,7 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={unpackMinimap,terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,stepConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={captureDelay,unpackMinimap,terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,stepConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 

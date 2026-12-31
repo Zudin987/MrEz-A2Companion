@@ -5,10 +5,10 @@ const HEALTH_TEXT={dead:"☠",alive:"",unknown:""};
 function opacity(v){const n=Number(v);return Number.isFinite(n)?Math.max(20,Math.min(100,n)):90;}
 function healthOf(r){return r?.dead===true?"dead":r?.dead===false?"alive":"unknown";}
 function rangeOf(r){return r?.position===true?"near":r?.position===false?"far":"unknown";}
-function describe(name,health,range){
+function describe(name,health,range,res,distance){
  const h=health==="dead"?"recently observed dead":health==="alive"?"recently observed alive":"health unknown";
  const r=range==="near"?"inside estimated range":range==="far"?"outside estimated range":"range unknown";
- return name+": "+h+"; "+r+". Revival availability unknown.";
+ return name+": "+h+"; "+r+(distance===null?"":" · "+distance+" m")+". "+(res==="yes"?"Within estimated resurrection range; cooldown unknown.":res==="no"?"Outside resurrection range.":"Revival availability unknown.");
 }
 function put(node,value){if(node.textContent!==value)node.textContent=value;}
 function createTile(){
@@ -23,13 +23,14 @@ function updateTile(t,row,native){
  const name=raw?raw.slice(0,MAX_NAME):"Unknown";
  const health=healthOf(row),range=rangeOf(row);
  const res=row?.eligible===true?"yes":row?.eligible===false?"no":"unknown";
- const signature=name+"|"+health+"|"+range+"|"+native+"|"+res+"|"+JSON.stringify(row.anchor);
+ const distance=Number.isFinite(row?.distance)&&row.distance>=0?Math.round(row.distance):null;
+ const signature=distance+"|"+name+"|"+health+"|"+range+"|"+native+"|"+res+"|"+JSON.stringify(row.anchor);
  if(t.signature===signature)return;
  t.signature=signature;
  put(t.name,native?"":name);t.name.hidden=native;
- put(t.mark,HEALTH_TEXT[health]);
- t.tile.classList.toggle("res-near",native&&health==="dead"&&range==="near"&&res==="yes");
- t.tile.classList.toggle("dead-near",native&&health==="dead"&&range==="near"&&res!=="no");
+ put(t.mark,native?(health==="dead"?(res==="yes"?"✚":res==="no"?"☠":"☠?"):range==="far"?"!":""):HEALTH_TEXT[health]);
+ t.tile.classList.toggle("res-near",native&&health==="dead"&&res==="yes");
+ t.tile.classList.toggle("dead-near",native&&health==="dead"&&res==="yes");
  if(native&&Array.isArray(row.anchor)){
   const [x,y,w,h]=row.anchor;t.tile.style.left=(x*100)+"%";t.tile.style.top=(y*100)+"%";t.tile.style.width=(w*100)+"%";t.tile.style.height=(h*100)+"%";t.tile.style.fontSize=(h*100)+"vh";
  }else{t.tile.style.left="";t.tile.style.top="";t.tile.style.width="";t.tile.style.height="";t.tile.style.fontSize="";}
@@ -38,7 +39,8 @@ function updateTile(t,row,native){
  t.tile.classList.toggle("far",range==="far");
  t.tile.classList.toggle("near",range==="near");
  t.tile.classList.toggle("range-unknown",range==="unknown");
- const label=describe(name,health,range);
+ const label=describe(name,health,range,res,distance);
+ t.tile.dataset&&(t.tile.dataset.distance=native&&distance!==null?distance+"m":"");
  if(t.tile.title!==label)t.tile.title=label;
  if(t.tile.getAttribute("aria-label")!==label)t.tile.setAttribute("aria-label",label);
 }

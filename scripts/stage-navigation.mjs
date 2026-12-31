@@ -89,8 +89,8 @@ edit(cube,'panel.js',s=>{
   const cameraTracker=DirectionNavigation.cameraTracker();
   const cameraProcessor=DirectionNavigation.cameraProcessor();
   const terrain=DirectionNavigation.terrainPosition();
-  const sampleMinimap=async roi=>DirectionNavigation.unpackMinimap(await a2.sampleCubeMinimap(roi));
-  const CAMERA_FRESH_MS=400;
+  const sampleMinimap=async (roi,delay=0)=>DirectionNavigation.unpackMinimap(await a2.sampleCubeMinimap(roi,delay));
+  const CAMERA_FRESH_MS=650;
   let lastRadarUpdate=0,lastCaptureAt=0,captureInterval=0,captureLatency=0,headingMethod="none";
   let cameraEvidenceAt=0, northCorrection="auto", previewAt=0, calibrating=false, centerTimer=null, reference="auto", referenceEdited=false;
   const referenceInput=document.getElementById("cube-reference"), centerButton=document.getElementById("cube-calibrate-center");
@@ -185,12 +185,15 @@ edit(cube,'panel.js',s=>{
   regionInput.addEventListener("change",editCalibration);
   document.getElementById("cube-rediscover").onclick=()=>{if(calibrating||!preferences.enabled)return;stopArrowTest();regionInput.value="";configEdited=true;configure();discoveryUntil=Date.now()+12000;update();};
   void a2.storage.get("cube-minimap-config").then(v=>{if(v&&!configEdited){regionInput.value=typeof v.region==="string"?v.region:"";configure(false);update();}}).catch(()=>{});
-  function sampleCamera(active){
+  function sampleCamera(active,distance){
    if(calibrating)return;
    if(navDisposed||!active){if(cameraWanted){cameraWanted=false;resetRegionEvidence();camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navEpoch++;clearTimeout(navTimer);navTimer=null;}return;}
    cameraWanted=true;
    if(navSampling||navTimer!==null)return;
-   navTimer=setTimeout(async()=>{navTimer=null;if(calibrating)return;const live=model.snapshot();if(!preferences.enabled||!live.running||live.paused||(!(navEnabled&&live.targets.length)&&discoveryUntil<=Date.now())){refreshNavigation(live);return;}navSampling=true;cameraStarted=Date.now();const epoch=navEpoch;
+   const roiNow=(!manualRejected&&region)||autoRegion;
+   const delay=DirectionNavigation.captureDelay(distance,Date.now()-cameraStarted,Boolean(roiNow));
+   const nativePace=Boolean(roiNow&&regionMissSince===null);
+   const run=async()=>{navTimer=null;if(calibrating)return;const live=model.snapshot();if(!preferences.enabled||!live.running||live.paused||(!(navEnabled&&live.targets.length)&&discoveryUntil<=Date.now())){refreshNavigation(live);return;}navSampling=true;cameraStarted=Date.now();const epoch=navEpoch;
     try{
      const roi=(!manualRejected&&region)||autoRegion;
      // A heading dropout is not a displaced minimap. Search only after
@@ -210,7 +213,7 @@ edit(cube,'panel.js',s=>{
        else if(calibration.pending())nextSearch=Date.now()+500;
       }
      }else if(roi){
-      const captureStart=Date.now(),sample=await sampleMinimap(roi);
+      const wait=nativePace?delay:0,captureStart=Date.now()+wait;cameraStarted=captureStart;const sample=await sampleMinimap(roi,wait);
       if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();autoRegion=null;manualRejected=!!region;resetRegionEvidence();nextSearch=Date.now();return;}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const received=Date.now(),captured=captureStart+Math.round((received-captureStart)/2);const h=sample&&await cameraProcessor.process("heading",sample.colors,aspect,captured,epoch+":"+roi.join(","));
        if(epoch!==navEpoch)return;
        const timely=Date.now()-captured<=CAMERA_FRESH_MS&&received-captureStart<=250;
@@ -233,13 +236,14 @@ edit(cube,'panel.js',s=>{
         model.setVisual(estimate);
        }else if(!regionVerified){terrain.reset();model.setVisual(null);}
        if(sample){previewSample(sample,captured);const snapshot=model.snapshot();captureDebug(sample,aspect,captured,h,snapshot.positionFix,snapshot.visualEstimate);}
-       if((panelVisible||model.snapshot().visualEstimate)&&Date.now()-lastRadarUpdate>=125){lastRadarUpdate=Date.now();update();}
+       if(Date.now()-lastRadarUpdate>=125){lastRadarUpdate=Date.now();update();}
       }
      }
     }
-    catch{if(epoch===navEpoch){resetTerrain();cameraProcessor.close();camera=cameraTracker.sample(null,Date.now(),false);}}
+    catch{if(epoch===navEpoch){regionMissSince??=Date.now();resetTerrain();cameraProcessor.close();camera=cameraTracker.sample(null,Date.now(),false);}}
     finally{navSampling=false;if(!navDisposed)refreshNavigation();}
-   },(!manualRejected&&region)||autoRegion?Math.max(4,34-(Date.now()-cameraStarted)):250);
+   };
+   if(nativePace)void run();else navTimer=setTimeout(run,delay);
   }
   function refreshNavigation(state=model.snapshot()){
     if(navDisposed)return;
@@ -254,16 +258,16 @@ edit(cube,'panel.js',s=>{
     const worldCamera=cameraFresh?{degrees:DirectionNavigation.norm(camera.degrees+offset),until:Math.min(camera.until,cameraEvidenceAt+CAMERA_FRESH_MS)}:null;
     const character=reference==="auto"&&!worldCamera&&state.characterHeading?.until>now?state.characterHeading:null;
     const direction=worldCamera||character;
-    const positioned=!calibrating&&navEnabled&&target&&!target.uncertain&&state.positionUntil>now&&(!visual||target.distance>visual.error)&&(direction||reference==="auto");
+    const positioned=!calibrating&&navEnabled&&target&&!target.uncertain&&state.positionUntil>now&&(direction||reference==="auto"||target.distance<=Math.max(3,(visual?.error??0)+1));
     // Match the radar's bounded last-known position; never invent a camera
     // angle. With no verified heading, use a clearly marked north-up compass.
 
     // Camera orientation belongs to the camera, not the position stream.
     // Keep sampling during stationary or missing fixes; stop when no cube or
     // when game/assistant is inactive. One in-flight capture, no frame backlog.
-    sampleCamera(!!(navActive&&((navEnabled&&state.targets.length)||discoveryUntil>now)));
+    sampleCamera(!!(navActive&&((navEnabled&&state.targets.length)||discoveryUntil>now)),target?.distance);
     if(panelVisible){
-      const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":manualRejected&&!autoRegion?"Manual region unverified · searching automatically":!state.targets.length?"Watching for cubes":!target?"Waiting for reliable cube coordinates":!visual&&rawAge>1500?"Last known position · "+(worldCamera?"camera direction": "north-up compass"):!direction?(reference==="camera"?"Direction unverified · arrow paused":"North-up compass · waiting for camera direction"):character?"Character direction fallback · not camera":visual&&target.distance<=visual.error?"Inside estimated cube area · refresh position":visual?"Estimated player position · terrain tracking":"Confirmed player position · camera tracking";
+      const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":manualRejected&&!autoRegion?"Manual region unverified · searching automatically":!state.targets.length?"Watching for cubes":!target?"Waiting for reliable cube coordinates":!visual&&rawAge>1500?"Last known position · "+(worldCamera?"camera direction": "north-up compass"):!direction?(reference==="camera"?"Direction unverified · arrow paused":"North-up compass · waiting for camera direction"):character?"Character direction fallback · not camera":visual&&target.distance<=visual.error?"Inside estimated cube area · close-range cue":visual?"Estimated player position · terrain tracking":"Confirmed player position · camera tracking";
       const d=terrain.diagnostics();setText("cube-position-debug","Position age: "+(Number.isFinite(rawAge)?Math.max(0,Math.round(rawAge))+" ms":"unknown")+" · terrain "+(d.calibrated?"calibrated":"learning")+" · matches "+d.samples+" / rejected "+d.rejected+" · corrections "+d.corrections+" · capture "+(captureInterval&&now-lastCaptureAt<1000?(1000/captureInterval).toFixed(1)+" Hz / "+captureLatency+" ms":"waiting")+" · heading "+headingMethod);
       const roi=(!manualRejected&&region)||autoRegion;
       setText("cube-detection-status",roi?((!manualRejected&&region)?"Manual hint":"Automatic region")+" · "+roi.join(", ")+" · "+(regionVerified?"minimap verified":"verifying minimap")+" · "+(cameraFresh?"camera verified":"waiting for camera evidence"):calibration.pending()?"HUD anchors found · confirming geometry":discoveryUntil>now?"Searching entire game client (12-second test)":"No verified minimap region");
@@ -271,7 +275,7 @@ edit(cube,'panel.js',s=>{
       setText("cube-position-sources",state.positionSources.map(s=>s.source+": "+s.count+" fixes · "+Math.max(0,Math.round(now-s.at))+" ms ago").join("\\n")||"Waiting for position events");
     }
     if(arrowTestUntil>now){navigation.update({east:24,north:36,height:8,until:arrowTestUntil,freshUntil:arrowTestUntil,heading:{camera:{degrees:0,until:arrowTestUntil}},preview:true});return;}
-    navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,estimated:Boolean(visual),heightUnknown:Boolean(visual),uncertain:target.uncertain,requireCamera:reference==="camera",projection:visual||state.positionOld?null:state.projection,heading:{camera:worldCamera,character,travel:null}}:null);
+    navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,estimated:Boolean(visual),heightUnknown:rawAge>1500,error:visual?.error,uncertain:target.uncertain,requireCamera:reference==="camera",projection:visual||state.positionOld?null:state.projection,heading:{camera:worldCamera,character,travel:null}}:null);
   }
   window.addEventListener("pagehide",()=>{navDisposed=true;stopArrowTest();navigation.update(null);discoveryUntil=0;navEpoch++;resetTerrain();cameraProcessor.close();clearTimeout(navTimer);clearTimeout(centerTimer);clearPicker();},{once:true});
   const historyClear=document.getElementById("cube-clear-history");

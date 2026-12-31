@@ -155,7 +155,7 @@ export async function testCubeRadar(bundle) {
  const sampleMarker=new Uint32Array(192*192);sampleMarker[95*192+95]=sampleMarker[95*192+96]=0xffffff;
  const a2={
   cubeMinimapCenter:async()=>[875,150],
-  sampleCubeMinimap:async roi=>{captures++;captureRegions.push(Array.from(roi));return {rect:{width:2560,height:1440},colors:roi[2]===1000?new Uint32Array(1152*648):markerVisible?sampleMarker:new Uint32Array(192*192)};},
+  sampleCubeMinimap:async (roi,delay=0)=>{captures++;captureRegions.push(Array.from(roi));if(delay)await new Promise(resolve=>schedule(resolve,delay));return {rect:{width:2560,height:1440},colors:roi[2]===1000?new Uint32Array(1152*648):markerVisible?sampleMarker:new Uint32Array(192*192)};},
   on(name,fn){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn);},
   storage:{get:async key=>stored.get(key)??null,set:async(key,value)=>{stored.set(key,value);}},now:()=>now,ready:async()=>{},
   widgets:{locked:async()=>false,lock:async()=>{},open:async()=>{opens++;if(failOpen-->0)throw Error('transient open');},

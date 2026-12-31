@@ -248,7 +248,7 @@ fn cube_rgb_encoding() {
 }
 
 #[tauri::command]
-pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: String, roi: [i32;4]) -> Result<Option<CubeSample>, String> {
+pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: String, roi: [i32;4], delay_ms: Option<u64>) -> Result<Option<CubeSample>, String> {
     if window.label()!="settings" || plugin!="hidden-cube-radar" || !super::plugin_on(window.app_handle(), &plugin) {
         return Err("Cube sampling unavailable".into());
     }
@@ -259,6 +259,10 @@ pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: 
         use std::sync::Mutex;
         use std::time::{Instant,Duration};
         static LAST:Mutex<Option<Instant>>=Mutex::new(None);
+        // Pace a single request in the native runtime: hidden WebView timers can be throttled.
+        let delay=delay_ms.unwrap_or(0).min(250);
+        if delay>0{tokio::time::sleep(Duration::from_millis(delay)).await;}
+        if !super::plugin_on(window.app_handle(), &plugin){return Ok(None);}
         {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();if last.is_some_and(|t|now.duration_since(t)<Duration::from_millis(33)){return Ok(None);}*last=Some(now);}
         return tauri::async_runtime::spawn_blocking(move || capture(None,Some(roi),false).map(|sample| CubeSample { rect:sample.rect, rgb:encode_cube_rgb(&sample.colors) })).await.map_err(|_|"Cube capture failed".into());
     }

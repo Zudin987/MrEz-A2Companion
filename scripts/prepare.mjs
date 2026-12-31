@@ -1274,9 +1274,9 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
         if(id!=="hidden-cube-radar" || !docked) throw Error("Cube calibration unavailable");
         return call("plugin_companion_cube_center");
       },
-      "cube.sample": ([roi]) => {
+      "cube.sample": ([roi,delayMs]) => {
         if(id!=="hidden-cube-radar" || !docked) throw Error("Cube sampling unavailable");
-        return call("plugin_companion_cube_sample",{roi});
+        return call("plugin_companion_cube_sample",{roi,delayMs:Math.max(0,Math.min(250,Number(delayMs)||0))});
       },
       "shop.sample": ([anchors]) => {
         if (id !== "black-cloud-cards" || !docked || !allowed("events:black-market")) throw Error("Shop sampling is unavailable");
@@ -1284,7 +1284,7 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
         return call("plugin_companion_shop_sample",{anchors:anchors??null});
       },
       "standby.photo": () => {`,'shop visibility bridge'));
-prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: anchors => call("shop.sample", [anchors??null]),\n    sampleCubeMinimap: roi => call("cube.sample", [roi]),\n    cubeMinimapCenter: () => call("cube.center", []),\n    clericAlign: (names,manual) => call("cleric.align", [names,manual??null]),','shop visibility SDK'));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: anchors => call("shop.sample", [anchors??null]),\n    sampleCubeMinimap: (roi,delayMs=0) => call("cube.sample", [roi,delayMs]),\n    cubeMinimapCenter: () => call("cube.center", []),\n    clericAlign: (names,manual) => call("cleric.align", [names,manual??null]),','shop visibility SDK'));
 
 // Build decoder indices with the loaded manifest and retain the existing permission/map checks.
 plugins=prepared.get(pluginPath);
@@ -2255,7 +2255,7 @@ prepared.set(pluginPath,plugins);
             let mut samples=inner.companion_cleric_health.iter().filter(|(id,(n,server,dbid,dead,at,party,zone,inst))|n==name&&member.dbid!=0&&*server==member.server_id&&*dbid==member.dbid&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=(if *dead{20000}else{5000})&&companion_member(&inner,**id)==Some(name.as_str()));
             let first=samples.next();let dead=if samples.next().is_none(){first.map(|(_,(_,_,_,dead,_,_,_,_))|*dead)}else{None};
             let key=if member.server_id!=0&&member.dbid!=0{Some((u64::from(member.server_id)<<48)|(member.dbid&0x0000_ffff_ffff_ffff))}else{None};
-            let range=key.and_then(|key|{
+            let distance_m=key.and_then(|key|{
                 let (map,instance,pos,at,party,zone,inst)=*inner.cleric_positions.get(&key)?;
                 if own_party_sample.is_some_and(|(_,own_instance,_,_,_,_,_)|own_instance!=instance){return None}
                 let (own_pos,own_at,own_party,own_zone,own_inst)=own_position?;
@@ -2263,9 +2263,12 @@ prepared.set(pluginPath,plugins);
                 if map==0||current_map.and_then(|m|u32::try_from(m).ok())!=Some(map){return None}
                 if now.saturating_sub(at)>8000||now.saturating_sub(own_at)>5000{return None}
                 let distance=pos.iter().zip(own_pos).map(|(a,b)|(*a-b).powi(2)).sum::<f32>().sqrt();
-                distance.is_finite().then_some(distance<=4000.0)
+                distance.is_finite().then_some(distance/100.0)
             });
-            serde_json::json!({"name":name,"position":range,"dead":dead,"eligible":null})
+            // Summon Resurrection: 40 m. Range only, not cooldown or cast availability.
+            let range=distance_m.map(|m|m<=40.0);
+            let eligible=if dead==Some(true){distance_m.map(|m|m<=40.0)}else{None};
+            serde_json::json!({"name":name,"position":range,"dead":dead,"eligible":eligible,"distance":distance_m})
         }).collect()
     }
     pub fn companion_notification_identity(`,'cleric roster identity');

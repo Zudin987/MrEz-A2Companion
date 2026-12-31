@@ -119,7 +119,7 @@ export function hardenAssistants(bundle){
   ["const point = world(data);\n      if (!point && !mapUpdate) return false;",`const point = world(data);
       if (!point && (!mapUpdate || map === data.map)) return false;`],
   ['const projection = canProject() && position?.motion', 'const projection = !visual && canProject() && position?.motion'],
-  ['positioned: markers.length > 0,', 'positioned: markers.length > 0, positionOld:state.positionOld, estimated:Boolean(state.visualEstimate), heightUnknown:Boolean(state.visualEstimate),'],
+  ['positioned: markers.length > 0,', 'positioned: markers.length > 0, positionOld:state.positionOld, estimated:Boolean(state.visualEstimate), heightUnknown:!state.positionFix||Date.now()-state.positionFix.at>1500,'],
   ['else if(!targets.length && !blocked && keys?.regular)', 'else if(state.positionOld && targets.length)status+=" · last known position";\n      else if(!targets.length && !blocked && keys?.regular)'],
   ['const ackFailure = "Radar stopped responding. Use Restart radar to retry without a test alert.";', 'const ackFailure = "Radar stopped responding. Recovering automatically.";' ],
   ['if (ackPaused) return;', 'ackPaused=false;'],

@@ -31,7 +31,7 @@ const ClericAlignment=(()=>{
  // rotate so even a two-row party sees all three examples during the test.
  function testPayload(sample,opacity,simulated,phase=0){
   if(sample?.preview!==true||!Array.isArray(sample.positions)||sample.positions.length<2||sample.positions.length>5)return null;
-  const states=[{dead:false,position:false},{dead:true,position:false},{dead:true,position:true,eligible:true}];
+  const states=[{dead:false,position:false,distance:54},{dead:true,position:false,eligible:false,distance:48},{dead:true,position:true,eligible:true,distance:22}];
   const rows=sample.positions.map((p,i)=>({name:p.name,...(simulated?states[(i+phase)%states.length]:{})}));
   const view=payload(sample,rows,opacity);
   return view?{...view,test:true,simulated}:null;
