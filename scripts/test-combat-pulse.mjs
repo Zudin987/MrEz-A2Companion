@@ -203,16 +203,19 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
 {
  const {mergeSkillIcons}=await import("./skill-icon-index.mjs");
  const fs=await import("node:fs"),vm=await import("node:vm");
- const catalog={"15060000":"Hellfire","15060001":"Hellfire - Level 1","15060002":"Hellfire - Lv. 2","15060003":"Hellfire - Max","15060026":"Flame Zone","14010000":"Deadshot","14010001":"Deadshot - Lv.1","19150000":"Ascending Blow [Rampage]","19150001":"Ascending Blow Level 1","16001101":"Fire Spirit: Flame Explosion"};
+ const catalog={"3000017":"Theostone: Zikel's Vestige","3001007":"Theostone: Kaisinel's Vestige","15060000":"Hellfire","15060001":"Hellfire - Level 1","15060002":"Hellfire - Lv. 2","15060003":"Hellfire - Max","15060026":"Flame Zone","14010000":"Deadshot","14010001":"Deadshot - Lv.1","19150000":"Ascending Blow [Rampage]","19150001":"Ascending Blow Level 1","16001101":"Fire Spirit: Flame Explosion"};
  const legacy={schemaVersion:1,byId:{"15060000":"hellfire.webp","14010000":"deadshot.webp"},byName:{}};
  const screenshots={schemaVersion:1,byClassName:{brawler:{"ascending blow":"brawler_ascending_blow.webp"}}};
- const index=mergeSkillIcons(legacy,screenshots,catalog,{"1506":"HELLFIRE","1600":"WRONG"},["hellfire.webp","wrong.webp"]);
+ const index=mergeSkillIcons(legacy,screenshots,catalog,{"1506":"HELLFIRE","1600":"WRONG"},["hellfire.webp","wrong.webp","theostone.webp"]);
  for(const id of ["15060001","15060002","15060003","15060026"])assert.equal(index.byId[id],"hellfire.webp");
  assert.equal(index.byId["14010001"],"deadshot.webp");
  assert.equal(index.byId["19150000"],"brawler_ascending_blow.webp");
  assert.equal(index.byId["16001101"],undefined,"Mixed equipment/summon family must not use unrelated artwork");
  const source=fs.readFileSync(new URL("../assistants/shared/combat-icons.js",import.meta.url),"utf8");
  const icons=vm.runInNewContext(source+"\nCombatIcons",{CompanionSkillIndex:index});
+ assert.equal(icons.resolve(3000017,"skill","","Cleric"),"assets/skills/theostone.webp");
+ assert.equal(icons.resolvePulse(3001007,"","Ranger"),"assets/skills/theostone.webp");
+ assert.equal(icons.resolvePulse(9999999,"Theostone: New effect","Cleric"),"assets/skills/theostone.webp");
  assert.equal(icons.resolvePulse(15060003,"Hellfire - Max","Sorcerer"),"assets/skills/hellfire.webp");
  assert.equal(icons.resolve(15069999),null,"Unlisted ID must not inherit family art");
  assert.equal(icons.resolvePulse(15069999,"Unknown skill"),"assets/classes/sorcerer.png");

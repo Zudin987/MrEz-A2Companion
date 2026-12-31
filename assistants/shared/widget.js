@@ -1,3 +1,9 @@
+// Native Cleric Helper is sized and positioned by the verified physical
+// game-client bounds, not the generic draggable widget area.
+if(a2.widget?.name==="native-party" || (typeof location!=="undefined" && new URLSearchParams(location.search).get("name")==="native-party")){
+ a2.on("widget",payload=>{if(Number.isSafeInteger(payload?.companionDelivery))a2.widget.post({companionDelivery:payload.companionDelivery}).catch(()=>{});});
+ a2.ready().then(()=>a2.widget.post({ready:true})).catch(()=>{});
+}else{
 const box = document.querySelector(".hud");
 const eventAnchor=box.querySelector?.("#event-anchor")||null;
 let locked = false;
@@ -52,3 +58,5 @@ a2.on("widget", payload => {
   }
 });
 a2.ready().then(() => a2.widget.post({ready: true})).catch(() => {});
+
+}

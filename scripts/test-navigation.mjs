@@ -337,7 +337,7 @@ console.log('PASS camera worker single-slot, disposal and unsupported-worker fal
   assert.ok(roi&&Math.abs((roi[0]+roi[2]/2)*.48-cx)<5&&Math.abs((roi[1]+roi[3]/2)*.27-cy)<5,'desaturated relocated minimap');
  }
  const cue=N.proximityCue({east:1,north:1,distance:1.4,height:12,until:now+100},{degrees:45,until:now+100},now);
- assert.equal(cue.milestone,25);assert.match(cue.text,/ahead.*12 metres above/);
+ assert.equal(cue.milestone,25);assert.match(cue.text,/12 metres above/);
  assert.equal(N.proximityCue({distance:1,height:10,positionOld:true},null,now),null);
 }
 console.log('PASS desaturated minimap relocation and 3D proximity voice');
@@ -429,6 +429,10 @@ console.log('PASS bounded cone optical flow, direct precedence, incoherent motio
  const stable=stationary.sample(frame(0,0),1,1200,'roi',stableFix);
  assert.ok(stable?.stationary&&!stationary.diagnostics().calibrated);
  assert.equal(stable.x,stableFix.x);
+ const slow=N.terrainPosition();slow.sample(frame(0,0),1,1000,"roi",stableFix);
+ const verticalFix={...stableFix,z:1200,at:1050};
+ const slowEstimate=slow.sample(frame(0,0),1,1280,"roi",verticalFix);
+ assert.equal(slowEstimate?.z,1200,"interpolate a packet between slower matched captures, including its latest height");
  assert.equal(stationary.sample(frame(3,0),1,1300,'roi',stableFix),null,'movement without calibrated scale invalidates stationary estimate');
  assert.equal(stationary.sample(frame(3,0),1,1400,'roi',stableFix),null,'stopping elsewhere does not renew the old fix');
  assert.equal(t.sample(frame(0,0,12345),1,1600,'roi',fix(10300,10300,1300)),null,'scene change drops scale and position');
@@ -510,4 +514,16 @@ console.log('PASS multiscale discovery, ultrawide/4:3, offset center, ambiguous 
   assert(Math.abs(roi[0]-left/w*1000)<18&&Math.abs(roi[1]-top/h*1000)<18);
  }
  console.log('PASS multiscale minimap anchors, independent placement and incomplete geometry rejection');
+}
+
+{
+ const t={east:.1,north:-.2,height:12,until:now+1000,error:3};
+ const a=N.guidance(t,{},now),b=N.guidance({...t,east:-.1,north:.2}, {},now);
+ assert.equal(a.angle,b.angle);assert.equal(N.presentation(a).state,"above");
+ const below=N.guidance({...t,height:-12,requireCamera:true},{},now);
+ assert.equal(below.angle,180);assert.equal(N.presentation(below).state,"below");
+ assert.equal(N.presentation(N.guidance({...t,height:0},{},now)).state,"nearby");
+ assert.equal(N.guidance({...t,heightUnknown:true},{},now).height,null);
+ assert.equal(N.captureDelay(10,20,true),70);assert.equal(N.captureDelay(50,20,true),180);
+ assert.equal(N.captureDelay(10,400,true),10);
 }

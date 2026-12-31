@@ -15,6 +15,7 @@ const CombatIcons=(()=>{
  const knownClassNames=new Set(Object.values(byClass).flatMap(map=>Object.keys(map)));
  function lookup(id,kind="skill",name="",job=""){
   if(kind==="skill"&&local){
+   if(/^(?:theostone|godstone)\b/.test(normalized(name)))return "assets/skills/theostone.webp";
    const code=String(id??"");
    const exact=/^\d{1,10}$/.test(code)&&Object.hasOwn(local.byId,code)?local.byId[code]:null;
    // No speculative family truncation: exact IDs come from the pinned catalogue.

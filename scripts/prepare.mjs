@@ -1274,9 +1274,9 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
         if(id!=="hidden-cube-radar" || !docked) throw Error("Cube calibration unavailable");
         return call("plugin_companion_cube_center");
       },
-      "cube.sample": ([roi]) => {
+      "cube.sample": ([roi,delayMs]) => {
         if(id!=="hidden-cube-radar" || !docked) throw Error("Cube sampling unavailable");
-        return call("plugin_companion_cube_sample",{roi});
+        return call("plugin_companion_cube_sample",{roi,delayMs:Math.max(0,Math.min(250,Number(delayMs)||0))});
       },
       "shop.sample": ([anchors]) => {
         if (id !== "black-cloud-cards" || !docked || !allowed("events:black-market")) throw Error("Shop sampling is unavailable");
@@ -1284,7 +1284,7 @@ prepared.set(framePath,replaceOnce(frame,'      "standby.photo": () => {',`     
         return call("plugin_companion_shop_sample",{anchors:anchors??null});
       },
       "standby.photo": () => {`,'shop visibility bridge'));
-prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: anchors => call("shop.sample", [anchors??null]),\n    sampleCubeMinimap: roi => call("cube.sample", [roi]),\n    cubeMinimapCenter: () => call("cube.center", []),\n    clericAlign: (names,manual) => call("cleric.align", [names,manual??null]),','shop visibility SDK'));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseStandbyPhoto: () => call("standby.photo", []),\n    sampleBlackCloudShop: anchors => call("shop.sample", [anchors??null]),\n    sampleCubeMinimap: (roi,delayMs=0) => call("cube.sample", [roi,delayMs]),\n    cubeMinimapCenter: () => call("cube.center", []),\n    clericAlign: (names,manual) => call("cleric.align", [names,manual??null]),','shop visibility SDK'));
 
 // Build decoder indices with the loaded manifest and retain the existing permission/map checks.
 plugins=prepared.get(pluginPath);
@@ -2203,8 +2203,8 @@ prepared.set(pluginPath,plugins);
  p=p.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"|"cleric-helper"');
  p=replaceOnce(p,'                        companion_party_notifications::heartbeat(&app,tracker_connected);',`                        companion_party_notifications::heartbeat(&app,tracker_connected);
                         if second_due && plugin_on(&app,"cleric-helper") {
-                            let rows=app.try_state::<AppState>().map(|s|s.data_storage.companion_cleric_roster(tracker_connected)).unwrap_or_default();
-                            emit_plugin(&app,"cleric-helper",serde_json::json!({"plugin":"cleric-helper","event":"clericRoster","data":rows}));
+                            let (rows,status)=app.try_state::<AppState>().map(|s|(s.data_storage.companion_cleric_roster(tracker_connected),s.data_storage.companion_cleric_status(tracker_connected))).unwrap_or_default();
+                            emit_plugin(&app,"cleric-helper",serde_json::json!({"plugin":"cleric-helper","event":"clericRoster","data":{"rows":rows,"status":status}}));
                         } else if second_due { if let Some(s)=app.try_state::<AppState>(){s.data_storage.companion_cleric_disable();} }`,'cleric independent roster heartbeat');
  prepared.set(pluginPath,p);
  let d=prepared.get(dataPath);
@@ -2214,9 +2214,18 @@ prepared.set(pluginPath,plugins);
  d=replaceOnce(d,'        companion_health(&mut inner,entity_id,true);','        companion_cleric_health(&mut inner,entity_id,true);\n        companion_health(&mut inner,entity_id,true);','cleric explicit death observation');
  d=replaceOnce(d,'        let from = inner.current_map_id.replace(map_id);','        inner.companion_cleric_health.clear();\n        inner.cleric_positions.clear();\n        inner.cleric_own_position=None;\n        let from = inner.current_map_id.replace(map_id);','cleric map boundary');
  d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_disable(&self){let mut inner=self.inner.write();if inner.companion_cleric_enabled{inner.companion_cleric_enabled=false;inner.companion_cleric_health.clear();inner.cleric_positions.clear();inner.cleric_own_position=None;}}
+    pub fn companion_cleric_status(&self,connected:bool)->&'static str{
+        let inner=self.inner.read();
+        if !connected{return "Waiting for game packet connection"}
+        if inner.login_started.is_some()||!inner.local_identity_from_game||inner.local_character_name.is_none(){return "Waiting for local character identity"}
+        if inner.party_members.is_empty(){return "Waiting for packet party roster"}
+        if !companion_roster_ready(&inner){return "Waiting for verified local party membership"}
+        if inner.party_members.len()>6{return "Party roster exceeds supported size"}
+        "Packet roster received"
+    }
     pub fn companion_cleric_roster(&self,connected:bool)->Vec<serde_json::Value>{
         let mut inner=self.inner.write();
-        if !connected || inner.login_started.is_some() || !inner.local_identity_from_game || !inner.self_in_roster || inner.party_members.len()<2 || inner.party_members.len()>6{
+        if !connected || inner.login_started.is_some() || !inner.local_identity_from_game || !companion_roster_ready(&inner) || inner.party_members.is_empty() || inner.party_members.len()>6{
             inner.companion_cleric_enabled=false;
             inner.companion_cleric_health.clear();
             inner.cleric_positions.clear();
@@ -2228,7 +2237,7 @@ prepared.set(pluginPath,plugins);
         let now=now_ms() as u64;
         let (party_gen,zone_gen,inst_gen,current_map)=(inner.party_generation,inner.zone_generation,inner.instance_generation,inner.current_map_id);
         // Drop observations from a previous party, map load or instance boundary.
-        inner.companion_cleric_health.retain(|_,(_,_,_,_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000);
+        inner.companion_cleric_health.retain(|_,(_,_,_,dead,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=(if *dead{20000}else{5000}));
         inner.cleric_positions.retain(|_,(_,_,_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=8000);
         if inner.cleric_own_position.is_some_and(|(_,at,party,zone,inst)|party!=party_gen||zone!=zone_gen||inst!=inst_gen||now.saturating_sub(at)>5000){inner.cleric_own_position=None;}
         let mut own_position=inner.cleric_own_position.filter(|(_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000);
@@ -2243,10 +2252,10 @@ prepared.set(pluginPath,plugins);
         let mut members:Vec<_>=inner.party_members.iter().filter(|(name,_)|name.as_str()!=own).collect();
         members.sort_by(|a,b|a.1.slot.cmp(&b.1.slot).then_with(||a.0.cmp(b.0)));
         members.into_iter().map(|(name,member)|{
-            let mut samples=inner.companion_cleric_health.iter().filter(|(id,(n,server,dbid,_,at,party,zone,inst))|n==name&&member.dbid!=0&&*server==member.server_id&&*dbid==member.dbid&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000&&companion_member(&inner,**id)==Some(name.as_str()));
+            let mut samples=inner.companion_cleric_health.iter().filter(|(id,(n,server,dbid,dead,at,party,zone,inst))|n==name&&member.dbid!=0&&*server==member.server_id&&*dbid==member.dbid&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=(if *dead{20000}else{5000})&&companion_member(&inner,**id)==Some(name.as_str()));
             let first=samples.next();let dead=if samples.next().is_none(){first.map(|(_,(_,_,_,dead,_,_,_,_))|*dead)}else{None};
             let key=if member.server_id!=0&&member.dbid!=0{Some((u64::from(member.server_id)<<48)|(member.dbid&0x0000_ffff_ffff_ffff))}else{None};
-            let range=key.and_then(|key|{
+            let distance_m=key.and_then(|key|{
                 let (map,instance,pos,at,party,zone,inst)=*inner.cleric_positions.get(&key)?;
                 if own_party_sample.is_some_and(|(_,own_instance,_,_,_,_,_)|own_instance!=instance){return None}
                 let (own_pos,own_at,own_party,own_zone,own_inst)=own_position?;
@@ -2254,9 +2263,12 @@ prepared.set(pluginPath,plugins);
                 if map==0||current_map.and_then(|m|u32::try_from(m).ok())!=Some(map){return None}
                 if now.saturating_sub(at)>8000||now.saturating_sub(own_at)>5000{return None}
                 let distance=pos.iter().zip(own_pos).map(|(a,b)|(*a-b).powi(2)).sum::<f32>().sqrt();
-                distance.is_finite().then_some(distance<=4000.0)
+                distance.is_finite().then_some(distance/100.0)
             });
-            serde_json::json!({"name":name,"position":range,"dead":dead,"eligible":null})
+            // Summon Resurrection: 40 m. Range only, not cooldown or cast availability.
+            let range=distance_m.map(|m|m<=40.0);
+            let eligible=if dead==Some(true){distance_m.map(|m|m<=40.0)}else{None};
+            serde_json::json!({"name":name,"position":range,"dead":dead,"eligible":eligible,"distance":distance_m})
         }).collect()
     }
     pub fn companion_notification_identity(`,'cleric roster identity');

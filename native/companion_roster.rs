@@ -135,7 +135,7 @@ fn companion_group(inner:&Inner,view:&mut serde_json::Value){
 // Entries carry the party/zone/instance generations they were observed in so a party
 // change or zone load can never surface as a fresh death or health state.
 fn companion_cleric_health(inner:&mut Inner,id:i32,dead:bool){
-    if !inner.companion_cleric_enabled || !inner.self_in_roster || inner.login_started.is_some() || inner.party_members.len()>6{return}
+    if !inner.companion_cleric_enabled || !companion_roster_ready(inner) || inner.login_started.is_some() || inner.party_members.len()>6{return}
     if inner.local_player_id==Some(i64::from(id)){return}
     let Some(name)=companion_member(inner,id).map(str::to_owned)else{return};
     let Some(member)=inner.party_members.get(&name)else{return};
@@ -144,7 +144,7 @@ fn companion_cleric_health(inner:&mut Inner,id:i32,dead:bool){
     if server==0 || dbid==0 || inner.player_servers.get(&name).copied()!=Some(server){return}
     let now=now_ms() as u64;
     let (party_gen,zone_gen,inst_gen)=(inner.party_generation,inner.zone_generation,inner.instance_generation);
-    inner.companion_cleric_health.retain(|_,(_,_,_,_,at,party,zone,inst)|now.saturating_sub(*at)<=5000&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen);
+    inner.companion_cleric_health.retain(|_,(_,_,_,was_dead,at,party,zone,inst)|now.saturating_sub(*at)<=(if *was_dead{20000}else{5000})&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen);
     if inner.companion_cleric_health.len()>=32&&!inner.companion_cleric_health.contains_key(&id){inner.companion_cleric_health.clear();}
     inner.companion_cleric_health.insert(id,(name,server,dbid,dead,now,party_gen,zone_gen,inst_gen));
 }

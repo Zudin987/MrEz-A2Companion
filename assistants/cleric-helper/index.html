@@ -18,7 +18,7 @@
       <label class="setting"><span>Row spacing / text height (%)</span><span><input id="manual-pitch" type="number" min="0.5" max="20" step="0.1" value="4"><input id="manual-height" type="number" min="0.3" max="5" step="0.1" value="1.1"></span></label>
       <button id="calibrate" type="button">Save manual alignment for current party</button>
     </div>
-    <p id="align-status" role="status">Native alignment starts when AION 2 is in front.</p>
+    <p id="align-status" role="status">Native alignment starts when AION 2 is in front. Both tests use visible party rows without requiring the packet roster.</p>
     <button type="button" id="retry-alignment">Test alignment · 12 seconds</button>
   </div>
   <label class="setting" id="strip-lock"><span><b>Lock standalone strip</b><small>Unlock to drag; lock to pass clicks through.</small></span><input id="lock" type="checkbox" role="switch"></label>
@@ -30,6 +30,6 @@
 <section class="surface">
   <h2>Overlay indicators</h2>
   <div class="cleric-legend" aria-label="Party state legend"><span>In range</span><span class="far">Out of range</span><span class="unknown">Range unknown</span><span class="dead">☠ Dead</span></div>
-  <p>Range is an estimated indicator based on fresh observations. Revival availability remains unknown. Native mode highlights class icons: amber outline for out-of-range allies, a red skull for dead allies, and a green outline for nearby dead allies (estimated range, not guaranteed resurrection).</p>
+  <p>Range is an estimated indicator based on fresh observations. Native icons show amber for far allies, red for dead allies, and pulsing green + for dead allies within Summon Resurrection’s 40 m range. A skull with ? means range unknown. Distance is shown when available; actual revival availability remains unknown (skill cooldown, line of sight and other restrictions).</p>
 </section>
 <script src="/_sdk/a2.js"></script><script src="runtime.js"></script><script src="alignment.js"></script><script src="plugin.js"></script><script src="assistant-layout.js"></script></body></html>
