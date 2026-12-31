@@ -132,7 +132,8 @@ fn terminal_request(op:&[u8],body:&[u8])->Option<u64>{
     (id!=0&&(1000..=2999).contains(&(id>>48))).then_some(id)
 }
 fn server_now()->u64{
-    crate::clock::now_ms().saturating_add(crate::server_clock::offset_ms()).max(0) as u64
+    // Compare deadlines to the current wall clock, not an older queued capture timestamp.
+    (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis().min(i64::MAX as u128) as i64).saturating_add(crate::server_clock::offset_ms()).max(0) as u64
 }
 fn expired(invite:&Invite,wall:u64)->bool{
     invite.kind==1&&invite.key[2]>=1_000_000_000_000&&invite.key[2]<=wall
