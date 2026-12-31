@@ -221,8 +221,34 @@ fn capture(anchors: Option<Vec<[i32; 2]>>, cube_roi: Option<[i32; 4]>, party: bo
     }
 }
 
+// Each RGB pixel occupies exactly four base64 characters instead of a
+// decimal JSON integer plus separator. No extra codec or dependency.
+#[derive(Serialize)]
+pub struct CubeSample {
+    rect: Rect,
+    rgb: String,
+}
+
+#[cfg(any(target_os="windows", test))]
+fn encode_cube_rgb(colors: &[u32]) -> String {
+    const ALPHABET: &[u8;64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut rgb = String::with_capacity(colors.len()*4);
+    for &c in colors {
+        for shift in [18,12,6,0] {
+            rgb.push(ALPHABET[((c >> shift)&63) as usize] as char);
+        }
+    }
+    rgb
+}
+
+#[cfg(test)]
+#[test]
+fn cube_rgb_encoding() {
+    assert_eq!(encode_cube_rgb(&[0,0xffffff,0x123456]),"AAAA////EjRW");
+}
+
 #[tauri::command]
-pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: String, roi: [i32;4]) -> Result<Option<Sample>, String> {
+pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: String, roi: [i32;4]) -> Result<Option<CubeSample>, String> {
     if window.label()!="settings" || plugin!="hidden-cube-radar" || !super::plugin_on(window.app_handle(), &plugin) {
         return Err("Cube sampling unavailable".into());
     }
@@ -234,7 +260,7 @@ pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: 
         use std::time::{Instant,Duration};
         static LAST:Mutex<Option<Instant>>=Mutex::new(None);
         {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();if last.is_some_and(|t|now.duration_since(t)<Duration::from_millis(33)){return Ok(None);}*last=Some(now);}
-        return tauri::async_runtime::spawn_blocking(move || capture(None,Some(roi),false)).await.map_err(|_|"Cube capture failed".into());
+        return tauri::async_runtime::spawn_blocking(move || capture(None,Some(roi),false).map(|sample| CubeSample { rect:sample.rect, rgb:encode_cube_rgb(&sample.colors) })).await.map_err(|_|"Cube capture failed".into());
     }
     #[cfg(not(target_os="windows"))]
     Ok(None)

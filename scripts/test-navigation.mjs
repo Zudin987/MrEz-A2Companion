@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
-const N=vm.runInNewContext(fs.readFileSync(new URL('../assistants/shared/navigation.js',import.meta.url),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout});
+const N=vm.runInNewContext(fs.readFileSync(new URL('../assistants/shared/navigation.js',import.meta.url),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout,atob});
+// Compact native RGB transport: exact colors, malformed payload rejection.
+{
+ const rgb='AAAA////EjRW'.repeat(12288);
+ const decoded=N.unpackMinimap({rect:{width:2560,height:1440},rgb});
+ assert.equal(decoded.colors.length,192*192);
+ assert.deepEqual(Array.from(decoded.colors.slice(0,6)),[0,0xffffff,0x123456,0,0xffffff,0x123456]);
+ assert.equal(N.unpackMinimap({rgb:'bad'}),null);
+ assert.equal(N.unpackMinimap({rgb:'!'.repeat(192*192*4)}),null);
+}
 const now=10000,target={east:10,north:0,height:3,until:now+100};
 assert.equal(N.guidance(target,{},now).angle,90);
 assert.equal(N.guidance(target,{travel:{degrees:90,until:now+10}},now).angle,0);
@@ -414,6 +423,14 @@ console.log('PASS bounded cone optical flow, direct precedence, incoherent motio
  assert.ok(estimated&&Math.abs(estimated.x-10450)<15&&Math.abs(estimated.y-10300)<15);
  assert.equal(estimated.z,5,'screen translation never estimates height');
  assert.equal(t.current(estimated.until),null);
+ const stationary=N.terrainPosition(),stableFix=fix(10000,10000,1000);
+ assert.equal(stationary.sample(frame(0,0),1,1000,'roi',stableFix),null);
+ assert.equal(stationary.sample(frame(0,0),1,1100,'roi',stableFix),null);
+ const stable=stationary.sample(frame(0,0),1,1200,'roi',stableFix);
+ assert.ok(stable?.stationary&&!stationary.diagnostics().calibrated);
+ assert.equal(stable.x,stableFix.x);
+ assert.equal(stationary.sample(frame(3,0),1,1300,'roi',stableFix),null,'movement without calibrated scale invalidates stationary estimate');
+ assert.equal(stationary.sample(frame(3,0),1,1400,'roi',stableFix),null,'stopping elsewhere does not renew the old fix');
  assert.equal(t.sample(frame(0,0,12345),1,1600,'roi',fix(10300,10300,1300)),null,'scene change drops scale and position');
  assert.equal(t.sample(frame(9,6),1,1750,'resized',fix(10300,10300,1300)),null,'ROI changes require new anchor');
  assert.equal(N.guidance({...target,requireCamera:true},{},now),null);

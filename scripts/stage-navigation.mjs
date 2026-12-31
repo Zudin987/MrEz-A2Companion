@@ -89,6 +89,9 @@ edit(cube,'panel.js',s=>{
   const cameraTracker=DirectionNavigation.cameraTracker();
   const cameraProcessor=DirectionNavigation.cameraProcessor();
   const terrain=DirectionNavigation.terrainPosition();
+  const sampleMinimap=async roi=>DirectionNavigation.unpackMinimap(await a2.sampleCubeMinimap(roi));
+  const CAMERA_FRESH_MS=400;
+  let lastRadarUpdate=0,lastCaptureAt=0,captureInterval=0,captureLatency=0,headingMethod="none";
   let cameraEvidenceAt=0, northCorrection="auto", previewAt=0, calibrating=false, centerTimer=null, reference="auto", referenceEdited=false;
   const referenceInput=document.getElementById("cube-reference"), centerButton=document.getElementById("cube-calibrate-center");
   referenceInput.value=reference;
@@ -107,7 +110,7 @@ edit(cube,'panel.js',s=>{
    centerTimer=setTimeout(async()=>{
     centerTimer=null;
     try{
-     const frame=await a2.sampleCubeMinimap([0,0,1000,1000]);
+     const frame=await sampleMinimap([0,0,1000,1000]);
      if(navDisposed||epoch!==navEpoch)return;
      const dims=DirectionNavigation.discoveryDimensions(frame?.colors);if(!dims||!frame.rect?.width||!frame.rect?.height)throw Error("No game frame");
      pickerAspect=frame.rect.width/frame.rect.height;
@@ -139,7 +142,7 @@ edit(cube,'panel.js',s=>{
     if(navDisposed)return;
     try{
      const center=await a2.cubeMinimapCenter();
-     const sample=center&&await a2.sampleCubeMinimap([0,0,1000,1000]);
+     const sample=center&&await sampleMinimap([0,0,1000,1000]);
      const roi=sample&&DirectionNavigation.locateMinimapAt(sample.colors,sample.rect.width/sample.rect.height,center);
      if(navDisposed||epoch!==navEpoch)return;
      if(!roi)throw Error("Minimap cone not confirmed");
@@ -196,7 +199,7 @@ edit(cube,'panel.js',s=>{
      const lost=regionMissSince!==null&&Date.now()-regionMissSince>=2500;
      if((!roi||lost)&&Date.now()>=nextSearch){
       nextSearch=Date.now()+1500;
-      const full=await a2.sampleCubeMinimap([0,0,1000,1000]);
+      const full=await sampleMinimap([0,0,1000,1000]);
       if(epoch!==navEpoch)return;
       if(full){
        if(calibration.observe(full.rect)){autoRegion=null;manualRejected=!!region;resetRegionEvidence();camera=null;cameraTracker.reset();resetTerrain();}
@@ -207,10 +210,11 @@ edit(cube,'panel.js',s=>{
        else if(calibration.pending())nextSearch=Date.now()+500;
       }
      }else if(roi){
-      const captureStart=Date.now(),sample=await a2.sampleCubeMinimap(roi);
-      if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();autoRegion=null;manualRejected=!!region;resetRegionEvidence();nextSearch=Date.now();return;}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const captured=Date.now();const h=sample&&await cameraProcessor.process("heading",sample.colors,aspect,captured,epoch+":"+roi.join(","));
+      const captureStart=Date.now(),sample=await sampleMinimap(roi);
+      if(epoch===navEpoch){if(sample&&calibration.observe(sample.rect)){camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();autoRegion=null;manualRejected=!!region;resetRegionEvidence();nextSearch=Date.now();return;}const aspect=sample?sample.rect.width*roi[2]/(sample.rect.height*roi[3]):1;const received=Date.now(),captured=captureStart+Math.round((received-captureStart)/2);const h=sample&&await cameraProcessor.process("heading",sample.colors,aspect,captured,epoch+":"+roi.join(","));
        if(epoch!==navEpoch)return;
-       const timely=Date.now()-captured<=250&&captured-captureStart<=150;
+       const timely=Date.now()-captured<=CAMERA_FRESH_MS&&received-captureStart<=250;
+       if(sample){if(lastCaptureAt&&captured>lastCaptureAt&&captured-lastCaptureAt<1000)captureInterval=captureInterval?captureInterval*.75+(captured-lastCaptureAt)*.25:captured-lastCaptureAt;else captureInterval=0;lastCaptureAt=captured;captureLatency=Date.now()-captured;headingMethod=timely&&h?h.method:"none";}
        // The marker and the cone are independent evidence of a centered map.
        // Flow alone cannot verify geometry. A missing capture (e.g. focus
        // loss) is not evidence of a HUD move.
@@ -227,9 +231,9 @@ edit(cube,'panel.js',s=>{
        if(sample&&timely&&centered&&regionVerified){
         const estimate=terrain.sample(sample.colors,aspect,captured,epoch+":"+roi.join(","),model.snapshot().positionFix);
         model.setVisual(estimate);
-       }else if(!sample||!regionVerified){terrain.reset();model.setVisual(null);}
+       }else if(!regionVerified){terrain.reset();model.setVisual(null);}
        if(sample){previewSample(sample,captured);const snapshot=model.snapshot();captureDebug(sample,aspect,captured,h,snapshot.positionFix,snapshot.visualEstimate);}
-       if(panelVisible||model.snapshot().visualEstimate)update();
+       if((panelVisible||model.snapshot().visualEstimate)&&Date.now()-lastRadarUpdate>=125){lastRadarUpdate=Date.now();update();}
       }
      }
     }
@@ -245,9 +249,9 @@ edit(cube,'panel.js',s=>{
     announceProximity(target,state);
     const now=Date.now(),rawAge=state.positionFix?now-state.positionFix.at:Infinity;
     const visual=state.visualEstimate;
-    const cameraFresh=camera?.until>now&&now-cameraEvidenceAt<=250;
+    const cameraFresh=camera?.until>now&&now-cameraEvidenceAt<=CAMERA_FRESH_MS;
     const offset=northCorrection==="auto"?(terrain.orientation()??0):Number(northCorrection);
-    const worldCamera=cameraFresh?{degrees:DirectionNavigation.norm(camera.degrees+offset),until:Math.min(camera.until,cameraEvidenceAt+250)}:null;
+    const worldCamera=cameraFresh?{degrees:DirectionNavigation.norm(camera.degrees+offset),until:Math.min(camera.until,cameraEvidenceAt+CAMERA_FRESH_MS)}:null;
     const character=reference==="auto"&&!worldCamera&&state.characterHeading?.until>now?state.characterHeading:null;
     const direction=worldCamera||character;
     const positioned=!calibrating&&navEnabled&&target&&!target.uncertain&&state.positionUntil>now&&(!visual||target.distance>visual.error)&&(direction||reference==="auto");
@@ -260,7 +264,7 @@ edit(cube,'panel.js',s=>{
     sampleCamera(!!(navActive&&((navEnabled&&state.targets.length)||discoveryUntil>now)));
     if(panelVisible){
       const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":manualRejected&&!autoRegion?"Manual region unverified · searching automatically":!state.targets.length?"Watching for cubes":!target?"Waiting for reliable cube coordinates":!visual&&rawAge>1500?"Last known position · "+(worldCamera?"camera direction": "north-up compass"):!direction?(reference==="camera"?"Direction unverified · arrow paused":"North-up compass · waiting for camera direction"):character?"Character direction fallback · not camera":visual&&target.distance<=visual.error?"Inside estimated cube area · refresh position":visual?"Estimated player position · terrain tracking":"Confirmed player position · camera tracking";
-      const d=terrain.diagnostics();setText("cube-position-debug","Position age: "+(Number.isFinite(rawAge)?Math.max(0,Math.round(rawAge))+" ms":"unknown")+" · terrain "+(d.calibrated?"calibrated":"learning")+" · matches "+d.samples+" / rejected "+d.rejected+" · corrections "+d.corrections);
+      const d=terrain.diagnostics();setText("cube-position-debug","Position age: "+(Number.isFinite(rawAge)?Math.max(0,Math.round(rawAge))+" ms":"unknown")+" · terrain "+(d.calibrated?"calibrated":"learning")+" · matches "+d.samples+" / rejected "+d.rejected+" · corrections "+d.corrections+" · capture "+(captureInterval&&now-lastCaptureAt<1000?(1000/captureInterval).toFixed(1)+" Hz / "+captureLatency+" ms":"waiting")+" · heading "+headingMethod);
       const roi=(!manualRejected&&region)||autoRegion;
       setText("cube-detection-status",roi?((!manualRejected&&region)?"Manual hint":"Automatic region")+" · "+roi.join(", ")+" · "+(regionVerified?"minimap verified":"verifying minimap")+" · "+(cameraFresh?"camera verified":"waiting for camera evidence"):calibration.pending()?"HUD anchors found · confirming geometry":discoveryUntil>now?"Searching entire game client (12-second test)":"No verified minimap region");
       setText("cube-camera-status",status);

@@ -166,12 +166,27 @@ function stepConeHeading(colors,w=192,h=192,aspect=1){
  return {degrees:best,confidence:Math.min(.92,.55+peak/100)*(1-rival/(2*peak)),method:"step"};
 }
 function hybridConeHeading(colors,w=192,h=192,aspect=1){
- const edge=edgeConeHeading(colors,w,h,aspect),color=coneHeading(colors,w,h,aspect);
- if(!edge)return color?.confidence>=.4?color:stepConeHeading(colors,w,h,aspect)||filledConeHeading(colors,w,h,aspect)||color;if(!color)return edge;
- const difference=delta(edge.degrees,color.degrees);
- // Color is a fallback, not a justification to average inconsistent headings.
- if(Math.abs(difference)>30)return edge.confidence>=.65?edge:null;
- return {degrees:norm(edge.degrees+difference*.2),confidence:Math.max(edge.confidence,color.confidence),method:"hybrid",width:edge.width};
+ const edge=edgeConeHeading(colors,w,h,aspect);
+ if(edge?.confidence>=.65)return edge;
+ // Signed, paired boundary evidence is less sensitive to yellow terrain
+ // than the color of the interior. Do not pull a verified bearing toward it.
+ const step=stepConeHeading(colors,w,h,aspect);
+ if(step?.confidence>=.55)return step;
+ const color=coneHeading(colors,w,h,aspect);
+ if(edge&&(!color||Math.abs(delta(edge.degrees,color.degrees))<=25))return edge;
+ if(edge)return null;
+ return filledConeHeading(colors,w,h,aspect)||color;
+}
+function unpackMinimap(sample){
+ if(!sample)return null;
+ if(sample.colors)return sample;
+ const rgb=sample.rgb;
+ if(typeof rgb!=="string"||![192*192*4,1152*648*4].includes(rgb.length))return null;
+ try{
+  const bytes=atob(rgb),colors=new Uint32Array(bytes.length/3);
+  for(let i=0,j=0;i<colors.length;i++,j+=3)colors[i]=(bytes.charCodeAt(j)<<16)|(bytes.charCodeAt(j+1)<<8)|bytes.charCodeAt(j+2);
+  return {rect:sample.rect,colors};
+ }catch{return null;}
 }
 // Sparse rotational optical flow on the two verified cone ridges only.
 // Three radial bands carry 360 luminance samples each (4.3 KiB total).
@@ -269,10 +284,11 @@ function terrainPosition(){
  function sample(colors,aspect,at,context,fix){
   if(!finite(at)||!finite(aspect)||aspect<.5||aspect>2)return null;
   if(context!==key){reset();key=context;}
-  if(frame&&at-frameAt<125)return current(at);
+  if(frame&&at-frameAt<90)return current(at);
+  const priorAt=frameAt,priorX=totalX,priorY=totalY,priorPath=pathPixels;
   const image=terrainFrame(colors);if(!image){reset();return null;}
   if(frame){
-   const shift=at-frameAt<=350?terrainTranslation(frame,image):null;
+   const shift=at-frameAt<=450?terrainTranslation(frame,image):null;
    if(!shift){
     diagnostics.rejected++;anchor=scale=learning=baseline=result=lastShift=null;totalX=totalY=pathPixels=0;
     // A new server observation is required after an interruption or zoom.
@@ -284,8 +300,18 @@ function terrainPosition(){
   frame=image;frameAt=at;
   if(fix&&[fix.x,fix.y,fix.z,fix.at].every(finite)&&fix.at!==seenFix&&Math.abs(at-fix.at)<=180){
    seenFix=fix.at;
+   // Register the packet at its actual time instead of the latest frame.
+   // Only interpolate when both surrounding frames matched.
+   const f=lastShift&&priorAt<=fix.at&&fix.at<=at&&at>priorAt?(fix.at-priorAt)/(at-priorAt):1;
+   const pxAt=priorX+(totalX-priorX)*f,pyAt=priorY+(totalY-priorY)*f,pathAt=priorPath+(pathPixels-priorPath)*f;
+   if(anchor&&scale){
+    const dx=pxAt-anchor.px,dy=pyAt-anchor.py;
+    if(Math.hypot(anchor.x+scale.a*dx-scale.b*dy-fix.x,anchor.y+scale.b*dx+scale.a*dy-fix.y)>350){
+     scale=learning=baseline=null;diagnostics.corrections++;
+    }
+   }
    if(baseline){
-    const px=totalX-baseline.px,py=totalY-baseline.py,wx=fix.x-baseline.x,wy=fix.y-baseline.y,dist=Math.hypot(px,py);
+    const px=pxAt-baseline.px,py=pyAt-baseline.py,wx=fix.x-baseline.x,wy=fix.y-baseline.y,dist=Math.hypot(px,py);
     // Fit a similarity transform (world cm / minimap pixel plus orientation).
     // Require two consistent independent baselines, not a guessed zoom.
     if(dist>=5&&Math.hypot(wx,wy)>=300&&fix.at-baseline.at<=10000){
@@ -298,12 +324,20 @@ function terrainPosition(){
      }else{scale=learning=null;}
      baseline=null;
     }
-    if(result&&Math.hypot(result.x-fix.x,result.y-fix.y)>350){scale=learning=baseline=null;diagnostics.corrections++;}
    }
-   anchor={...fix,px:totalX,py:totalY,path:pathPixels};if(!baseline||fix.at-baseline.at>10000)baseline=anchor;result=null;
+   anchor={...fix,px:pxAt,py:pyAt,path:pathAt};if(!baseline||fix.at-baseline.at>10000)baseline=anchor;result=null;
   }
-  if(!anchor||!scale||!lastShift||at-anchor.at>12000){result=null;return null;}
+  if(!anchor||!lastShift||at-anchor.at>12000){result=null;return null;}
   const dx=totalX-anchor.px,dy=totalY-anchor.py;
+  if(!scale){
+   // A verified unmoving terrain patch can maintain a stationary fix even
+   // before zoom calibration; any accumulated motion invalidates it.
+   if(at-anchor.at>=180&&Math.hypot(dx,dy)<=.5&&pathPixels-anchor.path<=.8){
+    result={x:anchor.x,y:anchor.y,z:anchor.z,fixAt:anchor.at,at,until:Math.min(at+350,anchor.at+12000),error:2,stationary:true};
+    return result;
+   }
+   result=null;return null;
+  }
   const x=anchor.x+scale.a*dx-scale.b*dy,y=anchor.y+scale.b*dx+scale.a*dy;
   const distance=Math.hypot(x-anchor.x,y-anchor.y)/100;
   // Conservative error budget, not a measured accuracy guarantee.
@@ -756,7 +790,7 @@ function mount(a2){
  }
  function locate(){
   const w=viewport.width,h=viewport.height,cw=Math.min(MARKER_WIDTH,Math.max(0,w-10)),ch=Math.min(MARKER_HEIGHT,Math.max(0,h-10));
-  const pos=mode==="North up"?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
+  const pos=mode!=="Camera relative"||p?.positionOld||p?.uncertain||(finite(p?.freshUntil)&&p.freshUntil<=Date.now())?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
   card.style.transform="translate3d("+pos.x.toFixed(2)+"px,"+pos.y.toFixed(2)+"px,0)";
  }
  function stop(){cancelAnimationFrame(frame);frame=0;angle=orbitDistance=null;clearFit();card.style.display="none";}
@@ -766,7 +800,7 @@ function mount(a2){
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
  angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+angle+"deg)";
- orbitDistance=orbitDistance===null?g.distance:orbitDistance+(g.distance-orbitDistance)*(1-Math.exp(-elapsed/90));
+ orbitDistance=orbitDistance===null?g.distance:orbitDistance+(g.distance-orbitDistance)*(1-Math.exp(-elapsed/45));
  locate();
  const ui=presentation(g,p.preview);
  if(card.dataset.state!==ui.state)card.dataset.state=ui.state;
@@ -776,16 +810,16 @@ function mount(a2){
  if(height.dataset.kind!==ui.elevationKind)height.dataset.kind=ui.elevationKind;
  // No redraw loop once interpolation settles; wake for expiry or heading changes.
  if(!document.hidden&&(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||(q&&now<q.until)))frame=requestAnimationFrame(paint);
- else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+angle+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
+ else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+angle+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.character?.until>now?p.heading.character.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
  }
- let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame){previous=performance.now();paint(previous);}}
+ let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame){paint(performance.now());}}
  a2.on("widget",d=>{if(disposed)return;if(d?.navigationProbe)void a2.widget.post({ready:true}).catch(()=>{});p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else{fit();wake();}});
  window.addEventListener("resize",()=>{viewport={width:window.innerWidth,height:window.innerHeight};if(p)wake();});
  document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelAnimationFrame(frame);frame=0;if(p)wake();}else if(p){fit();wake();}});
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,stepConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={unpackMinimap,terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,stepConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 
