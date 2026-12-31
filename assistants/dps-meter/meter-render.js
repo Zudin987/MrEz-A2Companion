@@ -162,36 +162,13 @@ const MeterRender=(()=>{
   history.addEventListener("dblclick",e=>e.stopPropagation());
   history.addEventListener("change",()=>state.onAction?.("history",history.value));
   historyControl.append(historyLabel,history);
-  const controls=el("div","meter-actions"),menu=el("div","encounter-menu");
-  const more=action("more","More meter actions",()=>toggleMenu(menu.hidden));
-  function toggleMenu(open){
-   menu.hidden=!open;more.setAttribute("aria-expanded",String(open));
-  }
-  toggleMenu(false);
-  function item(key,label){
-   const button=action(key,label,()=>{
-    toggleMenu(false);
-    state.onAction?.(key);
-    if(key==="collapse")state.expand.focus();
-   });
-   button.append(el("span","",label));menu.append(button);return button;
-  }
-  state.switchMetric=item("metric","Switch DPS / damage");
-  item("settings","Open DPS Meter settings");
-  item("lock","Lock position");
-  item("collapse","Collapse meter");
-  state.reset=item("reset","Reset encounter");
+  const controls=el("div","meter-actions");
+  const more=action("more","Open Companion",()=>state.onAction?.("open-companion"));
   state.expand=action("expand","Expand meter",()=>{state.onAction?.("collapse");more.focus();});
   state.sampleTracking=action("tracking","Quick tracking preview",()=>{});
   controls.append(state.sampleTracking,more,state.expand);
   summary.append(target,attempt,historyControl,controls);
-  header.append(summary,menu);
-  state.closeMenu=()=>toggleMenu(false);
-  header.addEventListener("keydown",e=>{
-   if(e.key==="Escape"&&!menu.hidden){e.preventDefault();toggleMenu(false);more.focus();}
-  });
-  root.addEventListener("pointerdown",e=>{if(!menu.hidden&&!menu.contains(e.target)&&!more.contains(e.target))toggleMenu(false);},true);
-  header.addEventListener("focusout",e=>{if(!menu.hidden&&!menu.contains(e.relatedTarget)&&e.relatedTarget!==more)toggleMenu(false);});
+  header.append(summary);
   const stats=el("div","encounter-stats"),duration=el("div","stat-time"),damage=el("div","stat-total"),averageCell=el("div","stat-average");
   const timeLabel=el("span","","Duration"),paceLabel=el("span","group-pace-label"),paceValue=el("strong","group-pace-value");
   duration.append(timeLabel,clock);damage.append(el("span","","Total DMG"),total);averageCell.append(paceLabel,paceValue);
@@ -461,7 +438,6 @@ const MeterRender=(()=>{
   root.classList.toggle("sample-controls",sample);
   state.sampleTracking.parentElement.inert=sample;
   state.sampleTracking.hidden=!sample||prefs.quickTracking===false;
-  if(prefs.lock||!onAction)state.closeMenu();
   const historical=prefs.historyView===true;
   const liveGauge=motion(style)&&MeterLogic.basicMotionAllowed(style,view,hidden||root.classList.contains("collapsed")||historical);
   const fillMotion=root.classList.contains("smooth-fill")&&liveGauge;
@@ -550,8 +526,6 @@ const MeterRender=(()=>{
   state.history.title=historical?"Viewing a saved fight. Select Live to return.":"Quick encounter history (last ten)";
   state.historyControl.hidden=!state.onAction&&!sample;
   state.history.disabled=sample||prefs.lock||(!choices.length&&!selectedHistory);
-  state.reset.hidden=historical||!inCombat;
-  state.switchMetric.hidden=historical;
   const showReturn=historical&&style.showHeader===false&&!!state.onAction;
   state.standbyAction=!!(view?.idle&&prefs.canShowStandby&&!historical&&state.onAction&&!prefs.lock);
   state.savedBanner.hidden=!showReturn&&!state.standbyAction;
@@ -644,7 +618,7 @@ const MeterRender=(()=>{
   const state=states.get(root);
   if(state?.lastPrefs&&!root.classList.contains("is-standby"))state.lastPrefs={...state.lastPrefs,width};
  }
- function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){if(value)BarMotion.finishWithin(s.content);s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));s.closeMenu();}}
+ function collapse(root,value){root.classList.toggle("collapsed",value);const s=states.get(root);if(s){if(value)BarMotion.finishWithin(s.content);s.content.inert=value;s.content.setAttribute("aria-hidden",String(value));}}
  return {fonts,render,el,materialStyle,stylePlate,collapse,resize,applyAppearance,updateTelemetry,createLivePveStats,updateLivePveStats,action,iconFiles,classImage};
 })();
 const MeterDetails=(()=>{

@@ -992,6 +992,11 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             });return Ok(());
         }
     }
+    if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("open-companion") && super::plugin_on(&app,&id){
+        let handle=app.clone();
+        tauri::async_runtime::spawn(async move { let _=crate::app::open_settings_window(handle).await; });
+        return Ok(());
+    }
     if id=="dps-meter" && name=="meter" && data.get("action").and_then(|v|v.as_str())==Some("settings") && super::plugin_on(&app,&id){
         let handle=app.clone();
         tauri::async_runtime::spawn(async move {

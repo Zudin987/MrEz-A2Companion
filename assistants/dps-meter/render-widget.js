@@ -175,6 +175,7 @@ function paint(){if(!current)return;root.hidden=false;
   BarMotion.finishWithin(root.querySelector(".meter-content"));
   StandbyCard.render(root,standby,prefs,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"settings"}).catch(()=>{});},prefs.canShowLast?()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"last-encounter"}).catch(()=>{});}:null,()=>{if(!meterLocked&&!prefs.lock)void a2.widget.post({action:"pvp-collapse"}).catch(()=>{});});
  }else MeterRender.render(root,current.view,prefs,r=>{if(!meterLocked&&!prefs.lock)a2.widget.post({action:"details",id:r.id}).catch(()=>{});},(action,value)=>{
+  if(meterLocked||prefs.lock)return;
   if(action==="collapse"){collapsed=!collapsed;MeterRender.collapse(root,collapsed);return;}
   a2.widget.post({action,value}).catch(()=>{});
  });
