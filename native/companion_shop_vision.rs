@@ -466,7 +466,10 @@ fn party_icon_at_span(colors:&[u32],w:i32,h:i32,name:[f64;4],span:i32)->Option<[
                 if matches{continue;}
             }
             let len=x-start;
-            if len>=2*span && start>=nx-span*4 && start<=nx && best.map_or(true,|(_,n)|len>n){best=Some((start,len));}
+            // The cyan band's slanted left edge extends further left than
+            // the HP start. Follow its full run even with a short OCR box.
+            let left_limit=if red {nx-span*4}else{x0};
+            if len>=2*span && start>=left_limit && start<=nx && best.map_or(true,|(_,n)|len>n){best=Some((start,len));}
             start=x+1;
         }
         best.map(|(x,_)|x)
@@ -493,6 +496,9 @@ fn party_icon_at_span(colors:&[u32],w:i32,h:i32,name:[f64;4],span:i32)->Option<[
         let cyan_h=bottom-cyan_top;let stack=bottom-red_top;
         if cyan_h<2||stack<span*2/3||stack>span*2+4||red_h>cyan_h*2||cyan_h>red_h*2{continue;}
         let Some(left)=cyan_x else{continue};
+        // A cyan edge touching the search boundary may be horizontally
+        // clipped. A larger font-span trial must measure the complete pair.
+        if left==x0{continue;}
         let slant=red_x-left;
         if slant<stack/3||slant>stack*2{continue;}
         let radius=stack as f64*1.42;
@@ -734,8 +740,14 @@ mod party_panel_tests {
                 assert!(r[0]+r[2]<names[i].1[0]);
             }
             // A lowercase-only OCR box may be much shorter than the font.
-            let mut short=names[0].1;short[3]*=0.58;
-            assert!(party_icon_from_bars(&pixels,w,h,short).is_some());
+            for ratio in [0.58,0.65,0.75] {
+                let mut short=names[0].1;short[3]*=ratio;
+                let actual=party_icon_from_bars(&pixels,w,h,short).expect("short OCR bounds must retain the full bar pair");
+                let expected=icons[0].1;
+                for (a,b) in actual.iter().zip(expected.iter()){
+                    assert!((a-b).abs()<1e-9,"short OCR box changed measured icon geometry");
+                }
+            }
             assert!(party_icon_from_bars(&pixels,w,h,names[1].1).is_none());
             assert!(party_icon_positions(&vec![0;(w*h) as usize],w,h,&names).is_none());
         }
