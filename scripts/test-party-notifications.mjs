@@ -259,6 +259,12 @@ function cardParts(card) {
 }
 
 {
+  const h=noticeHarness(async()=>null);await h.flush();
+  const invite={id:302,kind:'partyInvite',name:'Known player',job:'Cleric',cp:185420,serverId:1506,cpCached:true};
+  h.emit([invite]);assert.equal(cardParts(h.root.children[0]).power.children[0].textContent,'LAST KNOWN CP');
+  h.emit([{...invite,cp:186000,cpCached:false}]);assert.equal(cardParts(h.root.children[0]).power.children[0].textContent,'COMBAT POWER');
+}
+{
   // Initial invoke response must not overwrite a newer event payload.
   let resolveInitial;
   const rows = [{ id: 1, kind: 'partyInvite', name: 'Initial', job: 'Ranger', cp: 1000 }];

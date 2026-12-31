@@ -2123,17 +2123,26 @@ prepared.set(pluginPath,plugins);
  p=replaceOnce(p,'let any_decoders = loaded.iter().any(|l| !l.decoders.is_empty());','// Settings notifications share the existing capture tap even with all assistants disabled.\n        let any_decoders = true;','retain existing frame tap for settings notifications');
  prepared.set(pluginPath,p);
  let d=prepared.get(dataPath);
- d=replaceOnce(d,'    pub fn party_generation(&self) -> u64 {',`    pub fn companion_notification_identity(&self,name:&str,server:u16)->(Option<String>,Option<u32>){
+ d=replaceOnce(d,'    pub fn party_generation(&self) -> u64 {',`    pub fn companion_notification_identity(&self,name:&str,server:u16,dbid:u64,allow_cached:bool)->(Option<String>,Option<u32>,bool){
         let inner=self.inner.read();
-        if server==0{return (None,None)}
-        let roster=inner.party_members.get(name).filter(|m|m.server_id==server);
-        let cp=roster.and_then(|m|u32::try_from(m.combat_power).ok()).filter(|v|*v>0);
-        if let Some(job)=roster.and_then(|m|m.job){return (Some(format!("{job:?}")),cp)}
-        if inner.player_servers.get(name).copied()!=Some(server){return (None,cp)}
+        if server==0{return (None,None,false)}
+        let exact=|m:&&PartyMember|m.server_id==server&&dbid!=0&&m.dbid==dbid;
+        let roster=inner.party_members.get(name).filter(exact);
+        let prior=if allow_cached&&roster.is_none(){inner.former_party_members.get(name).filter(exact)}else{None};
+        let member=roster.or(prior);
+        let cp=member.and_then(|m|u32::try_from(m.combat_power).ok()).filter(|v|*v>0);
+        let cached=cp.is_some()&&prior.is_some();
+        if let Some(job)=member.and_then(|m|m.job){return (Some(format!("{job:?}")),cp,cached)}
+        if inner.player_servers.get(name).copied()!=Some(server){return (None,cp,cached)}
         let mut ids=inner.nickname_storage.iter().filter(|(id,n)|n.as_str()==name&&inner.known_player_ids.contains(*id)&&inner.authoritative_name_ids.contains(*id));
         let job=ids.next().and_then(|(id,_)|inner.actor_jobs.get(id)).copied();
-        if ids.next().is_some(){return (None,cp)}
-        (job.map(|j|format!("{j:?}")),cp)
+        if ids.next().is_some(){return (None,cp,cached)}
+        (job.map(|j|format!("{j:?}")),cp,cached)
+    }
+    pub fn companion_notification_probe(&self,name:&str,server:u16,dbid:u64)->Option<(JobClass,u32)>{
+        let inner=self.inner.read();
+        let member=inner.party_members.get(name).filter(|m|dbid!=0&&m.dbid==dbid&&m.server_id==server)?;
+        Some((member.job?,u32::try_from(member.combat_power).ok().filter(|v|*v>0)?))
     }
     pub fn companion_notification_finder_leader(&self) -> Option<u32> {
         let inner=self.inner.read();

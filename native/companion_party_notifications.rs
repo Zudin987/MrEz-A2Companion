@@ -139,12 +139,30 @@ fn expired(invite:&Invite,wall:u64)->bool{
 }
 #[derive(Clone,PartialEq,Eq)]
 struct Session { port:u16, actor:i64, dbid:Option<u64>, server:u16, name:String, party:u64, finder:Option<u32>, epoch:u64, members:Vec<(String,u16)> }
-struct Active { invite:Invite, id:u64, shown:Instant, next:Instant }
+struct Active { invite:Invite, id:u64, shown:Instant, next:Instant, cp_cached:bool }
+// Candidate field equality only: never log names, IDs, values or raw packets.
+#[derive(Clone)]
+struct InviteProbe { name:String, server:u16, dbid:u64, token:u64, kind:usize, at:Instant, words:[u32;5] }
+impl InviteProbe {
+    fn new(i:&Invite,b:&[u8],at:Instant)->Option<Self>{
+        if !matches!(i.kind,0|4)||!(1000..=2999).contains(&i.server){return None}
+        let s=usize::from(i.kind==4);let t=29+s+usize::from(*b.get(28+s)?);
+        let mut words=[0;5];
+        for (n,at) in [16+s,20+s,24+s,t+6,t+10].into_iter().enumerate(){words[n]=le(b.get(at..at+4)?) as u32;}
+        Some(Self{name:i.name.clone(),server:i.server,dbid:invite_dbid(i),token:i.key[2],kind:i.kind,at,words})
+    }
+    fn matches(&self,job:JobClass,cp:u32)->([bool;5],[bool;5]){
+        (self.words.map(|v|JobClass::from_roster_class(v)==Some(job)),self.words.map(|v|cp>0&&v==cp))
+    }
+}
+fn invite_dbid(i:&Invite)->u64{
+    if matches!(i.kind,0|4){(u64::from(i.server)<<48)|i.key[1]}else{i.key[1]}
+}
 #[derive(Default)]
 struct Runtime {
     prefs:Prefs, session:Option<Session>, active:Option<Active>,
     requests:Vec<Active>, seen:VecDeque<(usize,[u64;3],Instant)>, pending:VecDeque<(Invite,Instant)>, serial:u64,
-    repeat_kind:Option<usize>, last_sound:Option<Instant>, identity_checked:Option<Instant>, preview_until:Option<Instant>,
+    repeat_kind:Option<usize>, last_sound:Option<Instant>, identity_checked:Option<Instant>, preview_until:Option<Instant>, probes:VecDeque<InviteProbe>,
 }
 impl Runtime {
     fn sync(&mut self, session:Option<Session>)->bool{
@@ -158,7 +176,7 @@ impl Runtime {
         let before=self.requests.len();
         self.requests.retain(|a|same_room&&a.invite.kind==1&&!session.as_ref().is_some_and(|s|s.members.iter().any(|(n,server)|n==&a.invite.name&&*server==a.invite.server)));
         visible|=before!=self.requests.len();
-        if !same{self.seen.clear();self.last_sound=None;}
+        if !same{self.seen.clear();self.last_sound=None;self.probes.clear();}
         else if !same_room{self.seen.retain(|(kind,_,_)|*kind!=1);}
 
         self.identity_checked=None;
@@ -166,7 +184,7 @@ impl Runtime {
     }
     fn activate(&mut self,invite:Invite,now:Instant){
         self.serial=self.serial.wrapping_add(1);
-        self.active=Some(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval)});
+        self.active=Some(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval),cp_cached:false});
     }
     fn expire_requests(&mut self,wall:u64)->bool{
         let before=self.requests.len();
@@ -200,7 +218,7 @@ impl Runtime {
         self.seen.push_back((invite.kind,invite.key,now));
         if matches!(invite.kind,1|3){
             self.serial=self.serial.wrapping_add(1);
-            self.requests.push(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval)});
+            self.requests.push(Active{invite,id:self.serial,shown:now,next:now+Duration::from_secs(self.prefs.interval),cp_cached:false});
             return true
         }
         if self.active.is_none(){self.activate(invite,now);return true}
@@ -270,15 +288,18 @@ impl Runtime {
         let interval_changed=self.prefs.interval!=p.interval;
         self.prefs=p;
         self.pending.retain(|(i,_)|self.prefs.allows(i.kind));
-        if !self.prefs.enabled {self.pending.clear();}
+        if !self.prefs.enabled {self.pending.clear();self.probes.clear();}
         if interval_changed{for a in self.active.iter_mut().chain(self.requests.iter_mut()){a.next=now+Duration::from_secs(self.prefs.interval);}}
         self.tick(now).0
     }
     fn enrich(&mut self,id:u64,job:Option<String>,cp:Option<u32>)->bool{
+        self.enrich_identity(id,job,cp,false)
+    }
+    fn enrich_identity(&mut self,id:u64,job:Option<String>,cp:Option<u32>,cached:bool)->bool{
         let Some(a)=self.active.iter_mut().chain(self.requests.iter_mut()).find(|a|a.id==id) else{return false};
         let mut changed=false;
         if a.invite.job.is_none() && job.is_some(){a.invite.job=job;changed=true;}
-        if a.invite.cp.is_none() && cp.is_some_and(|v|v>0){a.invite.cp=cp;changed=true;}
+        if (a.invite.cp.is_none()||a.cp_cached&&!cached) && cp.is_some_and(|v|v>0){a.invite.cp=cp;a.cp_cached=cached;changed=true;}
         changed
     }
     fn sound_gate(&mut self,now:Instant)->bool{
@@ -287,7 +308,7 @@ impl Runtime {
     }
     fn view(&self)->Value{
         let wall=server_now();
-        let rows:Vec<_>=self.active.iter().chain(self.requests.iter()).map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"job":a.invite.job,"cp":a.invite.cp,"serverId":a.invite.server,"expiresInMs":(a.invite.kind==1&&a.invite.key[2]>=1_000_000_000_000).then(||a.invite.key[2].saturating_sub(wall)),"repeat":self.prefs.events[a.invite.kind].repeat,"queueFull":self.requests.len()>=MAX_REQUESTS})).collect();
+        let rows:Vec<_>=self.active.iter().chain(self.requests.iter()).map(|a|json!({"id":a.id,"kind":KINDS[a.invite.kind],"name":a.invite.name,"job":a.invite.job,"cp":a.invite.cp,"cpCached":a.cp_cached,"serverId":a.invite.server,"expiresInMs":(a.invite.kind==1&&a.invite.key[2]>=1_000_000_000_000).then(||a.invite.key[2].saturating_sub(wall)),"repeat":self.prefs.events[a.invite.kind].repeat,"queueFull":self.requests.len()>=MAX_REQUESTS})).collect();
         if rows.is_empty(){Value::Null}else{json!(rows)}
     }
     // Sample content is never inserted into the live queue or sound lifecycle.
@@ -481,7 +502,7 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
     let refreshed=r.refresh_request(&i);
     let added=r.accept(i,now);
     tracing::debug!("Party notification kind={kind} accepted={added} session_ready={} session_changed={changed}",r.session.is_some());
-    if added{play_alert(&mut r,now,false,Some(kind))}
+    if added{play_alert(&mut r,now,false,Some(kind));if let Some(probe)=InviteProbe::new(&identity,body,now){if r.probes.len()>=8{r.probes.pop_front();}r.probes.push_back(probe);}}
     let enrichment=if added{Some((r.serial,r.session.clone()))}else{None};
     drop(r);
     if changed||added||refreshed{render(app)}
@@ -490,10 +511,10 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
         let app=app.clone();
         tauri::async_runtime::spawn_blocking(move||{
             let Some(state)=app.try_state::<AppState>() else{return};
-            let (job,cp)=state.data_storage.companion_notification_identity(&identity.name,identity.server);
+            let (job,cp,cached)=state.data_storage.companion_notification_identity(&identity.name,identity.server,invite_dbid(&identity),matches!(identity.kind,0|4));
             let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
             if r.session!=expected_session{return}
-            let updated=r.enrich(id,job,cp);
+            let updated=r.enrich_identity(id,job,cp,cached);
             drop(r);
             if updated{render(&app)}
         });
@@ -515,20 +536,34 @@ pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
     // unresolved cosmetics on the existing heartbeat, including promoted invites.
     let missing:Vec<_>=if r.identity_checked.is_none_or(|at|now.saturating_duration_since(at)>=Duration::from_secs(1)){
         r.identity_checked=Some(now);
-        r.active.iter().chain(r.requests.iter()).filter(|a|a.invite.job.is_none()||a.invite.cp.is_none()).map(|a|(a.id,a.invite.name.clone(),a.invite.server)).collect()
+        r.active.iter().chain(r.requests.iter()).filter(|a|a.invite.job.is_none()||a.invite.cp.is_none()||a.cp_cached).map(|a|(a.id,a.invite.name.clone(),a.invite.server,invite_dbid(&a.invite),matches!(a.invite.kind,0|4))).collect()
     }else{Vec::new()};
+    r.probes.retain(|p|now.saturating_duration_since(p.at)<Duration::from_secs(60));
+    let probes:Vec<_>=r.probes.iter().filter(|p|r.session.as_ref().is_some_and(|s|s.members.iter().any(|(n,server)|n==&p.name&&*server==p.server))).cloned().collect();
     let expected_session=r.session.clone();
     let active=r.active.is_some()||!r.requests.is_empty();
     let recover=active&&!overlays_hidden()&&app.get_webview_window(LABEL).is_none_or(|w|!w.is_visible().unwrap_or(false));
     drop(r);
     let mut enriched=false;
     if !missing.is_empty(){if let Some(state)=app.try_state::<AppState>(){
-        for (id,name,server) in missing{
-            let (job,cp)=state.data_storage.companion_notification_identity(&name,server);
+        for (id,name,server,dbid,allow_cached) in missing{
+            let (job,cp,cached)=state.data_storage.companion_notification_identity(&name,server,dbid,allow_cached);
             if job.is_none()&&cp.is_none(){continue}
             let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
             if r.session!=expected_session{break}
-            enriched|=r.enrich(id,job,cp);
+            enriched|=r.enrich_identity(id,job,cp,cached);
+        }
+    }}
+    if !probes.is_empty(){if let Some(state)=app.try_state::<AppState>(){
+        for p in probes{
+            let Some((job,cp))=state.data_storage.companion_notification_probe(&p.name,p.server,p.dbid) else{continue};
+            let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+            if r.session!=expected_session{break}
+            if let Some(index)=r.probes.iter().position(|q|q.dbid==p.dbid&&q.kind==p.kind&&q.token==p.token){
+                r.probes.remove(index);
+                let (class_matches,cp_matches)=p.matches(job,cp);
+                tracing::info!("Invitation field comparison kind={} candidates=[prefix1,prefix2,prefix3,tail1,tail2] class_matches={:?} cp_matches={:?}",p.kind,class_matches,cp_matches);
+            }
         }
     }}
     if reset||changed||recover||enriched{render(app)}
@@ -681,6 +716,18 @@ mod tests{
         assert!(r.resolve_request(j.key[1]));assert!(!r.expire_requests(deadline));
         assert!(!r.expire_requests(deadline+1000));assert!(r.expire_requests(deadline+2000));assert!(r.requests.is_empty());
         let mut wrong=b.clone();wrong[33]=1;assert!(classify(&[7,0x97],&wrong).is_none());
+    }
+    #[test]fn companion_notification_cached_identity_and_probe(){
+        let mut b=fixture(false);let t=35;
+        b[14..16].copy_from_slice(&1506u16.to_le_bytes());b[t..t+2].copy_from_slice(&1506u16.to_le_bytes());
+        b[16..20].copy_from_slice(&32u32.to_le_bytes());b[t+6..t+10].copy_from_slice(&185420u32.to_le_bytes());
+        let i=classify(&[9,0x92],&b).unwrap();assert!(i.job.is_none()&&i.cp.is_none());
+        let now=Instant::now();let p=InviteProbe::new(&i,&b,now).unwrap();
+        assert_eq!(p.matches(JobClass::Cleric,185420),([true,false,false,false,false],[false,false,false,true,false]));
+        let mut r=Runtime::default();r.sync(Some(local()));assert!(r.accept(i,now));let id=r.serial;
+        assert!(r.enrich_identity(id,Some("Cleric".into()),Some(185420),true));assert_eq!(r.view()[0]["cpCached"],true);
+        assert!(!r.enrich_identity(id,None,Some(185420),true));
+        assert!(r.enrich_identity(id,None,Some(186000),false));assert_eq!(r.view()[0]["cpCached"],false);assert_eq!(r.view()[0]["cp"],186000);
     }
     #[test]fn companion_notification_late_identity(){
         let now=Instant::now();let mut r=Runtime::default();r.sync(Some(local()));
