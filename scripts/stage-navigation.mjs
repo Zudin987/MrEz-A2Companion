@@ -158,7 +158,7 @@ edit(cube,'panel.js',s=>{
   recordButton.addEventListener("click",()=>{recording={version:1,started:Date.now(),origin:null,samples:[]};recordAt=0;exportButton.disabled=true;setText("cube-record-status","Recording when a cube is detected and the game is in focus. Return to the game.");});
   exportButton.addEventListener("click",()=>{
    if(!recording?.samples.length)return;
-   try{const link=document.createElement("a"),url=window.URL.createObjectURL(new Blob([JSON.stringify({version:recording.version,samples:recording.samples})],{type:"application/json"}));link.href=url;link.download="hidden-cube-minimap-replay.json";document.body.append(link);link.click();link.remove();setTimeout(()=>window.URL.revokeObjectURL(url),1000);setText("cube-record-status","Local sample export requested.");}catch{setText("cube-record-status","Export unavailable in this window.");}
+   try{const link=document.createElement("a"),url=window.URL.createObjectURL(new Blob([JSON.stringify({version:recording.version,samples:recording.samples})],{type:"application/json"}));link.href=url;link.download="hidden-cube-minimap-replay.json";document.body.append(link);link.click();link.remove();setTimeout(()=>window.URL.revokeObjectURL(url),1000);setText("cube-record-status","Replay download requested. Check the save dialog or Downloads folder.");}catch{setText("cube-record-status","Export unavailable in this window.");}
   });
   function captureDebug(sample,aspect,at,h,fix,estimate){
    if(!recording||recording.samples.length>=24||at-recordAt<250||sample?.colors?.length!==192*192)return;
@@ -250,14 +250,16 @@ edit(cube,'panel.js',s=>{
     const worldCamera=cameraFresh?{degrees:DirectionNavigation.norm(camera.degrees+offset),until:Math.min(camera.until,cameraEvidenceAt+250)}:null;
     const character=reference==="auto"&&!worldCamera&&state.characterHeading?.until>now?state.characterHeading:null;
     const direction=worldCamera||character;
-    const positioned=!calibrating&&navEnabled&&target&&!target.uncertain&&!state.positionOld&&state.positionUntil>now&&(visual||rawAge<=1500)&&(!visual||target.distance>visual.error)&&direction;
+    const positioned=!calibrating&&navEnabled&&target&&!target.uncertain&&state.positionUntil>now&&(!visual||target.distance>visual.error)&&(direction||reference==="auto");
+    // Match the radar's bounded last-known position; never invent a camera
+    // angle. With no verified heading, use a clearly marked north-up compass.
 
     // Camera orientation belongs to the camera, not the position stream.
     // Keep sampling during stationary or missing fixes; stop when no cube or
     // when game/assistant is inactive. One in-flight capture, no frame backlog.
     sampleCamera(!!(navActive&&((navEnabled&&state.targets.length)||discoveryUntil>now)));
     if(panelVisible){
-      const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":manualRejected&&!autoRegion?"Manual region unverified · searching automatically":!state.targets.length?"Watching for cubes":!visual&&rawAge>1500?"Waiting for a fresh player position":!direction?"Direction unverified · arrow paused":character?"Character direction fallback · not camera":!target?"Waiting for reliable cube coordinates":visual&&target.distance<=visual.error?"Inside estimated cube area · refresh position":visual?"Estimated player position · terrain tracking":"Confirmed player position · camera tracking";
+      const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":manualRejected&&!autoRegion?"Manual region unverified · searching automatically":!state.targets.length?"Watching for cubes":!target?"Waiting for reliable cube coordinates":!visual&&rawAge>1500?"Last known position · "+(worldCamera?"camera direction": "north-up compass"):!direction?(reference==="camera"?"Direction unverified · arrow paused":"North-up compass · waiting for camera direction"):character?"Character direction fallback · not camera":visual&&target.distance<=visual.error?"Inside estimated cube area · refresh position":visual?"Estimated player position · terrain tracking":"Confirmed player position · camera tracking";
       const d=terrain.diagnostics();setText("cube-position-debug","Position age: "+(Number.isFinite(rawAge)?Math.max(0,Math.round(rawAge))+" ms":"unknown")+" · terrain "+(d.calibrated?"calibrated":"learning")+" · matches "+d.samples+" / rejected "+d.rejected+" · corrections "+d.corrections);
       const roi=(!manualRejected&&region)||autoRegion;
       setText("cube-detection-status",roi?((!manualRejected&&region)?"Manual hint":"Automatic region")+" · "+roi.join(", ")+" · "+(regionVerified?"minimap verified":"verifying minimap")+" · "+(cameraFresh?"camera verified":"waiting for camera evidence"):calibration.pending()?"HUD anchors found · confirming geometry":discoveryUntil>now?"Searching entire game client (12-second test)":"No verified minimap region");
@@ -265,7 +267,7 @@ edit(cube,'panel.js',s=>{
       setText("cube-position-sources",state.positionSources.map(s=>s.source+": "+s.count+" fixes · "+Math.max(0,Math.round(now-s.at))+" ms ago").join("\\n")||"Waiting for position events");
     }
     if(arrowTestUntil>now){navigation.update({east:24,north:36,height:8,until:arrowTestUntil,freshUntil:arrowTestUntil,heading:{camera:{degrees:0,until:arrowTestUntil}},preview:true});return;}
-    navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:Math.min(state.positionUntil,state.positionFreshUntil,direction.until),freshUntil:state.positionFreshUntil,positionOld:state.positionOld,estimated:Boolean(visual),heightUnknown:Boolean(visual),uncertain:target.uncertain,requireHeading:true,projection:visual?null:state.projection,heading:{camera:worldCamera,character,travel:null}}:null);
+    navigation.update(positioned?{east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,estimated:Boolean(visual),heightUnknown:Boolean(visual),uncertain:target.uncertain,requireCamera:reference==="camera",projection:visual||state.positionOld?null:state.projection,heading:{camera:worldCamera,character,travel:null}}:null);
   }
   window.addEventListener("pagehide",()=>{navDisposed=true;stopArrowTest();navigation.update(null);discoveryUntil=0;navEpoch++;resetTerrain();cameraProcessor.close();clearTimeout(navTimer);clearTimeout(centerTimer);clearPicker();},{once:true});
   const historyClear=document.getElementById("cube-clear-history");

@@ -120,16 +120,19 @@ console.log('PASS camera dropout retention, wrap smoothing and rediscovery hyste
  assert.equal(c.sample({degrees:240,confidence:.9},1136).degrees,240);
 }
 {
- let at=1000,seq=0;const timers=new Map();let opens=0,closes=0,sends=0;
+ let at=1000,seq=0;const timers=new Map();let opens=0,closes=0,sends=0,recoveries=0;
  const schedule=(fn,ms)=>{const id=++seq;timers.set(id,{fn,at:at+ms});return id;};
  const cancel=id=>timers.delete(id);
  const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
  const advance=async ms=>{at+=ms;for(const [id,t] of [...timers])if(t.at<=at&&timers.delete(id))t.fn();await settle();};
- const c=N.controller({widgets:{open:async()=>{opens++;},close:async()=>{closes++;},send:async()=>{sends++;}}},'navigation',{clock:()=>at,schedule,cancel});
- c.update({east:10,north:4,until:10000});await settle();assert.equal(opens,1);
- await advance(2500);assert.equal(closes,1);assert.equal(opens,2);
- c.ready();await settle();assert.equal(sends,1);
+ const c=N.controller({widgets:{open:async()=>{opens++;},close:async()=>{closes++;},recover:async()=>{recoveries++;},send:async()=>{sends++;}}},'navigation',{clock:()=>at,schedule,cancel});
+ c.update({east:10,north:4,until:10000});await settle();assert.equal(opens,1);assert.equal(sends,1,'send before ready via native cached delivery');
+ await advance(7000);assert.equal(recoveries,1);assert.equal(closes,0);assert.equal(opens,2);assert.equal(sends,2);
+ c.ready();await settle();assert.equal(sends,2);
  c.update(null);await settle();assert.equal(c.active(),false);assert.equal(timers.size,0);
+ // Native close retains its renderer. Reopen must publish without another startup ready.
+ c.update({east:24,north:36,height:8,until:at+30000,preview:true});await settle();assert.equal(opens,3);assert.equal(sends,4);
+ c.ready();await settle();c.update(null);await settle();assert.equal(timers.size,0);
 }
 console.log('PASS stale confidence, accessible target selection, heading coherence and missing-ready recovery');
 
@@ -293,6 +296,9 @@ console.log('PASS hybrid geometry, ambiguous edges, stationary camera rotation a
  }
  assert.equal(N.filledConeHeading(frame(0,180)),null,'Competing sectors rejected');
  assert.equal(N.filledConeHeading(frame(null)),null,'Terrain alone cannot create a heading');
+ assert.equal(N.stepConeHeading(frame(0,180)),null,'Competing step edges rejected');
+ assert.equal(N.stepConeHeading(frame(null)),null,'Terrain cannot create a step heading');
+ assert.ok(Math.abs(N.delta(N.stepConeHeading(frame(270)).degrees,270))<=5);
  console.log('PASS translucent filled cone detection and ambiguity rejection');
 }
 

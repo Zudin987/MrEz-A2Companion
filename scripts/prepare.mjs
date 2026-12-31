@@ -1525,6 +1525,9 @@ prepared.set(framePath,replaceOnce(frame,'      "widgets.send": ([name, data]) =
         return call("plugin_widget_recover", {name});
       },
       "widgets.send": ([name, data]) => {`,"overlay recovery bridge"));
+// The explicit local replay export uses an anchor download. Keep all other
+// assistant frames on the original sandbox restrictions.
+prepared.set(framePath,replaceOnce(prepared.get(framePath),'frame.setAttribute("sandbox", "allow-scripts");','frame.setAttribute("sandbox", id==="hidden-cube-radar"?"allow-scripts allow-downloads":"allow-scripts");',"allow explicit cube replay download"));
 let cappedSdk=prepared.get(sdkPath);
 cappedSdk=replaceOnce(cappedSdk,'      pending.set(id, { resolve, reject });',`      if (pending.size>=128) {reject(new Error("Too many assistant requests are outstanding"));return;}
       const timeout=name.startsWith("widgets.")||name.startsWith("widget.")||name==="alive";
@@ -1966,7 +1969,7 @@ pulsePlugins=replaceOnce(pulsePlugins,'                        let tracker_conne
                         } else if second_due && plugin_on(&app,"combat-pulse"){emit_plugin(&app,"combat-pulse",serde_json::json!({"plugin":"combat-pulse","event":"companionPulse","data":{"game":false,"generation":companion_pulse::generation(),"hits":[],"memoryPressure":companion_memory::pressured()}}));}`,'bounded floater stream');
 prepared.set(pluginPath,pulsePlugins);
 let pulseWidgets=prepared.get(profilePath);
-pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"|"party-pulse") | ("cleric-helper","party"|"native-party"))','floater recovery');
+pulseWidgets=replaceOnce(pulseWidgets,'("performance-monitor","performance") | ("event-timers","event-timers"))','("performance-monitor","performance") | ("event-timers","event-timers") | ("combat-pulse","floater"|"party-pulse") | ("cleric-helper","party"|"native-party") | ("hidden-cube-radar","navigation"))','floater recovery');
 
 pulseWidgets=replaceOnce(pulseWidgets,'fn widget_locked(app:&tauri::AppHandle,id:&str,name:&str)->bool{',`fn party_pulse_locked(app:&tauri::AppHandle)->bool {
     app.try_state::<AppState>().and_then(|s|s.settings.get("companion.party-pulse.lock.v1")).as_deref()!=Some("false")

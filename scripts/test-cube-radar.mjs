@@ -32,7 +32,7 @@ export async function testCubeRadar(bundle) {
   const el=()=>({style:{},dataset:{},children:[],append(child){this.children.push(child);},replaceChildren(){this.children=[];}});
   const body=el(),head=el(),handlers=new Map(),posts=[];
   let paint=null;
-  const doc={body,head,hidden:false,createElement:el,addEventListener(){}};
+  const doc={body,head,hidden:true,createElement:el,addEventListener(){}};
   const sdk={on:(name,fn)=>handlers.set(name,fn),ready:async()=>{},widget:{name:"navigation",areas:async()=>{},post:async data=>posts.push(data)}};
   const win={a2:sdk,innerWidth:232,innerHeight:132,addEventListener(){}};
   vm.runInNewContext(widget,{window:win,document:doc,URLSearchParams,location:{search:""},performance:{now:()=>100},
@@ -40,8 +40,10 @@ export async function testCubeRadar(bundle) {
   for(let i=0;i<20;i++)await Promise.resolve();
   assert.ok(posts.some(p=>p.ready===true),"Navigation widget sends actual ready handshake");
   const until=Date.now()+30000;
-  handlers.get("widget")({navigation:{east:24,north:36,height:8,until,freshUntil:until,heading:{camera:{degrees:0,until}},preview:true}});
-  assert.ok(paint,"Preview schedules actual renderer");paint(120);
+  handlers.get("widget")({navigationProbe:true,navigation:{east:24,north:36,height:8,until,freshUntil:until,heading:{camera:{degrees:0,until}},preview:true}});
+  for(let i=0;i<10;i++)await Promise.resolve();assert.equal(posts.filter(p=>p.ready===true).length,2,"Cached renderer acknowledges delivery probe");
+  // Even a hidden/retained native webview must paint the first frame synchronously.
+  if(paint)paint(120);
   const card=body.children[0];assert.equal(card.style.display,"grid");assert.equal(card.children[1].textContent,"↑ 8 m above");assert.match(card.children[2].textContent,/Test/);
   handlers.get("widget")({navigation:null});assert.equal(card.style.display,"none");
  }
@@ -195,7 +197,7 @@ export async function testCubeRadar(bundle) {
  await advance(2000);
  assert.ok(captureRegions.some(r=>r.join(',')==='0,0,1000,1000'),'Saved false north preference cannot block automatic search');
  assert.ok(captureRegions.some(r=>r.join(',')==='800,50,150,200'),'Automatically detected region is sampled');
- assert.equal(lastNavigation,null,'a stale coordinate must not produce an arrow');
+ assert.equal(lastNavigation?.positionOld,true,'bounded stationary position is explicitly last known');
  event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});await advance(200);
  assert.ok(lastNavigation?.heading.camera,'fresh position and camera work without a confirmation');
  region.value='790,60,150,200';region.handlers.get('change')();
@@ -206,9 +208,9 @@ export async function testCubeRadar(bundle) {
  region.value='';region.handlers.get('change')();
  await advance(2000);
  assert.equal(captureRegions.at(-1).join(','),'800,50,150,200','Clearing manual override restores automatic detection');
- await advance(5500);assert.equal(lastNavigation,null,'old position pauses the directional arrow');const beforeTurn=captures;
+ await advance(5500);assert.equal(lastNavigation?.positionOld,true,'old position is clearly marked');const beforeTurn=captures;
  cameraDegrees=90;await advance(300);
- assert.ok(captures>beforeTurn,'camera continues sampling despite stale position');assert.equal(lastNavigation,null);event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});await advance(200);assert.ok(Math.abs(lastNavigation.heading.camera.degrees-90)<5,'fresh fix resumes arrow with current camera');
+ assert.ok(captures>beforeTurn,'camera continues sampling despite stale position');assert.equal(lastNavigation?.positionOld,true);event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});await advance(200);assert.ok(Math.abs(lastNavigation.heading.camera.degrees-90)<5,'fresh fix resumes arrow with current camera');
  event('decoded:cube-remove',{object:2,reason:4},{at:now});const stopAt=captures;await advance(1000);
  assert.equal(captures,stopAt);assert.equal(lastNavigation,null);
  const center=nodes.get('cube-calibrate-center');center.handlers.get('click')();
@@ -224,7 +226,7 @@ export async function testCubeRadar(bundle) {
  select.handlers.get('click')();await advance(5000);nodes.get('cube-cancel-region').handlers.get('click')();
  assert.equal(stored.get('cube-minimap-config').region,manual.join(','),'cancel preserves last region');
  cameraConfidence=.1;event('decoded:map-position',{map:7,...point()},{at:now});event('decoded:cube-spawn',spawn(3),{at:now});
- await advance(3600);assert.equal(lastNavigation,null,'weak cone cannot publish arrow');
+ await advance(3600);assert.ok(lastNavigation?.positionOld,'weak cone retains only last-known guidance');assert.equal(nav.guidance(lastNavigation,lastNavigation.heading,now).mode,'North up');
  assert.equal(captureRegions.at(-1).join(','),manual.join(','),'Missing heading alone must not discard a correctly centered manual region');
  assert.match(nodes.get('cube-detection-status').textContent,/minimap verified.*waiting for camera evidence/);
  event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});

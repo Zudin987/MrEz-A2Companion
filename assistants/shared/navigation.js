@@ -132,9 +132,42 @@ function filledConeHeading(colors,w=192,h=192,aspect=1){
  if(peak<12||rival>peak*.65)return null;
  return {degrees:best*5,confidence:Math.min(.85,.45+peak/100)*(1-rival/(peak*2)),method:"filled"};
 }
+// A translucent cone can have a sharp brightness step instead of a
+// bright ridge. Find the paired inward-facing edges over a long radial span.
+function stepConeHeading(colors,w=192,h=192,aspect=1){
+ if(!colors||colors.length!==w*h||w<64||h<64||!finite(aspect)||aspect<.4||aspect>2.5)return null;
+ const cx=(w-1)/2,cy=(h-1)/2,r=Math.min(cx*aspect,cy),side=Math.max(1,r*.021);
+ const scoreAt=(x,y)=>{
+  const ix=Math.round(x),iy=Math.round(y);if(ix<0||ix>=w||iy<0||iy>=h)return NaN;
+  return colors[iy*w+ix];
+ };
+ const warm=c=>Math.min((c>>16&255)-(c&255),(c>>8&255)-(c&255));
+ const luma=c=>(c>>16&255)*.2126+(c>>8&255)*.7152+(c&255)*.0722;
+ const left=new Float32Array(360),right=new Float32Array(360);
+ for(let a=0;a<360;a++){
+  const t=a*Math.PI/180,dx=Math.sin(t),dy=-Math.cos(t);
+  let pos=0,neg=0,pc=0,nc=0,pw=0,nw=0,n=0;
+  for(let d=r*.23;d<r*.9;d+=Math.max(1,r*.032)){
+   const x=cx+dx*d/aspect,y=cy+dy*d;
+   const c=scoreAt(x-dy*side/aspect,y+dx*side),b=scoreAt(x+dy*side/aspect,y-dx*side);
+   if(!finite(c+b))continue;
+   const tint=warm(c)-warm(b),v=luma(c)-luma(b)+.6*tint;
+   if(tint>4)pw++;if(tint< -4)nw++;
+   pos+=Math.min(50,Math.max(0,v));neg+=Math.min(50,Math.max(0,-v));if(v>5)pc++;if(v< -5)nc++;n++;
+  }
+  if(n>=10){if(pc/n>=.6&&pw/n>=.5)left[a]=pos*pc/(n*n);if(nc/n>=.6&&nw/n>=.5)right[a]=neg*nc/(n*n);}
+ }
+ const scores=new Float32Array(360);
+ for(let a=0;a<360;a++)for(let half=50;half<=61;half++)
+  scores[a]=Math.max(scores[a],Math.min(left[(a-half+360)%360],right[(a+half)%360]));
+ let best=0;for(let a=1;a<360;a++)if(scores[a]>scores[best])best=a;
+ const peak=scores[best],rival=Math.max(...scores.filter((_,a)=>Math.abs(delta(best,a))>30));
+ if(peak<14||rival>peak*.65)return null;
+ return {degrees:best,confidence:Math.min(.92,.55+peak/100)*(1-rival/(2*peak)),method:"step"};
+}
 function hybridConeHeading(colors,w=192,h=192,aspect=1){
  const edge=edgeConeHeading(colors,w,h,aspect),color=coneHeading(colors,w,h,aspect);
- if(!edge)return color?.confidence>=.4?color:filledConeHeading(colors,w,h,aspect)||color;if(!color)return edge;
+ if(!edge)return color?.confidence>=.4?color:stepConeHeading(colors,w,h,aspect)||filledConeHeading(colors,w,h,aspect)||color;if(!color)return edge;
  const difference=delta(edge.degrees,color.degrees);
  // Color is a fallback, not a justification to average inconsistent headings.
  if(Math.abs(difference)>30)return edge.confidence>=.65?edge:null;
@@ -615,11 +648,11 @@ function pose(){
  return {record,target,reset,setMap,map:()=>map};
 }
 function controller(a2,name="navigation",{clock=Date.now,schedule=setTimeout,cancel=clearTimeout}={}){
- let opened=false,ready=false,latest=null,last="",busy=false,queued=false,revision=0;
+ let opened=false,ready=false,latest=null,last="",busy=false,queued=false;
  let retryTimer=null,expiryTimer=null,readyTimer=null,delay=250,recreate=false;
  function clearRetry(){if(retryTimer!==null){cancel(retryTimer);retryTimer=null;}}
  function clearReady(){if(readyTimer!==null){cancel(readyTimer);readyTimer=null;}}
- function watchReady(){if(opened&&!ready&&readyTimer===null)readyTimer=schedule(()=>{readyTimer=null;if(opened&&!ready){recreate=true;void flush();}},2500);}
+ function watchReady(){if(opened&&!ready&&readyTimer===null)readyTimer=schedule(()=>{readyTimer=null;if(opened&&!ready){recreate=true;void flush();}},7000);}
  function clearExpiry(){if(expiryTimer!==null){cancel(expiryTimer);expiryTimer=null;}}
  function retry(){
   if(retryTimer!==null||(!opened&&(!latest||latest.until<=clock())))return;
@@ -635,11 +668,17 @@ function controller(a2,name="navigation",{clock=Date.now,schedule=setTimeout,can
   try{
    do{queued=false;const p=latest&&latest.until>clock()?latest:null;
     if(!p){clearReady();recreate=false;if(opened){await a2.widgets.send(name,{navigation:null}).catch(()=>{});await a2.widgets.close(name);opened=ready=false;last="";}continue;}
-    if(recreate&&opened&&!ready){await a2.widgets.close(name);opened=false;last="";recreate=false;}
+    if(recreate&&opened&&!ready){
+     // Native close only hides a cached WebView; it does not reload its page.
+     if(a2.widgets.recover)await a2.widgets.recover(name);else await a2.widgets.close(name);
+     opened=false;last="";recreate=false;
+    }
     if(!opened){await a2.widgets.open(name,{width:NAV_WIDTH,height:NAV_HEIGHT});opened=true;last="";}
     // Opening may overlap teleport, collection, expiry or game shutdown.
     if(latest!==p||p.until<=clock()){queued=true;continue;}
-    const signature=JSON.stringify(p);if(ready&&signature!==last){const token=revision;await a2.widgets.send(name,{navigation:p});if(token===revision)last=signature;}
+    // The native host caches the last payload for widget hello. Sending must
+    // never depend on an initial ready event (cached windows do not emit it again).
+    const signature=JSON.stringify(p);if(signature!==last){await a2.widgets.send(name,{navigation:p,navigationProbe:!ready});last=signature;}
    }while(queued);
    delay=250;
   }catch{last="";failed=true;}finally{
@@ -648,7 +687,7 @@ function controller(a2,name="navigation",{clock=Date.now,schedule=setTimeout,can
    else{expiry();watchReady();}
   }
  }
- return {update(p){latest=p;if(!p||p.until<=clock()){clearRetry();clearExpiry();}void flush();},ready(){ready=true;recreate=false;revision++;last="";clearReady();clearRetry();void flush();},active:()=>opened};
+ return {update(p){latest=p;if(!p||p.until<=clock()){clearRetry();clearExpiry();}void flush();},ready(){if(ready)return;ready=true;recreate=false;clearReady();clearRetry();void flush();},active:()=>opened};
 }
 // Bearing-guided screen-space navigation, not a reconstructed 3D world point.
 function floatingPosition(angle,distance,width,height,cardWidth,cardHeight){
@@ -674,7 +713,8 @@ function presentation(g,preview=false){
 }
 // Keep ordinary camera-relative navigation completely frameless and uncluttered.
 function markerNotice(g,preview=false){
- const fallback=g.mode==="Character relative"?(g.estimated?"Character · est. position":"Character relative") :g.estimated?"Estimated position":g.stale?(g.mode==="Camera relative"?"Last known · camera":"Last known · N ↑"):g.mode==="North up"?"North up · N ↑":g.mode==="Travel relative"?"Travel relative":"";
+ const reference=g.mode==="North up"?"North up · N ↑":g.mode==="Character relative"?"Character relative":g.mode==="Travel relative"?"Travel relative":g.stale&&g.mode==="Camera relative"?"camera":"";
+ const fallback=[g.stale?"Last known":g.estimated?"Estimated position":"",reference].filter(Boolean).join(" · ");
  return preview?["Test",fallback].filter(Boolean).join(" · "):fallback;
 }
 function mount(a2){
@@ -701,28 +741,28 @@ function mount(a2){
  const card=make("div","",document.body),arrow=make("div","arrow",card);
  const height=make("div","elevation",card),notice=make("div","notice",card);
  card.hidden=true;card.style.display="none";
- let p=null,frame=0,angle=null,orbitDistance=null,previous=0;
+ let p=null,frame=0,angle=null,orbitDistance=null,previous=0,mode=null;
  let viewport={width:window.innerWidth,height:window.innerHeight};
  let fitTimer=0,fitPending=false;
  function clearFit(){clearTimeout(fitTimer);fitTimer=0;}
  function fit(){
-  if(disposed||fitPending||fitTimer||document.hidden||!p||p.until<=Date.now())return;
+  if(disposed||fitPending||fitTimer||!p||p.until<=Date.now())return;
   fitPending=true;
   // Native side reads only the foreground game client bounds, never captures pixels.
   void a2.widget.post({action:"cube-navigation-fit"}).catch(()=>{}).finally(()=>{
    fitPending=false;
-   if(!disposed&&!document.hidden&&p&&!p.preview&&p.until>Date.now())fitTimer=setTimeout(()=>{fitTimer=0;fit();},750);
+   if(!disposed&&p&&p.until>Date.now())fitTimer=setTimeout(()=>{fitTimer=0;fit();},750);
   });
  }
  function locate(){
   const w=viewport.width,h=viewport.height,cw=Math.min(MARKER_WIDTH,Math.max(0,w-10)),ch=Math.min(MARKER_HEIGHT,Math.max(0,h-10));
-  const pos=floatingPosition(angle,orbitDistance,w,h,cw,ch);
+  const pos=mode==="North up"?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
   card.style.transform="translate3d("+pos.x.toFixed(2)+"px,"+pos.y.toFixed(2)+"px,0)";
  }
  function stop(){cancelAnimationFrame(frame);frame=0;angle=orbitDistance=null;clearFit();card.style.display="none";}
- function paint(t){frame=0;if(document.hidden||!p){stop();return;}const now=Date.now(),q=!p.positionOld&&(!finite(p.freshUntil)||p.freshUntil>now)?p.projection:null,dt=q?Math.max(0,Math.min(now,q.until)-q.at):0;
+ function paint(t){frame=0;if(!p){stop();return;}const now=Date.now(),q=!p.positionOld&&(!finite(p.freshUntil)||p.freshUntil>now)?p.projection:null,dt=q?Math.max(0,Math.min(now,q.until)-q.at):0;
  const g=guidance({...p,east:p.east+(q?.east||0)*dt,north:p.north+(q?.north||0)*dt,height:finite(p.height)?p.height+(q?.height||0)*dt:null},p.heading,now);
- if(!g){stop();return;}card.style.display="grid";card.hidden=false;
+ if(!g){stop();return;}if(mode!==g.mode){mode=g.mode;angle=orbitDistance=null;}card.style.display="grid";card.hidden=false;
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
  angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+angle+"deg)";
@@ -735,17 +775,17 @@ function mount(a2){
  if(height.textContent!==ui.elevation)height.textContent=ui.elevation;
  if(height.dataset.kind!==ui.elevationKind)height.dataset.kind=ui.elevationKind;
  // No redraw loop once interpolation settles; wake for expiry or heading changes.
- if(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||(q&&now<q.until))frame=requestAnimationFrame(paint);
+ if(!document.hidden&&(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||(q&&now<q.until)))frame=requestAnimationFrame(paint);
  else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+angle+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
  }
- let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame&&!document.hidden){previous=performance.now();frame=requestAnimationFrame(paint);}}
- a2.on("widget",d=>{if(disposed)return;p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else{fit();wake();}});
+ let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame){previous=performance.now();paint(previous);}}
+ a2.on("widget",d=>{if(disposed)return;if(d?.navigationProbe)void a2.widget.post({ready:true}).catch(()=>{});p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else{fit();wake();}});
  window.addEventListener("resize",()=>{viewport={width:window.innerWidth,height:window.innerHeight};if(p)wake();});
- document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTimeout(timer);stop();}else if(p){fit();wake();}});
+ document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelAnimationFrame(frame);frame=0;if(p)wake();}else if(p){fit();wake();}});
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,stepConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 
