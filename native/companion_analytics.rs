@@ -1,9 +1,13 @@
-//! Explicit opt-in; only a random ID, version and enabled-assistant bitmask leave the device.
+//! Usage sharing; only a random ID, version and enabled-assistant bitmask leave the device.
 use crate::app::AppState;
 use std::{sync::atomic::{AtomicBool,AtomicI64,Ordering},sync::Mutex,time::Duration};
 use tauri::Manager;
 
 const CONSENT:&str="companion.analytics.optIn.v1";
+// Compile-time distribution policy: only a reviewed opt-out distribution can
+// default to sharing. Never infer jurisdiction from game server, locale or IP.
+fn reviewed_default_on()->bool{option_env!("MREZ_ANALYTICS_POLICY")==Some("reviewed-opt-out")}
+const AUTO:&str="companion.analytics.defaultOn.v2";
 const NOTICE:&str="companion.analytics.notice.v1";
 const ID:&str="companion.analytics.installation.v1";
 const URL:&str="https://mrez-analytics.zudinonline.workers.dev/v1/report";
@@ -19,11 +23,23 @@ fn new_id()->Result<String,String>{
     getrandom::fill(&mut bytes).map_err(|_|"Secure random ID unavailable.".to_owned())?;
     Ok(bytes.iter().map(|b|format!("{b:02x}")).collect())
 }
+fn settings_blocked(state:&AppState)->bool{
+    ["companion.settingsRecovery.v1","companion.resetPending","companion.resetFailed"].iter().any(|key|state.settings.get(key).is_some())
+}
+fn should_default_on(reviewed:bool,preference:Option<&str>,blocked:bool,reset:bool)->bool{
+    reviewed && preference.is_none() && !blocked && !reset
+}
+fn sharing_enabled(reviewed:bool,preference:Option<&str>,automatic:bool,blocked:bool)->bool{
+    preference==Some("true") && (!automatic || reviewed) && !blocked
+}
 fn opted_in(state:&AppState)->bool{
-    state.settings.get(CONSENT).as_deref()==Some("true")
-        &&state.settings.get("companion.settingsRecovery.v1").is_none()
-        &&state.settings.get("companion.resetPending").is_none()
-        &&state.settings.get("companion.resetFailed").is_none()
+    sharing_enabled(reviewed_default_on(),state.settings.get(CONSENT).as_deref(),state.settings.get(AUTO).as_deref()==Some("true"),settings_blocked(state))
+}
+fn may_report(enabled:bool,automatic:bool,notice_ack:bool)->bool{
+    enabled && (!automatic || notice_ack)
+}
+fn reporting_allowed(state:&AppState)->bool{
+    may_report(opted_in(state),state.settings.get(AUTO).as_deref()==Some("true"),state.settings.get(NOTICE).as_deref()==Some("true"))
 }
 // No new capture, packet parsing, allocations or locks. The existing decoded
 // damage path supplies only a local timestamp while opted in.
@@ -51,7 +67,7 @@ fn sync_task(app:tauri::AppHandle){
     let mut slot=TASK.lock().unwrap_or_else(|e|e.into_inner());
     let Some(state)=app.try_state::<AppState>() else{return};
     let id=state.settings.get(ID).filter(|x|valid_id(x));
-    if !opted_in(&state)||id.is_none(){
+    if !reporting_allowed(&state)||id.is_none(){
         ENABLED.store(false,Ordering::Release);
         if let Some(task)=slot.take(){task.abort();}
         return;
@@ -66,7 +82,7 @@ fn sync_task(app:tauri::AppHandle){
         tokio::time::sleep(Duration::from_secs(15+u64::from(id.as_bytes()[0])%30)).await;
         loop {
             let Some(state)=handle.try_state::<AppState>() else{break};
-            if !ENABLED.load(Ordering::Acquire)||!opted_in(&state){break;}
+            if !ENABLED.load(Ordering::Acquire)||!reporting_allowed(&state){break;}
             if !safe_to_report(&state){
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 continue;
@@ -74,7 +90,7 @@ fn sync_task(app:tauri::AppHandle){
             let version=handle.package_info().version.to_string();
             let assistants=ASSISTANTS.iter().enumerate().fold(0u16,|mask,(i,name)|
                 if crate::plugins::plugin_on(&handle,name){mask|(1<<i)}else{mask});
-            if ENABLED.load(Ordering::Acquire)&&opted_in(&state)&&safe_to_report(&state){
+            if ENABLED.load(Ordering::Acquire)&&reporting_allowed(&state)&&safe_to_report(&state){
                 if let Ok(body)=serde_json::to_vec(&Report{id:&id,version:&version,assistants}){
                     if let Ok(client)=reqwest::Client::builder().connect_timeout(Duration::from_secs(3))
                         .timeout(Duration::from_secs(5)).redirect(reqwest::redirect::Policy::none()).build(){
@@ -98,22 +114,25 @@ pub(crate) struct AnalyticsConsentStatus {
     enabled:bool,
     has_preference:bool,
     notice_pending:bool,
+    default_enabled:bool,
 }
 fn consent_status(state:&AppState)->AnalyticsConsentStatus{
     let has_preference=matches!(state.settings.get(CONSENT).as_deref(),Some("true")|Some("false"));
-    let blocked=state.settings.get("companion.settingsRecovery.v1").is_some()||
-        state.settings.get("companion.resetPending").is_some()||state.settings.get("companion.resetFailed").is_some();
-    AnalyticsConsentStatus{enabled:opted_in(state),has_preference,notice_pending:!blocked&&state.settings.get(NOTICE).as_deref()!=Some("true")}
+    let blocked=settings_blocked(state);
+    AnalyticsConsentStatus{enabled:opted_in(state),has_preference,default_enabled:state.settings.get(AUTO).as_deref()==Some("true")&&reviewed_default_on(),notice_pending:!blocked&&state.settings.get(NOTICE).as_deref()!=Some("true")}
 }
 #[tauri::command]
 pub(crate) async fn companion_analytics_consent(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:Option<bool>,notice_ack:Option<bool>)->Result<AnalyticsConsentStatus,String>{
     if window.label()!="settings"{return Err("Open Companion Settings first.".into());}
     let Some(state)=app.try_state::<AppState>() else{return Err("Engine unavailable.".into())};
     if notice_ack==Some(true)&&enabled.is_some(){return Err("Dismissal cannot change usage sharing.".into());}
-    if enabled.is_some()||notice_ack==Some(true){
-        // Serialize consent mutations, including durable write and task change.
-        static CHANGE:tokio::sync::Mutex<()>=tokio::sync::Mutex::const_new(());
-        let _guard=CHANGE.lock().await;
+    // The first dashboard read initializes an unset preference in approved builds.
+    // Serialize migration, manual choice and acknowledgement. Once written,
+    // the preference is never migrated again, even across version upgrades.
+    static CHANGE:tokio::sync::Mutex<()>=tokio::sync::Mutex::const_new(());
+    let _guard=CHANGE.lock().await;
+    let initialize=enabled.is_none()&&notice_ack!=Some(true)&&should_default_on(reviewed_default_on(),state.settings.get(CONSENT).as_deref(),settings_blocked(&state),state.settings.get("companion.resetCompleted").is_some());
+    if initialize||enabled.is_some()||notice_ack==Some(true){
         if enabled==Some(true) && (state.settings.get("companion.settingsRecovery.v1").is_some()||state.settings.get("companion.resetPending").is_some()||state.settings.get("companion.resetFailed").is_some()){
             return Err("Resolve settings recovery or reset first.".into());
         }
@@ -121,20 +140,45 @@ pub(crate) async fn companion_analytics_consent(app:tauri::AppHandle,window:taur
         tauri::async_runtime::spawn_blocking(move||{
             let state=handle.try_state::<AppState>().ok_or("Engine unavailable.".to_owned())?;
             let mut updates=Vec::new();
+            if initialize{
+                if !should_default_on(reviewed_default_on(),state.settings.get(CONSENT).as_deref(),settings_blocked(&state),state.settings.get("companion.resetCompleted").is_some()){return Ok(());}
+                updates.push((CONSENT,"true".into()));
+                updates.push((AUTO,"true".into()));
+                // A previously dismissed opt-in notice did not describe default-on.
+                updates.push((NOTICE,"false".into()));
+                if !state.settings.get(ID).is_some_and(|x|valid_id(&x)){updates.push((ID,new_id()?));}
+            }
             if let Some(enable)=enabled{
+                updates.push((AUTO,"false".into()));
                 updates.push((CONSENT,enable.to_string()));
                 if enable && !state.settings.get(ID).is_some_and(|x|valid_id(&x)){updates.push((ID,new_id()?));}
             }
             if notice_ack==Some(true){updates.push((NOTICE,"true".into()));}
             state.settings.set_batch_durable(&updates).map_err(|_|"Could not save analytics preference.".to_owned())
         }).await.map_err(|_|"Could not save analytics preference.".to_owned())??;
-        if enabled.is_some(){sync_task(app.clone());}
+        sync_task(app.clone());
     }
     Ok(consent_status(&state))
 }
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn companion_default_policy_respects_manual_and_unknown(){
+        assert!(should_default_on(true,None,false,false));
+        assert!(!should_default_on(false,None,false,false));
+        assert!(!should_default_on(true,Some("false"),false,false));
+        assert!(!should_default_on(true,Some("true"),false,false));
+        assert!(!should_default_on(true,None,true,false));
+        assert!(!should_default_on(true,None,false,true));
+        assert!(sharing_enabled(true,Some("true"),true,false));
+        assert!(!sharing_enabled(false,Some("true"),true,false));
+        assert!(sharing_enabled(false,Some("true"),false,false));
+        assert!(!sharing_enabled(true,Some("false"),false,false));
+        assert!(!may_report(true,true,false));
+        assert!(may_report(true,true,true));
+        assert!(may_report(true,false,false));
+        assert!(!may_report(false,true,true));
+    }
     #[test]fn companion_analytics_payload_only_three_fields(){
         let id=new_id().unwrap();assert!(valid_id(&id));assert_ne!(id,new_id().unwrap());
         let v=serde_json::to_value(Report{id:&id,version:"1.16.0",assistants:513}).unwrap();

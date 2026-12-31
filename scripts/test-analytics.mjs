@@ -81,7 +81,12 @@ assert.match(ui,/analyticsConsent\(null,true\)/);
 assert.doesNotMatch(ui,/analyticsDecline|analyticsAccept|Continue without sharing/);
 assert.match(ui,/!analyticsState\?\.noticePending/);
 assert.match(ui,/event\.preventDefault\(\);void finishAnalyticsNotice\(\)/);
-assert.match(native,/if enabled\.is_some\(\)\{sync_task/);
+assert.match(native,/sync_task\(app\.clone\(\)\)/);
+assert.match(native,/option_env!\("MREZ_ANALYTICS_POLICY"\)/);
+assert.match(native,/reviewed && preference\.is_none\(\) && !blocked && !reset/);
+assert.match(native,/enabled && \(!automatic \|\| notice_ack\)/);
+assert.match(native,/updates\.push\(\(AUTO,"false"\.into\(\)\)\)/);
+assert.match(ui,/Usage Statistics is enabled by default/);
 assert.match(readFileSync(new URL("../native/companion_settings.rs",import.meta.url),"utf8"),/companion.analytics.optIn.v1".into\(\),"false"/);
 // Exercise the exact dismiss function with durable-write success/failure.
 const from=ui.indexOf("async function finishAnalyticsNotice()"),to=ui.indexOf("analyticsDismiss.onclick=",from);
