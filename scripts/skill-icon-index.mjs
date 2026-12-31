@@ -54,6 +54,8 @@ export function mergeSkillIcons(legacy,screenshots,catalog,upstreamIcons={},avai
   add(classAliases,c+"|"+name,file);
  }
  for(const [id,raw] of Object.entries(catalog)){
+  // Theostone procs are non-class catalogue IDs; use one shared artwork.
+  if(/^(?:theostone|godstone)\b/.test(normalizeSkillName(raw))&&available.has("theostone.webp")){byId[id]="theostone.webp";continue;}
   const c=catalogClass(id);if(!c||Object.hasOwn(byId,id))continue;
   const name=normalizeSkillName(raw),base=skillVariantBase(name),family=id.slice(0,4),map=byClassName[c]||{};
   // A rank suffix is not a distinct skill; require the plain name in the same family.
