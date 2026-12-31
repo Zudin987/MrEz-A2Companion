@@ -43,7 +43,7 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
  const middle=events.find(e=>e.id==="artifact"), nahma=events.find(e=>e.id==="boss-nahma"), outland=events.find(e=>e.id==="abyss-outland"), post=events.find(e=>e.id==="boss-post-siege");
  const group=[...events,...bosses].filter(e=>e.fixedBoss);
  assert.equal(group.length,4);assert.equal(post.members.length,6);assert.equal(nahma.members.length,2);assert.equal(middle.members.length,2);
- for(const e of group){assert.equal(e.minutes,5);assert(!e.serverStartOffsetMinutes&&!e.regionalStartOffsetMinutes);}
+ for(const e of group){assert.equal(e.minutes,3);assert(!e.serverStartOffsetMinutes&&!e.regionalStartOffsetMinutes);}
  assert.equal(outland.minutes,20);assert.equal(outland.scheduledWindowMinutes,20);
  assert.deepEqual(Array.from(outland.starts),[670,700,730,760,790,820,1210,1240,1270,1300,1330,1360,1390,1420]);
  const start=(e,server,from)=>new Date(logic.nextOf(e,logic.timezone(server),time(from),server).at).toISOString();
@@ -70,10 +70,11 @@ console.log('PASS new companion tools, regional time, UTC resets, local priority
     const spawn=logic.nextOf(e,z,from,server).at;
     assert.equal(logic.fixedBossState(logic.nextOf(e,z,spawn-1,server),spawn-1).active,false);
     const active=logic.fixedBossState(logic.nextOf(e,z,spawn,server),spawn);
-    assert.equal(active.label,"5m 00s");assert.equal(active.end,spawn+300000);
-    assert.equal(logic.fixedBossState(logic.nextOf(e,z,spawn+299999,server),spawn+299999).active,true);
-    const ended=logic.fixedBossState(logic.nextOf(e,z,spawn+300000,server),spawn+300000);
-    assert.equal(ended.active,false);assert(ended.at>spawn);
+    assert.equal(active.label,"");assert.equal(active.end,spawn+180000);
+    assert(logic.showReminder(active,spawn));
+    assert.equal(logic.fixedBossState(logic.nextOf(e,z,spawn+179999,server),spawn+179999).active,true);
+    const ended=logic.fixedBossState(logic.nextOf(e,z,spawn+180000,server),spawn+180000);
+    assert.equal(ended.active,false);assert(ended.at>spawn);assert(!logic.showReminder(ended,spawn+180000));
    }
   }
  }
@@ -337,7 +338,7 @@ for(const day of ["2026-12-10","2026-12-12"]){
   const before=expected-300000;
   const next=logic.nextOf(event,zone,before);
   assert.equal(next.at,expected,id+" Asia start");
-  assert.equal(next.end,expected+(id==="artifact"?1800000:300000),id+" duration");
+  assert.equal(next.end,expected+(id==="artifact"?1800000:180000),id+" duration");
   assert.equal(logic.reminderPhase(expected,before),"before");
   assert.equal(logic.reminderPhase(expected,expected),"start");
   assert.equal(logic.reminderPhase(expected,before-1000),null);
