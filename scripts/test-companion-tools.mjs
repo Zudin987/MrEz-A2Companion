@@ -380,8 +380,9 @@ for(const day of ["2027-01-01","2027-01-03"]){
 }
 console.log("PASS Asia Nahma Friday/Sunday schedule and server switching.");
 // Dec 30 Wednesday map screenshot: Kaira 18:00 MYT and Argo 21:30 MYT.
-const screenshotTime=time("2026-12-30T10:04:59Z");
+const screenshotTime=time("2026-12-30T10:02:59Z");
 assert.equal(logic.nextOf(events.find(e=>e.id==="boss-kaira"),zone,screenshotTime,1506).at,time("2026-12-30T10:00:00Z"));
+assert.equal(logic.nextOf(events.find(e=>e.id==="boss-kaira"),zone,time("2026-12-30T10:03:00Z"),1506).at,time("2026-12-30T13:00:00Z"));
 assert.equal(logic.nextOf(bosses.find(e=>e.id==="field:2001"),zone,screenshotTime,1506).at,time("2026-12-30T13:30:00Z"));
 const inv=events.find(e=>e.id==="invasion-elyos");const chance=logic.nextOf(inv,zone,now);const unconfirmed=logic.invasionState(inv,zone,chance.at+1000,null);assert.equal(unconfirmed.active,false);assert(unconfirmed.at>chance.at);const confirmed=logic.invasionState(inv,zone,chance.at+1000,{id:inv.id,at:chance.at,end:chance.at+180000});assert.equal(confirmed.active,true);assert.equal(confirmed.source,"Game confirmed");assert.equal(logic.invasionState(inv,zone,chance.at+180001,{id:inv.id,at:chance.at,end:chance.at+180000}).active,false);
 
