@@ -232,7 +232,7 @@ function render(list, now) {
     Companion.put(row.pin, pinned ? "Unpin" : "Pin");
     row.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${item.name}`);
     row.pin.setAttribute("aria-pressed", String(pinned));row.pin.title=pinned?"Unpin event; reminders follow your reminder settings":"Pin event for quick access and optional reminders";
-    Companion.put(row.time, state.label ?? TimerLogic.countdown(state.at, now));
+    Companion.put(row.time, item.fixedBoss&&state.active?"Scheduled spawn":state.label ?? TimerLogic.countdown(state.at, now));
     row.time.title = state.at ? when.format(state.at) : "";
     const age = state.seen ? ` · read ${TimerLogic.countdown(now + Math.max(0, now - state.seen), now)} ago` : "";
     const tp=EventArt.teleport(item,server);Companion.put(row.info, [item.area,tp?"TP "+tp:"", state.source + age].filter(Boolean).join(" · "));

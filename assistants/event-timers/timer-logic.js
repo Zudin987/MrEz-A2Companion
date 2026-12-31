@@ -77,7 +77,7 @@ const TimerLogic = (() => {
   // Fixed Abyss boss display window; reports never extend or shorten it.
   function fixedBossState(next,now){
     const active=next.at<=now&&now<next.end;
-    return {at:next.at,end:next.end,active,label:active?countdown(next.end,now):null,source:"Server schedule"};
+    return {at:next.at,end:next.end,active,label:active?"":null,source:"Server schedule"};
   }
   function migratePins(pins,items){
     const aliases={"artifact-middle":"artifact","boss-middle-nahma":"boss-nahma","boss-tamasa-argo-kaira":"boss-post-siege","boss-executor-tamasa":"boss-post-siege","boss-executor-argo":"boss-post-siege","boss-executor-kaira":"boss-post-siege","boss-middle-dramos":"boss-post-siege","boss-middle-ducal":"boss-post-siege","boss-middle-marakha":"boss-post-siege"};

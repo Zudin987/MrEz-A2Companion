@@ -30,18 +30,20 @@ async function settle(){for(let i=0;i<30;i++)await Promise.resolve();}
 }
 console.log("PASS overlay mode handoff waits for retry, refuses permanent failure and bounds retries");
 {
- const now=Date.parse("2026-12-31T12:00:00Z"),item={id:"boss-nahma",fixedBoss:true,days:[4],starts:[1260],minutes:5};
+ const now=Date.parse("2026-12-31T12:00:00Z"),item={id:"boss-nahma",fixedBoss:true,days:[4],starts:[1260],minutes:3};
  const tl=vm.runInNewContext(read("assistants/event-timers/timer-logic.js")+"\nTimerLogic");
  const local=new Map([["field:42",{state:"up",seen:now-1000}]]);
  const ctx=vm.createContext({mapBosses:new Set(),TimerLogic:tl,local,shared:new Map(),prefs:{community:false},game:true,server:1506});
  const source=read("assistants/event-timers/plugin.js");
  const timer=vm.runInContext(part(source,"function timer(item, now)","function star(item)")+"\ntimer",ctx);
- assert.equal(timer(item,now).label,"5m 00s");
+ assert.equal(timer(item,now).label,"");
+ assert.equal(timer(item,now-1000).label,null);
+ assert.equal(tl.countdown(timer(item,now-1000).at,now-1000),"0m 01s");
  local.set("field:42",{state:"dead",seen:now+1000});
  assert.equal(timer(item,now+1000).active,true);
- local.set("field:42",{state:"up",seen:now+299999});
- assert.equal(timer(item,now+299999).active,true);
- assert.equal(timer(item,now+300000).active,false);
+ local.set("field:42",{state:"up",seen:now+179999});
+ assert.equal(timer(item,now+179999).active,true);
+ assert.equal(timer(item,now+180000).active,false);
  const stale=tl.worldBoss({state:"up",seen:now-7200000},null,now,true);
  assert.equal(stale.label,"Last seen alive");assert.equal(tl.bossVisible(stale,now),false);
  assert.equal(tl.bossVisible(tl.worldBoss({state:"up",seen:now-1000},null,now,true),now),true);
