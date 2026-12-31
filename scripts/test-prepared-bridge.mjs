@@ -10,7 +10,7 @@ function harness(hello){
  const timers=new Map(),listeners=new Set(),messages=[],frames=[],failures=[];
  const context={
   window:{__TAURI__:{core:{invoke:async()=>hello,convertFileSrc:(_path,scheme)=>{assert.equal(scheme,'mrezplugin');return '/'}}},addEventListener:(n,fn)=>listeners.add(fn),removeEventListener:(n,fn)=>listeners.delete(fn)},
-  document:{createElement(){created++;return {contentWindow:{postMessage:m=>messages.push(m)},setAttribute(){},remove(){removed++}}}},
+  document:{createElement(){created++;return {contentWindow:{postMessage:m=>messages.push(m)},attributes:{},setAttribute(k,v){this.attributes[k]=v;},remove(){removed++}}}},
   setTimeout(fn){timers.set(++timerId,fn);return timerId},clearTimeout(id){timers.delete(id)},
   localStorage:{getItem:()=>null,setItem(){}},console
  };
@@ -27,7 +27,7 @@ const flood=harness({});
 for(let i=1;i<=300;i++)flood.bridge.receive({event:'decoded:example',seq:i,data:{}});
 assert.equal(flood.failures.length,1);flood.bridge.destroy();assert.equal(flood.timers.size,0);assert.equal(flood.listeners.size,0);
 const valid=harness({manifest:{permissions:['decoder:shop-map-loaded']},replay:[],run:'test',companionMap:1010,game:true});
-await valid.bridge.start();assert.equal(valid.created,1);assert.equal(valid.prepared,0);await valid.ready();await valid.ready();assert.equal(valid.prepared,1);
+await valid.bridge.start();assert.equal(valid.created,1);assert.equal(valid.frames[0].attributes.sandbox,"allow-scripts allow-downloads");assert.equal(valid.prepared,0);await valid.ready();await valid.ready();assert.equal(valid.prepared,1);
 assert(valid.messages.some(m=>m.event==='decoded:shop-map-loaded'&&m.data.map===1010),'Initial map snapshot missing');
 assert.equal(valid.timers.size,0);valid.bridge.destroy();assert.equal(valid.removed,1);assert.equal(valid.listeners.size,0);
 const timeout=harness({});for(const fn of timeout.timers.values())fn();

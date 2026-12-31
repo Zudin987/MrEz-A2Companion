@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
-const N=vm.runInNewContext(fs.readFileSync(new URL('../assistants/shared/navigation.js',import.meta.url),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout});
+const N=vm.runInNewContext(fs.readFileSync(new URL('../assistants/shared/navigation.js',import.meta.url),'utf8')+'\nDirectionNavigation',{setTimeout,clearTimeout,atob});
+// Compact native RGB transport: exact colors, malformed payload rejection.
+{
+ const rgb='AAAA////EjRW'.repeat(12288);
+ const decoded=N.unpackMinimap({rect:{width:2560,height:1440},rgb});
+ assert.equal(decoded.colors.length,192*192);
+ assert.deepEqual(Array.from(decoded.colors.slice(0,6)),[0,0xffffff,0x123456,0,0xffffff,0x123456]);
+ assert.equal(N.unpackMinimap({rgb:'bad'}),null);
+ assert.equal(N.unpackMinimap({rgb:'!'.repeat(192*192*4)}),null);
+}
 const now=10000,target={east:10,north:0,height:3,until:now+100};
 assert.equal(N.guidance(target,{},now).angle,90);
 assert.equal(N.guidance(target,{travel:{degrees:90,until:now+10}},now).angle,0);
@@ -120,16 +129,19 @@ console.log('PASS camera dropout retention, wrap smoothing and rediscovery hyste
  assert.equal(c.sample({degrees:240,confidence:.9},1136).degrees,240);
 }
 {
- let at=1000,seq=0;const timers=new Map();let opens=0,closes=0,sends=0;
+ let at=1000,seq=0;const timers=new Map();let opens=0,closes=0,sends=0,recoveries=0;
  const schedule=(fn,ms)=>{const id=++seq;timers.set(id,{fn,at:at+ms});return id;};
  const cancel=id=>timers.delete(id);
  const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
  const advance=async ms=>{at+=ms;for(const [id,t] of [...timers])if(t.at<=at&&timers.delete(id))t.fn();await settle();};
- const c=N.controller({widgets:{open:async()=>{opens++;},close:async()=>{closes++;},send:async()=>{sends++;}}},'navigation',{clock:()=>at,schedule,cancel});
- c.update({east:10,north:4,until:10000});await settle();assert.equal(opens,1);
- await advance(2500);assert.equal(closes,1);assert.equal(opens,2);
- c.ready();await settle();assert.equal(sends,1);
+ const c=N.controller({widgets:{open:async()=>{opens++;},close:async()=>{closes++;},recover:async()=>{recoveries++;},send:async()=>{sends++;}}},'navigation',{clock:()=>at,schedule,cancel});
+ c.update({east:10,north:4,until:10000});await settle();assert.equal(opens,1);assert.equal(sends,1,'send before ready via native cached delivery');
+ await advance(7000);assert.equal(recoveries,1);assert.equal(closes,0);assert.equal(opens,2);assert.equal(sends,2);
+ c.ready();await settle();assert.equal(sends,2);
  c.update(null);await settle();assert.equal(c.active(),false);assert.equal(timers.size,0);
+ // Native close retains its renderer. Reopen must publish without another startup ready.
+ c.update({east:24,north:36,height:8,until:at+30000,preview:true});await settle();assert.equal(opens,3);assert.equal(sends,4);
+ c.ready();await settle();c.update(null);await settle();assert.equal(timers.size,0);
 }
 console.log('PASS stale confidence, accessible target selection, heading coherence and missing-ready recovery');
 
@@ -293,6 +305,9 @@ console.log('PASS hybrid geometry, ambiguous edges, stationary camera rotation a
  }
  assert.equal(N.filledConeHeading(frame(0,180)),null,'Competing sectors rejected');
  assert.equal(N.filledConeHeading(frame(null)),null,'Terrain alone cannot create a heading');
+ assert.equal(N.stepConeHeading(frame(0,180)),null,'Competing step edges rejected');
+ assert.equal(N.stepConeHeading(frame(null)),null,'Terrain cannot create a step heading');
+ assert.ok(Math.abs(N.delta(N.stepConeHeading(frame(270)).degrees,270))<=5);
  console.log('PASS translucent filled cone detection and ambiguity rejection');
 }
 
@@ -408,6 +423,14 @@ console.log('PASS bounded cone optical flow, direct precedence, incoherent motio
  assert.ok(estimated&&Math.abs(estimated.x-10450)<15&&Math.abs(estimated.y-10300)<15);
  assert.equal(estimated.z,5,'screen translation never estimates height');
  assert.equal(t.current(estimated.until),null);
+ const stationary=N.terrainPosition(),stableFix=fix(10000,10000,1000);
+ assert.equal(stationary.sample(frame(0,0),1,1000,'roi',stableFix),null);
+ assert.equal(stationary.sample(frame(0,0),1,1100,'roi',stableFix),null);
+ const stable=stationary.sample(frame(0,0),1,1200,'roi',stableFix);
+ assert.ok(stable?.stationary&&!stationary.diagnostics().calibrated);
+ assert.equal(stable.x,stableFix.x);
+ assert.equal(stationary.sample(frame(3,0),1,1300,'roi',stableFix),null,'movement without calibrated scale invalidates stationary estimate');
+ assert.equal(stationary.sample(frame(3,0),1,1400,'roi',stableFix),null,'stopping elsewhere does not renew the old fix');
  assert.equal(t.sample(frame(0,0,12345),1,1600,'roi',fix(10300,10300,1300)),null,'scene change drops scale and position');
  assert.equal(t.sample(frame(9,6),1,1750,'resized',fix(10300,10300,1300)),null,'ROI changes require new anchor');
  assert.equal(N.guidance({...target,requireCamera:true},{},now),null);
