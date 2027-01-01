@@ -4,29 +4,33 @@ window.CompanionShopGrid=(()=>{
  const reference={x:118,y:35,w:182,h:16};
  const validRect=r=>r&&[r.x,r.y,r.width,r.height].every(Number.isFinite)&&r.width>=600&&r.height>=340;
  function calibration(rect,anchor,positions,dpi){
-  if(!validRect(rect)||!anchor||![anchor.x,anchor.y,anchor.w,anchor.h,dpi].every(Number.isFinite)||dpi<=0||dpi>8||anchor.w<88||anchor.w>312||anchor.h<7)return null;
+  if(!validRect(rect)||!anchor||![anchor.x,anchor.y,anchor.w,anchor.h,dpi].every(Number.isFinite)||dpi<=0||dpi>8||anchor.w<82||anchor.w>344||anchor.h<7)return null;
   const scale=Math.min(rect.width/2560,rect.height/1440);
   const x=rect.x+(rect.width-2560*scale)/2,y=rect.y+(rect.height-1440*scale)/2;
   const ratio=anchor.w/reference.w;
   // The timer's width supplies UI scale; its center supplies translation.
   // Do not extrapolate very small/large or strongly distorted signatures.
-  if(ratio<.5||ratio>1.45||Math.abs(anchor.h/reference.h-ratio)>.35)return null;
+  if(ratio<.5||ratio>1.8||Math.abs(anchor.h/reference.h-ratio)>.4)return null;
   const refX=640+(reference.x+reference.w/2)*3.2,refY=86.4+(reference.y+reference.h/2)*3.2;
   const cx=640+(anchor.x+anchor.w/2)*3.2,cy=86.4+(anchor.y+anchor.h/2)*3.2;
   const point=([px,py])=>({x:Math.round(x+scale*(cx+(px-refX)*ratio)),y:Math.round(y+scale*(cy+(py-refY)*ratio))});
   const left=point(positions[0]),right=point(positions[positions.length-1]);
-  if(left.x<rect.x||left.y<rect.y||right.x>=rect.x+rect.width||right.y>=rect.y+rect.height)return null;
-  return {left,right,dpi};
+  const requiresAnchors=left.x<rect.x||left.y<rect.y||right.x>=rect.x+rect.width||right.y>=rect.y+rect.height;
+  return {left,right,dpi,requiresAnchors};
  }
  const referenceCards=[[145,104],[247,127],[349,136],[451,136],[553,127],[655,104],[164,232],[267,251],[533,251],[636,232]];
  function predictedAnchors(anchor){
   if(!anchor||![anchor.x,anchor.y,anchor.w,anchor.h].every(Number.isFinite))return null;
-  const r=anchor.w/reference.w;
-  if(r<.5||r>1.45||Math.abs(anchor.h/reference.h-r)>.35)return null;
+  const timerRatio=anchor.w/reference.w;
+  if(timerRatio<.5||timerRatio>1.8||Math.abs(anchor.h/reference.h-timerRatio)>.4)return null;
+  // The card grid does not expand as quickly as the refresh timer at the
+  // largest UI settings. Keep sampling predictions inside the viewport, then
+  // fit independent X/Y scale and translation from the actual decorative pins.
+  const r=Math.min(timerRatio,1.2);
   const ox=200+reference.x+reference.w/2,oy=27+reference.y+reference.h/2;
   const cx=200+anchor.x+anchor.w/2,cy=27+anchor.y+anchor.h/2;
   const p=referenceCards.map(([x,y])=>[Math.round(cx+(x-ox)*r),Math.round(cy+(y-oy)*r)]);
-  return p.every(([x,y])=>x>=30&&x<=769&&y>=45&&y<=405)?p:null;
+  return p.every(([x,y])=>x>=8&&x<=792&&y>=8&&y<=442)?p:null;
  }
  function findAnchor(sample,expected,r){
   if(!sample||![sample.x,sample.y,sample.width,sample.height].every(Number.isInteger)||sample.x<0||sample.y<0||
@@ -45,7 +49,7 @@ window.CompanionShopGrid=(()=>{
   const maxRow=(x,y,xs,ys)=>{let best=0;for(const dy of ys){let s=0;for(const dx of xs)s+=read(x+dx,y+dy);best=Math.max(best,s/xs.length);}return best;};
   const maxColumn=(x,y,xs,ys)=>{let best=0;for(const dx of xs){let s=0;for(const dy of ys)s+=read(x+dx,y+dy);best=Math.max(best,s/ys.length);}return best;};
   const [cx,cy]=expected;let best=null;
-  for(let y=cy-13;y<=cy+13;y++)for(let x=cx-13;x<=cx+13;x++){
+  for(let y=cy-24;y<=cy+24;y++)for(let x=cx-24;x<=cx+24;x++){
    let glow=0;for(const dx of glowX)for(const dy of glowY)glow=Math.max(glow,read(x+dx,y+dy));
    if(glow<30)continue;
    const contrast=glow-avg(x,y,aroundX,glowY);if(contrast<16)continue;

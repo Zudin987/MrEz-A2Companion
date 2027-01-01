@@ -51,7 +51,9 @@ function realTimer(mode,rect,anchor){
  }
  return {rect,colors};
 }
-for(const anchor of [{"x":118,"y":35,"w":182,"h":16},{"x":146,"y":34,"w":126,"h":11},{"x":84,"y":28,"w":246,"h":22}]){
+for(const proportion of [.7,.75,.85,1,1.2,1.4,1.6,1.8]){
+ const w=182*proportion,h=16*proportion;
+ const anchor={x:Math.round(200-w/2),y:Math.round(27-h/2),w:Math.round(w),h:Math.max(6,Math.round(h))};
  const rect={x:0,y:0,width:2560,height:1440};
  assert.equal(vision.classify(realTimer("grid",rect,anchor)),"grid","real timer crop "+JSON.stringify(anchor));
  assert.notEqual(vision.classify(realTimer("purchase",rect,anchor)),"grid","dimmed real timer crop");
@@ -108,15 +110,19 @@ assert.equal(half.left.x,261);assert.equal(half.left.y,352);assert.equal(half.dp
 // Five in-game UI Proportion settings plus intermediate values. Both the
 // timer signature and card anchors scale together; calibration must not
 // mistake a valid HUD proportion for a DPI mismatch.
-for(const proportion of [.55,.7,.85,1,1.2]){
- const anchor={x:118*proportion,y:35*proportion,w:182*proportion,h:16*proportion};
+// UI proportions are centered around the timer, not scaled from the
+// capture's top-left corner. Include the previously failing extremes.
+for(const proportion of [.7,.75,.85,1,1.2,1.4,1.6,1.8]){
+ const w=182*proportion,h=16*proportion;
+ const anchor={x:Math.round(200-w/2),y:Math.round(27-h/2),w,h};
  const calibrated=grid.calibration({x:0,y:0,width:2560,height:1440},anchor,points,1);
  assert(calibrated, 'Black Cloud calibration at UI proportion '+proportion);
  const predicted=grid.predictedAnchors(anchor);
  assert(predicted&&predicted.length===10,'card anchors at UI proportion '+proportion);
- assert(predicted.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)&&x>=30&&x<=769&&y>=45&&y<=405),'card geometry at UI proportion '+proportion);
+ if(proportion>=1.4)assert.equal(calibrated.requiresAnchors,true,'large proportions must use measured card pins');
+ assert(predicted.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)&&x>=8&&x<=792&&y>=8&&y<=442),'card geometry at UI proportion '+proportion);
 }
-assert.equal(grid.predictedAnchors({x:118*1.4,y:35*1.4,w:182*1.4,h:16*1.4}),null,'reject card geometry outside the normalized capture');
+assert.equal(grid.predictedAnchors({x:200-182*1.9/2,y:27-16*1.9/2,w:182*1.9,h:16*1.9}),null,'reject geometry beyond the bounded capture');
 for(const d of [10,20,30,49,50,70]){assert.equal(grid.discount({discount:d}).value,d);assert.equal(grid.discount({discount:d}).featured,d>=50);}
 for(const card of [{discount:0},{discount:50,soldOut:true},{discount:101},{discount:"50"},{}])assert.equal(grid.discount(card),null);
 const model={dpi:1,points:points.map(([x,y])=>({x,y})),ownedFrame:{offsetX:24,offsetY:171,shade:{width:228,height:350,badgeX:24,badgeY:171,badgeWidth:195}}};
