@@ -144,6 +144,30 @@ for(const id of ['boss-telegraph','heal-alert','objective-tracker','black-cloud-
  console.log('PASS final packaged '+(voiceManifest.count*voiceManifest.packs.length)+' offline clips in four packs.');
  // Exercise the actual packaged speech admission logic, independently of OS audio.
  const speech=read(id,'plugin.js');
+ // Decode the same bytes on both the native and legacy WebView2 paths.
+ const decodeStart=speech.indexOf('function decodeVoiceBytes('),decodeEnd=speech.indexOf('function clipBuffer(',decodeStart);
+ assert(decodeStart>=0&&decodeEnd>decodeStart);
+ const encoded=Buffer.from([0,1,127,128,255]).toString('base64');
+ const decodeSource=speech.slice(decodeStart,decodeEnd)+'\n decodeVoiceBytes(input)';
+ const fromBase64=clip=>Uint8Array.from(Buffer.from(clip,'base64'));
+ const nativeBytes=vm.runInNewContext(decodeSource,{input:encoded,Uint8Array:{fromBase64}});
+ const fallbackBytes=vm.runInNewContext(decodeSource,{input:encoded,atob:clip=>Buffer.from(clip,'base64').toString('latin1')});
+ assert.deepEqual(Array.from(nativeBytes),[0,1,127,128,255]);
+ assert.deepEqual(Array.from(fallbackBytes),Array.from(nativeBytes));
+ const detachStart=speech.indexOf('function detachPlayback('),detachEnd=speech.indexOf('function stopVoice(',detachStart);
+ assert(detachStart>=0&&detachEnd>detachStart);
+ const disposal=vm.runInNewContext(speech.slice(detachStart,detachEnd)+`
+  const actions=[];
+  let playing={node:{onended:()=>{},disconnect(){actions.push('node-disconnect')},stop(){actions.push('stop')}},gain:{disconnect(){actions.push('gain-disconnect')}},utterance:{onstart:()=>{},onend:()=>{},onerror:()=>{}}};
+  const synth={cancel(){actions.push('cancel')}};
+  const slot=playing; const utterance=slot.utterance; const node=slot.node;
+  stopPlaying();
+  ({actions,cleared:playing===null&&slot.node===null&&slot.gain===null&&slot.utterance===null&&node.onended===null&&utterance.onend===null});
+ `);
+ assert(disposal.cleared);
+ assert.deepEqual(Array.from(disposal.actions),['node-disconnect','gain-disconnect','stop','cancel']);
+ console.log('PASS voice byte decoding parity and playback disposal.');
+
  assert(speech.includes('if (text === "Catch blue orbs. Block red.") text = "Catch blue orbs, Block red";'),'Ludra punctuation variant must use the regenerated clip');
  assert(speech.includes('stopVoice(); say(MC.preview, "low",()=>engine.canPreview(),true);'),'Play selected voice must use the shared catalogue phrase');
  assert(speech.includes('[clipId(MC.preview), clipId("Dodge."), clipId("Breath swipe. Dodge.")]'),'Warm the audition clip first');
