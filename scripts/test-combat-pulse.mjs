@@ -471,7 +471,7 @@ console.log("PASS independent party appearance, retained frequency, saved looks 
 }
 console.log("PASS scoped Personal and Party settings search");
 {
- const css=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.css",import.meta.url),"utf8");
+ const fs=await import("node:fs"),css=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.css",import.meta.url),"utf8");
  assert.match(css,/\.pulse-text\{[^}]*isolation:isolate/,"hit content owns an isolated stacking context");
  assert.match(css,/\.pulse-fx\{[^}]*z-index:-1/,"impact art stays behind damage content");
  assert.match(css,/\.pulse-burst\{[^}]*z-index:-1/,"impact particles stay behind damage content");
