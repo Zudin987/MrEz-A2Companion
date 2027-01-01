@@ -473,7 +473,7 @@ console.log("PASS scoped Personal and Party settings search");
 
 // Advanced custom filters and extended display durations are independently configurable.
 {
- const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);assert.equal(all.showFrontTag,true);assert.equal(all.showCriticalTag,false);assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");assert.equal(all.showFrontTag,true);assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");
+ const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);assert.equal(all.showFrontTag,true);assert.equal(all.showCriticalTag,false);assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");
  assert.equal(P.accepted({...hit,double:true},P.normalize({showDouble:false})),false);
  assert.equal(P.accepted({...hit,perfect:true},P.normalize({showPerfect:false})),false);
  assert.equal(P.accepted({...hit,front:true},P.normalize({showFront:false})),false);
@@ -487,6 +487,15 @@ console.log("PASS scoped Personal and Party settings search");
  assert.equal(P.hitDetails({...hit,front:true,back:true,crit:true,name:"Judgment Thunder"},detailPrefs),"FRONT | REAR | CRIT | Judgment Thunder");
  assert.equal(P.hitDetails({...hit,front:true,back:true,crit:true,name:"Judgment Thunder"},P.normalize({showFrontTag:false,showBackTag:false,showCriticalTag:false})),"Judgment Thunder");
  assert.equal(P.hitDetails({...hit,dot:true,summon:true,shieldBlock:true,parry:true,perfectBlock:true},P.normalize()),"SHIELD BLOCK · PARRY · PERFECT BLOCK · DoT · SUMMON · Skill 1");
+ const aggregate=new P.SkillTotals(),baseHit={...hit,skill:88,target:9,amount:20000};
+ aggregate.observe({...baseHit,front:true},1000,60000);
+ aggregate.observe({...baseHit,back:true,double:true},1100,60000);
+ const aggregateResult=aggregate.observe({...baseHit,perfect:true},1200,60000);
+ assert.equal(aggregateResult.front,true);assert.equal(aggregateResult.back,true);assert.equal(aggregateResult.double,true);assert.equal(aggregateResult.perfect,true);
+ const combined=new P.HitBuffer(),combinedPrefs=P.normalize({group:"Combined"});
+ combined.push({...baseHit,front:true},combinedPrefs,1000);combined.push({...baseHit,back:true},combinedPrefs,1020);
+ const combinedResult=combined.flush(combinedPrefs,1200)[0];
+ assert.equal(combinedResult.front,true);assert.equal(combinedResult.back,true);
  assert.equal(P.desiredDetailSize(P.normalize({scale:100,detailFontSize:60})),14);
  assert.equal(P.accepted({...hit,back:true},P.normalize({showBack:false})),false);
  assert.equal(P.accepted({...hit,shieldBlock:true},P.normalize({showShieldBlock:false})),false);
