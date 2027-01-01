@@ -1,4 +1,26 @@
 {
+  "1.16.5": [
+    {
+      "where": "Cleric Helper",
+      "change": "New floating class cards with adjustable size and spacing, plus low-HP warnings, optional sounds and settings search."
+    },
+    {
+      "where": "Combat Pulse",
+      "change": "Organized Advanced Custom settings, skill-name discovery, include/exclude filters, longer durations and corrected PvP tracking."
+    },
+    {
+      "where": "DPS Meter",
+      "change": "Improved Ludra force tracking, including Brawler, and excluded damage dealt by NPCs to NPCs."
+    },
+    {
+      "where": "Hidden Cube & Black Cloud",
+      "change": "Updated radar tracking and improved overlay detection at different game UI proportions."
+    },
+    {
+      "where": "Companion",
+      "change": "Reduced background workload and improved overlay, notification and usage statistics reliability."
+    }
+  ],
   "1.16.4": [
     {
       "where": "DPS Meter",
