@@ -64,13 +64,16 @@ append('heal-alert','smart-design.css',[
 ].join('\n'));
 append('black-cloud-cards','shop-style.css',[
  '.card-overlay .badge{border-radius:6px;box-shadow:inset 0 1px var(--badge-accent)}',
+ '.card-overlay{container-type:inline-size;--shop-ui-scale:clamp(.72,calc(100cqw / 720),1.55)}',
+ '.card-overlay .badge{font-size:clamp(9px,calc(11px * var(--shop-ui-scale)),16px);padding:clamp(2px,calc(3px * var(--shop-ui-scale)),5px) clamp(5px,calc(7px * var(--shop-ui-scale)),10px)}',
+ '.card-overlay .badge-tip,.card-overlay .stone-effect{font-size:clamp(9px,calc(10px * var(--shop-ui-scale)),14px);line-height:1.2}',
  '.card-overlay .badge-tip{font-weight:700}',
  '.card-overlay .stone-heading{gap:3px}',
  '.card-overlay .badge.pve-recommend .stone-effect,.card-overlay .badge.pvp-recommend .stone-effect{overflow-wrap:anywhere;text-wrap:balance}',
  '.card-overlay .shop-close{border-radius:6px;background:#26251f;color:#f4d9a2;border-color:#b99a62}'
 ].join('\n'));
 append('hidden-cube-radar','cube-style.css',[
- '#radar-card{background:rgb(17 21 28 / var(--radar-background-opacity,1));border-color:rgb(128 112 82 / var(--radar-background-opacity,1));border-radius:9px;grid-template-rows:26px 172px minmax(26px,1fr) auto auto}',
+ '#radar-card{container-type:size;--radar-ui-scale:clamp(.72,calc(100cqh / 220),1.6);background:rgb(17 21 28 / var(--radar-background-opacity,1));border-color:rgb(128 112 82 / var(--radar-background-opacity,1));border-radius:9px;grid-template-rows:26px 172px minmax(26px,1fr) auto auto}',
  '#radar-card.compact{height:auto;min-height:0;grid-template-rows:26px minmax(30px,auto) auto auto;gap:5px;padding:8px 10px}',
  '#radar-card.waiting{height:auto;grid-template-rows:26px auto auto auto}',
  '#radar-title{overflow:hidden;text-overflow:ellipsis;min-width:0}',
@@ -79,7 +82,10 @@ append('hidden-cube-radar','cube-style.css',[
  '#bag-keys{font-size:11px;line-height:1.25;overflow-wrap:anywhere;margin:0}',
  '#readout{padding-top:4px}#distance{font-size:21px;font-variant-numeric:tabular-nums}',
  '#dismiss{border-radius:5px;background:transparent}#dismiss:hover{background:#ffffff18}#dismiss:focus-visible{outline:2px solid #dec18a;outline-offset:1px}',
- '#distance,#readout{font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}'
+ '#distance,#readout{font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}',
+ '#radar-card #distance{font-size:clamp(14px,calc(21px * var(--radar-ui-scale)),30px)}',
+ '#radar-card #cube-keys span,#radar-card #bag-keys{font-size:clamp(9px,calc(11px * var(--radar-ui-scale)),15px)}',
+ '#radar-card #scope{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}'
 ].join('\n'));
 change('hidden-cube-radar','widget.js',s=>once(s,'card.classList.toggle("waiting", !positioned);','card.classList.toggle("waiting", !positioned);\n      card.classList.toggle("compact", Boolean(state.compact));'));
 change('hidden-cube-radar','panel.js',s=>once(s,'setText("status", status);\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));','setText("status", status);\n    const test=$("test-alert");test.disabled=!preferences.enabled||!state.running||paused;test.title=paused?"Radar tests are paused in Abyss. Leave Abyss to test.":!state.running?"Start AION 2 to test the radar.":!preferences.enabled?"Enable live cube detection first.":"";\n    $("status").classList.toggle("armed", state.running && !paused && Boolean(keys?.regular));'));
