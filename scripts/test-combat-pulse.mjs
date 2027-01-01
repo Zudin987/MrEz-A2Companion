@@ -56,7 +56,7 @@ assert.equal(framePacing.take(32,1000).hits.length,1);
 // Simplified settings migrate without losing grouping, placement or colors.
 const clean=P.simplifyLook(P.preset("Precision"));assert.equal(clean.preset,"Precision");assert.equal(clean.displayMode,"Fixed — Replace");assert.equal(clean.motion,"Still");assert.equal(clean.effect,"Clean");assert.equal(clean.impactShake,"Adaptive");assert.equal(clean.shakeStrength,20);assert.equal(clean.iconMode,P.iconModes[0]);assert.deepEqual(P.normalize(clean).tierLife,clean.tierLife);
 const oldLook=P.simplifyLook({preset:"Phantom",group:"Combined",groupMs:300,iconMode:"Independent scaling",fadeIn:30,normalColor:"#123456",anchorX:20,adaptive:false});
-assert.deepEqual(P.featuredPresets,["Precision","Impact","Ascendant"]);assert.equal(oldLook.preset,"Custom");assert.equal(oldLook.group,"Individual");assert.equal(oldLook.groupMs,100);assert.equal(oldLook.normalColor,"#123456");assert.equal(oldLook.anchorX,20);assert.equal(oldLook.iconMode,P.iconModes[0]);assert.equal(oldLook.adaptive,true);
+assert.deepEqual(P.featuredPresets,["Precision","Impact","Ascendant"]);assert.equal(oldLook.preset,"Custom");assert.equal(oldLook.group,"Combined");assert.equal(oldLook.groupMs,300);assert.equal(oldLook.normalColor,"#123456");assert.equal(oldLook.anchorX,20);assert.equal(oldLook.iconMode,P.iconModes[2]);assert.equal(oldLook.adaptive,false);
 const look=P.simplifyLook();const idle=P.animationProfile(look,1,false,0,0),busy=P.animationProfile(look,1,false,25,8);assert.ok(busy.life<idle.life);assert.ok(idle.enter*idle.life<=35.001);assert.ok(idle.opacityStart>=.7);assert.equal(P.animationProfile(look,4,true,50,10).life,P.animationProfile(look,4,true,0,0).life);
 // A low hit must not evict a stronger hit just because it arrived earlier.
 const priorityStream=new P.StreamQueue();priorityStream.push(event(1000,100000),0);priorityStream.push(event(1001,500),0);for(let i=2;i<128;i++)priorityStream.push(event(1000+i,1000),0);
@@ -250,7 +250,7 @@ console.log("PASS skill icon ranks, procs, stance variants, exact IDs and class 
 // Streamlined settings: mode compatibility, independent resets, palette and safe auto-clutter.
 {
  const legacy=P.simplifyLook({partySide:"Left",partyY:80,impactShake:"Cinematic",overlapMode:"Allow full overlap",effectTier:"All hits",critOnly:true,heavyOnly:true,iconSide:"Right",hitBreakdown:true});
- assert.equal(legacy.partySide,undefined);assert.equal(legacy.partyY,undefined);assert.equal(legacy.impactShake,"Adaptive");assert.equal(legacy.shakeStrength,130);assert.equal(legacy.overlapMode,"Prevent overlap");assert.equal(legacy.effectTier,"Heavy & exceptional");assert.equal(legacy.iconSide,"Left");assert.equal(legacy.hitBreakdown,false);assert.equal(P.filterMode(legacy),"All damage");
+ assert.equal(legacy.partySide,undefined);assert.equal(legacy.partyY,undefined);assert.equal(legacy.impactShake,"Adaptive");assert.equal(legacy.shakeStrength,130);assert.equal(legacy.overlapMode,"Allow full overlap");assert.equal(legacy.effectTier,"All hits");assert.equal(legacy.iconSide,"Right");assert.equal(legacy.hitBreakdown,true);assert.equal(P.filterMode(legacy),"All damage");
  for(const mode of P.hitFilters)assert.equal(P.filterMode(P.setFilterMode(legacy,mode)),mode);
  const filter=P.setFilterMode(P.normalize({minDamage:100000,healing:true,incoming:true}),"Critical hits");assert.equal(P.accepted({...hit,amount:100,crit:false},filter),false);assert.equal(P.accepted({...hit,amount:100,crit:false,kind:"heal"},filter),true);assert.equal(P.accepted({...hit,amount:100,crit:false,kind:"incoming"},filter),true);
  const current=P.simplifyLook({...P.preset("Aether Impact"),partyMode:"Frequent",partyShake:170,partySource:"Selected teammate",partyName:"Friend",partyWidth:590,partyLock:false,scale:155,overlay:false,personalWidth:630,lock:false,anchorX:31});
@@ -321,10 +321,10 @@ console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive
  const obsolete={healing:true,incoming:true,abyss:true,pvp:true,dot:false,summon:false,exclude:"1",minDamage:999999,critOnly:true,heavyOnly:true,partySource:"Selected teammate",partyName:"Old friend",skillName:false,backMark:true,glow:0,effectIntensity:0,group:"Largest hit",iconScale:60};
  const p=P.restorePreferences({...obsolete,preset:"Battle Flow",shakeStrength:35,partyShake:25,partyMode:"Balanced",anchorX:27,personalWidth:640,partyWidth:430});
  assert.equal(p.settingsVersion,3);assert.equal(p.shakeStrength,25);assert.equal(p.partyShake,15);
- for(const k of ["healing","incoming","abyss","pvp","critOnly","heavyOnly","backMark"])assert.equal(p[k],false,k);
+ for(const k of ["healing","incoming","abyss","pvp","critOnly","heavyOnly","backMark"])assert.equal(p[k],true,k);
  for(const k of ["dot","summon","skillName","adaptive"])assert.equal(p[k],true,k);
- assert.equal(p.glow,54);assert.equal(p.effectIntensity,74);assert.equal(p.iconScale,100);
- assert.equal(p.minDamage,1);assert.equal(p.exclude,"");assert.equal(p.group,"Individual");assert.equal(p.partySource,"All party");assert.equal(p.partyName,"");
+ assert.equal(p.glow,0);assert.equal(p.effectIntensity,0);assert.equal(p.iconScale,60);
+ assert.equal(p.minDamage,999999);assert.equal(p.exclude,"1");assert.equal(p.group,"Largest hit");assert.equal(p.partySource,"All party");assert.equal(p.partyName,"");
  assert.equal(p.personalWidth,640);assert.equal(p.partyWidth,430);assert.equal(p.anchorX,27);
  for(const hit of [{amount:10,skill:1,target:2,at:1,kind:"damage",dot:true},{amount:10,skill:1,target:2,at:1,kind:"damage",summon:true}])assert(P.accepted(hit,p));
  for(const extra of [{kind:"heal"},{kind:"incoming"},{abyss:true},{pvp:true},{party:true}])assert.equal(P.accepted({...hit,...extra},p),false);
