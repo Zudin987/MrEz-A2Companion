@@ -15,8 +15,8 @@ window.CompanionShopGrid=(()=>{
   const cx=640+(anchor.x+anchor.w/2)*3.2,cy=86.4+(anchor.y+anchor.h/2)*3.2;
   const point=([px,py])=>({x:Math.round(x+scale*(cx+(px-refX)*ratio)),y:Math.round(y+scale*(cy+(py-refY)*ratio))});
   const left=point(positions[0]),right=point(positions[positions.length-1]);
-  if(left.x<rect.x||left.y<rect.y||right.x>=rect.x+rect.width||right.y>=rect.y+rect.height)return null;
-  return {left,right,dpi};
+  const requiresAnchors=left.x<rect.x||left.y<rect.y||right.x>=rect.x+rect.width||right.y>=rect.y+rect.height;
+  return {left,right,dpi,requiresAnchors};
  }
  const referenceCards=[[145,104],[247,127],[349,136],[451,136],[553,127],[655,104],[164,232],[267,251],[533,251],[636,232]];
  function predictedAnchors(anchor){
