@@ -119,6 +119,7 @@ for(const proportion of [.7,.75,.85,1,1.2,1.4,1.6,1.8]){
  assert(calibrated, 'Black Cloud calibration at UI proportion '+proportion);
  const predicted=grid.predictedAnchors(anchor);
  assert(predicted&&predicted.length===10,'card anchors at UI proportion '+proportion);
+ if(proportion>=1.4)assert.equal(calibrated.requiresAnchors,true,'large proportions must use measured card pins');
  assert(predicted.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)&&x>=8&&x<=792&&y>=8&&y<=442),'card geometry at UI proportion '+proportion);
 }
 assert.equal(grid.predictedAnchors({x:200-182*1.9/2,y:27-16*1.9/2,w:182*1.9,h:16*1.9}),null,'reject geometry beyond the bounded capture');
