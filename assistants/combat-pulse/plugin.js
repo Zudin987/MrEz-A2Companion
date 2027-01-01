@@ -187,10 +187,12 @@ for(const [index,name] of tabs.entries()){
   for(const key of keys.filter(k=>!colorKeys.includes(k)))control(grid,specs.get(key));
   if(title==="Appearance"){const custom=document.createElement("details"),summary=document.createElement("summary"),colors=document.createElement("div");custom.id=name==="Personal"?"personal-colors":"party-colors";summary.textContent="Custom colors";colors.className="pulse-settings";custom.className="pulse-color-details";custom.open=false;custom.append(summary,colors);grid.append(custom);for(const key of colorKeys)control(colors,specs.get(key));}
  }
+ if(name!=="Advanced Custom"){
  const prefix=name==="Personal"?"pulse-custom":"party-custom",custom=document.createElement("details");custom.className="pulse-group pulse-custom";custom.innerHTML='<summary>Saved looks</summary><div class="pulse-custom-row"><input id="'+prefix+'-name" maxlength="32" placeholder="Look name" aria-label="Look name"><button type="button" id="'+prefix+'-save">Save current</button></div><div class="pulse-custom-row"><select id="'+prefix+'-list" aria-label="Saved looks"></select><button type="button" id="'+prefix+'-load">Apply</button><button type="button" id="'+prefix+'-rename">Rename</button><button type="button" id="'+prefix+'-delete">Delete</button></div>';section.append(custom);
  const footer=document.createElement("div"),reset=document.createElement("button");footer.className="pulse-channel-footer";reset.type="button";reset.id=name==="Personal"?"reset-personal":"reset-party";reset.textContent=name==="Personal"?"Reset personal settings":"Reset party settings";
  reset.onclick=()=>{if(!ready)return;prefs=P.resetChannel(prefs,name==="Personal"?"personal":"party");update();clearPreviewQueue();engine.clear();void save(prefs);send();if(visible)sample(true);};
  footer.append(reset);section.append(footer);
+ }
  $("panels").append(section);panels.set(name,section);
 }
 const shared=group($("pulse-shared"),...groups.Shared[0].slice(0,2));control(shared,schema.Shared[0]);
