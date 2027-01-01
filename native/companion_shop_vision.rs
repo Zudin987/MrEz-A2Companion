@@ -397,7 +397,6 @@ pub(crate) fn fit_cube_navigation(window: &tauri::WebviewWindow) {
 #[tauri::command]
 pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:String,names:Vec<String>,manual:Option<Vec<[f64;4]>>) -> Result<Option<serde_json::Value>,String> {
     if window.label()!="settings" || plugin!="cleric-helper" || !super::plugin_on(window.app_handle(),&plugin) {return Err("Party alignment unavailable".into());}
-    if super::companion_memory::pressured(){return Ok(Some(serde_json::json!({"diagnostic":"Memory pressure paused native party detection. It will resume automatically."})));}
     if names.len()>5 || names.iter().any(|n|n.is_empty()||n.chars().count()>48) {return Ok(None);}
     if names.is_empty()&&manual.is_some(){return Ok(None);}
     if manual.as_ref().is_some_and(|v|v.len()!=names.len() || v.iter().any(|r|r.iter().any(|n|!n.is_finite()||*n<0.0||*n>1.0)||r[2]<=0.0||r[3]<=0.0||r[0]+r[2]>1.0||r[1]+r[3]>1.0)){return Ok(None);}
@@ -407,7 +406,7 @@ pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:St
         use std::time::{Duration,Instant};
         static LAST:Mutex<Option<Instant>>=Mutex::new(None);
         static BUSY:AtomicBool=AtomicBool::new(false);
-        {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();if last.is_some_and(|t|now.duration_since(t)<Duration::from_millis(750)){return Ok(None);}*last=Some(now);}
+        {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();let interval=if super::companion_memory::pressured(){Duration::from_millis(1400)}else{Duration::from_millis(750)};if last.is_some_and(|t|now.duration_since(t)<interval){return Ok(None);}*last=Some(now);}
         let Some(permit)=CapturePermit::acquire(&BUSY) else{return Ok(None)};
         // Cache geometry only (never pixels). A failed verification invalidates
         // the crop and the next eligible observation searches the full client.
@@ -417,7 +416,6 @@ pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:St
             use serde_json::json;
             let _permit=permit;
             if !super::plugin_on(window.app_handle(),&plugin){return Some(json!({"diagnostic":"Cleric Helper was disabled during alignment."}));}
-            if super::companion_memory::pressured(){return Some(json!({"diagnostic":"Memory pressure paused native party detection. It will resume automatically."}));}
             // Report focus separately from capture and OCR so a missing overlay
             // is actionable instead of looking like a silent alignment failure.
             let foreground=unsafe{windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow()};
