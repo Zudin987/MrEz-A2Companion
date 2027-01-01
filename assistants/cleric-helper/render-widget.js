@@ -1,3 +1,4 @@
+let resizing=null;
 const hud=document.querySelector(".hud"),MAX_ROWS=5,MAX_NAME=48,tiles=new Map();
 const HEALTH_TEXT={dead:"☠",alive:"",unknown:"?"};
 function opacity(v){const n=Number(v);return Number.isFinite(n)?Math.max(20,Math.min(100,n)):90;}
@@ -17,7 +18,6 @@ a2.on("widget",v=>{const rows=Array.isArray(v?.rows)?v.rows.slice(0,MAX_ROWS):[]
  hud.style.gap=(v?.gap||8)+"px";
  hud.style.setProperty?.("--glass",String((v?.glass??65)/100));
  hud.style.opacity=String(opacity(v?.opacity)/100);hud.hidden=ordered.length===0;});
-let resizing=null;
 a2.on("locked",locked=>{
  hud.classList.toggle("locked",locked===true);
  if(locked)resizing=null;
@@ -30,7 +30,7 @@ hud.addEventListener?.("pointerdown",event=>{
  resizing={x:event.screenX,width:card.getBoundingClientRect().width,count:tiles.size,id:event.pointerId};
 });
 hud.addEventListener?.("pointermove",event=>{
- if(!resizing)return;
+ if(!resizing||event.pointerId!==resizing.id)return;
  event.stopImmediatePropagation();
  const width=resizing.width+(event.screenX-resizing.x)/resizing.count;
  const scale=Math.max(50,Math.min(150,Math.round(width/7)*5));
@@ -39,7 +39,8 @@ hud.addEventListener?.("pointermove",event=>{
   hud.style.fontSize=14*scale/100+"px";
  }
 });
-hud.addEventListener?.("pointerup",()=>{
+hud.addEventListener?.("pointerup",event=>{
+ if(event.pointerId!==resizing?.id)return;
  const scale=resizing?.scale;
  resizing=null;
  if(scale)a2.widget.post({cardScale:scale}).catch(()=>{});
