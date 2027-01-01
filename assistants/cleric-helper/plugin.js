@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const defaults={overlay:false,lock:false,opacity:90,scale:100,gap:8,glass:65,healEnabled:true,healThreshold:50,healBlink:true,healAudio:false,healNearby:true,healSound:'chime',healPhrase:'Teammate needs healing',healClip:'',healClipName:''};
-let prefs={...defaults},rows=[],ready=false,timer=0,previewTimer=0,previewRequested=false;
+let prefs={...defaults},rows=[],ready=false,timer=0,previewTimer=0,previewRequested=false,wasInDungeon=false,endedDungeon=false;
 const feedback=s=>{$("feedback").textContent=s;};
 const overlay=Companion.overlay("party",{width:744,height:92},feedback);
 const save=Companion.preference(v=>a2.storage.set("appearance",v),$("save-status"));
@@ -61,7 +61,7 @@ function clearRows(){clearTimeout(timer);timer=0;rows=[];episodes.clear();stopSo
 function stopPreview(){if(!previewTimer)return;clearTimeout(previewTimer);previewTimer=0;$("preview").textContent="Preview / position";$("preview-status").textContent="Preview ended. Panel position is saved automatically.";render();}
 function startPreview(){if(!ready){previewRequested=true;return;}if(previewTimer){stopPreview();return;}if(prefs.lock){$("preview-status").textContent="Unlock the panel before dragging.";return;}if(rows.length&&prefs.overlay){$("preview-status").textContent="Live party panel is already visible. Drag it to move.";return;}previewTimer=setTimeout(stopPreview,30000);$("preview").textContent="Close preview";$("preview-status").textContent="Drag the sample party panel to move it. Drag its right edge to resize. Preview closes after 30 seconds.";render();}
 $("preview").onclick=startPreview;a2.on("companionTask",task=>{if(task==="preview")startPreview();});a2.on("companionPreview",v=>{if(v===true&&!previewTimer)startPreview();});
-a2.on("clericRoster",data=>{rows=(Array.isArray(data)?data:Array.isArray(data?.rows)?data.rows:[]).slice(0,4);if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;if(!rows.length){episodes.clear();stopSound();}updateEpisodes(true);render();});
+a2.on("clericRoster",data=>{const inDungeon=data?.inDungeon===true;if(wasInDungeon&&!inDungeon){endedDungeon=true;clearRows();}if(inDungeon)endedDungeon=false;wasInDungeon=inDungeon;if(endedDungeon&&!inDungeon){if(rows.length)clearRows();return;}rows=(Array.isArray(data)?data:Array.isArray(data?.rows)?data.rows:[]).slice(0,4);if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;if(!rows.length){episodes.clear();stopSound();}updateEpisodes(true);render();});
 a2.on("game",data=>{if(data?.running===false)clearRows();});
 $("overlay").onchange=()=>{prefs.overlay=$("overlay").checked;if(!prefs.overlay)stopSound();updateEpisodes(false);void save({...prefs});render();};
 $("opacity").oninput=()=>{prefs.opacity=Number($("opacity").value);$("percent").textContent=prefs.opacity+"%";render();};$("opacity").onchange=()=>void save({...prefs});
