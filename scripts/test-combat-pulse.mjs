@@ -480,7 +480,7 @@ console.log("PASS impact effects render behind damage text, icons and detail lab
 
 // Advanced custom filters and extended display durations are independently configurable.
 {
- const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);assert.equal(all.showFrontTag,true);assert.equal(all.showCriticalTag,false);assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");
+ const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);const tagKeys=["showFrontTag","showBackTag","showCriticalTag","showDoubleTag","showPerfectTag","showDotTag","showSummonTag","showShieldBlockTag","showParryTag","showPerfectBlockTag"];for(const k of tagKeys){assert.equal(all[k],false,k+" is opt-in");assert.equal(P.preset("Impact")[k],false);assert.equal(P.restorePreferences({settingsVersion:3,[k]:true})[k],true);assert.equal(P.selectLook({[k]:true},"Precision")[k],true);assert.equal(P.resetChannel({[k]:true},"personal")[k],false);}assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");
  assert.equal(P.accepted({...hit,double:true},P.normalize({showDouble:false})),false);
  assert.equal(P.accepted({...hit,perfect:true},P.normalize({showPerfect:false})),false);
  assert.equal(P.accepted({...hit,front:true},P.normalize({showFront:false})),false);
@@ -493,7 +493,10 @@ console.log("PASS impact effects render behind damage text, icons and detail lab
  const detailPrefs=P.normalize({showFrontTag:true,frontTagText:"FRONT",showBackTag:true,backTagText:"REAR",showCriticalTag:true,criticalTagText:"CRIT",detailSeparator:" | "});
  assert.equal(P.hitDetails({...hit,front:true,back:true,crit:true,name:"Judgment Thunder"},detailPrefs),"FRONT | REAR | CRIT | Judgment Thunder");
  assert.equal(P.hitDetails({...hit,front:true,back:true,crit:true,name:"Judgment Thunder"},P.normalize({showFrontTag:false,showBackTag:false,showCriticalTag:false})),"Judgment Thunder");
- assert.equal(P.hitDetails({...hit,dot:true,summon:true,shieldBlock:true,parry:true,perfectBlock:true},P.normalize()),"SHIELD BLOCK · PARRY · PERFECT BLOCK · DoT · SUMMON · Skill 1");
+ const taggedHit={...hit,front:true,back:true,crit:true,double:true,perfect:true,dot:true,summon:true,shieldBlock:true,parry:true,perfectBlock:true};
+ assert.equal(P.hitDetails(taggedHit,P.normalize()),"Skill 1");
+ assert.equal(P.hitDetails(taggedHit,P.normalize({skillName:false})),"");
+ assert.equal(P.hitDetails(taggedHit,P.normalize(Object.fromEntries(tagKeys.map(k=>[k,true])))),"FRONT ATTACK · BACK ATTACK · CRITICAL · DOUBLE · PERFECT · SHIELD BLOCK · PARRY · PERFECT BLOCK · DoT · SUMMON · Skill 1");
  const aggregate=new P.SkillTotals(),baseHit={...hit,skill:88,target:9,amount:20000};
  aggregate.observe({...baseHit,front:true},1000,60000);
  aggregate.observe({...baseHit,back:true,double:true},1100,60000);

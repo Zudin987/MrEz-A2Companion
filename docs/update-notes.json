@@ -1,4 +1,18 @@
 {
+  "1.16.6": [
+    {
+      "where": "Combat Pulse",
+      "change": "Optional hit-detail labels are off by default. Enable and customize individual labels in Advanced Custom → Hit details."
+    },
+    {
+      "where": "Cleric Helper",
+      "change": "Clearer party status cards, configurable alert volume, and a dedicated custom audio file picker."
+    },
+    {
+      "where": "Hidden Cube",
+      "change": "Softer, smaller floating navigation guide."
+    }
+  ],
   "1.16.5": [
     {
       "where": "Cleric Helper",

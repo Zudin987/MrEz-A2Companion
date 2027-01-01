@@ -1611,14 +1611,16 @@ try{
      assert.equal(await frame.locator('#pulse-'+key).isVisible(),keys.includes(key)&&enabled,category+': '+key);
     }
     if(category==='Hit details'){
-     const criticalSwitch=frame.locator('#pulse-showCriticalTag'),criticalText=frame.locator('#pulse-criticalTagText');
-     assert.equal(await criticalSwitch.isChecked(),false,'Critical detail label defaults off to avoid duplicate critical markers');
-     assert(await criticalText.isHidden(),'Disabled critical label hides its text field');
-     await criticalSwitch.check();
-     assert(await criticalText.isVisible(),'Enabling critical label reveals its text field');
-     assert(await criticalText.isEnabled(),'Enabled critical label text is editable');
-     await criticalSwitch.uncheck();
-     assert(await criticalText.isHidden(),'Disabling critical label hides its text field again');
+     for(const key of keys.filter(k=>k.endsWith('TagText'))){
+      const switchKey='show'+key[0].toUpperCase()+key.slice(1,-4);
+      const toggle=frame.locator('#pulse-'+switchKey),label=frame.locator('#pulse-'+key);
+      assert.equal(await toggle.isChecked(),false,switchKey+' defaults off');
+      assert(await label.isHidden(),key+' hides while disabled');
+      await toggle.check();
+      assert(await label.isVisible()&&await label.isEnabled(),key+' is visible and editable when enabled');
+      await toggle.uncheck();
+      assert(await label.isHidden(),key+' hides again when disabled');
+     }
     }
     assert.equal(await frame.locator('#pulse-discover-skills').isVisible(),category==='Skills');
    }
