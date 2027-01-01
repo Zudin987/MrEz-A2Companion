@@ -234,8 +234,8 @@ function animationProfile(p,tier,critical,pressure,active){
  const heavy=tier>=3||critical;
  const duration=p.tierLife[tier]/(p.speed/100)*(critical?p.criticalLife/100:1);
  const stack=p.displayMode==="Fixed — Stack";
- const holdFactor={Short:.68,Normal:.85,Long:1}[p.duration];
- const life=Math.min(4500,stack?Math.max(duration,Math.min(2800,900+p.personalHeight*2.2)*holdFactor):duration*(busy&&!heavy?.64:1));
+ const holdFactor={"Short":.68,"Normal":.85,"Long":1,"2× longer":2,"3× longer":3}[p.duration]||1;
+ const cap=p.duration==="3× longer"?12000:p.duration==="2× longer"?9000:4500;\n const life=Math.min(cap,stack?Math.max(duration,Math.min(2800,900+p.personalHeight*2.2)*holdFactor):duration*(busy&&!heavy?.64:1));
  return {life,enter:clamp(Math.min(p.fadeIn/100,(heavy?65:35)/life),.01,.30),opacityStart:p.reducedMotion?1:.72};
 }
 // Display-only priority. Never modify the captured damage or DPS totals.
