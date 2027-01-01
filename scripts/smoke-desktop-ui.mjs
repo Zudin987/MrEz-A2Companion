@@ -1644,6 +1644,21 @@ try{
    });
    assert(stackResult.before===2&&stackResult.survived&&stackResult.after>stackResult.before&&stackResult.shrunk>0&&stackResult.shrunk<stackResult.after,JSON.stringify(stackResult));
    assert(stackResult.sliding&&stackResult.readable&&stackResult.elements===6,JSON.stringify(stackResult));
+   const stackBottomSafety=await frame.locator('#preview').evaluate(async()=>{
+    const P=globalThis.CombatPulse,stage=document.createElement('div');
+    stage.className='pulse-stage personal-lane';
+    stage.style.cssText='position:fixed;width:320px;height:760px;min-height:0;visibility:hidden';
+    document.body.append(stage);
+    const r=P.renderer(stage,()=>null),p=P.normalize({displayMode:'Fixed — Stack',anchorX:50,anchorY:60,flowAnchor:false,showRate:false,adaptive:false,group:'Individual',effect:'Clean'});
+    const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    try{
+     r.hit({amount:12000,at:Date.now(),crit:false,skill:1,name:'Skill',kind:'damage'},p);
+     await tick();const first=Number.parseFloat(stage.querySelector('.pulse-hit')?.style.top||'0');
+     stage.style.height='500px';await tick();const resized=Number.parseFloat(stage.querySelector('.pulse-hit')?.style.top||'0');
+     return {first,resized,height:stage.clientHeight};
+    }finally{r.destroy();stage.remove();}
+   });
+   assert(stackBottomSafety.first>600&&stackBottomSafety.resized>380,JSON.stringify(stackBottomSafety));
    const motionSafety=await frame.locator('#preview').evaluate(async ()=>{
     const P=globalThis.CombatPulse,stage=document.createElement('div');stage.className='pulse-stage';stage.style.cssText='position:fixed;left:0;top:0;width:520px;height:270px;visibility:hidden;pointer-events:none';document.body.append(stage);
     const renderer=P.renderer(stage,()=>null);let peak=0,overlaps=0;
