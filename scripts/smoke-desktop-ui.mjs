@@ -1503,7 +1503,7 @@ try{
    assert(size&&size.width>=35&&size.height>=20,'Floater switch must not collapse');
    assert.equal(await frame.locator('#pulse-shakeStrength').inputValue(),'100');
    assert.equal(await toggle.getAttribute('role'),'switch');
-   assert.deepEqual(await frame.locator('.pulse-tabs [role=tab]').allTextContents(),['Personal','Party']);
+   assert.deepEqual(await frame.locator('.pulse-tabs [role=tab]').allTextContents(),['Personal','Party','Advanced Custom']);
    assert.deepEqual(await frame.locator('#preview-mode option').allTextContents(),['Normal combat','Fast rotation','Sustained damage','Critical hits','Heavy hits','Exceptional hits','Manual']);
    await frame.getByRole('tab',{name:'Party',exact:true}).click();
    // Opt-in teammate lane: a fresh user gets personal-only feedback, and
