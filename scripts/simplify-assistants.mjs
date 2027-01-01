@@ -94,6 +94,44 @@ export function simplifyAssistants(bundle) {
     });
     $(".filter").addEventListener("input", renderBosses);`]
  ]);
+ // Black Cloud's stock clock has no purpose before a timed stock arrives.
+ // Once stock exists, preserve the original one-second expiry/label cadence.
+ edit("black-cloud-cards","panel.js",[
+  ["let board = null;","let board = null;\nlet stockClock=null;"],
+  ["  board = stock;","  board = stock;\n  syncStockClock();"],
+  [`setInterval(() => {
+  if (board?.refreshAt && !activeBoard()) {
+    stockExpired = true;
+    board = null;
+    viewCache = null;
+    viewDirty = true;
+    if (['edit', 'live'].includes(marketOverlay.mode())) marketOverlay.close();
+    draw();
+  } else if (panelVisible && activeBoard()?.refreshAt) {
+    byId('stock-clock').textContent = refreshLabel(board.refreshAt);
+  }
+}, 1000);`,`function syncStockClock(){
+  if(!board?.refreshAt){
+    if(stockClock!==null){clearInterval(stockClock);stockClock=null;}
+    return;
+  }
+  if(stockClock!==null)return;
+  stockClock=setInterval(()=>{
+    if (board?.refreshAt && !activeBoard()) {
+      stockExpired = true;
+      board = null;
+      viewCache = null;
+      viewDirty = true;
+      if (['edit', 'live'].includes(marketOverlay.mode())) marketOverlay.close();
+      draw();
+    } else if (panelVisible && activeBoard()?.refreshAt) {
+      byId('stock-clock').textContent = refreshLabel(board.refreshAt);
+    }
+    syncStockClock();
+  },1000);
+}
+window.addEventListener("pagehide",()=>{if(stockClock!==null)clearInterval(stockClock);stockClock=null;},{once:true});`]
+ ]);
  edit("objective-tracker","render.js",[
   [
     "const hasEta = Number.isFinite(row.eta);",
