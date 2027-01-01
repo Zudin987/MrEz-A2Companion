@@ -1489,7 +1489,13 @@ try{
    assert.equal(await frame.locator('#heal-threshold').inputValue(),'50');
    assert(await frame.locator('#heal-enabled').isChecked());assert(!(await frame.locator('#heal-audio').isChecked()));
    await frame.locator('#heal-sound').selectOption('voice');await frame.locator('#heal-phrase').waitFor();
-   await frame.locator('#heal-sound').selectOption('custom');await frame.locator('#heal-file').waitFor();
+   await frame.locator('#heal-sound').selectOption('custom');
+   const chooseAudio=frame.locator('#heal-choose-file');
+   await chooseAudio.waitFor();
+   assert(await frame.locator('#heal-file').isHidden(),'Native audio input stays hidden behind its picker button');
+   const [audioChooser]=await Promise.all([page.waitForEvent('filechooser'),chooseAudio.click()]);
+   await audioChooser.setFiles([]);
+   assert(await chooseAudio.isVisible(),'Custom audio picker remains available after closing the chooser');
    await frame.locator('#heal-sound').selectOption('chime');await frame.locator('.cleric-alerts summary').click();
    await preview(page,{path:path.join(output,'cleric-helper-settings.png')});
   }
