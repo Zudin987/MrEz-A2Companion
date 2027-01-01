@@ -128,10 +128,10 @@ function widgetHarness() {
 {
   const css = read('assistants/cleric-helper/cleric.css');
   assert.match(css, /html,body\{background:transparent!important/);
-  assert.match(css, /\.hud\{[^}]*flex-direction:column/);
+  assert.match(css, /\.hud\{[^}]*flex-direction:row/);
   assert.match(css, /\.hud\[hidden\]\{display:none!important\}/);
   assert.match(css, /\.tile\{[^}]*grid-template-columns/);
-  assert.match(css, /\.tile\.far \.rail\{background:#e6a744/);
+  assert.match(css, /\.tile\.far\{[^}]*--rim:#e6a744/);
   assert.doesNotMatch(css, /\.hud\.native/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
   assert.doesNotMatch(css, /\.ready\b/);
@@ -158,7 +158,7 @@ function pluginHarness(stored, options = {}) {
     nodes.set(id, node);
     return node;
   };
-  for (const id of ['overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','heal-enabled','heal-threshold','heal-percent','heal-blink','heal-audio','heal-nearby','heal-sound','heal-phrase','heal-voice-row','heal-file-row','heal-file-name','heal-file','heal-clear','heal-test']) make(id);
+  for (const id of ['scale','scale-value','gap','gap-value','glass','glass-value','preset','overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','heal-enabled','heal-threshold','heal-percent','heal-blink','heal-audio','heal-nearby','heal-sound','heal-phrase','heal-voice-row','heal-file-row','heal-file-name','heal-file','heal-clear','heal-test']) make(id);
   nodes.get('opacity').value = '90';
   nodes.get('percent').textContent = '90%';
   let timerId = 0;
@@ -193,8 +193,8 @@ function pluginHarness(stored, options = {}) {
   const p = pluginHarness({ overlay: true, lock: true, opacity: 42 });
   await p.flush();
   assert.equal(p.overlayCalls[0].name, 'party');
-  assert.equal(p.overlayCalls[0].size.width, 300);
-  assert.equal(p.overlayCalls[0].size.height, 200);
+  assert.equal(p.overlayCalls[0].size.width, 744);
+  assert.equal(p.overlayCalls[0].size.height, 92);
   assert.equal(p.nodes.get('overlay').disabled, false);
   assert.equal(p.nodes.get('overlay').checked, true);
   assert.equal(p.nodes.get('lock').checked, true);
@@ -205,7 +205,7 @@ function pluginHarness(stored, options = {}) {
 
   const rows = Array.from({ length: 6 }, (_, i) => ({ name: 'P' + (i + 1), dead: i === 0, position: i === 0, eligible: null }));
   p.handlers.get('clericRoster')(rows); await p.flush();
-  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 42 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 42, scale:100,gap:8,glass:65 });
   assert.equal(p.timers.size, 1, 'roster refresh schedules one stale-clear timer');
   p.handlers.get('clericRoster')(rows); await p.flush();
   assert.equal(p.timers.size, 1, 'repeated roster refresh replaces the previous timer');
@@ -237,7 +237,7 @@ function pluginHarness(stored, options = {}) {
   p.nodes.get('opacity').value = '77';
   p.nodes.get('opacity').oninput(); await p.flush();
   assert.equal(p.nodes.get('percent').textContent, '77%');
-  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 77 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 77, scale:100,gap:8,glass:65 });
   p.nodes.get('opacity').onchange(); await p.flush();
   assert.deepEqual(basicPrefs(p.saves.at(-1)), { overlay: true, lock: true, opacity: 77 });
 
@@ -383,3 +383,23 @@ console.log("PASS heal warnings: paired HP, hysteresis, stale/dead suppression, 
  p.advance(5000);p.handlers.get("clericRoster")([low("A"),low("B"),low("C"),low("D")]);await p.flush();assert.equal(p.spoken.length,2);
  p.nodes.get("overlay").checked=false;p.nodes.get("overlay").onchange();p.advance(5000);p.handlers.get("clericRoster")([low("E")]);await p.flush();assert.equal(p.spoken.length,2);
 }
+
+{
+ const p=pluginHarness({overlay:true,scale:999,gap:-1,glass:0});
+ await p.flush();
+ p.handlers.get("clericRoster")([{name:"Ally",job:"Fighter",dead:false,position:true}]);
+ const payload=p.overlayCalls.at(-1);
+ assert.equal(payload.scale,150);
+ assert.equal(payload.gap,2);
+ assert.equal(payload.glass,0);
+ const w=widgetHarness();w.emit(payload);
+ assert.equal(w.hud.children[0].children[0].style.backgroundImage,'url("assets/brawler.png")');
+ assert.equal(w.hud.style.fontSize,"21px");
+ const preset=p.nodes.get("preset");
+ preset.value="75";preset.onchange();await p.flush();
+ assert.equal(p.saves.at(-1).scale,75);
+ p.handlers.get("widget-message")({name:"party",data:{cardScale:111}});
+ await p.flush();assert.equal(p.saves.at(-1).scale,110);
+ assert.equal(p.nodes.get("preset").value,"");
+}
+console.log("PASS Celestial sizing, saved presets, custom scale and class jewel");
