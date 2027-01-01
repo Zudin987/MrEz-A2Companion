@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/release-note-cleanup.yml'
+      - 'docs/release-note-cleanup.json'
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,6 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/test-update-notes.mjs
       - name: Update only the notes of existing releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -34,6 +39,10 @@ jobs:
               assert existing['tag_name'] == row['tag'] and not existing['draft'] and not existing['prerelease']
               assert sorted(a['name'] for a in existing['assets']) == row['assets']
           for row in rows:
+              current = api(f"repos/{repo}/releases/{row['id']}")
+              if current['body'] == row['body']:
+                  print(f"Already current: {row['tag']}")
+                  continue
               result = api(f"repos/{repo}/releases/{row['id']}", '--method', 'PATCH', '--input', '-', payload=json.dumps({'body': row['body']}))
               assert result['body'] == row['body']
               assert result['tag_name'] == row['tag'] and not result['draft'] and not result['prerelease']

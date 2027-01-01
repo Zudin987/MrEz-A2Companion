@@ -1,12 +1,5 @@
 name: Backfill published release descriptions
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/releases/**'
-      - 'docs/release-notes-history.json'
-      - 'scripts/backfill-release-notes.mjs'
-      - '.github/workflows/backfill-release-notes.yml'
   workflow_dispatch:
 permissions:
   contents: write

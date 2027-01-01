@@ -366,6 +366,7 @@ for (const file of ['companion.html','companion.css','companion.js','companion-i
 const uxSearchIndex=buildSettingsIndex(path.join(upstream,'src-tauri/companion-bundle'));
 prepared.set('public/companion.js',prepared.get('public/companion.js').replace('const staticSettingsIndex=[];', 'const staticSettingsIndex='+JSON.stringify(uxSearchIndex)+';'));
 prepared.set('public/companion.js',prepared.get('public/companion.js').replace('const installedUpdateHistory={};','const installedUpdateHistory='+JSON.stringify(JSON.parse(fs.readFileSync(path.join(root,'docs/update-notes.json'),'utf8')))+';'));
+prepared.set('public/companion.js',prepared.get('public/companion.js').replace('const installedUpdateDates={};','const installedUpdateDates='+JSON.stringify(JSON.parse(fs.readFileSync(path.join(root,'docs/release-dates.json'),'utf8')))+';'));
 prepared.set('public/companion-icon.png',fs.readFileSync(path.join(root,'dashboard/companion-icon.png')));
 // The application shell is independent. Upstream Vite filters public/ to
 // Git-tracked files, which excluded our newly added dashboard in v0.1.1.

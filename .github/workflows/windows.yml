@@ -14,6 +14,7 @@ on:
       - 'docs/releases/**'
       - 'docs/release-notes-history.json'
       - 'docs/update-notes.json'
+      - 'docs/release-dates.json'
       - 'CHANGELOG.md'
       - 'Companion-Plugin-Assets.zip'
       - 'Raid-Assistant-Four-Voices-Opus.zip'
@@ -382,19 +383,9 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Could not check for an existing release'}
           $releases = ($releasesJson -join [Environment]::NewLine) | ConvertFrom-Json
           if($releases | Where-Object {$_.tag_name -ceq $tag}){throw "Release $tag already exists; never overwrite an update. Use a new VERSION."}
-          $notesPath="docs/releases/$version.md"
-          $history=Get-Content -LiteralPath 'docs/release-notes-history.json' -Raw -Encoding UTF8 | ConvertFrom-Json
-          $oldNote=$history.PSObject.Properties[$version]
-          if(Test-Path -LiteralPath $notesPath){
-            $notes=(Get-Content -LiteralPath $notesPath -Raw -Encoding UTF8).Trim()
-            if(!$notes){throw 'Release notes file is empty'}
-          }elseif($oldNote){
-            $notes=[string]$oldNote.Value
-          }else{
-            $previous=(& gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-            if($LASTEXITCODE -ne 0 -or !$previous){throw 'Provide version-specific release notes for the first release'}
-            $notes="## Changes in $tag`n`nReview the [complete change history](https://github.com/$env:GITHUB_REPOSITORY/compare/$previous...$tag)."
-          }
+          node scripts/update-notes.mjs render $version 'release-source/release-notes.md' --today
+          if($LASTEXITCODE -ne 0){throw 'Release notes or publication date are missing or out of date'}
+          $notes=(Get-Content -LiteralPath 'release-source/release-notes.md' -Raw -Encoding UTF8).Trim()
           if($signature.Status -eq 'NotSigned'){
             if($optInUnsigned){$notes += "`n`nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."}
             elseif($manualUnsigned){$notes += "`n`nUnsigned, manual installation only. Close Companion and AION 2 and verify Installer-SHA256.txt before installing."}
@@ -441,6 +432,8 @@ jobs:
         run: |
           $version=(Get-Content -LiteralPath VERSION -Raw).Trim()
           $tag="v$version"
+          node scripts/update-notes.mjs render $version (Join-Path $env:RUNNER_TEMP 'publication-notes-check.md') --today
+          if($LASTEXITCODE -ne 0){throw 'Publication date changed; update the date before publishing the draft'}
           & gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
           if($LASTEXITCODE -ne 0){throw 'Release publication failed'}
           Write-Host "Published verified public release $tag"

@@ -22,14 +22,14 @@ const RATE_LIMIT:&str="companion.update.rateLimitUntil.signed.v1";
 const ATTEMPT:&str="companion.update.attempt";
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-struct Status { notes:Vec<UpdateNote>, prompt:bool, phase:String, message:String, available:Option<String>, installed_update:Option<String>, connected:bool, auto:bool, game_open:bool, unsigned_installation:bool, unsigned_opt_in:bool, unsigned_update:bool, installable:bool }
+struct Status { notes:Vec<UpdateNote>, release_date:Option<String>, prompt:bool, phase:String, message:String, available:Option<String>, installed_update:Option<String>, connected:bool, auto:bool, game_open:bool, unsigned_installation:bool, unsigned_opt_in:bool, unsigned_update:bool, installable:bool }
 impl Default for Status {
-    fn default()->Self {Self{notes:vec![],prompt:false,phase:"idle".into(),message:"Checking public releases…".into(),available:None,installed_update:None,connected:true,auto:false,game_open:false,unsigned_installation:false,unsigned_opt_in:false,unsigned_update:false,installable:false}}
+    fn default()->Self {Self{notes:vec![],release_date:None,prompt:false,phase:"idle".into(),message:"Checking public releases…".into(),available:None,installed_update:None,connected:true,auto:false,game_open:false,unsigned_installation:false,unsigned_opt_in:false,unsigned_update:false,installable:false}}
 }
 #[derive(Clone,Debug,Serialize,Deserialize)]
 struct UpdateNote {#[serde(rename="where")] where_:String,change:String}
 #[derive(Deserialize)]
-struct Release {repository:String,tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>,#[serde(default)] notes:Vec<UpdateNote>}
+struct Release {repository:String,tag_name:String,draft:bool,prerelease:bool,assets:Vec<Asset>,#[serde(default)] notes:Vec<UpdateNote>,#[serde(default)] release_date:Option<String>}
 #[derive(Deserialize)]
 struct SignedEnvelope {schema:u32,payload:String,signature:String}
 #[derive(Deserialize)]
@@ -103,9 +103,9 @@ fn lock()->std::sync::MutexGuard<'static,State>{state().lock().unwrap_or_else(|p
 
 fn unix_now()->u64 {std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()}
 #[derive(Serialize,Deserialize)]
-struct UpdateCache { #[serde(default)] notes:Vec<UpdateNote>, checked:u64, installed:String, available:Option<String>, candidate:Option<Candidate>, phase:String, message:String }
+struct UpdateCache { #[serde(default)] notes:Vec<UpdateNote>, #[serde(default)] release_date:Option<String>, checked:u64, installed:String, available:Option<String>, candidate:Option<Candidate>, phase:String, message:String }
 fn save_cache(app:&tauri::AppHandle){
- let cache={let s=lock();UpdateCache{notes:s.status.notes.clone(),checked:unix_now(),installed:app.package_info().version.to_string(),available:s.status.available.clone(),candidate:s.candidate.clone(),phase:s.status.phase.clone(),message:s.status.message.clone()}};
+ let cache={let s=lock();UpdateCache{notes:s.status.notes.clone(),release_date:s.status.release_date.clone(),checked:unix_now(),installed:app.package_info().version.to_string(),available:s.status.available.clone(),candidate:s.candidate.clone(),phase:s.status.phase.clone(),message:s.status.message.clone()}};
  if let Some(state)=app.try_state::<AppState>(){if let Ok(raw)=serde_json::to_string(&cache){state.settings.set(CACHE,&raw);let _=state.settings.flush();}}
 }
 fn restore_cache(app:&tauri::AppHandle){
@@ -116,7 +116,7 @@ fn restore_cache(app:&tauri::AppHandle){
  if c.installed!=app.package_info().version.to_string()||c.checked>now||now-c.checked>24*3600||!matches!(c.phase.as_str(),"available"|"manual"|"current"|"unpublished"){return}
  let mut s=lock();
  s.last_check=Instant::now().checked_sub(Duration::from_secs(now-c.checked));
- s.status.notes=c.notes;s.status.available=c.available;s.candidate=c.candidate;s.status.phase=c.phase;s.status.message=c.message;
+ s.status.notes=c.notes;s.status.release_date=c.release_date;s.status.available=c.available;s.candidate=c.candidate;s.status.phase=c.phase;s.status.message=c.message;
 }
 // The installer launch is not proof of success; the restarted binary must match the saved target.
 fn completed_attempt(installed:&str,attempt:&str)->bool{
@@ -281,15 +281,16 @@ async fn fetch_release(app:&tauri::AppHandle)->Result<Release,String>{
  }
  Err(last)
 }
-async fn latest(app:&tauri::AppHandle)->Result<(Latest,Vec<UpdateNote>),String>{
+async fn latest(app:&tauri::AppHandle)->Result<(Latest,Vec<UpdateNote>,Option<String>),String>{
  let rel=fetch_release(app).await?;
  let current=app.package_info().version.to_string();
  let next=release_version(&rel.tag_name).ok_or("Release tag must use vMAJOR.MINOR.PATCH.")?;
  let installed=version(&current).ok_or("Invalid installed version.")?;
- if next<installed{return Ok((Latest::NewerInstalled,vec![]))}
- if next==installed{return Ok((Latest::Current,vec![]))}
+ if next<installed{return Ok((Latest::NewerInstalled,vec![],None))}
+ if next==installed{return Ok((Latest::Current,vec![],None))}
  let notes=rel.notes.into_iter().filter(|n|!n.where_.is_empty()&&n.where_.chars().count()<=64&&!n.change.is_empty()&&n.change.chars().count()<=140).take(5).collect();
- Ok((select_candidate(rel.assets,next,installed_publisher())?,notes))
+ let release_date=rel.release_date.filter(|d|d.len()==10&&chrono::NaiveDate::parse_from_str(d,"%Y-%m-%d").is_ok());
+ Ok((select_candidate(rel.assets,next,installed_publisher())?,notes,release_date))
 }
 fn select_candidate(assets:Vec<Asset>,next:[u32;3],publisher:&Publisher)->Result<Latest,String>{
  let v=format!("{}.{}.{}",next[0],next[1],next[2]);
@@ -317,9 +318,9 @@ async fn check(app:&tauri::AppHandle)->Result<(),String>{
  if let Some(state)=app.try_state::<AppState>(){state.settings.set(LAST_ATTEMPT,&unix_now().to_string());let _=state.settings.flush();}
  message("checking","Checking signed update feed…");
  let result=match latest(app).await{
-  Ok((Latest::Available(c),notes))=>{let mut s=lock();s.status.notes=notes;s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
-  Ok((Latest::ManualOnly(v),notes))=>{let mut s=lock();s.status.notes=notes;s.candidate=None;s.status.available=Some(v.clone());s.status.phase="manual".into();s.status.message=format!("Version {v} requires a manual download from GitHub Releases.");Ok(())},
-  Ok((other,_))=>{let mut s=lock();s.status.notes.clear();s.candidate=None;s.status.available=None;let text=if matches!(other,Latest::NewerInstalled){"This development build is newer than the latest published release."}else{"You are running the latest published version."};s.status.phase="current".into();s.status.message=text.into();Ok(())},
+  Ok((Latest::Available(c),notes,release_date))=>{let mut s=lock();s.status.notes=notes;s.status.release_date=release_date;s.status.available=Some(c.version.clone());s.status.phase="available".into();s.status.message=format!("Version {} is available.",c.version);s.candidate=Some(c);Ok(())},
+  Ok((Latest::ManualOnly(v),notes,release_date))=>{let mut s=lock();s.status.notes=notes;s.status.release_date=release_date;s.candidate=None;s.status.available=Some(v.clone());s.status.phase="manual".into();s.status.message=format!("Version {v} requires a manual download from GitHub Releases.");Ok(())},
+  Ok((other,_,_))=>{let mut s=lock();s.status.notes.clear();s.status.release_date=None;s.candidate=None;s.status.available=None;let text=if matches!(other,Latest::NewerInstalled){"This development build is newer than the latest published release."}else{"You are running the latest published version."};s.status.phase="current".into();s.status.message=text.into();Ok(())},
   Err(e)=>{message("error",&e);Err(e)}
  };
  if result.is_ok(){save_cache(app);}
@@ -449,7 +450,7 @@ async fn install(app:&tauri::AppHandle,automatic:bool)->Result<(),String>{
  let deferred = || message("available", if !consent_allowed(candidate.kind,unsigned_opt_in(app)){UNSIGNED_CONSENT}else if automatic && game_open() { WAIT_FOR_GAME } else { AUTO_DISABLED });
  let result=async {
   // Re-read release metadata so a changed asset cannot replace the checked candidate.
-  let (Latest::Available(c),_)=latest(app).await? else{return Err("The available release has changed.".into())};
+  let (Latest::Available(c),_,_)=latest(app).await? else{return Err("The available release has changed.".into())};
   if c!=candidate{return Err("Release changed. Check again before installing.".into())}
   if !can_launch() { deferred(); return Ok(()); }
   message("downloading",format!("Downloading version {}…",candidate.version));notify_meter(app);
@@ -578,11 +579,14 @@ mod tests{
   let signature=hex(&key.sign(body).to_bytes());
   let mut e=serde_json::json!({"schema":1,"payload":hex(body),"signature":signature});
   assert!(verified_release(&serde_json::to_vec(&e).unwrap(),&public).unwrap().notes.is_empty());
+  assert!(verified_release(&serde_json::to_vec(&e).unwrap(),&public).unwrap().release_date.is_none());
   let mut body_with_notes:serde_json::Value=serde_json::from_slice(body).unwrap();
   body_with_notes["notes"]=serde_json::json!([{"where":"Raid Assistant","change":"New voice."}]);
+  body_with_notes["release_date"]=serde_json::json!("2026-12-31");
   let raw=serde_json::to_vec(&body_with_notes).unwrap();
   let envelope=serde_json::json!({"schema":1,"payload":hex(&raw),"signature":hex(&key.sign(&raw).to_bytes())});
-  assert_eq!(verified_release(&serde_json::to_vec(&envelope).unwrap(),&public).unwrap().notes[0].where_,"Raid Assistant");
+  let dated=verified_release(&serde_json::to_vec(&envelope).unwrap(),&public).unwrap();
+  assert_eq!(dated.notes[0].where_,"Raid Assistant");assert_eq!(dated.release_date.as_deref(),Some("2026-12-31"));
   assert!(verified_release(&serde_json::to_vec(&e).unwrap(),UPDATE_PUBLIC_KEY_HEX).is_err());
   e["payload"]=serde_json::json!(hex(b"{}"));
   assert!(verified_release(&serde_json::to_vec(&e).unwrap(),&public).is_err());

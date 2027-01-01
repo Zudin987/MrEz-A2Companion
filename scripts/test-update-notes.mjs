@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {catalog} from './update-notes.mjs';
+import {catalog,dates,formatDate,renderNotes,validateDate,validateNotes} from './update-notes.mjs';
 
 const source=fs.readFileSync(new URL('../dashboard/companion.js',import.meta.url),'utf8');
 const functions=source.slice(source.indexOf('function updateVersionNumber('),source.indexOf('let updateReminderVersion='));
@@ -14,17 +14,22 @@ function element(tag){
  };
 }
 const root=element('div'),installed=element('span');installed.textContent='v1.15.30';
-const context=vm.createContext({installedUpdateHistory:{...catalog,'99.0.0':[{where:'Future',change:'Do not show'}]},document:{createElement:element},$:id=>id==='update-history'?root:installed});
+const context=vm.createContext({installedUpdateHistory:{...catalog,'99.0.0':[{where:'Future',change:'Do not show'}]},installedUpdateDates:dates,document:{createElement:element},$:id=>id==='update-history'?root:installed});
 vm.runInContext(functions+'\nrenderUpdateHistory()',context);
 const versions=()=>root.children.filter(n=>n.tag==='article').map(n=>n.children[0].textContent);
-assert.deepEqual(versions(),['v1.15.30 · Installed','v1.15.29','v1.15.28','v1.15.27','v1.15.26']);
+assert.deepEqual(versions(),['1.15.30','1.15.29','1.15.28','1.15.27','1.15.26'].map((v,i)=>'v'+v+' · '+formatDate(dates[v])+(i===0?' · Installed':'')));
 assert.equal(root.children.at(-1).textContent,'Show older releases');
 root.children.at(-1).click();
 assert.equal(versions().length,10);
 while(root.children.at(-1)?.tag==='button')root.children.at(-1).click();
 assert.equal(versions().length,Object.keys(catalog).filter(v=>v.localeCompare('1.15.30',undefined,{numeric:true})<=0).length);
 assert.equal(new Set(versions()).size,versions().length);
-assert.equal(versions().at(-1),'v1.0.0');
+assert.equal(versions().at(-1),'v1.0.0 · '+formatDate(dates['1.0.0']));
+assert(versions().some(v=>v.includes('Date not recorded')),'Unknown historical dates must be labeled');
+assert.equal(vm.runInContext('releaseVersionLabel("9.0.0","2027-01-01")',context),'v9.0.0 · 1 Jan 2027');
+assert.equal(vm.runInContext('releaseVersionLabel("9.0.0","2027-02-30")',context),'v9.0.0');
+assert.throws(()=>validateDate('2027-02-30'));
+assert.throws(()=>validateNotes([]));
 assert(!versions().some(v=>v.includes('99.0.0')));
 vm.runInContext('renderUpdateHistory()',context);
 assert.equal(versions().length,5,'History rerender must not duplicate entries');
@@ -39,3 +44,15 @@ assert.equal(backfillBody('v1.15.29',corrected,'Other note'),null,'Idempotent');
 assert.equal(backfillBody('v1.15.29','## Changes in v1.15.29\n\nCustom release text','Other note'),null);
 assert.equal(backfillBody('v1.15.29',fallback,''),null);
 console.log('PASS release description backfill preserves authored notes, comparisons and installer warnings.');
+
+const rewritten=JSON.parse(fs.readFileSync(new URL('../docs/release-note-cleanup.json',import.meta.url),'utf8'));
+const tags=new Set();
+for(const row of rewritten){
+ assert(!tags.has(row.tag),'duplicate rewrite tag');tags.add(row.tag);
+ const version=row.tag.slice(1);validateDate(dates[version]);
+ assert(row.body.startsWith(renderNotes(version)+'\n\n'),'published and installed notes differ: '+version);
+ assert(/Unsigned(?:,| installer)/.test(row.body),'installer warning missing: '+version);
+ assert(Number.isInteger(row.id)&&Array.isArray(row.assets)&&row.assets.length>0);
+}
+assert.equal(tags.size,108,'Historical release rewrite must cover the complete January 1 inventory');
+console.log('PASS dated catalog, release body consistency and preserved installer warnings.');

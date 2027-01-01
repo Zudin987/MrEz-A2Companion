@@ -1547,8 +1547,17 @@ async function copyDiagnostic(text){try{await navigator.clipboard.writeText(text
 $("copy-details").addEventListener("click",()=>{let summary;try{summary=JSON.parse($("details").textContent)}catch{summary={status:$("details").textContent}}if(lastDiagnosticCounts)summary.captureDiagnostics=lastDiagnosticCounts;copyDiagnostic(JSON.stringify({captureLocked:!!summary.captureLocked,gameDetected:!!summary.gameDetected,administrator:!!summary.administrator,error:summary.error?"Connection error":undefined,captureDiagnostics:lastDiagnosticCounts},null,2))});$("copy-probe").addEventListener("click",()=>copyDiagnostic($("probe-result").value));
 setText("installed-version",document.querySelector(".version").textContent.trim());
 const installedUpdateHistory={};
+const installedUpdateDates={};
 function updateVersionNumber(v){return String(v).replace(/^v/,"").split(".").map(Number)}
 function updateVersionCompare(a,b){const x=updateVersionNumber(a),y=updateVersionNumber(b);return x[0]-y[0]||x[1]-y[1]||x[2]-y[2]}
+function releaseDateLabel(raw){
+ if(typeof raw!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(raw))return "";
+ const date=new Date(raw+"T00:00:00Z");
+ return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===raw?date.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}):"";
+}
+function releaseVersionLabel(version,date,showUnknown=false){
+ const label=releaseDateLabel(date);return "v"+version+(label?" · "+label:showUnknown?" · Date not recorded":"");
+}
 function fillUpdateNotes(node,notes,limit=5){
  const items=(Array.isArray(notes)?notes:[]).filter(n=>typeof n?.where==="string"&&typeof n?.change==="string").slice(0,limit);
  const signature=JSON.stringify(items);if(node.dataset.notes===signature)return;node.dataset.notes=signature;node.replaceChildren();
@@ -1564,7 +1573,7 @@ function renderUpdateHistory(){
  const more=document.createElement("button");more.type="button";more.textContent="Show older releases";
  function appendPage(){
   more.remove();
-  for(const v of versions.slice(offset,offset+5)){const article=document.createElement("article"),title=document.createElement("b"),notes=document.createElement("ul");notes.className="update-notes";title.textContent="v"+v+(updateVersionCompare(v,installed)===0?" · Installed":"");fillUpdateNotes(notes,installedUpdateHistory[v]);article.append(title,notes);node.append(article)}
+  for(const v of versions.slice(offset,offset+5)){const article=document.createElement("article"),title=document.createElement("b"),notes=document.createElement("ul");notes.className="update-notes";title.textContent=releaseVersionLabel(v,installedUpdateDates[v],true)+(updateVersionCompare(v,installed)===0?" · Installed":"");fillUpdateNotes(notes,installedUpdateHistory[v]);article.append(title,notes);node.append(article)}
   offset+=5;
   if(offset<versions.length)node.append(more);
  }
@@ -1575,12 +1584,13 @@ let updateReminderVersion=null,updateReminderViewed=null;
 function renderUpdateContent(u){
  const available=!!u.available,installed=$("installed-version").textContent.replace(/^v/,"");
  $("update-highlights").hidden=!available&&!installedUpdateHistory[installed];
- setText("update-highlights-title","What’s new in v"+(available?u.available:installed));
+ const noteVersion=available?u.available:installed,noteDate=available?(u.releaseDate||installedUpdateDates[noteVersion]):installedUpdateDates[noteVersion];
+ setText("update-highlights-title","What’s new in "+releaseVersionLabel(noteVersion,noteDate,true));
  if(available||installedUpdateHistory[installed])fillUpdateNotes($("update-notes"),available?u.notes:installedUpdateHistory[installed]);
  const show=available&&u.prompt===true&&u.available!==updateReminderViewed&&!u.gameOpen&&!workspaceHidden&&!document.hidden&&!document.querySelector("dialog[open]")&&!updateBusy&&!$("update-install").disabled&&!$("update-install").hidden;
  $("update-reminder").hidden=!show;
  updateReminderVersion=show?u.available:null;
- if(show){setText("update-reminder-current","v"+installed);setText("update-reminder-version","v"+u.available);fillUpdateNotes($("update-reminder-notes"),u.notes,3)}
+ if(show){setText("update-reminder-current","v"+installed);setText("update-reminder-version",releaseVersionLabel(u.available,noteDate));fillUpdateNotes($("update-reminder-notes"),u.notes,3)}
 }
 renderUpdateHistory();
 let updateBusy=false,updateReading=false,updateEpoch=0,lastUpdateRead=0,confirmedInstalledUpdate=null;
