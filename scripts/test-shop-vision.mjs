@@ -51,7 +51,9 @@ function realTimer(mode,rect,anchor){
  }
  return {rect,colors};
 }
-for(const anchor of [{"x":118,"y":35,"w":182,"h":16},{"x":146,"y":34,"w":126,"h":11},{"x":84,"y":28,"w":246,"h":22}]){
+for(const proportion of [.38,.4,.45,.55,.7,.85,1,1.2,1.4,1.6,1.8]){
+ const w=182*proportion,h=16*proportion;
+ const anchor={x:Math.round(200-w/2),y:Math.round(27-h/2),w:Math.round(w),h:Math.max(6,Math.round(h))};
  const rect={x:0,y:0,width:2560,height:1440};
  assert.equal(vision.classify(realTimer("grid",rect,anchor)),"grid","real timer crop "+JSON.stringify(anchor));
  assert.notEqual(vision.classify(realTimer("purchase",rect,anchor)),"grid","dimmed real timer crop");
