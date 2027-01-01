@@ -64,13 +64,13 @@ function widgetHarness() {
   assert.equal(bob.children[3].textContent, '☠');
   assert(bob.classList.contains('dead') && bob.classList.contains('far') && !bob.classList.contains('alive') && !bob.classList.contains('near'));
   assert.match(bob.title, /dead/);
-  assert.match(bob.title, /far/);
+  assert.match(bob.title, /estimated out of range/);
   assert.equal(cara.children[3].textContent, '?');
   assert(cara.classList.contains('unknown'));
   assert(!cara.classList.contains('dead') && !cara.classList.contains('alive') && !cara.classList.contains('far') && !cara.classList.contains('near'));
-  assert.match(cara.title, /unknown; unknown/);
-  assert.equal(cara.children[2].textContent, 'STATUS UNKNOWN');
-  assert.equal(alice.children[2].textContent, 'ALIVE');
+  assert.match(cara.title, /HP unknown; range unknown/);
+  assert.equal(cara.children[2].textContent, 'HP ? · RANGE ?');
+  assert.equal(alice.children[2].textContent, 'ALIVE · NEAR');
   assert.equal(bob.children[2].textContent, 'DEAD · FAR');
   assert.equal(w.hud.querySelectorAll, undefined);
   assert.equal(w.hud.children.every(tile => tile.getAttribute('role') === 'listitem'), true);
@@ -102,16 +102,16 @@ function widgetHarness() {
   assert.equal(cara.children[3].textContent, '', 'first duplicate wins');
   assert.equal(w.hud.style.opacity, '1');
 
-  // Six distinct rows are capped at five; markup is text-only.
+  // Six distinct rows are capped at four; markup is text-only.
   const longName = '<img src=x onerror=1>' + 'A'.repeat(60);
   w.emit({ rows: [
     { name: longName, dead: false, position: true },
     { name: 'P2' }, { name: 'P3' }, { name: 'P4' }, { name: 'P5' }, { name: 'P6' }
   ], opacity: 1 });
-  assert.equal(w.hud.children.length, 5);
+  assert.equal(w.hud.children.length, 4);
   assert.equal(w.hud.children[0].children[1].textContent, longName.slice(0, 48));
   assert.equal(w.hud.children[0].children[1].children.length, 0, 'names must never be parsed as HTML');
-  assert.equal(w.hud.children[4].children[1].textContent, 'P5');
+  assert.equal(w.hud.children[3].children[1].textContent, 'P4');
   assert.equal(w.hud.style.opacity, '0.2');
 
   // Unknown rows and clearing keep the transparent, empty state.
@@ -131,11 +131,14 @@ function widgetHarness() {
   assert.match(css, /\.hud\{[^}]*flex-direction:row/);
   assert.match(css, /\.hud\[hidden\]\{display:none!important\}/);
   assert.match(css, /\.tile\{[^}]*grid-template-columns/);
-  assert.match(css, /\.tile\.far\{[^}]*--rim:#e6a744/);
+  assert.match(css, /\.tile\.far\{[^}]*--rim:#d87816/);
+  assert.match(css, /padding:2px;mask:/);
+  assert.match(css, /\.tile\.heal\{--accent:#ff63df/);
+  assert.match(css, /\.tile\.dead\{--accent:#ff465b/);
   assert.doesNotMatch(css, /\.hud\.native/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
   assert.doesNotMatch(css, /\.ready\b/);
-  assert.match(css, /\.tile\.near\.dead/);
+  assert.match(css, /\.tile\.near\.dead\{--accent:#ff465b;--rim:#a90e2d\}/);
   assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /\.ready\b|HEALTH_TEXT=\{[^}]*ready/i);
   const manifest = JSON.parse(read('assistants/cleric-helper/manifest.json'));
   assert.equal(manifest.id, 'cleric-helper');
@@ -154,11 +157,11 @@ const basicPrefs=p=>({overlay:p.overlay,lock:p.lock,opacity:p.opacity});
 function pluginHarness(stored, options = {}) {
   const nodes = new Map(), handlers = new Map(), overlayCalls = [], nativeCalls = [], lockCalls = [], saves = [], widgetLocks = [], widgetCloses = [], windowEvents = new Map();
   const make = id => {
-    const node = { id, value: '', checked: false, disabled: false, textContent: '', oninput: null, onchange: null };
+    const node = { id, value: '', checked: false, disabled: false, textContent: '', oninput: null, onchange: null, clicks:0, click(){this.clicks++;} };
     nodes.set(id, node);
     return node;
   };
-  for (const id of ['scale','scale-value','gap','gap-value','glass','glass-value','preset','overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','heal-enabled','heal-threshold','heal-percent','heal-blink','heal-audio','heal-nearby','heal-sound','heal-phrase','heal-voice-row','heal-file-row','heal-file-name','heal-file','heal-clear','heal-test']) make(id);
+  for (const id of ['scale','scale-value','gap','gap-value','glass','glass-value','preset','overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','heal-enabled','heal-threshold','heal-percent','heal-blink','heal-audio','heal-nearby','heal-sound','heal-phrase','heal-voice-row','heal-file-row','heal-file-name','heal-file','heal-choose-file','heal-clear','heal-test','heal-volume','heal-volume-value']) make(id);
   nodes.get('opacity').value = '90';
   nodes.get('percent').textContent = '90%';
   let timerId = 0;
@@ -200,12 +203,19 @@ function pluginHarness(stored, options = {}) {
   assert.equal(p.nodes.get('lock').checked, true);
   assert.equal(p.nodes.get('opacity').value, 42);
   assert.equal(p.nodes.get('percent').textContent, '42%');
+  assert.equal(p.nodes.get('heal-volume').value, 75);
+  p.nodes.get('heal-volume').value='35';p.nodes.get('heal-volume').oninput();await p.flush();
+  assert.equal(p.nodes.get('heal-volume-value').textContent,'35%');
+  p.nodes.get('heal-volume').onchange();await p.flush();
+  assert.equal(p.saves.at(-1).healVolume,35,'notification volume persists');
+  p.nodes.get('heal-choose-file').onclick();
+  assert.equal(p.nodes.get('heal-file').clicks,1,'visible choose-file button opens the native file picker');
   assert.deepEqual(p.widgetLocks, [true]);
   assert.equal(p.overlayCalls.at(-1), null, 'empty roster does not open the panel');
 
   const rows = Array.from({ length: 6 }, (_, i) => ({ name: 'P' + (i + 1), dead: i === 0, position: i === 0, eligible: null }));
   p.handlers.get('clericRoster')(rows); await p.flush();
-  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 42, scale:100,gap:8,glass:65 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 4))), opacity: 42, scale:100,gap:8,glass:65 });
   assert.equal(p.timers.size, 1, 'roster refresh schedules one stale-clear timer');
   p.handlers.get('clericRoster')(rows); await p.flush();
   assert.equal(p.timers.size, 1, 'repeated roster refresh replaces the previous timer');
@@ -237,7 +247,7 @@ function pluginHarness(stored, options = {}) {
   p.nodes.get('opacity').value = '77';
   p.nodes.get('opacity').oninput(); await p.flush();
   assert.equal(p.nodes.get('percent').textContent, '77%');
-  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 77, scale:100,gap:8,glass:65 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 4))), opacity: 77, scale:100,gap:8,glass:65 });
   p.nodes.get('opacity').onchange(); await p.flush();
   assert.deepEqual(basicPrefs(p.saves.at(-1)), { overlay: true, lock: true, opacity: 77 });
 
@@ -257,7 +267,7 @@ function pluginHarness(stored, options = {}) {
   const p=pluginHarness({overlay:false,lock:false,opacity:55});await p.flush();
   p.handlers.get('companionTask')('preview'); await p.flush();
   assert.equal(p.overlayCalls.at(-1).preview,true);
-  assert.equal(p.overlayCalls.at(-1).rows.length,5);
+  assert.equal(p.overlayCalls.at(-1).rows.length,4);
   assert.equal(p.overlayCalls.at(-1).opacity,55);
   assert.equal(p.saves.length,0,'Preview must not enable or change saved preferences');
   assert.equal(p.timers.size,1);
@@ -311,7 +321,9 @@ for (const [stored, expected] of [
   assert.match(health, /dbid==0/);
   assert.match(health, /inner\.party_generation,inner\.zone_generation,inner\.instance_generation/);
   assert.match(health, /companion_cleric_health\.len\(\)>=32/);
-  assert.match(health, /if \*was_dead\{20000\}else\{5000\}/);
+  assert.match(health, /if \*was_dead\{20000\}else\{10000\}/);
+  assert.match(health, /max_hp=max_hp\.or_else\(\|\|inner\.hp_max\.get\(&id\)/);
+  assert.match(health, /player_servers\.get\(&name\)\.is_some_and/);
   assert.match(health, /companion_cleric_health\.insert\(id,\(name,server,dbid,dead,now,party_gen,zone_gen,inst_gen,hp_percent\)\)/);
 
   const prep = read('scripts/prepare.mjs');
@@ -325,9 +337,13 @@ for (const [stored, expected] of [
   assert.match(block, /cleric_own_position: Option<\(\[f32;3\],u64,u64,u64,u64\)>/);
   assert.match(block, /"dead":dead,"eligible":eligible,"distance":distance_m,"hpPercent":hp_percent/);
   assert.match(block,/note_hp_with_max\(actor_id, hp_info.value, Some\(hp_max_info.value\)\)/);
+  assert.match(block,/companion_cleric_health\(&mut inner,entity_id,hp==0,hp,max\)/);
+  assert.match(block,/companion_cleric_health\(&mut inner,entity_id,true,0,None\)/);
+  assert.match(block,/companion_cleric_context\(&self\)->\(Option<i32>,bool\)/);
+  assert.match(block,/map\.is_some_and\(companion_meter::dungeon_map\)/);
   assert.match(roster,/max>0 && max<=50_000_000 && hp>=0 && hp<=max/);
   assert.match(block, /companion_cleric_health\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
-  assert.equal((block.match(/if \*dead\{20000\}else\{5000\}/g)||[]).length,2,'explicit death has bounded longer lifetime in both cache and lookup');
+  assert.equal((block.match(/if \*dead\{20000\}else\{10000\}/g)||[]).length,2,'alive HP observations stay fresh for 10 seconds; death remains visible for 20 seconds');
   assert.match(block, /cleric_positions\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
   assert.match(block, /cleric_positions\.len\(\)>=32/);
   assert.match(block, /map==0\|\|current_map!=Some\(map\)/);
@@ -339,6 +355,7 @@ for (const [stored, expected] of [
   assert.match(block, /cleric_positions\.remove\(&key\)/);
   assert.match(block, /own_party_sample/);
   assert.match(block, /if matches!\(opcode,\[0x1c,0x92\]\|\[0x23,0x36\]/);
+  assert.match(prep,/\"mapId\":context\.0,\"inDungeon\":context\.1/);
   assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /eligible===true/);
   assert.doesNotMatch(read('assistants/cleric-helper/plugin.js'), /eligible/);
   assert.match(block,/!companion_roster_ready\(&inner\) \|\| inner.party_members.is_empty\(\)/);
@@ -356,6 +373,20 @@ for (const [stored, expected] of [
  assert.doesNotMatch(read('assistants/cleric-helper/plugin.js'),/clericAlign|native-party/);
 }
 console.log('PASS party panel states, bounded roster, legacy migration, preview and no OCR');
+
+{
+ const p=pluginHarness({overlay:true});await p.flush();
+ const row={name:"Dawink",dead:null,position:true};
+ p.handlers.get("clericRoster")({rows:[row],mapId:600081,inDungeon:true});await p.flush();
+ assert.equal(p.overlayCalls.at(-1).rows[0].name,"Dawink","dungeon party should show");
+ p.handlers.get("clericRoster")({rows:[row],mapId:100,inDungeon:false});await p.flush();
+ assert.equal(p.overlayCalls.at(-1),null,"leaving the dungeon must clear the previous run");
+ p.handlers.get("clericRoster")({rows:[row],mapId:100,inDungeon:false});await p.flush();
+ assert.equal(p.overlayCalls.at(-1),null,"town roster must not resurrect the previous dungeon overlay");
+ p.handlers.get("clericRoster")({rows:[row],mapId:600082,inDungeon:true});await p.flush();
+ assert.equal(p.overlayCalls.at(-1).rows[0].name,"Dawink","entering a new dungeon starts a fresh session");
+}
+
 
 {
  const w=widgetHarness();w.emit({rows:[{name:"A",dead:false,position:true,heal:true,healBlink:true},{name:"B",dead:false,position:false,heal:true},{name:"C",dead:true,position:true,heal:true}]});

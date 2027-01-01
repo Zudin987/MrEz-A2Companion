@@ -151,17 +151,19 @@ fn companion_cleric_hp_pair_validation(){
     assert_eq!(companion_cleric_hp_percent(-1,100),None);
     assert_eq!(companion_cleric_hp_percent(10,0),None);
 }
-fn companion_cleric_health(inner:&mut Inner,id:i32,dead:bool,hp_percent:Option<f32>){
+fn companion_cleric_health(inner:&mut Inner,id:i32,dead:bool,hp:i32,max_hp:Option<i32>){
     if !inner.companion_cleric_enabled || !companion_roster_ready(inner) || inner.login_started.is_some() || inner.party_members.len()>6{return}
     if inner.local_player_id==Some(i64::from(id)){return}
     let Some(name)=companion_member(inner,id).map(str::to_owned)else{return};
     let Some(member)=inner.party_members.get(&name)else{return};
     let server=member.server_id;
     let dbid=member.dbid;
-    if server==0 || dbid==0 || inner.player_servers.get(&name).copied()!=Some(server){return}
+    if server==0 || dbid==0 || inner.player_servers.get(&name).is_some_and(|observed|*observed!=server){return}
+    let max_hp=max_hp.or_else(||inner.hp_max.get(&id).map(|value|*value as i32));
+    let hp_percent=if dead{None}else{max_hp.and_then(|max|companion_cleric_hp_percent(hp,max))};
     let now=now_ms() as u64;
     let (party_gen,zone_gen,inst_gen)=(inner.party_generation,inner.zone_generation,inner.instance_generation);
-    inner.companion_cleric_health.retain(|_,(_,_,_,was_dead,at,party,zone,inst,_)|now.saturating_sub(*at)<=(if *was_dead{20000}else{5000})&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen);
+    inner.companion_cleric_health.retain(|_,(_,_,_,was_dead,at,party,zone,inst,_)|now.saturating_sub(*at)<=(if *was_dead{20000}else{10000})&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen);
     if inner.companion_cleric_health.len()>=32&&!inner.companion_cleric_health.contains_key(&id){inner.companion_cleric_health.clear();}
     inner.companion_cleric_health.insert(id,(name,server,dbid,dead,now,party_gen,zone_gen,inst_gen,hp_percent));
 }

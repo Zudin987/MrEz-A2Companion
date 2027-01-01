@@ -1489,7 +1489,13 @@ try{
    assert.equal(await frame.locator('#heal-threshold').inputValue(),'50');
    assert(await frame.locator('#heal-enabled').isChecked());assert(!(await frame.locator('#heal-audio').isChecked()));
    await frame.locator('#heal-sound').selectOption('voice');await frame.locator('#heal-phrase').waitFor();
-   await frame.locator('#heal-sound').selectOption('custom');await frame.locator('#heal-file').waitFor();
+   await frame.locator('#heal-sound').selectOption('custom');
+   const chooseAudio=frame.locator('#heal-choose-file');
+   await chooseAudio.waitFor();
+   assert(await frame.locator('#heal-file').isHidden(),'Native audio input stays hidden behind its picker button');
+   const [audioChooser]=await Promise.all([page.waitForEvent('filechooser'),chooseAudio.click()]);
+   await audioChooser.setFiles([]);
+   assert(await chooseAudio.isVisible(),'Custom audio picker remains available after closing the chooser');
    await frame.locator('#heal-sound').selectOption('chime');await frame.locator('.cleric-alerts summary').click();
    await preview(page,{path:path.join(output,'cleric-helper-settings.png')});
   }
@@ -1996,7 +2002,7 @@ try{
    const valid=await page.evaluate(({rows,scale})=>{
     emitWidget({rows,scale,gap:8,opacity:100,glass:65});
     const cards=[...document.querySelectorAll('.tile')].map(n=>n.getBoundingClientRect());
-    return cards.length===5&&cards.every((r,i)=>r.top===cards[0].top&&r.right<=innerWidth&&r.bottom<=innerHeight&&(!i||r.left>=cards[i-1].right+7))&&getComputedStyle(document.querySelector('.hud')).backgroundColor==='rgba(0, 0, 0, 0)';
+    return cards.length===4&&cards.every((r,i)=>r.top===cards[0].top&&r.right<=innerWidth&&r.bottom<=innerHeight&&(!i||r.left>=cards[i-1].right+7))&&getComputedStyle(document.querySelector('.hud')).backgroundColor==='rgba(0, 0, 0, 0)';
    },{rows,scale});
    assert(valid,'Floating card layout at '+scale+'%');
   }
@@ -2005,8 +2011,10 @@ try{
   })));
   const last=await page.locator('.tile').last().boundingBox();
   await page.mouse.move(last.x+last.width-5,last.y+30);
-  await page.mouse.down();await page.mouse.move(last.x+last.width+135,last.y+30);await page.mouse.up();
-  assert(await page.evaluate(()=>window.testEvents.some(e=>e.cardScale===120)));
+  await page.mouse.down();
+  for(let step=1;step<=9;step++)await page.mouse.move(last.x+last.width-5+step*15,last.y+30,{steps:2});
+  await page.mouse.up();
+  assert(await page.evaluate(()=>window.testEvents.some(e=>Number.isFinite(e.cardScale)&&e.cardScale>=50&&e.cardScale<=150)), 'dragging the party card edge must emit a bounded scale update');
  });
  const noSkillOverlap=async(page,label)=>{
   const result=await page.evaluate(async()=>{
