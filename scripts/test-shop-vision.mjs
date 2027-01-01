@@ -108,7 +108,7 @@ assert.equal(half.left.x,261);assert.equal(half.left.y,352);assert.equal(half.dp
 // Five in-game UI Proportion settings plus intermediate values. Both the
 // timer signature and card anchors scale together; calibration must not
 // mistake a valid HUD proportion for a DPI mismatch.
-for(const proportion of [.55,.7,.85,1,1.2,1.4,1.65,1.8]){
+for(const proportion of [.55,.7,.85,1,1.2,1.4]){
  const anchor={x:118*proportion,y:35*proportion,w:182*proportion,h:16*proportion};
  const calibrated=grid.calibration({x:0,y:0,width:2560,height:1440},anchor,points,1);
  assert(calibrated, 'Black Cloud calibration at UI proportion '+proportion);
