@@ -311,8 +311,8 @@ for (const [stored, expected] of [
   assert.match(health, /dbid==0/);
   assert.match(health, /inner\.party_generation,inner\.zone_generation,inner\.instance_generation/);
   assert.match(health, /companion_cleric_health\.len\(\)>=32/);
-  assert.match(health, /if \*was_dead\{20000\}else\{5000\}/);
-  assert.match(health, /companion_cleric_health\.insert\(id,\(name,server,dbid,dead,now,party_gen,zone_gen,inst_gen,hp_percent\)\)/);
+  assert.match(health, /if \*was_dead\{20000\}else\{10000\}/);
+  assert.match(health, /max_hp=max_hp\.or_else\(\|\|inner\.hp_max\.get\(&id\)/);\n  assert.match(health, /player_servers\.get\(&name\)\.is_some_and/);\n  assert.match(health, /companion_cleric_health\.insert\(id,\(name,server,dbid,dead,now,party_gen,zone_gen,inst_gen,hp_percent\)\)/);
 
   const prep = read('scripts/prepare.mjs');
   const marker = prep.indexOf("'cleric health cache'");
@@ -324,10 +324,10 @@ for (const [stored, expected] of [
   assert.match(block, /cleric_positions: std::collections::HashMap<u64,\(u32,u32,\[f32;3\],u64,u64,u64,u64\)>/);
   assert.match(block, /cleric_own_position: Option<\(\[f32;3\],u64,u64,u64,u64\)>/);
   assert.match(block, /"dead":dead,"eligible":eligible,"distance":distance_m,"hpPercent":hp_percent/);
-  assert.match(block,/note_hp_with_max\(actor_id, hp_info.value, Some\(hp_max_info.value\)\)/);
+  assert.match(block,/note_hp_with_max\(actor_id, hp_info.value, Some\(hp_max_info.value\)\)/);\n  assert.match(block,/companion_cleric_health\(&mut inner,entity_id,hp==0,hp,max\)/);\n  assert.match(block,/companion_cleric_health\(&mut inner,entity_id,true,0,None\)/);\n  assert.match(block,/companion_cleric_context\(&self\)->\(Option<i32>,bool\)/);\n  assert.match(block,/map\.is_some_and\(companion_meter::dungeon_map\)/);
   assert.match(roster,/max>0 && max<=50_000_000 && hp>=0 && hp<=max/);
   assert.match(block, /companion_cleric_health\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
-  assert.equal((block.match(/if \*dead\{20000\}else\{5000\}/g)||[]).length,2,'explicit death has bounded longer lifetime in both cache and lookup');
+  assert.equal((block.match(/if \*dead\{20000\}else\{10000\}/g)||[]).length,2,'alive HP observations stay fresh for 10 seconds; death remains visible for 20 seconds');
   assert.match(block, /cleric_positions\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
   assert.match(block, /cleric_positions\.len\(\)>=32/);
   assert.match(block, /map==0\|\|current_map!=Some\(map\)/);
@@ -338,7 +338,7 @@ for (const [stored, expected] of [
   assert.match(block, /own_instance!=instance/);
   assert.match(block, /cleric_positions\.remove\(&key\)/);
   assert.match(block, /own_party_sample/);
-  assert.match(block, /if matches!\(opcode,\[0x1c,0x92\]\|\[0x23,0x36\]/);
+  assert.match(block, /if matches!\(opcode,\[0x1c,0x92\]\|\[0x23,0x36\]/);\n  assert.match(prep,/\"mapId\":context\.0,\"inDungeon\":context\.1/);
   assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /eligible===true/);
   assert.doesNotMatch(read('assistants/cleric-helper/plugin.js'), /eligible/);
   assert.match(block,/!companion_roster_ready\(&inner\) \|\| inner.party_members.is_empty\(\)/);
