@@ -473,4 +473,21 @@ console.log("PASS native alerts follow relocated HUD; test displays healthy and 
  p.nodes.get("overlay").checked=false;p.nodes.get("overlay").onchange();await p.flush();assert.equal(p.nativeCalls.at(-1),null);
  assert.equal(p.timers.size,0,"disabling clears test timers");
 }
+{
+ const rows=[{name:"Ally",dead:false,position:false}];let scans=0;
+ const p=pluginHarness({overlay:true,mode:"native"},{align:async()=>{scans++;return {diagnostic:"AION 2 is not the foreground window. Return to the game; native alignment will retry."};}});
+ await p.flush();p.handlers.get("clericRoster")(rows);await p.flush();
+ assert.equal(scans,1,"native capture attempted once for an alert");
+ assert.match(p.nodes.get("align-status").textContent,/not the foreground window/);
+ const retry=[...p.timers.values()].find(t=>t.ms===1800);
+ assert(retry,"failed native alignment schedules bounded recovery");
+ retry.fn();await p.flush();
+ assert.equal(scans,2,"native alignment retries after focus recovery interval");
+ assert.equal(p.overlayCalls.length,1,"native recovery never opens standalone strip");
+ const native=read("native/companion_shop_vision.rs");
+ assert.match(native,/AION 2 is not the foreground window/);
+ assert.match(native,/screen capture failed or focus changed/);
+ assert.match(native,/Capture succeeded, but party rows could not be verified/);
+ assert.match(read("assistants/cleric-helper/plugin.js"),/Native overlay active/);
+}
 console.log("PASS visual tests without packet roster, all simulated states, and disabled cleanup");
