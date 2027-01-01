@@ -207,20 +207,10 @@ function selectLook(current,name,custom=null){
 // The display policy is shared by settings, saved looks and both native widgets.
 function simplifyLook(value={}){
  const out=normalize(value);
- Object.assign(out,{criticalFont:"Same",criticalWeight:out.weight,criticalLife:110,fadeIn:6,fadeOut:30,hold:35,adaptive:true,groupMs:100,iconShape:"Rounded",gap:8,regionWidth:100,regionHeight:100,outline:1,shadow:2,
-  healing:false,incoming:false,abyss:false,pvp:false,dot:true,summon:true,exclude:"",minDamage:1,critOnly:false,heavyOnly:false,partySource:"All party",partyName:"",
-  skillName:true,backMark:false,iconScale:100,iconMode:iconModes[0],glow:100,effectIntensity:100,group:out.displayMode==="Fixed — Accumulate"?"Accumulating":"Individual",settingsVersion:3});
- out.emphasis={Precision:34,Impact:62,Ascendant:85}[out.style];
- out.glow={Precision:14,Impact:54,Ascendant:87}[out.style];
- out.effectIntensity={Precision:40,Impact:74,Ascendant:100}[out.style];
- out.criticalLife=118;out.outline=out.style==="Precision"?2:2.5;out.shadow=3;
- if(out.displayMode==="Fixed — Stack"){
-  out.iconMode=iconModes[1];out.iconScale=86;
-  out.emphasis=Math.min(55,out.emphasis);
- }
+ // Advanced Custom values must survive every settings edit and save.
+ // Keep the original preset defaults, but do not overwrite user-exposed controls.
+ out.emphasis={Precision:34,Impact:62,Ascendant:85}[out.style]??out.emphasis;
  out.tierScale=[-22,0,18,38,58].map(delta=>Math.round(100+delta*out.emphasis/65));
- out.criticalScale=emphasisCriticalSize(out.emphasis);
- out.overlapMode=overlapModes[0];out.iconSide="Left";out.hitBreakdown=false;out.effectTier="Heavy & exceptional";out.tierEffect=[false,false,false,true,true];
  out.impactShake=out.shakeStrength===0?"Off":"Adaptive";
  if(!featuredPresets.includes(out.preset))out.preset="Custom";
  return out;
