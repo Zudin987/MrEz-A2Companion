@@ -34,7 +34,7 @@ function render(){
   cancelNativeTest();clearNativeRetry();nextCheck=0;alignEpoch++;
   void present("strip",previewTimer?{rows:sampleRows,opacity:prefs.opacity,preview:true}:active?{rows,opacity:prefs.opacity}:null);return;
  }
- if(!testing&&!rows.length){void present(null,null);$("align-status").textContent=rosterStatus+" · Visual tests available.";return;}
+ if(!testing&&!rows.length){clearNativeRetry();void present(null,null);$("align-status").textContent=rosterStatus+" · Visual tests available.";return;}
  const needed=rows.some(r=>r.dead===true||r.position===false);
  if(!needed&&testUntil<=Date.now()){
   void present(null,null);
