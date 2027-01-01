@@ -4,9 +4,12 @@ const feedback=s=>{$("feedback").textContent=s;};
 const overlay=Companion.overlay("party",{width:600,height:28},feedback);
 const nativeOverlay=Companion.overlay("native-party",{width:300,height:300},message=>{
  feedback(message);
- // A native fit may fail when the user switches focus mid-capture. Reset
- // the paused writer so the next verified heartbeat can reopen it.
- if(message.startsWith("Overlay paused")){nextCheck=0;void present(null,null);}
+ if(message){
+  $("align-status").textContent="Native overlay: "+String(message).slice(0,150);
+  // A focus change can invalidate physical placement after OCR succeeds.
+  // Close the stale window and retry from a fresh foreground observation.
+  if(message.startsWith("Overlay paused")){nextCheck=0;lastAttempt=0;void present(null,null);scheduleNativeRetry();}
+ }
 });
 let alignBusy=false,alignEpoch=0,testUntil=0,testStarted=0,testKind=null,testTimer=0,nativeRetryTimer=0,nextCheck=0,lastAttempt=0,rosterStatus="Waiting for packet party roster";
 function cancelNativeTest(){clearTimeout(testTimer);testTimer=0;testUntil=0;testKind=null;}
