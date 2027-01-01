@@ -6,6 +6,29 @@ use tauri::Manager;
 const COLUMNS: i32 = 400;
 const ROWS: i32 = 90;
 
+// At most one running or queued capture for each visual assistant. Hold the
+// permit across delayed/queued work and release it even on early return.
+#[cfg(any(windows,test))]
+struct CapturePermit(&'static std::sync::atomic::AtomicBool);
+#[cfg(any(windows,test))]
+impl CapturePermit {
+    fn acquire(flag:&'static std::sync::atomic::AtomicBool)->Option<Self>{
+        use std::sync::atomic::Ordering;
+        flag.compare_exchange(false,true,Ordering::AcqRel,Ordering::Relaxed).ok().map(|_|Self(flag))
+    }
+}
+#[cfg(any(windows,test))]
+impl Drop for CapturePermit {fn drop(&mut self){self.0.store(false,std::sync::atomic::Ordering::Release);}}
+#[cfg(test)]
+#[test]
+fn companion_capture_permit_rejects_overlap_and_recovers(){
+    static BUSY:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
+    let first=CapturePermit::acquire(&BUSY).unwrap();
+    assert!(CapturePermit::acquire(&BUSY).is_none());
+    drop(first);
+    assert!(CapturePermit::acquire(&BUSY).is_some());
+}
+
 #[derive(Serialize)]
 pub struct Sample {
     rect: Rect,
@@ -54,6 +77,8 @@ pub async fn plugin_companion_shop_sample(
         use std::sync::Mutex;
         use std::time::{Duration, Instant};
         static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+        static BUSY: std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
+        let Some(permit)=CapturePermit::acquire(&BUSY) else{return Ok(None)};
 
         let map = window.try_state::<crate::app::AppState>()
             .and_then(|state| state.data_storage.companion_map_id());
@@ -69,7 +94,11 @@ pub async fn plugin_companion_shop_sample(
             }
             *last = Some(now);
         }
-        return tauri::async_runtime::spawn_blocking(move || capture(anchors, None, false))
+        return tauri::async_runtime::spawn_blocking(move || {
+            let _permit=permit;
+            if !super::plugin_on(window.app_handle(),&plugin){return None;}
+            capture(anchors, None, false)
+        })
             .await.map_err(|_| "Could not sample the AION 2 window.".into());
     }
     #[cfg(not(target_os = "windows"))]
@@ -259,12 +288,18 @@ pub async fn plugin_companion_cube_sample(window: tauri::WebviewWindow, plugin: 
         use std::sync::Mutex;
         use std::time::{Instant,Duration};
         static LAST:Mutex<Option<Instant>>=Mutex::new(None);
+        static BUSY:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
+        let Some(permit)=CapturePermit::acquire(&BUSY) else{return Ok(None)};
         // Pace a single request in the native runtime: hidden WebView timers can be throttled.
         let delay=delay_ms.unwrap_or(0).min(250);
         if delay>0{tokio::time::sleep(Duration::from_millis(delay)).await;}
         if !super::plugin_on(window.app_handle(), &plugin){return Ok(None);}
         {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();if last.is_some_and(|t|now.duration_since(t)<Duration::from_millis(33)){return Ok(None);}*last=Some(now);}
-        return tauri::async_runtime::spawn_blocking(move || capture(None,Some(roi),false).map(|sample| CubeSample { rect:sample.rect, rgb:encode_cube_rgb(&sample.colors) })).await.map_err(|_|"Cube capture failed".into());
+        return tauri::async_runtime::spawn_blocking(move || {
+            let _permit=permit;
+            if !super::plugin_on(window.app_handle(),&plugin){return None;}
+            capture(None,Some(roi),false).map(|sample| CubeSample { rect:sample.rect, rgb:encode_cube_rgb(&sample.colors) })
+        }).await.map_err(|_|"Cube capture failed".into());
     }
     #[cfg(not(target_os="windows"))]
     Ok(None)
@@ -368,19 +403,19 @@ pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:St
     if manual.as_ref().is_some_and(|v|v.len()!=names.len() || v.iter().any(|r|r.iter().any(|n|!n.is_finite()||*n<0.0||*n>1.0)||r[2]<=0.0||r[3]<=0.0||r[0]+r[2]>1.0||r[1]+r[3]>1.0)){return Ok(None);}
     #[cfg(target_os="windows")]
     {
-        use std::sync::{Mutex,atomic::{AtomicBool,Ordering}};
+        use std::sync::{Mutex,atomic::AtomicBool};
         use std::time::{Duration,Instant};
         static LAST:Mutex<Option<Instant>>=Mutex::new(None);
         static BUSY:AtomicBool=AtomicBool::new(false);
         {let mut last=LAST.lock().unwrap_or_else(|e|e.into_inner());let now=Instant::now();if last.is_some_and(|t|now.duration_since(t)<Duration::from_millis(750)){return Ok(None);}*last=Some(now);}
-        if BUSY.swap(true,Ordering::AcqRel){return Ok(None);}
-        struct Release;impl Drop for Release{fn drop(&mut self){BUSY.store(false,Ordering::Release);}}
+        let Some(permit)=CapturePermit::acquire(&BUSY) else{return Ok(None)};
         // Cache geometry only (never pixels). A failed verification invalidates
         // the crop and the next eligible observation searches the full client.
         struct PartyCache { names:Vec<String>, region:[i32;4], size:[i32;2], at:Instant }
         static CACHE:Mutex<Option<PartyCache>>=Mutex::new(None);
         return tauri::async_runtime::spawn_blocking(move || {
-            let _release=Release;
+            let _permit=permit;
+            if !super::plugin_on(window.app_handle(),&plugin)||super::companion_memory::pressured(){return None;}
             let cached={let mut cache=CACHE.lock().unwrap_or_else(|e|e.into_inner());
                 cache.take().filter(|c|manual.is_none()&&c.names==names&&c.at.elapsed()<Duration::from_secs(12))};
             let region=cached.as_ref().map(|c|c.region);

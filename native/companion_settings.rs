@@ -15,6 +15,7 @@ impl Settings {
             std::fs::create_dir_all(parent)?;
         }
         let bytes = serde_json::to_vec_pretty(&next).map_err(io::Error::other)?;
+        if bytes.len() as u64>COMPANION_SETTINGS_LIMIT{return Err(io::Error::other("Settings exceed the supported size limit."));}
         #[cfg(test)]
         let hook = self.inner.write_hook.read().clone();
         #[cfg(not(test))]
@@ -65,6 +66,7 @@ fn companion_all_disabled() -> String {
 fn companion_bounded_settings_bytes(file:&std::path::Path)->Option<Vec<u8>>{
     use std::io::Read;
     let f=std::fs::File::open(file).ok()?;
+    if f.metadata().ok()?.len()>COMPANION_SETTINGS_LIMIT{return None;}
     let mut data=Vec::new();
     f.take(COMPANION_SETTINGS_LIMIT+1).read_to_end(&mut data).ok()?;
     (data.len() as u64<=COMPANION_SETTINGS_LIMIT).then_some(data)
@@ -125,6 +127,22 @@ fn companion_recover_settings(file:&std::path::Path,raw:Option<&[u8]>)->HashMap<
     values.insert("companion.update.unsignedOptIn.v1".into(),"false".into());
     values
 }
+#[cfg(test)]
+#[test]
+fn companion_oversized_settings_are_preserved_and_blocked(){
+    let dir=std::env::temp_dir().join(format!("companion-settings-cap-{}",std::process::id()));
+    let _=std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file=dir.join("settings.json");
+    std::fs::File::create(&file).unwrap().set_len(COMPANION_SETTINGS_LIMIT+1).unwrap();
+    assert!(companion_bounded_settings_bytes(&file).is_none());
+    let settings=Settings::new(dir.clone());
+    assert_eq!(settings.get("companion.settingsRecovery.v1").as_deref(),Some("blocked"));
+    assert!(!settings.set("test","changed"));
+    assert_eq!(std::fs::metadata(&file).unwrap().len(),COMPANION_SETTINGS_LIMIT+1);
+    let _=std::fs::remove_dir_all(dir);
+}
+
 #[cfg(test)]
 #[test]
 fn companion_settings_recover_after_truncation(){

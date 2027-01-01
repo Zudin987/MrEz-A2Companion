@@ -1395,6 +1395,7 @@ settingsSource=replaceOnce(settingsSource,"        let missing = !file_path.exis
             }
         }`,"fresh install visibility defaults");
 settingsSource=replaceOnce(settingsSource,'Ok(text) => serde_json::from_str(&text).unwrap_or_default(),\n                Err(_) => HashMap::new(),','Ok(text) => companion_read_settings(&file_path,&text),\n                Err(_) => companion_recover_settings(&file_path,None),','recover malformed settings');
+settingsSource=replaceOnce(settingsSource,'match std::fs::read_to_string(&file_path) {\n                Ok(text) => companion_read_settings(&file_path,&text),\n                Err(_) => companion_recover_settings(&file_path,None),','match companion_bounded_settings_bytes(&file_path).and_then(|bytes|String::from_utf8(bytes).ok()) {\n                Some(text) => companion_read_settings(&file_path,&text),\n                None => companion_recover_settings(&file_path,None),','bound startup settings read');
 settingsSource=replaceOnce(settingsSource,"        // Migrate from Kotlin app's settings.properties if our settings are empty",`        if !file_path.exists() && values.is_empty() && companion_profile_evidence(&app_data_dir,&file_path){
             values=companion_recover_settings(&file_path,None);
         }
@@ -1403,6 +1404,7 @@ settingsSource=replaceOnce(settingsSource,'    file_path: PathBuf,','    file_pa
 settingsSource=replaceOnce(settingsSource,'        let s = Self {','        let recovery_blocked=values.get("companion.settingsRecovery.v1").is_some_and(|v|v=="blocked");\n        let s = Self {','initialize recovery guard');
 settingsSource=replaceOnce(settingsSource,'                file_path,\n                saving:','                file_path,\n                recovery_blocked,\n                saving:','persist recovery guard');
 settingsSource=replaceOnce(settingsSource,'        let generation = values.generation;','        let generation = values.generation;\n        if self.recovery_blocked {return (generation,Err(io::Error::other("Settings recovery is read-only; preserve the original file first.")));}','guard ordinary writes');
+settingsSource=replaceOnce(settingsSource,'        let result = json.and_then(|json| {','        let result = json.and_then(|json| {\n            if json.len() as u64>COMPANION_SETTINGS_LIMIT{return Err(io::Error::other("Settings exceed the supported size limit."));}','keep settings writes within read limit');
 settingsSource=replaceOnce(settingsSource,'    pub fn set(&self, key: &str, value: &str) -> bool {','    pub fn set(&self, key: &str, value: &str) -> bool {\n        if self.inner.recovery_blocked{return false;}','guard setter');
 settingsSource=replaceOnce(settingsSource,'    pub fn remove(&self, key: &str) {','    pub fn remove(&self, key: &str) {\n        if self.inner.recovery_blocked{return;}','guard removal');
 settingsSource=replaceOnce(settingsSource,'    pub fn clear(&self) {','    pub fn clear(&self) {\n        if self.inner.recovery_blocked{return;}','guard reset');
