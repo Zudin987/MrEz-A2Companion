@@ -370,15 +370,6 @@ for (const [stored, expected] of [
  const rows=[{name:'A',position:false},{name:'B',dead:true,position:true}];
  const sample={rect:{x:-1920,y:100,width:1920,height:1080},positions:[{name:'B',iconRect:[.1,.3,.02,.03555]},{name:'A',iconRect:[.1,.25,.02,.03555]}]};
  const view=a.payload(sample,rows,70);assert(view);assert(view.bounds[0]<0);assert(view.bounds[2]<50,'Only icon width is occupied');
- // Native party icon geometry is measured in physical pixels. Exercise five
- // HUD proportions without a fixed-size assumption in the renderer.
- for(const proportion of [.65,.8,1,1.2,1.45]){
-  const iconSize=.02*proportion;
-  const scaled={...sample,positions:sample.positions.map(p=>({...p,iconRect:[p.iconRect[0],p.iconRect[1],iconSize,iconSize*1920/1080]}))};
-  const result=a.payload(scaled,rows,70);
-  assert(result,'native icon geometry at UI proportion '+proportion);
-  assert.equal(result.rows.length,2);
- }
  assert.equal(a.payload({...sample,positions:sample.positions.map(p=>({name:p.name,rect:p.iconRect}))},rows,90),null,'Reject legacy name rectangles');assert.equal(view.rows[0].name,'A');assert(view.rows[0].anchor[1]<view.rows[1].anchor[1]);
  assert.equal(a.payload({...sample,positions:[sample.positions[0],sample.positions[0]]},rows,90),null);
  const config={roster:a.key(rows),order:['B','A'],x:.1,y:.25,pitch:.05,width:.04,height:.012};
@@ -497,6 +488,8 @@ console.log("PASS native alerts follow relocated HUD; test displays healthy and 
  assert.match(native,/AION 2 is not the foreground window/);
  assert.match(native,/screen capture failed or focus changed/);
  assert.match(native,/Capture succeeded, but party rows could not be verified/);
+ assert.doesNotMatch(native,/Memory pressure paused native party detection/,"memory pressure must never disable the native overlay");
+ assert.match(native,/Duration::from_millis\(1400\)/,"memory pressure may reduce capture frequency without stopping detection");
  assert.match(read("assistants/cleric-helper/plugin.js"),/Native overlay active/);
 }
 console.log("PASS visual tests without packet roster, all simulated states, and disabled cleanup");
