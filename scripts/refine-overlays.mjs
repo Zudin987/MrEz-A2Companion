@@ -73,7 +73,7 @@ append('black-cloud-cards','shop-style.css',[
  '.card-overlay .shop-close{border-radius:6px;background:#26251f;color:#f4d9a2;border-color:#b99a62}'
 ].join('\n'));
 append('hidden-cube-radar','cube-style.css',[
- '#radar-card{container-type:size;--radar-ui-scale:clamp(.72,calc(100cqh / 220),1.6);background:rgb(17 21 28 / var(--radar-background-opacity,1));border-color:rgb(128 112 82 / var(--radar-background-opacity,1));border-radius:9px;grid-template-rows:26px 172px minmax(26px,1fr) auto auto}',
+ '#radar-card{container-type:size;background:rgb(17 21 28 / var(--radar-background-opacity,1));border-color:rgb(128 112 82 / var(--radar-background-opacity,1));border-radius:9px;grid-template-rows:26px 172px minmax(26px,1fr) auto auto}',
  '#radar-card.compact{height:auto;min-height:0;grid-template-rows:26px minmax(30px,auto) auto auto;gap:5px;padding:8px 10px}',
  '#radar-card.waiting{height:auto;grid-template-rows:26px auto auto auto}',
  '#radar-title{overflow:hidden;text-overflow:ellipsis;min-width:0}',
@@ -83,8 +83,8 @@ append('hidden-cube-radar','cube-style.css',[
  '#readout{padding-top:4px}#distance{font-size:21px;font-variant-numeric:tabular-nums}',
  '#dismiss{border-radius:5px;background:transparent}#dismiss:hover{background:#ffffff18}#dismiss:focus-visible{outline:2px solid #dec18a;outline-offset:1px}',
  '#distance,#readout{font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}',
- '#radar-card #distance{font-size:clamp(14px,calc(21px * var(--radar-ui-scale)),30px)}',
- '#radar-card #cube-keys span,#radar-card #bag-keys{font-size:clamp(9px,calc(11px * var(--radar-ui-scale)),15px)}',
+ '#radar-card #distance{font-size:clamp(14px,9.55cqh,30px)}',
+ '#radar-card #cube-keys span,#radar-card #bag-keys{font-size:clamp(9px,5cqh,15px)}',
  '#radar-card #scope{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}'
 ].join('\n'));
 change('hidden-cube-radar','widget.js',s=>once(s,'card.classList.toggle("waiting", !positioned);','card.classList.toggle("waiting", !positioned);\n      card.classList.toggle("compact", Boolean(state.compact));'));
