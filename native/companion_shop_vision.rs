@@ -397,7 +397,7 @@ pub(crate) fn fit_cube_navigation(window: &tauri::WebviewWindow) {
 #[tauri::command]
 pub async fn plugin_companion_cleric_align(window:tauri::WebviewWindow,plugin:String,names:Vec<String>,manual:Option<Vec<[f64;4]>>) -> Result<Option<serde_json::Value>,String> {
     if window.label()!="settings" || plugin!="cleric-helper" || !super::plugin_on(window.app_handle(),&plugin) {return Err("Party alignment unavailable".into());}
-    if super::companion_memory::pressured(){return Ok(None);}
+    if super::companion_memory::pressured(){return Ok(Some(serde_json::json!({"diagnostic":"Memory pressure paused native party detection. It will resume automatically."})));}
     if names.len()>5 || names.iter().any(|n|n.is_empty()||n.chars().count()>48) {return Ok(None);}
     if names.is_empty()&&manual.is_some(){return Ok(None);}
     if manual.as_ref().is_some_and(|v|v.len()!=names.len() || v.iter().any(|r|r.iter().any(|n|!n.is_finite()||*n<0.0||*n>1.0)||r[2]<=0.0||r[3]<=0.0||r[0]+r[2]>1.0||r[1]+r[3]>1.0)){return Ok(None);}
