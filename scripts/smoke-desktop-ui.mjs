@@ -1467,24 +1467,24 @@ try{
   };
   await check();
   if(name==='cleric-helper'){
-   // A content-sized frame must grow and shrink even when per-mode controls appear.
    await page.waitForFunction(()=>document.querySelector('iframe').style.height!=='');
    const child=await (await page.locator('iframe').elementHandle()).contentFrame();
+   assert.equal(await frame.locator('#mode, #alignment, #manual-settings').count(),0);
    for(const width of [1600,680]){
     await page.setViewportSize({width,height:950});
-    await frame.locator('#mode').selectOption('native');
-    await frame.locator('#alignment').selectOption('manual');
-    await frame.locator('#manual-settings').waitFor();
     await child.waitForFunction(()=>document.documentElement.scrollHeight<=innerHeight+3&&document.body.getBoundingClientRect().bottom<=innerHeight+3);
-    await frame.locator('#alignment').selectOption('auto');
-    await frame.locator('#mode').selectOption('strip');
-    await child.waitForFunction(()=>Math.abs(innerHeight-document.body.getBoundingClientRect().height)<=8);
    }
    await page.setViewportSize({width:1200,height:950});
    await frame.locator('#preview').click();
-   await frame.locator('#preview-status').filter({hasText:'Drag the sample roster'}).waitFor();
+   await frame.locator('#preview-status').filter({hasText:'Drag the sample party panel'}).waitFor();
    await frame.locator('#preview').click();
    await frame.locator('#preview-status').filter({hasText:'Preview ended'}).waitFor();
+   await frame.locator('.cleric-alerts summary').click();
+   assert.equal(await frame.locator('#heal-threshold').inputValue(),'50');
+   assert(await frame.locator('#heal-enabled').isChecked());assert(!(await frame.locator('#heal-audio').isChecked()));
+   await frame.locator('#heal-sound').selectOption('voice');await frame.locator('#heal-phrase').waitFor();
+   await frame.locator('#heal-sound').selectOption('custom');await frame.locator('#heal-file').waitFor();
+   await frame.locator('#heal-sound').selectOption('chime');await frame.locator('.cleric-alerts summary').click();
    await preview(page,{path:path.join(output,'cleric-helper-settings.png')});
   }
   if(name==='combat-pulse'){
