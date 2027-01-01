@@ -69,8 +69,8 @@ function widgetHarness() {
   assert(cara.classList.contains('unknown'));
   assert(!cara.classList.contains('dead') && !cara.classList.contains('alive') && !cara.classList.contains('far') && !cara.classList.contains('near'));
   assert.match(cara.title, /unknown; unknown/);
-  assert.equal(cara.children[2].textContent, 'STATUS UNKNOWN');
-  assert.equal(alice.children[2].textContent, 'ALIVE');
+  assert.equal(cara.children[2].textContent, 'HP UNKNOWN · RANGE ?');
+  assert.equal(alice.children[2].textContent, 'ALIVE · NEARBY');
   assert.equal(bob.children[2].textContent, 'DEAD · FAR');
   assert.equal(w.hud.querySelectorAll, undefined);
   assert.equal(w.hud.children.every(tile => tile.getAttribute('role') === 'listitem'), true);
@@ -102,16 +102,16 @@ function widgetHarness() {
   assert.equal(cara.children[3].textContent, '', 'first duplicate wins');
   assert.equal(w.hud.style.opacity, '1');
 
-  // Six distinct rows are capped at five; markup is text-only.
+  // Six distinct rows are capped at four; markup is text-only.
   const longName = '<img src=x onerror=1>' + 'A'.repeat(60);
   w.emit({ rows: [
     { name: longName, dead: false, position: true },
     { name: 'P2' }, { name: 'P3' }, { name: 'P4' }, { name: 'P5' }, { name: 'P6' }
   ], opacity: 1 });
-  assert.equal(w.hud.children.length, 5);
+  assert.equal(w.hud.children.length, 4);
   assert.equal(w.hud.children[0].children[1].textContent, longName.slice(0, 48));
   assert.equal(w.hud.children[0].children[1].children.length, 0, 'names must never be parsed as HTML');
-  assert.equal(w.hud.children[4].children[1].textContent, 'P5');
+  assert.equal(w.hud.children[3].children[1].textContent, 'P4');
   assert.equal(w.hud.style.opacity, '0.2');
 
   // Unknown rows and clearing keep the transparent, empty state.
@@ -205,7 +205,7 @@ function pluginHarness(stored, options = {}) {
 
   const rows = Array.from({ length: 6 }, (_, i) => ({ name: 'P' + (i + 1), dead: i === 0, position: i === 0, eligible: null }));
   p.handlers.get('clericRoster')(rows); await p.flush();
-  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 42, scale:100,gap:8,glass:65 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 4))), opacity: 42, scale:100,gap:8,glass:65 });
   assert.equal(p.timers.size, 1, 'roster refresh schedules one stale-clear timer');
   p.handlers.get('clericRoster')(rows); await p.flush();
   assert.equal(p.timers.size, 1, 'repeated roster refresh replaces the previous timer');
@@ -257,7 +257,7 @@ function pluginHarness(stored, options = {}) {
   const p=pluginHarness({overlay:false,lock:false,opacity:55});await p.flush();
   p.handlers.get('companionTask')('preview'); await p.flush();
   assert.equal(p.overlayCalls.at(-1).preview,true);
-  assert.equal(p.overlayCalls.at(-1).rows.length,5);
+  assert.equal(p.overlayCalls.at(-1).rows.length,4);
   assert.equal(p.overlayCalls.at(-1).opacity,55);
   assert.equal(p.saves.length,0,'Preview must not enable or change saved preferences');
   assert.equal(p.timers.size,1);
