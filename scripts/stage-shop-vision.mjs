@@ -247,15 +247,32 @@ abyssControl.addEventListener('change',()=>{
  source=replace(source,"    const task=Promise.resolve().then(()=>a2.widgets.close(name)).then(()=>{\n      opened.delete(name);sent.delete(name);screenReports.delete(name);","    const task=Promise.resolve().then(()=>a2.widgets.close(name)).then(async()=>{\n      opened.delete(name);sent.delete(name);screenReports.delete(name);\n      // Native close keeps the page warm. Clear its previous stock while hidden.\n      if(name===gridName)await a2.widgets.send(name,{view:'grid',cards:[]}).catch(()=>{});");
  source=replace(source,"    if (mode && (name === closeName || name === cardWidget(firstAnchor)) && data?.display)","    if (mode && (name === closeName || name === gridName || name === cardWidget(firstAnchor)) && data?.display)");
  source=replace(source,"        if (name === closeName && mode && mode !== 'align') {","        if (name === gridName && mode==='live'){\n          if(Number.isFinite(data.display?.dpi)&&data.display.dpi>0&&data.display.dpi<=8){gridDpi=data.display.dpi;requestSync();}\n        }else if (name === closeName && mode && mode !== 'align') {");
- source=replace(source,'  async function sync() {',"  let gridDpi=null,gridViewport=null;\n  async function syncGrid(current){\n    const view=stockView(), rect=gameWindow;\n    if(!current()||!view||!rect)return closeOther(new Set());\n    if(!window.CompanionShopVision.sameRect(gridViewport,rect)){gridViewport={...rect};gridDpi=null;}\n    const dpi=gridDpi||display?.dpi||calibration?.dpi||window.devicePixelRatio||1;\n    const target={...rect,dpi};\n    const autoCalibration=window.CompanionShopGrid.calibration(rect,vision.anchor(),shopPositions,dpi);\n    const saved=scaleCalibration(calibration,target);\n    const measured=vision.cardLayout();
-    // At extreme proportions the timer may predict outer cards beyond the
-    // viewport. Use that estimate only when measured card pins can refine it.
-    const usableAuto=autoCalibration&&(!autoCalibration.requiresAnchors||measured)?autoCalibration:null;
-    let layout=shopLayout(usableAuto)||shopLayout(saved)||shopLayout(estimateCalibration(target));
-    if(measured&&usableAuto)layout=window.CompanionShopGrid.refine(layout,rect,measured);
-    else if(saved)layout=shopLayout(saved)||layout;
-    if(!layout)return closeOther(new Set());\n    const mapping=mappingFor(view),byListing=new Map(view.cards.map(card=>[card.listing,card]));\n    const entries=layout.points.map((_,slot)=>{\n      const card=byListing.get(mapping[slot]);\n      return {slot,card};\n    }).filter(entry=>entry.card);\n    const grid=window.CompanionShopGrid.compose(layout,entries);\n    if(!grid)return closeOther(new Set());\n    // Do not display obsolete stock or manual windows alongside the live grid.\n    await closeOther(new Set([gridName]));\n    if(!current())return;\n    await show(gridName,grid.frame,{view:'grid',cards:grid.cards,live:true});\n  }\n\n  async function sync() {");
- const widgetFile=path.join(dir,'widget.js');let widget=fs.readFileSync(widgetFile,'utf8');
+ source=replace(source,'  async function sync() {',[
+  "  let gridDpi=null,gridViewport=null;",
+  "  async function syncGrid(current){",
+  "    const view=stockView(), rect=gameWindow;",
+  "    if(!current()||!view||!rect)return closeOther(new Set());",
+  "    if(!window.CompanionShopVision.sameRect(gridViewport,rect)){gridViewport={...rect};gridDpi=null;}",
+  "    const dpi=gridDpi||display?.dpi||calibration?.dpi||window.devicePixelRatio||1;",
+  "    const target={...rect,dpi};",
+  "    const autoCalibration=window.CompanionShopGrid.calibration(rect,vision.anchor(),shopPositions,dpi);",
+  "    const saved=scaleCalibration(calibration,target);",
+  "    const measured=vision.cardLayout();",
+  "    const usableAuto=autoCalibration&&(!autoCalibration.requiresAnchors||measured)?autoCalibration:null;",
+  "    let layout=shopLayout(usableAuto)||shopLayout(saved)||shopLayout(estimateCalibration(target));",
+  "    if(measured&&usableAuto)layout=window.CompanionShopGrid.refine(layout,rect,measured);",
+  "    else if(saved)layout=shopLayout(saved)||layout;",
+  "    if(!layout)return closeOther(new Set());",
+  "    const mapping=mappingFor(view),byListing=new Map(view.cards.map(card=>[card.listing,card]));",
+  "    const entries=layout.points.map((_,slot)=>{const card=byListing.get(mapping[slot]);return {slot,card};}).filter(entry=>entry.card);",
+  "    const grid=window.CompanionShopGrid.compose(layout,entries);",
+  "    if(!grid)return closeOther(new Set());",
+  "    await closeOther(new Set([gridName]));",
+  "    if(!current())return;",
+  "    await show(gridName,grid.frame,{view:'grid',cards:grid.cards,live:true});",
+  "  }",
+  "  async function sync() {"
+].join('\n'));const widgetFile=path.join(dir,'widget.js');let widget=fs.readFileSync(widgetFile,'utf8');
  widget=replace(widget,"  if (activeView === 'card') {","  if (activeView === 'card' || activeView === 'grid') {");
  widget=replace(widget,"  watchesDisplay = activeView === 'close-overlay' || (activeView === 'anchor' && !data.end);","  watchesDisplay = activeView === 'grid' || activeView === 'close-overlay' || (activeView === 'anchor' && !data.end);");
  widget=replace(widget,"    case 'card':","    case 'grid':\n      if(Array.isArray(data.cards)&&data.cards.length)content=renderGrid(data.cards);\n      break;\n    case 'card':");
