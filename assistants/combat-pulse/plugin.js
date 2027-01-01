@@ -111,6 +111,7 @@ function update(){
  const stack=prefs.displayMode==="Fixed — Stack";
  relevant.push(["stackSpacing",stack],["transition",stack&&!effectivePulse().reducedMotion],["showRate",stack]);
  relevant.push(["shakeStrength",!effectivePulse().reducedMotion],["effect",!effectivePulse().reducedMotion]);
+ for(const [key,enabled] of [["frontTagText","showFrontTag"],["backTagText","showBackTag"],["criticalTagText","showCriticalTag"],["doubleTagText","showDoubleTag"],["perfectTagText","showPerfectTag"],["dotTagText","showDotTag"],["summonTagText","showSummonTag"],["shieldBlockTagText","showShieldBlockTag"],["parryTagText","showParryTag"],["perfectBlockTagText","showPerfectBlockTag"]])relevant.push([key,prefs[enabled]]);
  for(const [key,on] of relevant){const node=controls.get(key);if(node){node.disabled=!on;node.closest(".pulse-control").hidden=!on;}}
  for(const section of panels.values())for(const group of section.querySelectorAll(".pulse-group[data-controls]"))group.hidden=![...group.querySelectorAll(".pulse-control")].some(row=>!row.hidden);
 
@@ -269,7 +270,7 @@ function sample(force=false){
  const party=activeTab==="Party";
  const n=force||mode==="Heavy hits"?(party?425000:86420):mode==="Exceptional hits"?(party?1286420:428960):mode==="Critical hits"?(party?153000:18420):cycle[k%cycle.length];
  const h={amount:sustained?22000:n,skill:id,name:sustained?"Periodic skill":"Example skill",target:1,kind:"damage",at,
-  crit:!sustained&&(force||mode==="Critical hits"||mode==="Exceptional hits"||k%7===2||k%7===6),dot:sustained,multi:rapid&&k%4===0?3:0};
+  crit:!sustained&&(force||mode==="Critical hits"||mode==="Exceptional hits"||k%7===2||k%7===6),front:!sustained&&(force||k%7===0),back:!sustained&&!force&&k%7===1,double:!sustained&&k%7===4,perfect:!sustained&&k%7===5,shieldBlock:!sustained&&k%11===3,parry:!sustained&&k%11===6,perfectBlock:!sustained&&k%13===8,dot:sustained,summon:!sustained&&k%9===0,multi:rapid&&k%4===0?3:0};
  if(activeTab==="Party"){
   const partyPrefs=demoPrefs();
   const ph={...h,party:true,actor,actorName,job:actor===10?"Sorcerer":"Ranger"};
