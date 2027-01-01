@@ -2252,18 +2252,19 @@ prepared.set(pluginPath,plugins);
  p=p.replaceAll('"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"','"event-timers"|"performance-monitor"|"dps-meter"|"combat-pulse"|"cleric-helper"');
  p=replaceOnce(p,'                        companion_party_notifications::heartbeat(&app,tracker_connected);',`                        companion_party_notifications::heartbeat(&app,tracker_connected);
                         if second_due && plugin_on(&app,"cleric-helper") {
-                            let (rows,status)=app.try_state::<AppState>().map(|s|(s.data_storage.companion_cleric_roster(tracker_connected),s.data_storage.companion_cleric_status(tracker_connected))).unwrap_or_default();
-                            emit_plugin(&app,"cleric-helper",serde_json::json!({"plugin":"cleric-helper","event":"clericRoster","data":{"rows":rows,"status":status}}));
+                            let (rows,status,context)=app.try_state::<AppState>().map(|s|(s.data_storage.companion_cleric_roster(tracker_connected),s.data_storage.companion_cleric_status(tracker_connected),s.data_storage.companion_cleric_context())).unwrap_or_default();
+                            emit_plugin(&app,"cleric-helper",serde_json::json!({"plugin":"cleric-helper","event":"clericRoster","data":{"rows":rows,"status":status,"mapId":context.0,"inDungeon":context.1}}));
                         } else if second_due { if let Some(s)=app.try_state::<AppState>(){s.data_storage.companion_cleric_disable();} }`,'cleric independent roster heartbeat');
  prepared.set(pluginPath,p);
  let d=prepared.get(dataPath);
  d=replaceOnce(d,'    companion_meter: Option<companion_meter::Meter>,','    companion_meter: Option<companion_meter::Meter>,\n    companion_cleric_enabled: bool,\n    companion_cleric_health: std::collections::HashMap<i32, (String, u16, u64, bool, u64, u64, u64, u64, Option<f32>)>,','cleric health cache');
  d=replaceOnce(d,'                companion_meter: None,','                companion_meter: None,\n                companion_cleric_enabled: false,\n                companion_cleric_health: std::collections::HashMap::new(),','cleric health default');
  d=replaceOnce(d,'    pub fn note_hp(&self, entity_id: i32, hp: i32) {','    pub fn note_hp(&self, entity_id: i32, hp: i32) { self.note_hp_with_max(entity_id,hp,None); }\n    pub fn note_hp_with_max(&self, entity_id: i32, hp: i32, max:Option<i32>) {','cleric paired HP entry');
- d=replaceOnce(d,'        companion_player_hp(&mut inner,entity_id,hp as i64);','        companion_player_hp(&mut inner,entity_id,hp as i64);\n        companion_cleric_health(&mut inner,entity_id,hp==0,max.and_then(|m|companion_cleric_hp_percent(hp,m)));','cleric HP observation');
- d=replaceOnce(d,'        companion_health(&mut inner,entity_id,true);','        companion_cleric_health(&mut inner,entity_id,true,None);\n        companion_health(&mut inner,entity_id,true);','cleric explicit death observation');
+ d=replaceOnce(d,'        companion_player_hp(&mut inner,entity_id,hp as i64);','        companion_player_hp(&mut inner,entity_id,hp as i64);\n        companion_cleric_health(&mut inner,entity_id,hp==0,hp,max);','cleric HP observation');
+ d=replaceOnce(d,'        companion_health(&mut inner,entity_id,true);','        companion_cleric_health(&mut inner,entity_id,true,0,None);\n        companion_health(&mut inner,entity_id,true);','cleric explicit death observation');
  d=replaceOnce(d,'        let from = inner.current_map_id.replace(map_id);','        inner.companion_cleric_health.clear();\n        inner.cleric_positions.clear();\n        inner.cleric_own_position=None;\n        let from = inner.current_map_id.replace(map_id);','cleric map boundary');
  d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_disable(&self){if !self.inner.read().companion_cleric_enabled{return;}let mut inner=self.inner.write();if inner.companion_cleric_enabled{inner.companion_cleric_enabled=false;inner.companion_cleric_health=HashMap::new();inner.cleric_positions=HashMap::new();inner.cleric_own_position=None;}}
+    pub fn companion_cleric_context(&self)->(Option<i32>,bool){let inner=self.inner.read();let map=inner.current_map_id;(map,map.is_some_and(companion_meter::dungeon_map))}
     pub fn companion_cleric_status(&self,connected:bool)->&'static str{
         let inner=self.inner.read();
         if !connected{return "Waiting for game packet connection"}
@@ -2287,7 +2288,7 @@ prepared.set(pluginPath,plugins);
         let now=now_ms() as u64;
         let (party_gen,zone_gen,inst_gen,current_map)=(inner.party_generation,inner.zone_generation,inner.instance_generation,inner.current_map_id);
         // Drop observations from a previous party, map load or instance boundary.
-        inner.companion_cleric_health.retain(|_,(_,_,_,dead,at,party,zone,inst,_)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=(if *dead{20000}else{5000}));
+        inner.companion_cleric_health.retain(|_,(_,_,_,dead,at,party,zone,inst,_)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=(if *dead{20000}else{10000}));
         inner.cleric_positions.retain(|_,(_,_,_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=8000);
         if inner.cleric_own_position.is_some_and(|(_,at,party,zone,inst)|party!=party_gen||zone!=zone_gen||inst!=inst_gen||now.saturating_sub(at)>5000){inner.cleric_own_position=None;}
         let mut own_position=inner.cleric_own_position.filter(|(_,at,party,zone,inst)|*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=5000);
@@ -2302,7 +2303,7 @@ prepared.set(pluginPath,plugins);
         let mut members:Vec<_>=inner.party_members.iter().filter(|(name,_)|name.as_str()!=own).collect();
         members.sort_by(|a,b|a.1.slot.cmp(&b.1.slot).then_with(||a.0.cmp(b.0)));
         members.into_iter().map(|(name,member)|{
-            let mut samples=inner.companion_cleric_health.iter().filter(|(id,(n,server,dbid,dead,at,party,zone,inst,_))|n==name&&member.dbid!=0&&*server==member.server_id&&*dbid==member.dbid&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=(if *dead{20000}else{5000})&&companion_member(&inner,**id)==Some(name.as_str()));
+            let mut samples=inner.companion_cleric_health.iter().filter(|(id,(n,server,dbid,dead,at,party,zone,inst,_))|n==name&&member.dbid!=0&&*server==member.server_id&&*dbid==member.dbid&&*party==party_gen&&*zone==zone_gen&&*inst==inst_gen&&now.saturating_sub(*at)<=(if *dead{20000}else{10000})&&companion_member(&inner,**id)==Some(name.as_str()));
             let first=samples.next();let single=samples.next().is_none();let dead=if single{first.map(|(_,(_,_,_,dead,_,_,_,_,_))|*dead)}else{None};
             let hp_percent=if single && dead==Some(false){first.and_then(|(_,(_,_,_,_,_,_,_,_,pct))|*pct)}else{None};
             let key=if member.server_id!=0&&member.dbid!=0{Some((u64::from(member.server_id)<<48)|(member.dbid&0x0000_ffff_ffff_ffff))}else{None};
