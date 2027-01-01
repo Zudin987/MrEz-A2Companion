@@ -157,7 +157,7 @@ const basicPrefs=p=>({overlay:p.overlay,lock:p.lock,opacity:p.opacity});
 function pluginHarness(stored, options = {}) {
   const nodes = new Map(), handlers = new Map(), overlayCalls = [], nativeCalls = [], lockCalls = [], saves = [], widgetLocks = [], widgetCloses = [], windowEvents = new Map();
   const make = id => {
-    const node = { id, value: '', checked: false, disabled: false, textContent: '', oninput: null, onchange: null };
+    const node = { id, value: '', checked: false, disabled: false, textContent: '', oninput: null, onchange: null, clicks:0, click(){this.clicks++;} };
     nodes.set(id, node);
     return node;
   };
@@ -203,6 +203,13 @@ function pluginHarness(stored, options = {}) {
   assert.equal(p.nodes.get('lock').checked, true);
   assert.equal(p.nodes.get('opacity').value, 42);
   assert.equal(p.nodes.get('percent').textContent, '42%');
+  assert.equal(p.nodes.get('heal-volume').value, 75);
+  p.nodes.get('heal-volume').value='35';p.nodes.get('heal-volume').oninput();await p.flush();
+  assert.equal(p.nodes.get('heal-volume-value').textContent,'35%');
+  p.nodes.get('heal-volume').onchange();await p.flush();
+  assert.equal(p.saves.at(-1).healVolume,35,'notification volume persists');
+  p.nodes.get('heal-choose-file').onclick();
+  assert.equal(p.nodes.get('heal-file').clicks,1,'visible choose-file button opens the native file picker');
   assert.deepEqual(p.widgetLocks, [true]);
   assert.equal(p.overlayCalls.at(-1), null, 'empty roster does not open the panel');
 
