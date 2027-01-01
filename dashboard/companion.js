@@ -17,7 +17,7 @@ const specs=[
 ];
 let view=null, busy=false,refreshing=false,closed=false,bootReady=false,loaded=false,epoch=0,lastList=0,activeTab="overview",workspaceHidden=false,bossSettingsActive=false;
 const frames=new Map(),scrollPositions=new Map(),assistantReports=new Map(),assistantReportTimes=new Map();let meterSettingsPending=false;
-let gameState="checking",currentMap=null,sessionContext="",sessionRevision=0,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
+let gameState="checking",identityMissing=false,currentMap=null,sessionContext="",sessionRevision=0,probeBusy=false,probeState="idle",probeReading=false,probeEpoch=0;
 const guidance={
  pulse:"Enable Combat Pulse and choose a preset. Unlock the overlay to position it, then lock it for click-through.",
  timers:"Pin an event and enable reminders in Timer settings. Automatic server selection follows your character.",
@@ -55,6 +55,7 @@ function assistantState({on,failed,connection,eligibility,local,windowState,disa
  if(failed)return {text:"Controls failed to load",tone:"bad"};
  if(!on)return {text:disabledLabel,tone:"neutral"};
  if(connection!=="connected")return {text:connection==="offline"?"Enabled · game closed":connection==="error"?"Enabled · connection unavailable":"Enabled · waiting for connection",tone:"neutral"};
+ if(windowState?.visibilityMismatch)return {text:"Window visibility mismatch · check overlay",tone:"bad"};
  if(windowState?.outside)return {text:"Off-screen · recover overlay",tone:"bad"};
  if(windowState?.visible&&local&&/paused|output off|overlay off|hidden|badges off/i.test(local))return {text:"Status changed · check overlay again",tone:"neutral"};
  if(!windowState?.visible&&windowState?.closed)return {text:"Hidden · game closed",tone:"neutral"};
@@ -77,9 +78,9 @@ function updateConnectionGuide(){
  error:["Connection unavailable","Open Troubleshooting to reconnect or copy support information."]
  }[gameState];
  $("connection").dataset.state=gameState;
- $("guide-title").closest("section").hidden=gameState==="connected";
+ $("guide-title").closest("section").hidden=gameState==="connected"&&!identityMissing;
  sessionRows();
- setText("guide-title",copy[0]);setText("guide-copy",copy[1]);setText("setup-connection",gameState==="connected"?"Connected. Your character is detected.":copy[1]);
+ setText("guide-title",identityMissing?"Character not recognized":copy[0]);setText("guide-copy",identityMissing?"Combat traffic is arriving, but your own character is unknown. Return to character selection and enter the game again.":copy[1]);setText("setup-connection",identityMissing?"Combat detected; reconnect your character.":gameState==="connected"?"Connected. Your character is detected.":copy[1]);
  for(const node of document.querySelectorAll(".assistant-state")){
   const id=node.dataset.assistant,on=enabled(id),failed=frames.get(id)?.failed;
   const eligibility=readiness(id,currentMap);
@@ -89,7 +90,7 @@ function updateConnectionGuide(){
   node.classList.toggle("statusbad",next.tone==="bad"||!!failed||!!plugin(id)?.error||loaded&&!plugin(id));
  }
  for(const node of document.querySelectorAll(".assistant-report")){const id=node.dataset.assistant,report=assistantReports.get(id),age=Date.now()-(assistantReportTimes.get(id)||0);const next=report?"Last assistant report"+(age>=12000?" (not current)":"")+": "+report:"";if(node.textContent!==next)node.textContent=next;}
- setText("diag-suggestion",gameState==="offline"?"Start AION 2, sign in, then reopen Companion.":gameState==="waiting"?"Enter a map and perform an in-game action. If no data appears, reconnect.":gameState==="error"?"Use Reconnect to game. If it still fails, copy diagnostics for support.":gameState==="connected"?"Game data is connected. If an overlay is missing, check its assistant settings and visibility rules.":"Checking connection…");
+ setText("diag-suggestion",identityMissing?"Combat is detected without your character identity. Re-enter your character from selection; if it persists, use Reconnect to game.":gameState==="offline"?"Start AION 2, sign in, then reopen Companion.":gameState==="waiting"?"Enter a map and perform an in-game action. If no data appears, reconnect.":gameState==="error"?"Use Reconnect to game. If it still fails, copy diagnostics for support.":gameState==="connected"?"Game data is connected. If an overlay is missing, check its assistant settings and visibility rules.":"Checking connection…");
  const probe=$("probe-start");probe.disabled=probeBusy||probeState==="recording"||gameState!=="connected";probe.title=gameState!=="connected"?"Connect to AION 2 before recording.":"";
 }
 
@@ -693,6 +694,7 @@ function explainOverlay(spec){
  if(!enabled(id))return "Turn on this assistant above to use its overlay.";
  const state=assistantState({on:true,failed:false,connection:gameState,eligibility:readiness(id,currentMap),local:localReason(id),windowState:row,disabledLabel:status(id)});
  const hints=[];
+ if(row?.visibilityMismatch)hints.push("Windows and Companion disagree about visibility. Try Recover missing overlays.");
  if(row?.outside)hints.push("A window has no display. Try Recover missing overlays.");
  if(row?.visible)hints.push("Visible at last check"+(row.locked?" · locked, so clicks go to the game.":"."));
  if(row?.closed)hints.push("Hidden while the game is closed.");
@@ -1091,6 +1093,7 @@ async function refresh(){
    const connectionText=locked?"Connected":debug.aion2Window?"Waiting for game data":"Game not detected";if(conn.querySelector("span").textContent!==connectionText)conn.querySelector("span").textContent=connectionText;
    setText("character",locked?(capture.characterName||"Identifying…"):"—");
    if(gameState==="error"&&lastNotice==="trueConnection unavailable. Open Troubleshooting to reconnect.")dismissNotice();
+   identityMissing=locked&&capture.identityMissingDuringCombat===true;
    gameState=locked?"connected":debug.aion2Window?"waiting":"offline";if(debug.aion2Window)$("update-reminder").hidden=true;
    const m=locked&&capture.companionMap>0?capture.companionMap:null;
    currentMap=m;updateSessionContext(connectionContext(gameState,m,capture.serverId,capture.characterName));setText("map",m==null?"—":"Map "+m);
@@ -1098,10 +1101,10 @@ async function refresh(){
    setText("ping",locked&&Number.isFinite(debug.ping)&&debug.ping>=0?debug.ping+" ms":"—");
    $("ping").title=locked&&Number.isFinite(debug.ping)&&Number.isFinite(debug.pingAt)?"Measured "+new Date(debug.pingAt).toLocaleTimeString()+" · "+Math.max(0,Math.floor((Date.now()-debug.pingAt)/1000))+"s ago":"Waiting for a fresh game ping response";
    setText("diag-game",debug.aion2Window?"Detected":"Not detected");setText("diag-capture",locked?"Connected":debug.aion2Window?"Waiting for traffic":"Game closed");setText("diag-location",(m??"—")+" / "+(locked&&capture.serverId>0?capture.serverId:"—"));setText("diag-admin",debug.isAdmin?"Yes":"No");setText("diag-device",debug.device??"Unavailable");
-   setText("details",JSON.stringify({captureLocked:locked,gameDetected:!!debug.aion2Window,map:m,server:locked&&capture.serverId>0?capture.serverId:null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
+   setText("details",JSON.stringify({captureLocked:locked,identityMissingDuringCombat:identityMissing,gameDetected:!!debug.aion2Window,map:m,server:locked&&capture.serverId>0?capture.serverId:null,administrator:!!debug.isAdmin,device:debug.device??null},null,2));
   }catch(e){
    if(closed||workspaceHidden||document.hidden)return;
-   const enteringError=gameState!=="error";gameState="error";currentMap=null;updateSessionContext(connectionContext(gameState,null));const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
+   const enteringError=gameState!=="error";gameState="error";identityMissing=false;currentMap=null;updateSessionContext(connectionContext(gameState,null));const conn=$("connection");if(conn.querySelector("span").textContent!=="Connection unavailable")conn.querySelector("span").textContent="Connection unavailable";
    for(const [id,value] of [["character","—"],["zone","Unknown"],["map","—"],["ping","—"],["diag-game","Unavailable"],["diag-capture","Unavailable"],["diag-location","— / —"],["diag-admin","Unknown"],["diag-device","Unavailable"]])setText(id,value);
    $("ping").title="Connection unavailable";
    setText("details",JSON.stringify({error:String(e?.message||e)},null,2));if(enteringError)say("Connection unavailable. Open Troubleshooting to reconnect.",true);

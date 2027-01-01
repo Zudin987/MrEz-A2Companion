@@ -85,8 +85,19 @@ fn validate_profile_positions(rows: &[CompanionProfilePosition]) -> Result<(),St
     }
     Ok(())
 }
+fn profile_native_visible(window:&tauri::WebviewWindow)->Option<bool>{
+    #[cfg(target_os="windows")]
+    {
+        use windows::Win32::{Foundation::HWND,UI::WindowsAndMessaging::{IsWindowVisible,IsIconic}};
+        let hwnd=HWND(window.hwnd().ok()?.0 as _);
+        if hwnd.0.is_null(){return None;}
+        return Some(unsafe{IsWindowVisible(hwnd).as_bool()&&!IsIconic(hwnd).as_bool()});
+    }
+    #[cfg(not(target_os="windows"))]
+    {let _=window;None}
+}
 fn profile_visible(window:&tauri::WebviewWindow) -> bool {
-    !is_closed(window.label()) && window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) && !crate::platform::window::is_hidden_in_place(window)
+    !is_closed(window.label()) && window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) && !crate::platform::window::is_hidden_in_place(window) && profile_native_visible(window)!=Some(false)
 }
 #[tauri::command]
 pub fn companion_overlay_status(app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<Value,String>{
@@ -98,10 +109,13 @@ pub fn companion_overlay_status(app:tauri::AppHandle,window:tauri::WebviewWindow
         let prefix=format!("pw_{id}_");
         let mut open=0;let mut visible=0;let mut hidden=0;
         let mut meter_visible=false;
-        let mut menu=false;let mut focus=false;let mut minimized=false;let mut outside=false;
+        let mut menu=false;let mut focus=false;let mut minimized=false;let mut outside=false;let mut mismatch=false;
         for (label,widget) in &widgets {
             if !label.starts_with(&prefix)||is_closed(label){continue;}
             open+=1;
+            if let (Ok(visible),Ok(minimized),Some(native))=(widget.is_visible(),widget.is_minimized(),profile_native_visible(widget)){
+                mismatch |= (visible&&!minimized)!=native;
+            }
             if profile_visible(widget) {
                 visible+=1;
                 if label=="pw_dps-meter_meter" && matches!(widget.current_monitor(),Ok(Some(_))) {
@@ -116,7 +130,7 @@ pub fn companion_overlay_status(app:tauri::AppHandle,window:tauri::WebviewWindow
             }
         }
         result.push(serde_json::json!({"id":id,"open":open,"visible":visible,"hidden":hidden,"meterVisible":meter_visible,
-            "menu":menu,"combatMeter":id=="objective-tracker"&&crate::game_menus::combat_meter_visible(&app),"focus":focus,"minimized":minimized,"outside":outside,
+            "menu":menu,"combatMeter":id=="objective-tracker"&&crate::game_menus::combat_meter_visible(&app),"focus":focus,"minimized":minimized,"outside":outside,"visibilityMismatch":mismatch,
             "closed":crate::plugins::game_hides(&app,id),"locked":is_locked(&app,id)}));
     }
     Ok(serde_json::json!(result))
