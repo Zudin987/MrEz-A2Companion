@@ -10,7 +10,7 @@ window.CompanionShopGrid=(()=>{
   const ratio=anchor.w/reference.w;
   // The timer's width supplies UI scale; its center supplies translation.
   // Do not extrapolate very small/large or strongly distorted signatures.
-  if(ratio<.65||ratio>1.45||Math.abs(anchor.h/reference.h-ratio)>.35)return null;
+  if(ratio<.5||ratio>1.8||Math.abs(anchor.h/reference.h-ratio)>.35)return null;
   const refX=640+(reference.x+reference.w/2)*3.2,refY=86.4+(reference.y+reference.h/2)*3.2;
   const cx=640+(anchor.x+anchor.w/2)*3.2,cy=86.4+(anchor.y+anchor.h/2)*3.2;
   const point=([px,py])=>({x:Math.round(x+scale*(cx+(px-refX)*ratio)),y:Math.round(y+scale*(cy+(py-refY)*ratio))});
@@ -22,7 +22,7 @@ window.CompanionShopGrid=(()=>{
  function predictedAnchors(anchor){
   if(!anchor||![anchor.x,anchor.y,anchor.w,anchor.h].every(Number.isFinite))return null;
   const r=anchor.w/reference.w;
-  if(r<.65||r>1.45||Math.abs(anchor.h/reference.h-r)>.35)return null;
+  if(r<.5||r>1.8||Math.abs(anchor.h/reference.h-r)>.35)return null;
   const ox=200+reference.x+reference.w/2,oy=27+reference.y+reference.h/2;
   const cx=200+anchor.x+anchor.w/2,cy=27+anchor.y+anchor.h/2;
   const p=referenceCards.map(([x,y])=>[Math.round(cx+(x-ox)*r),Math.round(cy+(y-oy)*r)]);
@@ -74,7 +74,7 @@ window.CompanionShopGrid=(()=>{
     const d=pairs[j][0]-pairs[i][0];if(Math.abs(d)>=30)slopes.push((pairs[j][1]-pairs[i][1])/d);
    }
    const scale=slopes.length?median(slopes):1;
-   if(scale<.85||scale>1.15)return null;
+   if(scale<.5||scale>1.8)return null;
    const shift=median(pairs.map(([x,y])=>y-x*scale));
    return x=>x*scale+shift;
   }
