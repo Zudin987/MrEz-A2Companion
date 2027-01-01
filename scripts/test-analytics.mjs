@@ -40,6 +40,12 @@ let row=db.prepare("SELECT * FROM installations").get();
 assert.equal(row.id.length,64);assert.notEqual(row.id,good.id);assert.equal(row.assistants,513);
 assert.equal(db.prepare("SELECT accepted FROM daily_budget").get().accepted,1);
 const t=row.last_day;
+assert.equal((await worker.fetch(report({...good,version:"1.16.4"}),env)).status,204);
+row=db.prepare("SELECT * FROM installations").get();
+assert.equal(row.version,"1.16.4");assert.equal(row.first_day,t);assert.equal(row.last_day,t);
+assert.equal(db.prepare("SELECT accepted FROM daily_budget").get().accepted,2);
+assert.equal((await worker.fetch(report({...good,version:"1.16.4",assistants:0}),env)).status,204);
+assert.equal(db.prepare("SELECT accepted FROM daily_budget").get().accepted,2);
 const upsert=db.prepare(UPSERT);
 upsert.run("b".repeat(64),t-40,t-1,"1.15.0",2);
 upsert.run("c".repeat(64),t-8,t-8,"1.14.0",1);
@@ -57,7 +63,8 @@ const html=await dashboard.text();
 assert.match(html,/Monthly active/);assert.match(html,/1\.16\.1/);assert(!html.includes(good.id));
 db.prepare("UPDATE daily_budget SET accepted=10000 WHERE day=?").run(t);
 assert.equal((await worker.fetch(report({...good,id:"f".repeat(32)}),env)).status,429);
-assert.equal((await worker.fetch(report(),env)).status,204); // duplicate does not consume budget
+assert.equal((await worker.fetch(report({...good,version:"1.16.4"}),env)).status,204); // duplicate does not consume budget
+assert.equal((await worker.fetch(report({...good,version:"1.16.5"}),env)).status,429); // version updates still obey budget
 assert.throws(()=>upsert.run("c".repeat(64),t,t,"1.16.2",1),/analytics daily budget/);
 assert.equal((await worker.fetch(new Request(base+"/"),env)).status,404);
 let cleanup;
@@ -70,6 +77,11 @@ const ui=readFileSync(new URL("../dashboard/companion.js",import.meta.url),"utf8
 assert.match(native,/==Some\("true"\)/);
 assert.match(native,/task\.abort\(\)/);
 assert.match(native,/Duration::from_secs\(3600\)/);
+assert.match(native,/update_consent\(app.clone\(\),None,None\).await/);
+assert.match(native,/now-parsed<=120_000/);
+assert.match(native,/now-last>=90_000/);
+assert.match(native,/StatusCode::NO_CONTENT/);
+assert.match(ui,/actual\.reportStatus/);
 assert.match(native,/!\(20\.\.=23\)\.contains\(&map\) && map!=190/);
 assert.match(native,/redirect\(reqwest::redirect::Policy::none\(\)\)/);
 assert.match(ui,/analyticsToggle\.disabled=true/);
