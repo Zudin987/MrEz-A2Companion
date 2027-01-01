@@ -646,6 +646,8 @@ window.addEventListener("message",event=>{
 });
 const startupRetries=new Map();
 window.addEventListener("pagehide",()=>{for(const entry of frames.values())clearTimeout(entry.retryTimer);},{once:true});
+// Enabled assistant frames host live gameplay processing, not just settings.
+// Keep them resident while hidden; the assistants can release presentation-only DOM.
 function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){

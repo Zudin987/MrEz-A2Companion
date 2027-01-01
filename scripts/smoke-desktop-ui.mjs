@@ -220,6 +220,7 @@ try{
  await shell.locator('.mark').waitFor();
  assert.deepEqual(await shell.locator('.rail [data-tab]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tab)),['overview','meter','directory','overlay-visibility','preferences','pve-stat'],'Primary navigation includes Experimental / PvE Stat Check');
  await shell.locator('#activeCount').waitFor({state:'attached'});
+ await shell.locator('.embedded-panel[data-assistant="boss-telegraph"] iframe').waitFor({state:'attached'});
  const route=async tab=>{
   if(tab==='meter'){
    await shell.locator('.rail button[data-tab="meter"]').click();
@@ -1855,6 +1856,9 @@ try{
    // Drive the actual plugin through the SDK and inspect widget IPC, rather
    // than injecting an already solved preview into the renderer.
    assert(await frame.locator('.bingoGrid').isChecked(),'Default Bingo grid preference');
+   await page.evaluate(()=>emitAssistant("visible",false));
+   await library.locator('details').first().waitFor({state:'detached'});
+   assert.equal(await library.locator('details').count(),0,'Hidden mechanics editor releases presentation DOM');
    await page.evaluate(()=>{
     emitAssistant("game",{running:true});
     emitAssistant("decoded:raid-map-loaded",{map:600083});
@@ -1868,6 +1872,9 @@ try{
    });
    await page.waitForFunction(()=>window.bingoCalls.some(m=>m.call==="widgets.send"&&m.args[1]?.board?.safe===16&&!m.args[1]?.board?.preview),{},{timeout:8000});
    assert(await page.evaluate(()=>window.bingoCalls.some(m=>m.call==="widgets.open")),'Live Bingo must open its overlay');
+   assert.equal(await library.locator('details').count(),0,'Live map and bingo events must not rebuild hidden settings');
+   await page.evaluate(()=>emitAssistant("visible",true));
+   await library.locator('details').first().waitFor({state:'attached'});
    await page.evaluate(()=>emitAssistant("game",{running:false}));
    await page.waitForFunction(()=>window.bingoCalls.some(m=>m.call==="widgets.close"),{},{timeout:8000});
    await check();

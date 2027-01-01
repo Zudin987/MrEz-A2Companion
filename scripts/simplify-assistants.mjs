@@ -74,6 +74,64 @@ export function simplifyAssistants(bundle) {
     "$(\".filter\").addEventListener(\"input\", renderBosses);\n$(\".groups\").addEventListener(\"focusout\",()=>queueMicrotask(()=>{if(libraryRefreshPending&&!$(\".groups\").contains(document.activeElement))renderBosses()}));"
   ]
 ]);
+ // Keep the raid runtime and event subscriptions alive even when its editor
+ // is hidden. Only discard the expensive, reconstructible mechanics DOM.
+ edit("boss-telegraph","plugin.js",[
+  ["let lastLibraryMap = null;let libraryRefreshPending=false;",
+   "let lastLibraryMap = null;let libraryRefreshPending=false;\nlet raidSettingsVisible=true,libraryScrollTop=0;"],
+  ["function renderBosses() {\n  libraryRefreshPending=false;",
+   "function renderBosses() {\n  libraryRefreshPending=false;\n  if(!raidSettingsVisible){libraryRefreshPending=true;return;}"],
+  ["$(\".filter\").addEventListener(\"input\", renderBosses);",
+   `a2.on("visible",value=>{
+      const next=value!==false;
+      if(next===raidSettingsVisible)return;
+      raidSettingsVisible=next;
+      const library=$(".groups");
+      if(!next){libraryScrollTop=library.scrollTop;library.replaceChildren();libraryRefreshPending=true;return;}
+      const map=lastLibraryMap;
+      renderBosses();
+      if(map===lastLibraryMap)library.scrollTop=libraryScrollTop;
+    });
+    $(".filter").addEventListener("input", renderBosses);`]
+ ]);
+ // Black Cloud's stock clock has no purpose before a timed stock arrives.
+ // Once stock exists, preserve the original one-second expiry/label cadence.
+ edit("black-cloud-cards","panel.js",[
+  ["let board = null;","let board = null;\nlet stockClock=null;"],
+  ["  board = stock;","  board = stock;\n  syncStockClock();"],
+  [`setInterval(() => {
+  if (board?.refreshAt && !activeBoard()) {
+    stockExpired = true;
+    board = null;
+    viewCache = null;
+    viewDirty = true;
+    if (['edit', 'live'].includes(marketOverlay.mode())) marketOverlay.close();
+    draw();
+  } else if (panelVisible && activeBoard()?.refreshAt) {
+    byId('stock-clock').textContent = refreshLabel(board.refreshAt);
+  }
+}, 1000);`,`function syncStockClock(){
+  if(!board?.refreshAt){
+    if(stockClock!==null){clearInterval(stockClock);stockClock=null;}
+    return;
+  }
+  if(stockClock!==null)return;
+  stockClock=setInterval(()=>{
+    if (board?.refreshAt && !activeBoard()) {
+      stockExpired = true;
+      board = null;
+      viewCache = null;
+      viewDirty = true;
+      if (['edit', 'live'].includes(marketOverlay.mode())) marketOverlay.close();
+      draw();
+    } else if (panelVisible && activeBoard()?.refreshAt) {
+      byId('stock-clock').textContent = refreshLabel(board.refreshAt);
+    }
+    syncStockClock();
+  },1000);
+}
+window.addEventListener("pagehide",()=>{if(stockClock!==null)clearInterval(stockClock);stockClock=null;},{once:true});`]
+ ]);
  edit("objective-tracker","render.js",[
   [
     "const hasEta = Number.isFinite(row.eta);",
