@@ -150,6 +150,7 @@ function widgetHarness() {
   assert.match(doc, /live in-game validation/i);
 }
 
+const basicPrefs=p=>({overlay:p.overlay,lock:p.lock,opacity:p.opacity});
 function pluginHarness(stored, options = {}) {
   const nodes = new Map(), handlers = new Map(), overlayCalls = [], nativeCalls = [], lockCalls = [], saves = [], widgetLocks = [], widgetCloses = [], windowEvents = new Map();
   const make = id => {
@@ -157,7 +158,7 @@ function pluginHarness(stored, options = {}) {
     nodes.set(id, node);
     return node;
   };
-  for (const id of ['overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status']) make(id);
+  for (const id of ['overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','heal-enabled','heal-threshold','heal-percent','heal-blink','heal-audio','heal-nearby','heal-sound','heal-phrase','heal-voice-row','heal-file-row','heal-file-name','heal-file','heal-clear','heal-test']) make(id);
   nodes.get('opacity').value = '90';
   nodes.get('percent').textContent = '90%';
   let timerId = 0;
@@ -176,13 +177,16 @@ function pluginHarness(stored, options = {}) {
   };
   const document = { getElementById: id => { assert(nodes.has(id), 'missing element #' + id); return nodes.get(id); } };
   const window = { addEventListener: (name, fn) => windowEvents.set(name, fn) };
+  const spoken=[];let time=10000;
+  const speechSynthesis={getVoices:()=>[{localService:true,lang:'en-US'}],speak:u=>spoken.push(u.text),cancel:()=>{}};
+  function SpeechSynthesisUtterance(text){this.text=text;}
   vm.runInNewContext(read('assistants/cleric-helper/plugin.js'), {
-    Companion, a2, document, window, Number, Math, String, Error, Promise, JSON,
+    Companion, a2, document, window, Number, Math, String, Error, Promise, JSON, speechSynthesis, SpeechSynthesisUtterance, Date:{now:()=>time},
     setTimeout(fn, ms) { const id = ++timerId; timers.set(id, { fn, ms }); return id; },
     clearTimeout(id) { timers.delete(id); }
   });
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-  return { nodes, handlers, overlayCalls, nativeCalls, lockCalls, saves, widgetLocks, widgetCloses, windowEvents, timers, flush };
+  return { nodes, handlers, overlayCalls, nativeCalls, lockCalls, saves, widgetLocks, widgetCloses, windowEvents, timers, flush, spoken, advance:ms=>{time+=ms;} };
 }
 
 {
@@ -225,7 +229,7 @@ function pluginHarness(stored, options = {}) {
   p.nodes.get('overlay').checked = false;
   p.nodes.get('overlay').onchange(); await p.flush();
   assert.equal(p.overlayCalls.at(-1), null);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: false, lock: true, opacity: 42 });
+  assert.deepEqual(basicPrefs(p.saves.at(-1)), { overlay: false, lock: true, opacity: 42 });
 
   p.nodes.get('overlay').checked = true;
   p.nodes.get('overlay').onchange(); await p.flush();
@@ -235,13 +239,13 @@ function pluginHarness(stored, options = {}) {
   assert.equal(p.nodes.get('percent').textContent, '77%');
   assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 77 });
   p.nodes.get('opacity').onchange(); await p.flush();
-  assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: true, lock: true, opacity: 77 });
+  assert.deepEqual(basicPrefs(p.saves.at(-1)), { overlay: true, lock: true, opacity: 77 });
 
   p.nodes.get('lock').checked = false;
   await p.nodes.get('lock').onchange();
   await p.flush();
   assert.equal(p.lockCalls.at(-1).previous, true);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))), { overlay: true, lock: false, opacity: 77 });
+  assert.deepEqual(basicPrefs(p.saves.at(-1)), { overlay: true, lock: false, opacity: 77 });
 
   p.handlers.get('clericRoster')(rows); await p.flush();
   assert.equal(p.timers.size, 1);
@@ -308,7 +312,7 @@ for (const [stored, expected] of [
   assert.match(health, /inner\.party_generation,inner\.zone_generation,inner\.instance_generation/);
   assert.match(health, /companion_cleric_health\.len\(\)>=32/);
   assert.match(health, /if \*was_dead\{20000\}else\{5000\}/);
-  assert.match(health, /companion_cleric_health\.insert\(id,\(name,server,dbid,dead,now,party_gen,zone_gen,inst_gen\)\)/);
+  assert.match(health, /companion_cleric_health\.insert\(id,\(name,server,dbid,dead,now,party_gen,zone_gen,inst_gen,hp_percent\)\)/);
 
   const prep = read('scripts/prepare.mjs');
   const marker = prep.indexOf("'cleric health cache'");
@@ -316,10 +320,12 @@ for (const [stored, expected] of [
   const tap = prep.indexOf("'cleric frame tap'");
   assert(start > 0 && marker > start && tap > marker);
   const block = prep.slice(start, tap);
-  assert.match(block, /companion_cleric_health: std::collections::HashMap<i32, \(String, u16, u64, bool, u64, u64, u64, u64\)>/);
+  assert.match(block, /companion_cleric_health: std::collections::HashMap<i32, \(String, u16, u64, bool, u64, u64, u64, u64, Option<f32>\)>/);
   assert.match(block, /cleric_positions: std::collections::HashMap<u64,\(u32,u32,\[f32;3\],u64,u64,u64,u64\)>/);
   assert.match(block, /cleric_own_position: Option<\(\[f32;3\],u64,u64,u64,u64\)>/);
-  assert.match(block, /"dead":dead,"eligible":eligible,"distance":distance_m/);
+  assert.match(block, /"dead":dead,"eligible":eligible,"distance":distance_m,"hpPercent":hp_percent/);
+  assert.match(block,/note_hp_with_max\(actor_id, hp_info.value, Some\(hp_max_info.value\)\)/);
+  assert.match(roster,/max>0 && max<=50_000_000 && hp>=0 && hp<=max/);
   assert.match(block, /companion_cleric_health\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
   assert.equal((block.match(/if \*dead\{20000\}else\{5000\}/g)||[]).length,2,'explicit death has bounded longer lifetime in both cache and lookup');
   assert.match(block, /cleric_positions\.retain\([^\n]*\*party==party_gen&&\*zone==zone_gen&&\*inst==inst_gen/);
@@ -346,7 +352,34 @@ for (const [stored, expected] of [
  let scans=0;const p=pluginHarness({overlay:true,mode:'native',alignment:'manual'},{align:async()=>{scans++;return null;}});await p.flush();
  p.handlers.get('clericRoster')({rows:[{name:'Ally',dead:true,position:true}]});await p.flush();
  assert.equal(scans,0);assert.equal(p.nativeCalls.length,0);assert.equal(p.overlayCalls.at(-1).rows[0].name,'Ally');
- p.nodes.get('opacity').onchange();await p.flush();assert.deepEqual(JSON.parse(JSON.stringify(p.saves.at(-1))),{overlay:true,lock:false,opacity:90});
+ p.nodes.get('opacity').onchange();await p.flush();assert.deepEqual(basicPrefs(p.saves.at(-1)),{overlay:true,lock:false,opacity:90});
  assert.doesNotMatch(read('assistants/cleric-helper/plugin.js'),/clericAlign|native-party/);
 }
 console.log('PASS party panel states, bounded roster, legacy migration, preview and no OCR');
+
+{
+ const w=widgetHarness();w.emit({rows:[{name:"A",dead:false,position:true,heal:true,healBlink:true},{name:"B",dead:false,position:false,heal:true},{name:"C",dead:true,position:true,heal:true}]});
+ const [a,b,c]=w.hud.children;assert.equal(a.children[2].textContent,"HEAL");assert(a.classList.contains("heal-blink"));assert.equal(b.children[2].textContent,"HEAL · FAR");assert(!b.classList.contains("heal-blink"));assert.match(c.children[2].textContent,/DEAD/);assert(!c.classList.contains("heal"));
+}
+{
+ const p=pluginHarness({overlay:true,healAudio:true,healSound:"voice",healPhrase:"Heal now"});await p.flush();
+ const emit=async(hp,position=true,dead=false)=>{p.handlers.get("clericRoster")([{name:"Ally",hpPercent:hp,position,dead}]);await p.flush();return p.overlayCalls.at(-1).rows[0];};
+ assert.equal((await emit(60)).heal,undefined);assert.equal((await emit(49)).heal,true);assert.deepEqual(p.spoken,["Heal now"]);
+ p.advance(5000);assert.equal((await emit(52)).heal,true);assert.equal(p.spoken.length,1);
+ assert.equal((await emit(null)).heal,undefined);assert.equal((await emit(49)).heal,true);assert.equal(p.spoken.length,1,"stale HP cannot rearm a warning");
+ assert.equal((await emit(55)).heal,undefined);assert.equal((await emit(40,false)).heal,true);assert.equal(p.spoken.length,1,"far teammates are silent");
+ assert.equal((await emit(40,true)).heal,true);assert.equal(p.spoken.length,2);
+ p.advance(5000);assert.equal((await emit(0,true,true)).heal,undefined);assert.equal((await emit(45)).heal,true);assert.equal(p.spoken.length,3);
+ p.nodes.get("heal-enabled").checked=false;p.nodes.get("heal-enabled").onchange();await p.flush();assert.equal((await emit(30)).heal,undefined);
+ assert.equal(p.spoken.length,3);assert.equal(p.saves.at(-1).healEnabled,false);
+}
+console.log("PASS heal warnings: paired HP, hysteresis, stale/dead suppression, range and audio episode gating");
+
+{
+ const p=pluginHarness({overlay:true,healAudio:true,healSound:"voice"});await p.flush();
+ const low=name=>({name,dead:false,position:true,hpPercent:15});
+ p.handlers.get("clericRoster")([low("A"),low("B")]);await p.flush();assert.equal(p.spoken.length,1);
+ p.advance(1000);p.handlers.get("clericRoster")([low("A"),low("B"),low("C")]);await p.flush();assert.equal(p.spoken.length,1);
+ p.advance(5000);p.handlers.get("clericRoster")([low("A"),low("B"),low("C"),low("D")]);await p.flush();assert.equal(p.spoken.length,2);
+ p.nodes.get("overlay").checked=false;p.nodes.get("overlay").onchange();p.advance(5000);p.handlers.get("clericRoster")([low("E")]);await p.flush();assert.equal(p.spoken.length,2);
+}

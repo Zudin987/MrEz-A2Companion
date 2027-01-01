@@ -1479,6 +1479,12 @@ try{
    await frame.locator('#preview-status').filter({hasText:'Drag the sample party panel'}).waitFor();
    await frame.locator('#preview').click();
    await frame.locator('#preview-status').filter({hasText:'Preview ended'}).waitFor();
+   await frame.locator('.cleric-alerts summary').click();
+   assert.equal(await frame.locator('#heal-threshold').inputValue(),'50');
+   assert(await frame.locator('#heal-enabled').isChecked());assert(!(await frame.locator('#heal-audio').isChecked()));
+   await frame.locator('#heal-sound').selectOption('voice');await frame.locator('#heal-phrase').waitFor();
+   await frame.locator('#heal-sound').selectOption('custom');await frame.locator('#heal-file').waitFor();
+   await frame.locator('#heal-sound').selectOption('chime');await frame.locator('.cleric-alerts summary').click();
    await preview(page,{path:path.join(output,'cleric-helper-settings.png')});
   }
   if(name==='combat-pulse'){

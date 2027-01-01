@@ -6,3 +6,7 @@ Health and death indicators come only from recent validated party-member HP/deat
 
 Revival availability remains unknown: nearby dead teammates receive an accent based only on estimated range, not a confirmed ready state. Windows build, actual staging and live in-game validation are still required.
 
+
+## Heal alerts
+
+The existing 1 Hz roster heartbeat includes a percentage only from the decoded party HP packet's current and maximum HP pair (valid bounds, authenticated identity, fresh context). Unknown/invalid data hides the warning. The default 50% threshold is configurable from 10–90%, with 5 percentage points of recovery hysteresis. Death takes precedence. The indicator uses CSS only; reduced-motion preferences disable blinking. Optional audio defaults off, with nearby-only delivery by default, one notification per low-HP episode and a global four-second cooldown. Choose a chime, a local system speech voice with custom phrase, or an imported MP3/WAV/OGG clip up to 256 KB (five seconds of playback). No network voice service is used. Test playback in Windows; installed offline voices and codec availability vary.

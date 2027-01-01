@@ -11,4 +11,5 @@ html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
 .tile.dead{background:rgba(104,34,43,.38);border-color:rgba(235,91,103,.55)}.tile.dead .rail{background:#f05c68}.tile.dead .name,.tile.dead .mark{color:#ff858c}.tile.dead .status{color:#ff9ba1}
 .tile.near.dead{border-color:rgba(62,202,132,.75);box-shadow:inset 0 0 0 1px rgba(62,202,132,.12)}.tile.near.dead .rail{background:#42d58b}.tile.near.dead .status{color:#78e5ac}
 .tile.unknown{background:rgba(54,62,74,.48);border-style:dashed}.tile.unknown .rail{background:#7d8999}.tile.unknown .status,.tile.unknown .mark{color:#aeb7c4}
+.tile.heal .rail{background:#46dca6}.tile.heal .status,.tile.heal .mark{color:#77eab8}.tile.heal.far .rail,.tile.heal.far .status,.tile.heal.far .mark{color:#f0bd69;background-color:transparent}.tile.heal.far .rail{background:#e6a744}.tile.heal.unknown .rail{background:#7d8999}.tile.heal-blink .status{animation:heal-pulse 1.25s ease-in-out infinite}@keyframes heal-pulse{0%,100%{opacity:1}50%{opacity:.45}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
