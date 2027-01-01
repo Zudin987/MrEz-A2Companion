@@ -488,6 +488,8 @@ console.log("PASS native alerts follow relocated HUD; test displays healthy and 
  assert.match(native,/AION 2 is not the foreground window/);
  assert.match(native,/screen capture failed or focus changed/);
  assert.match(native,/Capture succeeded, but party rows could not be verified/);
+ assert.doesNotMatch(native,/Memory pressure paused native party detection/,"memory pressure must never disable the native overlay");
+ assert.match(native,/Duration::from_millis\(1400\)/,"memory pressure may reduce capture frequency without stopping detection");
  assert.match(read("assistants/cleric-helper/plugin.js"),/Native overlay active/);
 }
 console.log("PASS visual tests without packet roster, all simulated states, and disabled cleanup");
