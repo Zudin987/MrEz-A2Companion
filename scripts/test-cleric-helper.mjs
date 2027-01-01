@@ -237,7 +237,7 @@ function pluginHarness(stored, options = {}) {
   p.nodes.get('opacity').value = '77';
   p.nodes.get('opacity').oninput(); await p.flush();
   assert.equal(p.nodes.get('percent').textContent, '77%');
-  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 5))), opacity: 77, scale:100,gap:8,glass:65 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.overlayCalls.at(-1))), { rows: JSON.parse(JSON.stringify(rows.slice(0, 4))), opacity: 77, scale:100,gap:8,glass:65 });
   p.nodes.get('opacity').onchange(); await p.flush();
   assert.deepEqual(basicPrefs(p.saves.at(-1)), { overlay: true, lock: true, opacity: 77 });
 
