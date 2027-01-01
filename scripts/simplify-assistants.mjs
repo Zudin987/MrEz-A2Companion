@@ -74,6 +74,26 @@ export function simplifyAssistants(bundle) {
     "$(\".filter\").addEventListener(\"input\", renderBosses);\n$(\".groups\").addEventListener(\"focusout\",()=>queueMicrotask(()=>{if(libraryRefreshPending&&!$(\".groups\").contains(document.activeElement))renderBosses()}));"
   ]
 ]);
+ // Keep the raid runtime and event subscriptions alive even when its editor
+ // is hidden. Only discard the expensive, reconstructible mechanics DOM.
+ edit("boss-telegraph","plugin.js",[
+  ["let lastLibraryMap = null;let libraryRefreshPending=false;",
+   "let lastLibraryMap = null;let libraryRefreshPending=false;\nlet raidSettingsVisible=true,libraryScrollTop=0;"],
+  ["function renderBosses() {\n  libraryRefreshPending=false;",
+   "function renderBosses() {\n  libraryRefreshPending=false;\n  if(!raidSettingsVisible){libraryRefreshPending=true;return;}"],
+  ["$(\".filter\").addEventListener(\"input\", renderBosses);",
+   `a2.on("visible",value=>{
+      const next=value!==false;
+      if(next===raidSettingsVisible)return;
+      raidSettingsVisible=next;
+      const library=$(".groups");
+      if(!next){libraryScrollTop=library.scrollTop;library.replaceChildren();libraryRefreshPending=true;return;}
+      const map=lastLibraryMap;
+      renderBosses();
+      if(map===lastLibraryMap)library.scrollTop=libraryScrollTop;
+    });
+    $(".filter").addEventListener("input", renderBosses);`]
+ ]);
  edit("objective-tracker","render.js",[
   [
     "const hasEta = Number.isFinite(row.eta);",
