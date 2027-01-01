@@ -204,7 +204,7 @@ async function analyticsConsent(enabled=null,noticeAck=false){
  try{
   const actual=await invoke("companion_analytics_consent",{enabled,noticeAck});
   if(typeof actual?.enabled!=="boolean"||typeof actual.noticePending!=="boolean")throw Error("Analytics preference unavailable.");
-  analyticsState=actual;analyticsToggle.checked=actual.enabled;analyticsStatus.textContent="";analyticsToggle.disabled=false;
+  analyticsState=actual;analyticsToggle.checked=actual.enabled;analyticsStatus.textContent=({waiting:"Waiting to send a usage report.",deferred:"Reporting deferred until gameplay is quiet.",accepted:"Last report accepted.",failed:"Last report failed; will try again at the next hourly interval.",notice:"Reporting starts after the notice is dismissed.",idle:"Waiting to start reporting."})[actual.reportStatus]||"";analyticsToggle.disabled=false;
   if(!noticeAck)maybeShowAnalyticsNotice();
   return true;
  }catch{
@@ -1687,7 +1687,7 @@ async function start(){
   }),
   subscribe(listenOwn,"companion-update-status",()=>{if(!workspaceHidden&&!document.hidden)void readUpdate()}),
   subscribe(listenOwn,"companion-hidden",()=>{workspaceHidden=true;$("update-reminder").hidden=true;pveTabEpoch++;if(pveCurrent||pveBaseline)pveClear();syncVisibility();syncRefreshTimer()}),
-  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;analyticsDeferredToRestore=false;maybeShowAnalyticsNotice();lastUpdateRead=0;syncVisibility();syncRefreshTimer();requestVisibleRefresh()}),
+  subscribe(listenOwn,"settings-shown",()=>{workspaceHidden=false;analyticsDeferredToRestore=false;void analyticsConsent();maybeShowAnalyticsNotice();lastUpdateRead=0;syncVisibility();syncRefreshTimer();requestVisibleRefresh()}),
   subscribe(listen,"layout-editing",e=>{if(e.payload===false){layoutEpoch++;$("layout-state").hidden=true}}),
   subscribe(listen,"settings-section",e=>nav(e.payload==="plugins"?"overview":e.payload==="overlays"?"overlay-visibility":"preferences"))
  ]);

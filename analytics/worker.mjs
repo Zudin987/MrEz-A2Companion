@@ -60,7 +60,7 @@ async function parse(request) {
 }
 export const UPSERT = `INSERT INTO installations(id,first_day,last_day,version,assistants) VALUES(?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET last_day=excluded.last_day, version=excluded.version, assistants=excluded.assistants
-WHERE installations.last_day < excluded.last_day`;
+WHERE installations.last_day < excluded.last_day OR (installations.last_day = excluded.last_day AND installations.version <> excluded.version)`;
 export const SUMMARY = `SELECT COUNT(*) AS total,
  COALESCE(SUM(last_day>=?1),0) AS dau, COALESCE(SUM(last_day>=?1-6),0) AS wau,
  COALESCE(SUM(last_day>=?1-29),0) AS mau,
@@ -81,7 +81,7 @@ async function dashboard(env) {
   </style><main><h1>MrEz Companion Analytics</h1><p>Opted-in installations · UTC calendar days · refresh to update</p><div class="metrics">
   ${metric("Unique installations (180 days)",s.total)}${metric("Daily active",s.dau)}${metric("Weekly active",s.wau)}${metric("Monthly active",s.mau)}${metric("New in 30 days",s.new30)}${metric("Returning in 30 days",s.returning30)}</div>
   <div class="panels"><section><h2>App versions · 30 days</h2>${v.map(x=>bar(x.version,x.count,s.mau)).join("")||"<p>No reports yet.</p>"}</section><section><h2>Enabled assistants · 30 days</h2>${ASSISTANTS.map((name,i)=>bar(name,f["a"+i],f.total)).join("")}</section></div>
-  <p>Counts are installations, not people. Version and assistant state reflect each installation's first successful report of its most recent UTC day. In-game deferrals, opt-outs and offline users can lower reported counts. Older records expire after 180 days when daily cleanup is configured.</p></main></html>`;
+  <p>Counts are installations, not people. Version and assistant state reflect each installation's first successful report of its most recent UTC day, updated when its version changes. In-game deferrals, opt-outs and offline users can lower reported counts. Older records expire after 180 days when daily cleanup is configured.</p></main></html>`;
 }
 export default {
  async fetch(request, env) {

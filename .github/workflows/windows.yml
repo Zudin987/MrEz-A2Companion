@@ -78,6 +78,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Report analytics distribution policy
+        shell: powershell
+        run: |
+          if ($env:MREZ_ANALYTICS_POLICY -ceq 'reviewed-opt-out') { Write-Host 'Usage statistics: reviewed opt-out distribution' }
+          else { Write-Host '::notice::Usage statistics: explicit opt-in (unrestricted Global build)' }
       - name: Parse PowerShell build and installation scripts
         shell: powershell
         run: |
