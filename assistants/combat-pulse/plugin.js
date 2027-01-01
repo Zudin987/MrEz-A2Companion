@@ -28,6 +28,7 @@ const partyOverlay=Companion.overlay("party-pulse",()=>({width:prefs.partyWidth,
 const save=Companion.preference(v=>a2.storage.set("pulse-prefs",v),$("save-status"));
 const tabs=["Personal","Party","Advanced Custom"];
 let activeTab="Personal",movingAnchor=false,editingAnchor=false;
+let skillDiscovery=false,skillDiscoveryTimer=0;const discoveredSkills=new Map();
 const controls=new Map(),panels=new Map(),previewModes=["Normal combat","Fast rotation","Sustained damage","Critical hits","Heavy hits","Exceptional hits","Manual"];
 const schema={
  Personal:[["overlay","Enable overlay","bool"],["lock","Lock overlay","bool"],["scale","Size",50,200,5],["opacity","Opacity",20,100,5],["font","Font",Object.keys(P.fonts)],["format","Number format",["Full","Compact"]],["colorTheme","Color theme",[...Object.keys(P.colorThemes),"Custom"]],["normalColor","Normal","color"],["criticalColor","Critical","color"],["strongColor","Strong","color"],["heavyColor","Heavy","color"],["displayMode","Placement",P.displayModes],["layout","Direction",P.layouts],["duration","Duration",P.durationModes],["stackSpacing","Stack spacing",["Compact","Balanced","Spacious"]],["transition","Stack transition",["Smooth","Snappy"]],["showRate","Show damage/sec","bool"],["shakeStrength","Impact shake",0,200,5],["effect","Impact effect",P.effects]],
@@ -63,6 +64,17 @@ function syncPreviewVisibility(){
  $("pulse-anchor").setAttribute("aria-label","Fixed anchor, "+prefs.anchorX+"% horizontal, "+P.anchorPercent(prefs)+"% vertical. Drag or use arrow keys.");
  $("preview-title").textContent=isParty?"Party preview":"Personal preview";
  $("preview-state").textContent=paused?"Preview paused":(isParty?prefs.partyMode==="Off":!prefs.overlay)?"Overlay off · Preview":"Simulated combat";
+}
+function renderSkillDiscovery(){
+ const list=$("pulse-discovered-skills");if(!list)return;const selectedIds=new Set([...list.querySelectorAll("input:checked")].map(n=>n.value));
+ list.replaceChildren();
+ if(!discoveredSkills.size){const note=document.createElement("small");note.textContent=skillDiscovery?"Waiting for skill use…":"No skills discovered yet. Start discovery and use skills in game.";list.append(note);return;}
+ for(const [id,name] of discoveredSkills){const label=document.createElement("label"),check=document.createElement("input"),text=document.createElement("span"),meta=document.createElement("small");label.className="pulse-discovered-skill";check.type="checkbox";check.value=id;check.checked=selectedIds.has(id);text.textContent=name;meta.textContent="Skill";label.append(check,text,meta);list.append(label);}
+}
+function applyDiscoveredSkills(mode){
+ const list=$("pulse-discovered-skills");if(!list)return;const ids=[...list.querySelectorAll("input:checked")].map(n=>n.value);if(!ids.length){status.textContent="Select at least one discovered skill.";return;}
+ const key=mode==="include"?"include":"exclude",existing=String(prefs[key]||"").split(/[,\s;]+/).filter(Boolean),merged=[...new Set([...existing,...ids])];
+ prefs=P.simplifyLook({...prefs,[key]:merged.join(",")});prefs.preset="Custom";update();void save(prefs);send();status.textContent=mode==="include"?"Monitoring only the selected skills.":"Selected skills excluded.";
 }
 function update(){
  engine.prepareFont(prefs);
@@ -155,6 +167,19 @@ for(const [index,name] of tabs.entries()){
  const specs=new Map(Object.values(schema).flat().map(s=>[s[0],s]));
  for(const [title,description,keys] of groups[name]){
   const grid=group(section,title,description);
+  if(title==="Damage sources & skill lists"&&name==="Advanced Custom"){
+   const box=document.createElement("div"),intro=document.createElement("p"),actions=document.createElement("div"),start=document.createElement("button"),stop=document.createElement("button"),list=document.createElement("div"),apply=document.createElement("button"),exclude=document.createElement("button"),clear=document.createElement("button");
+   box.className="pulse-skill-discovery";intro.textContent="Record skills you actually use in AION 2. Their names appear here automatically; you never need to know their IDs.";
+   actions.className="pulse-custom-row";start.type=stop.type=apply.type=exclude.type=clear.type="button";start.id="pulse-discover-skills";stop.id="pulse-stop-discovery";list.id="pulse-discovered-skills";list.className="pulse-discovered-skills";
+   start.textContent="Start skill discovery";stop.textContent="Stop";apply.textContent="Monitor selected only";exclude.textContent="Exclude selected";clear.textContent="Clear list";
+   actions.append(start,stop);box.append(intro,actions,list);
+   const choices=document.createElement("div");choices.className="pulse-custom-row";choices.append(apply,exclude,clear);box.append(choices);grid.prepend(box);
+   start.onclick=()=>{skillDiscovery=true;discoveredSkills.clear();start.disabled=true;stop.disabled=false;intro.textContent="Discovery active · use the skills you want to find in AION 2. You can stop whenever ready.";clearTimeout(skillDiscoveryTimer);skillDiscoveryTimer=setTimeout(()=>{skillDiscovery=false;start.disabled=false;stop.disabled=true;intro.textContent="Discovery stopped · select skills below.";},60000);renderSkillDiscovery();};
+   stop.onclick=()=>{skillDiscovery=false;clearTimeout(skillDiscoveryTimer);start.disabled=false;stop.disabled=true;intro.textContent="Discovery stopped · select skills below.";};
+   clear.onclick=()=>{discoveredSkills.clear();renderSkillDiscovery();};
+   apply.onclick=()=>applyDiscoveredSkills("include");exclude.onclick=()=>applyDiscoveredSkills("exclude");
+   stop.disabled=true;renderSkillDiscovery();
+  }
   if(title==="Appearance"&&name==="Personal"){
    const gallery=document.createElement("div"),note=document.createElement("p");gallery.className="pulse-presets";for(const preset of [...P.featuredPresets,"Combat Flow"])gallery.append(lookCard(preset));note.id="pulse-custom-active";note.className="pulse-custom-active";note.textContent="Custom look";note.hidden=true;grid.before(gallery,note);
   }
@@ -259,6 +284,7 @@ a2.on("companionPulse",data=>{
  if(!game){receivedAt=0;if(Number.isSafeInteger(nextGeneration))generation=nextGeneration;if(was)send();report(!prefs.overlay&&prefs.partyMode==="Off"?"Overlay off":"Waiting for supported PvE area and character");return;}
  if(!was||nextGeneration!==generation){generation=nextGeneration;epoch=Date.now().toString(36)+":"+String(generation)+":"+ ++epochSerial;history=[];acknowledged=partyAck=seq;receivedAt=0;lastDelivery=0;}
  const now=Date.now();
+ if(skillDiscovery&&Array.isArray(data.hits)){for(const h of data.hits.slice(-128)){const id=Number(h.skill),name=typeof h.name==="string"&&h.name.trim()?h.name.trim():"";if(Number.isSafeInteger(id)&&id>0&&name&&discoveredSkills.size<128)discoveredSkills.set(String(id),name);}renderSkillDiscovery();}
  if((prefs.overlay||prefs.partyMode!=="Off")&&Array.isArray(data.hits)){
   for(const h of data.hits.slice(-128)){
    if(Number.isFinite(h.amount)&&h.amount>0&&P.freshHit(h,now)&&!h.abyss&&!h.pvp&&(h.party?prefs.partyMode!=="Off"&&h.kind==="damage":prefs.overlay&&P.accepted(h,prefs)))history.push({...h,seq:++seq,received:now});
