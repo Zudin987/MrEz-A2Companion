@@ -172,7 +172,7 @@ impl Activity {
 }
 #[derive(Default)]
 struct Actor { player_key:Option<(u16,u64)>, heals:BTreeMap<(i32,bool),i64>, recipients:BTreeMap<i32,i64>, dirty:std::sync::atomic::AtomicBool, activity:Option<Box<Activity>>, dead_at:Option<i64>, dead_ms:i64, first:Option<i64>, effects:Effects, healing:i64, damage_taken:i64, multi_hits:u64, priority:u8, name:String, job:String, cp:Option<i64>, own:bool, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64, dead:bool, deaths:u32, recent:Recent }
-struct Fight { disengaged:bool, await_pull:bool, roster:Option<(u64,usize,bool,bool)>, roster_changed:bool, capture_loss:bool, opened:i64, finished:Option<i64>, cap:usize, fallen:std::collections::BTreeSet<String>, initial_hp:Option<f64>, own_casts:BTreeMap<i32,(u32,u8,i64,i64)>, cast_order:VecDeque<(i64,i32)>, cast_order_partial:bool, incoming_recent:VecDeque<(i64,i32,i64,i32)>, incoming_partial:bool, death_recaps:VecDeque<(i64,bool,Vec<(i64,i32,i64,i32)>)>, own_timeline:BTreeMap<i64,(i64,u64,u64)>, own_timeline_partial:bool, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
+struct Fight { disengaged:bool, await_pull:bool, retry_probe:bool, reset_at:Option<i64>, roster:Option<(u64,usize,bool,bool)>, roster_changed:bool, capture_loss:bool, opened:i64, finished:Option<i64>, cap:usize, fallen:std::collections::BTreeSet<String>, initial_hp:Option<f64>, own_casts:BTreeMap<i32,(u32,u8,i64,i64)>, cast_order:VecDeque<(i64,i32)>, cast_order_partial:bool, incoming_recent:VecDeque<(i64,i32,i64,i32)>, incoming_partial:bool, death_recaps:VecDeque<(i64,bool,Vec<(i64,i32,i64,i32)>)>, own_timeline:BTreeMap<i64,(i64,u64,u64)>, own_timeline_partial:bool, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
 #[derive(Default)]
 pub(super) struct Meter { roster:Option<(u64,usize,bool,bool)>, pending_loss:BTreeMap<(i32,i32),i64>, party_vitals:BTreeMap<i32,(String,i64,i64,i64)>, last_focus:std::sync::atomic::AtomicI32, last_idle:std::sync::atomic::AtomicBool, checkpoint:std::sync::atomic::AtomicI64, compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:BTreeMap<i32,VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, own_at:i64, attempts:BTreeMap<i32,u32> }
 pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool,pub dummy:bool}
@@ -279,14 +279,23 @@ impl Meter {
   if !self.fights.contains_key(&h.target)&&self.fights.len()>=TARGETS {
    if let Some(id)=self.fights.iter().filter(|(id,_)|Some(**id)!=self.focus).min_by_key(|(id,f)|(f.last,**id)).map(|(&id,_)|id){self.fights.remove(&id);}
   }
+  if self.fights.get(&h.target).is_some_and(|f|f.reset_at.is_some_and(|at|h.at<=at)){return;}
+  // Recover only after a confirmed reset; a remote or periodic hit cannot unlock it.
+  if self.fights.get(&h.target).is_some_and(|f|f.await_pull&&h.own&&!h.dot&&f.npc==h.npc&&h.at.saturating_sub(f.reset_at.unwrap_or(f.last))>=10_000){
+   if let Some(f)=self.fights.get_mut(&h.target){f.await_pull=false;}
+  }
   if self.fights.get(&h.target).is_some_and(|f|f.await_pull||f.ended&&(h.dot||h.at.saturating_sub(f.last)<1000)){return}
-  let new=self.fights.get(&h.target).is_none_or(|f|f.ended||(!(h.dummy&&self.policy.dummy_seconds>0)&&f.expired(h.at,self.policy.dummy_seconds))||f.npc!=h.npc);
+  // Discard a lone remote post-reset poke only with observed near-full HP,
+  // a quiet gap and a subsequent local direct hit. Normal long phases stay intact.
+  let retry=self.fights.get(&h.target).is_some_and(|f|f.retry_probe&&!f.ended&&h.own&&!h.dot&&f.npc==h.npc&&h.at.saturating_sub(f.last)>=10_000&&f.actors.len()==1&&f.actors.values().all(|a|!a.own&&a.hits==1)&&f.hp_raw.is_some_and(|(hp,max)|i128::from(hp)*1000>=i128::from(max)*995)&&f.hp.is_some_and(|(_,at)|at>=f.last&&at<=h.at));
+  let after_reset=self.fights.get(&h.target).is_some_and(|f|f.outcome==Some("reset")&&f.npc==h.npc);
+  let new=retry||self.fights.get(&h.target).is_none_or(|f|f.ended||(!(h.dummy&&self.policy.dummy_seconds>0)&&f.expired(h.at,self.policy.dummy_seconds))||f.npc!=h.npc);
   if new && h.dummy && h.dot {return}
   if new {
    if !self.attempts.contains_key(&h.npc)&&self.attempts.len()>=64{self.attempts.clear();}
    let attempt=self.attempts.entry(h.npc).or_default();*attempt=attempt.saturating_add(1);
    let capture_loss=self.pending_loss.remove(&(h.target,h.npc)).is_some_and(|at|h.at.saturating_sub(at)<(if h.dummy{DUMMY_IDLE}else{IDLE})&&at<=h.at);
-   self.fights.insert(h.target,Fight{disengaged:false,await_pull:false,roster:self.roster,roster_changed:false,capture_loss,opened:h.at,finished:None,cap,fallen:Default::default(),initial_hp:None,own_casts:BTreeMap::new(),cast_order:VecDeque::new(),cast_order_partial:self.compact_only,incoming_recent:VecDeque::new(),incoming_partial:self.compact_only,death_recaps:VecDeque::new(),own_timeline:BTreeMap::new(),own_timeline_partial:self.compact_only,boss,observed_omitted:0,timeline:VecDeque::new(),start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false,dummy:h.dummy,ended:false,direct:h.at,hp:None,hp_raw:None,hp_samples:VecDeque::new(),last_hp_loss:None,attempt:*attempt,outcome:None});
+   self.fights.insert(h.target,Fight{disengaged:false,await_pull:false,retry_probe:after_reset&&!h.own,reset_at:None,roster:self.roster,roster_changed:false,capture_loss,opened:h.at,finished:None,cap,fallen:Default::default(),initial_hp:None,own_casts:BTreeMap::new(),cast_order:VecDeque::new(),cast_order_partial:self.compact_only,incoming_recent:VecDeque::new(),incoming_partial:self.compact_only,death_recaps:VecDeque::new(),own_timeline:BTreeMap::new(),own_timeline_partial:self.compact_only,boss,observed_omitted:0,timeline:VecDeque::new(),start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false,dummy:h.dummy,ended:false,direct:h.at,hp:None,hp_raw:None,hp_samples:VecDeque::new(),last_hp_loss:None,attempt:*attempt,outcome:None});
   }
   let Some(f)=self.fights.get_mut(&h.target) else{return};
   if self.policy.scope==1&&f.roster!=self.roster{f.roster_changed=true;}
@@ -418,7 +427,11 @@ impl Meter {
  pub fn boss_engagement(&mut self,id:i32,engaged:bool){if let Some(f)=self.fights.get_mut(&id){if f.boss&&!f.dummy{f.disengaged=!engaged;if engaged{f.await_pull=false;}}}}
  pub fn capture_gap(&mut self,at:i64){let seconds=self.policy.dummy_seconds;for f in self.fights.values_mut(){if !f.ended&&!f.expired(at,seconds){f.capture_loss=true;}}}
  pub fn invalidate_target_hp(&mut self,id:i32){if let Some(f)=self.fights.get_mut(&id){f.hp=None;f.hp_raw=None;f.hp_samples.clear();f.last_hp_loss=None;f.initial_hp=None;}}
- pub fn target_hp(&mut self,id:i32,hp:i64,max:i64,at:i64){if max>0&&hp>=0&&hp<=max{if let Some(f)=self.fights.get_mut(&id){if f.ended||at<f.start||f.hp.is_some_and(|(_,t)|at<t){return}if f.boss&&!f.dummy&&f.disengaged&&hp==max&&f.hp_raw.is_some_and(|(old,m)|m==max&&old>0&&old<max){f.ended=true;f.finished=Some(f.last);f.outcome=Some("reset");f.await_pull=true;return}if f.expired(at,self.policy.dummy_seconds){return}if at.saturating_sub(f.start)<=5000{f.initial_hp.get_or_insert(hp as f64*100.0/max as f64);}if f.hp_raw.is_some_and(|(old,m)|hp>old||m!=max){f.hp_samples.clear();f.last_hp_loss=None;}else if f.hp_raw.is_some_and(|(old,_)|hp<old){f.last_hp_loss=Some(at);}f.hp_raw=Some((hp,max));f.hp=Some((hp as f64*100.0/max as f64,at));while f.hp_samples.front().is_some_and(|(t,_)|at.saturating_sub(*t)>20_000){f.hp_samples.pop_front();}if f.hp_samples.back().is_none_or(|(t,_)|at.saturating_sub(*t)>=1000){if f.hp_samples.len()>=21{f.hp_samples.pop_front();}f.hp_samples.push_back((at,hp));}}}}
+ pub fn target_hp(&mut self,id:i32,hp:i64,max:i64,at:i64){if max>0&&hp>=0&&hp<=max{
+ if self.fights.get(&id).is_some_and(|f|!f.ended&&at>=f.start&&f.hp.is_none_or(|(_,t)|at>=t)&&f.boss&&!f.dummy&&f.disengaged&&hp==max&&f.hp_raw.is_some_and(|(old,m)|m==max&&old>0&&old<max)){
+  self.pending_loss.retain(|(target,_),_|*target!=id);self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);
+ }
+ if let Some(f)=self.fights.get_mut(&id){if f.ended||at<f.start||f.hp.is_some_and(|(_,t)|at<t){return}if f.boss&&!f.dummy&&f.disengaged&&hp==max&&f.hp_raw.is_some_and(|(old,m)|m==max&&old>0&&old<max){f.ended=true;f.finished=Some(f.last);f.outcome=Some("reset");f.await_pull=true;f.reset_at=Some(at);return}if f.expired(at,self.policy.dummy_seconds){return}if at.saturating_sub(f.start)<=5000{f.initial_hp.get_or_insert(hp as f64*100.0/max as f64);}if f.hp_raw.is_some_and(|(old,m)|hp>old||m!=max){f.hp_samples.clear();f.last_hp_loss=None;}else if f.hp_raw.is_some_and(|(old,_)|hp<old){f.last_hp_loss=Some(at);}f.hp_raw=Some((hp,max));f.hp=Some((hp as f64*100.0/max as f64,at));while f.hp_samples.front().is_some_and(|(t,_)|at.saturating_sub(*t)>20_000){f.hp_samples.pop_front();}if f.hp_samples.back().is_none_or(|(t,_)|at.saturating_sub(*t)>=1000){if f.hp_samples.len()>=21{f.hp_samples.pop_front();}f.hp_samples.push_back((at,hp));}}}}
  pub fn target_spawned(&mut self,id:i32){self.pending_loss.retain(|(target,_),_|*target!=id);self.pending_damage.remove(&id);self.clear_pending_target(id);self.pending_misses.retain(|(target,_,_),_|*target!=id);if self.fights.get(&id).is_some_and(|f|f.ended){self.fights.remove(&id);if self.focus==Some(id){self.focus=None;}if self.locked==Some(id){self.locked=None;}}}
  pub fn target_dead(&mut self,id:i32){self.target_dead_at(id,0);}
  pub fn target_dead_at(&mut self,id:i32,at:i64){
@@ -870,4 +883,18 @@ fn companion_dec31_boss_continuity_and_reset(){
  // Actual map loads clear session-scoped entity IDs; long phase pauses without a load still continue.
  let old=m.snapshot(77000).unwrap()["id"].clone();m.clear();assert!(m.snapshot(78000).is_none());
  m.note(hit(79000));let fresh=m.snapshot(79000).unwrap();assert_ne!(fresh["id"],old);assert_eq!(fresh["total"],100);
+}
+
+#[cfg(test)]
+#[test]
+fn companion_confirmed_reset_recovers_missed_engage_and_ignores_straggler(){
+ let hit=|actor,at|Hit{target:1,npc:7,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own:actor==1,at,skill:17010000,dot:false,amount:100,crit:false,dummy:false};
+ let mut m=Meter::default();m.policy.targets=2;
+ m.note(hit(1,1000));m.target_hp(1,700,1000,2000);m.boss_engagement(1,false);m.target_hp(1,1000,1000,3000);
+ m.note(hit(2,4000));assert_eq!(m.snapshot(4000).unwrap()["outcome"],"reset");
+ m.note(hit(1,14000));assert_eq!(m.snapshot(14000).unwrap()["total"],100);
+ m.target_hp(1,700,1000,15000);m.boss_engagement(1,false);m.target_hp(1,1000,1000,16000);
+ m.boss_engagement(1,true);m.note(hit(2,18000));m.target_hp(1,999,1000,19000);
+ m.note(hit(1,30000));assert_eq!(m.snapshot(30000).unwrap()["total"],100);
+ m.target_hp(1,900,1000,31000);m.note(hit(1,95000));assert_eq!(m.snapshot(95000).unwrap()["total"],200);
 }

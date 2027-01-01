@@ -237,3 +237,5 @@ await import("./test-behavior-reliability.mjs");
 
 // Worker/D1 and desktop analytics privacy contract. No external requests.
 await import("./test-analytics.mjs");
+
+await import("./test-jan1-compatibility.mjs");

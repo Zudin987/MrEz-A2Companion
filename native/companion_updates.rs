@@ -260,9 +260,19 @@ async fn fetch_release(app:&tauri::AppHandle)->Result<Release,String>{
  let mut last="Could not contact the signed update feed.".to_string();
  for attempt in 0..3{
   if attempt>0{tokio::time::sleep(Duration::from_secs(if attempt==1{1}else{3})).await;}
+  let (sent,started)=(crate::clock::now_ms(),Instant::now());
   let res=match http.get(MANIFEST_URL).header("Accept","application/json").timeout(Duration::from_secs(15)).send().await{Ok(r)=>r,Err(_)=>continue};
+  let (got,rtt)=(crate::clock::now_ms(),started.elapsed());
+  // Reuse the signed feed request; a cached response is not clock evidence.
+  let date=if res.headers().get(reqwest::header::AGE).is_none_or(|v|v.to_str().ok()==Some("0")){
+   res.headers().get(reqwest::header::DATE).and_then(|d|d.to_str().ok()).map(str::to_owned)
+  }else{None};
   match res.status().as_u16(){
-   200=>match limited(res,32768).await{Ok(raw)=>return verified_release(&raw,UPDATE_PUBLIC_KEY_HEX),Err(e)=>last=e},
+   200=>match limited(res,32768).await{Ok(raw)=>{
+    let release=verified_release(&raw,UPDATE_PUBLIC_KEY_HEX)?;
+    crate::server_clock::note_answer(app,date.as_deref(),sent,got,rtt);
+    return Ok(release);
+   },Err(e)=>last=e},
    403|429=>{record_rate_limit(app,res.headers());return Err("Update feed is temporarily rate-limited.".into())},
    404=>return Err("Signed update feed is not published yet. You may download the official release manually.".into()),
    408|500..=599=>last="Update feed temporarily unavailable.".into(),

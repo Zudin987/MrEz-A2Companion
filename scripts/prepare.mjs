@@ -228,7 +228,7 @@ const patches={
     ],
     [
       "        \"localPlayerId\": local_id,\n        \"characterName\": char_name,",
-      "        \"localPlayerId\": local_id,\n        \"companionMap\": state.data_storage.companion_map_id(),\n        \"characterName\": char_name,"
+      "        \"localPlayerId\": local_id,\n        \"companionMap\": state.data_storage.companion_map_id(),\n        \"identityMissingDuringCombat\": local_id.is_none() && state.data_storage.last_damage_ms().is_some_and(|at| {let age=crate::clock::now_ms().saturating_sub(at);(0..=180_000).contains(&age)}),\n        \"characterName\": char_name,"
     ],
     [
       "            crate::pairings::spawn(app.state::<AppState>().http.clone());",
@@ -2497,6 +2497,37 @@ prepared.set(deathRecapPath,outlandPatch.recap);
  c=replaceOnce(c,'                slot.0 += 1;\n                slot.1 = now;\n            }\n\n            // A flow locks','                if contains_any(&cap.data,&COMBAT_SIGNATURES){slot.0 += 1;slot.1 = now;}\n            }\n\n            // A flow locks','candidate signature rate remains strict');
  c=replaceOnce(c,'                        assembler.lose_bytes();','                        if !unlocked {self.data_storage.companion_capture_gap();}\n                        assembler.lose_bytes();','mark confirmed capture gaps');
  prepared.set(pingDispatchPath,c);
+}
+// Apply the explicitly announced remote class after recycled entity cleanup.
+{
+ let d=prepared.get(dataPath);
+ d=replaceOnce(d,'    pub fn note_player_profile(&self, id: i32, profile: death_recap::Profile) {\n        self.death_recaps.lock().note_profile(id, profile);',`    pub fn note_player_profile(&self, id: i32, profile: death_recap::Profile) {
+        {
+            let mut inner=self.inner.write();
+            if inner.companion_mode && inner.local_player_id!=Some(i64::from(id))
+                && inner.authoritative_name_ids.contains(&id)
+                && profile.name.as_ref().is_some_and(|name|inner.nickname_storage.get(&id)==Some(name)) {
+                if let Some(job)=profile.class {inner.actor_jobs.insert(id,job);}
+            }
+        }
+        self.death_recaps.lock().note_profile(id, profile);`,'authoritative remote spawn class');
+ d+=`\n#[cfg(test)]
+#[test]
+fn companion_spawn_class_after_recycled_entity(){
+ let s=DataStorage::new();s.enable_companion_mode();
+ s.append_nickname_authoritative(102,"Old");
+ s.inner.write().actor_jobs.insert(102,JobClass::Cleric);
+ s.note_player_spawn(102);s.append_nickname_authoritative(102,"New");
+ s.note_player_profile(102,death_recap::Profile{name:Some("New".into()),class:Some(JobClass::Fighter),..Default::default()});
+ assert_eq!(s.inner.read().actor_jobs.get(&102),Some(&JobClass::Fighter));
+ s.note_player_profile(102,death_recap::Profile{name:Some("Old".into()),class:Some(JobClass::Cleric),..Default::default()});
+ assert_eq!(s.inner.read().actor_jobs.get(&102),Some(&JobClass::Fighter));
+}\n`;
+ prepared.set(dataPath,d);
+ let stream=prepared.get(streamPath);
+ stream=replaceOnce(stream,'        self.data_storage.note_player_profile(actor_id, profile);\n        // 45/44 36 player spawn is an authoritative id↔name source.','        // 45/44 36 player spawn is an authoritative id↔name source.','move spawn profile after entity cleanup');
+ stream=replaceOnce(stream,'            .append_nickname_authoritative(actor_id, &sanitized);','            .append_nickname_authoritative(actor_id, &sanitized);\n        self.data_storage.note_player_profile(actor_id, profile);','apply spawn class after authoritative naming');
+ prepared.set(streamPath,stream);
 }
 brandRuntime(upstream,prepared);
 // A successful close response must mean the Windows surface was actually hidden.
