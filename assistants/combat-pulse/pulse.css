@@ -311,3 +311,9 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .pulse-page .pulse-advanced-category .pulse-discovered-skills{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));min-height:24px}
 .pulse-page .pulse-advanced-category .pulse-discovered-skills>small{color:var(--muted);padding:4px 0}
 @media(max-width:440px){.pulse-page .pulse-advanced-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.pulse-page .pulse-advanced-category .pulse-group{padding:10px}}
+
+/* Optional decoded hit-detail tags in the Advanced Custom personal floater. */
+.pulse-hit-details{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:inherit;font-weight:800;line-height:1.15;letter-spacing:.035em;text-align:center;text-shadow:0 1px 3px #000,0 0 4px #000;pointer-events:none}
+.pulse-hit-details[data-style="Badge"]{width:max-content;max-width:100%;padding:2px 5px;border:1px solid color-mix(in srgb,currentColor 68%,transparent);border-radius:4px;background:color-mix(in srgb,#101722 78%,transparent);box-shadow:0 1px 5px #0008}
+.pulse-hit-details[data-position="Above"]{order:-1;margin-bottom:2px}
+.pulse-hit-details[data-position="Below"]{margin-top:2px}
