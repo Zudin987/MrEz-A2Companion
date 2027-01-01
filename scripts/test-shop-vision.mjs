@@ -105,7 +105,18 @@ const base=grid.calibration({x:0,y:0,width:2560,height:1440},{x:118,y:35,w:182,h
 assert.equal(base.left.x,362);assert.equal(base.right.y,915);
 const half=grid.calibration({x:80,y:100,width:1280,height:720},{x:118,y:35,w:182,h:16},points,1.25);
 assert.equal(half.left.x,261);assert.equal(half.left.y,352);assert.equal(half.dpi,1.25);
-assert.equal(grid.calibration({x:0,y:0,width:2560,height:1440},{x:84,y:28,w:312,h:22},points,1),null);
+// Five in-game UI Proportion settings plus intermediate values. Both the
+// timer signature and card anchors scale together; calibration must not
+// mistake a valid HUD proportion for a DPI mismatch.
+for(const proportion of [.55,.7,.85,1,1.2,1.4,1.65,1.8]){
+ const anchor={x:118*proportion,y:35*proportion,w:182*proportion,h:16*proportion};
+ const calibrated=grid.calibration({x:0,y:0,width:2560,height:1440},anchor,points,1);
+ assert(calibrated, 'Black Cloud calibration at UI proportion '+proportion);
+ const predicted=grid.predictedAnchors(anchor);
+ assert(predicted&&predicted.length===10,'card anchors at UI proportion '+proportion);
+ const measured=grid.detectAnchors(predicted.map(p=>anchorPatch(p)),anchor);
+ assert(measured&&measured.count===10,'card geometry at UI proportion '+proportion);
+}
 for(const d of [10,20,30,49,50,70]){assert.equal(grid.discount({discount:d}).value,d);assert.equal(grid.discount({discount:d}).featured,d>=50);}
 for(const card of [{discount:0},{discount:50,soldOut:true},{discount:101},{discount:"50"},{}])assert.equal(grid.discount(card),null);
 const model={dpi:1,points:points.map(([x,y])=>({x,y})),ownedFrame:{offsetX:24,offsetY:171,shade:{width:228,height:350,badgeX:24,badgeY:171,badgeWidth:195}}};
