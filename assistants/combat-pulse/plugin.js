@@ -284,7 +284,7 @@ a2.on("companionPulse",data=>{
  if(!game){receivedAt=0;if(Number.isSafeInteger(nextGeneration))generation=nextGeneration;if(was)send();report(!prefs.overlay&&prefs.partyMode==="Off"?"Overlay off":"Waiting for supported PvE area and character");return;}
  if(!was||nextGeneration!==generation){generation=nextGeneration;epoch=Date.now().toString(36)+":"+String(generation)+":"+ ++epochSerial;history=[];acknowledged=partyAck=seq;receivedAt=0;lastDelivery=0;}
  const now=Date.now();
- if(skillDiscovery&&Array.isArray(data.hits)){for(const h of data.hits.slice(-128)){const id=Number(h.skill),name=typeof h.name==="string"&&h.name.trim()?h.name.trim():"";if(Number.isSafeInteger(id)&&id>0&&name&&discoveredSkills.size<128)discoveredSkills.set(String(id),name);}renderSkillDiscovery();}
+ if(skillDiscovery&&Array.isArray(data.hits)){for(const h of data.hits.slice(-128)){if(h.party)continue;const id=Number(h.skill),name=typeof h.name==="string"&&h.name.trim()?h.name.trim():"";if(Number.isSafeInteger(id)&&id>0&&name&&discoveredSkills.size<128)discoveredSkills.set(String(id),name);}renderSkillDiscovery();}
  if((prefs.overlay||prefs.partyMode!=="Off")&&Array.isArray(data.hits)){
   for(const h of data.hits.slice(-128)){
    if(Number.isFinite(h.amount)&&h.amount>0&&P.freshHit(h,now)&&!h.abyss&&!h.pvp&&(h.party?prefs.partyMode!=="Off"&&h.kind==="damage":prefs.overlay&&P.accepted(h,prefs)))history.push({...h,seq:++seq,received:now});
@@ -301,8 +301,8 @@ a2.on("widget-message",({name,data})=>{if(!["floater","party-pulse"].includes(na
  if(data?.action==="party-lock-state"){if(prefs.partyLock!==data.locked){prefs.partyLock=data.locked===true;update();void save(prefs);}return;}
  if(data?.pulseEpoch!==epoch)return;
  if(Number.isSafeInteger(data.ack)&&data.ack<=seq){if(name==="party-pulse")partyAck=Math.max(partyAck,data.ack);else acknowledged=Math.max(acknowledged,data.ack);history=history.filter(h=>h.seq>(h.party?partyAck:acknowledged));}if(name==="floater"&&data.diagnostics){const d=data.diagnostics;const ms=Number.isFinite(d.meanMs)?Math.round(d.meanMs)+" ms":"—";$("pulse-diagnostics").textContent=`Decoded hit → animation submission: ${ms} average · ${d.shown} displayed/updated · ${d.suppressed} layout suppressions · ${d.dropped} render queue drops · ${d.peak} peak queue`;}});
-a2.on("game",v=>{if(v?.running===false){game=false;send();}});a2.on("visible",v=>{visible=v!==false;syncPreview();});document.addEventListener("visibilitychange",syncPreview);
-window.addEventListener("pagehide",()=>{clearTimeout(sizeSave);if(sizeSave)void save(prefs);cancelAnimationFrame(sliderFrame);clearTimeout(previewTimer);clearPreviewQueue();engine.destroy();},{once:true});
+a2.on("game",v=>{if(v?.running===false){game=false;skillDiscovery=false;clearTimeout(skillDiscoveryTimer);const start=$("pulse-discover-skills"),stop=$("pulse-stop-discovery");if(start)start.disabled=false;if(stop)stop.disabled=true;send();}});a2.on("visible",v=>{visible=v!==false;syncPreview();});document.addEventListener("visibilitychange",syncPreview);
+window.addEventListener("pagehide",()=>{clearTimeout(skillDiscoveryTimer);clearTimeout(sizeSave);if(sizeSave)void save(prefs);cancelAnimationFrame(sliderFrame);clearTimeout(previewTimer);clearPreviewQueue();engine.destroy();},{once:true});
 (async()=>{await a2.ready();const saved=await a2.storage.get("pulse-prefs");prefs=P.restorePreferences(saved);customPresets=P.cleanCustom(await a2.storage.get("pulse-custom-presets"));partyPresets=P.cleanCustom(await a2.storage.get("pulse-party-presets"));refreshCustom();refreshParty();update();await a2.widgets.lock(prefs.lock);ready=true;if(saved&&saved.settingsVersion!==3)void save(prefs);document.body.dataset.pulseReady="true";update();syncPreview();window.reportAssistant?.("Waiting for combat hits");})().catch(e=>{status.textContent="Unable to load settings: "+String(e);});
 
 
