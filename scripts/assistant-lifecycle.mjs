@@ -110,12 +110,13 @@ export function hardenAssistants(bundle){
   ["return { running, paused, targets, travelHeading, projection, keys, blocked,","return { running, paused, targets, travelHeading, projection, inventoryOld:now()-inventoryAt>120000, keys, blocked,"],
   ['else if (!keys.regular) status =', 'else if (state.inventoryOld) status = "Last known key count · waiting for a bag update";\n    else if (!keys.regular) status ='],
   ["const localPosition = canProject() ? estimate(position, at) : position;",`
-      // Keep the cube and bag count while waiting for a reliable new fix.
+      // Preserve last-known coordinates until the scene/identity changes.
+      // Age gates direction and extrapolation, not the existence of the radar.
       const visual=position&&visualPosition?.fixAt===position.at&&visualPosition.until>at?visualPosition:null;
-      const localPosition = visual || (position && at>positionDeadline(position) ? null : canProject() ? estimate(position, at) : position);`],
+      const localPosition = visual || (position && at<=positionDeadline(position) && canProject() ? estimate(position, at) || position : position);`],
   ["if (position && (at < position.at || (!warp && at - position.at < SAMPLE_GAP))) return false;",
    'if (position && (at < position.at || (!explicitFix && at === position.at))) return false;'],
-  ["position.at+POSITION_AGE:null", "visual?visual.until:positionDeadline(position):null, positionFreshUntil:localPosition?(visual?visual.until:position.at+1500):null, positionOld:Boolean(localPosition && !visual && at-position.at>=1500), positionFix:position?{x:position.x,y:position.y,z:position.z,at:position.at,source:position.source}:null, visualEstimate:visual, characterHeading:facing&&facing.until>at?facing:null, positionSources:[...positionSources.values()]"],
+  ["position.at+POSITION_AGE:null", "visual?visual.until:Math.max(positionDeadline(position),at+2000):null, positionFreshUntil:localPosition?(visual?visual.until:position.at+1500):null, positionOld:Boolean(localPosition && !visual && at-position.at>=1500), positionFix:position?{x:position.x,y:position.y,z:position.z,at:position.at,source:position.source}:null, visualEstimate:visual, characterHeading:facing&&facing.until>at?facing:null, positionSources:[...positionSources.values()]"],
   ["const point = world(data);\n      if (!point && !mapUpdate) return false;",`const point = world(data);
       if (!point && (!mapUpdate || map === data.map)) return false;`],
   ['const projection = canProject() && position?.motion', 'const projection = !visual && canProject() && position?.motion'],

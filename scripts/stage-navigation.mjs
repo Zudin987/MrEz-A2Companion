@@ -233,9 +233,12 @@ edit(cube,'panel.js',s=>{
        if(timely&&centered&&h&&h.confidence>=.4&&camera){const disagreement=Math.abs(DirectionNavigation.delta(camera.degrees,h.degrees));if(disagreement<=25)cameraEvidenceAt=captured;else if(h.method!=="flow"&&disagreement>65)cameraEvidenceAt=0;}
        // Fixed north-up terrain registration needs geometry, not the
        // current cone angle. Its own matching/error checks bound estimates.
-       if(sample&&timely&&centered&&regionVerified){
+       if(sample&&timely&&regionVerified){
         const estimate=terrain.sample(sample.colors,aspect,captured,epoch+":"+roi.join(","),model.snapshot().positionFix);
         model.setVisual(estimate);
+        // A matched stationary terrain reference independently confirms the
+        // existing crop even during a brief player-marker/cone dropout.
+        if(estimate?.stationary)regionMissSince=null;
        }else if(!regionVerified){terrain.reset();model.setVisual(null);}
        if(sample){previewSample(sample,captured);if(recording&&recording.samples.length<24&&captured-recordAt>=250&&captured-recording.started<=60000){const snapshot=model.snapshot();captureDebug(sample,aspect,captured,h,snapshot.positionFix,snapshot.visualEstimate);}}
        if(Date.now()-lastRadarUpdate>=125){lastRadarUpdate=Date.now();update();}

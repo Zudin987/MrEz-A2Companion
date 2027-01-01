@@ -328,8 +328,8 @@ function terrainTranslation(before,after){
 }
 function terrainPosition(){
  let key=null,frame=null,frameAt=0,totalX=0,totalY=0,pathPixels=0,anchor=null,scale=null,learning=null,baseline=null,seenFix=null;
- let result=null,diagnostics={samples:0,rejected:0,corrections:0,calibrations:0},lastShift=null;
- function reset(){key=frame=anchor=scale=learning=baseline=seenFix=result=lastShift=null;frameAt=totalX=totalY=pathPixels=0;}
+ let stationaryRef=null,result=null,diagnostics={samples:0,rejected:0,corrections:0,calibrations:0},lastShift=null;
+ function reset(){key=frame=anchor=scale=learning=baseline=seenFix=stationaryRef=result=lastShift=null;frameAt=totalX=totalY=pathPixels=0;}
  function sample(colors,aspect,at,context,fix){
   if(!finite(at)||!finite(aspect)||aspect<.5||aspect>2)return null;
   if(context!==key){reset();key=context;}
@@ -337,9 +337,18 @@ function terrainPosition(){
   const priorAt=frameAt,priorX=totalX,priorY=totalY,priorPath=pathPixels;
   const image=terrainFrame(colors);if(!image){reset();return null;}
   if(frame){
-   const shift=at-frameAt<=450?terrainTranslation(frame,image):null;
+   // Match a stationary candidate to its fixed image, not a rolling chain
+   // of near-zero shifts. This avoids accumulated subpixel noise and allows
+   // a genuinely stationary horizontal fix to survive long packet silence.
+   let stationaryMatch=null;
+   if(stationaryRef&&fix?.at===stationaryRef.fixAt&&at-frameAt<=800){
+    const match=terrainTranslation(stationaryRef.image,image);
+    if(match&&match.confidence>=.5&&Math.hypot(match.dx,match.dy)<=.5){stationaryMatch={dx:0,dy:0,confidence:match.confidence};stationaryRef.confirmed=true;}
+   }
+   if(!stationaryMatch)stationaryRef=null;
+   const shift=stationaryMatch||(at-frameAt<=450?terrainTranslation(frame,image):null);
    if(!shift){
-    diagnostics.rejected++;anchor=scale=learning=baseline=result=lastShift=null;totalX=totalY=pathPixels=0;
+    diagnostics.rejected++;anchor=scale=learning=baseline=stationaryRef=result=lastShift=null;totalX=totalY=pathPixels=0;
     // A new server observation is required after an interruption or zoom.
     seenFix=fix?.at??seenFix;
    }else{
@@ -374,17 +383,22 @@ function terrainPosition(){
      baseline=null;
     }
    }
-   anchor={...fix,px:pxAt,py:pyAt,path:pathAt};if(!baseline||fix.at-baseline.at>10000)baseline=anchor;result=null;
+   anchor={...fix,px:pxAt,py:pyAt,path:pathAt};
+   // Only register a fixed reference when the observation is close to this
+   // frame or matched bracket has negligible movement. Never renew after
+   // a blind gap or after movement without a fresh position packet.
+   const quiet=lastShift&&Math.hypot(lastShift.dx,lastShift.dy)<=.5;
+   if(Math.abs(at-fix.at)<=30||!priorAt&&Math.abs(at-fix.at)<=180||quiet)
+    stationaryRef={image,fixAt:fix.at,confirmed:Boolean(quiet)};
+   if(!baseline||fix.at-baseline.at>10000)baseline=anchor;result=null;
+  }
+  if(stationaryRef&&anchor&&lastShift&&stationaryRef.fixAt===anchor.at&&stationaryRef.confirmed&&at-anchor.at>=180){
+   result={x:anchor.x,y:anchor.y,z:anchor.z,fixAt:anchor.at,at,until:at+750,error:2,stationary:true};
+   return result;
   }
   if(!anchor||!lastShift||at-anchor.at>12000){result=null;return null;}
   const dx=totalX-anchor.px,dy=totalY-anchor.py;
   if(!scale){
-   // A verified unmoving terrain patch can maintain a stationary fix even
-   // before zoom calibration; any accumulated motion invalidates it.
-   if(at-anchor.at>=180&&Math.hypot(dx,dy)<=.5&&pathPixels-anchor.path<=.8){
-    result={x:anchor.x,y:anchor.y,z:anchor.z,fixAt:anchor.at,at,until:Math.min(at+350,anchor.at+12000),error:2,stationary:true};
-    return result;
-   }
    result=null;return null;
   }
   const x=anchor.x+scale.a*dx-scale.b*dy,y=anchor.y+scale.b*dx+scale.a*dy;

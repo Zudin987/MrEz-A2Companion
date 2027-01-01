@@ -89,10 +89,10 @@ export async function testCubeRadar(bundle) {
  now+=7000;assert.equal(m.snapshot().targets[0].distance,10);assert.equal(m.snapshot().positionOld,true);
  m.inventory({name:'Test',serverId:1});assert.equal(m.snapshot().targets.length,1);
  record('map-position',{map:7});assert.equal(m.snapshot().targets[0].distance,10);
- now+=54000;assert.equal(m.snapshot().targets.length,1);assert.equal(m.snapshot().targets[0].distance,undefined);
+ now+=54000;assert.equal(m.snapshot().targets.length,1);assert.equal(m.snapshot().targets[0].distance,10);assert.equal(m.snapshot().positionOld,true);assert.ok(m.snapshot().positionUntil>now,"stationary last-known radar never resets on packet silence");
  record('own-cast-position',{kind:2,actor:1,target:1,...point()});assert.equal(m.snapshot().targets[0].distance,10);
  now+=200;record('own-cast-position',{kind:2,actor:1,target:1,...point(10150)});
- now+=6001;assert.equal(m.snapshot().targets[0].distance,undefined);
+ now+=6001;assert.ok(Number.isFinite(m.snapshot().targets[0].distance));assert.equal(m.snapshot().positionOld,true,"moving fix expires for guidance but remains last known");
  record('cube-remove',{object:1,reason:4});assert.equal(m.snapshot().targets.length,0);
  record('cube-spawn',spawn(),now-1);assert.equal(m.snapshot().targets.length,0);
  now+=1;record('cube-spawn',spawn());assert.equal(m.snapshot().targets.length,1);

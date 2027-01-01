@@ -429,6 +429,17 @@ console.log('PASS bounded cone optical flow, direct precedence, incoherent motio
  const stable=stationary.sample(frame(0,0),1,1200,'roi',stableFix);
  assert.ok(stable?.stationary&&!stationary.diagnostics().calibrated);
  assert.equal(stable.x,stableFix.x);
+ const longIdle=N.terrainPosition(),idleFrame=frame(0,0);
+ longIdle.sample(idleFrame,1,1000,'roi',stableFix);
+ for(let at=1500;at<=67500;at+=500){
+  const e=longIdle.sample(idleFrame,1,at,'roi',stableFix);
+  assert.ok(e?.stationary&&e.until>at,'verified stationary radar stays live across 60s of packet silence');
+ }
+ assert.equal(longIdle.sample(frame(3,0),1,68000,'roi',stableFix),null,'movement immediately invalidates old stationary anchor');
+ assert.equal(longIdle.sample(frame(3,0),1,68500,'roi',stableFix),null,'new resting place needs a new packet');
+ const stalled=N.terrainPosition();stalled.sample(idleFrame,1,1000,'roi',stableFix);
+ assert.ok(stalled.sample(idleFrame,1,1200,'roi',stableFix)?.stationary);
+ assert.equal(stalled.sample(idleFrame,1,2200,'roi',stableFix),null,'capture interruption cannot renew stationary evidence');
  const slow=N.terrainPosition();slow.sample(frame(0,0),1,1000,"roi",stableFix);
  const verticalFix={...stableFix,z:1200,at:1050};
  const slowEstimate=slow.sample(frame(0,0),1,1280,"roi",verticalFix);

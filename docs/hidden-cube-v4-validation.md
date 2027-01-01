@@ -12,3 +12,6 @@
 
 ## Verification
 Navigation regression covers camera rotation, loss, stale positions, elevation, proximity hysteresis, duplicate observations, replacement and collection. Staged runtime tests cover real panel integration and arbitrary HUD geometry. Live Windows gameplay, packet truth, recording-mode performance and CPU/RAM still require retesting. Video is not committed.
+
+## Follow-up: idle radar reset (35.83-second recording)
+The second recording shows the radar repeatedly reporting last-known distances even when stationary and also while traversing terrain. The model previously treated no packet for 1.5 s as stale and removed the displayed coordinates after 6 s (moving) or 60 s (stationary); verified terrain positions also had an unconditional 12 s cap. These are separate from cube existence. Preserve the last authoritative position for display until map/identity/lifecycle invalidation, but never present it as live after freshness expires. A fixed minimap reference can now continually renew horizontal stationary confidence while repeatedly matched, with an 800 ms maximum capture gap; movement, mismatch, or geometry changes invalidate it. Elevation remains unverified without fresh authoritative altitude. The 12 s/25 m bounds remain for moving visual estimates. No new polling or capture when the assistant is disabled.
