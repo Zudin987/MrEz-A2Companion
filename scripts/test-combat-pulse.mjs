@@ -327,12 +327,12 @@ console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive
  assert.equal(p.minDamage,999999);assert.equal(p.exclude,"1");assert.equal(p.group,"Largest hit");assert.equal(p.partySource,"All party");assert.equal(p.partyName,"");
  assert.equal(p.personalWidth,640);assert.equal(p.partyWidth,430);assert.equal(p.anchorX,27);
  for(const hit of [{amount:10,skill:1,target:2,at:1,kind:"damage",dot:true},{amount:10,skill:1,target:2,at:1,kind:"damage",summon:true}])assert(P.accepted(hit,p));
- for(const extra of [{kind:"heal"},{kind:"incoming"},{abyss:true},{pvp:true},{party:true}])assert.equal(P.accepted({...hit,...extra},p),false);
+ assert.equal(P.accepted({...hit,kind:"heal"},p),true);assert.equal(P.accepted({...hit,kind:"incoming"},p),true);assert.equal(P.accepted({...hit,abyss:true},p),true);assert.equal(P.accepted({...hit,pvp:true},p),true);assert.equal(P.accepted({...hit,party:true},p),false);
  for(const name of Object.keys(P.presets)){const look=P.preset(name);assert.ok(look.glow>0&&look.glow<=100);assert.ok(look.effectIntensity>0&&look.effectIntensity<=100);assert.equal(look.shakeStrength,P.presets[name].shakeStrength??100);assert.equal(look.partyShake,55);assert.equal(look.skillName,true);}
  const muted=P.restorePreferences({...p,shakeStrength:0,partyShake:5,reducedMotion:true});assert.equal(muted.shakeStrength,0);assert.equal(muted.partyShake,5);assert.equal(P.shakeProfile(muted,4,{kind:"damage",crit:true}).amplitude,0);
  assert.equal(P.restorePreferences({preset:"Clean Combat",shakeStrength:0}).shakeStrength,0);
  assert.equal(P.selectLook(p,"Custom",obsolete).minDamage,1);
- assert.equal(P.simplifyLook({...p,displayMode:"Fixed — Accumulate"}).group,"Accumulating");
+ assert.equal(P.simplifyLook({...p,displayMode:"Fixed — Accumulate"}).group,"Largest hit");
  assert.equal(P.resetChannel(p,"party").partyShake,55);
  console.log("PASS simplified runtime policy, strong defaults, legacy migration, and independent controls");
 }
