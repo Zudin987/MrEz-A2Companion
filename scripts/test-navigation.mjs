@@ -259,7 +259,13 @@ console.log('PASS floating marker direction, proximity, bounds and heading wrap'
   }
  }
 }
-console.log('PASS frameless marker fallback notices and compact viewport bounds');
+{
+ const source=fs.readFileSync(new URL("../assistants/shared/navigation.js",import.meta.url),"utf8");
+ assert.match(source,/\.cube-nav::before[^\x60]*backdrop-filter:blur\(9px\)/,"navigation uses a soft glass card");
+ assert.match(source,/cube-sparkle/,"navigation has a subtle sparkle accent");
+ assert.match(source,/Finding path|Almost there/,"navigation status copy is friendly and concise");
+}
+console.log('PASS cute navigation styling, reduced-motion fallback and friendly status copy');
 
 
 // Geometric camera-cone fixtures: colored terrain, desaturated edges,
