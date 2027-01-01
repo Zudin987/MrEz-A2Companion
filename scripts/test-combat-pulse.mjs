@@ -486,7 +486,7 @@ console.log("PASS scoped Personal and Party settings search");
  const detailPrefs=P.normalize({showFrontTag:true,frontTagText:"FRONT",showBackTag:true,backTagText:"REAR",showCriticalTag:true,criticalTagText:"CRIT",detailSeparator:" | "});
  assert.equal(P.hitDetails({...hit,front:true,back:true,crit:true,name:"Judgment Thunder"},detailPrefs),"FRONT | REAR | CRIT | Judgment Thunder");
  assert.equal(P.hitDetails({...hit,front:true,back:true,crit:true,name:"Judgment Thunder"},P.normalize({showFrontTag:false,showBackTag:false,showCriticalTag:false})),"Judgment Thunder");
- assert.equal(P.hitDetails({...hit,dot:true,summon:true,shieldBlock:true,parry:true,perfectBlock:true},P.normalize()),"DoT · SUMMON · SHIELD BLOCK · PARRY · PERFECT BLOCK");
+ assert.equal(P.hitDetails({...hit,dot:true,summon:true,shieldBlock:true,parry:true,perfectBlock:true},P.normalize()),"SHIELD BLOCK · PARRY · PERFECT BLOCK · DoT · SUMMON · Skill 1");
  assert.equal(P.desiredDetailSize(P.normalize({scale:100,detailFontSize:60})),14);
  assert.equal(P.accepted({...hit,back:true},P.normalize({showBack:false})),false);
  assert.equal(P.accepted({...hit,shieldBlock:true},P.normalize({showShieldBlock:false})),false);
