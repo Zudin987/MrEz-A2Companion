@@ -23,8 +23,9 @@
 <label class="setting"><span>Audio notification</span><input id="heal-audio" type="checkbox"></label>
 <label class="setting"><span>Audio only for nearby teammates</span><input id="heal-nearby" type="checkbox"></label>
 <label class="setting"><span>Notification sound</span><select id="heal-sound"><option value="chime">Chime</option><option value="voice">Local voice</option><option value="custom">Custom audio</option></select></label>
+<label class="setting"><span><b>Notification volume</b><small>Applies to chime, voice and custom audio.</small></span><span class="cleric-opacity"><input id="heal-volume" type="range" min="0" max="100" step="5" value="75"><output id="heal-volume-value" for="heal-volume">75%</output></span></label>
 <div id="heal-voice-row" hidden><label class="setting"><span>Voice phrase</span><input id="heal-phrase" type="text" maxlength="100" value="Teammate needs healing"></label></div>
-<div id="heal-file-row" hidden><label class="setting"><span>Audio file (MP3, WAV, OGG · 256 KB max)</span><input id="heal-file" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg"></label><p id="heal-file-name"></p><button id="heal-clear" type="button">Remove clip</button></div>
+<div id="heal-file-row" hidden><p>Upload a local MP3, WAV or OGG file (maximum 256 KB).</p><input id="heal-file" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" hidden><button id="heal-choose-file" type="button">Choose audio file…</button><span id="heal-file-name" role="status">No clip selected</span><button id="heal-clear" type="button">Remove clip</button></div>
 <button id="heal-test" type="button">Test notification</button><p>Audio triggers once per low-HP episode, with a four-second cooldown. Custom clips play for up to five seconds.</p>
 </details></section>
 <script src="/_sdk/a2.js"></script><script src="runtime.js"></script><script src="plugin.js"></script><script src="assistant-layout.js"></script></body></html>
