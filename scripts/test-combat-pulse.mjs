@@ -399,7 +399,8 @@ console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive
  console.log("PASS Combat Flow, one-time v3 migration, nonlinear recoil and opt-in party defaults");
 }
 
-const prepareSource=fs.readFileSync(new URL("./prepare.mjs",import.meta.url),"utf8");for(const flag of ["\"double\":pdp.specials()","\"perfect\":pdp.specials()","\"front\":pdp.specials()","\"back\":pdp.specials()","\"shieldBlock\":pdp.specials()","\"parry\":pdp.specials()","\"perfectBlock\":pdp.specials()"])assert(prepareSource.includes(flag),"Missing per-hit Combat Pulse flag: "+flag);\nconst widgetSource=fs.readFileSync(new URL("../assistants/combat-pulse/render-widget.js",import.meta.url),"utf8");
+const prepareSource=fs.readFileSync(new URL("./prepare.mjs",import.meta.url),"utf8");for(const flag of ["\"double\":pdp.specials()","\"perfect\":pdp.specials()","\"front\":pdp.specials()","\"back\":pdp.specials()","\"shieldBlock\":pdp.specials()","\"parry\":pdp.specials()","\"perfectBlock\":pdp.specials()"])assert(prepareSource.includes(flag),"Missing per-hit Combat Pulse flag: "+flag);
+const widgetSource=fs.readFileSync(new URL("../assistants/combat-pulse/render-widget.js",import.meta.url),"utf8");
 const pulseSource=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.js",import.meta.url),"utf8");
 assert(widgetSource.includes("requestAnimationFrame(render)"),"Combat Pulse hit queue must be frame-batched");
 assert(widgetSource.includes("queue.take(now)"),"Combat Pulse visual renderer must drain the event queue in frame batches");
