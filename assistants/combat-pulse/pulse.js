@@ -66,7 +66,7 @@ function normalize(value={}){
  if(out.colorTheme!=="Custom"&&!Object.hasOwn(colorThemes,out.colorTheme))out.colorTheme="Custom";
  if(value?.colorTheme===undefined||out.colorTheme!=="Custom"&&!colorKeys.every((k,i)=>out[k]===colorThemes[out.colorTheme][i]))out.colorTheme=Object.keys(colorThemes).find(name=>colorKeys.every((k,i)=>out[k]===colorThemes[name][i]))||"Custom";
  out.thresholds=out.thresholds.map(n=>Math.round(clamp(n,1,1e12-4))).sort((a,b)=>a-b);for(let i=1;i<4;i++)out.thresholds[i]=Math.max(out.thresholds[i],out.thresholds[i-1]+1);for(const k of ["precision","maxVisible","groupMs","minDamage"])out[k]=Math.round(out[k]);
- out.spacing=0;out.iconOpacity=100;out.iconGap=6;out.iconBorder=true;out.separator=true;out.precision=1;if(out.format==="Precise")out.format="Compact";
+ out.spacing=0;out.separator=true;out.precision=1;if(out.format==="Precise")out.format="Compact";
  // Old manual tier choices migrate to the closest simple controls once; normalized saves use the new controls thereafter.
  if(!Number.isFinite(value?.emphasis)&&Array.isArray(value?.tierScale)&&value.tierScale.length===5&&value.tierScale.every(Number.isFinite))out.emphasis=clamp(Math.round((value.tierScale[4]-100)/58*65),0,100);
  if(!durationModes.includes(value?.duration)&&Array.isArray(value?.tierLife)&&Number.isFinite(value.tierLife[1]))out.duration=value.tierLife[1]<850?"Short":value.tierLife[1]>1250?"Long":"Normal";
