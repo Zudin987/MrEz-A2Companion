@@ -21,8 +21,12 @@ window.CompanionShopGrid=(()=>{
  const referenceCards=[[145,104],[247,127],[349,136],[451,136],[553,127],[655,104],[164,232],[267,251],[533,251],[636,232]];
  function predictedAnchors(anchor){
   if(!anchor||![anchor.x,anchor.y,anchor.w,anchor.h].every(Number.isFinite))return null;
-  const r=anchor.w/reference.w;
-  if(r<.5||r>1.8||Math.abs(anchor.h/reference.h-r)>.4)return null;
+  const timerRatio=anchor.w/reference.w;
+  if(timerRatio<.5||timerRatio>1.8||Math.abs(anchor.h/reference.h-timerRatio)>.4)return null;
+  // The card grid does not expand as quickly as the refresh timer at the
+  // largest UI settings. Keep sampling predictions inside the viewport, then
+  // fit independent X/Y scale and translation from the actual decorative pins.
+  const r=Math.min(timerRatio,1.2);
   const ox=200+reference.x+reference.w/2,oy=27+reference.y+reference.h/2;
   const cx=200+anchor.x+anchor.w/2,cy=27+anchor.y+anchor.h/2;
   const p=referenceCards.map(([x,y])=>[Math.round(cx+(x-ox)*r),Math.round(cy+(y-oy)*r)]);
@@ -45,7 +49,7 @@ window.CompanionShopGrid=(()=>{
   const maxRow=(x,y,xs,ys)=>{let best=0;for(const dy of ys){let s=0;for(const dx of xs)s+=read(x+dx,y+dy);best=Math.max(best,s/xs.length);}return best;};
   const maxColumn=(x,y,xs,ys)=>{let best=0;for(const dx of xs){let s=0;for(const dy of ys)s+=read(x+dx,y+dy);best=Math.max(best,s/ys.length);}return best;};
   const [cx,cy]=expected;let best=null;
-  for(let y=cy-13;y<=cy+13;y++)for(let x=cx-13;x<=cx+13;x++){
+  for(let y=cy-24;y<=cy+24;y++)for(let x=cx-24;x<=cx+24;x++){
    let glow=0;for(const dx of glowX)for(const dy of glowY)glow=Math.max(glow,read(x+dx,y+dy));
    if(glow<30)continue;
    const contrast=glow-avg(x,y,aroundX,glowY);if(contrast<16)continue;
