@@ -35,7 +35,7 @@ window.CompanionShopVision=(()=>{
    const score=Math.max((cross-s*sumRef/total)/Math.sqrt(variance*refVar),(crossAlt-s*altSum/total)/Math.sqrt(variance*altVar));
    return {state:bright?"grid":dim?"purchase":"unknown",score,anchor:{x,y,w,h}};
   }
-  const accept=v=>v&&((v.state==="grid"&&v.score>=.74)||(v.state==="purchase"&&v.score>=.54));
+  const accept=v=>v&&((v.state==="grid"&&v.score>=(v.anchor.w<112?.52:.74))||(v.state==="purchase"&&v.score>=.54));
   if(hint){const v=evaluate(hint.x,hint.y,hint.w,hint.h);if(accept(v))return v;}
   if(hintOnly)return {state:"unknown",anchor:null};
   const best=[];let winner=null;
