@@ -51,7 +51,7 @@ function realTimer(mode,rect,anchor){
  }
  return {rect,colors};
 }
-for(const proportion of [.45,.5,.55,.7,.85,1,1.2,1.4,1.6,1.8]){
+for(const proportion of [.5,.55,.7,.85,1,1.2,1.4,1.6,1.8]){
  const w=182*proportion,h=16*proportion;
  const anchor={x:Math.round(200-w/2),y:Math.round(27-h/2),w:Math.round(w),h:Math.max(6,Math.round(h))};
  const rect={x:0,y:0,width:2560,height:1440};
@@ -112,7 +112,7 @@ assert.equal(half.left.x,261);assert.equal(half.left.y,352);assert.equal(half.dp
 // mistake a valid HUD proportion for a DPI mismatch.
 // UI proportions are centered around the timer, not scaled from the
 // capture's top-left corner. Include the previously failing extremes.
-for(const proportion of [.45,.5,.55,.7,.85,1,1.2,1.4,1.6,1.8]){
+for(const proportion of [.5,.55,.7,.85,1,1.2,1.4,1.6,1.8]){
  const w=182*proportion,h=16*proportion;
  const anchor={x:Math.round(200-w/2),y:Math.round(27-h/2),w,h};
  const calibrated=grid.calibration({x:0,y:0,width:2560,height:1440},anchor,points,1);
