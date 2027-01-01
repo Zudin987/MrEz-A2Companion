@@ -161,7 +161,7 @@ function pluginHarness(stored, options = {}) {
     nodes.set(id, node);
     return node;
   };
-  for (const id of ['scale','scale-value','gap','gap-value','glass','glass-value','preset','overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','heal-enabled','heal-threshold','heal-percent','heal-blink','heal-audio','heal-nearby','heal-sound','heal-phrase','heal-voice-row','heal-file-row','heal-file-name','heal-file','heal-clear','heal-test']) make(id);
+  for (const id of ['scale','scale-value','gap','gap-value','glass','glass-value','preset','overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','heal-enabled','heal-threshold','heal-percent','heal-blink','heal-audio','heal-nearby','heal-sound','heal-phrase','heal-voice-row','heal-file-row','heal-file-name','heal-file','heal-choose-file','heal-clear','heal-test','heal-volume','heal-volume-value']) make(id);
   nodes.get('opacity').value = '90';
   nodes.get('percent').textContent = '90%';
   let timerId = 0;
