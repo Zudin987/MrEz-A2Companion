@@ -400,6 +400,9 @@ console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive
 }
 
 const prepareSource=fs.readFileSync(new URL("./prepare.mjs",import.meta.url),"utf8");for(const flag of ["SpecialDamage::Double","SpecialDamage::Perfect","SpecialDamage::Frontal","SpecialDamage::ShieldBlock","SpecialDamage::Parry","SpecialDamage::PerfectBlock","pdp.specials().contains(&Back)"])assert(prepareSource.includes(flag),"Missing per-hit Combat Pulse flag: "+flag);
+const pluginSource=fs.readFileSync(new URL("../assistants/combat-pulse/plugin.js",import.meta.url),"utf8");
+for(const feature of ["Start skill discovery","Monitor selected only","Exclude selected","h.name","pulse-discovered-skills","Only include skill IDs"])assert(pluginSource.includes(feature),"Missing name-based skill discovery feature: "+feature);
+assert(pluginSource.includes("skillDiscovery&&Array.isArray(data.hits)"),"Discovery must collect hits independently of overlay visibility");
 const widgetSource=fs.readFileSync(new URL("../assistants/combat-pulse/render-widget.js",import.meta.url),"utf8");
 const pulseSource=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.js",import.meta.url),"utf8");
 assert(widgetSource.includes("requestAnimationFrame(render)"),"Combat Pulse hit queue must be frame-batched");
