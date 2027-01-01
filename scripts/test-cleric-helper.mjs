@@ -69,8 +69,8 @@ function widgetHarness() {
   assert(cara.classList.contains('unknown'));
   assert(!cara.classList.contains('dead') && !cara.classList.contains('alive') && !cara.classList.contains('far') && !cara.classList.contains('near'));
   assert.match(cara.title, /HP unknown; range unknown/);
-  assert.equal(cara.children[2].textContent, 'HP UNKNOWN · RANGE ?');
-  assert.equal(alice.children[2].textContent, 'ALIVE · NEARBY');
+  assert.equal(cara.children[2].textContent, 'HP ? · RANGE ?');
+  assert.equal(alice.children[2].textContent, 'ALIVE · NEAR');
   assert.equal(bob.children[2].textContent, 'DEAD · FAR');
   assert.equal(w.hud.querySelectorAll, undefined);
   assert.equal(w.hud.children.every(tile => tile.getAttribute('role') === 'listitem'), true);
@@ -131,11 +131,14 @@ function widgetHarness() {
   assert.match(css, /\.hud\{[^}]*flex-direction:row/);
   assert.match(css, /\.hud\[hidden\]\{display:none!important\}/);
   assert.match(css, /\.tile\{[^}]*grid-template-columns/);
-  assert.match(css, /\.tile\.far\{[^}]*--rim:#e6a744/);
+  assert.match(css, /\.tile\.far\{[^}]*--rim:#d87816/);
+  assert.match(css, /padding:2px;mask:/);
+  assert.match(css, /\.tile\.heal\{--accent:#ff63df/);
+  assert.match(css, /\.tile\.dead\{--accent:#ff465b/);
   assert.doesNotMatch(css, /\.hud\.native/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
   assert.doesNotMatch(css, /\.ready\b/);
-  assert.match(css, /\.tile\.near\.dead/);
+  assert.match(css, /\.tile\.near\.dead\{--accent:#ff465b;--rim:#a90e2d\}/);
   assert.doesNotMatch(read('assistants/cleric-helper/render-widget.js'), /\.ready\b|HEALTH_TEXT=\{[^}]*ready/i);
   const manifest = JSON.parse(read('assistants/cleric-helper/manifest.json'));
   assert.equal(manifest.id, 'cleric-helper');
