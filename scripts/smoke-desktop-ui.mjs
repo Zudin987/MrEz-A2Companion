@@ -220,6 +220,7 @@ try{
  await shell.locator('.mark').waitFor();
  assert.deepEqual(await shell.locator('.rail [data-tab]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tab)),['overview','meter','directory','overlay-visibility','preferences','pve-stat'],'Primary navigation includes Experimental / PvE Stat Check');
  await shell.locator('#activeCount').waitFor({state:'attached'});
+ assert.equal(await shell.locator('#assistant-stage iframe').count(),0,'Assistant settings WebViews must not all load at startup');
  const route=async tab=>{
   if(tab==='meter'){
    await shell.locator('.rail button[data-tab="meter"]').click();
@@ -289,6 +290,8 @@ try{
  assert(!await shell.locator('.connection-guide').isVisible());
 
  await route('raid');
+ await shell.locator('.embedded-panel[data-assistant="boss-telegraph"] iframe').waitFor({state:'attached'});
+ assert.equal(await shell.locator('#assistant-stage iframe').count(),1,'Only the selected assistant settings WebView should load');
  await shell.locator('#raid .compact-panel > button').click();const help=shell.locator('#raid .assistant-guide');
  await help.locator('summary').click();
  await help.getByText('Enter a supported raid', {exact:false}).waitFor();
