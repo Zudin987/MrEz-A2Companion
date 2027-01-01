@@ -1969,6 +1969,30 @@ try{
   }catch(error){recordFailure("widget:"+name+":"+tag,error);await page.screenshot({path:path.join(output,'overlay-'+tag+'-failure.png')}).catch(()=>{});}
   finally{await page.close();}
  }
+ await widget('cleric-helper','party',1200,160,async page=>{
+  const rows=[
+   {name:'Lumen',job:'Templar',dead:false,position:true},
+   {name:'Rei',job:'Cleric',dead:false,position:true,heal:true,healBlink:true},
+   {name:'LongTeammateNameForOverflow',job:'Fighter',dead:false,position:false},
+   {name:'Mira',job:'Elementalist',dead:true,position:true},
+   {name:'Vale',job:'Ranger',dead:null,position:null}
+  ];
+  for(const scale of [50,75,90,120,150,100]){
+   const valid=await page.evaluate(({rows,scale})=>{
+    emitWidget({rows,scale,gap:8,opacity:100,glass:65});
+    const cards=[...document.querySelectorAll('.tile')].map(n=>n.getBoundingClientRect());
+    return cards.length===5&&cards.every((r,i)=>r.top===cards[0].top&&r.right<=innerWidth&&r.bottom<=innerHeight&&(!i||r.left>=cards[i-1].right+7))&&getComputedStyle(document.querySelector('.hud')).backgroundColor==='rgba(0, 0, 0, 0)';
+   },{rows,scale});
+   assert(valid,'Floating card layout at '+scale+'%');
+  }
+  await page.evaluate(()=>Promise.all([...document.querySelectorAll('.rail')].map(node=>{
+   const img=new Image();img.src=node.style.backgroundImage.split('"')[1];return img.decode();
+  })));
+  const last=await page.locator('.tile').last().boundingBox();
+  await page.mouse.move(last.x+last.width-5,last.y+30);
+  await page.mouse.down();await page.mouse.move(last.x+last.width+135,last.y+30);await page.mouse.up();
+  assert(await page.evaluate(()=>window.testEvents.some(e=>e.cardScale===120)));
+ });
  const noSkillOverlap=async(page,label)=>{
   const result=await page.evaluate(async()=>{
    for(let i=0;i<6;i++){

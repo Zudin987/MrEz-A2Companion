@@ -1,12 +1,33 @@
 const $=id=>document.getElementById(id);
-const defaults={overlay:false,lock:false,opacity:90,healEnabled:true,healThreshold:50,healBlink:true,healAudio:false,healNearby:true,healSound:'chime',healPhrase:'Teammate needs healing',healClip:'',healClipName:''};
+const defaults={overlay:false,lock:false,opacity:90,scale:100,gap:8,glass:65,healEnabled:true,healThreshold:50,healBlink:true,healAudio:false,healNearby:true,healSound:'chime',healPhrase:'Teammate needs healing',healClip:'',healClipName:''};
 let prefs={...defaults},rows=[],ready=false,timer=0,previewTimer=0,previewRequested=false;
 const feedback=s=>{$("feedback").textContent=s;};
-const overlay=Companion.overlay("party",{width:300,height:200},feedback);
+const overlay=Companion.overlay("party",{width:744,height:92},feedback);
 const save=Companion.preference(v=>a2.storage.set("appearance",v),$("save-status"));
 const episodes=new Map();let lastAlert=-Infinity,audioContext=null,utterance=null,playGeneration=0;
 const validClip=s=>typeof s==="string"&&s.length<=350000&&/^data:audio\/(?:mpeg|mp3|wav|x-wav|wave|ogg|x-ogg);base64,[A-Za-z0-9+/=]+$/.test(s);
-function normalize(v){const n=Number(v?.healThreshold),o=Number(v?.opacity);return {...defaults,overlay:v?.overlay===true,lock:v?.lock===true,opacity:Number.isFinite(o)?Math.max(20,Math.min(100,o)):90,healEnabled:v?.healEnabled!==false,healThreshold:Number.isFinite(n)?Math.max(10,Math.min(90,Math.round(n/5)*5)):50,healBlink:v?.healBlink!==false,healAudio:v?.healAudio===true,healNearby:v?.healNearby!==false,healSound:["chime","voice","custom"].includes(v?.healSound)?v.healSound:"chime",healPhrase:typeof v?.healPhrase==="string"?v.healPhrase.trim().slice(0,100)||defaults.healPhrase:defaults.healPhrase,healClip:validClip(v?.healClip)?v.healClip:"",healClipName:validClip(v?.healClip)&&typeof v?.healClipName==="string"?v.healClipName.slice(0,100):""};}
+const limits={scale:[50,150,5],gap:[2,20,1],glass:[0,100,5]};
+function bounded(key,value){
+ const [min,max,step]=limits[key];
+ return Number.isFinite(value)?Math.max(min,Math.min(max,Math.round(value/step)*step)):defaults[key];
+}
+function syncCards(){
+ for(const key of Object.keys(limits)){
+  $(key).value=prefs[key];
+  $(key+"-value").textContent=prefs[key]+(key==="gap"?" px":"%");
+ }
+ $("preset").value=[75,90,100,120].includes(prefs.scale)?String(prefs.scale):"";
+}
+for(const key of Object.keys(limits)){
+ $(key).oninput=()=>{prefs[key]=bounded(key,Number($(key).value));syncCards();render();};
+ $(key).onchange=()=>void save({...prefs});
+}
+$("preset").onchange=()=>{prefs.scale=bounded("scale",Number($("preset").value));syncCards();render();void save({...prefs});};
+a2.on("widget-message",({name,data})=>{
+ if(!ready||prefs.lock||name!=="party"||!Number.isFinite(data?.cardScale))return;
+ prefs.scale=bounded("scale",data.cardScale);syncCards();render();void save({...prefs});
+});
+function normalize(v){const n=Number(v?.healThreshold),o=Number(v?.opacity);return {...defaults,scale:bounded("scale",v?.scale),gap:bounded("gap",v?.gap),glass:bounded("glass",v?.glass),overlay:v?.overlay===true,lock:v?.lock===true,opacity:Number.isFinite(o)?Math.max(20,Math.min(100,o)):90,healEnabled:v?.healEnabled!==false,healThreshold:Number.isFinite(n)?Math.max(10,Math.min(90,Math.round(n/5)*5)):50,healBlink:v?.healBlink!==false,healAudio:v?.healAudio===true,healNearby:v?.healNearby!==false,healSound:["chime","voice","custom"].includes(v?.healSound)?v.healSound:"chime",healPhrase:typeof v?.healPhrase==="string"?v.healPhrase.trim().slice(0,100)||defaults.healPhrase:defaults.healPhrase,healClip:validClip(v?.healClip)?v.healClip:"",healClipName:validClip(v?.healClip)&&typeof v?.healClipName==="string"?v.healClipName.slice(0,100):""};}
 function stopSound(){playGeneration++;if(utterance){utterance=null;try{globalThis.speechSynthesis?.cancel();}catch{}}if(audioContext){const ctx=audioContext;audioContext=null;void ctx.close().catch(()=>{});}}
 async function playSound(){stopSound();const generation=playGeneration;try{
  if(prefs.healSound==="voice"){const synth=globalThis.speechSynthesis;if(!synth||!globalThis.SpeechSynthesisUtterance)throw Error("Local speech is unavailable.");const voice=synth.getVoices().find(v=>v.localService&&/^en/i.test(v.lang))||synth.getVoices().find(v=>v.localService);if(!voice)throw Error("No local voice available. Install a Windows voice or use a chime/custom clip.");const u=new SpeechSynthesisUtterance(prefs.healPhrase);u.voice=voice;utterance=u;u.onend=()=>{if(utterance===u)utterance=null;};u.onerror=()=>{if(utterance===u){utterance=null;feedback("Voice playback failed. Try the chime or a local clip.");}};synth.speak(u);return;}
@@ -34,16 +55,16 @@ $("heal-file").onchange=()=>{const f=$("heal-file").files?.[0];if(!f)return;if(f
 $("heal-clear").onclick=()=>{stopSound();prefs.healClip="";prefs.healClipName="";syncAlertControls();saveAlerts();};
 $("heal-test").onclick=()=>{if(ready)void playSound();};
 const alertControls=["heal-enabled","heal-threshold","heal-blink","heal-audio","heal-nearby","heal-sound","heal-phrase","heal-file","heal-clear","heal-test"];
-const sampleRows=[{name:"Preview · Ally",position:true,dead:false},{name:"Player A",position:true,dead:false,heal:true,healBlink:true},{name:"Shiro",position:true,dead:true},{name:"Player B",position:false,dead:true},{name:"Player C",position:false,dead:false,heal:true,healBlink:true}];
-function render(){if(!ready)return;overlay(previewTimer?{rows:sampleRows.map(r=>({...r,heal:r.heal&&prefs.healEnabled,healBlink:prefs.healBlink})),opacity:prefs.opacity,preview:true}:prefs.overlay&&rows.length?{rows:displayRows(),opacity:prefs.opacity}:null);}
+const sampleRows=[{name:"Preview · Ally",job:"Templar",position:true,dead:false},{name:"Player A",job:"Ranger",position:true,dead:false,heal:true,healBlink:true},{name:"Shiro",job:"Cleric",position:true,dead:true},{name:"Player B",job:"Fighter",position:false,dead:true},{name:"Player C",job:"Assassin",position:false,dead:false,heal:true,healBlink:true}];
+function render(){if(!ready)return;overlay(previewTimer?{rows:sampleRows.map(r=>({...r,heal:r.heal&&prefs.healEnabled,healBlink:prefs.healBlink})),opacity:prefs.opacity,scale:prefs.scale,gap:prefs.gap,glass:prefs.glass,preview:true}:prefs.overlay&&rows.length?{rows:displayRows(),opacity:prefs.opacity,scale:prefs.scale,gap:prefs.gap,glass:prefs.glass}:null);}
 function clearRows(){clearTimeout(timer);timer=0;rows=[];episodes.clear();stopSound();render();}
 function stopPreview(){if(!previewTimer)return;clearTimeout(previewTimer);previewTimer=0;$("preview").textContent="Preview / position";$("preview-status").textContent="Preview ended. Panel position is saved automatically.";render();}
-function startPreview(){if(!ready){previewRequested=true;return;}if(previewTimer){stopPreview();return;}if(prefs.lock){$("preview-status").textContent="Unlock the panel before dragging.";return;}if(rows.length&&prefs.overlay){$("preview-status").textContent="Live party panel is already visible. Drag it to move.";return;}previewTimer=setTimeout(stopPreview,30000);$("preview").textContent="Close preview";$("preview-status").textContent="Drag the sample party panel to move it. Preview closes after 30 seconds.";render();}
+function startPreview(){if(!ready){previewRequested=true;return;}if(previewTimer){stopPreview();return;}if(prefs.lock){$("preview-status").textContent="Unlock the panel before dragging.";return;}if(rows.length&&prefs.overlay){$("preview-status").textContent="Live party panel is already visible. Drag it to move.";return;}previewTimer=setTimeout(stopPreview,30000);$("preview").textContent="Close preview";$("preview-status").textContent="Drag the sample party panel to move it. Drag its right edge to resize. Preview closes after 30 seconds.";render();}
 $("preview").onclick=startPreview;a2.on("companionTask",task=>{if(task==="preview")startPreview();});a2.on("companionPreview",v=>{if(v===true&&!previewTimer)startPreview();});
 a2.on("clericRoster",data=>{rows=(Array.isArray(data)?data:Array.isArray(data?.rows)?data.rows:[]).slice(0,5);if(rows.length&&prefs.overlay&&previewTimer)stopPreview();clearTimeout(timer);timer=rows.length?setTimeout(clearRows,2500):0;if(!rows.length){episodes.clear();stopSound();}updateEpisodes(true);render();});
 a2.on("game",data=>{if(data?.running===false)clearRows();});
 $("overlay").onchange=()=>{prefs.overlay=$("overlay").checked;if(!prefs.overlay)stopSound();updateEpisodes(false);void save({...prefs});render();};
 $("opacity").oninput=()=>{prefs.opacity=Number($("opacity").value);$("percent").textContent=prefs.opacity+"%";render();};$("opacity").onchange=()=>void save({...prefs});
 $("lock").onchange=async()=>{const v=await Companion.lock($("lock"),prefs.lock,feedback);if(v!==null){prefs.lock=v;void save({...prefs});if(v&&previewTimer)stopPreview();}};
-(async()=>{for(const id of ["overlay","lock","opacity","preview",...alertControls])$(id).disabled=true;await a2.ready();const v=await a2.storage.get("appearance");prefs=normalize(v);syncAlertControls();await a2.widgets.lock(prefs.lock);$("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("percent").textContent=prefs.opacity+"%";for(const id of ["overlay","lock","opacity","preview",...alertControls])$(id).disabled=false;ready=true;updateEpisodes(false);render();if(previewRequested){previewRequested=false;startPreview();}})().catch(e=>feedback(String(e)));
+(async()=>{for(const id of ["overlay","lock","opacity","preview","preset",...Object.keys(limits),...alertControls])$(id).disabled=true;await a2.ready();const v=await a2.storage.get("appearance");prefs=normalize(v);syncCards();syncAlertControls();await a2.widgets.lock(prefs.lock);$("overlay").checked=prefs.overlay;$("lock").checked=prefs.lock;$("opacity").value=prefs.opacity;$("percent").textContent=prefs.opacity+"%";for(const id of ["overlay","lock","opacity","preview","preset",...Object.keys(limits),...alertControls])$(id).disabled=false;ready=true;updateEpisodes(false);render();if(previewRequested){previewRequested=false;startPreview();}})().catch(e=>feedback(String(e)));
 window.addEventListener("pagehide",()=>{ready=false;stopSound();episodes.clear();clearTimeout(timer);clearTimeout(previewTimer);timer=0;previewTimer=0;},{once:true});

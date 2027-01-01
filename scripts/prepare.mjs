@@ -1032,10 +1032,11 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             area.0.remove(0);
         }else{area.0.clear();}
     }
-    // These two bundled widgets own their intrinsic dimensions. Never retain
+    // These bundled widgets own their intrinsic dimensions. Never retain
     // the oversized provisional viewport once their actual content is known.
-    if (id=="dps-meter"&&rects.len()==1||id=="event-timers"&&matches!(rects.len(),1|2)) && rects[0].x==0.0 && rects[0].y==0.0 {
-        let w=rects[0].width.ceil().clamp(24.0,800.0);
+    let celestial=id=="cleric-helper"&&name=="party";
+    if ((id=="dps-meter"||celestial)&&rects.len()==1||id=="event-timers"&&matches!(rects.len(),1|2)) && rects[0].x==0.0 && rects[0].y==0.0 {
+        let w=rects[0].width.ceil().clamp(24.0,if celestial{1200.0}else{800.0});
         let h=rects[0].height.ceil().clamp(24.0,800.0);
         if rects[0].width>0.0 && rects[0].height>0.0 {
             let factor=window.scale_factor().unwrap_or(1.0);
@@ -1045,7 +1046,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
             }
         }
     }`,'fit actual overlay bounds');
- meterWidgets=replaceOnce(meterWidgets,'        crate::platform::window::set_size(&widget, tauri::LogicalSize::new(width, height).into());\n        // Grown past',`        if !matches!(id.as_str(),"dps-meter"|"event-timers") || !areas().lock().unwrap_or_else(|p|p.into_inner()).contains_key(widget.label()){
+ meterWidgets=replaceOnce(meterWidgets,'        crate::platform::window::set_size(&widget, tauri::LogicalSize::new(width, height).into());\n        // Grown past',`        if !matches!(id.as_str(),"dps-meter"|"event-timers"|"cleric-helper") || !areas().lock().unwrap_or_else(|p|p.into_inner()).contains_key(widget.label()){
             crate::platform::window::set_size(&widget, tauri::LogicalSize::new(width, height).into());
         }
         // Grown past`,'keep measured overlay size on reopen');
@@ -2316,7 +2317,7 @@ prepared.set(pluginPath,plugins);
             // Summon Resurrection: 40 m. Range only, not cooldown or cast availability.
             let range=distance_m.map(|m|m<=40.0);
             let eligible=if dead==Some(true){distance_m.map(|m|m<=40.0)}else{None};
-            serde_json::json!({"name":name,"position":range,"dead":dead,"eligible":eligible,"distance":distance_m,"hpPercent":hp_percent})
+            serde_json::json!({"name":name,"position":range,"dead":dead,"eligible":eligible,"distance":distance_m,"hpPercent":hp_percent,"job":member.job.map(|j|format!("{j:?}"))})
         }).collect()
     }
     pub fn companion_notification_identity(`,'cleric roster identity');
