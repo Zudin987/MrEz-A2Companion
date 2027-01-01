@@ -6,6 +6,13 @@ const pluginSource=fs.readFileSync(path.join(process.argv[2],'src-tauri/src/plug
 assert(!pluginSource.includes('start_companion_objectives'),'Objective tracker must share the host heartbeat');
 assert(pluginSource.includes('if objectives_enabled {companion_objectives_tick(&app,&state);}'),'Objective snapshot must be gated by its enabled state');
 assert(pluginSource.includes('if id=="cleric-helper" && !enabled {state.data_storage.companion_cleric_disable();}'),'Disabling Cleric Helper releases its native caches immediately');
+const widgetSource=fs.readFileSync(path.join(process.argv[2],'src-tauri/src/plugins/widgets.rs'),'utf8');
+assert(widgetSource.includes('static CALLOUT_CLOSE_EPOCH'),'Callout idle retirement generation missing');
+assert(widgetSource.includes('super::companion_policy::callout_retirement_allowed('),'Retirement must use canonical map gating');
+assert(widgetSource.includes('if !outside_raid(){continue}')&&widgetSource.includes('if outside_raid(){break _opening}'),'Recheck map under the opening claim');
+assert(widgetSource.includes('Duration::from_secs(60)'),'Callout renderer should retire only after an idle grace period');
+assert(widgetSource.includes('if id=="boss-telegraph"&&name=="callout"'),'Callout-only retirement scope missing');
+assert(widgetSource.includes('CALLOUT_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed)'),'Callout reopen must cancel retirement');
 const source=fs.readFileSync(path.join(process.argv[2],'public/src/js/pluginFrame.js'),'utf8');
 assert(source.includes('convertFileSrc("", "mrezplugin")'));
 assert(source.includes('a2plugin.cursor.'));

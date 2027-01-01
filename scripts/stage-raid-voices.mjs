@@ -73,6 +73,29 @@ loader=loader.replace('yandere|tsundere|demon-lord|anime-butler',Object.keys(out
 const pluginFile=path.join(dir,'plugin.js');let plugin=fs.readFileSync(pluginFile,'utf8');
 function rep(a,b){assert.equal(plugin.split(a).length,2,'Voice integration anchor '+a);plugin=plugin.replace(a,b);}
 rep('voiceName: "david"','voiceName: "yandere"');
+ // Decode directly into a byte array when WebView2 supports it; avoid per-byte
+ // callback allocations on older engines too. The codec and PCM are unchanged.
+rep('function clipBuffer(id, prefetch = false) {',`function decodeVoiceBytes(clip) {
+  if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(clip);
+  const binary = atob(clip);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+function clipBuffer(id, prefetch = false) {`);
+rep('const bytes = Uint8Array.from(atob(clip), c => c.charCodeAt(0));','const bytes = decodeVoiceBytes(clip);');
+// Detach references held by completed/aborted playback slots, including those
+// retained temporarily by an interrupted decode continuation. Keep stop order.
+rep('  if (slot.utterance) slot.utterance.onstart = slot.utterance.onend = slot.utterance.onerror = null;\n}',`  if (slot.utterance) slot.utterance.onstart = slot.utterance.onend = slot.utterance.onerror = null;
+  slot.node = slot.gain = slot.utterance = null;
+}`);
+rep('  detachPlayback(slot);\n  if (slot.node) {\n    try {\n      slot.node.stop();',`  const {node, utterance} = slot;
+  detachPlayback(slot);
+  if (node) {
+    try {
+      node.stop();`);
+rep('  if (slot.utterance) synth.cancel();','  if (utterance) synth.cancel();');
+
 // Same words, different punctuation: both Ludra orb triggers must play the
 // regenerated recording, including profiles that use the raw mechanic text.
 rep('function clipId(text) {','function clipId(text) {\n  if (text === "Catch blue orbs. Block red.") text = "Catch blue orbs, Block red";');

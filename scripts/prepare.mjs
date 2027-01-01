@@ -1821,6 +1821,9 @@ prepared.set(pluginPath,plugins);
 // Keep frequently opened meter and alert windows warm; retire only closed player reports.
 let detailWidgets=prepared.get(profilePath);
 detailWidgets=replaceOnce(detailWidgets,'fn detail_locked(app:&tauri::AppHandle)->bool {','static DETAIL_CLOSE_EPOCH:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n fn detail_locked(app:&tauri::AppHandle)->bool {','details idle eviction generation');
+detailWidgets=replaceOnce(detailWidgets,'fn open(app: &tauri::AppHandle, id: &str, name: &str, width: f64, height: f64) -> Result<(), String> {\n    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());','fn open(app: &tauri::AppHandle, id: &str, name: &str, width: f64, height: f64) -> Result<(), String> {\n    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());\n    if id=="boss-telegraph"&&name=="callout"{CALLOUT_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed);}','invalidate callout idle retirement on reopen');
+detailWidgets=replaceOnce(detailWidgets,'static DETAIL_CLOSE_EPOCH:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n fn detail_locked(app:&tauri::AppHandle)->bool {','static DETAIL_CLOSE_EPOCH:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n static CALLOUT_CLOSE_EPOCH:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);\n fn detail_locked(app:&tauri::AppHandle)->bool {','callout idle retirement generation');
+
 detailWidgets=replaceOnce(detailWidgets,'    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());','    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());\n    if id=="dps-meter"&&name=="player-details"{DETAIL_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed);}\n    if id=="dps-meter"&&name=="meter"{crate::game_menus::begin_combat_meter_open(&app);}','cancel details eviction on reopening');
 detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(|p| p.into_inner()).insert(widget.label().to_string());\n        crate::platform::window::hide_in_place(&widget);\n    }\n    Ok(())\n}',`        closed().lock().unwrap_or_else(|p| p.into_inner()).insert(widget.label().to_string());
         crate::platform::window::hide_in_place(&widget);
@@ -1845,6 +1848,30 @@ detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(
                         fronts().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
                     }
                 }
+            });
+        }
+        if id=="boss-telegraph"&&name=="callout"{
+            let generation=CALLOUT_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed)+1;
+            let app=app.clone();let key=widget.label().to_string();
+            tauri::async_runtime::spawn(async move{
+                // A quiet minute can occur during a boss fight. Only a confirmed
+                // non-raid map permits retirement. Unknown map is conservatively warm.
+                let outside_raid=||super::companion_policy::callout_retirement_allowed(
+                    app.try_state::<AppState>().and_then(|state|state.data_storage.companion_map_id()));
+                let _opening=loop {
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                    if CALLOUT_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
+                    if !outside_raid(){continue}
+                    let _opening=Opening::claim(key.clone()).await;
+                    if CALLOUT_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
+                    if outside_raid(){break _opening}
+                };
+                if let Some(w)=app.get_webview_window(&key){if w.destroy().is_ok(){
+                    closed().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                    areas().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                    last_sent().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                    fronts().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
+                }}
             });
         }
     }
