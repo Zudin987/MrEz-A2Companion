@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {catalog,dates,formatDate,renderNotes,validateDate,validateNotes} from './update-notes.mjs';
+import {catalog,dates,formatDate,renderNotes,validateDate,validateNotes,assertMatchingNotes} from './update-notes.mjs';
 
 const source=fs.readFileSync(new URL('../dashboard/companion.js',import.meta.url),'utf8');
 const functions=source.slice(source.indexOf('function updateVersionNumber('),source.indexOf('let updateReminderVersion='));
@@ -56,3 +56,11 @@ for(const row of rewritten){
 }
 assert.equal(tags.size,108,'Historical release rewrite must cover the complete January 1 inventory');
 console.log('PASS dated catalog, release body consistency and preserved installer warnings.');
+
+// Windows checkout line endings must not block an otherwise identical release.
+const sampleVersion='1.14.1',sampleNotes=renderNotes(sampleVersion);
+assertMatchingNotes(sampleNotes+'\n',sampleVersion,'LF checkout');
+assertMatchingNotes(sampleNotes.replace(/\n/g,'\r\n')+'\r\n',sampleVersion,'CRLF checkout');
+assert.throws(()=>assertMatchingNotes(sampleNotes.replace('Improved','Changed'),sampleVersion,'Modified content'),assert.AssertionError);
+assert.throws(()=>assertMatchingNotes(sampleNotes.replace(/\n/g,'\r'),sampleVersion,'Unexpected internal carriage returns'),assert.AssertionError);
+console.log('PASS release-note LF/CRLF compatibility and strict content validation.');

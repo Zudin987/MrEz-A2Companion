@@ -47,8 +47,12 @@ if(command==='sync'){
 }
 const dedicated=fs.readdirSync(url('docs/releases/')).filter(f=>/^\d+\.\d+\.\d+\.md$/.test(f)).map(f=>f.slice(0,-3));
 for(const version of Object.keys(catalog))assert(Object.hasOwn(history,version)||dedicated.includes(version),'Missing repository notes: '+version);
-for(const [v,body] of Object.entries(history))assert.equal(body.trim(),renderNotes(v),'History notes differ: '+v);
-for(const v of dedicated)assert.equal(fs.readFileSync(url('docs/releases/'+v+'.md'),'utf8').trim(),renderNotes(v),'Run update-notes.mjs sync '+v);
+// Git may check Markdown out with CRLF on Windows. Keep strict content validation.
+export function assertMatchingNotes(body,version,message){
+ assert.equal(body.replace(/\r\n/g,'\n').trim(),renderNotes(version),message);
+}
+for(const [v,body] of Object.entries(history))assertMatchingNotes(body,v,'History notes differ: '+v);
+for(const v of dedicated)assertMatchingNotes(fs.readFileSync(url('docs/releases/'+v+'.md'),'utf8'),v,'Run update-notes.mjs sync '+v);
 if(command==='render'){
  const v=process.argv[3],date=validateDate(dates[v]);
  if(process.argv.includes('--today'))assert.equal(date,new Date().toISOString().slice(0,10),'Set the actual UTC publication date and sync the notes before release.');
