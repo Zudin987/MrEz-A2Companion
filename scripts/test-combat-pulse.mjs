@@ -261,7 +261,7 @@ console.log("PASS skill icon ranks, procs, stance variants, exact IDs and class 
  console.log("PASS independent channel resets, unified filter, custom colors, migrated preferences and adaptive capacity");
 }
 
-{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-colorTheme","pulse-partyMode","pulse-shakeStrength","pulse-duration","pulse-partyShake","pulse-effect","pulse-reducedMotion"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale","pulse-glow","pulse-group","pulse-minDamage","pulse-exclude","pulse-dot","pulse-summon","pulse-healing","pulse-incoming","pulse-pvp","pulse-abyss","pulse-skillName","pulse-criticalMark","pulse-customFontSize","pulse-customIconSize","pulse-effectIntensity","pulse-regionWidth","pulse-regionHeight","pulse-showDouble","pulse-showPerfect","pulse-showFront","pulse-showBack","pulse-showShieldBlock","pulse-showParry","pulse-showPerfectBlock"])assert(ids.has("control-id:"+key),key);assert(P.fontWeightFor("Chakra Petch")>P.fontWeightFor("Rationale"));console.log("PASS simplified settings search and font weight automation");}
+{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-colorTheme","pulse-partyMode","pulse-shakeStrength","pulse-duration","pulse-partyShake","pulse-effect","pulse-reducedMotion"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale","pulse-glow","pulse-group","pulse-minDamage","pulse-exclude","pulse-dot","pulse-summon","pulse-healing","pulse-incoming","pulse-pvp","pulse-abyss","pulse-skillName","pulse-criticalMark","pulse-customFontSize","pulse-customIconSize","pulse-effectIntensity","pulse-regionWidth","pulse-regionHeight","pulse-showDouble","pulse-showPerfect","pulse-showFront","pulse-showBack","pulse-showShieldBlock","pulse-showParry","pulse-showPerfectBlock","pulse-include","pulse-exclude"])assert(ids.has("control-id:"+key),key);assert(P.fontWeightFor("Chakra Petch")>P.fontWeightFor("Rationale"));console.log("PASS simplified settings search and font weight automation");}
 
 
 // Sustained skill totals: exact observations, bounded windows and class fairness.
@@ -480,5 +480,12 @@ console.log("PASS scoped Personal and Party settings search");
  assert.equal(P.accepted({...hit,perfectBlock:true},P.normalize({showPerfectBlock:false})),false);
  assert.equal(P.accepted({...hit,kind:"heal"},P.normalize({healing:true,showRecovery:false})),false);
  assert.equal(P.accepted({...hit,kind:"incoming"},P.normalize({incoming:true,showIncoming:false})),false);
+ assert.equal(P.accepted(hit,P.normalize({include:""})),true);
+ assert.equal(P.accepted({...hit,skill:101},P.normalize({include:"101, 202;303"})),true);
+ assert.equal(P.accepted({...hit,skill:202},P.normalize({include:"101, 202;303"})),true);
+ assert.equal(P.accepted({...hit,skill:404},P.normalize({include:"101, 202;303"})),false);
+ assert.equal(P.accepted({...hit,skill:101},P.normalize({include:"101 202",exclude:"101"})),false);
+ assert.equal(P.accepted({...hit,skill:202},P.normalize({include:"101 202",exclude:"101"})),true);
+ const skillLook=P.selectLook(P.normalize({include:"101,202",exclude:"303"}),"Impact");assert.equal(skillLook.include,"101,202");assert.equal(skillLook.exclude,"303");
 }
 console.log("PASS Advanced Custom event filters and 2×/3× durations");
