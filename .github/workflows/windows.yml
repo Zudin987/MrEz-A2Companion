@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, 'feature/**', 'fix/**']
+    branches: [main, 'feature/**', 'fix/**', 'maintenance/**']
     tags: ['v*']
     paths:
       - 'VERSION'
@@ -223,8 +223,12 @@ jobs:
           compression-level: 0 # archive is already compressed
           if-no-files-found: error
 
-  ui:
-    name: Windows browser regression
+  ui-shards:
+    name: Windows browser regression (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [shell, assistants, widgets]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -244,15 +248,28 @@ jobs:
       - name: Render and test desktop UI
         shell: powershell
         env:
+          COMPANION_UI_SHARD: ${{ matrix.shard }}
           COMPANION_UI_PREVIEWS: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/ui-quality-polish' || github.event_name == 'workflow_dispatch' }}
         run: .\Build-Windows.ps1 -BrowserOnly -SkipSourceChecks
       - name: Upload desktop UI previews and failure trace
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: companion-ui-previews
+          name: companion-ui-previews-${{ matrix.shard }}
           path: ui-preview/
           if-no-files-found: ignore
+
+  ui:
+    name: Windows browser regression
+    needs: ui-shards
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every browser shard to pass
+        env:
+          SHARD_RESULT: ${{ needs.ui-shards.result }}
+        run: test "$SHARD_RESULT" = success
 
   installed:
     name: Windows ${{ matrix.scenario }} installation

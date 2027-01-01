@@ -310,7 +310,7 @@ $("history-back").onclick=()=>{cancelSingleDelete();historyLoad++;selected=null;
 let detailWatchSignature="";function syncDetailWatch(){if(typeof a2.meterDetails!=="function")return;const ids=prefs.record?[null,null]:[visible&&activeMeterTab==="live"&&!previewMode?embedded.id():null,prefs.overlay&&!quickFight?detached.id():null];const sig=JSON.stringify([live?.id,ids,prefs.record]);if(sig===detailWatchSignature)return;detailWatchSignature=sig;void a2.meterDetails(ids).catch(()=>{if(detailWatchSignature===sig)detailWatchSignature="";});}
 function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint();if(visible&&activeMeterTab==="pvp"&&force)renderPvp();
  if(visible&&activeMeterTab==="live")trackingEvidence();
- const shown=currentDisplay(),v=previewMode?MeterLogic.demo():live||retained;
+ const shown=currentDisplay();
  if(!prefs.overlay)detached.clear();
  if(prefs.overlay&&!quickFight&&live?.dummy===true&&!live.idle&&!live.ended&&live.id!=null&&autoDummyDetailId!==live.id){const own=MeterLogic.rows(live).find(r=>r.own&&Number(r.damage)>0);if(own){autoDummyDetailId=live.id;detailAutoFit=true;detailSession++;detached.select(live,own);}}
  const windowData=detached.update(quickFight||(manualLast?lastEncounter:null)||live||retained,!!quickFight);
@@ -1454,7 +1454,7 @@ async function start(){await a2.ready();detailSize=detailSizeValue(await a2.stor
   ?(p.appearanceBase==="original"||p.visualStudioVersion===1&&Object.hasOwn(builtins,p.appearanceBase)?p.appearanceBase:"")
   :(Object.keys(builtins).find(key=>matchesLook(builtins[key]))||"");
  try{await loadHistory();}catch(e){showCommittedHistory(archive.current());feedback("History recovery: "+String(e.message||e));}
- let storedWallpaper=null;try{storedWallpaper=await a2.storage.get(WALLPAPER_KEY);}catch(first){try{storedWallpaper=await a2.storage.get(WALLPAPER_KEY);}catch(error){$("standby-feedback").textContent="Saved background could not be read. Restart Companion to retry."; $("standby-feedback").dataset.error="true";}}
+ let storedWallpaper=null;try{storedWallpaper=await a2.storage.get(WALLPAPER_KEY);}catch{try{storedWallpaper=await a2.storage.get(WALLPAPER_KEY);}catch{$("standby-feedback").textContent="Saved background could not be read. Restart Companion to retry."; $("standby-feedback").dataset.error="true";}}
  if(StandbyCard.validWallpaper(storedWallpaper)){wallpaper=storedWallpaper;wallpaperRevision=Date.now();$("standbyScene").querySelector('option[value="auto"]').textContent="My saved photo";}else if(storedWallpaper!=null){$("standby-feedback").textContent="Saved background is invalid. Choose a photo again; the original saved data was not changed.";$("standby-feedback").dataset.error="true";}
  const saved=await a2.storage.get("meter-appearance-presets");if(saved!=null&&!Array.isArray(saved))throw Error("Saved looks could not be read safely; restart or restore before editing.");
  if(Array.isArray(saved))customPresets=saved.filter(x=>x&&typeof x.name==="string"&&x.name.length<=40&&x.values&&typeof x.values==="object").slice(0,12).map(x=>({name:x.name,values:MeterLogic.completeLook(x.values)})).filter(x=>x.values&&x.name.trim());

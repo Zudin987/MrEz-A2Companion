@@ -18,3 +18,9 @@ Follow-up after measured timings: independent browser sharding, native test/rele
 - Upload already-compressed installer and corresponding-source ZIP without additional compression. Measure subsequent runs rather than assuming a wall-clock improvement.
 - Repository audit: 932 tracked files, ~27.36 MiB raw; the two checksum-validated input ZIPs account for ~16.2 MiB and are required for reproducible builds. Keep them. Remove only the two build-only skill lookup manifests from both runtime copies after validating and embedding their index (~178.7 KiB raw staging savings, not an installer-size estimate).
 - Objective snapshots reuse the shared 1 Hz clock. Disabled Cleric Helper releases its caches immediately and avoids unnecessary write locks; disabled cooldown tracking does not initialize its state just to clear it; idle performance sampling resets once on transition rather than every second. Shared game capture and independently enabled consumers remain active. Windows CI and paired in-game resource measurements are required; no measured CPU/RAM improvement is claimed yet.
+
+### Parallel browser and deeper package cleanup
+
+The existing shell, isolated-assistant settings and widget suites run on three separate Windows runners using `COMPANION_UI_SHARD`. The local default `all` still runs every case. The existing required `ui` gate succeeds only when all three pass; each shard preserves its own diagnostic artifacts. This reduces the critical path at the cost of extra runner setup/minutes. Compare actual CI wall time before claiming savings. Maintenance branches also trigger CI.
+
+After validating the input images, staging removes skill WebPs not reachable from any generated ID/name/class-name map or the explicit Theostone fallback. Both installed copies are checked for exact reachability. Source images remain available for future catalogue refresh and validation. The build log reports actual raw bytes removed.
