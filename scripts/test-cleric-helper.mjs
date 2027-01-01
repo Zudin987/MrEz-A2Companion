@@ -64,11 +64,11 @@ function widgetHarness() {
   assert.equal(bob.children[3].textContent, '☠');
   assert(bob.classList.contains('dead') && bob.classList.contains('far') && !bob.classList.contains('alive') && !bob.classList.contains('near'));
   assert.match(bob.title, /dead/);
-  assert.match(bob.title, /far/);
+  assert.match(bob.title, /estimated out of range/);
   assert.equal(cara.children[3].textContent, '?');
   assert(cara.classList.contains('unknown'));
   assert(!cara.classList.contains('dead') && !cara.classList.contains('alive') && !cara.classList.contains('far') && !cara.classList.contains('near'));
-  assert.match(cara.title, /unknown; unknown/);
+  assert.match(cara.title, /HP unknown; range unknown/);
   assert.equal(cara.children[2].textContent, 'HP UNKNOWN · RANGE ?');
   assert.equal(alice.children[2].textContent, 'ALIVE · NEARBY');
   assert.equal(bob.children[2].textContent, 'DEAD · FAR');
