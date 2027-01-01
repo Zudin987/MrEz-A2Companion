@@ -10,7 +10,9 @@ const nativeOverlay=Companion.overlay("native-party",{width:300,height:300},mess
 });
 let alignBusy=false,alignEpoch=0,testUntil=0,testStarted=0,testKind=null,testTimer=0,nativeRetryTimer=0,nextCheck=0,lastAttempt=0,rosterStatus="Waiting for packet party roster";
 function cancelNativeTest(){clearTimeout(testTimer);testTimer=0;testUntil=0;testKind=null;}
-function scheduleTest(){if(testTimer||!testKind)return;testTimer=setTimeout(()=>{testTimer=0;render();},900);}\nfunction scheduleNativeRetry(){if(nativeRetryTimer||!prefs.overlay||prefs.mode!=="native"||previewTimer||testKind||!rows.some(r=>r.dead===true||r.position===false))return;nativeRetryTimer=setTimeout(()=>{nativeRetryTimer=0;lastAttempt=0;render();},1800);}\nfunction clearNativeRetry(){clearTimeout(nativeRetryTimer);nativeRetryTimer=0;}
+function scheduleTest(){if(testTimer||!testKind)return;testTimer=setTimeout(()=>{testTimer=0;render();},900);}
+function scheduleNativeRetry(){if(nativeRetryTimer||!prefs.overlay||prefs.mode!=="native"||previewTimer||testKind||!rows.some(r=>r.dead===true||r.position===false))return;nativeRetryTimer=setTimeout(()=>{nativeRetryTimer=0;lastAttempt=0;render();},1800);}
+function clearNativeRetry(){clearTimeout(nativeRetryTimer);nativeRetryTimer=0;}
 
 const present=ClericAlignment.exclusiveOverlay({strip:overlay,native:nativeOverlay});
 const save=Companion.preference(v=>a2.storage.set("appearance",v),$("save-status"));
@@ -47,11 +49,12 @@ async function align(){
   const manual=!testing&&prefs.alignment==="manual"?ClericAlignment.manualRects(prefs.manual,rows):null;
   const sample=!testing&&prefs.alignment==="manual"&&!manual?null:await a2.clericAlign(names,manual);
   if(!valid())return;
+  if(sample?.diagnostic){const detail=String(sample.diagnostic).slice(0,180);$("align-status").textContent=detail+" · retrying automatically.";if(!testing)scheduleNativeRetry();return;}
   if(testing){
    const phase=Math.floor((Date.now()-testStarted)/2500);
    const view=ClericAlignment.testPayload(sample,prefs.opacity,testing==="icons",phase);
    void present(view?"native":null,view);
-   $("align-status").textContent=view?"Visual test · "+view.rows.length+" icon positions · "+(testing==="icons"?"Simulated alerts":"Alignment outline")+" · "+rosterStatus:"No party icon geometry detected. Check that the party panel is visible, then retry." ;
+   $("align-status").textContent=view?"Visual test · "+view.rows.length+" icon positions · "+(testing==="icons"?"Simulated alerts":"Alignment outline")+" · "+rosterStatus:"No party icon geometry detected. Check that the party panel is visible, then retry.";
    return;
   }
   if(sample?.preview===true)return; // anonymous test rows must never be consumed as live roster data
@@ -63,13 +66,13 @@ async function align(){
   const view=matched.length?ClericAlignment.payload(sample,matched,prefs.opacity):null;
   const visibleTargets=targets.filter(row=>matched.includes(row));
   if(!testing&&!targets.length){
-   void present(null,null);
+   clearNativeRetry();void present(null,null);
    $("align-status").textContent=view?"Located "+matched.length+"/"+rows.length+" teammates. No verified alerts."+details+stateDetail:"Waiting for party icons in the foreground game."+stateDetail;
    return;
   }
-  if(view&&visibleTargets.length){void present("native",view);$("align-status").textContent="Located "+matched.length+"/"+rows.length+" teammate icons."+details+stateDetail+(visibleTargets.length<targets.length?" · Retrying unmatched alerts.":"");}
-  else{void present(null,null);$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party.":"Waiting for verified party icons · retrying automatically."+stateDetail;}
- }catch(e){if(valid()){void present(null,null);$("align-status").textContent="Alignment unavailable · retrying automatically.";}}
+  if(view&&visibleTargets.length){clearNativeRetry();void present("native",view);$("align-status").textContent="Native overlay active · located "+matched.length+"/"+rows.length+" teammate icons."+details+stateDetail+(visibleTargets.length<targets.length?" · Retrying unmatched alerts.":"");}
+  else{void present(null,null);$("align-status").textContent=prefs.alignment==="manual"&&!manual?"Reconfirm manual order and geometry for this party.":"Party rows received, but icon alignment is not verified · "+stateDetail;scheduleNativeRetry();}
+ }catch(e){if(valid()){void present(null,null);$("align-status").textContent="Native alignment error: "+String(e?.message||e).slice(0,140)+" · retrying automatically.";if(!testing)scheduleNativeRetry();}}
  finally{alignBusy=false;if(testKind)scheduleTest();if(epoch!==alignEpoch&&ready&&prefs.overlay&&prefs.mode==="native"&&(rows.length||testKind)&&!previewTimer)render();}
 }
 const retryAlignment=$("retry-alignment");
