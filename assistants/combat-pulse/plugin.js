@@ -13,7 +13,8 @@ a2.on("companionComfort",value=>{
 });
 function previewPrefs(){return {...effectivePulse(),adaptive:false};}
 function describeImpact(key,v,node){
- if(["iconGap","gap"].includes(key))return v+" px";if(key==="groupMs")return v+" ms";if(key==="maxVisible")return String(v);if(key==="criticalWeight")return String(v);\n if(!["shakeStrength","partyShake"].includes(key))return v+"%";
+ if(["iconGap","gap"].includes(key))return v+" px";if(key==="groupMs")return v+" ms";if(key==="maxVisible")return String(v);if(key==="criticalWeight")return String(v);
+ if(!["shakeStrength","partyShake"].includes(key))return v+"%";
  const label=v===0?"Off":v<=25?"Subtle":v<=50?"Light":v<=100?"Strong":v<=150?"Heavy":"Extreme";
  node.setAttribute("aria-valuetext",v+" · "+label);
  node.title=label;
