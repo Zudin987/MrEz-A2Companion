@@ -9,7 +9,7 @@
 *{box-sizing:border-box}
 .pulse-stage{position:relative;overflow:hidden;isolation:isolate;min-height:200px}
 .pulse-hit{position:absolute;display:flex;align-items:center;white-space:nowrap;pointer-events:none;line-height:1.1;font-variant-numeric:tabular-nums lining-nums;will-change:transform,opacity}
-.pulse-text{position:relative;z-index:1;display:flex;align-items:baseline;gap:.045em;min-width:0;white-space:nowrap}
+.pulse-text{position:relative;z-index:1;isolation:isolate;display:flex;align-items:baseline;gap:.045em;min-width:0;white-space:nowrap}
 .pulse-number,.pulse-critical,.pulse-count{-webkit-text-stroke:var(--outline) #0b101a;paint-order:stroke fill;text-shadow:0 1px 1px #000b,0 2px var(--shadow) #000a,0 0 var(--glow-text,0px) color-mix(in srgb,currentColor calc(var(--glow-alpha,0)*100%),transparent)}
 .pulse-number{letter-spacing:inherit}
 .pulse-critical{font-size:.68em;opacity:.94;align-self:flex-start;margin-top:.08em}
@@ -17,7 +17,7 @@
 .pulse-icon{position:relative;z-index:1;width:var(--ic);height:var(--ic);display:grid;place-items:center;background:#202a39bd;overflow:hidden;flex:none;font-size:.65em;box-shadow:0 1px 4px #0006,0 0 var(--glow-icon,0px) color-mix(in srgb,currentColor calc(var(--glow-alpha,0)*100%),transparent)}
 .pulse-icon img{width:100%;height:100%;object-fit:cover}
 .pulse-hit small{position:absolute;z-index:1;top:100%;left:50%;transform:translateX(-50%);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:11px Segoe UI,sans-serif;color:#e2e8f1;text-shadow:0 1px 3px black}
-.pulse-fx{position:absolute;pointer-events:none;z-index:0;left:50%;top:50%;max-width:none;object-fit:contain;opacity:0;transform:translate(-50%,-50%);transform-origin:center;will-change:transform,opacity}
+.pulse-fx{position:absolute;pointer-events:none;z-index:-1;left:50%;top:50%;max-width:none;object-fit:contain;opacity:0;transform:translate(-50%,-50%);transform-origin:center;will-change:transform,opacity}
 /* A transparent native widget must not inherit the settings canvas. */
 html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!important;overflow:hidden}
 .pulse-widget .pulse-stage{width:100vw;height:100vh;min-height:0}
@@ -185,7 +185,7 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .personal-lane{container-type:size}
 .pulse-rate{position:absolute;bottom:4px;transform:translateX(-50%);color:#f0f5ff;font:600 14px/20px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000,0 0 4px #000;pointer-events:none;white-space:nowrap}
 @container (height < 130px){.pulse-rate{display:none}}
-.pulse-burst{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;overflow:hidden;z-index:0}
+.pulse-burst{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;overflow:hidden;z-index:-1}
 .pulse-burst i{position:absolute;left:50%;top:50%;width:5px;height:5px;background:currentColor;box-shadow:0 0 5px currentColor}
 .pulse-burst .star{width:10px;height:10px;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
 .pulse-burst .ember{width:3px;height:10px;border-radius:80% 10% 60% 30%}
