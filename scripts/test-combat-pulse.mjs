@@ -473,7 +473,7 @@ console.log("PASS scoped Personal and Party settings search");
 
 // Advanced custom filters and extended display durations are independently configurable.
 {
- const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);assert.equal(all.showFrontTag,true);assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");
+ const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);assert.equal(all.showFrontTag,true);assert.equal(all.showCriticalTag,false);assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");assert.equal(all.showFrontTag,true);assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");
  assert.equal(P.accepted({...hit,double:true},P.normalize({showDouble:false})),false);
  assert.equal(P.accepted({...hit,perfect:true},P.normalize({showPerfect:false})),false);
  assert.equal(P.accepted({...hit,front:true},P.normalize({showFront:false})),false);
