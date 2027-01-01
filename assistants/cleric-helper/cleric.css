@@ -12,13 +12,13 @@ html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 /* Class-icon indicators only: no redrawn names or text over the game HUD. */
 .hud.native{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;display:block;pointer-events:none}
-.hud.native .tile{position:absolute;max-width:none;min-width:0;border:0;padding:0;display:grid;place-items:center;overflow:visible;--icon-color:#f0b35a;--icon-fill:#a46511a8}
+.hud.native .tile{position:absolute;max-width:none;min-width:0;border:0;padding:0;display:grid;place-items:center;overflow:visible;container-type:size;--icon-color:#f0b35a;--icon-fill:#a46511a8}
 .hud.native .tile::before{content:"";position:absolute;width:70.71%;height:70.71%;box-sizing:border-box;transform:rotate(45deg);background:var(--icon-fill);border:clamp(1px,.055em,3px) solid var(--icon-color);box-shadow:0 0 3px #000,0 0 4px var(--icon-color);pointer-events:none}
 .hud.native .name{display:none}
 .hud.native .tile.dead{--icon-color:#ff5555;--icon-fill:#a01620bd}
 .hud.native .tile.dead-near{--icon-color:#50e879;--icon-fill:#097c3abf}
 .hud.native .tile.dead.far{--icon-color:#ff5555;--icon-fill:#a01620bd}
-.hud.native .mark{position:relative;z-index:1;font:800 .52em/1 "Segoe UI Symbol","Segoe UI",sans-serif;color:var(--icon-color);text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000;-webkit-text-stroke:.025em #151719}
+.hud.native .mark{position:relative;z-index:1;font:800 clamp(7px,52cqh,18px)/1 "Segoe UI Symbol","Segoe UI",sans-serif;color:var(--icon-color);text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000;-webkit-text-stroke:.025em #151719}
 .hud.native .tile.res-near .mark{color:#50e879}
 .hud.native.testing:not(.simulated) .tile{--icon-color:#65eddb;--icon-fill:transparent}
 .hud.native .tile.res-near::before{animation:cleric-test-pulse .8s ease-in-out infinite alternate}
@@ -30,5 +30,5 @@ html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
 .hud:not(.native) .tile .name,.hud:not(.native) .mark{text-shadow:0 1px 2px #000,-1px 0 #111820,1px 0 #111820}
 .hud:not(.native) .tile{min-width:0;flex:0 1 auto}
 
-.hud.native .tile[data-distance]:not([data-distance=""])::after{content:attr(data-distance);position:absolute;bottom:5%;left:0;right:0;text-align:center;font:800 .25em/1 "Segoe UI",sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;z-index:2}
+.hud.native .tile[data-distance]:not([data-distance=""])::after{content:attr(data-distance);position:absolute;bottom:5%;left:0;right:0;text-align:center;font:800 clamp(6px,25cqh,11px)/1 "Segoe UI",sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;z-index:2}
 .hud.native .tile[data-distance]:not([data-distance=""]) .mark{transform:translateY(-.1em)}
