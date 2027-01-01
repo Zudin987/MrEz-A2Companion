@@ -1854,10 +1854,18 @@ detailWidgets=replaceOnce(detailWidgets,'        closed().lock().unwrap_or_else(
             let generation=CALLOUT_CLOSE_EPOCH.fetch_add(1,std::sync::atomic::Ordering::Relaxed)+1;
             let app=app.clone();let key=widget.label().to_string();
             tauri::async_runtime::spawn(async move{
-                tokio::time::sleep(Duration::from_secs(60)).await;
-                if CALLOUT_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
-                let _opening=Opening::claim(key.clone()).await;
-                if CALLOUT_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
+                // A quiet minute can occur during a boss fight. Only a confirmed
+                // non-raid map permits retirement. Unknown map is conservatively warm.
+                let outside_raid=||super::companion_policy::callout_retirement_allowed(
+                    app.try_state::<AppState>().and_then(|state|state.data_storage.companion_map_id()));
+                let _opening=loop {
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                    if CALLOUT_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
+                    if !outside_raid(){continue}
+                    let _opening=Opening::claim(key.clone()).await;
+                    if CALLOUT_CLOSE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)!=generation||!is_closed(&key){return}
+                    if outside_raid(){break _opening}
+                };
                 if let Some(w)=app.get_webview_window(&key){if w.destroy().is_ok(){
                     closed().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
                     areas().lock().unwrap_or_else(|p|p.into_inner()).remove(&key);
