@@ -231,7 +231,7 @@ fn reset_if(s:&mut State,actor:Option<i64>,identity:&str){
   s.rows.clear();s.cut_stamps.clear();s.event_stamps.clear();s.bar=None;s.presses.clear();s.cast_stamps.clear();s.hit_stamps.clear();s.buffs.clear();s.ended_buffs.clear();s.buff_triggers.clear();s.clock=None;s.actor=actor;s.identity=identity.to_owned();
  }
 }
-pub fn clear(){let mut s=live().lock().unwrap_or_else(|p|p.into_inner());*s=State::default();}
+pub fn clear(){if let Some(lock)=LIVE.get(){let mut s=lock.lock().unwrap_or_else(|p|p.into_inner());*s=State::default();}}
 fn deadline(now:Instant,ms:u32)->Instant{now+Duration::from_millis(u64::from(ms))}
 fn put(s:&mut State,id:u32,value:Skill){
  if !s.rows.contains_key(&id)&&s.rows.len()>=LIMIT{if let Some(old)=s.rows.iter().min_by_key(|(_,v)|v.at).map(|(&k,_)|k){s.rows.remove(&old);}}

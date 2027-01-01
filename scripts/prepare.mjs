@@ -566,7 +566,6 @@ mainApp=replaceFunction(mainApp,'fn seed_companion_plugins(resources:', 'pub fn 
 
 
 mainApp=replaceOnce(mainApp,'            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_connect,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_disconnect,\n','', 'remove old credential commands');
-mainApp=replaceOnce(mainApp,'            crate::tray::spawn(app.handle());','            crate::tray::spawn(app.handle());\n            crate::plugins::start_companion_objectives(app.handle().clone());','local objectives task');
 prepared.set(appKey,mainApp);
 plugins=prepared.get(pluginPath);
 // The shop must remain visible inside the game menu. Its own lifecycle
@@ -580,18 +579,11 @@ plugins=replaceOnce(plugins,'    Ok(state.app_data_dir.join("plugin-data").join(
 plugins=replaceOnce(plugins,'fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }',[
 'fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }',
 '/// Local game HP is delivered independently of HTTP sharing/reporting.',
-'pub(crate) fn start_companion_objectives(app:tauri::AppHandle) {',
-'    tauri::async_runtime::spawn(async move {',
-'        loop {',
-'            tokio::time::sleep(std::time::Duration::from_secs(1)).await;',
-'            if !plugin_on(&app,"objective-tracker") { continue; }',
-'            let Some(state)=app.try_state::<AppState>() else {continue};',
-'            let (map,rows)=state.data_storage.companion_objective_snapshot();',
-'            if rows.is_empty() {continue;}',
-'            let rows:Vec<_>=rows.into_iter().map(|(entity,npc,hp,max,at,encounter)|serde_json::json!({"encounter":encounter,"entity":entity,"npc":npc,"hp":hp,"max":max,"at":at,"name":state.npc_lookup.get_npc_name(npc),"boss":state.npc_lookup.is_boss(npc)&&!state.npc_lookup.is_training_dummy(npc)})).collect();',
-'            emit_plugin(&app,"objective-tracker",serde_json::json!({"plugin":"objective-tracker","event":"companionObjectiveHp","data":{"map":map,"rows":rows,"preferred":state.data_storage.companion_objective_focus(map)}}));',
-'        }',
-'    });',
+'fn companion_objectives_tick(app:&tauri::AppHandle,state:&AppState) {',
+'    let (map,rows)=state.data_storage.companion_objective_snapshot();',
+'    if rows.is_empty() {return;}',
+'    let rows:Vec<_>=rows.into_iter().map(|(entity,npc,hp,max,at,encounter)|serde_json::json!({"encounter":encounter,"entity":entity,"npc":npc,"hp":hp,"max":max,"at":at,"name":state.npc_lookup.get_npc_name(npc),"boss":state.npc_lookup.is_boss(npc)&&!state.npc_lookup.is_training_dummy(npc)})).collect();',
+'    emit_plugin(app,"objective-tracker",serde_json::json!({"plugin":"objective-tracker","event":"companionObjectiveHp","data":{"map":map,"rows":rows,"preferred":state.data_storage.companion_objective_focus(map)}}));',
 '}'
 ].join('\n'),'local HP emit');
 prepared.set(pluginPath,plugins);
@@ -979,7 +971,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  prepared.set(dataPath,data);
  plugins=prepared.get(pluginPath);
  plugins=replaceOnce(plugins,'    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}','    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}\n    if id=="objective-tracker"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_objectives_enabled(enabled);}}','immediate objective shutdown');
- plugins=replaceOnce(plugins,'                            let enabled=plugin_on(&app,"dps-meter");','                            state.data_storage.set_companion_objectives_enabled(plugin_on(&app,"objective-tracker"));\n                            let enabled=plugin_on(&app,"dps-meter");','startup objective gate');
+ plugins=replaceOnce(plugins,'                            let enabled=plugin_on(&app,"dps-meter");','                            let objectives_enabled=plugin_on(&app,"objective-tracker");\n                            state.data_storage.set_companion_objectives_enabled(objectives_enabled);\n                            if objectives_enabled {companion_objectives_tick(&app,&state);}\n                            let enabled=plugin_on(&app,"dps-meter");','startup objective gate');
  prepared.set(pluginPath,plugins);
 
 
@@ -1459,6 +1451,7 @@ fn apply_companion_enabled(app: &tauri::AppHandle, id: &str, enabled: bool) {
     if let Some(state)=app.try_state::<AppState>() {
         if id=="dps-meter" {state.data_storage.set_companion_meter(enabled);}
         if id=="objective-tracker" {state.data_storage.set_companion_objectives_enabled(enabled);}
+        if id=="cleric-helper" && !enabled {state.data_storage.companion_cleric_disable();}
     }
     if !enabled {
         widgets::close_all(app,id);
@@ -2236,7 +2229,7 @@ prepared.set(pluginPath,plugins);
  d=replaceOnce(d,'        companion_player_hp(&mut inner,entity_id,hp as i64);','        companion_player_hp(&mut inner,entity_id,hp as i64);\n        companion_cleric_health(&mut inner,entity_id,hp==0);','cleric HP observation');
  d=replaceOnce(d,'        companion_health(&mut inner,entity_id,true);','        companion_cleric_health(&mut inner,entity_id,true);\n        companion_health(&mut inner,entity_id,true);','cleric explicit death observation');
  d=replaceOnce(d,'        let from = inner.current_map_id.replace(map_id);','        inner.companion_cleric_health.clear();\n        inner.cleric_positions.clear();\n        inner.cleric_own_position=None;\n        let from = inner.current_map_id.replace(map_id);','cleric map boundary');
- d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_disable(&self){let mut inner=self.inner.write();if inner.companion_cleric_enabled{inner.companion_cleric_enabled=false;inner.companion_cleric_health.clear();inner.cleric_positions.clear();inner.cleric_own_position=None;}}
+ d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_disable(&self){if !self.inner.read().companion_cleric_enabled{return;}let mut inner=self.inner.write();if inner.companion_cleric_enabled{inner.companion_cleric_enabled=false;inner.companion_cleric_health=HashMap::new();inner.cleric_positions=HashMap::new();inner.cleric_own_position=None;}}
     pub fn companion_cleric_status(&self,connected:bool)->&'static str{
         let inner=self.inner.read();
         if !connected{return "Waiting for game packet connection"}

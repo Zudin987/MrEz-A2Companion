@@ -292,6 +292,10 @@ console.log("PASS combat icon lookup: local exact IDs, normalized names, legacy 
 
 // The build must stage the merged index for both the meter and damage floater.
 const mergedIcons=vm.runInNewContext(read("dps-meter","combat-icons-data.js")+"\nCompanionSkillIndex");
+for(const id of ["dps-meter","combat-pulse"]){
+ for(const file of ["skill-index.json","MrEz_Screenshot_Skill_Lookup.json"])assert.equal(fs.existsSync(path.join(bundle,id,"assets","skills",file)),false,"build-only lookup manifest must not ship");
+ for(const file of new Set([...Object.values(mergedIcons.byId),...Object.values(mergedIcons.byName),...Object.values(mergedIcons.byClassName).flatMap(Object.values)]))assert.ok(fs.statSync(path.join(bundle,id,"assets","skills",file)).isFile(),"missing runtime icon "+file);
+}
 assert.equal(Object.keys(mergedIcons.byClassName).length,9);
 for(const map of Object.values(mergedIcons.byClassName))assert.equal(Object.keys(map).length,35);
 assert(Object.keys(mergedIcons.byId).length>4000);

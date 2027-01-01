@@ -11,3 +11,10 @@ Baseline: release v1.12.0 (run 49880476997) took 18m53s; Windows build 14m01s; b
 - Archive one-time v1.10 branch-pruning script and remove its perpetual CI self-test and unreachable release hook. Move legacy skill import validation report next to docs; keep source evidence. Ignore generated CI output.
 
 Follow-up after measured timings: independent browser sharding, native test/release split only if net faster, cross-job prepared artifact reuse only if upload/restore cost and integrity justify it, and immutable exact-commit release promotion. Signed data-only updates are a separate runtime protocol requiring schema, atomic activation, validation and rollback; not silently introduced by this CI change. No old release assets or historical migration tests are deleted.
+
+## January 1 cleanup baseline
+
+- PR #168 successful CI (53090371980): Windows build ~5m27s; browser job ~7m13s; fast checks ~58s. Browser is the longest job, so splitting it safely is the next meaningful speed opportunity; no test is skipped in this change.
+- Upload already-compressed installer and corresponding-source ZIP without additional compression. Measure subsequent runs rather than assuming a wall-clock improvement.
+- Repository audit: 932 tracked files, ~27.36 MiB raw; the two checksum-validated input ZIPs account for ~16.2 MiB and are required for reproducible builds. Keep them. Remove only the two build-only skill lookup manifests from both runtime copies after validating and embedding their index (~178.7 KiB raw staging savings, not an installer-size estimate).
+- Objective snapshots reuse the shared 1 Hz clock. Disabled Cleric Helper releases its caches immediately and avoids unnecessary write locks; disabled cooldown tracking does not initialize its state just to clear it; idle performance sampling resets once on transition rather than every second. Shared game capture and independently enabled consumers remain active. Windows CI and paired in-game resource measurements are required; no measured CPU/RAM improvement is claimed yet.

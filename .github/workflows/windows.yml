@@ -183,6 +183,7 @@ jobs:
         with:
           name: MrEz-A2Companion-${{ steps.bundle.outputs.kind }}-windows
           path: installer-artifact/
+          compression-level: 0 # NSIS installer is already compressed
           if-no-files-found: error
       - name: Archive corresponding source
         shell: powershell
@@ -219,6 +220,7 @@ jobs:
         with:
           name: modified-corresponding-source
           path: modified-upstream-source.zip
+          compression-level: 0 # archive is already compressed
           if-no-files-found: error
 
   ui:

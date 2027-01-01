@@ -93,6 +93,9 @@ for(const file of new Set([...Object.values(skillIndex.byId),...Object.values(sk
  if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Invalid WebP: '+file);
 }
 fs.appendFileSync(path.join(meterDir,'combat-icons-data.js'),'globalThis.CompanionSkillIndex='+JSON.stringify(skillIndex)+';\n');
+// The source lookup manifests have already been validated and embedded above.
+// Keep them in the repository, not in either installed assistant.
+for(const file of ['skill-index.json','MrEz_Screenshot_Skill_Lookup.json'])fs.unlinkSync(path.join(skillDir,file));
 // The floater uses the exact same local icon index as the meter.
 const pulseDir=path.join(bundle,'combat-pulse');
 // Ship only the six approved transparent impact textures.
