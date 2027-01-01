@@ -352,6 +352,9 @@
   const meterPanel=target.closest('[id^="meter-panel-"][role="tabpanel"]');
   if(meterPanel?.hidden)find(meterPanel.getAttribute("aria-labelledby"))?.click();
   window.revealMeterEditor?.(target);
+  // Pulse Advanced Custom has nested category tabs. Reveal the outer tab first.
+  const pulsePanel=target.closest(".pulse-panel");
+  if(pulsePanel?.hidden)find(pulsePanel.getAttribute("aria-labelledby"))?.click();
   const panel=target.closest("[role=tabpanel]");
   if(panel?.hidden){const tab=find(panel.getAttribute("aria-labelledby"));if(tab&&!tab.disabled)tab.click();else{window.reportAssistant?.("Settings unavailable · restart or recover your profile");return;}}
   if(target.closest("#settings")?.hidden)find("options")?.click();
