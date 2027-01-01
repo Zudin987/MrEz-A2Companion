@@ -70,7 +70,8 @@ export function buildSettingsIndex(bundle){
        // The short visible labels are deliberately identical across channels.
        // Search needs channel context so "personal impact shake" and "party
        // impact shake" resolve to distinct controls, without changing UI labels.
-       const channel=key==="reducedMotion"?"":key.startsWith("party")?"Party ":"Personal ";
+       const advanced=group.index>groups.indexOf('"Advanced Custom"')&&group.index<groups.indexOf("Shared:");
+       const channel=key==="reducedMotion"?"":advanced?"Advanced Custom ":key.startsWith("party")?"Party ":"Personal ";
        add(tab,module,channel+label,key==="overlay"||key==="lock"?key:"pulse-"+key);
       }
      }

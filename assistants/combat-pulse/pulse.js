@@ -17,12 +17,12 @@ const legacyFonts={Arena:"Chakra Petch",Radiant:"Rationale",Modern:"Google Sans"
 const tiers=["Minor","Normal","Strong","Heavy","Exceptional"];
 // Keep skill artwork tracking the rendered hit size; fixed and independent modes remain opt-in.
 const iconModes=["Match damage number size","Fixed icon size","Independent scaling"];
-const durationModes=["Short","Normal","Long"],effectModes=["All hits","Heavy & exceptional","Exceptional only"];
+const durationModes=["Short","Normal","Long","2× longer","3× longer"],effectModes=["All hits","Heavy & exceptional","Exceptional only"];
 const overlapModes=["Prevent overlap","Allow partial overlap","Allow full overlap"];
 const colorThemes={"Warm gold":["#f0f3f8","#ffc98a","#f0f3f8","#ffe1ac"],"Cool cyan":["#e9f0f8","#ffe1a6","#a9e0e4","#ffdb8d"],"Aether gold":["#e7edf7","#ffda8b","#c5d9ee","#ffe4ad"],"High contrast":["#ffffff","#ffe063","#d4eeff","#fff6c7"]};
 const colorKeys=["normalColor","criticalColor","strongColor","heavyColor"];
 const hitFilters=["All damage","Critical hits","Heavy hits","Critical & heavy"];
-const base={settingsVersion:3,style:"Impact",stackSpacing:"Balanced",transition:"Smooth",showRate:false,flowAnchor:false,partyMode:"Off",partyFrequency:"Balanced",partyFont:"Google Sans",partyFormat:"Full",partyColorTheme:"Class colors",partyNormalColor:"#e8edf7",partyCriticalColor:"#ffdc8b",partyMotion:"Spotlight",partyScale:95,partyOpacity:90,partyShake:55,partyLock:true,partyWidth:340,partyHeight:180,personalWidth:520,personalHeight:340,shakeStrength:100,partySource:"All party",partyName:"",preset:"Signature",colorTheme:"Custom",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",effectTier:"Heavy & exceptional",glow:100,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:false,hitBreakdown:false,scale:95,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Google Sans",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:true,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:100,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
+const base={settingsVersion:3,style:"Impact",stackSpacing:"Balanced",transition:"Smooth",showRate:false,flowAnchor:false,partyMode:"Off",partyFrequency:"Balanced",partyFont:"Google Sans",partyFormat:"Full",partyColorTheme:"Class colors",partyNormalColor:"#e8edf7",partyCriticalColor:"#ffdc8b",partyMotion:"Spotlight",partyScale:95,partyOpacity:90,partyShake:55,partyLock:true,partyWidth:340,partyHeight:180,personalWidth:520,personalHeight:340,shakeStrength:100,partySource:"All party",partyName:"",preset:"Signature",colorTheme:"Custom",overlapMode:overlapModes[0],emphasis:65,duration:"Normal",showNormal:true,showCritical:true,showDouble:true,showPerfect:true,showFront:true,showBack:true,showShieldBlock:true,showParry:true,showPerfectBlock:true,showDot:true,showSummon:true,showHealing:true,showIncoming:true,showRecovery:true,showMisc:true,effectTier:"Heavy & exceptional",glow:100,iconMode:iconModes[0],displayMode:"Dynamic",abyss:false,pvp:false,anchorX:50,anchorY:60,criticalScale:110,criticalWeight:700,criticalFont:"Same",criticalLife:110,backMark:false,hitBreakdown:false,scale:95,iconScale:100,iconSide:"Left",iconShape:"Rounded",iconBorder:true,iconOpacity:100,iconGap:6,font:"Google Sans",weight:650,italic:false,spacing:0,outline:1,shadow:2,opacity:100,normalColor:"#e9edf5",criticalColor:"#ffcf87",strongColor:"#bcd9f6",heavyColor:"#ffe0a6",format:"Full",precision:1,separator:true,criticalMark:true,skillName:true,motion:"Rise",heavyMotion:"Impact",effect:"Divine",effectIntensity:100,speed:100,distance:100,fadeIn:12,fadeOut:30,hold:35,layout:"Central",regionWidth:100,regionHeight:100,gap:8,maxVisible:10,group:"Individual",groupMs:100,minDamage:1,critOnly:false,heavyOnly:false,dot:true,summon:true,healing:false,incoming:false,include:"",exclude:"",adaptive:true,thresholds:[5000,25000,60000,120000],tierScale:[78,100,118,138,158],tierIcon:[76,90,98,108,116],tierLife:[650,950,1350,2200,3000],tierEffect:[false,false,false,true,true],impactShake:"Adaptive",reducedMotion:false,overlay:true,lock:true,customPresets:{}};
 const presets={
 Precision:{displayMode:"Fixed — Replace",font:"Google Sans",weight:700,scale:95,motion:"Still",heavyMotion:"Still",effect:"Clean",duration:"Short",shakeStrength:20,normalColor:"#eff5ff",criticalColor:"#ffe05e",strongColor:"#b1e6fa",heavyColor:"#ffecc3",transition:"Snappy"},
 Impact:{font:"Chakra Petch",weight:850,format:"Compact",motion:"Rise",heavyMotion:"Impact",effect:"Lightning",shakeStrength:100,normalColor:"#d7f5ed",criticalColor:"#ffdc51",strongColor:"#9ce9ee",heavyColor:"#ffb98f"},
@@ -66,14 +66,14 @@ function normalize(value={}){
  if(out.colorTheme!=="Custom"&&!Object.hasOwn(colorThemes,out.colorTheme))out.colorTheme="Custom";
  if(value?.colorTheme===undefined||out.colorTheme!=="Custom"&&!colorKeys.every((k,i)=>out[k]===colorThemes[out.colorTheme][i]))out.colorTheme=Object.keys(colorThemes).find(name=>colorKeys.every((k,i)=>out[k]===colorThemes[name][i]))||"Custom";
  out.thresholds=out.thresholds.map(n=>Math.round(clamp(n,1,1e12-4))).sort((a,b)=>a-b);for(let i=1;i<4;i++)out.thresholds[i]=Math.max(out.thresholds[i],out.thresholds[i-1]+1);for(const k of ["precision","maxVisible","groupMs","minDamage"])out[k]=Math.round(out[k]);
- out.spacing=0;out.iconOpacity=100;out.iconGap=6;out.iconBorder=true;out.separator=true;out.precision=1;if(out.format==="Precise")out.format="Compact";
+ out.spacing=0;out.separator=true;out.precision=1;if(out.format==="Precise")out.format="Compact";
  // Old manual tier choices migrate to the closest simple controls once; normalized saves use the new controls thereafter.
  if(!Number.isFinite(value?.emphasis)&&Array.isArray(value?.tierScale)&&value.tierScale.length===5&&value.tierScale.every(Number.isFinite))out.emphasis=clamp(Math.round((value.tierScale[4]-100)/58*65),0,100);
  if(!durationModes.includes(value?.duration)&&Array.isArray(value?.tierLife)&&Number.isFinite(value.tierLife[1]))out.duration=value.tierLife[1]<850?"Short":value.tierLife[1]>1250?"Long":"Normal";
  if(!effectModes.includes(value?.effectTier)&&Array.isArray(value?.tierEffect)&&value.tierEffect.length===5){if(value.tierEffect.slice(0,3).some(Boolean))out.effectTier="All hits";else if(!value.tierEffect[3]&&value.tierEffect[4])out.effectTier="Exceptional only";else if(!value.tierEffect.some(Boolean))out.effect="Clean";}
  out.tierScale=[-22,0,18,38,58].map(delta=>Math.round(100+delta*out.emphasis/65));
  out.tierIcon=out.tierIcon.map(n=>clamp(n,50,180));
- const durationFactor=out.duration==="Short"?.72:out.duration==="Long"?1.35:1;out.tierLife=[650,950,1350,2200,3000].map(n=>Math.round(n*7*Math.round(durationFactor*100)/2000));
+ const durationFactor=({"Short":.72,"Normal":1,"Long":1.35,"2× longer":2,"3× longer":3})[out.duration]||1;out.tierLife=[650,950,1350,2200,3000].map(n=>Math.round(n*7*Math.round(durationFactor*100)/2000));
  out.tierEffect=tiers.map((_,i)=>out.effectTier==="All hits"||i>=(out.effectTier==="Exceptional only"?4:3));
  return out;
 }
@@ -115,9 +115,17 @@ class Impact{
  }
 }
 function valid(h){return h&&Number.isFinite(h.amount)&&h.amount>0&&Number.isSafeInteger(h.skill)&&h.skill>=0&&Number.isFinite(h.at);}
-let excludeText,excludeIds=new Set();
-function excluded(skill,text){if(text!==excludeText){excludeText=text;excludeIds=new Set(text.split(/[,\s]+/));}return excludeIds.has(String(skill));}
-function accepted(h,p){if(h?.party||!valid(h)||h.abyss&&!p.abyss||h.pvp&&!p.pvp||excluded(h.skill,p.exclude))return false;if(h.kind==="heal")return p.healing&&(!h.dot||p.dot)&&(!h.summon||p.summon);if(h.kind==="incoming")return p.incoming;return h.amount>=p.minDamage&&(!p.critOnly||h.crit)&&(!h.dot||p.dot)&&(!h.summon||p.summon);}
+let excludeText,excludeIds=new Set(),includeText,includeIds=new Set();
+function parseSkillIds(text){return new Set(String(text||"").split(/[,\s;]+/).map(v=>v.trim()).filter(v=>/^\d+$/.test(v)));}
+function excluded(skill,text){if(text!==excludeText){excludeText=text;excludeIds=parseSkillIds(text);}return excludeIds.has(String(skill));}
+function included(skill,text){if(text!==includeText){includeText=text;includeIds=parseSkillIds(text);}return !includeIds.size||includeIds.has(String(skill));}
+function accepted(h,p){if(h?.party||!valid(h)||h.abyss&&!p.abyss||h.pvp&&!p.pvp||!included(h.skill,p.include)||excluded(h.skill,p.exclude))return false;if(h.kind==="heal")return p.healing&&p.showHealing&&p.showRecovery&&(!h.dot||p.dot)&&(!h.summon||p.summon);
+ if(h.kind==="incoming")return p.incoming&&p.showIncoming;
+ if(h.kind!=null&&h.kind!=="damage")return p.showMisc;
+ if(h.crit===true&&!p.showCritical||h.crit===false&&!p.showNormal)return false;
+ if(h.double===true&&!p.showDouble||h.perfect===true&&!p.showPerfect||h.front===true&&!p.showFront||h.back===true&&!p.showBack)return false;
+ if(h.shieldBlock===true&&!p.showShieldBlock||h.parry===true&&!p.showParry||h.perfectBlock===true&&!p.showPerfectBlock)return false;
+ return h.amount>=p.minDamage&&(!p.critOnly||h.crit)&&(!h.dot||p.dot&&p.showDot)&&(!h.summon||p.summon&&p.showSummon);}
 // Non-overlapping observed damage buckets. Never combine different actors,
 // targets, skill IDs, periodic/direct damage, or summon ownership.
 // A total is emitted only when multiple decoded events actually qualify.
@@ -186,7 +194,7 @@ const featuredPresets=["Precision","Impact","Ascendant"];
 const legacyStyles={"Clean Combat":"Precision","Battle Flow":"Impact","Aether Impact":"Ascendant"};
 // These settings are independent of visual style. Choosing a look never changes
 // scope, filtering, grouping, positioning, party preferences or privacy.
-const preserveAcrossLook=[...Object.keys(base).filter(k=>k.startsWith("party")),"personalWidth","personalHeight","reducedMotion","anchorX","anchorY","overlay","lock"];
+const preserveAcrossLook=[...Object.keys(base).filter(k=>k.startsWith("party")),"personalWidth","personalHeight","reducedMotion","anchorX","anchorY","overlay","lock","font","scale","iconScale","iconMode","iconSide","iconShape","iconBorder","iconOpacity","iconGap","skillName","criticalMark","criticalFont","criticalScale","criticalWeight","criticalLife","showNormal","showCritical","showDouble","showPerfect","showFront","showBack","showShieldBlock","showParry","showPerfectBlock","showDot","showSummon","showHealing","showIncoming","showRecovery","showMisc","minDamage","critOnly","heavyOnly","dot","summon","healing","incoming","abyss","pvp","include","exclude","effectTier","glow","effectIntensity","speed","distance","fadeIn","fadeOut","hold","regionWidth","regionHeight","gap","maxVisible","group","groupMs","overlapMode"];
 function setPartyEnabled(value,enabled){const p=normalize(value);return simplifyLook({...p,partyMode:enabled?p.partyFrequency:"Off"});}
 function setPartyFrequency(value,frequency){const p=normalize(value);if(!["Rare","Balanced","Frequent"].includes(frequency))return p;return simplifyLook({...p,partyFrequency:frequency,partyMode:p.partyMode==="Off"?"Off":frequency});}
 function selectPartyLook(value,saved){const p=normalize(value),look=normalize(saved);for(const k of Object.keys(base))if(k.startsWith("party")&&!["partyMode","partyLock","partyWidth","partyHeight"].includes(k))p[k]=look[k];return simplifyLook({...p,partyMode:p.partyMode==="Off"?"Off":p.partyFrequency});}
@@ -201,20 +209,12 @@ function selectLook(current,name,custom=null){
 // The display policy is shared by settings, saved looks and both native widgets.
 function simplifyLook(value={}){
  const out=normalize(value);
- Object.assign(out,{criticalFont:"Same",criticalWeight:out.weight,criticalLife:110,fadeIn:6,fadeOut:30,hold:35,adaptive:true,groupMs:100,iconShape:"Rounded",gap:8,regionWidth:100,regionHeight:100,outline:1,shadow:2,
-  healing:false,incoming:false,abyss:false,pvp:false,dot:true,summon:true,exclude:"",minDamage:1,critOnly:false,heavyOnly:false,partySource:"All party",partyName:"",
-  skillName:true,backMark:false,iconScale:100,iconMode:iconModes[0],glow:100,effectIntensity:100,group:out.displayMode==="Fixed — Accumulate"?"Accumulating":"Individual",settingsVersion:3});
- out.emphasis={Precision:34,Impact:62,Ascendant:85}[out.style];
- out.glow={Precision:14,Impact:54,Ascendant:87}[out.style];
- out.effectIntensity={Precision:40,Impact:74,Ascendant:100}[out.style];
- out.criticalLife=118;out.outline=out.style==="Precision"?2:2.5;out.shadow=3;
- if(out.displayMode==="Fixed — Stack"){
-  out.iconMode=iconModes[1];out.iconScale=86;
-  out.emphasis=Math.min(55,out.emphasis);
- }
+ // Advanced Custom values must survive every settings edit and save.
+ // Keep the original preset defaults, but do not overwrite user-exposed controls.
+ // The retired teammate selector is not an Advanced Custom preference.
+ out.partySource="All party";out.partyName="";out.settingsVersion=3;
+ out.emphasis={Precision:34,Impact:62,Ascendant:85}[out.style]??out.emphasis;
  out.tierScale=[-22,0,18,38,58].map(delta=>Math.round(100+delta*out.emphasis/65));
- out.criticalScale=emphasisCriticalSize(out.emphasis);
- out.overlapMode=overlapModes[0];out.iconSide="Left";out.hitBreakdown=false;out.effectTier="Heavy & exceptional";out.tierEffect=[false,false,false,true,true];
  out.impactShake=out.shakeStrength===0?"Off":"Adaptive";
  if(!featuredPresets.includes(out.preset))out.preset="Custom";
  return out;
@@ -238,8 +238,9 @@ function animationProfile(p,tier,critical,pressure,active){
  const heavy=tier>=3||critical;
  const duration=p.tierLife[tier]/(p.speed/100)*(critical?p.criticalLife/100:1);
  const stack=p.displayMode==="Fixed — Stack";
- const holdFactor={Short:.68,Normal:.85,Long:1}[p.duration];
- const life=Math.min(4500,stack?Math.max(duration,Math.min(2800,900+p.personalHeight*2.2)*holdFactor):duration*(busy&&!heavy?.64:1));
+ const holdFactor={"Short":.68,"Normal":.85,"Long":1,"2× longer":2,"3× longer":3}[p.duration]||1;
+ const cap=p.duration==="3× longer"?12000:p.duration==="2× longer"?9000:4500;
+ const life=Math.min(cap,stack?Math.max(duration,Math.min(2800,900+p.personalHeight*2.2)*holdFactor):duration*(busy&&!heavy?.64:1));
  return {life,enter:clamp(Math.min(p.fadeIn/100,(heavy?65:35)/life),.01,.30),opacityStart:p.reducedMotion?1:.72};
 }
 // Display-only priority. Never modify the captured damage or DPS totals.
@@ -444,7 +445,7 @@ function renderer(stage,resolveIcon){
    if(k<=0||k>limit){remove(a);continue;}
    const half=a.height*a.peak*k/2;
    a.slide?.cancel();a.slide=null;
-   a.x=anchor.x;a.y=first?clamp(anchor.y,half+5,bottom-half):bottom-half;
+   a.x=anchor.x;a.y=bottom-half;
    a.extent=k;a.el.style.left=a.x+"px";a.el.style.top=a.y+"px";a.el.style.scale=String(k);
    bottom=a.y-half-gap;first=false;
    a.rect=sweptRect(a.x,a.y,a.width*k,a.height*k,[[0,0]],a.peak);
@@ -544,7 +545,7 @@ function renderer(stage,resolveIcon){
    const points=[[0,0],[0,0],[0,0]],cx=anchor.x;
    const bottom=hh-footerHeight(p,hh)-5;
    const half=(height*peak+10<=bottom?height:labelHeight)*peak/2;
-   const cy=stack?clamp(anchor.y,half+5,bottom-half):anchor.y;
+   const cy=stack?bottom-half:anchor.y;
    const fits=(ww,hhit)=>cx-ww*peak/2>=3&&cx+ww*peak/2<=w-3&&cy-hhit*peak/2>=3&&cy+hhit*peak/2<=hh-3;
    const noArt=!fits(width,height);if(noArt&&!fits(labelWidth,labelHeight)){suppressed++;return false;}
    const fixedWidth=noArt?labelWidth:width,fixedHeight=noArt?labelHeight:height;

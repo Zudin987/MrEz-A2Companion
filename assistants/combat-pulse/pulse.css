@@ -282,3 +282,13 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
  body.pulse-page{grid-template-columns:minmax(360px,.7fr) minmax(0,1.3fr)}
  .pulse-page .pulse-choice-grid,.pulse-page .pulse-presets{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+.pulse-skill-discovery{grid-column:1/-1;display:grid;gap:9px;padding:10px;border:1px solid var(--pulse-line);border-radius:9px;background:var(--pulse-panel)}
+.pulse-skill-discovery>p{margin:0;color:var(--muted);font-size:12px}
+.pulse-discovered-skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;max-height:240px;overflow:auto}
+.pulse-discovered-skill{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 9px;border:1px solid var(--pulse-line);border-radius:7px;background:var(--pulse-surface)}
+.pulse-discovered-skill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.pulse-discovered-skill small{color:var(--muted);font-size:10px}
+
+.pulse-discovered-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 24px;width:24px;height:24px;overflow:hidden;border-radius:5px}
+.pulse-discovered-icon img{width:100%;height:100%;object-fit:contain}

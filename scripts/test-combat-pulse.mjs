@@ -13,9 +13,9 @@ assert.equal(P.normalize({motion:"Wave",heavyMotion:"Sticky",layout:"Arc Halo"})
 
 assert.equal(P.accepted({...hit,abyss:true},P.normalize()),false);assert.equal(P.accepted({...hit,pvp:true},P.normalize()),false);assert.equal(P.accepted({...hit,pvp:true,abyss:true},P.normalize({abyss:true,pvp:true})),true);const largest=new P.HitBuffer(),lp=P.normalize({group:"Largest hit"});largest.push({...hit,crit:true,amount:100},lp,1000);largest.push({...hit,crit:false,amount:300},lp,1040);const peakHit=largest.flush(lp,1200)[0];assert.equal(peakHit.amount,300);assert.equal(peakHit.crit,false);assert.equal(peakHit.count,2);
 
-const matched=P.normalize({scale:100,iconScale:100,criticalScale:125});assert.equal(matched.iconMode,P.iconModes[0]);assert.equal(P.iconSize(matched,3,true),24*matched.tierScale[3]/100*1.25);assert.ok(P.iconSize(matched,4)>P.iconSize(matched,1));const fixedIcon=P.normalize({...matched,iconMode:P.iconModes[1]});assert.equal(P.iconSize(fixedIcon,4,true),P.iconSize(fixedIcon,0,false));const independent=P.normalize({...matched,iconMode:P.iconModes[2]});assert.equal(P.iconSize(independent,4,true),24*independent.tierIcon[4]/100);const simplified=P.normalize({format:"Precise",precision:3,spacing:4,iconGap:20,iconOpacity:20,iconBorder:false,separator:false});assert.equal(simplified.format,"Compact");assert.equal(simplified.precision,1);assert.equal(simplified.spacing,0);assert.equal(simplified.iconGap,6);assert.equal(simplified.iconOpacity,100);assert.equal(simplified.iconBorder,true);assert.equal(simplified.separator,true);console.log("Simplified controls and icon scaling tests passed");
+const matched=P.normalize({scale:100,iconScale:100,criticalScale:125});assert.equal(matched.iconMode,P.iconModes[0]);assert.equal(P.iconSize(matched,3,true),24*matched.tierScale[3]/100*1.25);assert.ok(P.iconSize(matched,4)>P.iconSize(matched,1));const fixedIcon=P.normalize({...matched,iconMode:P.iconModes[1]});assert.equal(P.iconSize(fixedIcon,4,true),P.iconSize(fixedIcon,0,false));const independent=P.normalize({...matched,iconMode:P.iconModes[2]});assert.equal(P.iconSize(independent,4,true),24*independent.tierIcon[4]/100);const simplified=P.normalize({format:"Precise",precision:3,spacing:4,iconGap:20,iconOpacity:20,iconBorder:false,separator:false});assert.equal(simplified.format,"Compact");assert.equal(simplified.precision,1);assert.equal(simplified.spacing,0);assert.equal(simplified.iconGap,20);assert.equal(simplified.iconOpacity,20);assert.equal(simplified.iconBorder,false);assert.equal(simplified.separator,true);console.log("Simplified controls and icon scaling tests passed");
 
-const simple=P.normalize();assert.deepEqual(simple.tierScale,[78,100,118,138,158]);assert.deepEqual(P.normalize({emphasis:0}).tierScale,[100,100,100,100,100]);assert.ok(P.normalize({emphasis:100}).tierScale[4]>simple.tierScale[4]);assert.ok(P.normalize({duration:"Short"}).tierLife[3]<simple.tierLife[3]);assert.ok(P.normalize({duration:"Long"}).tierLife[3]>simple.tierLife[3]);assert.deepEqual(P.normalize({effectTier:"All hits"}).tierEffect,[true,true,true,true,true]);assert.deepEqual(P.normalize({effectTier:"Exceptional only"}).tierEffect,[false,false,false,false,true]);assert.equal(P.normalize({tierScale:[100,100,100,100,100]}).emphasis,0);assert.equal(P.normalize({tierEffect:[false,false,false,false,false]}).effect,"Clean");const g1=P.glowGeometry(18,18,0,60),g2=P.glowGeometry(42,42,4,60);assert.ok(g2.text>g1.text&&g2.icon>g1.icon);assert.deepEqual(P.glowGeometry(100,100,4,0),{text:0,icon:0,alpha:0});assert.ok(P.glowGeometry(10000,10000,4,100).text<=16);console.log("Simplified impact controls and bounded glow tests passed");
+const simple=P.normalize();assert.deepEqual(simple.tierScale,[78,100,118,138,158]);assert.deepEqual(P.normalize({emphasis:0}).tierScale,[100,100,100,100,100]);assert.ok(P.normalize({emphasis:100}).tierScale[4]>simple.tierScale[4]);assert.ok(P.normalize({duration:"Short"}).tierLife[3]<simple.tierLife[3]);assert.ok(P.normalize({duration:"Long"}).tierLife[3]>simple.tierLife[3]);assert.ok(P.normalize({duration:"2× longer"}).tierLife[3]>P.normalize({duration:"Long"}).tierLife[3]);assert.ok(P.normalize({duration:"3× longer"}).tierLife[3]>P.normalize({duration:"2× longer"}).tierLife[3]);assert.deepEqual(P.normalize({effectTier:"All hits"}).tierEffect,[true,true,true,true,true]);assert.deepEqual(P.normalize({effectTier:"Exceptional only"}).tierEffect,[false,false,false,false,true]);assert.equal(P.normalize({tierScale:[100,100,100,100,100]}).emphasis,0);assert.equal(P.normalize({tierEffect:[false,false,false,false,false]}).effect,"Clean");const g1=P.glowGeometry(18,18,0,60),g2=P.glowGeometry(42,42,4,60);assert.ok(g2.text>g1.text&&g2.icon>g1.icon);assert.deepEqual(P.glowGeometry(100,100,4,0),{text:0,icon:0,alpha:0});assert.ok(P.glowGeometry(10000,10000,4,100).text<=16);console.log("Simplified impact controls and bounded glow tests passed");
 
 assert.equal(P.normalize().overlapMode,P.overlapModes[0]);const aRect={left:0,right:100,top:0,bottom:50},bRect={left:90,right:190,top:0,bottom:50};assert.equal(P.collision(aRect,bRect,0,P.overlapModes[0]),true);assert.equal(P.collision(aRect,bRect,0,P.overlapModes[1]),false);assert.equal(P.collision(aRect,aRect,0,P.overlapModes[1]),true);assert.equal(P.collision(aRect,aRect,0,P.overlapModes[2]),false);const dense={w:520,h:270,width:215,height:84,x:260,y:190,motion:"Arc",dir:1,travel:72,distance:100,peak:1.08,gap:5,reduced:false};const firstDense=P.choosePlacement(dense,[]);assert(firstDense);const secondDense=P.choosePlacement(dense,[firstDense.rect]);assert(secondDense);assert(!P.overlaps(firstDense.rect,secondDense.rect,dense.gap));assert(firstDense.rect.bottom-firstDense.rect.top<=dense.h*.5,"Large hits should reserve less travel when needed");assert(P.choosePlacement({...dense,overlapMode:P.overlapModes[2]},[firstDense.rect]));console.log("Overlap policies and dense placement tests passed");
 
@@ -56,7 +56,7 @@ assert.equal(framePacing.take(32,1000).hits.length,1);
 // Simplified settings migrate without losing grouping, placement or colors.
 const clean=P.simplifyLook(P.preset("Precision"));assert.equal(clean.preset,"Precision");assert.equal(clean.displayMode,"Fixed — Replace");assert.equal(clean.motion,"Still");assert.equal(clean.effect,"Clean");assert.equal(clean.impactShake,"Adaptive");assert.equal(clean.shakeStrength,20);assert.equal(clean.iconMode,P.iconModes[0]);assert.deepEqual(P.normalize(clean).tierLife,clean.tierLife);
 const oldLook=P.simplifyLook({preset:"Phantom",group:"Combined",groupMs:300,iconMode:"Independent scaling",fadeIn:30,normalColor:"#123456",anchorX:20,adaptive:false});
-assert.deepEqual(P.featuredPresets,["Precision","Impact","Ascendant"]);assert.equal(oldLook.preset,"Custom");assert.equal(oldLook.group,"Individual");assert.equal(oldLook.groupMs,100);assert.equal(oldLook.normalColor,"#123456");assert.equal(oldLook.anchorX,20);assert.equal(oldLook.iconMode,P.iconModes[0]);assert.equal(oldLook.adaptive,true);
+assert.deepEqual(P.featuredPresets,["Precision","Impact","Ascendant"]);assert.equal(oldLook.preset,"Custom");assert.equal(oldLook.group,"Combined");assert.equal(oldLook.groupMs,300);assert.equal(oldLook.normalColor,"#123456");assert.equal(oldLook.anchorX,20);assert.equal(oldLook.iconMode,P.iconModes[2]);assert.equal(oldLook.adaptive,false);
 const look=P.simplifyLook();const idle=P.animationProfile(look,1,false,0,0),busy=P.animationProfile(look,1,false,25,8);assert.ok(busy.life<idle.life);assert.ok(idle.enter*idle.life<=35.001);assert.ok(idle.opacityStart>=.7);assert.equal(P.animationProfile(look,4,true,50,10).life,P.animationProfile(look,4,true,0,0).life);
 // A low hit must not evict a stronger hit just because it arrived earlier.
 const priorityStream=new P.StreamQueue();priorityStream.push(event(1000,100000),0);priorityStream.push(event(1001,500),0);for(let i=2;i<128;i++)priorityStream.push(event(1000+i,1000),0);
@@ -81,7 +81,7 @@ const shakeRect={left:10,right:90,top:10,bottom:30};assert.equal(P.shakeRoom(sha
 const priority=P.normalize({adaptive:false});
 const life=t=>P.animationProfile(priority,t,false,0,0).life;
 assert.deepEqual([0,1,2,3,4].map(life),[228,333,473,770,1050]);
-assert(P.animationProfile(P.normalize({duration:"Long"}),4,false,0,0).life>life(4));
+assert(P.animationProfile(P.normalize({duration:"Long"}),4,false,0,0).life>life(4));assert(P.animationProfile(P.normalize({duration:"2× longer"}),4,false,0,0).life>P.animationProfile(P.normalize({duration:"Long"}),4,false,0,0).life);assert(P.animationProfile(P.normalize({duration:"3× longer"}),4,false,0,0).life>P.animationProfile(P.normalize({duration:"2× longer"}),4,false,0,0).life);
 assert(P.animationProfile(P.normalize({duration:"Long",speed:50,criticalLife:160}),4,true,0,0).life<=4500);
 const oldMajor={tier:3,amount:100000,born:1000};
 assert(!P.canDisplace(2,90000,oldMajor,2000));assert(!P.canDisplace(3,95000,oldMajor,2000));assert(P.canDisplace(3,110000,oldMajor,1001));assert(P.canDisplace(4,200000,oldMajor,1001));
@@ -250,7 +250,7 @@ console.log("PASS skill icon ranks, procs, stance variants, exact IDs and class 
 // Streamlined settings: mode compatibility, independent resets, palette and safe auto-clutter.
 {
  const legacy=P.simplifyLook({partySide:"Left",partyY:80,impactShake:"Cinematic",overlapMode:"Allow full overlap",effectTier:"All hits",critOnly:true,heavyOnly:true,iconSide:"Right",hitBreakdown:true});
- assert.equal(legacy.partySide,undefined);assert.equal(legacy.partyY,undefined);assert.equal(legacy.impactShake,"Adaptive");assert.equal(legacy.shakeStrength,130);assert.equal(legacy.overlapMode,"Prevent overlap");assert.equal(legacy.effectTier,"Heavy & exceptional");assert.equal(legacy.iconSide,"Left");assert.equal(legacy.hitBreakdown,false);assert.equal(P.filterMode(legacy),"All damage");
+ assert.equal(legacy.partySide,undefined);assert.equal(legacy.partyY,undefined);assert.equal(legacy.impactShake,"Adaptive");assert.equal(legacy.shakeStrength,130);assert.equal(legacy.overlapMode,"Allow full overlap");assert.equal(legacy.effectTier,"All hits");assert.equal(legacy.iconSide,"Right");assert.equal(legacy.hitBreakdown,true);assert.equal(P.filterMode(legacy),"Critical & heavy");
  for(const mode of P.hitFilters)assert.equal(P.filterMode(P.setFilterMode(legacy,mode)),mode);
  const filter=P.setFilterMode(P.normalize({minDamage:100000,healing:true,incoming:true}),"Critical hits");assert.equal(P.accepted({...hit,amount:100,crit:false},filter),false);assert.equal(P.accepted({...hit,amount:100,crit:false,kind:"heal"},filter),true);assert.equal(P.accepted({...hit,amount:100,crit:false,kind:"incoming"},filter),true);
  const current=P.simplifyLook({...P.preset("Aether Impact"),partyMode:"Frequent",partyShake:170,partySource:"Selected teammate",partyName:"Friend",partyWidth:590,partyLock:false,scale:155,overlay:false,personalWidth:630,lock:false,anchorX:31});
@@ -261,7 +261,7 @@ console.log("PASS skill icon ranks, procs, stance variants, exact IDs and class 
  console.log("PASS independent channel resets, unified filter, custom colors, migrated preferences and adaptive capacity");
 }
 
-{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-colorTheme","pulse-partyMode","pulse-shakeStrength","pulse-duration","pulse-partyShake","pulse-effect","pulse-reducedMotion"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-partyY","pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale","pulse-damageFilter","pulse-glow","pulse-group","pulse-partySource","pulse-partyName","pulse-minDamage","pulse-exclude","pulse-dot","pulse-summon","pulse-emphasis","pulse-healing","pulse-incoming","pulse-pvp","pulse-abyss","pulse-skillName","pulse-backMark","pulse-iconScale","pulse-effectIntensity","pulse-anchorX","pulse-anchorY"])assert(!ids.has("control-id:"+key),key);assert(P.fontWeightFor("Chakra Petch")>P.fontWeightFor("Rationale"));console.log("PASS simplified settings search and font weight automation");}
+{const {buildSettingsIndex}=await import("./ux-settings-index.mjs");const file=await import("node:url");const rows=buildSettingsIndex(file.fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="pulse");const ids=new Set(rows.map(r=>r.task));for(const key of ["pulse-colorTheme","pulse-partyMode","pulse-shakeStrength","pulse-duration","pulse-partyShake","pulse-effect","pulse-reducedMotion"])assert(ids.has("control-id:"+key),key);for(const key of ["pulse-overlapMode","pulse-iconMode","pulse-groupMs","pulse-criticalScale","pulse-glow","pulse-group","pulse-minDamage","pulse-exclude","pulse-dot","pulse-summon","pulse-healing","pulse-incoming","pulse-pvp","pulse-abyss","pulse-skillName","pulse-criticalMark","pulse-customFontSize","pulse-customIconSize","pulse-effectIntensity","pulse-regionWidth","pulse-regionHeight","pulse-showDouble","pulse-showPerfect","pulse-showFront","pulse-showBack","pulse-showShieldBlock","pulse-showParry","pulse-showPerfectBlock","pulse-include","pulse-exclude"])assert(ids.has("control-id:"+key),key);assert(P.fontWeightFor("Chakra Petch")>P.fontWeightFor("Rationale"));console.log("PASS simplified settings search and font weight automation");}
 
 
 // Sustained skill totals: exact observations, bounded windows and class fairness.
@@ -321,18 +321,18 @@ console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive
  const obsolete={healing:true,incoming:true,abyss:true,pvp:true,dot:false,summon:false,exclude:"1",minDamage:999999,critOnly:true,heavyOnly:true,partySource:"Selected teammate",partyName:"Old friend",skillName:false,backMark:true,glow:0,effectIntensity:0,group:"Largest hit",iconScale:60};
  const p=P.restorePreferences({...obsolete,preset:"Battle Flow",shakeStrength:35,partyShake:25,partyMode:"Balanced",anchorX:27,personalWidth:640,partyWidth:430});
  assert.equal(p.settingsVersion,3);assert.equal(p.shakeStrength,25);assert.equal(p.partyShake,15);
- for(const k of ["healing","incoming","abyss","pvp","critOnly","heavyOnly","backMark"])assert.equal(p[k],false,k);
- for(const k of ["dot","summon","skillName","adaptive"])assert.equal(p[k],true,k);
- assert.equal(p.glow,54);assert.equal(p.effectIntensity,74);assert.equal(p.iconScale,100);
- assert.equal(p.minDamage,1);assert.equal(p.exclude,"");assert.equal(p.group,"Individual");assert.equal(p.partySource,"All party");assert.equal(p.partyName,"");
+ for(const k of ["healing","incoming","abyss","pvp","critOnly","heavyOnly","backMark"])assert.equal(p[k],true,k);
+ assert.equal(p.dot,false);assert.equal(p.summon,false);assert.equal(p.skillName,false);assert.equal(p.adaptive,true);
+ assert.equal(p.glow,0);assert.equal(p.effectIntensity,0);assert.equal(p.iconScale,60);
+ assert.equal(p.minDamage,999999);assert.equal(p.exclude,"1");assert.equal(p.group,"Largest hit");assert.equal(p.partySource,"All party");assert.equal(p.partyName,"");
  assert.equal(p.personalWidth,640);assert.equal(p.partyWidth,430);assert.equal(p.anchorX,27);
- for(const hit of [{amount:10,skill:1,target:2,at:1,kind:"damage",dot:true},{amount:10,skill:1,target:2,at:1,kind:"damage",summon:true}])assert(P.accepted(hit,p));
- for(const extra of [{kind:"heal"},{kind:"incoming"},{abyss:true},{pvp:true},{party:true}])assert.equal(P.accepted({...hit,...extra},p),false);
+ for(const h of [{amount:10,skill:1,target:2,at:1,kind:"damage",dot:true},{amount:10,skill:1,target:2,at:1,kind:"damage",summon:true}])assert.equal(P.accepted(h,p),false);
+ assert.equal(P.accepted({...hit,skill:2,kind:"heal"},p),true);assert.equal(P.accepted({...hit,skill:2,kind:"incoming"},p),true);assert.equal(P.accepted({...hit,kind:"heal"},p),false);assert.equal(P.accepted({...hit,kind:"incoming"},p),false);assert.equal(P.accepted({...hit,abyss:true},p),false);assert.equal(P.accepted({...hit,pvp:true},p),false);assert.equal(P.accepted({...hit,party:true},p),false);
  for(const name of Object.keys(P.presets)){const look=P.preset(name);assert.ok(look.glow>0&&look.glow<=100);assert.ok(look.effectIntensity>0&&look.effectIntensity<=100);assert.equal(look.shakeStrength,P.presets[name].shakeStrength??100);assert.equal(look.partyShake,55);assert.equal(look.skillName,true);}
  const muted=P.restorePreferences({...p,shakeStrength:0,partyShake:5,reducedMotion:true});assert.equal(muted.shakeStrength,0);assert.equal(muted.partyShake,5);assert.equal(P.shakeProfile(muted,4,{kind:"damage",crit:true}).amplitude,0);
  assert.equal(P.restorePreferences({preset:"Clean Combat",shakeStrength:0}).shakeStrength,0);
- assert.equal(P.selectLook(p,"Custom",obsolete).minDamage,1);
- assert.equal(P.simplifyLook({...p,displayMode:"Fixed — Accumulate"}).group,"Accumulating");
+ assert.equal(P.selectLook(p,"Custom",obsolete).minDamage,999999);
+ assert.equal(P.simplifyLook({...p,displayMode:"Fixed — Accumulate"}).group,"Largest hit");
  assert.equal(P.resetChannel(p,"party").partyShake,55);
  console.log("PASS simplified runtime policy, strong defaults, legacy migration, and independent controls");
 }
@@ -399,6 +399,10 @@ console.log("PASS exact accumulated skill totals, DoT/summon isolation, adaptive
  console.log("PASS Combat Flow, one-time v3 migration, nonlinear recoil and opt-in party defaults");
 }
 
+const prepareSource=fs.readFileSync(new URL("./prepare.mjs",import.meta.url),"utf8");for(const flag of ["SpecialDamage::Double","SpecialDamage::Perfect","SpecialDamage::Frontal","SpecialDamage::ShieldBlock","SpecialDamage::Parry","SpecialDamage::PerfectBlock","pdp.specials().contains(&Back)"])assert(prepareSource.includes(flag),"Missing per-hit Combat Pulse flag: "+flag);
+const pluginSource=fs.readFileSync(new URL("../assistants/combat-pulse/plugin.js",import.meta.url),"utf8");
+for(const feature of ["Start skill discovery","Monitor selected only","Exclude selected","h.name","pulse-discovered-skills","Manual include IDs (advanced)"])assert(pluginSource.includes(feature),"Missing name-based skill discovery feature: "+feature);
+assert(pluginSource.includes("skillDiscovery&&Array.isArray(data.hits)"),"Discovery must collect hits independently of overlay visibility");
 const widgetSource=fs.readFileSync(new URL("../assistants/combat-pulse/render-widget.js",import.meta.url),"utf8");
 const pulseSource=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.js",import.meta.url),"utf8");
 assert(widgetSource.includes("requestAnimationFrame(render)"),"Combat Pulse hit queue must be frame-batched");
@@ -466,3 +470,25 @@ console.log("PASS independent party appearance, retained frequency, saved looks 
  for(const [query,id] of [["personal impact shake","pulse-shakeStrength"],["party impact shake","pulse-partyShake"],["personal font","pulse-font"],["party font","pulse-partyFont"],["personal lock overlay","lock"],["party lock overlay","pulse-partyLock"],["party enable overlay","pulse-partyEnabled"]])assert.deepEqual(matches(query),["control-id:"+id],query);
 }
 console.log("PASS scoped Personal and Party settings search");
+
+// Advanced custom filters and extended display durations are independently configurable.
+{
+ const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);
+ assert.equal(P.accepted({...hit,double:true},P.normalize({showDouble:false})),false);
+ assert.equal(P.accepted({...hit,perfect:true},P.normalize({showPerfect:false})),false);
+ assert.equal(P.accepted({...hit,front:true},P.normalize({showFront:false})),false);
+ assert.equal(P.accepted({...hit,back:true},P.normalize({showBack:false})),false);
+ assert.equal(P.accepted({...hit,shieldBlock:true},P.normalize({showShieldBlock:false})),false);
+ assert.equal(P.accepted({...hit,parry:true},P.normalize({showParry:false})),false);
+ assert.equal(P.accepted({...hit,perfectBlock:true},P.normalize({showPerfectBlock:false})),false);
+ assert.equal(P.accepted({...hit,kind:"heal"},P.normalize({healing:true,showRecovery:false})),false);
+ assert.equal(P.accepted({...hit,kind:"incoming"},P.normalize({incoming:true,showIncoming:false})),false);
+ assert.equal(P.accepted(hit,P.normalize({include:""})),true);
+ assert.equal(P.accepted({...hit,skill:101},P.normalize({include:"101, 202;303"})),true);
+ assert.equal(P.accepted({...hit,skill:202},P.normalize({include:"101, 202;303"})),true);
+ assert.equal(P.accepted({...hit,skill:404},P.normalize({include:"101, 202;303"})),false);
+ assert.equal(P.accepted({...hit,skill:101},P.normalize({include:"101 202",exclude:"101"})),false);
+ assert.equal(P.accepted({...hit,skill:202},P.normalize({include:"101 202",exclude:"101"})),true);
+ const skillLook=P.selectLook(P.normalize({include:"101,202",exclude:"303"}),"Impact");assert.equal(skillLook.include,"101,202");assert.equal(skillLook.exclude,"303");
+}
+console.log("PASS Advanced Custom event filters and 2×/3× durations");
