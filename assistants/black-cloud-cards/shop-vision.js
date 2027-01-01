@@ -20,7 +20,7 @@ window.CompanionShopVision=(()=>{
   }}
   const avg=(s,x0,y0,x1,y1)=>(s[y1*stride+x1]-s[y0*stride+x1]-s[y1*stride+x0]+s[y0*stride+x0])/((x1-x0)*(y1-y0));
   function evaluate(x,y,w,h){
-   if(x<0||y<0||x+w>cols||y+h>rows||h<7)return null;
+   if(x<0||y<0||x+w>cols||y+h>rows||h<6)return null;
    const ax=i=>x+Math.round(i*w/32),ay=i=>y+Math.round(i*h/6);
    const area=(x0,y0,x1,y1,s=sat)=>avg(s,ax(x0),ay(y0),ax(x1),ay(y1));
    const top=area(4,0,18,1),bottom=area(4,5,18,6),dark=(area(4,1,18,2)+area(4,4,18,5))/2;
@@ -41,13 +41,15 @@ window.CompanionShopVision=(()=>{
   const best=[];let winner=null;
   const consider=v=>{if(accept(v)&&(!winner||v.state==="grid"&&winner.state!=="grid"||v.state===winner.state&&v.score>winner.score))winner=v;};
   const keep=v=>{if(!v||v.score<.40)return;consider(v);best.push(v);best.sort((a,b)=>b.score-a.score);if(best.length>8)best.pop();};
-  // Check expected positions at fine vertical increments before broader scale search.
-  for(let w=156;w<=216;w+=4)for(let cx=196;cx<=222;cx+=2)for(let y=28;y<=45;y++)for(let dh=-1;dh<=1;dh++){
-   const h=Math.round(w*40/466)+dh;keep(evaluate(cx-Math.round(w/2),y,w,h));
+  // Search the full supported UI-proportion envelope. The timer remains
+  // near the viewport center, but its width/height can change substantially.
+  // Coarse search stays bounded; the winning candidates receive a fine local fit.
+  for(let w=64;w<=344;w+=4)for(let cx=174;cx<=226;cx+=2)for(let cy=12;cy<=44;cy+=2)for(let dh=-1;dh<=1;dh++){
+   const h=Math.max(6,Math.round(w*40/466)+dh);keep(evaluate(cx-Math.round(w/2),cy-Math.round(h/2),w,h));
   }
-  if(winner?.state==="grid"&&winner.score>=.88)return winner;
-  for(let w=88;w<=312;w+=4)for(let cx=166;cx<=254;cx+=3)for(let cy=16;cy<=70;cy+=2)for(let dh=-1;dh<=1;dh++){
-   const h=Math.round(w*40/466)+1+dh;keep(evaluate(cx-Math.round(w/2),cy-Math.round(h/2),w,h));
+  if(winner?.state==="grid"&&winner.score>=.90)return winner;
+  for(let w=64;w<=344;w+=8)for(let cx=150;cx<=250;cx+=4)for(let cy=8;cy<=80;cy+=4)for(let dh=-1;dh<=1;dh++){
+   const h=Math.max(6,Math.round(w*40/466)+dh);keep(evaluate(cx-Math.round(w/2),cy-Math.round(h/2),w,h));
   }
   for(const v of best){const {x,y,w,h}=v.anchor;for(let dw=-3;dw<=3;dw++)for(let dx=-2;dx<=2;dx++)for(let dy=-2;dy<=2;dy++)for(let dh=-2;dh<=2;dh++)consider(evaluate(x+dx,y+dy,w+dw,h+dh));}
   return winner||{state:"unknown",anchor:null};
