@@ -527,3 +527,32 @@ console.log('PASS multiscale discovery, ultrawide/4:3, offset center, ambiguous 
  assert.equal(N.captureDelay(10,20,true),70);assert.equal(N.captureDelay(50,20,true),180);
  assert.equal(N.captureDelay(10,400,true),10);
 }
+
+ // V4 regression: 46-second recording showed alternating live/last-known
+ // during camera pans, close approach and vertical terrain traversal.
+ {
+  const base={v4:true,east:25,north:0,height:8,until:now+1000,freshUntil:now+500};
+  const cam=degrees=>({camera:{degrees,until:now+400}});
+  assert.equal(N.guidance(base,cam(90),now).angle,0);
+  assert.equal(N.captureDelay(50,20,true,true),105);
+  assert.equal(N.guidance(base,cam(270),now).angle,180);
+  assert.equal(N.guidance(base,{character:{degrees:270,until:now+400}},now).paused,true);
+  assert.equal(N.guidance(base,cam(90),now+401).paused,true);
+  assert.equal(N.guidance(base,cam(90),now+501).height,null);
+  assert.equal(N.presentation(N.guidance({...base,uncertain:true},cam(90),now)).state,'paused');
+  assert.equal(N.guidance({...base,east:4}, {},now).close,true);
+  assert.equal(N.presentation(N.guidance({...base,east:4,height:-8},{},now)).state,'below');
+  assert.equal(N.guidance({...base,east:6,closeRange:true},{},now).close,true);
+  assert.equal(N.guidance({...base,east:8,closeRange:true},{},now).paused,true);
+  assert.equal(N.guidance({...base,east:20,error:8},cam(90),now).paused,true);
+  const track=N.cubeTargetTracker(),cube=(id,distance,extra={})=>({id,distance,east:distance,north:0,...extra});
+  assert.equal(track.choose([cube('a',20),cube('b',30)],100).id,'a');
+  const changed=[cube('a',35),cube('b',10)];
+  assert.equal(track.choose(changed,200).id,'a');
+  assert.equal(track.choose(changed,200).id,'a','duplicate renders never confirm a switch');
+  assert.equal(track.choose(changed,300).id,'b');
+  assert.equal(track.choose([cube('a',12),cube('b',11,{uncertain:true})],400).id,'b');
+  assert.equal(track.choose([cube('a',12),cube('b',11,{removed:true})],500).id,'a');
+  track.reset();assert.equal(track.choose([],600),null);
+ }
+ console.log('PASS V4 camera-only guidance, neutral loss, close/elevation and multi-frame target lock');
