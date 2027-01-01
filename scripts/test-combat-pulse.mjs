@@ -470,13 +470,40 @@ console.log("PASS independent party appearance, retained frequency, saved looks 
  for(const [query,id] of [["personal impact shake","pulse-shakeStrength"],["party impact shake","pulse-partyShake"],["personal font","pulse-font"],["party font","pulse-partyFont"],["personal lock overlay","lock"],["party lock overlay","pulse-partyLock"],["party enable overlay","pulse-partyEnabled"]])assert.deepEqual(matches(query),["control-id:"+id],query);
 }
 console.log("PASS scoped Personal and Party settings search");
+{
+ const fs=await import("node:fs"),css=fs.readFileSync(new URL("../assistants/combat-pulse/pulse.css",import.meta.url),"utf8");
+ assert.match(css,/\.pulse-text\{[^}]*isolation:isolate/,"hit content owns an isolated stacking context");
+ assert.match(css,/\.pulse-fx\{[^}]*z-index:-1/,"impact art stays behind damage content");
+ assert.match(css,/\.pulse-burst\{[^}]*z-index:-1/,"impact particles stay behind damage content");
+}
+console.log("PASS impact effects render behind damage text, icons and detail labels");
 
 // Advanced custom filters and extended display durations are independently configurable.
 {
- const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);
+ const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);assert.equal(all.showFrontTag,true);assert.equal(all.showCriticalTag,false);assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");
  assert.equal(P.accepted({...hit,double:true},P.normalize({showDouble:false})),false);
  assert.equal(P.accepted({...hit,perfect:true},P.normalize({showPerfect:false})),false);
  assert.equal(P.accepted({...hit,front:true},P.normalize({showFront:false})),false);
+ assert.equal(P.normalize({frontTagText:"  CUSTOM FRONT LABEL  "}).frontTagText,"CUSTOM FRONT LABEL");
+ assert.equal(P.normalize({frontTagText:"x".repeat(80)}).frontTagText.length,24);
+ assert.equal(P.normalize({detailFontSize:500}).detailFontSize,150);
+ assert.equal(P.normalize({detailColor:"url(evil)"}).detailColor,"#d9e7ff");
+ assert.equal(P.normalize({detailPosition:"invalid"}).detailPosition,"Below");
+ assert.equal(P.normalize({detailStyle:"invalid"}).detailStyle,"Badge");
+ const detailPrefs=P.normalize({showFrontTag:true,frontTagText:"FRONT",showBackTag:true,backTagText:"REAR",showCriticalTag:true,criticalTagText:"CRIT",detailSeparator:" | "});
+ assert.equal(P.hitDetails({...hit,front:true,back:true,crit:true,name:"Judgment Thunder"},detailPrefs),"FRONT | REAR | CRIT | Judgment Thunder");
+ assert.equal(P.hitDetails({...hit,front:true,back:true,crit:true,name:"Judgment Thunder"},P.normalize({showFrontTag:false,showBackTag:false,showCriticalTag:false})),"Judgment Thunder");
+ assert.equal(P.hitDetails({...hit,dot:true,summon:true,shieldBlock:true,parry:true,perfectBlock:true},P.normalize()),"SHIELD BLOCK · PARRY · PERFECT BLOCK · DoT · SUMMON · Skill 1");
+ const aggregate=new P.SkillTotals(),baseHit={...hit,skill:88,target:9,amount:20000};
+ aggregate.observe({...baseHit,front:true},1000,60000);
+ aggregate.observe({...baseHit,back:true,double:true},1100,60000);
+ const aggregateResult=aggregate.observe({...baseHit,perfect:true},1200,60000);
+ assert.equal(aggregateResult.front,true);assert.equal(aggregateResult.back,true);assert.equal(aggregateResult.double,true);assert.equal(aggregateResult.perfect,true);
+ const combined=new P.HitBuffer(),combinedPrefs=P.normalize({group:"Combined"});
+ combined.push({...baseHit,front:true},combinedPrefs,1000);combined.push({...baseHit,back:true},combinedPrefs,1020);
+ const combinedResult=combined.flush(combinedPrefs,1200)[0];
+ assert.equal(combinedResult.front,true);assert.equal(combinedResult.back,true);
+ assert.equal(P.desiredDetailSize(P.normalize({scale:100,detailFontSize:60})),14);
  assert.equal(P.accepted({...hit,back:true},P.normalize({showBack:false})),false);
  assert.equal(P.accepted({...hit,shieldBlock:true},P.normalize({showShieldBlock:false})),false);
  assert.equal(P.accepted({...hit,parry:true},P.normalize({showParry:false})),false);

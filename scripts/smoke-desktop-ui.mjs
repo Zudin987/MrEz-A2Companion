@@ -1588,9 +1588,9 @@ try{
    }),'All six Combat Pulse fonts load offline');
 
    for(const removed of ['spacing','precision','separator','weight','italic','partySide','partyY','hitBreakdown','separateRegions','damageFilter','emphasis','backMark','iconScale','partySource','partyName','anchorX','anchorY'])assert.equal(await frame.locator('#pulse-'+removed).count(),0,removed);
-   const advancedCategories={"Appearance":["customFont","customFontSize","skillName","criticalFont","criticalScale","criticalWeight","criticalMark","criticalLife","iconMode","customIconSize","iconSide","iconShape","iconOpacity","iconGap","iconBorder"],"Hit filters":["showNormal","showCritical","showDouble","showPerfect","showFront","showBack","showShieldBlock","showParry","showPerfectBlock","showDot","showSummon","showHealing","showIncoming","showRecovery","showMisc"],"Damage sources":["minDamage","critOnly","heavyOnly","dot","summon","healing","incoming","abyss","pvp"],"Skills":["include","exclude"],"Animation":["motion","heavyMotion","speed","distance","effectTier","effectIntensity","glow","fadeIn","hold","fadeOut"],"Layout":["regionWidth","regionHeight","maxVisible","gap","group","groupMs","overlapMode"]};
+   const advancedCategories={"Appearance":["customFont","customFontSize","skillName","criticalFont","criticalScale","criticalWeight","criticalMark","criticalLife","iconMode","customIconSize","iconSide","iconShape","iconOpacity","iconGap","iconBorder"],"Hit details":["showFrontTag","frontTagText","showBackTag","backTagText","showCriticalTag","criticalTagText","showDoubleTag","doubleTagText","showPerfectTag","perfectTagText","showDotTag","dotTagText","showSummonTag","summonTagText","showShieldBlockTag","shieldBlockTagText","showParryTag","parryTagText","showPerfectBlockTag","perfectBlockTagText","detailFontSize","detailColor","detailPosition","detailStyle","detailSeparator"],"Hit filters":["showNormal","showCritical","showDouble","showPerfect","showFront","showBack","showShieldBlock","showParry","showPerfectBlock","showDot","showSummon","showHealing","showIncoming","showRecovery","showMisc"],"Damage sources":["minDamage","critOnly","heavyOnly","dot","summon","healing","incoming","abyss","pvp"],"Skills":["include","exclude"],"Animation":["motion","heavyMotion","speed","distance","effectTier","effectIntensity","glow","fadeIn","hold","fadeOut"],"Layout":["regionWidth","regionHeight","maxVisible","gap","group","groupMs","overlapMode"]};
    const advancedControls=Object.values(advancedCategories).flat();
-   assert.equal(advancedControls.length,58);
+   assert.equal(advancedControls.length,83);
    for(const key of advancedControls){assert.equal(await frame.locator('#pulse-'+key).count(),1,key+' must have one owner');assert(await frame.locator('#pulse-'+key).isHidden(),key+' belongs only in Advanced Custom');}
    await frame.getByRole('tab',{name:'Advanced Custom',exact:true}).click();
    const categoryNav=frame.getByRole('tablist',{name:'Advanced Custom categories'});
@@ -1598,7 +1598,22 @@ try{
    for(const [category,keys] of Object.entries(advancedCategories)){
     await categoryNav.getByRole('tab',{name:category,exact:true}).click();
     assert.equal(await categoryNav.getByRole('tab',{name:category,exact:true}).getAttribute('aria-selected'),'true');
-    for(const key of advancedControls)assert.equal(await frame.locator('#pulse-'+key).isVisible(),keys.includes(key),category+': '+key);
+    // Label text fields are conditional on their corresponding label switch.
+    for(const key of advancedControls){
+     const switchKey=key.endsWith('TagText')?'show'+key[0].toUpperCase()+key.slice(1,-4):null;
+     const enabled=!switchKey||await frame.locator('#pulse-'+switchKey).isChecked();
+     assert.equal(await frame.locator('#pulse-'+key).isVisible(),keys.includes(key)&&enabled,category+': '+key);
+    }
+    if(category==='Hit details'){
+     const criticalSwitch=frame.locator('#pulse-showCriticalTag'),criticalText=frame.locator('#pulse-criticalTagText');
+     assert.equal(await criticalSwitch.isChecked(),false,'Critical detail label defaults off to avoid duplicate critical markers');
+     assert(await criticalText.isHidden(),'Disabled critical label hides its text field');
+     await criticalSwitch.check();
+     assert(await criticalText.isVisible(),'Enabling critical label reveals its text field');
+     assert(await criticalText.isEnabled(),'Enabled critical label text is editable');
+     await criticalSwitch.uncheck();
+     assert(await criticalText.isHidden(),'Disabling critical label hides its text field again');
+    }
     assert.equal(await frame.locator('#pulse-discover-skills').isVisible(),category==='Skills');
    }
    await categoryNav.getByRole('tab',{name:'Layout',exact:true}).press('Home');
