@@ -81,7 +81,7 @@ const shakeRect={left:10,right:90,top:10,bottom:30};assert.equal(P.shakeRoom(sha
 const priority=P.normalize({adaptive:false});
 const life=t=>P.animationProfile(priority,t,false,0,0).life;
 assert.deepEqual([0,1,2,3,4].map(life),[228,333,473,770,1050]);
-assert(P.animationProfile(P.normalize({duration:"Long"}),4,false,0,0).life>life(4));
+assert(P.animationProfile(P.normalize({duration:"Long"}),4,false,0,0).life>life(4));assert(P.animationProfile(P.normalize({duration:"2× longer"}),4,false,0,0).life>P.animationProfile(P.normalize({duration:"Long"}),4,false,0,0).life);assert(P.animationProfile(P.normalize({duration:"3× longer"}),4,false,0,0).life>P.animationProfile(P.normalize({duration:"2× longer"}),4,false,0,0).life);
 assert(P.animationProfile(P.normalize({duration:"Long",speed:50,criticalLife:160}),4,true,0,0).life<=4500);
 const oldMajor={tier:3,amount:100000,born:1000};
 assert(!P.canDisplace(2,90000,oldMajor,2000));assert(!P.canDisplace(3,95000,oldMajor,2000));assert(P.canDisplace(3,110000,oldMajor,1001));assert(P.canDisplace(4,200000,oldMajor,1001));
