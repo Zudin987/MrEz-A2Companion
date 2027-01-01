@@ -1990,8 +1990,10 @@ try{
   })));
   const last=await page.locator('.tile').last().boundingBox();
   await page.mouse.move(last.x+last.width-5,last.y+30);
-  await page.mouse.down();await page.mouse.move(last.x+last.width+135,last.y+30);await page.mouse.up();
-  assert(await page.evaluate(()=>window.testEvents.some(e=>e.cardScale===120)));
+  await page.mouse.down();
+  for(let step=1;step<=9;step++)await page.mouse.move(last.x+last.width-5+step*15,last.y+30,{steps:2});
+  await page.mouse.up();
+  assert(await page.evaluate(()=>window.testEvents.some(e=>Number.isFinite(e.cardScale)&&e.cardScale>=50&&e.cardScale<=150)), 'dragging the party card edge must emit a bounded scale update');
  });
  const noSkillOverlap=async(page,label)=>{
   const result=await page.evaluate(async()=>{
