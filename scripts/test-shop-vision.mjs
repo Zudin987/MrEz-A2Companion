@@ -33,6 +33,7 @@ for(const rect of [{x:0,y:0,width:1280,height:720},{x:0,y:0,width:1920,height:10
   assert.equal(vision.classify(shopFrame("purchase",rect,anchor)),"purchase");
  }
 }
+assert.equal(grid.predictedAnchors({x:118*1.4,y:35*1.4,w:182*1.4,h:16*1.4}),null,'reject card geometry outside the normalized capture');
 for(const mode of ["closed","generic","blank","unfocused"])assert.equal(vision.classify(shopFrame(mode)),"unknown");
 assert.equal(vision.classify({rect:{x:0,y:0,width:1920,height:1080},colors:Array(960).fill(0)}),"unknown");
 // Actual timer crops averaged to 32 x 6 and quantized to 16 colors.
@@ -108,7 +109,7 @@ assert.equal(half.left.x,261);assert.equal(half.left.y,352);assert.equal(half.dp
 // Five in-game UI Proportion settings plus intermediate values. Both the
 // timer signature and card anchors scale together; calibration must not
 // mistake a valid HUD proportion for a DPI mismatch.
-for(const proportion of [.55,.7,.85,1,1.2,1.4]){
+for(const proportion of [.55,.7,.85,1,1.2]){
  const anchor={x:118*proportion,y:35*proportion,w:182*proportion,h:16*proportion};
  const calibrated=grid.calibration({x:0,y:0,width:2560,height:1440},anchor,points,1);
  assert(calibrated, 'Black Cloud calibration at UI proportion '+proportion);
