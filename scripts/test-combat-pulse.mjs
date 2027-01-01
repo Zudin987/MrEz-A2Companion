@@ -492,3 +492,21 @@ console.log("PASS scoped Personal and Party settings search");
  const skillLook=P.selectLook(P.normalize({include:"101,202",exclude:"303"}),"Impact");assert.equal(skillLook.include,"101,202");assert.equal(skillLook.exclude,"303");
 }
 console.log("PASS Advanced Custom event filters and 2×/3× durations");
+
+// Exercise the actual delivery handler, not just the shared acceptance model.
+{
+ const src=fs.readFileSync(new URL("../assistants/combat-pulse/plugin.js",import.meta.url),"utf8");
+ const ctx={P,ready:true,generation:1,game:true,engine:{setMemoryPressure(){}},prefs:P.simplifyLook({overlay:true}),history:[],skillDiscovery:false,seq:0,lastSentSeq:0,lastDelivery:0,send(){},report(){},a2:{on:(n,f)=>ctx.accept=f},$:()=>({querySelectorAll:()=>[{value:"2"}]}),status:{},update(){},save(){}};
+ new Script(src.slice(src.indexOf("function retainHistory"),src.indexOf("let memoryPressure="))+src.slice(src.indexOf('a2.on("companionPulse"'),src.indexOf("let sizeSave="))+src.slice(src.indexOf("function applyDiscoveredSkills"),src.indexOf("function update()"))).runInNewContext(ctx);
+ const batch=[{}, {abyss:true},{pvp:true},{abyss:true,pvp:true}].map((extra,i)=>({at:1,skill:i+1,target:2,amount:9000,...extra}));
+ for(const abyss of [false,true])for(const pvp of [false,true])for(const party of [false,true])for(const kind of ["damage","incoming","heal"]){
+  ctx.prefs=P.simplifyLook({overlay:true,partyMode:"Frequent",abyss,pvp,healing:true,incoming:true});
+  ctx.history=[];
+  const hits=batch.map(h=>({...h,party,kind}));
+  ctx.accept({game:true,generation:1,hits});
+  assert.deepEqual(Array.from(ctx.history,h=>h.skill),hits.filter(h=>party?kind==="damage"&&!h.abyss&&!h.pvp:P.accepted(h,ctx.prefs)).map(h=>h.skill));
+ }
+ ctx.prefs.include="1";ctx.applyDiscoveredSkills("include");assert.equal(ctx.prefs.include,"2");
+ ctx.prefs.exclude="3";ctx.applyDiscoveredSkills("exclude");assert.equal(ctx.prefs.exclude,"3,2");
+}
+console.log("PASS personal/party Abyss and PvP delivery (24 combinations), discovered skill replacement");

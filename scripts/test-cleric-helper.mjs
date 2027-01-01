@@ -403,3 +403,23 @@ console.log("PASS heal warnings: paired HP, hysteresis, stale/dead suppression, 
  assert.equal(p.nodes.get("preset").value,"");
 }
 console.log("PASS Celestial sizing, saved presets, custom scale and class jewel");
+
+for(const mode of ["low","recovered","dead","stale","far","left"]){
+ const p=pluginHarness({overlay:true,healAudio:true,healSound:"voice"});await p.flush();
+ const emit=(name,hp=30,position=true,dead=false)=>p.handlers.get("clericRoster")(name?[{name,dead,position,hpPercent:hp}]:[]);
+ emit("A");p.advance(1000);emit("B");
+ for(let i=0;i<8;i++){
+ p.advance(1000);
+ emit(mode==="left"?null:"B",mode==="recovered"?80:mode==="stale"?null:30,mode!=="far",mode==="dead");
+ }
+ assert.equal(p.spoken.length,mode==="low"?2:1,mode);
+}
+console.log("PASS low, recovered, dead, unknown HP, far and departed during cooldown");
+
+{
+ const {buildSettingsIndex}=await import("./ux-settings-index.mjs");
+ const {fileURLToPath}=await import("node:url");
+ const ids=new Set(buildSettingsIndex(fileURLToPath(new URL("../assistants",import.meta.url))).filter(r=>r.tab==="cleric").map(r=>r.task));
+ for(const id of ["overlay","scale","gap","glass","opacity","heal-enabled","heal-threshold","heal-audio","heal-nearby","heal-sound"])assert(ids.has("control-id:"+id),id);
+}
+console.log("PASS Cleric Helper settings search");

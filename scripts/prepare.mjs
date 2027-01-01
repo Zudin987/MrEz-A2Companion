@@ -836,7 +836,9 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  data=replaceOnce(data,'            inner.companion_objectives.clear();','            inner.companion_objectives.clear();\n            inner.companion_objective_focus=None;\n            // A map load reallocates entity IDs, even on the same map. Never carry an active fight across it.\n            if let Some(m)=inner.companion_meter.as_mut(){m.clear();}','meter zone reset');
  data=replaceOnce(data,'        self.capture_own_hit(&inner, &pdp, resolved);',`        // Only selected-scope observed damage to a known PvE entity, including training dummies. The
         // disabled path is a single Option check; no strings or maps allocated.
+        // Reject confirmed NPC attackers after summon-owner resolution, not raw summon IDs.
         if inner.companion_meter.is_some() && inner.mob_storage.contains_key(&target_id)
+            && !inner.mob_storage.contains_key(&resolved)
             && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id) {
             let own=inner.local_player_id==Some(i64::from(resolved));
             let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);

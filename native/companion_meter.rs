@@ -972,3 +972,29 @@ fn companion_confirmed_reset_recovers_missed_engage_and_ignores_straggler(){
  m.note(hit(1,30000));assert_eq!(m.snapshot(30000).unwrap()["total"],100);
  m.target_hp(1,900,1000,31000);m.note(hit(1,95000));assert_eq!(m.snapshot(95000).unwrap()["total"],200);
 }
+
+#[cfg(test)]
+#[test]
+fn companion_remote_retry_reconnect_and_final_cp_retention(){
+ let hit=|actor,at|Hit{target:1,npc:7,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:Some(if actor==1{300000}else{310000}),own:actor==1,at,skill:17010000,dot:false,amount:100,crit:false,dummy:false};
+ let mut m=Meter::default();m.policy.targets=2;
+ m.party_context(1,2,true,false);
+ m.note(hit(1,1000));m.note(hit(2,1200));
+ m.target_hp(1,700,1000,2000);m.boss_engagement(1,false);m.target_hp(1,1000,1000,3000);
+ m.note(hit(2,4000));assert_eq!(m.snapshot(4000).unwrap()["outcome"],"reset");
+ // Confirmed remote-led pull creates its own attempt and retains real damage.
+ m.boss_engagement(1,true);m.note(hit(2,5000));m.target_hp(1,850,1000,6000);
+ m.note(hit(1,17000));
+ let v=m.snapshot(17000).unwrap();assert_eq!(v["attempt"],2);assert_eq!(v["total"],200);
+ // A capture gap is not a new attempt without authoritative context evidence.
+ m.capture_gap(18000);m.note(Hit{cp:None,..hit(2,19000)});
+ let v=m.snapshot(19000).unwrap();assert_eq!(v["attempt"],2);assert_eq!(v["total"],300);assert_eq!(v["captureIncomplete"],true);
+ assert_eq!(v["rows"].as_array().unwrap().iter().find(|r|r["name"]=="P2").unwrap()["cp"],310000);
+ m.target_dead_at(1,20000);m.party_roster_changed(21000);m.party_context(2,1,true,true);
+ let final_view=m.snapshot(22000).unwrap();assert_eq!(final_view["outcome"],"kill");
+ assert_eq!(final_view["rows"].as_array().unwrap().iter().find(|r|r["name"]=="P2").unwrap()["cp"],310000);
+ // A real context/map reload invalidates all old entity IDs and results.
+ m.capture_gap(23000);m.clear();assert!(m.snapshot(24000).is_none());
+ m.note(hit(1,25000));let fresh=m.snapshot(25000).unwrap();
+ assert_ne!(fresh["id"],final_view["id"]);assert_eq!(fresh["total"],100);assert_eq!(fresh["rows"].as_array().unwrap().len(),1);
+}

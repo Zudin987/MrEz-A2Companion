@@ -216,3 +216,25 @@ fn companion_ludra_map_reload_preserves_roster_identity(){
         assert_eq!(companion_member(&inner,102),Some("Member2"));
     }
 }
+
+#[cfg(test)]
+#[test]
+fn companion_excludes_npc_damage_to_npc(){
+    let s=DataStorage::new();s.enable_companion_mode();s.set_companion_meter(true);
+    s.set_local_player_id(Some(101));s.append_nickname_authoritative(101,"Player");
+    s.note_map_load(600081);s.append_mob(901,2301038);s.register_boss(901);
+    s.append_mob(902,2301030);
+    s.set_companion_meter_policy(&serde_json::json!({"scope":"nearby","targets":"current"}));
+    let hit=|actor,at|{let mut p=ParsedDamagePacket::new();p.set_actor_id(actor);p.set_target_id(901);p.set_skill_code(17010000);p.set_damage(100);p.set_timestamp(at);p};
+    s.append_damage(hit(101,1000));
+    // An attacker classified as a mob must not appear in the player meter,
+    // even if overlapping/stale player identity information is present.
+    {let mut inner=s.inner.write();inner.known_player_ids.insert(902);inner.nickname_storage.insert(902,"Stale identity".into());}
+    s.append_damage(hit(902,1100));
+    assert_eq!(s.companion_meter_snapshot().unwrap()["total"],100);
+    // The underlying resolved owner, not the summon entity itself, determines eligibility.
+    {let mut inner=s.inner.write();inner.summon_storage.insert(903,101);}
+    s.append_damage(hit(903,1200));
+    let v=s.companion_meter_snapshot().unwrap();
+    assert_eq!(v["total"],200);assert_eq!(v["rows"].as_array().unwrap().len(),1);
+}

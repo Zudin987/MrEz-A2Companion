@@ -90,7 +90,7 @@ function renderSkillDiscovery(){
 }
 function applyDiscoveredSkills(mode){
  const list=$("pulse-discovered-skills");if(!list)return;const ids=[...list.querySelectorAll("input:checked")].map(n=>n.value);if(!ids.length){status.textContent="Select at least one discovered skill.";return;}
- const key=mode==="include"?"include":"exclude",existing=String(prefs[key]||"").split(/[,\s;]+/).filter(Boolean),merged=[...new Set([...existing,...ids])];
+ const key=mode==="include"?"include":"exclude",existing=String(prefs[key]||"").split(/[,\s;]+/).filter(Boolean),merged=[...new Set(mode==="include"?ids:[...existing,...ids])];
  prefs=P.simplifyLook({...prefs,[key]:merged.join(",")});prefs.preset="Custom";update();void save(prefs);send();status.textContent=mode==="include"?"Monitoring only the selected skills.":"Selected skills excluded.";
 }
 function update(){
@@ -323,7 +323,7 @@ a2.on("companionPulse",data=>{
  if(skillDiscovery&&Array.isArray(data.hits)){for(const h of data.hits.slice(-128)){if(h.party)continue;const id=Number(h.skill),name=typeof h.name==="string"&&h.name.trim()?h.name.trim():"";if(Number.isSafeInteger(id)&&id>0&&name&&discoveredSkills.size<128)discoveredSkills.set(String(id),name);}renderSkillDiscovery();}
  if((prefs.overlay||prefs.partyMode!=="Off")&&Array.isArray(data.hits)){
   for(const h of data.hits.slice(-128)){
-   if(Number.isFinite(h.amount)&&h.amount>0&&P.freshHit(h,now)&&!h.abyss&&!h.pvp&&(h.party?prefs.partyMode!=="Off"&&h.kind==="damage":prefs.overlay&&P.accepted(h,prefs)))history.push({...h,seq:++seq,received:now});
+   if(Number.isFinite(h.amount)&&h.amount>0&&P.freshHit(h,now)&&(h.party?!h.abyss&&!h.pvp&&prefs.partyMode!=="Off"&&h.kind==="damage":prefs.overlay&&P.accepted(h,prefs)))history.push({...h,seq:++seq,received:now});
   }
   history=retainHistory(history.filter(h=>P.freshHit(h,now)));
  }

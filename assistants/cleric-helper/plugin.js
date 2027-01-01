@@ -38,10 +38,10 @@ async function playSound(){stopSound();const generation=playGeneration;try{
  else{source=ctx.createOscillator();source.type="sine";source.frequency.value=880;gain.gain.setValueAtTime(.12,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.22);source.connect(gain);source.start();source.stop(ctx.currentTime+.24);}
  source.onended=()=>{if(audioContext===ctx){audioContext=null;void ctx.close().catch(()=>{});}};
  }catch(e){if(generation===playGeneration){stopSound();feedback(String(e.message||e));}}}
-function updateEpisodes(allowAudio){if(!ready||!prefs.overlay||!prefs.healEnabled){episodes.clear();return;}const names=new Set();let notify=false;
+function updateEpisodes(allowAudio){if(!ready||!prefs.overlay||!prefs.healEnabled){episodes.clear();return;}const names=new Set();let notify=false;const canNotify=allowAudio&&Date.now()-lastAlert>=4000;
  for(const r of rows){if(typeof r?.name!=="string"||!r.name.trim())continue;const key=r.name;names.add(key);let e=episodes.get(key);if(!e){e={low:false,warned:false};episodes.set(key,e);}if(r.dead===true){e.low=false;e.warned=false;continue;}const hp=r.hpPercent;if(r.dead!==false||!Number.isFinite(hp)||hp<=0||hp>100)continue;
  if(hp>=prefs.healThreshold+5){e.low=false;e.warned=false;}else if(hp<prefs.healThreshold){e.low=true;}
- if(e.low&&prefs.healAudio&&(!prefs.healNearby||r.position===true)&&!e.warned){e.warned=true;if(allowAudio)notify=true;}}
+ if(e.low&&prefs.healAudio&&(!prefs.healNearby||r.position===true)&&!e.warned){if(canNotify){e.warned=true;notify=true;}}}
  for(const key of episodes.keys())if(!names.has(key))episodes.delete(key);
  if(notify&&Date.now()-lastAlert>=4000){lastAlert=Date.now();void playSound();}}
 function displayRows(){return rows.map(r=>{const e=episodes.get(r?.name),hp=r?.hpPercent;if(!prefs.healEnabled||r?.dead!==false||!Number.isFinite(hp)||hp<=0||hp>100||!e?.low)return r;return {...r,heal:true,healBlink:prefs.healBlink};});}
