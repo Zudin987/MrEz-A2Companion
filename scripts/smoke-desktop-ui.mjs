@@ -1581,7 +1581,19 @@ try{
     return loaded.every(faces=>faces.length===1&&faces[0].status==='loaded');
    }),'All six Combat Pulse fonts load offline');
 
-   for(const removed of ['spacing','precision','separator','iconOpacity','iconGap','iconBorder','iconMode','iconSide','criticalScale','weight','italic','overlapMode','maxVisible','groupMs','partySide','partyY','effectTier','distance','critOnly','heavyOnly','hitBreakdown','separateRegions','healing','incoming','abyss','pvp','dot','summon','exclude','minDamage','damageFilter','group','emphasis','glow','effectIntensity','skillName','backMark','iconScale','partySource','partyName','anchorX','anchorY'])assert.equal(await frame.locator('#pulse-'+removed).count(),0,removed);
+   for(const removed of ['spacing','precision','separator','weight','italic','partySide','partyY','hitBreakdown','separateRegions','damageFilter','emphasis','backMark','iconScale','partySource','partyName','anchorX','anchorY'])assert.equal(await frame.locator('#pulse-'+removed).count(),0,removed);
+   const advancedControls=['iconOpacity','iconGap','iconBorder','iconMode','iconSide','criticalScale','overlapMode','maxVisible','groupMs','effectTier','distance','critOnly','heavyOnly','healing','incoming','abyss','pvp','dot','summon','include','exclude','minDamage','group','glow','effectIntensity','skillName','customFont','customFontSize','customIconSize','showDouble','showPerfect','showFront','showBack','showShieldBlock','showParry','showPerfectBlock'];
+   for(const key of advancedControls)assert(await frame.locator('#pulse-'+key).isHidden(),key+' belongs only in Advanced Custom');
+   await frame.getByRole('tab',{name:'Advanced Custom',exact:true}).click();
+   for(const key of advancedControls)assert(await frame.locator('#pulse-'+key).isVisible(),key+' must be accessible in Advanced Custom');
+   assert(await frame.locator('#pulse-discover-skills').isVisible());
+   const iconOpacity=frame.locator('#pulse-iconOpacity'),initialIconOpacity=await iconOpacity.inputValue();
+   await iconOpacity.fill('65');await iconOpacity.dispatchEvent('change');
+   await frame.getByRole('tab',{name:'Personal',exact:true}).click();
+   await frame.getByRole('tab',{name:'Advanced Custom',exact:true}).click();
+   assert.equal(await iconOpacity.inputValue(),'65','Advanced Custom values survive switching tabs');
+   await iconOpacity.fill(initialIconOpacity);await iconOpacity.dispatchEvent('change');
+   await frame.getByRole('tab',{name:'Personal',exact:true}).click();
    assert.equal(await frame.locator('#personal-colors').evaluate(node=>node.open),false,'Custom colors start collapsed');
    await frame.locator('[data-palette="High contrast"]').click();assert(await frame.locator('#pulse-normalColor').isHidden());
    await frame.locator('[data-palette="Custom"]').click();assert(await frame.locator('#pulse-normalColor').isVisible());
@@ -1706,7 +1718,7 @@ try{
    assert.match(await marker.getAttribute("aria-label"),/65% horizontal, 70% vertical/);
    await frame.locator('[data-placement="Dynamic"]').click();
    assert(await frame.locator("#pulse-anchor").isHidden());assert(await frame.locator("#pulse-layout").isVisible());
-   assert.equal(await frame.locator('#pulse-glow').count(),0);
+   assert(await frame.locator('#pulse-glow').isHidden(),'Glow belongs in Advanced Custom');
    await frame.locator('#preview-mode').selectOption('Normal combat');
    await frame.getByRole('tab',{name:'Personal',exact:true}).click();
    assert.equal(await frame.locator('#pulse-emphasis').count(),0);assert(await frame.locator('#pulse-duration').isVisible());

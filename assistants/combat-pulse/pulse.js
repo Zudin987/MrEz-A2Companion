@@ -211,6 +211,8 @@ function simplifyLook(value={}){
  const out=normalize(value);
  // Advanced Custom values must survive every settings edit and save.
  // Keep the original preset defaults, but do not overwrite user-exposed controls.
+ // The retired teammate selector is not an Advanced Custom preference.
+ out.partySource="All party";out.partyName="";out.settingsVersion=3;
  out.emphasis={Precision:34,Impact:62,Ascendant:85}[out.style]??out.emphasis;
  out.tierScale=[-22,0,18,38,58].map(delta=>Math.round(100+delta*out.emphasis/65));
  out.impactShake=out.shakeStrength===0?"Off":"Adaptive";
