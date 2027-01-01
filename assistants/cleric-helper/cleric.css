@@ -1,34 +1,14 @@
 html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
-.hud{display:flex;align-items:center;gap:3px;width:max-content;max-width:100%;height:26px;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important}
+.hud{box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:3px;width:300px;max-width:100%;height:auto;min-height:0;background:rgba(17,22,30,.91)!important;border:1px solid rgba(151,169,192,.28)!important;border-radius:9px!important;padding:6px!important;box-shadow:0 5px 18px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.5)!important;color:#edf2f8}
 .hud[hidden]{display:none!important}
-.tile{box-sizing:border-box;height:24px;min-width:0;max-width:116px;padding:0 6px;display:flex;align-items:center;gap:4px;border:1px solid #8190a365;border-radius:4px;background:transparent;color:#e7edf5;font:600 12px/1.2 "Segoe UI",system-ui,sans-serif;white-space:nowrap}
-.name{min-width:0;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000,0 0 4px #000}
-.mark{flex:0 0 auto;font-size:13px;color:#ff7979;text-shadow:0 1px 3px #000}
+.tile{box-sizing:border-box;min-width:0;min-height:34px;padding:5px 8px;display:grid;grid-template-columns:4px minmax(0,1fr) auto 14px;align-items:center;column-gap:9px;border:1px solid rgba(132,151,176,.18);border-radius:6px;background:rgba(48,58,72,.58);color:#edf2f8;font:600 13px/1.2 "Segoe UI",system-ui,sans-serif;white-space:nowrap}
+.rail{height:23px;width:4px;border-radius:4px;background:#48c98a}
+.name{min-width:0;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000}
+.status{font:700 10px/1.1 "Segoe UI",system-ui,sans-serif;letter-spacing:.035em;color:#aeb9c8;text-align:right}
+.mark{font:800 15px/1 "Segoe UI Symbol","Segoe UI",sans-serif;color:#ff737b;text-align:center;text-shadow:0 1px 3px #000}
 .mark:empty{display:none}
-.tile.range-unknown{border-style:dashed;border-color:#8190a38a}
-.tile.dead{color:#ff7979;border-color:#ba575f}
-.tile.dead.range-unknown{border-color:#ba575f}
-.tile.far{border-color:#f0b35a}
+.tile.far .rail{background:#e6a744}.tile.far .status{color:#f0bd69}
+.tile.dead{background:rgba(104,34,43,.38);border-color:rgba(235,91,103,.55)}.tile.dead .rail{background:#f05c68}.tile.dead .name,.tile.dead .mark{color:#ff858c}.tile.dead .status{color:#ff9ba1}
+.tile.near.dead{border-color:rgba(62,202,132,.75);box-shadow:inset 0 0 0 1px rgba(62,202,132,.12)}.tile.near.dead .rail{background:#42d58b}.tile.near.dead .status{color:#78e5ac}
+.tile.unknown{background:rgba(54,62,74,.48);border-style:dashed}.tile.unknown .rail{background:#7d8999}.tile.unknown .status,.tile.unknown .mark{color:#aeb7c4}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-/* Class-icon indicators only: no redrawn names or text over the game HUD. */
-.hud.native{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;display:block;pointer-events:none}
-.hud.native .tile{position:absolute;max-width:none;min-width:0;border:0;padding:0;display:grid;place-items:center;overflow:visible;container-type:size;--icon-color:#f0b35a;--icon-fill:#a46511a8}
-.hud.native .tile::before{content:"";position:absolute;width:70.71%;height:70.71%;box-sizing:border-box;transform:rotate(45deg);background:var(--icon-fill);border:clamp(1px,.055em,3px) solid var(--icon-color);box-shadow:0 0 3px #000,0 0 4px var(--icon-color);pointer-events:none}
-.hud.native .name{display:none}
-.hud.native .tile.dead{--icon-color:#ff5555;--icon-fill:#a01620bd}
-.hud.native .tile.dead-near{--icon-color:#50e879;--icon-fill:#097c3abf}
-.hud.native .tile.dead.far{--icon-color:#ff5555;--icon-fill:#a01620bd}
-.hud.native .mark{position:relative;z-index:1;font:800 clamp(7px,52cqh,18px)/1 "Segoe UI Symbol","Segoe UI",sans-serif;color:var(--icon-color);text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000;-webkit-text-stroke:.025em #151719}
-.hud.native .tile.res-near .mark{color:#50e879}
-.hud.native.testing:not(.simulated) .tile{--icon-color:#65eddb;--icon-fill:transparent}
-.hud.native .tile.res-near::before{animation:cleric-test-pulse .8s ease-in-out infinite alternate}
-@keyframes cleric-test-pulse{from{opacity:1}to{opacity:.65}}
-@media(prefers-reduced-motion:reduce){.hud.native .tile.res-near::before{animation:none!important}}
-.hud.native.testing .tile::before{border-width:clamp(2px,.07em,4px)}
-
-/* Preserve the simple strip and opacity control; distinguish unknown using the existing dashed border. */
-.hud:not(.native) .tile .name,.hud:not(.native) .mark{text-shadow:0 1px 2px #000,-1px 0 #111820,1px 0 #111820}
-.hud:not(.native) .tile{min-width:0;flex:0 1 auto}
-
-.hud.native .tile[data-distance]:not([data-distance=""])::after{content:attr(data-distance);position:absolute;bottom:5%;left:0;right:0;text-align:center;font:800 clamp(6px,25cqh,11px)/1 "Segoe UI",sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;z-index:2}
-.hud.native .tile[data-distance]:not([data-distance=""]) .mark{transform:translateY(-.1em)}
