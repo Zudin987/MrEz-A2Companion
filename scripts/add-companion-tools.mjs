@@ -5,7 +5,7 @@ import {iconColor} from './icon-palette.mjs';
 import {stageShopVision} from './stage-shop-vision.mjs';
 import {simplifyAssistants} from './simplify-assistants.mjs';
 import {stageCombatIcons} from './combat-icon-pack.mjs';
-import {mergeSkillIcons} from './skill-icon-index.mjs';
+import {mergeSkillIcons,runtimeSkillFiles} from './skill-icon-index.mjs';
 import {buildHistoryContent} from './history-content-catalog.mjs';
 
 const bundle = path.resolve(process.argv[2]);
@@ -87,12 +87,23 @@ const skillIndex=mergeSkillIcons(legacySkillIndex,screenshots,skillCatalog,upstr
 const trackerCatalog=Object.entries(skillCatalog).filter(([id,name])=>/^1[1-9]\d{6}$/.test(id)&&typeof name==='string'&&name.trim()).map(([id,name])=>[Number(id),name]);
 fs.writeFileSync(path.join(cooldownDest,'combo-catalog.js'),'globalThis.CompanionComboCatalog='+JSON.stringify(trackerCatalog)+';\n');
 
-for(const file of new Set([...Object.values(skillIndex.byId),...Object.values(skillIndex.byName),...Object.values(skillIndex.byClassName).flatMap(Object.values),...Object.values(screenshots.byClassName).flatMap(Object.values)])){
+const runtimeSkills=runtimeSkillFiles(skillIndex);
+for(const file of new Set([...runtimeSkills,...Object.values(screenshots.byClassName).flatMap(Object.values)])){
  if(typeof file!=='string'||!/^[A-Za-z0-9_]+\.webp$/.test(file)||!fs.statSync(path.join(skillDir,file)).isFile())throw Error('Missing or invalid local skill icon: '+file);
  const bytes=fs.readFileSync(path.join(skillDir,file));
  if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Invalid WebP: '+file);
 }
 fs.appendFileSync(path.join(meterDir,'combat-icons-data.js'),'globalThis.CompanionSkillIndex='+JSON.stringify(skillIndex)+';\n');
+// The source lookup manifests have already been validated and embedded above.
+// Keep them in the repository, not in either installed assistant.
+for(const file of ['skill-index.json','MrEz_Screenshot_Skill_Lookup.json'])fs.unlinkSync(path.join(skillDir,file));
+// Only reachable artwork ships. Preserve source images for future catalogue refreshes.
+let prunedSkillCount=0, prunedSkillBytes=0;
+for(const file of fs.readdirSync(skillDir)){
+ if(!file.endsWith('.webp')||runtimeSkills.has(file))continue;
+ const target=path.join(skillDir,file);prunedSkillBytes+=fs.statSync(target).size;fs.unlinkSync(target);prunedSkillCount++;
+}
+console.log(`Pruned ${prunedSkillCount} unreachable skill images (${prunedSkillBytes*2} raw bytes across two assistants).`);
 // The floater uses the exact same local icon index as the meter.
 const pulseDir=path.join(bundle,'combat-pulse');
 // Ship only the six approved transparent impact textures.

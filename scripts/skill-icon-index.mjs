@@ -76,3 +76,10 @@ export function mergeSkillIcons(legacy,screenshots,catalog,upstreamIcons={},avai
  }
  return {byId,byName,byClassName,ambiguousNames:ambiguousNames.sort()};
 }
+
+// Runtime consumers resolve through these three maps, plus the named
+// Theostone/Godstone fallback in shared/combat-icons.js. Source manifests
+// are validated separately; unselected source artwork stays in the repository.
+export function runtimeSkillFiles(index){
+ return new Set(['theostone.webp',...Object.values(index.byId),...Object.values(index.byName),...Object.values(index.byClassName).flatMap(Object.values)]);
+}

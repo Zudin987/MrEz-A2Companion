@@ -291,7 +291,12 @@ impl Runtime {
         let interval_changed=self.prefs.interval!=p.interval;
         self.prefs=p;
         self.pending.retain(|(i,_)|self.prefs.allows(i.kind));
-        if !self.prefs.enabled {self.pending.clear();self.probes.clear();}
+        if !self.prefs.enabled {
+            let changed=self.sync(None);
+            self.pending.clear();self.probes.clear();self.seen.clear();
+            self.identity_checked=None;self.last_sound=None;self.repeat_kind=None;
+            return changed|self.tick(now).0;
+        }
         if interval_changed{for a in self.active.iter_mut().chain(self.requests.iter_mut()){a.next=now+Duration::from_secs(self.prefs.interval);}}
         self.tick(now).0
     }
@@ -490,6 +495,7 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
         let Some(id)=terminal_request(op,body) else{return};
         let current=session(app);
         let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+        if !r.prefs.enabled{return;}
         let changed=r.sync(current)|r.resolve_request(id);
         drop(r);
         if changed{render(app)}
@@ -500,6 +506,7 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
     let session=session(app);
     let now=Instant::now();
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+    if !r.prefs.enabled{return;}
     let changed=r.sync(session)|r.expire_requests(server_now());
     let kind=i.kind;
     let refreshed=r.refresh_request(&i);
@@ -525,12 +532,14 @@ pub(super) fn observe(app:&tauri::AppHandle,op:&[u8],body:&[u8]){
 }
 pub(super) fn heartbeat(app:&tauri::AppHandle,connected:bool){
     init(app);
+    if !ENABLED.load(Ordering::Relaxed){return;}
     // No work when idle; once active, existing host heartbeat checks context
     // and schedules repeats without an additional polling loop.
     if runtime().lock().unwrap_or_else(|e|e.into_inner()).session.is_none(){return}
     let s=if connected{session(app)}else{None};
     let now=Instant::now();
     let mut r=runtime().lock().unwrap_or_else(|e|e.into_inner());
+    if !r.prefs.enabled{return;}
     let reset=r.sync(s);
     if reset{tracing::debug!("Party notification session reset cleared visible notifications");}
     let (changed,due)=r.tick(now);
@@ -799,7 +808,7 @@ mod tests{
         assert_eq!(r.tick(now+Duration::from_millis(999)),(false,false));assert_eq!(r.tick(now+Duration::from_secs(1)),(false,true));
         for interval in [3,5]{r.prefs.interval=interval;let mut j=i.clone();j.key[2]+=interval+10;r.active=None;assert!(r.accept(j,now));assert!(!r.tick(now+Duration::from_secs(interval-1)).1);assert!(r.tick(now+Duration::from_secs(interval)).1);}
         assert!(r.sync(None));assert!(r.active.is_none());assert!(r.pending.is_empty());
-        r.sync(Some(local()));assert!(r.accept(i,now));let mut p=r.prefs.clone();p.enabled=false;r.set(p,now);assert!(r.active.is_none());
+        r.sync(Some(local()));assert!(r.accept(i,now));let mut p=r.prefs.clone();p.enabled=false;r.set(p,now);assert!(r.active.is_none());assert!(r.session.is_none());assert!(r.seen.is_empty());assert!(r.pending.is_empty());
     }
     #[test]fn companion_notification_delivery_without_identity(){
         let now=Instant::now();let mut r=Runtime::default();r.sync(Some(local()));

@@ -4,6 +4,9 @@ import path from 'node:path';
 import http from 'node:http';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+const shard=process.env.COMPANION_UI_SHARD||'all';
+assert(['all','shell','assistants','widgets'].includes(shard),'Unknown browser shard: '+shard);
+const runShard=name=>shard==='all'||shard===name;
 const upstream=path.resolve(process.argv[2]),bundle=path.join(upstream,'src-tauri/companion-bundle');
 const require=createRequire(path.join(process.env.COMPANION_UI_TOOLS||upstream,'package.json'));
 const {chromium}=require('playwright');
@@ -42,6 +45,13 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const executablePath=process.env.COMPANION_CHROMIUM_PATH;
 const browser=await chromium.launch({headless:true,...(executablePath ? {executablePath} : {channel:'msedge'})});
 try{
+ const regressionFailures=[];
+ function recordFailure(scope,error){
+  const detail={scope,error:String(error?.stack||error)};
+  regressionFailures.push(detail);console.error("FAIL "+scope+"\n"+detail.error);
+  fs.writeFileSync(path.join(output,'regression-failures.json'),JSON.stringify(regressionFailures,null,2));
+ }
+ if(runShard('shell')){
  // Actual arrangement toolbar in constrained logical viewports (DPI proxy).
  // Native physical monitor placement still needs a Windows multi-monitor test.
  {
@@ -334,10 +344,10 @@ try{
  await shell.locator('#update-install').click();await shell.locator('#software-update-dialog').waitFor();assert.equal(await shell.evaluate(()=>window.testUpdateInstallCalls||0),0);await shell.locator('#software-update-dialog').getByRole('button',{name:'Later'}).click();assert.equal(await shell.evaluate(()=>window.testUpdateInstallCalls||0),0);await shell.locator('#update-install').click();await shell.locator('#software-update-confirm').click();await shell.waitForFunction(()=>window.testUpdateInstallCalls===1&&!document.querySelector('#update-install').disabled);
  assert.equal(await shell.locator('#update-install').getAttribute('title'),'Only Companion restarts; AION 2 can stay open.');
  await shell.locator('#update-unsigned').uncheck();await shell.waitForFunction(()=>!document.querySelector('#update-unsigned').checked&&document.querySelector('#update-install').disabled);
- await shell.evaluate(()=>{window.testGameState='offline';window.testUpdateStatus={phase:'available',message:'Update available',available:'9.0.0',auto:false,gameOpen:false,installable:true,prompt:true,notes:[{where:'Raid Assistant → Voice',change:'Try the new voice.'}]};});
+ await shell.evaluate(()=>{window.testGameState='offline';window.testUpdateStatus={phase:'available',message:'Update available',available:'9.0.0',releaseDate:'2027-01-01',auto:false,gameOpen:false,installable:true,prompt:true,notes:[{where:'Raid Assistant → Voice',change:'Try the new voice.'}]};});
  await shell.locator('#update-reminder').waitFor({state:'visible',timeout:15000});
  await shell.locator('#update-reminder-notes').getByText('Try the new voice.').waitFor();
- assert.equal(await shell.locator('#update-reminder-version').textContent(),'v9.0.0');
+ assert.equal(await shell.locator('#update-reminder-version').textContent(),'v9.0.0 · 1 Jan 2027');
  assert.match(await shell.locator('#update-reminder-current').textContent(),/^v\d+\.\d+\.\d+$/);
  assert(await shell.locator('#update-reminder-now').isVisible());
  assert(await shell.locator('#update-reminder-later').isVisible());
@@ -1399,7 +1409,6 @@ try{
  await shell.locator('#first-skip').click();
  await route('meter');
  assert.equal(await shell.locator('.embedded-panel iframe').count(),0,'Reading a disabled tool must not start it');
- assert.equal(await shell.locator('.embedded-panel iframe').count(),0);
  await freshPage();
  await shell.locator('#first-meter').click();
  await shell.locator('#first-start').waitFor({state:'hidden'});
@@ -1408,6 +1417,8 @@ try{
  assert.deepEqual(shellErrors,[]);
  await shell.context().tracing.stop();
  await shell.close();console.log('PASS shell: ten loaded assistants, enable/disable, all navigation, six viewport widths and Objective keyboard focus');
+ }
+ if(runShard('assistants')){
  // Primary decisions only. Opening a disclosure is one decision.
  // Raid: 11 controls intentionally allow direct Overview, Mechanics, Overlay and Voice tabs.
  // The content-preferences disclosure counts as one primary decision; its eight activity selectors are on demand.
@@ -1422,7 +1433,7 @@ try{
  // one decision per card; nested custom colors and saved looks are on demand.
  // Enforce both a decision budget and a raw visible-control ceiling per channel.
  const budget={'cleric-helper':8,'boss-telegraph':35,'heal-alert':8,'objective-tracker':10,'black-cloud-cards':13,'hidden-cube-radar':11,'event-timers':24,'performance-monitor':10,'dps-meter':17,'combat-pulse':26};
- const counts={},regressionFailures=[];
+ const counts={};
  async function pulseDecisionCount(frame){
   return frame.locator('button:visible, input:visible, select:visible, textarea:visible, summary:visible').evaluateAll(nodes=>{
    const groups=new Set();let standalone=0;
@@ -1435,11 +1446,6 @@ try{
    }
    return standalone+groups.size;
   });
- }
- function recordFailure(scope,error){
-  const detail={scope,error:String(error?.stack||error)};
-  regressionFailures.push(detail);console.error("FAIL "+scope+"\n"+detail.error);
-  fs.writeFileSync(path.join(output,'regression-failures.json'),JSON.stringify(regressionFailures,null,2));
  }
  for(const name of names){
   const page=await browser.newPage({viewport:{width:1200,height:950}});
@@ -1883,6 +1889,8 @@ try{
   finally{await page.close();}
  }
 
+ }
+ if(runShard('widgets')){
  // Real widget pages: feed bounded synthetic snapshots through the same
  // renderer entry point used by native widgets. No real game or capture.
  async function widget(name,tag,width,height,run){
@@ -2768,8 +2776,10 @@ try{
   assert.deepEqual(rgb,[19,141,89,255],id+' sandbox iframe must not paint opaque canvas');
   }catch(error){recordFailure("transparency:"+id,error);}finally{await page.close();}
  }
+ console.log('Completed widget regression cases');
+ }
  assert.equal(regressionFailures.length,0,"Independent browser regressions failed: "+regressionFailures.map(f=>f.scope).join(", "));
- console.log('PASS actual widget previews: raid, Bingo, objective HP, cooldowns, shop badge, full and compact radar, DPS meter.');
+ console.log('PASS browser regression shard: '+shard);
 }catch(error){
  for(const context of browser.contexts()){
   await context.tracing.stop({path:path.join(output,'workspace-failure-trace.zip')}).catch(()=>{});

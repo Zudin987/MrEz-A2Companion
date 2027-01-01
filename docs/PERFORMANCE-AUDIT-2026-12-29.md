@@ -36,3 +36,14 @@ Resource savings are secondary to stable, responsive gameplay. Keep the baseline
 2. On the same PC/settings/build scenario, collect baseline and candidate private memory with `Measure-Companion-Memory.ps1 -Minutes 120 -IntervalSeconds 5 -Scenario mixed -EnforceBudget`, then repeat a crowded Abyss scenario. Record peak/p95, missing-sample count, CPU, GPU and game frame pacing on both builds. 500 MiB is a target, not a guarantee.
 3. Compare standby/tray idle, only DPS enabled, Cleric Helper on/off, crowded Abyss and Ludra/Sanctuary force fights, training dummy party capture (including mid-session restart), and a mixed two-hour session. Verify the combat totals, sample age, missed/critical events, alert delivery, motion and layout against baseline.
 4. Reject any increase in missed/late data or any material visual/latency regression; record the actual performance differences instead of assigning an unmeasured percentage.
+
+### Paired local benchmark
+
+On the same Windows PC and same game/settings, collect a baseline, then install the candidate without changing the settings. Repeat each scenario (idle, raid, abyss, mixed). Example PowerShell commands from the repository root:
+
+```powershell
+.\Measure-Companion-Memory.ps1 -Scenario idle -Minutes 15 -OutputPath "$env:TEMP\companion-idle-base.csv"
+.\Measure-Companion-Memory.ps1 -Scenario idle -Minutes 15 -OutputPath "$env:TEMP\companion-idle-candidate.csv" -BaselineCsv "$env:TEMP\companion-idle-base.csv" -EnforceBudget
+```
+
+Use 120 minutes for mixed/long-session validation. The sampler reports paired peak/p95 private memory and mean/p95 CPU only for sufficient complete observations; it warns about unmatched sample counts. Record game frame pacing/FPS and missed or delayed events separately using the same in-game tooling on both versions. No performance percentage or live pass can be inferred from synthetic browser tests.

@@ -1,37 +1,13 @@
-# Changelog
+# Release notes
 
-Write each release's user-facing changes in `docs/releases/<version>.md` before publication. Also add up to five short, nontechnical highlights in `docs/update-notes.json` under the exact release version: `where` (feature/menu), `change` (what the user will notice). These are shown in the app and signed with the update feed. Never copy technical PR details or private features into this catalog. Existing historical notes are preserved in `docs/release-notes-history.json`. If no dedicated note exists, the release workflow links to the complete comparison with the previous stable release.
+Read the [published releases](https://github.com/Zudin987/MrEz-A2Companion/releases) for the player-facing changes. In Companion, open Settings → Updates to see the same short highlights with release dates.
 
-## 1.16.4
+## Writing future release notes
 
-See [release notes](docs/releases/1.16.4.md) for combat capture reliability, compact party notifications, native Cleric Helper, automatic Hidden Cube navigation, and workspace improvements.
+1. Add one to five short highlights to `docs/update-notes.json` under the exact version. Use `where` for the feature or menu and `change` for what the player will notice.
+2. Add the intended UTC publication date (YYYY-MM-DD) to `docs/release-dates.json`. Confirm it on release day; historical dates come from GitHub publication metadata.
+3. Run `node scripts/update-notes.mjs sync <version>` to generate the matching repository Markdown. Run `node scripts/test-update-notes.mjs` to validate it.
 
-## 1.16.3
+Describe interesting features and controls with enough detail to use them; keep routine fixes, performance improvements and internal cleanup to a simple line. Do not list implementation details, tests, packet identifiers, or PR jargon. Do not claim unverified results. The publishing workflow requires matching notes and a date; it appends the installer safety warning automatically.
 
-See [release notes](docs/releases/1.16.3.md) for combat accuracy, history recovery, December 30 Global compatibility, Abyss timers and HP tracking, optional usage statistics, appearance and assistant reliability.
-
-## 1.16.2
-
-See [release notes](docs/releases/1.16.2.md) for Now Playing, standby settings, Event Timer refinements, encounter history, UI polish and startup reliability.
-
-## 1.15.1
-
-See [release notes](docs/releases/1.15.1.md) for the Ariel siege, Executor and Nahma schedule hotfix.
-
-## 1.15.0
-
-See [release notes](docs/releases/1.15.0.md) for encounter history, recovery, performance and workspace reliability improvements.
-
-## 1.14.3
-
-See [release notes](docs/releases/1.14.3.md) for ping reliability improvements.
-
-## 1.14.2
-
-See [release notes](docs/releases/1.14.2.md) for the Black Cloud hotfix.
-
-## 1.14.1
-
-See [release notes](docs/releases/1.14.1.md).
-
-Historical release notes are maintained in `docs/release-notes-history.json`.
+Older notes are in `docs/release-notes-history.json`. Seven historical versions no longer have a published release record; their dates are explicitly not recorded.

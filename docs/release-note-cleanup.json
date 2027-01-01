@@ -1,5 +1,835 @@
 [
   {
+    "tag": "v1.16.4",
+    "id": 505410340,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.16.4 · 31 Dec 2026\n\n- **DPS Meter:** More reliable party damage and boss resets. The three-dot button opens Companion.\n- **Party Requests:** Smaller cards show class, name, CP, server and a countdown when known.\n- **Cleric Helper:** Class-icon alerts follow more party HUD positions and sizes.\n- **Hidden Cube:** Improved automatic navigation and a separate arrow test.\n- **Event Timers:** Abyss boss icons stay visible for three minutes after their timer.\n\nLive-game testing was still ongoing at release.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.16.3",
+    "id": 504003487,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.16.3 · 30 Dec 2026\n\n- **DPS Meter:** Improved DPS and PvE stats. All Players can show up to 32 players.\n- **Abyss:** One event tab with siege, boss timers and more Middle Abyss boss HP tracking.\n- **Combat History:** More reliable fight recovery and separate Outland PvP results.\n- **Combat Pulse:** New fonts and smoother overlay appearance.\n- **Settings:** One-time usage statistics notice; successful updates are clearer after restart.\n\nLive-game testing was still ongoing at release.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.16.2",
+    "id": 502155832,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.16.2 · 29 Dec 2026\n\n- **Now Playing:** Optional music controls and album art below DPS, PvP and standby. Off by default.\n- **Standby Card:** Simpler background and return-to-standby settings.\n- **Event Timers:** Restored diamond icons and improved readability.\n- **DPS Meter:** Improved party tracking and dungeon history.\n- **Companion:** Improved overlay stability and performance.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.16.1",
+    "id": 500638715,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.16.1 · 28 Dec 2026\n\n- **DPS Meter:** PvE Accuracy, Critical, Ping and FPS share one compact footer.\n- **Appearance:** New animated bar styles and restored soft, rounded Relay bars.\n- **DPS Meter:** Smoother moving bars and numbers.\n- **PvP:** Estimated Abyss assists are separate from official totals.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.16.0",
+    "id": 499705725,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.16.0 · 27 Dec 2026\n\n- **Settings:** Find common controls faster and resize or reset the dashboard without losing fight history.\n- **DPS Meter:** Customize columns, enjoy smoother bars and see a warning when only your damage is available.\n- **Training Dummy:** Improved party tracking.\n- **Boss HP Tracker:** Now focuses on Abyss bosses and Corridor Cores.\n- **Notifications:** Set separate sound volumes for each alert type.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.33",
+    "id": 499320949,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.33 · 27 Dec 2026\n\n- **DPS Meter:** Smoother damage bars, numbers and player ranking changes.\n- **Dynamic Aura:** Fixed animations on the live overlay.\n- **Combat Pulse:** Improved visual effects and performance.\n\n[Technical changes](https://github.com/Zudin987/MrEz-A2Companion/compare/v1.15.32...v1.15.33)\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.32",
+    "id": 499215790,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.32 · 27 Dec 2026\n\n- **DPS Meter:** Improved Abyss assist tracking and boss history.\n- **Combat Pulse:** New styles, stacking, clearer critical hits and adjustable skill icons.\n- **Dynamic Aura:** More animated effects and name styles.\n- **Cleric Helper:** Draggable preview and optional party HUD alignment.\n- **Raid Assistant:** Corrected Deep Sea Pydeon rotation warnings.\n\n[Technical changes](https://github.com/Zudin987/MrEz-A2Companion/compare/v1.15.31...v1.15.32)\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.31",
+    "id": 498427946,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.31 · 26 Dec 2026\n\n- **Party Requests:** Applicants show class and CP in arrival order. Highest known CP gets a gold crown.\n- **Cleric Helper:** Compact transparent party strip with clearer range and death alerts.\n- **Raid Assistant:** Improved Pydeon warnings and enabled Ludra rectangle and tornado callouts.\n- **Updates:** Startup reminder and release history.\n- **Event Timers:** Overlay opacity changed to 50%.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.30",
+    "id": 497038146,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.30 · 25 Dec 2026\n\n- **Cleric Helper:** Clearer health and range indicators, plus improved transparency.\n- **Party Requests:** More reliable notifications and positioning.\n- **Notification Sounds:** Only ready checks repeat by default.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.29",
+    "id": 496408657,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.29 · 24 Dec 2026\n\n- **Party Requests:** Fixed missing or delayed notifications.\n\n[Technical changes](https://github.com/Zudin987/MrEz-A2Companion/compare/v1.15.28...v1.15.29)\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.28",
+    "id": 496377043,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.28 · 24 Dec 2026\n\n- **Cleric Helper:** Added observed health and death indicators to the compact party strip. Range and revival are not yet verified.\n\n[Technical changes](https://github.com/Zudin987/MrEz-A2Companion/compare/v1.15.27...v1.15.28)\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.27",
+    "id": 496219582,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.27 · 24 Dec 2026\n\n- **Cleric Helper:** New optional party roster overlay.\n- **Party Requests:** Alerts appear immediately; class and CP fill in when known.\n\n[Technical changes](https://github.com/Zudin987/MrEz-A2Companion/compare/v1.15.26...v1.15.27)\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.26",
+    "id": 495622192,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.26 · 24 Dec 2026\n\n- **Hidden Cube:** Detect minimaps in different positions and sizes, or calibrate manually.\n- **DPS Meter:** More compact Skill Details.\n- **Black Cloud Shop:** Improved card alignment at different resolutions.\n- **Party Requests:** Clearer names, classes and CP.\n- **PvE Stat Check:** Moved to Experimental.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.25",
+    "id": 492677003,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.25 · 22 Dec 2026\n\n- **Notifications:** New party and dungeon invitations and party-finder join alerts.\n- **Notification Sounds:** Choose from six sounds, adjust volume and preview.\n- **Notification Overlay:** Adjustable repeat intervals, transparency and manual dismiss.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.24",
+    "id": 492407691,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.24 · 22 Dec 2026\n\n- **Raid Assistant:** Four freshly recorded voice packs; Yandere renamed Playful.\n- **Ludra:** Added Rahu stack and jump warning and improved Hard-mode orb warnings.\n- **Solemn Valkan:** Hear which red or blue pillar is targeted.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.23",
+    "id": 491279227,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.23 · 21 Dec 2026\n\n- **Hidden Cube:** More reliable navigation, stopping and optional minimap calibration.\n- **Updates:** See recent release highlights and choose Update now, Later or Skip version when AION 2 is closed.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.22",
+    "id": 490915521,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.22 · 21 Dec 2026\n\n- **Raid Assistant:** New Huss Huss Huss voice.\n- **Hidden Cube:** Automatically recognizes north-up minimaps.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.21",
+    "id": 490829714,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.21 · 21 Dec 2026\n\n- **Raid Assistant:** Improved Season 2 boss warnings and cooldown tracking.\n- **Hidden Cube:** More reliable direction when standing or turning.\n- **Standby Card:** Adjusted overlay transparency.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.20",
+    "id": 490101668,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.20 · 20 Dec 2026\n\n- **Event Timers:** Clearer icons and a move handle that appears only with timers.\n- **Combat Pulse:** Added missing skill icons.\n- **Training Lab:** Simpler practice setup and clearer results.\n- **DPS Meter:** Fixed a briefly duplicated boss HP window.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.19",
+    "id": 490035984,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.19 · 20 Dec 2026\n\n- **DPS Meter:** Boss HP and PvP stats blend into the same overlay.\n- **Abyss Boss HP:** Prioritizes the enemy you attack.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.18",
+    "id": 489978976,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.18 · 20 Dec 2026\n\n- **DPS Meter:** Keep party damage visible after your death and during clear or wipe voting.\n- **Boss HP and PvP:** Integrated into the DPS Meter and standby layout.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.17",
+    "id": 489929478,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.17 · 20 Dec 2026\n\n- **Raid Assistant:** New Sleepy Guardian voice.\n- **Hidden Cube:** Floating navigation arrow with an elevation indicator.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.16",
+    "id": 489755623,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.16 · 20 Dec 2026\n\n- **Combat Tracker:** Color-coded tabs, clearer skill and buff selection, and improved readiness indicators.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.15",
+    "id": 489658265,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.15 · 20 Dec 2026\n\n- **DPS Meter:** Nine refreshed appearance presets, adjustable headers, HP strips and group DPS sizing.\n- **Combat Tracker:** New combos, charge tracking, buff expiry and manual timers.\n- **Hidden Cube:** Improved arrow visibility.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.14",
+    "id": 489619740,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.14 · 20 Dec 2026\n\n- **Raid Assistant:** Improved reliability of boss warnings.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.13",
+    "id": 489249474,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.13 · 19 Dec 2026\n\n- **Combat Pulse:** Cyan hit counts, red CRIT labels and improved party highlights.\n- **Hidden Cube:** More reliable navigation and minimap calibration.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.12",
+    "id": 489020641,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.12 · 19 Dec 2026\n\n- **Settings:** Simpler setup with recommended defaults.\n- **Combat Pulse:** Easier visual settings for glow, effects, shake and skill names.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.11",
+    "id": 488747586,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.11 · 19 Dec 2026\n\n- **Event Timers:** New Minmax Elyos and Asmo presets for recommended field bosses.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.10",
+    "id": 488714673,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.10 · 19 Dec 2026\n\n- **Combat Pulse:** Shows accumulated skill damage and fairer teammate highlights.\n- **DPS Meter:** Refreshed Relay and other presets, clearer CP and boss HP.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.9",
+    "id": 488245700,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.9 · 18 Dec 2026\n\n- **DPS Meter:** Refreshed Relay look, header styles and smoother bars.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.8",
+    "id": 488201129,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.8 · 18 Dec 2026\n\n- **Combat Pulse:** Three new looks and simpler Personal and Party settings.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.7",
+    "id": 488166536,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.7 · 18 Dec 2026\n\n- **Party Pulse:** Clearer teammate names, icons and damage highlights.\n- **Standby Card:** Improved recovery of saved photos.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.6",
+    "id": 488091059,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.6 · 18 Dec 2026\n\n- **Combat Pulse:** Separate movable Personal and Party overlays, each with adjustable animation, size and opacity.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.5",
+    "id": 488002242,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.5 · 18 Dec 2026\n\n- **Hidden Cube:** Improved direction tracking and overlay recovery.\n- **Combat Pulse:** Better teammate highlights and simpler quick styles.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.4",
+    "id": 487798908,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.4 · 18 Dec 2026\n\n- **Combat Pulse:** Shorter damage display duration; your existing appearance settings stay the same.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.3",
+    "id": 487698817,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.3 · 18 Dec 2026\n\n- **Event Timers:** New quick presets and shorter Abyss boss timer.\n- **Combat Pulse:** New Clean Combat position and shorter hit duration.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.2",
+    "id": 487365305,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.2 · 18 Dec 2026\n\n- **Hidden Cube:** Experimental automatic minimap detection and manual calibration.\n- **Black Cloud Shop:** Fixed Brawler skin labels.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.1",
+    "id": 486553768,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.1 · 17 Dec 2026\n\n- **Event Timers:** Corrected Ariel siege, Executor and Nahma schedules.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.15.0",
+    "id": 486423069,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.15.0 · 17 Dec 2026\n\n- **DPS History:** Save up to 1,000 encounters and recover them after restart.\n- **Companion:** Improved overlay, shop and workspace reliability.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.14.3",
+    "id": 486216937,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.14.3 · 17 Dec 2026\n\n- **Performance:** More reliable Ping readings.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.14.2",
+    "id": 486117069,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.14.2 · 17 Dec 2026\n\n- **Black Cloud Shop:** Improved sale badges and filtering.\n\nLive-game testing was still ongoing at release.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.14.1",
+    "id": 486090866,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.14.1 · 17 Dec 2026\n\n- **Companion:** Improved settings and overlay stability.\n- **Black Cloud Shop:** Improved sale filtering.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.14.0",
+    "id": 486026169,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.14.0 · 17 Dec 2026\n\n- **Raid Assistant:** Warnings tell you what to do instead of repeating boss dialogue.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.13.0",
+    "id": 485894987,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.13.0 · 17 Dec 2026\n\n- **DPS Meter:** Improved performance and Skill Details.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.12.3",
+    "id": 485828468,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.12.3 · 17 Dec 2026\n\n- **Raid Assistant:** More Season 2 Transcendence warnings.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.12.2",
+    "id": 485811643,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.12.2 · 17 Dec 2026\n\n- **Black Cloud Shop:** Unified sale overlay and highlighted discounts of 50% or more.\n- **Companion:** Improved overlay sizing and history.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.12.1",
+    "id": 485759473,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.12.1 · 17 Dec 2026\n\n- **Updates:** Update indicators in DPS Meter and standby, plus improved downloads.\n- **Settings:** Simpler assistant controls and better training dummy display.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.12.0",
+    "id": 485343248,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.12.0 · 16 Dec 2026\n\n- **Companion:** Improved performance and stability.\n- **DPS Meter:** Fixed compact CP and protected finished fight results.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.26",
+    "id": 485221752,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.26 · 16 Dec 2026\n\n- **Raid Assistant:** Restored working boss warnings.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.25",
+    "id": 485063288,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.25 · 16 Dec 2026\n\n- **Hidden Cube:** Improved camera-relative arrow and preview.\n- **Combat Pulse:** Clearer major hits and more skill icons.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.24",
+    "id": 484892306,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.24 · 16 Dec 2026\n\n- **Hidden Cube:** New directional navigation.\n- **Combat Pulse:** Improved impact effects and Brawler icons.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.23",
+    "id": 484779722,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.23 · 16 Dec 2026\n\n- **DPS Meter:** Nightmare and Ascension Trial added to the recommended dungeon preset.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.22",
+    "id": 484720824,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.22 · 16 Dec 2026\n\n- **Combat Pulse:** More reliable hits, effects and presets.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.21",
+    "id": 484584007,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.21 · 16 Dec 2026\n\n- **Companion:** Initial Season 2 Global compatibility update.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.20",
+    "id": 484479969,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.20 · 16 Dec 2026\n\n- **Combat Pulse:** Simpler damage display settings.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.19",
+    "id": 484375655,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.19 · 16 Dec 2026\n\n- **Combat Pulse:** New floating damage display.\n- **DPS Meter:** Compact appearance controls.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.18",
+    "id": 484234158,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.18 · 16 Dec 2026\n\n- **DPS Meter:** Refreshed presets and simpler Apply Look controls.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.17",
+    "id": 484205417,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.17 · 16 Dec 2026\n\n- **Standby Card:** Choose displayed readings and average time settings.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.16",
+    "id": 484189133,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.16 · 16 Dec 2026\n\n- **DPS Meter:** Improved boss kill-time and stagger information.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.15",
+    "id": 484170585,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.15 · 16 Dec 2026\n\n- **DPS Meter:** Improved standby, PvP and training dummy displays.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.14",
+    "id": 483441623,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.14 · 15 Dec 2026\n\n- **DPS Meter:** Use your custom standby photo in the combat header.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.13",
+    "id": 483371454,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.13 · 15 Dec 2026\n\n- **DPS Meter:** New Standby Silk theme, quick controls and automatic tracking settings.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.12",
+    "id": 483306312,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.12 · 15 Dec 2026\n\n- **Raid Assistant:** More boss warnings and a Raid Focus overlay.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.11",
+    "id": 483057652,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.11 · 15 Dec 2026\n\n- **DPS Meter:** Better Player Details, performance and skill icons.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.10",
+    "id": 482863919,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.10 · 15 Dec 2026\n\n- **DPS Meter:** New Premium Graphite theme and motion effects.\n- **Black Cloud Shop:** Improved responsiveness in Abyss.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.9",
+    "id": 482750381,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.9 · 15 Dec 2026\n\n- **DPS Meter:** Improved tracking controls, history filters and training dummy info.\n- **Companion:** Refined layouts and updates.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.8",
+    "id": 482026772,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.8 · 14 Dec 2026\n\n- **PvP Tracker:** Personal kill, death and assist tracking starts automatically when observed.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.7",
+    "id": 481864246,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.7 · 14 Dec 2026\n\n- **PvE Stat Check:** Save imported gear between restarts, with last-import date and manual refresh.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.4",
+    "id": 481795808,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.4 · 14 Dec 2026\n\n- **Black Cloud Shop:** Automatic refresh timer detection replaces manual pixel calibration.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.3",
+    "id": 481758523,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.3 · 14 Dec 2026\n\n- **PvE Stat Check:** Reads pet and mount collection ratings automatically when available; manual entry remains.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.2",
+    "id": 481610340,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.2 · 14 Dec 2026\n\n- **DPS Meter:** Redesigned settings and appearance pages with live previews.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.1",
+    "id": 481403407,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.1 · 14 Dec 2026\n\n- **Appearance:** Refined colors, spacing and assistant styles.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.10.0",
+    "id": 481296805,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.10.0 · 14 Dec 2026\n\n- **Companion:** Choose a quick meter setup or your own assistants. Existing choices remain.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.9.6",
+    "id": 481024314,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.9.6 · 14 Dec 2026\n\n- **Black Cloud Shop:** Simpler setup with a visible capture countdown.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.9.4",
+    "id": 480615808,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.9.4 · 13 Dec 2026\n\n- **Experimental:** Updated keyboard compatibility options. Game skill activation remained unverified.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.9.3",
+    "id": 480597966,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.9.3 · 13 Dec 2026\n\n- **Experimental:** Improved keyboard compatibility.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.9.2",
+    "id": 480571854,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.9.2 · 13 Dec 2026\n\n- **Experimental:** Redesigned profiles, rules and controls.\n\nLive-game testing was still ongoing at release.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.9.1",
+    "id": 480546047,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.9.1 · 13 Dec 2026\n\n- **Updates:** Manually update without closing AION 2.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.8.0",
+    "id": 480455187,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.8.0 · 13 Dec 2026\n\n- **Settings:** Quick setup, Ctrl+K settings search and missing overlay help.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.7.2",
+    "id": 480324348,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.7.2 · 13 Dec 2026\n\n- **Training Dummy:** Timed trials show time remaining and stop counting at the cutoff.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.7.1",
+    "id": 480299909,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.7.1 · 13 Dec 2026\n\n- **DPS Meter:** Improved live DPS, hit accuracy and boss enrage predictions.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.7.0",
+    "id": 480209973,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.7.0 · 13 Dec 2026\n\n- **Visuals:** Seven combat and standby presets with automatic profiles.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
+    "tag": "v1.6.0",
+    "id": 480125293,
+    "assets": [
+      "Installer-SHA256.txt",
+      "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
+      "modified-upstream-source.zip"
+    ],
+    "body": "## v1.6.0 · 13 Dec 2026\n\n- **Combat History:** Compare fights, view timelines and observed death recaps.\n- **Combat Tracker:** Optional dungeon party HP and compact cooldown and buff layouts.\n- **Dungeon History:** Local run grouping and anonymous reports.\n\nUnsigned installer. Verify Installer-SHA256.txt; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+  },
+  {
     "tag": "v1.5.3",
     "id": 480069739,
     "assets": [
@@ -7,7 +837,7 @@
       "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Updated default DPS Meter and Event Timer settings.\n- Corrected Asia siege and boss timers.\n- Added dedicated overlay visibility settings with reset and undo.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+    "body": "## v1.5.3 · 13 Dec 2026\n\n- **DPS Meter and Event Timers:** Updated default settings and Asia event times.\n- **Overlay Visibility:** New reset and undo controls.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
   },
   {
     "tag": "v1.5.2",
@@ -17,7 +847,7 @@
       "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Player details stay open across pulls and standby.\n- Added direct crit, miss, resist and skill impact analysis.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+    "body": "## v1.5.2 · 13 Dec 2026\n\n- **Player Details:** Stay open between boss pulls and standby.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
   },
   {
     "tag": "v1.5.1",
@@ -27,7 +857,7 @@
       "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added combat analysis, training sessions, build notes and encounter comparisons.\n- Improved backups, shop profiles and overlay recovery.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+    "body": "## v1.5.1 · 13 Dec 2026\n\n- **DPS Meter:** New combat analysis, training sessions, notes and encounter comparisons.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
   },
   {
     "tag": "v1.4.3",
@@ -37,7 +867,7 @@
       "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added DPS retention, hide delays and standby controls.\n- Added dungeon and raid group DPS versus enrage pace.\n- Fixed Ludra retry tracking and improved navigation.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+    "body": "## v1.4.3 · 12 Dec 2026\n\n- **DPS Meter:** Added result retention, hide delays and standby controls.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
   },
   {
     "tag": "v1.4.1",
@@ -47,7 +877,7 @@
       "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added crit, Double, Perfect, positional and other observed combat statistics.\n- Improved per-skill analysis and training comparisons.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+    "body": "## v1.4.1 · 12 Dec 2026\n\n- **DPS Meter:** Added observed Critical, Double, Perfect and positional hit stats.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
   },
   {
     "tag": "v1.4.0",
@@ -57,7 +887,7 @@
       "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added optional open-world and Abyss PvE tracking.\n- Added target selection, training, personal bests and bounded capture.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
+    "body": "## v1.4.0 · 12 Dec 2026\n\n- **DPS Meter:** Optional open-world and Abyss PvE tracking.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed. Live-game verification pending at release."
   },
   {
     "tag": "v1.3.4",
@@ -67,7 +897,7 @@
       "MrEz-A2Companion-x64-unsigned-opt-in-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Corrected Asia Artifact Siege and Executor start times by five minutes.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
+    "body": "## v1.3.4 · 12 Dec 2026\n\n- **Event Timers:** Corrected Asia siege and Executor start times by five minutes.\n\nUnsigned installer. Verify `Installer-SHA256.txt`; in-app updates require v1.3.3+ and unsigned-update permission. Auto-install also requires AION 2 closed."
   },
   {
     "tag": "v1.3.3",
@@ -77,7 +907,7 @@
       "MrEz-A2Companion-x64-unsigned-manual-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added opt-in unsigned updates for compatible installations.\n- Includes v1.3.2 combat and overlay improvements.\n- Install this version manually once, then enable unsigned updates in Preferences.\n\nUnsigned, manual installation only. Close Companion and AION 2 and verify `Installer-SHA256.txt` before installing."
+    "body": "## v1.3.3 · 12 Dec 2026\n\n- **Updates:** Optional in-app unsigned updates for compatible installations. Install this version manually first.\n\nUnsigned, manual installation only. Close Companion and AION 2 and verify `Installer-SHA256.txt` before installing."
   },
   {
     "tag": "v1.3.1",
@@ -87,7 +917,7 @@
       "MrEz-A2Companion-x64-unsigned-manual-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added workspace backups and layout profiles.\n- Improved settings recovery, history and Abyss memory limits.\n\nUnsigned, manual installation only. Close Companion and AION 2 and verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+    "body": "## v1.3.1 · 12 Dec 2026\n\n- **Workspace:** Added layout profiles and workspace backups.\n\nUnsigned, manual installation only. Close Companion and AION 2 and verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
   },
   {
     "tag": "v1.3.0",
@@ -97,7 +927,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Redesigned navigation, quick setup and overlay arrangement.\n- Added appearance undo and seven-day performance summaries.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+    "body": "## v1.3.0 · 12 Dec 2026\n\n- **Companion:** Redesigned navigation, quick setup and overlay arrangement.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
   },
   {
     "tag": "v1.2.18",
@@ -107,7 +937,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Updated app branding and exit dialog.\n- Preserved saved settings and existing assistant compatibility.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+    "body": "## v1.2.18 · 12 Dec 2026\n\n- **Companion:** Updated branding and exit dialog.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
   },
   {
     "tag": "v1.2.17",
@@ -117,7 +947,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Improved timer caching, idle performance and encounter filters.\n- Added individual history deletion and optional Abyss standby hiding.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+    "body": "## v1.2.17 · 12 Dec 2026\n\n- **Companion:** Improved performance, timers and fight filters.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
   },
   {
     "tag": "v1.2.16",
@@ -127,7 +957,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Simplified settings and navigation.\n- Fixed tracker alerts, checkbox selection and appearance resets.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+    "body": "## v1.2.16 · 12 Dec 2026\n\n- **Settings:** Simpler navigation and controls.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
   },
   {
     "tag": "v1.2.15",
@@ -137,7 +967,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added Black Cloud Shop pixel detection to hide badges during purchases.\n- Calibrate the shop grid and purchase panel in Black Cloud Shop settings.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+    "body": "## v1.2.15 · 12 Dec 2026\n\n- **Black Cloud Shop:** Automatically hides badges during purchases.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
   },
   {
     "tag": "v1.2.14",
@@ -147,7 +977,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added the optional Rounded Combat DPS Meter preset.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+    "body": "## v1.2.14 · 12 Dec 2026\n\n- **DPS Meter:** New optional Rounded Combat preset.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
   },
   {
     "tag": "v1.2.13",
@@ -157,7 +987,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Fixed skill charge tracking and standby photo selection.\n- Improved standby ping readability.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+    "body": "## v1.2.13 · 12 Dec 2026\n\n- **Combat Tracker:** Fixed skill charges.\n- **Standby Card:** Fixed photo selection.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
   },
   {
     "tag": "v1.2.12",
@@ -167,7 +997,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Replaced invitations with the Cooldown & Buff Tracker.\n- Added shared ping/FPS averaging options and fixed DPS Meter layouts and photo cropping.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+    "body": "## v1.2.12 · 12 Dec 2026\n\n- **Combat Tracker:** New cooldown and buff tracker replaces invitations.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
   },
   {
     "tag": "v1.2.11",
@@ -177,7 +1007,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added standby image cropping and customizable DPS bars.\n- Added appearance presets, import/export and reset.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+    "body": "## v1.2.11 · 11 Dec 2026\n\n- **Standby Card:** Crop your background photo.\n- **DPS Meter:** Customize damage bars.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
   },
   {
     "tag": "v1.2.10",
@@ -187,7 +1017,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Improved standby artwork, class icons and hover behavior.\n- Simplified DPS Meter settings and overlay visibility.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+    "body": "## v1.2.10 · 11 Dec 2026\n\n- **Standby Card:** Improved artwork, class icons and hover behavior.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
   },
   {
     "tag": "v1.2.9",
@@ -197,7 +1027,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added compact DPS Meter, standby character card and custom wallpaper.\n- Reordered event timers by nearest countdown.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+    "body": "## v1.2.9 · 11 Dec 2026\n\n- **DPS Meter:** Compact meter, standby character card and custom wallpaper.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
   },
   {
     "tag": "v1.2.8",
@@ -207,7 +1037,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added color-coded performance readings and dedicated DPS Meter tabs.\n- Improved encounter browsing and responsive layout.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+    "body": "## v1.2.8 · 11 Dec 2026\n\n- **Performance:** Color-coded readings.\n- **DPS Meter:** Dedicated settings tabs.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
   },
   {
     "tag": "v1.1.3",
@@ -217,7 +1047,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Enabled Companion updates while AION 2 is running.\n- Older updaters may require closing the game or manual installation.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+    "body": "## v1.1.3 · 11 Dec 2026\n\n- **Updates:** Update Companion while AION 2 is running.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
   },
   {
     "tag": "v1.1.2",
@@ -227,7 +1057,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Fixed updater installation, elevation and error handling.\n- Install manually over the existing app if the old updater fails.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+    "body": "## v1.1.2 · 11 Dec 2026\n\n- **Updates:** Fixed installation and clearer error messages.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
   },
   {
     "tag": "v1.1.1",
@@ -237,7 +1067,7 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- Added regional event and boss timers.\n- Added ping, jitter and FPS histories.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
+    "body": "## v1.1.1 · 11 Dec 2026\n\n- **Event Timers:** New regional event and boss timers.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing. Live-game verification pending at release."
   },
   {
     "tag": "v1.0.0",
@@ -247,6 +1077,6 @@
       "MrEz-A2Companion-x64-setup.exe",
       "modified-upstream-source.zip"
     ],
-    "body": "- First public Windows release.\n- Includes Raid Assistant, Ludra Bingo, offline voices, Objective Overlay, Black Cloud Shop, Hidden Cube and preview invitation alerts.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
+    "body": "## v1.0.0 · 11 Dec 2026\n\n- **Companion:** First public Windows release, including Raid Assistant, Ludra Bingo, offline voices, Boss HP, Black Cloud Shop and Hidden Cube.\n\nUnsigned installer. Verify `Installer-SHA256.txt` before installing."
   }
 ]

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import {runtimeSkillFiles} from './skill-icon-index.mjs';
 
 const bundle = path.resolve(process.argv[2]);
 const read = (id, name) => fs.readFileSync(path.join(bundle, id, name), 'utf8');
@@ -292,6 +293,12 @@ console.log("PASS combat icon lookup: local exact IDs, normalized names, legacy 
 
 // The build must stage the merged index for both the meter and damage floater.
 const mergedIcons=vm.runInNewContext(read("dps-meter","combat-icons-data.js")+"\nCompanionSkillIndex");
+for(const id of ["dps-meter","combat-pulse"]){
+ for(const file of ["skill-index.json","MrEz_Screenshot_Skill_Lookup.json"])assert.equal(fs.existsSync(path.join(bundle,id,"assets","skills",file)),false,"build-only lookup manifest must not ship");
+ const skillDir=path.join(bundle,id,"assets","skills"),referenced=runtimeSkillFiles(mergedIcons);
+ for(const file of referenced)assert.ok(fs.statSync(path.join(skillDir,file)).isFile(),"missing runtime icon "+file);
+ assert.deepEqual(fs.readdirSync(skillDir).filter(file=>file.endsWith(".webp")).sort(),[...referenced].sort(),"only reachable skill images may ship");
+}
 assert.equal(Object.keys(mergedIcons.byClassName).length,9);
 for(const map of Object.values(mergedIcons.byClassName))assert.equal(Object.keys(map).length,35);
 assert(Object.keys(mergedIcons.byId).length>4000);

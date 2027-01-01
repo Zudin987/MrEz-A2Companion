@@ -366,6 +366,7 @@ for (const file of ['companion.html','companion.css','companion.js','companion-i
 const uxSearchIndex=buildSettingsIndex(path.join(upstream,'src-tauri/companion-bundle'));
 prepared.set('public/companion.js',prepared.get('public/companion.js').replace('const staticSettingsIndex=[];', 'const staticSettingsIndex='+JSON.stringify(uxSearchIndex)+';'));
 prepared.set('public/companion.js',prepared.get('public/companion.js').replace('const installedUpdateHistory={};','const installedUpdateHistory='+JSON.stringify(JSON.parse(fs.readFileSync(path.join(root,'docs/update-notes.json'),'utf8')))+';'));
+prepared.set('public/companion.js',prepared.get('public/companion.js').replace('const installedUpdateDates={};','const installedUpdateDates='+JSON.stringify(JSON.parse(fs.readFileSync(path.join(root,'docs/release-dates.json'),'utf8')))+';'));
 prepared.set('public/companion-icon.png',fs.readFileSync(path.join(root,'dashboard/companion-icon.png')));
 // The application shell is independent. Upstream Vite filters public/ to
 // Git-tracked files, which excluded our newly added dashboard in v0.1.1.
@@ -566,7 +567,6 @@ mainApp=replaceFunction(mainApp,'fn seed_companion_plugins(resources:', 'pub fn 
 
 
 mainApp=replaceOnce(mainApp,'            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_connect,\n            #[cfg(feature = "online")]\n            crate::companion_updates::companion_update_disconnect,\n','', 'remove old credential commands');
-mainApp=replaceOnce(mainApp,'            crate::tray::spawn(app.handle());','            crate::tray::spawn(app.handle());\n            crate::plugins::start_companion_objectives(app.handle().clone());','local objectives task');
 prepared.set(appKey,mainApp);
 plugins=prepared.get(pluginPath);
 // The shop must remain visible inside the game menu. Its own lifecycle
@@ -580,18 +580,11 @@ plugins=replaceOnce(plugins,'    Ok(state.app_data_dir.join("plugin-data").join(
 plugins=replaceOnce(plugins,'fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }',[
 'fn plugin_target(_app: &tauri::AppHandle, _id: &str) -> String { "settings".to_string() }',
 '/// Local game HP is delivered independently of HTTP sharing/reporting.',
-'pub(crate) fn start_companion_objectives(app:tauri::AppHandle) {',
-'    tauri::async_runtime::spawn(async move {',
-'        loop {',
-'            tokio::time::sleep(std::time::Duration::from_secs(1)).await;',
-'            if !plugin_on(&app,"objective-tracker") { continue; }',
-'            let Some(state)=app.try_state::<AppState>() else {continue};',
-'            let (map,rows)=state.data_storage.companion_objective_snapshot();',
-'            if rows.is_empty() {continue;}',
-'            let rows:Vec<_>=rows.into_iter().map(|(entity,npc,hp,max,at,encounter)|serde_json::json!({"encounter":encounter,"entity":entity,"npc":npc,"hp":hp,"max":max,"at":at,"name":state.npc_lookup.get_npc_name(npc),"boss":state.npc_lookup.is_boss(npc)&&!state.npc_lookup.is_training_dummy(npc)})).collect();',
-'            emit_plugin(&app,"objective-tracker",serde_json::json!({"plugin":"objective-tracker","event":"companionObjectiveHp","data":{"map":map,"rows":rows,"preferred":state.data_storage.companion_objective_focus(map)}}));',
-'        }',
-'    });',
+'fn companion_objectives_tick(app:&tauri::AppHandle,state:&AppState) {',
+'    let (map,rows)=state.data_storage.companion_objective_snapshot();',
+'    if rows.is_empty() {return;}',
+'    let rows:Vec<_>=rows.into_iter().map(|(entity,npc,hp,max,at,encounter)|serde_json::json!({"encounter":encounter,"entity":entity,"npc":npc,"hp":hp,"max":max,"at":at,"name":state.npc_lookup.get_npc_name(npc),"boss":state.npc_lookup.is_boss(npc)&&!state.npc_lookup.is_training_dummy(npc)})).collect();',
+'    emit_plugin(app,"objective-tracker",serde_json::json!({"plugin":"objective-tracker","event":"companionObjectiveHp","data":{"map":map,"rows":rows,"preferred":state.data_storage.companion_objective_focus(map)}}));',
 '}'
 ].join('\n'),'local HP emit');
 prepared.set(pluginPath,plugins);
@@ -979,7 +972,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  prepared.set(dataPath,data);
  plugins=prepared.get(pluginPath);
  plugins=replaceOnce(plugins,'    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}','    if id=="dps-meter"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_meter(enabled);}}\n    if id=="objective-tracker"{if let Some(state)=app.try_state::<AppState>(){state.data_storage.set_companion_objectives_enabled(enabled);}}','immediate objective shutdown');
- plugins=replaceOnce(plugins,'                            let enabled=plugin_on(&app,"dps-meter");','                            state.data_storage.set_companion_objectives_enabled(plugin_on(&app,"objective-tracker"));\n                            let enabled=plugin_on(&app,"dps-meter");','startup objective gate');
+ plugins=replaceOnce(plugins,'                            let enabled=plugin_on(&app,"dps-meter");','                            let objectives_enabled=plugin_on(&app,"objective-tracker");\n                            state.data_storage.set_companion_objectives_enabled(objectives_enabled);\n                            if objectives_enabled {companion_objectives_tick(&app,&state);}\n                            let enabled=plugin_on(&app,"dps-meter");','startup objective gate');
  prepared.set(pluginPath,plugins);
 
 
@@ -1403,6 +1396,7 @@ settingsSource=replaceOnce(settingsSource,"        let missing = !file_path.exis
             }
         }`,"fresh install visibility defaults");
 settingsSource=replaceOnce(settingsSource,'Ok(text) => serde_json::from_str(&text).unwrap_or_default(),\n                Err(_) => HashMap::new(),','Ok(text) => companion_read_settings(&file_path,&text),\n                Err(_) => companion_recover_settings(&file_path,None),','recover malformed settings');
+settingsSource=replaceOnce(settingsSource,'match std::fs::read_to_string(&file_path) {\n                Ok(text) => companion_read_settings(&file_path,&text),\n                Err(_) => companion_recover_settings(&file_path,None),','match companion_bounded_settings_bytes(&file_path).and_then(|bytes|String::from_utf8(bytes).ok()) {\n                Some(text) => companion_read_settings(&file_path,&text),\n                None => companion_recover_settings(&file_path,None),','bound startup settings read');
 settingsSource=replaceOnce(settingsSource,"        // Migrate from Kotlin app's settings.properties if our settings are empty",`        if !file_path.exists() && values.is_empty() && companion_profile_evidence(&app_data_dir,&file_path){
             values=companion_recover_settings(&file_path,None);
         }
@@ -1411,6 +1405,7 @@ settingsSource=replaceOnce(settingsSource,'    file_path: PathBuf,','    file_pa
 settingsSource=replaceOnce(settingsSource,'        let s = Self {','        let recovery_blocked=values.get("companion.settingsRecovery.v1").is_some_and(|v|v=="blocked");\n        let s = Self {','initialize recovery guard');
 settingsSource=replaceOnce(settingsSource,'                file_path,\n                saving:','                file_path,\n                recovery_blocked,\n                saving:','persist recovery guard');
 settingsSource=replaceOnce(settingsSource,'        let generation = values.generation;','        let generation = values.generation;\n        if self.recovery_blocked {return (generation,Err(io::Error::other("Settings recovery is read-only; preserve the original file first.")));}','guard ordinary writes');
+settingsSource=replaceOnce(settingsSource,'        let result = json.and_then(|json| {','        let result = json.and_then(|json| {\n            if json.len() as u64>COMPANION_SETTINGS_LIMIT{return Err(io::Error::other("Settings exceed the supported size limit."));}','keep settings writes within read limit');
 settingsSource=replaceOnce(settingsSource,'    pub fn set(&self, key: &str, value: &str) -> bool {','    pub fn set(&self, key: &str, value: &str) -> bool {\n        if self.inner.recovery_blocked{return false;}','guard setter');
 settingsSource=replaceOnce(settingsSource,'    pub fn remove(&self, key: &str) {','    pub fn remove(&self, key: &str) {\n        if self.inner.recovery_blocked{return;}','guard removal');
 settingsSource=replaceOnce(settingsSource,'    pub fn clear(&self) {','    pub fn clear(&self) {\n        if self.inner.recovery_blocked{return;}','guard reset');
@@ -1459,6 +1454,7 @@ fn apply_companion_enabled(app: &tauri::AppHandle, id: &str, enabled: bool) {
     if let Some(state)=app.try_state::<AppState>() {
         if id=="dps-meter" {state.data_storage.set_companion_meter(enabled);}
         if id=="objective-tracker" {state.data_storage.set_companion_objectives_enabled(enabled);}
+        if id=="cleric-helper" && !enabled {state.data_storage.companion_cleric_disable();}
     }
     if !enabled {
         widgets::close_all(app,id);
@@ -2236,7 +2232,7 @@ prepared.set(pluginPath,plugins);
  d=replaceOnce(d,'        companion_player_hp(&mut inner,entity_id,hp as i64);','        companion_player_hp(&mut inner,entity_id,hp as i64);\n        companion_cleric_health(&mut inner,entity_id,hp==0);','cleric HP observation');
  d=replaceOnce(d,'        companion_health(&mut inner,entity_id,true);','        companion_cleric_health(&mut inner,entity_id,true);\n        companion_health(&mut inner,entity_id,true);','cleric explicit death observation');
  d=replaceOnce(d,'        let from = inner.current_map_id.replace(map_id);','        inner.companion_cleric_health.clear();\n        inner.cleric_positions.clear();\n        inner.cleric_own_position=None;\n        let from = inner.current_map_id.replace(map_id);','cleric map boundary');
- d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_disable(&self){let mut inner=self.inner.write();if inner.companion_cleric_enabled{inner.companion_cleric_enabled=false;inner.companion_cleric_health.clear();inner.cleric_positions.clear();inner.cleric_own_position=None;}}
+ d=replaceOnce(d,'    pub fn companion_notification_identity(',`    pub fn companion_cleric_disable(&self){if !self.inner.read().companion_cleric_enabled{return;}let mut inner=self.inner.write();if inner.companion_cleric_enabled{inner.companion_cleric_enabled=false;inner.companion_cleric_health=HashMap::new();inner.cleric_positions=HashMap::new();inner.cleric_own_position=None;}}
     pub fn companion_cleric_status(&self,connected:bool)->&'static str{
         let inner=self.inner.read();
         if !connected{return "Waiting for game packet connection"}

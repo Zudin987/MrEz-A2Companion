@@ -6,12 +6,34 @@ param(
     [ValidateRange(100,4000)][double]$BudgetMiB=500,
     [switch]$EnforceBudget,
     [ValidateSet("mixed","idle","abyss","recovery","dummy","raid","shop","details","all-assistants","upgrade")][string]$Scenario="mixed",
-    [string]$OutputPath=(Join-Path ([Environment]::GetFolderPath('Desktop')) ("Companion-memory-"+(Get-Date -Format 'yyyyMMdd-HHmmss')+".csv"))
+    [string]$OutputPath=(Join-Path ([Environment]::GetFolderPath('Desktop')) ("Companion-memory-"+(Get-Date -Format 'yyyyMMdd-HHmmss')+".csv")),
+    [string]$BaselineCsv
 )
 $ErrorActionPreference='Stop'
 if(Test-Path -LiteralPath $OutputPath){throw "Refusing to overwrite $OutputPath"}
 $parent=Split-Path -Parent ([IO.Path]::GetFullPath($OutputPath))
 if(!(Test-Path -LiteralPath $parent -PathType Container)){throw "Output folder does not exist: $parent"}
+# Compare only complete, single-host observations from the same scenario.
+function Get-BenchmarkSummary($rows) {
+    $valid=@($rows | Where-Object {[int]$_.HostCount -eq 1 -and [int]$_.MissingProcessCount -eq 0})
+    if($rows.Count -lt 10 -or $valid.Count -lt [Math]::Ceiling($rows.Count*.95)){throw "Need at least 10 observations and 95% complete single-host samples for a paired comparison."}
+    $memory=@($valid | ForEach-Object {[double]$_.TotalPrivateMB} | Sort-Object)
+    $cpu=@($valid | Where-Object {$null -ne $_.OneCoreCPUPercent -and "$($_.OneCoreCPUPercent)" -ne '' -and [int]$_.CPUComparedProcessCount -gt 0} | ForEach-Object {[double]$_.OneCoreCPUPercent} | Sort-Object)
+    [pscustomobject]@{
+        Count=$valid.Count
+        PeakPrivateMiB=$memory[-1]
+        P95PrivateMiB=$memory[[Math]::Ceiling($memory.Count*.95)-1]
+        MeanOneCoreCPU=if($cpu.Count -ge [Math]::Ceiling(($valid.Count-1)*.95)){[Math]::Round(($cpu | Measure-Object -Average).Average,2)}else{$null}
+        P95OneCoreCPU=if($cpu.Count -ge [Math]::Ceiling(($valid.Count-1)*.95)){$cpu[[Math]::Ceiling($cpu.Count*.95)-1]}else{$null}
+    }
+}
+$baseline=$null
+if($BaselineCsv){
+    $baselineRows=@(Import-Csv -LiteralPath $BaselineCsv)
+    if(!$baselineRows.Count -or @($baselineRows | Where-Object {$_.Scenario -ne $Scenario}).Count){throw "Baseline CSV must use the same scenario: $Scenario"}
+    $baseline=Get-BenchmarkSummary $baselineRows
+}
+$observedRows=[Collections.Generic.List[object]]::new()
 $end=(Get-Date).AddMinutes($Minutes)
 $previousCpu=@{}
 $previousTime=$null
@@ -79,6 +101,7 @@ do {
     }
     $row | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Append
     $observations++
+    if($baseline){$observedRows.Add($row)}
     if($row.HostCount -eq 0){$missingHost++}
     if($row.HostCount -gt 1){$multipleHosts++}
     if($row.HostCount -gt 0){$samples.Add($row)}
@@ -86,6 +109,18 @@ do {
     if((Get-Date) -lt $end){Start-Sleep -Seconds $IntervalSeconds}
 } while((Get-Date) -lt $end)
 Write-Host "Finished. CSV: $OutputPath"
+
+if($baseline){
+    $candidate=Get-BenchmarkSummary @($observedRows.ToArray())
+    if([Math]::Abs($candidate.Count-$baseline.Count) -gt [Math]::Max(2,$baseline.Count*.1)){Write-Warning "Different sample counts; match duration and interval before judging regressions."}
+    Write-Host "Paired comparison (candidate minus baseline; negative is lower):"
+    foreach($metric in @('PeakPrivateMiB','P95PrivateMiB','MeanOneCoreCPU','P95OneCoreCPU')){
+        if($null -ne $baseline.$metric -and $null -ne $candidate.$metric){
+            Write-Host ("{0}: {1} -> {2} (delta {3})" -f $metric,$baseline.$metric,$candidate.$metric,[Math]::Round(($candidate.$metric-$baseline.$metric),2))
+        }else{Write-Host "$metric unavailable (insufficient CPU matches)."}
+    }
+    Write-Host "Use matching game content/settings and record game FPS/frame pacing separately. This sampler does not measure game frame times."
+}
 
 if($samples.Count -gt 0){
     $complete=@($samples | Where-Object {$_.MissingProcessCount -eq 0})

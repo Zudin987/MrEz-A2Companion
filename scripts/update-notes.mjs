@@ -1,30 +1,62 @@
-// User-facing copy is deliberately separate from technical GitHub release notes.
+// Single player-facing catalog for the repository, installed app and signed feed.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-export const catalog=JSON.parse(fs.readFileSync(new URL('../docs/update-notes.json',import.meta.url),'utf8'));
+const url=p=>new URL('../'+p,import.meta.url);
+const read=p=>JSON.parse(fs.readFileSync(url(p),'utf8'));
+export const catalog=read('docs/update-notes.json');
+export const dates=read('docs/release-dates.json');
+const history=read('docs/release-notes-history.json');
+const undated=new Set(['1.10.6','1.10.5','1.9.5','1.9.0','1.4.2','1.3.2','1.2.7']);
+export function validateDate(date){
+ assert(typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date),'Use a UTC date (YYYY-MM-DD)');
+ assert.equal(new Date(date+'T00:00:00Z').toISOString().slice(0,10),date,'Invalid release date');
+ return date;
+}
 export function validateNotes(notes){
- assert(Array.isArray(notes)&&notes.length<=5,'Use at most five short highlights');
+ assert(Array.isArray(notes)&&notes.length>=1&&notes.length<=5,'Use one to five short highlights');
  for(const {where,change} of notes){
-  assert(typeof where==='string'&&where.trim()&&where.length<=64&&!/[\r\n]/.test(where));
-  assert(typeof change==='string'&&change.trim()&&change.length<=140&&!/[\r\n]/.test(change));
+  assert(typeof where==='string'&&where===where.trim()&&where&&where.length<=64&&!/[\r\n]/.test(where));
+  assert(typeof change==='string'&&change===change.trim()&&change&&change.length<=140&&!/[\r\n]/.test(change));
  }
  return notes;
+}
+export function formatDate(date){
+ return date?new Date(validateDate(date)+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Date not recorded';
+}
+export function renderNotes(version){
+ assert.match(version,/^\d+\.\d+\.\d+$/);
+ assert(Object.hasOwn(dates,version),'Missing release date for '+version);
+ return '## v'+version+' · '+formatDate(dates[version])+'\n\n'+validateNotes(catalog[version]).map(n=>'- **'+n.where+':** '+n.change).join('\n');
 }
 for(const [version,notes] of Object.entries(catalog)){
  assert.match(version,/^\d+\.\d+\.\d+$/);
  validateNotes(notes);
+ assert(Object.hasOwn(dates,version),'Missing release date for '+version);
+ if(dates[version]===null)assert(undated.has(version),'Only known undated historical releases may use null: '+version);
+ else validateDate(dates[version]);
 }
-// Every documented release needs in-app highlights; catch missing notes before
-// signed feed generation. Existing previously published installers are immutable.
-const history=JSON.parse(fs.readFileSync(new URL('../docs/release-notes-history.json',import.meta.url),'utf8'));
-const dedicated=fs.readdirSync(new URL('../docs/releases/',import.meta.url)).filter(f=>/^\d+\.\d+\.\d+\.md$/.test(f)).map(f=>f.slice(0,-3));
-for(const version of new Set([...Object.keys(history),...dedicated])){
- assert(catalog[version]?.length,'Missing curated highlights for '+version);
+for(const v of Object.keys(dates))assert(Object.hasOwn(catalog,v),'Date without notes: '+v);
+const command=process.argv[2];
+if(command==='sync'){
+ const version=process.argv[3],notes=renderNotes(version);
+ fs.writeFileSync(url('docs/releases/'+version+'.md'),notes+'\n');
+ if(Object.hasOwn(history,version)){
+  history[version]=notes;
+  fs.writeFileSync(url('docs/release-notes-history.json'),JSON.stringify(history,null,2)+'\n');
+ }
 }
-if(process.argv[2]==='attach'){
- const file=process.argv[3],manifest=JSON.parse(fs.readFileSync(file,'utf8'));
- const notes=catalog[manifest.tag_name.slice(1)];
- if(!notes)console.warn('No curated in-app highlights for '+manifest.tag_name+'; app will show an honest fallback.');
- manifest.notes=validateNotes(notes||[]);
+const dedicated=fs.readdirSync(url('docs/releases/')).filter(f=>/^\d+\.\d+\.\d+\.md$/.test(f)).map(f=>f.slice(0,-3));
+for(const version of Object.keys(catalog))assert(Object.hasOwn(history,version)||dedicated.includes(version),'Missing repository notes: '+version);
+for(const [v,body] of Object.entries(history))assert.equal(body.trim(),renderNotes(v),'History notes differ: '+v);
+for(const v of dedicated)assert.equal(fs.readFileSync(url('docs/releases/'+v+'.md'),'utf8').trim(),renderNotes(v),'Run update-notes.mjs sync '+v);
+if(command==='render'){
+ const v=process.argv[3],date=validateDate(dates[v]);
+ if(process.argv.includes('--today'))assert.equal(date,new Date().toISOString().slice(0,10),'Set the actual UTC publication date and sync the notes before release.');
+ fs.writeFileSync(process.argv[4],renderNotes(v)+'\n');
+}
+if(command==='attach'){
+ const file=process.argv[3],manifest=JSON.parse(fs.readFileSync(file,'utf8')),version=manifest.tag_name.slice(1);
+ manifest.notes=validateNotes(catalog[version]);
+ manifest.release_date=validateDate(dates[version]);
  fs.writeFileSync(file,JSON.stringify(manifest));
 }

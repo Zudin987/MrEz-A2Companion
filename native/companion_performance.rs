@@ -153,6 +153,8 @@ struct Journal {
 }
 
 static JOURNAL: OnceLock<Mutex<Journal>> = OnceLock::new();
+// Only the host heartbeat calls tick; avoid resetting an already-idle journal.
+static TICK_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn journal() -> std::sync::MutexGuard<'static, Journal> {
     JOURNAL.get_or_init(|| Mutex::new(Journal::default()))
@@ -246,11 +248,14 @@ pub(super) fn watch(app: &tauri::AppHandle, game: bool) -> bool {
 pub(super) fn tick(app: &tauri::AppHandle, game: bool, reading: Option<FpsReading>) {
     let Some(state) = app.try_state::<AppState>() else { return; };
     let enabled = super::plugin_on(app, ID);
-    let path = state.app_data_dir.join(FILE);
     if !enabled && !super::plugin_on(app,"dps-meter") {
-        if let Some(lock)=JOURNAL.get(){let mut j=lock.lock().unwrap_or_else(|p|p.into_inner());j.rolling_ping=Rolling::default();j.rolling_fps=Rolling::default();j.rolling_ping_at=None;j.transition=TransitionGate::default();j.live=Value::Null;}
+        if TICK_ACTIVE.swap(false,std::sync::atomic::Ordering::Relaxed) {
+            if let Some(lock)=JOURNAL.get(){let mut j=lock.lock().unwrap_or_else(|p|p.into_inner());j.rolling_ping=Rolling::default();j.rolling_fps=Rolling::default();j.rolling_ping_at=None;j.transition=TransitionGate::default();j.live=Value::Null;}
+        }
         return;
     }
+    TICK_ACTIVE.store(true,std::sync::atomic::Ordering::Relaxed);
+    let path = state.app_data_dir.join(FILE);
     let today = Local::now().date_naive();
     let now = crate::clock::now_ms();
     let ping = game.then(||fresh_game_ping(&state,now)).flatten();
