@@ -116,7 +116,7 @@ class Impact{
 }
 function valid(h){return h&&Number.isFinite(h.amount)&&h.amount>0&&Number.isSafeInteger(h.skill)&&h.skill>=0&&Number.isFinite(h.at);}
 let excludeText,excludeIds=new Set(),includeText,includeIds=new Set();
-function parseSkillIds(text){return new Set(String(text||"").split(/[,\\s;]+/).map(v=>v.trim()).filter(v=>/^\\d+$/.test(v)));}
+function parseSkillIds(text){return new Set(String(text||"").split(/[,\s;]+/).map(v=>v.trim()).filter(v=>/^\d+$/.test(v)));}
 function excluded(skill,text){if(text!==excludeText){excludeText=text;excludeIds=parseSkillIds(text);}return excludeIds.has(String(skill));}
 function included(skill,text){if(text!==includeText){includeText=text;includeIds=parseSkillIds(text);}return !includeIds.size||includeIds.has(String(skill));}
 function accepted(h,p){if(h?.party||!valid(h)||h.abyss&&!p.abyss||h.pvp&&!p.pvp||!included(h.skill,p.include)||excluded(h.skill,p.exclude))return false;if(h.kind==="heal")return p.healing&&p.showHealing&&p.showRecovery&&(!h.dot||p.dot)&&(!h.summon||p.summon);
