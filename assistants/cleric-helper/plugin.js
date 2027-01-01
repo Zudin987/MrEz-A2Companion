@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 let prefs={overlay:false,lock:false,opacity:90},rows=[],ready=false,timer=0,previewTimer=0,previewRequested=false;
 const feedback=s=>{$("feedback").textContent=s;};
-const overlay=Companion.overlay("party",{width:300,height:190},feedback);
+const overlay=Companion.overlay("party",{width:300,height:200},feedback);
 const save=Companion.preference(v=>a2.storage.set("appearance",v),$("save-status"));
 const sampleRows=[{name:"Preview · Ally",position:true,dead:false},{name:"Player A",position:true,dead:false},{name:"Shiro",position:true,dead:true},{name:"Player B",position:false,dead:true},{name:"Player C",position:null,dead:null}];
 function render(){if(!ready)return;overlay(previewTimer?{rows:sampleRows,opacity:prefs.opacity,preview:true}:prefs.overlay&&rows.length?{rows,opacity:prefs.opacity}:null);}
