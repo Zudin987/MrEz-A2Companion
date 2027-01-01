@@ -358,6 +358,20 @@ for (const [stored, expected] of [
 console.log('PASS party panel states, bounded roster, legacy migration, preview and no OCR');
 
 {
+ const p=pluginHarness({overlay:true});await p.flush();
+ const row={name:"Dawink",dead:null,position:true};
+ p.handlers.get("clericRoster")({rows:[row],mapId:600081,inDungeon:true});await p.flush();
+ assert.equal(p.overlayCalls.at(-1).rows[0].name,"Dawink","dungeon party should show");
+ p.handlers.get("clericRoster")({rows:[row],mapId:100,inDungeon:false});await p.flush();
+ assert.equal(p.overlayCalls.at(-1),null,"leaving the dungeon must clear the previous run");
+ p.handlers.get("clericRoster")({rows:[row],mapId:100,inDungeon:false});await p.flush();
+ assert.equal(p.overlayCalls.at(-1),null,"town roster must not resurrect the previous dungeon overlay");
+ p.handlers.get("clericRoster")({rows:[row],mapId:600082,inDungeon:true});await p.flush();
+ assert.equal(p.overlayCalls.at(-1).rows[0].name,"Dawink","entering a new dungeon starts a fresh session");
+}
+
+
+{
  const w=widgetHarness();w.emit({rows:[{name:"A",dead:false,position:true,heal:true,healBlink:true},{name:"B",dead:false,position:false,heal:true},{name:"C",dead:true,position:true,heal:true}]});
  const [a,b,c]=w.hud.children;assert.equal(a.children[2].textContent,"HEAL");assert(a.classList.contains("heal-blink"));assert.equal(b.children[2].textContent,"HEAL · FAR");assert(!b.classList.contains("heal-blink"));assert.match(c.children[2].textContent,/DEAD/);assert(!c.classList.contains("heal"));
 }
