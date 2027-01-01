@@ -473,10 +473,16 @@ console.log("PASS scoped Personal and Party settings search");
 
 // Advanced custom filters and extended display durations are independently configurable.
 {
- const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);
+ const all=P.normalize();assert.equal(all.showDouble,true);assert.equal(all.showBack,true);assert.equal(all.showFrontTag,true);assert.equal(all.frontTagText,"FRONT ATTACK");assert.equal(all.detailStyle,"Badge");
  assert.equal(P.accepted({...hit,double:true},P.normalize({showDouble:false})),false);
  assert.equal(P.accepted({...hit,perfect:true},P.normalize({showPerfect:false})),false);
  assert.equal(P.accepted({...hit,front:true},P.normalize({showFront:false})),false);
+ assert.equal(P.normalize({frontTagText:"  CUSTOM FRONT LABEL  "}).frontTagText,"CUSTOM FRONT LABEL");
+ assert.equal(P.normalize({frontTagText:"x".repeat(80)}).frontTagText.length,24);
+ assert.equal(P.normalize({detailFontSize:500}).detailFontSize,150);
+ assert.equal(P.normalize({detailColor:"url(evil)"}).detailColor,"#d9e7ff");
+ assert.equal(P.normalize({detailPosition:"invalid"}).detailPosition,"Below");
+ assert.equal(P.normalize({detailStyle:"invalid"}).detailStyle,"Badge");
  assert.equal(P.accepted({...hit,back:true},P.normalize({showBack:false})),false);
  assert.equal(P.accepted({...hit,shieldBlock:true},P.normalize({showShieldBlock:false})),false);
  assert.equal(P.accepted({...hit,parry:true},P.normalize({showParry:false})),false);
