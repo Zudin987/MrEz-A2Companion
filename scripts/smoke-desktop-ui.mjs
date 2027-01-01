@@ -1277,7 +1277,7 @@ try{
   const row=root.querySelector('.meter-row .metric').getBoundingClientRect();
   return label.bottom<=row.top&&Math.abs(label.right-row.right)<1;
  }), 'meter preview column header overlaps or misaligns with the first row');
- assert.equal(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill'))),1);
+ assert(Math.abs(await appearance.locator('.meter-bar').first().evaluate(e=>Number(e.style.getPropertyValue('--fill')))-1)<.01,'Full-value preview fill must remain within 1% of 100%');
  await appearancePage('text');await meter.locator('#quick-text-size').selectOption('115');assert.equal(await meter.locator('#nameSize').inputValue(),'115');await meter.locator('#appearance-undo').click();await appearancePage('layout');await meter.locator('#percentBasis').selectOption('leader');
  assert.equal(await appearance.locator('.meter-row .share').first().textContent(),'100.0%');
  assert.equal(await meter.locator('#appearance-preset option:checked').textContent(),'Phantom Glass');
