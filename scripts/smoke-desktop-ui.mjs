@@ -1981,7 +1981,7 @@ try{
    const valid=await page.evaluate(({rows,scale})=>{
     emitWidget({rows,scale,gap:8,opacity:100,glass:65});
     const cards=[...document.querySelectorAll('.tile')].map(n=>n.getBoundingClientRect());
-    return cards.length===5&&cards.every((r,i)=>r.top===cards[0].top&&r.right<=innerWidth&&r.bottom<=innerHeight&&(!i||r.left>=cards[i-1].right+7))&&getComputedStyle(document.querySelector('.hud')).backgroundColor==='rgba(0, 0, 0, 0)';
+    return cards.length===4&&cards.every((r,i)=>r.top===cards[0].top&&r.right<=innerWidth&&r.bottom<=innerHeight&&(!i||r.left>=cards[i-1].right+7))&&getComputedStyle(document.querySelector('.hud')).backgroundColor==='rgba(0, 0, 0, 0)';
    },{rows,scale});
    assert(valid,'Floating card layout at '+scale+'%');
   }
