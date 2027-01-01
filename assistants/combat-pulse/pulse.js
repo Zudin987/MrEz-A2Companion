@@ -121,7 +121,7 @@ function excluded(skill,text){if(text!==excludeText){excludeText=text;excludeIds
 function included(skill,text){if(text!==includeText){includeText=text;includeIds=parseSkillIds(text);}return !includeIds.size||includeIds.has(String(skill));}
 function accepted(h,p){if(h?.party||!valid(h)||h.abyss&&!p.abyss||h.pvp&&!p.pvp||!included(h.skill,p.include)||excluded(h.skill,p.exclude))return false;if(h.kind==="heal")return p.healing&&p.showHealing&&p.showRecovery&&(!h.dot||p.dot)&&(!h.summon||p.summon);
  if(h.kind==="incoming")return p.incoming&&p.showIncoming;
- if(h.kind!=="damage"&&h.kind!=="heal"&&h.kind!=="incoming")return p.showMisc;
+ if(h.kind!=null&&h.kind!=="damage")return p.showMisc;
  if(h.crit===true&&!p.showCritical||h.crit===false&&!p.showNormal)return false;
  if(h.double===true&&!p.showDouble||h.perfect===true&&!p.showPerfect||h.front===true&&!p.showFront||h.back===true&&!p.showBack)return false;
  if(h.shieldBlock===true&&!p.showShieldBlock||h.parry===true&&!p.showParry||h.perfectBlock===true&&!p.showPerfectBlock)return false;
