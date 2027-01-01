@@ -264,6 +264,12 @@ try{
  const pulseSearch=shell.locator('.embedded-panel:visible').frameLocator('iframe');
  await pulseSearch.locator('body[data-pulse-ready="true"]').waitFor();
  await pulseSearch.locator('#pulse-shakeStrength:focus').waitFor({state:'visible'});
+ await shell.locator('#quick-open').click();await shell.locator('#quick-query').fill('advanced custom grouping window');
+ await shell.locator('#quick-results [aria-selected=true]').filter({hasText:'Grouping window'}).waitFor();
+ await shell.locator('#quick-query').press('Enter');
+ await pulseSearch.locator('#pulse-groupMs:focus').waitFor({state:'visible'});
+ assert.equal(await pulseSearch.getByRole('tab',{name:'Layout',exact:true}).getAttribute('aria-selected'),'true','Search must reveal nested Pulse category');
+
  await route('performance');
  assert.equal(await shell.locator('#performance .assistant-tools').count(),0,'Overflow actions must be removed');await shell.getByRole('button',{name:'Test Ping & FPS',exact:true}).click();
  await shell.locator('.embedded-panel:visible').frameLocator('iframe').locator('#performance-preview .ux-direct-title').waitFor();
@@ -1582,15 +1588,28 @@ try{
    }),'All six Combat Pulse fonts load offline');
 
    for(const removed of ['spacing','precision','separator','weight','italic','partySide','partyY','hitBreakdown','separateRegions','damageFilter','emphasis','backMark','iconScale','partySource','partyName','anchorX','anchorY'])assert.equal(await frame.locator('#pulse-'+removed).count(),0,removed);
-   const advancedControls=['iconOpacity','iconGap','iconBorder','iconMode','iconSide','criticalScale','overlapMode','maxVisible','groupMs','effectTier','distance','critOnly','heavyOnly','healing','incoming','abyss','pvp','dot','summon','include','exclude','minDamage','group','glow','effectIntensity','skillName','customFont','customFontSize','customIconSize','showDouble','showPerfect','showFront','showBack','showShieldBlock','showParry','showPerfectBlock'];
-   for(const key of advancedControls)assert(await frame.locator('#pulse-'+key).isHidden(),key+' belongs only in Advanced Custom');
+   const advancedCategories={"Appearance":["customFont","customFontSize","skillName","criticalFont","criticalScale","criticalWeight","criticalMark","criticalLife","iconMode","customIconSize","iconSide","iconShape","iconOpacity","iconGap","iconBorder"],"Hit filters":["showNormal","showCritical","showDouble","showPerfect","showFront","showBack","showShieldBlock","showParry","showPerfectBlock","showDot","showSummon","showHealing","showIncoming","showRecovery","showMisc"],"Damage sources":["minDamage","critOnly","heavyOnly","dot","summon","healing","incoming","abyss","pvp"],"Skills":["include","exclude"],"Animation":["motion","heavyMotion","speed","distance","effectTier","effectIntensity","glow","fadeIn","hold","fadeOut"],"Layout":["regionWidth","regionHeight","maxVisible","gap","group","groupMs","overlapMode"]};
+   const advancedControls=Object.values(advancedCategories).flat();
+   assert.equal(advancedControls.length,58);
+   for(const key of advancedControls){assert.equal(await frame.locator('#pulse-'+key).count(),1,key+' must have one owner');assert(await frame.locator('#pulse-'+key).isHidden(),key+' belongs only in Advanced Custom');}
    await frame.getByRole('tab',{name:'Advanced Custom',exact:true}).click();
-   for(const key of advancedControls)assert(await frame.locator('#pulse-'+key).isVisible(),key+' must be accessible in Advanced Custom');
-   assert(await frame.locator('#pulse-discover-skills').isVisible());
+   const categoryNav=frame.getByRole('tablist',{name:'Advanced Custom categories'});
+   assert.deepEqual(await categoryNav.getByRole('tab').allTextContents(),Object.keys(advancedCategories));
+   for(const [category,keys] of Object.entries(advancedCategories)){
+    await categoryNav.getByRole('tab',{name:category,exact:true}).click();
+    assert.equal(await categoryNav.getByRole('tab',{name:category,exact:true}).getAttribute('aria-selected'),'true');
+    for(const key of advancedControls)assert.equal(await frame.locator('#pulse-'+key).isVisible(),keys.includes(key),category+': '+key);
+    assert.equal(await frame.locator('#pulse-discover-skills').isVisible(),category==='Skills');
+   }
+   await categoryNav.getByRole('tab',{name:'Layout',exact:true}).press('Home');
+   assert.equal(await categoryNav.getByRole('tab',{name:'Appearance',exact:true}).getAttribute('aria-selected'),'true');
    const iconOpacity=frame.locator('#pulse-iconOpacity'),initialIconOpacity=await iconOpacity.inputValue();
    await iconOpacity.fill('65');await iconOpacity.dispatchEvent('change');
+   await categoryNav.getByRole('tab',{name:'Animation',exact:true}).click();
    await frame.getByRole('tab',{name:'Personal',exact:true}).click();
    await frame.getByRole('tab',{name:'Advanced Custom',exact:true}).click();
+   assert.equal(await categoryNav.getByRole('tab',{name:'Animation',exact:true}).getAttribute('aria-selected'),'true','Remember last category');
+   await categoryNav.getByRole('tab',{name:'Appearance',exact:true}).click();
    assert.equal(await iconOpacity.inputValue(),'65','Advanced Custom values survive switching tabs');
    await iconOpacity.fill(initialIconOpacity);await iconOpacity.dispatchEvent('change');
    await frame.getByRole('tab',{name:'Personal',exact:true}).click();

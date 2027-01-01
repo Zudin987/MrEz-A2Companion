@@ -39,9 +39,26 @@ const schema={
 const groups={
  Personal:[["Overlay","Unlock to move or resize either overlay.",["overlay","lock"]],["Appearance","",["font","format","scale","opacity","colorTheme","normalColor","criticalColor","strongColor","heavyColor"]],["Behavior","",["displayMode","layout","duration","stackSpacing","transition","showRate"]],["Animation","",["shakeStrength","effect"]]],
  Party:[["Overlay","Unlock to move or resize either overlay.",["partyEnabled","partyLock"]],["Appearance","",["partyFont","partyFormat","partyScale","partyOpacity","partyColorTheme","partyNormalColor","partyCriticalColor"]],["Behavior","Highlights from confirmed teammates in supported instanced PvE.",["partyMode"]],["Animation","",["partyShake","partyMotion"]]],
- "Advanced Custom":[["Typography & icons","Fine-tune typeface, number scale and skill artwork independently.",["customFont","customFontSize","customIconSize","iconMode","iconSide","iconShape","iconOpacity","iconGap","iconBorder","skillName","criticalMark","criticalFont","criticalScale","criticalWeight","criticalLife"]],["Combat event filters","Disable only the event classes you do not want. Positional and proc filters apply when capture identifies that flag; unclassified hits remain visible.",["showNormal","showCritical","showDouble","showPerfect","showFront","showBack","showShieldBlock","showParry","showPerfectBlock","showDot","showSummon","showHealing","showIncoming","showRecovery","showMisc"]],["Damage sources & skill lists","Optionally monitor only selected skill IDs, or exclude specific skills. Separate IDs with commas, spaces or new lines. Exclusions take priority.",["minDamage","critOnly","heavyOnly","dot","summon","healing","incoming","abyss","pvp","include","exclude"]],["Motion & effects","Tune animation behavior, intensity and timing.",["motion","heavyMotion","effectTier","glow","effectIntensity","speed","distance","fadeIn","fadeOut","hold"]],["Layout & grouping","Control the display area, stacking and hit aggregation.",["regionWidth","regionHeight","gap","maxVisible","group","groupMs","overlapMode"]]],
+ "Advanced Custom":[
+  ["Damage text","",["customFont","customFontSize","skillName"]],
+  ["Critical hits","",["criticalFont","criticalScale","criticalWeight","criticalMark","criticalLife"]],
+  ["Skill icons","",["iconMode","customIconSize","iconSide","iconShape","iconOpacity","iconGap","iconBorder"]],
+  ["Attack types","Flags apply when identified by capture; unclassified hits remain visible.",["showNormal","showCritical","showDouble","showPerfect","showFront","showBack"]],
+  ["Defensive events","",["showShieldBlock","showParry","showPerfectBlock"]],
+  ["Other combat events","",["showDot","showSummon","showHealing","showIncoming","showRecovery","showMisc"]],
+  ["Damage threshold","",["minDamage","critOnly","heavyOnly"]],
+  ["Source eligibility","Choose which sources are eligible before hit-type filters are applied.",["dot","summon","healing","incoming"]],
+  ["Combat areas","",["abyss","pvp"]],
+  ["Skill discovery & lists","Discover skills by name or enter IDs manually. Separate IDs with commas, spaces or new lines. Exclusions take priority.",["include","exclude"]],
+  ["Motion style","",["motion","heavyMotion","speed","distance"]],
+  ["Impact effects","",["effectTier","effectIntensity","glow"]],
+  ["Timing","",["fadeIn","hold","fadeOut"]],
+  ["Display area","",["regionWidth","regionHeight","maxVisible","gap"]],
+  ["Grouping & overlap","",["group","groupMs","overlapMode"]]
+ ],
  Shared:[["Accessibility","Applies to both overlays.",["reducedMotion"]]]
 };
+const advancedCategories=[["Appearance",["Damage text","Critical hits","Skill icons"]],["Hit filters",["Attack types","Defensive events","Other combat events"]],["Damage sources",["Damage threshold","Source eligibility","Combat areas"]],["Skills",["Skill discovery & lists"]],["Animation",["Motion style","Impact effects","Timing"]],["Layout",["Display area","Grouping & overlap"]]];
 const styleSummary={Precision:"Single hit · minimal",Impact:"Punchy · electric",Ascendant:"Layered · cinematic","Combat Flow":"Vertical stack"};
 const notes={partyMode:"Important hits and skill totals",reducedMotion:"Gentle transitions without shake or impact art."};
 const placementLabels={"Dynamic":["Dynamic","Floating numbers"],"Fixed — Replace":["Fixed","Replace last hit"],"Fixed — Accumulate":["Accumulate","Combine damage"],"Fixed — Stack":["Stack","Vertical history"]};
@@ -144,6 +161,22 @@ function control(parent,spec){
 
 }
 function group(parent,title,description){const section=document.createElement("section"),h=document.createElement("h3"),p=document.createElement("p"),grid=document.createElement("div");section.className="pulse-group";section.dataset.controls="true";h.textContent=title;p.textContent=description;grid.className="pulse-settings";section.append(h);if(description)section.append(p);section.append(grid);parent.append(section);return grid;}
+// Category navigation is presentation-only: controls stay mounted and retain their original IDs.
+function advancedNavigation(parent){
+ const nav=document.createElement("nav"),body=document.createElement("div"),destinations=new Map(),entries=[];
+ nav.className="pulse-advanced-nav";nav.setAttribute("role","tablist");nav.setAttribute("aria-label","Advanced Custom categories");
+ body.className="pulse-advanced-body";
+ const select=i=>{for(const [index,{button,pane}] of entries.entries()){const active=index===i;button.setAttribute("aria-selected",String(active));button.tabIndex=active?0:-1;pane.hidden=!active;}};
+ for(const [index,[label,titles]] of advancedCategories.entries()){
+  const button=document.createElement("button"),pane=document.createElement("section");
+  button.type="button";button.id="pulse-advanced-tab-"+index;button.textContent=label;button.setAttribute("role","tab");button.setAttribute("aria-controls","pulse-advanced-panel-"+index);
+  pane.id="pulse-advanced-panel-"+index;pane.className="pulse-advanced-category";pane.setAttribute("role","tabpanel");pane.setAttribute("aria-labelledby",button.id);
+  entries.push({button,pane});nav.append(button);body.append(pane);for(const title of titles)destinations.set(title,pane);
+  button.onclick=()=>select(index);
+  button.onkeydown=e=>{const delta=e.key==="ArrowRight"||e.key==="ArrowDown"?1:e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:0;if(!delta&&!["Home","End"].includes(e.key))return;e.preventDefault();const next=e.key==="Home"?0:e.key==="End"?entries.length-1:(index+delta+entries.length)%entries.length;select(next);entries[next].button.focus();};
+ }
+ parent.append(nav,body);select(0);return destinations;
+}
 function tab(name){if(activeTab!==name)document.querySelector(".pulse-editor").scrollTop=0;editingAnchor=false;activeTab=name;for(const [n,p] of panels)p.hidden=n!==name;for(const b of document.querySelectorAll(".pulse-tabs [role=tab]")){const on=b.dataset.tab===name;b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;}syncPreviewVisibility();engine.clear();clearPreviewQueue();if(ready)syncPreview();}
 function applyLook(name){
  if(!ready)return;editingAnchor=false;
@@ -165,9 +198,10 @@ for(const [index,name] of tabs.entries()){
  const b=document.createElement("button");b.type="button";b.dataset.tab=name;b.id="pulse-tab-"+index;b.setAttribute("role","tab");b.setAttribute("aria-controls","pulse-panel-"+index);b.textContent=name;b.onclick=()=>tab(name);b.onkeydown=e=>{const delta=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(!delta&&!["Home","End"].includes(e.key))return;e.preventDefault();const i=e.key==="Home"?0:e.key==="End"?tabs.length-1:(index+delta+tabs.length)%tabs.length;tab(tabs[i]);$("pulse-tab-"+i).focus();};document.querySelector(".pulse-tabs").append(b);
  const section=document.createElement("section");section.id="pulse-panel-"+index;section.className="pulse-panel";section.setAttribute("role","tabpanel");section.setAttribute("aria-labelledby",b.id);
  const specs=new Map(Object.values(schema).flat().map(s=>[s[0],s]));
+ const destinations=name==="Advanced Custom"?advancedNavigation(section):null;
  for(const [title,description,keys] of groups[name]){
-  const grid=group(section,title,description);
-  if(title==="Damage sources & skill lists"&&name==="Advanced Custom"){
+  const grid=group(destinations?.get(title)||section,title,description);
+  if(title==="Skill discovery & lists"&&name==="Advanced Custom"){
    const box=document.createElement("div"),intro=document.createElement("p"),actions=document.createElement("div"),start=document.createElement("button"),stop=document.createElement("button"),list=document.createElement("div"),apply=document.createElement("button"),exclude=document.createElement("button"),clear=document.createElement("button");
    box.className="pulse-skill-discovery";intro.textContent="Record skills you actually use in AION 2. Their names appear here automatically; you never need to know their IDs.";
    actions.className="pulse-custom-row";start.type=stop.type=apply.type=exclude.type=clear.type="button";start.id="pulse-discover-skills";stop.id="pulse-stop-discovery";list.id="pulse-discovered-skills";list.className="pulse-discovered-skills";
