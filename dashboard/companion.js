@@ -467,7 +467,7 @@ function nav(tab){
  for(const sheet of document.querySelectorAll(".ux-side-sheet[open],.assistant-tools[open]"))sheet.open=false;
  const main=$("workspace-content");
  scrollPositions.set(activeTab,main.scrollTop);
- activeTab=tab;pveTabEpoch++;if(tab==="pve-stat")void pveRefresh();else if(pveCurrent||pveBaseline)pveClear();
+ activeTab=tab;pveTabEpoch++;if(tab==="pve-stat")void pveRefresh();else if(pveCurrent||pveBaseline)pveClear();syncFrames();
  try{localStorage.setItem("mrez.workspace.lastPage",tab)}catch{}
  for(const b of document.querySelectorAll(".rail nav button[data-tab]"))b.toggleAttribute("aria-current",b===target);
  for(const b of shortcuts.querySelectorAll("button")){if(b.dataset.shortcut===tab)b.setAttribute("aria-current","location");else b.removeAttribute("aria-current");}
@@ -631,6 +631,18 @@ function syncVisibility(){
   const open=entry.spec.tab===activeTab||(integrated&&id==="objective-tracker");
   const active=!workspaceHidden&&!document.hidden&&open;
   entry.container.hidden=!open;shown||=open;
+  if(open){
+   clearTimeout(entry.unloadTimer);entry.unloadTimer=0;
+  }else if(!entry.unloadTimer){
+   // Settings iframes are not gameplay overlays. Retire an inactive editor
+   // after a grace period; its preferences are persisted by the assistant.
+   entry.unloadTimer=setTimeout(()=>{
+    entry.unloadTimer=0;
+    if(frames.get(id)!==entry||entry.spec.tab===activeTab||(id==="objective-tracker"&&activeTab==="meter"&&bossSettingsActive))return;
+    entry.frame.destroy();entry.container.remove();frames.delete(id);
+    assistantReports.delete(id);assistantReportTimes.delete(id);
+   },60000);
+  }
   if(entry.visible!==active){entry.visible=active;entry.frame.deliver("visible",active);}
  }
  stage.hidden=!shown;
@@ -641,17 +653,19 @@ window.addEventListener("message",event=>{
  const next=event.data.visible===true;
  if(next&&activeTab!=="meter")return;
  if(next===bossSettingsActive)return;
- bossSettingsActive=next;syncVisibility();
+ bossSettingsActive=next;if(next)syncFrames();syncVisibility();
  if(next&&activeTab==="meter"&&pendingBossTask){const task=pendingBossTask;pendingBossTask=null;const target=frames.get("objective-tracker");target?.container.querySelector("iframe")?.focus({preventScroll:true});target?.frame.deliver("companionTask",task);}
 });
 const startupRetries=new Map();
-window.addEventListener("pagehide",()=>{for(const entry of frames.values())clearTimeout(entry.retryTimer);},{once:true});
+window.addEventListener("pagehide",()=>{for(const entry of frames.values()){clearTimeout(entry.retryTimer);clearTimeout(entry.unloadTimer)}},{once:true});
 function syncFrames(){
  if(!invoke||!loaded||typeof window.createPluginFrame!=="function")return;
  for(const s of specs){
   const old=frames.get(s.id);
-  if(!enabled(s.id)){startupRetries.delete(s.id);if(old){clearTimeout(old.retryTimer);old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);assistantReportTimes.delete(s.id);continue}
+  if(!enabled(s.id)){startupRetries.delete(s.id);if(old){clearTimeout(old.retryTimer);clearTimeout(old.unloadTimer);old.frame.destroy();old.container.remove();frames.delete(s.id)}assistantReports.delete(s.id);assistantReportTimes.delete(s.id);continue}
   if(old)continue;
+  const integrated=s.id==="objective-tracker"&&activeTab==="meter"&&bossSettingsActive&&enabled("dps-meter");
+  if(s.tab!==activeTab&&!integrated)continue;
   const container=make("div","embedded-panel"),loading=make("p","loading","Loading assistant controls…");
   loading.setAttribute("role","status");
   container.dataset.assistant=s.id;container.hidden=s.tab!==activeTab;container.append(loading);$("assistant-stage").append(container);
