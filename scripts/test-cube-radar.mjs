@@ -89,10 +89,10 @@ export async function testCubeRadar(bundle) {
  now+=7000;assert.equal(m.snapshot().targets[0].distance,10);assert.equal(m.snapshot().positionOld,true);
  m.inventory({name:'Test',serverId:1});assert.equal(m.snapshot().targets.length,1);
  record('map-position',{map:7});assert.equal(m.snapshot().targets[0].distance,10);
- now+=54000;assert.equal(m.snapshot().targets.length,1);assert.equal(m.snapshot().targets[0].distance,undefined);
+ now+=54000;assert.equal(m.snapshot().targets.length,1);assert.equal(m.snapshot().targets[0].distance,10);assert.equal(m.snapshot().positionOld,true);assert.ok(m.snapshot().positionUntil>now,"stationary last-known radar never resets on packet silence");
  record('own-cast-position',{kind:2,actor:1,target:1,...point()});assert.equal(m.snapshot().targets[0].distance,10);
  now+=200;record('own-cast-position',{kind:2,actor:1,target:1,...point(10150)});
- now+=6001;assert.equal(m.snapshot().targets[0].distance,undefined);
+ now+=6001;assert.ok(Number.isFinite(m.snapshot().targets[0].distance));assert.equal(m.snapshot().positionOld,true,"moving fix expires for guidance but remains last known");
  record('cube-remove',{object:1,reason:4});assert.equal(m.snapshot().targets.length,0);
  record('cube-spawn',spawn(),now-1);assert.equal(m.snapshot().targets.length,0);
  now+=1;record('cube-spawn',spawn());assert.equal(m.snapshot().targets.length,1);
@@ -226,17 +226,17 @@ export async function testCubeRadar(bundle) {
  select.handlers.get('click')();await advance(5000);nodes.get('cube-cancel-region').handlers.get('click')();
  assert.equal(stored.get('cube-minimap-config').region,manual.join(','),'cancel preserves last region');
  cameraConfidence=.1;event('decoded:map-position',{map:7,...point()},{at:now});event('decoded:cube-spawn',spawn(3),{at:now});
- await advance(3600);assert.ok(lastNavigation?.positionOld,'weak cone retains only last-known guidance');assert.equal(nav.guidance(lastNavigation,lastNavigation.heading,now).mode,'North up');
+ await advance(3600);assert.ok(lastNavigation?.positionOld,'weak cone retains only last-known guidance');assert.equal(nav.guidance(lastNavigation,lastNavigation.heading,now).mode,'Direction paused');
  assert.equal(captureRegions.at(-1).join(','),manual.join(','),'Missing heading alone must not discard a correctly centered manual region');
  assert.match(nodes.get('cube-detection-status').textContent,/minimap verified.*waiting for camera evidence/);
  event('decoded:own-cast-position',{kind:2,actor:1,target:1,...point()},{at:now});
  event('decoded:own-heading-turn',{entity:1,yaw:word(0)},{at:now});await advance(100);
- assert.ok(lastNavigation?.heading.character,'Verified character heading works without a camera heading');
+ assert.ok(lastNavigation?.v4,'V4 retains neutral guidance without a camera heading');assert.equal(nav.guidance(lastNavigation,lastNavigation.heading,now).paused,true);
  assert.equal(lastNavigation.heading.camera,null);
  const beforeLiveTest=captures;testArrow.handlers.get('click')();await advance(300);
  assert.equal(lastNavigation?.preview,true);assert.ok(captures>beforeLiveTest,'Live capture continues during independent preview');
  testArrow.handlers.get('click')();await advance(100);
- assert.ok(lastNavigation?.heading.character&&!lastNavigation.preview,'Stopping preview resumes live guidance');
+ assert.ok(lastNavigation?.v4&&!lastNavigation.preview,'Stopping preview resumes live guidance');
  // Actual geometry loss must automatically replace the invalid hint.
  markerVisible=false;locatedRegion=[50,80,100,180];await advance(3800);
  assert.ok(captureRegions.some(r=>r.join(',')==='0,0,1000,1000'),'Geometry loss restarts full discovery');
