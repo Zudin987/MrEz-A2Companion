@@ -443,7 +443,7 @@ function renderer(stage,resolveIcon){
    if(k<=0||k>limit){remove(a);continue;}
    const half=a.height*a.peak*k/2;
    a.slide?.cancel();a.slide=null;
-   a.x=anchor.x;a.y=first?clamp(anchor.y,half+5,bottom-half):bottom-half;
+   a.x=anchor.x;a.y=bottom-half;
    a.extent=k;a.el.style.left=a.x+"px";a.el.style.top=a.y+"px";a.el.style.scale=String(k);
    bottom=a.y-half-gap;first=false;
    a.rect=sweptRect(a.x,a.y,a.width*k,a.height*k,[[0,0]],a.peak);
@@ -543,7 +543,7 @@ function renderer(stage,resolveIcon){
    const points=[[0,0],[0,0],[0,0]],cx=anchor.x;
    const bottom=hh-footerHeight(p,hh)-5;
    const half=(height*peak+10<=bottom?height:labelHeight)*peak/2;
-   const cy=stack?clamp(anchor.y,half+5,bottom-half):anchor.y;
+   const cy=stack?bottom-half:anchor.y;
    const fits=(ww,hhit)=>cx-ww*peak/2>=3&&cx+ww*peak/2<=w-3&&cy-hhit*peak/2>=3&&cy+hhit*peak/2<=hh-3;
    const noArt=!fits(width,height);if(noArt&&!fits(labelWidth,labelHeight)){suppressed++;return false;}
    const fixedWidth=noArt?labelWidth:width,fixedHeight=noArt?labelHeight:height;
