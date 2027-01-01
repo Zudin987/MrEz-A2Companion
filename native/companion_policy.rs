@@ -19,6 +19,10 @@ fn raid(map: i32) -> bool {
         610062 | 610010..=610019 | 610020..=610023 | 610070..=610073 |
         200003 | 600001 | 600002 | 600004 | 600011 | 600012 | 600013 | 600021 | 600022 | 600023 | 600031 | 600032 | 600033 | 600041 | 600042 | 600071 | 600072 | 600073 | 600091 | 600092 | 600093 | 600121 | 600122 | 600123 | 600131 | 600132 | 600133 | 600141 | 600142 | 600143 | 600144 | 600145 | 600146 | 610044)
 }
+/// Unknown and supported encounter maps must retain the warm callout renderer.
+pub fn callout_retirement_allowed(map: Option<i32>) -> bool {
+    map.is_some_and(|m| m > 0 && !raid(m))
+}
 fn abyss(map: i32) -> bool { matches!(map, 20..=23) }
 pub fn allows(plugin: &str, decoder: &str, map: Option<i32>) -> bool {
     match plugin {
@@ -96,6 +100,15 @@ pub fn raid_decode_diagnostics() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn callout_retirement_only_on_confirmed_non_raid_maps() {
+        assert!(!callout_retirement_allowed(None));
+        assert!(!callout_retirement_allowed(Some(0)));
+        for map in [600081,600082,600083,620011,620021,620022,610010,610023,600122,610044] {
+            assert!(!callout_retirement_allowed(Some(map)), "map {map}");
+        }
+        for map in [20,1010,600084] { assert!(callout_retirement_allowed(Some(map))); }
+    }
     #[test] fn raid_diagnostic_counts_only_the_outcome_recorded() {
         let counts = RaidDecodeCounts::new();
         counts.record(RaidDecodeResult::MapDenied);
