@@ -173,7 +173,8 @@ const available={prompt:true,available:'1.15.23',gameOpen:false,notes:[{where:'R
 ui.renderUpdateContent(available);
 assert.equal(field('update-reminder').hidden,false);
 assert.equal(field('update-reminder-current').textContent,'v1.15.22');
-assert.equal(field('update-reminder-version').textContent,'v1.15.23');
+assert.equal(field('update-reminder-version').textContent,'v1.15.23 · 21 Dec 2026');
+ui.renderUpdateContent({...available,releaseDate:'2027-01-01'});assert.equal(field('update-reminder-version').textContent,'v1.15.23 · 1 Jan 2027');
 assert.equal(field('update-reminder-notes').children[0].children[0].textContent,'Raid Assistant → Voice');
 ui.renderUpdateContent({...available,gameOpen:true});assert.equal(field('update-reminder').hidden,true);
 ui.renderUpdateContent({...available,prompt:false});assert.equal(field('update-reminder').hidden,true);
