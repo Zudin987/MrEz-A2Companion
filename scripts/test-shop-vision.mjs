@@ -33,7 +33,6 @@ for(const rect of [{x:0,y:0,width:1280,height:720},{x:0,y:0,width:1920,height:10
   assert.equal(vision.classify(shopFrame("purchase",rect,anchor)),"purchase");
  }
 }
-assert.equal(grid.predictedAnchors({x:118*1.4,y:35*1.4,w:182*1.4,h:16*1.4}),null,'reject card geometry outside the normalized capture');
 for(const mode of ["closed","generic","blank","unfocused"])assert.equal(vision.classify(shopFrame(mode)),"unknown");
 assert.equal(vision.classify({rect:{x:0,y:0,width:1920,height:1080},colors:Array(960).fill(0)}),"unknown");
 // Actual timer crops averaged to 32 x 6 and quantized to 16 colors.
@@ -117,6 +116,7 @@ for(const proportion of [.55,.7,.85,1,1.2]){
  assert(predicted&&predicted.length===10,'card anchors at UI proportion '+proportion);
  assert(predicted.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)&&x>=30&&x<=769&&y>=45&&y<=405),'card geometry at UI proportion '+proportion);
 }
+assert.equal(grid.predictedAnchors({x:118*1.4,y:35*1.4,w:182*1.4,h:16*1.4}),null,'reject card geometry outside the normalized capture');
 for(const d of [10,20,30,49,50,70]){assert.equal(grid.discount({discount:d}).value,d);assert.equal(grid.discount({discount:d}).featured,d>=50);}
 for(const card of [{discount:0},{discount:50,soldOut:true},{discount:101},{discount:"50"},{}])assert.equal(grid.discount(card),null);
 const model={dpi:1,points:points.map(([x,y])=>({x,y})),ownedFrame:{offsetX:24,offsetY:171,shade:{width:228,height:350,badgeX:24,badgeY:171,badgeWidth:195}}};
