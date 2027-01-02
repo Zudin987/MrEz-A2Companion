@@ -267,6 +267,10 @@ console.log('PASS floating marker direction, proximity, bounds and heading wrap'
  assert.match(source,/cube-nav__symbol cube-nav__nearby/,"nearby has a distinct non-directional symbol");
  assert.match(source,/cube-nav__symbol cube-nav__paused/,"paused has a distinct non-directional symbol");
  assert.match(source,/Finding path|Almost there/,"navigation status copy is friendly and concise");
+ assert.match(source,/data-state=above[^\n]*data-state=below[^\n]*#c4acf5/,"vertical guidance uses lavender");
+ assert.match(source,/transform-origin:50% 50%/,"sticker rotates around a fixed pivot");
+ assert.match(source,/document\.documentElement\.style\.background="transparent"/,"root remains transparent");
+ assert.match(source,/prefers-reduced-motion:reduce/,"color transitions respect reduced motion");
 }
 console.log('PASS frameless sticker navigation styling and friendly status copy');
 
@@ -576,3 +580,28 @@ console.log('PASS multiscale discovery, ultrawide/4:3, offset center, ambiguous 
   track.reset();assert.equal(track.choose([],600),null);
  }
  console.log('PASS V4 camera-only guidance, neutral loss, close/elevation and multi-frame target lock');
+
+ // Vertical priority is a world-height cue, never inferred from camera pitch.
+ {
+  const base={v4:true,east:0,north:10,height:-20,until:now+5000,freshUntil:now+4000,heightUntil:now+1000};
+  for(const yaw of [0,45,90,180,270,359]){
+   const camera={camera:{degrees:yaw,until:now+3000}};
+   const low=N.guidance(base,camera,now),high=N.guidance({...base,height:20},camera,now);
+   assert.equal(low.angle,180);assert.equal(low.verticalOnly,true);assert.equal(N.presentation(low).state,'below');
+   assert.equal(high.angle,0);assert.equal(high.verticalOnly,true);assert.equal(N.presentation(high).state,'above');
+  }
+  assert.equal(N.guidance(base,{},now).angle,180,'trusted vertical direction does not require camera yaw');
+  const far=N.guidance({...base,north:40}, {camera:{degrees:0,until:now+3000}},now);
+  assert.equal(far.verticalOnly,false);assert.equal(far.angle,0,'far cube still uses horizontal bearing');
+  assert.equal(N.presentation(far).elevation,'↓ 20 m below');
+  const expired=N.guidance(base,{camera:{degrees:90,until:now+3000}},now+1001);
+  assert.equal(expired.height,null);assert.equal(expired.verticalOnly,false);assert.equal(expired.angle,270);
+  const uncertain=N.guidance({...base,error:8}, {},now);
+  assert.equal(uncertain.paused,true);assert.equal(uncertain.verticalOnly,false);
+  const noZ=N.guidance({...base,north:1,heightUnknown:true}, {},now);
+  assert.equal(N.presentation(noZ).state,'paused','unknown height must never claim nearby arrival');
+  const track=N.cubeTargetTracker(),choices=[{id:'below',east:0,north:4,distance:4,height:-30},{id:'level',east:0,north:10,distance:10,height:0}];
+  assert.equal(track.choose(choices,1,true).id,'level','rank by 3D distance when height is fresh');
+  track.reset();assert.equal(track.choose(choices,1,false).id,'below','fall back to horizontal distance without fresh altitude');
+  console.log('PASS vertical priority, independent height expiry, uncertain arrival and 3D target selection');
+ }
