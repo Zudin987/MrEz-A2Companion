@@ -36,6 +36,11 @@ for(const [name,opcode,skip] of keyframes){
  manifest.permissions.push('decoder:'+name);
  manifest.decoders.push({name,opcode,self:'entity',immediate:true,fields:[{name:'entity',type:'varint'},{name:'flags',type:'u8'},...(skip?[{type:'skip:'+skip}]:[]),...['x','y','z'].map(name=>({name,type:'u32'})),...(name==='own-relocation'?[{name:'yaw',type:'u32'}]:[])]});
 }
+// Identical already-supported cast layout, but native identity gate binds the target, not the caster.
+const cast=manifest.decoders.find(d=>d.name==='own-cast-position');
+if(!cast||!['actor','target','kind','x','y','z'].every(name=>cast.fields?.some(f=>f.name===name)))throw Error('Missing validated cast position layout');
+const targetCast={...cast,name:'own-target-cast-position',self:'target',immediate:true};
+manifest.permissions.push('decoder:'+targetCast.name);manifest.decoders.push(targetCast);
 const headings=[
  {name:'own-heading-turn',opcode:'4E 36',self:'entity',immediate:true,fields:[{name:'entity',type:'varint'},{name:'yaw',type:'u32'},{type:'skip:5'}]},
  {name:'own-heading-dodge',opcode:'02 38',self:'entity',immediate:true,fields:[{name:'entity',type:'varint'},{name:'castFlags',type:'u8'},{name:'skill',type:'u32'},{type:'skip:1'},{name:'targetFlags',type:'u8'},{name:'target',type:'varint'},{name:'yaw',type:'u32'}]},
@@ -61,16 +66,19 @@ edit(cube,'index.html',s=>{s=once(s,'<script src="panel.js"></script>','<script 
  return s.replace(appearance,m=>'<details id="radar-display-fine-tuning"><summary>Size &amp; opacity</summary>'+m+"<details id=\"cube-waypoint-preview\" hidden><summary>Modern waypoint preview (not live)</summary><p>Simulated camera only. Live waypoint navigation requires a verified camera pose and game viewport. Your radar and legacy compass are unchanged.</p><div data-viewport style=\"position:relative;height:210px;min-width:0;overflow:hidden;border-radius:10px;background:linear-gradient(160deg,#35535d,#182b28);pointer-events:none\"><div style=\"position:absolute;inset:50% 0 0;background:linear-gradient(145deg,#31473e,#172a23);clip-path:polygon(0 36%,23% 2%,42% 41%,70% 10%,100% 35%,100% 100%,0 100%)\"></div><div style=\"position:absolute;left:50%;top:70%;width:2px;height:10px;background:#c2d9d4;opacity:.6\"></div></div><label>Camera rotation <input data-yaw type=\"range\" min=\"-180\" max=\"180\" value=\"60\" style=\"width:100%\"></label><label>Camera pitch <input data-pitch type=\"range\" min=\"-65\" max=\"65\" value=\"0\" style=\"width:100%\"></label><label><input data-distance-toggle type=\"checkbox\" checked> Distance</label> <label><input data-elevation-toggle type=\"checkbox\" checked> Elevation</label><p data-status aria-live=\"polite\"></p></details>"+'</details>');});
 edit(cube,'panel.js',s=>{
  // Retain the isolated cube_panel model above this startup boundary.
+ // The host's self:target gate has already verified the local entity. Reuse
+ // exactly the existing self-cast coordinate validation; reject duplicate self casts.
+ s=once(s,'    function record(type, data, meta) {','    function record(type, data, meta) {\n      if(type==="own-target-cast-position"){if(data?.kind!==2||!Number.isSafeInteger(data.actor)||!Number.isSafeInteger(data.target)||data.actor<=0||data.target<=0||data.actor===data.target)return false;type="own-cast-position";data={...data,actor:data.target};}');
  s=once(s,'const real=window.a2;','const real=window.a2;\n'+engine+'\n;\n');
  const ownFixes=keyframes.map(([name])=>JSON.stringify(name)).join(', ');
  s=once(s,'"map-position", "teleport-position"\n  ]);','"map-position", "teleport-position", '+ownFixes+'\n  ]);');
- s=once(s,'"own-cast-position", "own-buff-position", "own-buff-position-b"])','"own-cast-position", "own-buff-position", "own-buff-position-b", '+ownFixes+', '+headings.map(d=>JSON.stringify(d.name)).join(', ')+'])');
+ s=once(s,'"own-cast-position", "own-buff-position", "own-buff-position-b"])','"own-cast-position", "own-target-cast-position", "own-buff-position", "own-buff-position-b", '+ownFixes+', '+headings.map(d=>JSON.stringify(d.name)).join(', ')+'])');
  // Leave localPosition to assistant-lifecycle.mjs, which applies the canonical
  // stale-position guard after this stage. Rewriting it here breaks that strict anchor.
  s=once(s,'return { running, paused, targets, travelHeading, projection, keys, blocked,','return { running, paused, targets, travelHeading, projection, keys, blocked, positionUntil:localPosition?position.at+POSITION_AGE:null, headingUntil:travelHeading!==null?position.at+TRAVEL_HEADING_AGE:null,');
  s=once(s,'const widgetName = "radar";',`const widgetName = "radar";
   const navigation=DirectionNavigation.controller(a2);
-  const navSelector=DirectionNavigation.cubeTargetTracker();
+  const navSelector=DirectionNavigation.cubeTargetTracker(),ringTracker=DirectionNavigation.cubeRingTracker();
   let arrowTestUntil=0,arrowTestTimer=null,discoveryUntil=0;
   const arrowTest=document.getElementById("cube-test-navigation");
   function stopArrowTest(){arrowTestUntil=0;clearTimeout(arrowTestTimer);arrowTestTimer=null;arrowTest.textContent="Test navigation arrow";arrowTest.setAttribute("aria-pressed","false");setText("cube-navigation-test-status","");}
@@ -253,15 +261,18 @@ edit(cube,'panel.js',s=>{
   function refreshNavigation(state=model.snapshot()){
     if(navDisposed)return;
     const navActive=preferences.enabled&&state.running&&!state.paused;
-    if(!navActive){navSelector.reset();if(!preferences.enabled&&calibrating){clearTimeout(centerTimer);centerTimer=null;navEpoch++;clearPicker();calibrating=false;centerButton.disabled=selectButton.disabled=false;}}
-    const target=navActive?navSelector.choose(state.targets,state.visualEstimate?.at??state.positionFix?.at,Boolean(state.positionFix&&Date.now()-state.positionFix.at<1500)):null;
-    announceProximity(target,state);
+    if(!navActive){navSelector.reset();ringTracker.reset();if(!preferences.enabled&&calibrating){clearTimeout(centerTimer);centerTimer=null;navEpoch++;clearPicker();calibrating=false;centerButton.disabled=selectButton.disabled=false;}}
     const now=Date.now(),rawAge=state.positionFix?now-state.positionFix.at:Infinity;
     const visual=state.visualEstimate;
+    const ringCandidate=navActive&&navEnabled&&!calibrating?ringTracker.observe(state.targets,state.positionFix,now):null;
+    const ring=!visual&&rawAge>=1500&&ringCandidate?.until>now?ringCandidate:null;
+    const target=navActive?navSelector.choose(state.targets,state.visualEstimate?.at??state.positionFix?.at,Boolean(state.positionFix&&rawAge<1500)):null;
+    announceProximity(target,state);
+    const guided=ring&&target?.spot&&!target.uncertain?{...target,east:(target.spot.x-ring.x)/100,north:(ring.y-target.spot.y)/100}:target;
     const cameraFresh=camera?.until>now&&now-cameraEvidenceAt<=CAMERA_FRESH_MS;
     const offset=northCorrection==="auto"?(terrain.orientation()??0):Number(northCorrection);
     const worldCamera=cameraFresh?{degrees:DirectionNavigation.norm(camera.degrees+offset),until:Math.min(camera.until,cameraEvidenceAt+CAMERA_FRESH_MS)}:null;
-    const positioned=!calibrating&&navActive&&navEnabled&&target&&state.positionUntil>now;
+    const positioned=!calibrating&&navActive&&navEnabled&&guided&&(ring?.until??state.positionUntil)>now;
     // Retain a neutral guide during bounded position or camera loss; no reference switching.
 
     // Camera orientation belongs to the camera, not the position stream.
@@ -269,7 +280,7 @@ edit(cube,'panel.js',s=>{
     // when game/assistant is inactive. One in-flight capture, no frame backlog.
     sampleCamera(!!(navActive&&((navEnabled&&state.targets.length)||discoveryUntil>now)),target?.distance);
     if(panelVisible){
-      const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":manualRejected&&!autoRegion?"Manual region unverified · searching automatically":!state.targets.length?"Watching for cubes":!target?"Waiting for reliable cube coordinates":target.uncertain||!visual&&rawAge>1500?"Last known position · direction paused":!worldCamera?"Reacquiring camera · distance only":visual&&target.distance<=visual.error?"Inside estimated cube area · close-range cue":visual?"Estimated player position · terrain tracking":"Confirmed player position · camera tracking";
+      const status=!navEnabled?"Direction compass disabled":regionInput.value.trim()&&!region?"Invalid override · searching automatically":manualRejected&&!autoRegion?"Manual region unverified · searching automatically":!state.targets.length?"Watching for cubes":!target?"Waiting for reliable cube coordinates":ring?"Estimated horizontal position · visibility boundaries":target.uncertain||!visual&&rawAge>1500?"Last known position · direction paused":!worldCamera?"Reacquiring camera · distance only":visual&&target.distance<=visual.error?"Inside estimated cube area · close-range cue":visual?"Estimated player position · terrain tracking":"Confirmed player position · camera tracking";
       const d=terrain.diagnostics();setText("cube-position-debug","Position age: "+(Number.isFinite(rawAge)?Math.max(0,Math.round(rawAge))+" ms":"unknown")+" · terrain "+(d.calibrated?"calibrated":"learning")+" · matches "+d.samples+" / rejected "+d.rejected+" · corrections "+d.corrections+" · capture "+(captureInterval&&now-lastCaptureAt<1000?(1000/captureInterval).toFixed(1)+" Hz / "+captureLatency+" ms":"waiting")+" · heading "+headingMethod);
       const roi=(!manualRejected&&region)||autoRegion;
       setText("cube-detection-status",roi?((!manualRejected&&region)?"Manual hint":"Automatic region")+" · "+roi.join(", ")+" · "+(regionVerified?"minimap verified":"verifying minimap")+" · "+(cameraFresh?"camera verified":"waiting for camera evidence"):calibration.pending()?"HUD anchors found · confirming geometry":discoveryUntil>now?"Searching entire game client (12-second test)":"No verified minimap region");
@@ -277,7 +288,7 @@ edit(cube,'panel.js',s=>{
       setText("cube-position-sources",state.positionSources.map(s=>s.source+": "+s.count+" fixes · "+Math.max(0,Math.round(now-s.at))+" ms ago").join("\\n")||"Waiting for position events");
     }
     if(arrowTestUntil>now){navigation.update({east:24,north:36,height:8,until:arrowTestUntil,freshUntil:arrowTestUntil,heading:{camera:{degrees:0,until:arrowTestUntil}},preview:true});return;}
-    navigation.update(positioned?{v4:true,closeRange:target.closeRange,east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,estimated:Boolean(visual),heightUnknown:rawAge>=1500,heightUntil:state.positionFix?state.positionFix.at+1500:null,error:visual?.error,uncertain:target.uncertain,requireCamera:true,projection:null,heading:{camera:worldCamera}}:null);
+    navigation.update(positioned?{v4:true,closeRange:target.closeRange,east:guided.east,north:guided.north,height:ring?null:guided.height,until:ring?.until??state.positionUntil,freshUntil:ring?.until??state.positionFreshUntil,positionOld:!ring&&state.positionOld,estimated:Boolean(visual||ring),heightUnknown:Boolean(ring)||rawAge>=1500,heightUntil:state.positionFix?state.positionFix.at+1500:null,error:ring?.error??visual?.error,uncertain:guided.uncertain,requireCamera:true,projection:null,heading:{camera:worldCamera}}:null);
   }
   window.addEventListener("pagehide",()=>{navDisposed=true;stopArrowTest();navigation.update(null);discoveryUntil=0;navEpoch++;resetTerrain();cameraProcessor.close();clearTimeout(navTimer);clearTimeout(centerTimer);clearPicker();},{once:true});
   const historyClear=document.getElementById("cube-clear-history");
@@ -321,10 +332,10 @@ edit(cube,'panel.js',s=>{
       refreshNavigation(state);
       try {`);
  s=once(s,'    if (name !== widgetName) return;','    if(name==="navigation"){if(data?.ready)navigation.ready();return;}\n    if (name !== widgetName) return;');
- s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
- s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
- s=once(s,'if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());','if(name==="teleport-position"&&changed){viewRevision++;camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();navEpoch++;}\n      if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());');
- s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();spoken.clear();navEpoch++; }');
+ s=once(s,'viewRevision++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {','viewRevision++; camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();ringTracker.reset();spoken.clear();navEpoch++;\n        if ([20, 21, 22, 23].includes(model.currentMap())) {');
+ s=once(s,'viewRevision++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();','viewRevision++; camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();ringTracker.reset();spoken.clear();navEpoch++; previewUntil=0; clearTimeout(previewTimer); releaseAudio(); update();');
+ s=once(s,'if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());','if(name==="teleport-position"&&changed){viewRevision++;camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();ringTracker.reset();navEpoch++;}\n      if (changed === "save-dismissals") save("dismissed-spots", model.dismissedSpots());');
+ s=once(s,'if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; }','if (identity !== lastIdentity) { viewRevision++; lastIdentity = identity; camera=null;cameraTracker.reset();resetTerrain();cameraProcessor.close();navSelector.reset();ringTracker.reset();spoken.clear();navEpoch++; }');
  s=once(s,'if ((widgetOpen && widgetErrors < 3)','if (navigation.active() || (widgetOpen && widgetErrors < 3)');
  return s;
 });
