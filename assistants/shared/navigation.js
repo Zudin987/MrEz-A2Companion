@@ -818,35 +818,63 @@ function mount(a2){
  document.body.replaceChildren();document.body.style.cssText="margin:0;background:transparent;overflow:hidden;pointer-events:none;";
  const style=document.createElement("style");style.textContent=`
  .cube-nav,.cube-nav *{box-sizing:border-box}
- .cube-nav{position:absolute;left:0;top:0;width:min(${MARKER_WIDTH}px,calc(100vw - 10px));height:min(${MARKER_HEIGHT}px,calc(100vh - 10px));will-change:transform;isolation:isolate;display:grid;grid-template-rows:54px 23px 17px;justify-items:center;align-items:center;gap:0;padding:7px 8px 6px;color:#fff;font-family:"Segoe UI",sans-serif;pointer-events:none;background:transparent;border:0;border-radius:22px}
- .cube-nav::before{content:"";position:absolute;inset:0;z-index:-1;border:1px solid #e9e6ff66;border-radius:22px;background:linear-gradient(145deg,#242c43e8,#182b3be8 58%,#302743e8);box-shadow:0 8px 24px #080d1c70,0 2px 7px #b7aaff24,inset 0 1px #ffffff24;backdrop-filter:blur(9px)}
- .cube-nav::after{content:"✦";position:absolute;right:13px;top:7px;color:#fff0b8;font-size:10px;text-shadow:0 0 8px #fff0b8;opacity:.85;animation:cube-sparkle 2.8s ease-in-out infinite}
- .cube-nav__arrow{position:relative;width:min(48px,100%);height:min(48px,100%);transform-origin:center;will-change:transform;filter:drop-shadow(0 3px 5px #1118) drop-shadow(0 0 8px #b8caff70);--tip:#f7f0ff;--face:#b7c9ff;--edge:#7b8ee0;transition:filter .24s ease}
- .cube-nav__arrow::before,.cube-nav__arrow::after{content:"";position:absolute;inset:0}
- .cube-nav__arrow::before{background:linear-gradient(155deg,var(--tip),var(--face) 56%,var(--edge));clip-path:polygon(50% 4%,88% 82%,55% 69%,50% 91%,44% 69%,12% 82%);filter:drop-shadow(0 1px 1px #fff8)}
- .cube-nav__arrow::after{background:linear-gradient(150deg,#fff 0%,#fff9 28%,transparent 78%);clip-path:polygon(50% 7%,50% 66%,18% 80%);opacity:.85}
- .cube-nav[data-state=nearby] .cube-nav__arrow{--tip:#e8fff5;--face:#8fe8c5;--edge:#4dbb9b;filter:drop-shadow(0 3px 5px #1118) drop-shadow(0 0 10px #7af0cba0)}
- .cube-nav[data-state=nearby] .cube-nav__arrow::before{clip-path:polygon(50% 5%,90% 48%,69% 55%,50% 94%,31% 55%,10% 48%)}
- .cube-nav[data-state=nearby] .cube-nav__arrow::after{display:none}
- .cube-nav[data-state=paused] .cube-nav__arrow{--tip:#fff0df;--face:#ffd1a8;--edge:#d69b83;filter:drop-shadow(0 3px 5px #1118) drop-shadow(0 0 8px #ffc7a080)}
- .cube-nav[data-state=paused] .cube-nav__arrow::before{clip-path:polygon(50% 13%,87% 50%,50% 87%,13% 50%);background:linear-gradient(145deg,var(--tip),var(--face),var(--edge))}
- .cube-nav[data-state=paused] .cube-nav__arrow::after{display:none}
- .cube-nav[data-state=stale] .cube-nav__arrow{--tip:#fff0d9;--face:#e8bf91;--edge:#b88b72;filter:drop-shadow(0 3px 5px #1118) drop-shadow(0 0 7px #e8bf9170)}
- .cube-nav__elevation,.cube-nav__notice{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #070b18c9;paint-order:stroke fill}
- .cube-nav__elevation{font-size:14px;line-height:20px;font-weight:750;letter-spacing:.01em;color:#f4f2ff}
- .cube-nav__elevation[data-kind=above]{color:#9ff2cf}
- .cube-nav__elevation[data-kind=below]{color:#a9d8ff}
+ .cube-nav{position:absolute;left:0;top:0;width:min(${MARKER_WIDTH}px,calc(100vw - 10px));height:min(${MARKER_HEIGHT}px,calc(100vh - 10px));will-change:transform;display:grid;grid-template-rows:66px 20px 16px;justify-items:center;align-items:center;gap:0;padding:5px 4px;color:#fff;font-family:"Segoe UI",sans-serif;pointer-events:none;background:transparent;border:0}
+ .cube-nav__arrow{width:min(64px,100%);height:min(64px,100%);transform-origin:center;will-change:transform;--sticker:#ff8cae;--shadow:#d34d80;--ink:#4a243c}
+ .cube-nav__arrow svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 2px #190e20a0)}
+ .cube-nav__shadow{fill:var(--shadow);stroke:var(--shadow);stroke-width:5;stroke-linejoin:round}
+ .cube-nav__outline{fill:var(--sticker);stroke:var(--ink);stroke-width:7;stroke-linejoin:round}
+ .cube-nav__rim{fill:var(--sticker);stroke:#fff8f3;stroke-width:3;stroke-linejoin:round}
+ .cube-nav__stripe{fill:url(#cube-sticker-stripe)}
+ .cube-nav__stitch{fill:none;stroke:#fff8f3;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:2.6 2.6;opacity:.9}
+ .cube-nav__symbol{display:none}
+ .cube-nav[data-state=nearby] .cube-nav__arrow{--sticker:#9aebcf;--shadow:#46a98a;--ink:#204d42}
+ .cube-nav[data-state=nearby] .cube-nav__direction,.cube-nav[data-state=paused] .cube-nav__direction{display:none}
+ .cube-nav[data-state=nearby] .cube-nav__nearby,.cube-nav[data-state=paused] .cube-nav__paused{display:inline}
+ .cube-nav[data-state=paused] .cube-nav__arrow,.cube-nav[data-state=stale] .cube-nav__arrow{--sticker:#ffd6a1;--shadow:#d09069;--ink:#61402f}
+ .cube-nav__elevation,.cube-nav__notice{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;-webkit-text-stroke:2px #24182b;paint-order:stroke fill;text-shadow:0 1px 3px #070b18}
+ .cube-nav__elevation{font-size:14px;line-height:20px;font-weight:750;color:#fff7ec}
+ .cube-nav__elevation[data-kind=above]{color:#b3ffdf}
+ .cube-nav__elevation[data-kind=below]{color:#c4e3ff}
  .cube-nav__elevation[data-kind=unknown]{color:#ffe0b7;font-size:11px}
- .cube-nav__notice{font-size:9px;font-weight:650;line-height:15px;letter-spacing:.045em;color:#e5e5fa;background:#ffffff12;border:1px solid #ffffff16;border-radius:999px;padding:0 9px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
- .cube-nav[data-state=nearby] .cube-nav__notice{color:#b8f7df;background:#68d9b51a;border-color:#8be9c333}
- .cube-nav[data-state=paused] .cube-nav__notice{color:#ffe0c6;background:#e8b48a18}
- @keyframes cube-sparkle{0%,100%{opacity:.45;transform:scale(.82) rotate(-12deg)}50%{opacity:1;transform:scale(1.18) rotate(12deg)}}
- @media(prefers-reduced-motion:reduce){.cube-nav::after{animation:none}}
- @media(max-width:160px),(max-height:110px){.cube-nav{grid-template-rows:48px 20px 15px;padding:5px 6px}.cube-nav__arrow{width:42px;height:42px}.cube-nav__elevation{font-size:12px;line-height:16px}.cube-nav__notice{font-size:8px;line-height:13px}}
+ .cube-nav__notice{font-size:10px;font-weight:700;line-height:15px;color:#fff7ec;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+ .cube-nav__notice:empty{visibility:hidden}
+ .cube-nav[data-state=nearby] .cube-nav__notice{color:#b8f7df}
+ .cube-nav[data-state=paused] .cube-nav__notice{color:#ffe0c6}
+ @media(max-width:160px),(max-height:110px){.cube-nav{grid-template-rows:54px 20px 15px;padding:4px 4px}.cube-nav__arrow{width:52px;height:52px}.cube-nav__elevation{font-size:12px;line-height:16px}.cube-nav__notice{font-size:9px;line-height:13px}}
  `;
  document.head.append(style);
  const make=(tag,cls,parent)=>{const el=document.createElement(tag);el.className="cube-nav"+(cls?"__"+cls:"");parent.append(el);return el;};
  const card=make("div","",document.body),arrow=make("div","arrow",card);
+ // A self-contained sticker, pointing north at zero rotation. No card, image
+ // fetch, animation timer or additional detection work.
+ arrow.innerHTML=`<svg viewBox="0 0 64 64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <path id="cube-sticker-arrow" d="M32 7 L55 29 Q56 31 53 31 H43 V53 Q43 55 41 55 H23 Q21 55 21 53 V31 H11 Q8 31 9 29 Z"/>
+  <path id="cube-sticker-diamond" d="M32 10 L53 31 Q54 32 53 33 L32 54 L11 33 Q10 32 11 31 Z"/>
+  <pattern id="cube-sticker-stripe" patternUnits="userSpaceOnUse" width="11" height="11" patternTransform="rotate(40)"><path d="M0 0 V11" stroke="#fff5ed" stroke-opacity=".34" stroke-width="5"/></pattern>
+ </defs>
+ <g class="cube-nav__direction">
+  <use href="#cube-sticker-arrow" class="cube-nav__shadow" transform="translate(0 3)"/>
+  <use href="#cube-sticker-arrow" class="cube-nav__outline"/>
+  <use href="#cube-sticker-arrow" class="cube-nav__rim"/>
+  <use href="#cube-sticker-arrow" class="cube-nav__stripe"/>
+  <path class="cube-nav__stitch" d="M32 14 L46 26 H38 V49 H26 V26 H18 Z"/>
+ </g>
+ <g class="cube-nav__symbol cube-nav__nearby">
+  <use href="#cube-sticker-diamond" class="cube-nav__shadow" transform="translate(0 3)"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__outline"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__rim"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__stripe"/>
+  <path d="M23 32 L29 38 L41 25" fill="none" stroke="#204d42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+ </g>
+ <g class="cube-nav__symbol cube-nav__paused">
+  <use href="#cube-sticker-diamond" class="cube-nav__shadow" transform="translate(0 3)"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__outline"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__rim"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__stripe"/>
+  <path d="M26 25 Q26 19 33 19 Q40 19 40 25 Q40 28 35 31 Q32 33 32 36 M32 43 H32.1" fill="none" stroke="#61402f" stroke-width="4" stroke-linecap="round"/>
+ </g>
+ </svg>`;
  const height=make("div","elevation",card),notice=make("div","notice",card);
  card.hidden=true;card.style.display="none";
  let p=null,frame=0,angle=null,orbitDistance=null,previous=0,mode=null;
@@ -874,7 +902,7 @@ function mount(a2){
  if(!g){stop();return;}if(mode!==g.mode||close!==g.close){mode=g.mode;close=g.close;angle=orbitDistance=null;}card.style.display="grid";card.hidden=false;
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
- angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+angle+"deg)";
+ angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";
  orbitDistance=orbitDistance===null?g.distance:orbitDistance+(g.distance-orbitDistance)*(1-Math.exp(-elapsed/45));
  locate();
  const ui=presentation(g,p.preview);
@@ -885,7 +913,7 @@ function mount(a2){
  if(height.dataset.kind!==ui.elevationKind)height.dataset.kind=ui.elevationKind;
  // No redraw loop once interpolation settles; wake for expiry or heading changes.
  if(!document.hidden&&(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||(q&&now<q.until)))frame=requestAnimationFrame(paint);
- else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+angle+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.character?.until>now?p.heading.character.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
+ else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.character?.until>now?p.heading.character.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
  }
  let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame){paint(performance.now());}}
  a2.on("widget",d=>{if(disposed)return;if(d?.navigationProbe)void a2.widget.post({ready:true}).catch(()=>{});p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else{fit();wake();}});
