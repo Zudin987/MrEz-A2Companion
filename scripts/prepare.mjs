@@ -2593,8 +2593,7 @@ fn companion_spawn_class_after_recycled_entity(){
 // Conservative capture recovery, exclusively within the opt-in native meter.
 {
  let d=prepared.get(dataPath);
- d=replaceOnce(d,'        let target_id = pdp.target_id();\n        let companion_skip_abyss_damage=', `        let target_id = pdp.target_id();
-        // A late-started Ludra actor needs a recent local attack AND three
+ d=replaceOnce(d,'        let companion_skip_abyss_damage=if companion_in_abyss(&inner) {', `        // A late-started Ludra actor needs a recent local attack AND three
         // distinct map-specific boss skill families. Never modify shared NPC
         // identity, raid callouts, HP or the legacy meter from this inference.
         if inner.companion_meter.is_some()&&pdp.total_damage()>0&&matches!(inner.current_map_id,Some(600081..=600083)){
@@ -2618,7 +2617,7 @@ fn companion_spawn_class_after_recycled_entity(){
                 if let Some(m)=inner.companion_meter.as_mut(){m.note_unresolved_decoded(h,pdp.multi_hit_count().max(0) as u32,boss,abyss,Some(companion_meter::DecodedHit::from_packet(&pdp)));}
             }
         }
-        let companion_skip_abyss_damage=`,'bounded late boss and summon evidence');
+        let companion_skip_abyss_damage=if companion_in_abyss(&inner) {`,'bounded late boss and summon evidence');
  d=replaceOnce(d,'    if let Some(m)=inner.companion_meter.as_mut(){m.discard_unresolved_actor(summon);}',`    let resolved_owner=summon_resolver::resolve(owner,&inner.summon_storage);
     if let Some(m)=inner.companion_meter.as_mut(){m.confirm_summon_owner(summon,resolved_owner,now_ms());}`,'confirmed ownership rekeys pending hits');
  d=replaceOnce(d,'        self.stagger.lock().note_break(entity, now_ms());',`        let at=now_ms();
