@@ -188,8 +188,9 @@ const MeterLogic=(()=>{
  function season2Stage(v){const server=Number(v?.serverId),at=Number(v?.start);if(!Number.isSafeInteger(server)||server<=0||!Number.isFinite(at)||at<=0)return null;const globalS2=Math.floor(server/100)%10!==0&&at>=Date.UTC(2026,11,16,6,30);if(globalS2&&Object.hasOwn(dramataStages,v?.mapId))return dramataStages[v.mapId];const pair=stageRemap[v?.mapId];return pair?pair[globalS2?1:0]:null;}
  function encounterLabel(v,fallback="Encounter"){const name=String(v?.targetName||fallback),stage=season2Stage(v);return stage==null?name:/\bStage \d+\b/i.test(name)?name.replace(/\bStage \d+\b/i,"Stage "+stage):name+" · Stage "+stage;}
  function sameStage(a,b){return season2Stage(a)===season2Stage(b);}
- // Dec 16+ verified Global encounter durations; custom exact-map entries win.
- const season2Enrage={"610011:2300000":300,"610012:2300015":300,"610013:2300030":300,"600122:2311301":300,"600123:2321301":240};
+ // Global Season 2 encounter durations; custom exact-map entries win.
+ // Eternal Ludra Normal/Hard 600 s: metabot.gg/en/aion-2/dungeons/abyssal-forge-ludra.
+ const season2Enrage={"600082:2301014":600,"600083:2300290":600,"610011:2300000":300,"610012:2300015":300,"610013:2300030":300,"600122:2311301":300,"600123:2321301":240};
  function enrageSeconds(view,durations){if(Number(view?.mapId)===600081)return null;const key=String(view?.mapId??"")+":"+String(view?.npc??""),server=Number(view?.serverId),at=Number(view?.start);if(durations&&Object.prototype.hasOwnProperty.call(durations,key))return durations[key];return Number.isSafeInteger(server)&&server>0&&Math.floor(server/100)%10!==0&&at>=Date.UTC(2026,11,16,6,30)?season2Enrage[key]:null;}
  function enrage(view,durations){const seconds=enrageSeconds(view,durations);if(!predictionReady(view)||!Number.isFinite(seconds)||seconds<=0)return null;const remaining=Math.max(0,seconds*1000-(view.elapsed??view.duration??0));return {remaining,margin:Number.isFinite(view.killEta)?remaining-view.killEta:null};}
  // Linear full-health benchmark, not a forecast of the boss's mechanics.
@@ -203,6 +204,14 @@ const MeterLogic=(()=>{
  }
  function visibilityMode(value,legacy=false){return ["always","30","60","180","300","immediate"].includes(value)?value:legacy===true?"immediate":"30";}
  function freezeEncounter(v){return v?{...v,idle:true,retained:true,elapsed:v.duration,killEta:null,partyCurrentDps:0,groupCurrentDps:null,targets:[],targetLocked:false,rows:rows(v).map(r=>({...r,currentDps:0}))}:null;}
+ // The saved index is newest first. Recall only local encounters inside
+ // the configured retention window, and read the full record only on demand.
+ function savedLastEntry(history,cutoff=0){
+  return Array.isArray(history)?history.find(e=>e?.id&&typeof e.key==="string"&&!e.importOrigin&&e.observedCount!==0&&Number.isFinite(e.last||e.start)&&(e.last||e.start)>=cutoff)||null:null;
+ }
+ function restoreLastEncounter(entry,record){
+  return entry&&record?.id===entry.id&&!record.importOrigin&&Array.isArray(record.rows)&&rows(record).length>0&&Number.isFinite(record.duration)&&record.duration>0?freezeEncounter(record):null;
+ }
  function visibleEncounter(live,last,prefs,idleSince,now=Date.now(),telemetry=null){
   const v=live||last;if(!v)return null;if(live&&!live.idle)return live;
   if(!live&&prefs.preserveEncounter===false)return null;
@@ -521,7 +530,7 @@ function objectiveCards(source,map,now=Date.now()){
   if(view?.history)return {bosses:[],pvp:null};
   return {bosses:abyss?objectiveCards(source,map,now):[],pvp:(!view||abyss)?pvp||null:null};
  }
-return {livePveStats,livePvePlacement,livePveSelection,groupGap,season2Stage,sameStage,encounterLabel,objectiveCards,abyssAccessories,themedHeader,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,basicMotionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,visitKey,automaticVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
+return {livePveStats,livePvePlacement,livePveSelection,groupGap,season2Stage,sameStage,encounterLabel,objectiveCards,abyssAccessories,themedHeader,headerPresentation,bossIndicators,motionDemo,motionSpecs,motionPresets,motionPreset,motionAllowed,basicMotionAllowed,fillMotionAllowed,rankMotionAllowed,motionDuration,meterOutput,standbyAllowed,standbyMode,standbySelection,standbyMetrics,standbyLook,cosmeticKeys,cosmeticPatch,activityPatch,builtinPatch,activityLook,legacyActivityFull,trialRemaining,coverage,eligibleRecord,predictionReady,standbySpecs,completeLook,timelineSeries,visualSpecs,visualColor,reviewRange,personalRange,rotationComparable,rotation,publicReport,runSummary,suggestedVisit,visitKey,automaticVisit,breakdown,playerWatch,groupPace,stablePace,visibilityMode,freezeEncounter,savedLastEntry,restoreLastEncounter,visibleEncounter,effectiveness,trainingStats,personalBest,historyMetadata,dungeonMap,historyContent,historyFilter,compareFights,appearanceDefaults,appearanceKeys,appearance,ratio,percentage,format,numberLabel,compactPower,performanceWindow,performanceLabel,rollingPerformance,visibleColumns,job,displayJob,color,fmt,elapsed,rows,archive,demo,rates,retentionStart,sample,averages,telemetryTone,filtered,enrage};
 })();
 
 

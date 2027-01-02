@@ -9,6 +9,8 @@ const INCOMING_RECENT:usize=128;
 const DEATH_RECAPS:usize=8;
 const IDLE:i64=60_000;
 const LIVE_BOSS_IDLE:i64=300_000;
+const BOSS_FOCUS_HOLD:i64=2_000;
+const BOSS_LOCAL_RECENT:i64=20_000;
 const DUMMY_IDLE:i64=10_000;
 const EXTENDED_ACTORS:usize=32;
 const PENDING_MISSES:usize=256;
@@ -181,7 +183,7 @@ impl Activity {
 }
 #[derive(Default)]
 struct Actor { player_key:Option<(u16,u64)>, heals:BTreeMap<(i32,bool),i64>, recipients:BTreeMap<i32,i64>, dirty:std::sync::atomic::AtomicBool, activity:Option<Box<Activity>>, dead_at:Option<i64>, dead_ms:i64, first:Option<i64>, effects:Effects, healing:i64, damage_taken:i64, multi_hits:u64, priority:u8, name:String, job:String, cp:Option<i64>, own:bool, damage:i64, hits:u64, crits:u64, misses:u64, resists:u64, skills:BTreeMap<(i32,bool),Skill>, omitted:i64, dead:bool, deaths:u32, recent:Recent }
-struct Fight { disengaged:bool, await_pull:bool, retry_probe:bool, reset_at:Option<i64>, roster:Option<(u64,usize,bool,bool)>, roster_changed:bool, capture_loss:bool, opened:i64, finished:Option<i64>, cap:usize, fallen:std::collections::BTreeSet<String>, initial_hp:Option<f64>, own_casts:BTreeMap<i32,(u32,u8,i64,i64)>, cast_order:VecDeque<(i64,i32)>, cast_order_partial:bool, incoming_recent:VecDeque<(i64,i32,i64,i32)>, incoming_partial:bool, death_recaps:VecDeque<(i64,bool,Vec<(i64,i32,i64,i32)>)>, own_timeline:BTreeMap<i64,(i64,u64,u64)>, own_timeline_partial:bool, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
+struct Fight { own_direct:Option<i64>, disengaged:bool, await_pull:bool, retry_probe:bool, reset_at:Option<i64>, roster:Option<(u64,usize,bool,bool)>, roster_changed:bool, capture_loss:bool, opened:i64, finished:Option<i64>, cap:usize, fallen:std::collections::BTreeSet<String>, initial_hp:Option<f64>, own_casts:BTreeMap<i32,(u32,u8,i64,i64)>, cast_order:VecDeque<(i64,i32)>, cast_order_partial:bool, incoming_recent:VecDeque<(i64,i32,i64,i32)>, incoming_partial:bool, death_recaps:VecDeque<(i64,bool,Vec<(i64,i32,i64,i32)>)>, own_timeline:BTreeMap<i64,(i64,u64,u64)>, own_timeline_partial:bool, boss:bool, observed_omitted:i64, timeline:VecDeque<(i64,i64)>, start:i64, last:i64, npc:i32, actors:BTreeMap<i32,Actor>, truncated:bool, dummy:bool, ended:bool, direct:i64, hp:Option<(f64,i64)>, hp_raw:Option<(i64,i64)>, hp_samples:VecDeque<(i64,i64)>, last_hp_loss:Option<i64>, attempt:u32, outcome:Option<&'static str> }
 #[derive(Default)]
 pub(super) struct Meter { roster:Option<(u64,usize,bool,bool)>, pending_loss:BTreeMap<(i32,i32),i64>, party_vitals:BTreeMap<i32,(String,i64,i64,i64)>, last_focus:std::sync::atomic::AtomicI32, last_idle:std::sync::atomic::AtomicBool, checkpoint:std::sync::atomic::AtomicI64, compact_only:bool, detail_ids:[Option<i32>;2], pending_damage:BTreeMap<i32,VecDeque<(Hit,u32,bool,bool,Option<DecodedHit>)>>, pending_misses:BTreeMap<(i32,i32,i32),(i64,u64,u64)>, policy:Policy, locked:Option<i32>, fights:BTreeMap<i32,Fight>, focus:Option<i32>, ludra_local_split:Option<(i32,i64)>, own_at:i64, attempts:BTreeMap<i32,u32> }
 pub(super) struct Hit {pub target:i32,pub npc:i32,pub actor:i32,pub name:String,pub job:String,pub cp:Option<i64>,pub own:bool,pub at:i64,pub skill:i32,pub dot:bool,pub amount:i32,pub crit:bool,pub dummy:bool}
@@ -304,12 +306,12 @@ impl Meter {
    if !self.attempts.contains_key(&h.npc)&&self.attempts.len()>=64{self.attempts.clear();}
    let attempt=self.attempts.entry(h.npc).or_default();*attempt=attempt.saturating_add(1);
    let capture_loss=self.pending_loss.remove(&(h.target,h.npc)).is_some_and(|at|h.at.saturating_sub(at)<(if h.dummy{DUMMY_IDLE}else{IDLE})&&at<=h.at);
-   self.fights.insert(h.target,Fight{disengaged:false,await_pull:false,retry_probe:after_reset&&!h.own,reset_at:None,roster:self.roster,roster_changed:false,capture_loss,opened:h.at,finished:None,cap,fallen:Default::default(),initial_hp:None,own_casts:BTreeMap::new(),cast_order:VecDeque::new(),cast_order_partial:self.compact_only,incoming_recent:VecDeque::new(),incoming_partial:self.compact_only,death_recaps:VecDeque::new(),own_timeline:BTreeMap::new(),own_timeline_partial:self.compact_only,boss,observed_omitted:0,timeline:VecDeque::new(),start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false,dummy:h.dummy,ended:false,direct:h.at,hp:None,hp_raw:None,hp_samples:VecDeque::new(),last_hp_loss:None,attempt:*attempt,outcome:None});
+   self.fights.insert(h.target,Fight{own_direct:None,disengaged:false,await_pull:false,retry_probe:after_reset&&!h.own,reset_at:None,roster:self.roster,roster_changed:false,capture_loss,opened:h.at,finished:None,cap,fallen:Default::default(),initial_hp:None,own_casts:BTreeMap::new(),cast_order:VecDeque::new(),cast_order_partial:self.compact_only,incoming_recent:VecDeque::new(),incoming_partial:self.compact_only,death_recaps:VecDeque::new(),own_timeline:BTreeMap::new(),own_timeline_partial:self.compact_only,boss,observed_omitted:0,timeline:VecDeque::new(),start:h.at,last:h.at,npc:h.npc,actors:BTreeMap::new(),truncated:false,dummy:h.dummy,ended:false,direct:h.at,hp:None,hp_raw:None,hp_samples:VecDeque::new(),last_hp_loss:None,attempt:*attempt,outcome:None});
   }
   let Some(f)=self.fights.get_mut(&h.target) else{return};
   if self.policy.scope==1&&f.roster!=self.roster{f.roster_changed=true;}
   if !f.actors.contains_key(&h.actor)&&f.actors.len()>=cap{f.truncated=true;let evict=f.actors.iter().filter(|(_,a)|a.priority<priority).min_by_key(|(id,a)|(a.priority,a.damage,**id)).map(|(&id,_)|id);if let Some(id)=evict{if let Some(a)=f.actors.remove(&id){f.observed_omitted=f.observed_omitted.saturating_add(a.damage);}}else{f.observed_omitted=f.observed_omitted.saturating_add(i64::from(h.amount));return;}}
-  if !h.dot{f.direct=f.direct.max(h.at);}
+  if !h.dot{f.direct=f.direct.max(h.at);if h.own{f.own_direct=Some(f.own_direct.map_or(h.at,|at|at.max(h.at)));}}
   // Recover earlier damage without renaming a fight already sent to history.
   if !f.dummy || self.policy.dummy_seconds==0 { f.start=f.start.min(h.at); }
   f.last=f.last.max(h.at);
@@ -350,8 +352,40 @@ impl Meter {
    return;
   }
   if h.own&&boss&&!h.dot{self.ludra_local_split=None;}
+  // Only Boss mode changes its automatic focus. Current target, All PvE,
+  // training dummies and explicit user locks retain their existing behaviour.
+  if self.policy.targets==0&&boss&&!h.dummy&&self.focus.is_none_or(|id|self.fights.get(&id).is_none_or(|f|f.boss&&!f.dummy)){
+   if h.own{self.own_at=self.own_at.max(h.at);}
+   if self.locked.is_none(){self.pick_boss_focus(h.target,h.at);}
+   return;
+  }
   let keep=self.focus.filter(|id|*id!=h.target).and_then(|id|self.fights.get(&id)).is_some_and(|old|old.boss&&!boss&&!old.ended&&!old.expired(h.at,self.policy.dummy_seconds));
   if h.own{self.own_at=h.at;if self.locked.is_none()&&((self.policy.targets==1&&!h.dot)||self.policy.targets!=1&&!keep||self.focus.is_none()){self.focus=Some(h.target);}}else if self.locked.is_none()&&(self.focus.is_none()||h.at.saturating_sub(self.own_at)>IDLE){self.focus=Some(h.target);}
+ }
+ // Select from bounded, already captured boss aggregates; no new events or polling.
+ fn pick_boss_focus(&mut self,target:i32,at:i64){
+  if self.focus==Some(target){return;}
+  // A Ludra split target is only selected through its local arena evidence.
+  // Remote simultaneous hits cannot steal a still-active local arena.
+  if self.focus.is_some_and(|id|self.ludra_local_split.is_some_and(|(local,_)|local==id)&&self.fights.get(&id).is_some_and(|f|!f.ended&&!f.expired(at,self.policy.dummy_seconds))){return;}
+  let now=self.fights.values().filter(|f|f.boss&&!f.dummy).map(|f|f.last).max().unwrap_or(at).max(at);
+  let seconds=self.policy.dummy_seconds;let shown=self.focus;
+  let eligible=|f:&Fight|f.boss&&!f.dummy&&!f.ended&&!f.expired(now,seconds)&&!ludra_split_npc(f.npc);
+  let recent=|f:&Fight|f.own_direct.filter(|&t|now.saturating_sub(t)<=BOSS_LOCAL_RECENT);
+  let latest=self.fights.values().filter(|f|eligible(f)).filter_map(recent).max();
+  if let Some(old)=self.focus.and_then(|id|self.fights.get(&id)).filter(|f|eligible(f)){
+   // Anchor to the latest direct local attack; simultaneous AoE and periodic
+   // hits do not change the target. Without recent local attacks (e.g. healing),
+   // keep the boss as long as it is still receiving observed damage.
+   let held=match latest{
+    Some(t)=>recent(old).is_some_and(|own|own>=t.saturating_sub(BOSS_FOCUS_HOLD)),
+    None=>old.last>=now.saturating_sub(BOSS_FOCUS_HOLD),
+   };
+   if held{return;}
+  }
+  if let Some(id)=self.fights.iter().filter(|(_,f)|eligible(f)).max_by_key(|(id,f)|(
+   recent(f).unwrap_or(i64::MIN),f.last,Some(**id)==shown,std::cmp::Reverse(**id)
+  )).map(|(&id,_)|id){self.focus=Some(id);}
  }
  // Support is observed during the focused encounter, not attributed to a particular
  // buff or skill cast. Never create a new damage actor merely from healing.
@@ -953,6 +987,8 @@ fn companion_ludra_split_follows_local_arena(){
   m.note_scoped(hit(20,ketu,1,1400),2,true,false);
   assert_eq!(m.snapshot(1500).unwrap()["target"],10);
   assert_eq!(m.snapshot(1500).unwrap()["total"],200);
+  m.note_scoped(hit(30,final_npc,8,1501),1,true,false);
+  assert_eq!(m.snapshot(1501).unwrap()["target"],10,"remote non-split boss must not steal the local Ludra arena");
   m.target_dead_at(10,1600);
   m.note_scoped(hit(30,final_npc,1,1700),2,true,false);
   assert_eq!(m.snapshot(1800).unwrap()["target"],30);
@@ -997,4 +1033,48 @@ fn companion_remote_retry_reconnect_and_final_cp_retention(){
  m.capture_gap(23000);m.clear();assert!(m.snapshot(24000).is_none());
  m.note(hit(1,25000));let fresh=m.snapshot(25000).unwrap();
  assert_ne!(fresh["id"],final_view["id"]);assert_eq!(fresh["total"],100);assert_eq!(fresh["rows"].as_array().unwrap().len(),1);
+}
+
+#[cfg(test)]
+#[test]
+fn companion_general_boss_focus_stable_across_parallel_hits(){
+ let mut m=Meter::default();
+ let hit=|target,actor,at,dot|Hit{target,npc:target,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own:actor==1,at,skill:11,dot,amount:100,crit:false,dummy:false};
+ for i in 0..10{
+  let at=1000+i*500;
+  m.note(hit(10,1,at,false));m.note(hit(20,2,at+100,false));
+  assert_eq!(m.snapshot(at+100).unwrap()["target"],10);
+ }
+ m.note(hit(20,1,6000,false));m.note(hit(10,1,6000,false));
+ m.note(hit(20,1,7000,false));assert_eq!(m.snapshot(7000).unwrap()["target"],10);
+ m.note(hit(20,1,8100,false));assert_eq!(m.snapshot(8100).unwrap()["target"],20);
+ m.note(hit(10,1,8200,true));assert_eq!(m.snapshot(8200).unwrap()["target"],20,"periodic damage must not retarget");
+ m.note(hit(10,1,8300,false));assert_eq!(m.snapshot(8300).unwrap()["target"],20);
+ m.note(hit(10,1,10200,false));assert_eq!(m.snapshot(10200).unwrap()["target"],10);
+ m.target_dead_at(10,10300);assert_eq!(m.snapshot(10300).unwrap()["outcome"],"kill");
+ m.note(hit(20,2,10400,false));assert_eq!(m.snapshot(10400).unwrap()["target"],20);
+ assert!(m.select(Some(20)));m.note(hit(30,1,14000,false));assert_eq!(m.snapshot(14000).unwrap()["target"],20);
+ assert!(m.select(None));m.note(hit(30,1,14100,false));assert_eq!(m.snapshot(14100).unwrap()["target"],30);
+ // Late observations cannot rewind a newer direct hit.
+ m.note(hit(20,1,12000,false));assert_eq!(m.snapshot(14200).unwrap()["target"],30);
+ assert_eq!(m.fights[&20].actors[&2].damage,1100);
+}
+
+#[cfg(test)]
+#[test]
+fn companion_general_boss_focus_healer_and_mode_isolation(){
+ let hit=|target,actor,at|Hit{target,npc:target,actor,name:format!("P{actor}"),job:"Cleric".into(),cp:None,own:actor==1,at,skill:11,dot:false,amount:100,crit:false,dummy:false};
+ let mut m=Meter::default();m.note(hit(10,2,1000));
+ for i in 0..6{
+  let at=1100+i*300;m.note(hit(20,3,at));m.note(hit(10,2,at+100));
+  assert_eq!(m.snapshot(at+100).unwrap()["target"],10);
+ }
+ m.note(hit(20,3,4800));assert_eq!(m.snapshot(4800).unwrap()["target"],20);
+ // After recent local evidence expires, retain a boss still fought by teammates.
+ m.note(hit(10,1,5000));assert_eq!(m.snapshot(5000).unwrap()["target"],10);
+ m.note(hit(10,2,26000));m.note(hit(20,3,26500));assert_eq!(m.snapshot(26500).unwrap()["target"],10);
+ m.note(hit(20,3,28500));assert_eq!(m.snapshot(28500).unwrap()["target"],20);
+ for targets in [1,2]{let mut m=Meter::default();m.set_policy(Policy{targets,..Policy::default()});
+  m.note(hit(10,1,1000));m.note(hit(20,1,1100));assert_eq!(m.snapshot(1100).unwrap()["target"],20);
+ }
 }
