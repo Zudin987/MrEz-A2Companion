@@ -668,7 +668,47 @@ assert.equal(m.enrage({...s2Pace,serverId:1001},{}),null);
 assert.equal(m.enrage({...s2Pace,start:Date.UTC(2026,11,15)},{}),null);
 assert.equal(m.enrage({...s2Pace,npc:2301502},{}),null);
 assert.equal(m.enrage({...s2Pace,mapId:600123,npc:2321301},{}).remaining,140000);
+for(const [mapId,npc] of [[600082,2301014],[600083,2300290]]){
+ const ludra={...s2Pace,mapId,npc};
+ assert.equal(m.enrage(ludra,{}).remaining,500000);
+ assert.equal(m.enrage(ludra,{[mapId+":"+npc]:480}).remaining,380000);
+ assert.equal(m.enrage({...ludra,npc:2301006},{}),null);
+ assert.equal(m.enrage({...ludra,serverId:1001},{}),null);
+}
+assert.equal(m.enrage({...s2Pace,mapId:600081,npc:2301038},{"600081:2301038":600}),null);
+assert.equal(m.enrage({...s2Pace,mapId:600083,npc:2301014},{}),null);
 console.log("PASS Global Season 2 boss enrage defaults");
+
+// Last Encounter recall uses only the existing saved index and reads a single
+// record on demand, never creating another persistent copy.
+{
+ const entries=[{id:"import",key:"fight-import",last:5000,importOrigin:"other"},{id:"new",key:"fight-new",last:4000,observedCount:1},{id:"old",key:"fight-old",last:2000}];
+ const record={id:"new",duration:1000,elapsed:1500,rows:[{id:1,damage:100,dps:100,currentDps:50}],idle:false,ended:false,killEta:1000,targets:[{id:1}]};
+ assert.equal(m.savedLastEntry(entries,3000).id,"new");assert.equal(m.savedLastEntry(entries,4500),null);
+ assert.equal(m.savedLastEntry([{id:"empty",key:"fight-empty",last:6000,observedCount:0}],0),null);
+ assert.equal(m.restoreLastEncounter(entries[1],{...record,id:"wrong"}),null);
+ assert.equal(m.restoreLastEncounter(entries[1],{...record,rows:[]}),null);
+ const frozen=m.restoreLastEncounter(entries[1],record);
+ assert.equal(frozen.idle,true);assert.equal(frozen.retained,true);assert.equal(frozen.rows[0].currentDps,0);assert.equal(frozen.rows[0].dps,100);assert.equal(frozen.elapsed,1000);assert.equal(frozen.killEta,null);assert.equal(frozen.ended,false);
+ // Exercise the actual widget handler, including invalidation while disk IO
+ // is pending. No live UI, game or native picker is required by this test.
+ const source=fs.readFileSync(new URL("../assistants/dps-meter/plugin.js",import.meta.url),"utf8");
+ const from=source.indexOf(' if(data?.action==="last-encounter"){'),to=source.indexOf(' if(data?.action==="standby"',from);
+ assert(from>=0&&to>from);
+ const make=new Function("MeterLogic","entries","read",`
+ let ready=true,gameRunning=true,prefs={overlay:true,lock:false,retention:"never"},quickFight=null,live=null,lastEncounter=null,lastRecallBusy=false,restoredLastId=null,quickToken=0,history=entries,manualLast=false,standbyForIdle=true,paints=0,errors=[];
+ const a2={storage:{get:read}},paint=()=>paints++,feedback=e=>errors.push(e);
+ return {click:async()=>{const data={action:"last-encounter"};${source.slice(from,to)}},newFight:()=>{live={idle:false};quickToken++;},remove:()=>{history=[];},state:()=>({lastEncounter,restoredLastId,manualLast,standbyForIdle,paints,errors})};
+ `);
+ let reads=0;const h=make(m,entries,async key=>{assert.equal(key,"fight-new");reads++;return record;});
+ assert.equal(reads,0);await h.click();assert.equal(reads,1);assert.equal(h.state().restoredLastId,"new");assert.equal(h.state().manualLast,true);assert.equal(h.state().standbyForIdle,false);
+ await h.click();assert.equal(reads,1);
+ let resolve;const delayed=make(m,entries,()=>new Promise(r=>resolve=r));const pending=delayed.click();delayed.newFight();resolve(record);await pending;assert.equal(delayed.state().manualLast,false);assert.equal(delayed.state().lastEncounter,null);
+ const deleted=make(m,entries,()=>new Promise(r=>resolve=r));const waiting=deleted.click();deleted.remove();resolve(record);await waiting;assert.equal(deleted.state().lastEncounter,null);
+ const invalid=make(m,entries,async()=>null);await invalid.click();assert.equal(invalid.state().manualLast,false);assert.equal(invalid.state().errors.length,1);
+ assert.match(source,/canShowLast:!!lastEncounter\|\|!!MeterLogic.savedLastEntry/);
+}
+console.log("PASS Ludra timers, lazy last-encounter recovery, retention, deletion and new combat race");
 
 // Dynamic Aura uses the shared renderer and appearance sanitizer.
 {

@@ -7,7 +7,7 @@ const managedMeter=Object.freeze({pvpTimeout:5,motionProtect:true,lowOpacityProt
 const managed=(look)=>({...look,...managedMeter});
 let prefs=managed(defaults),history=[],live=null,selected=null,ready=false,visible=false,lastSaved="",lastFinalSaved="",lastPaint="",lastArchive=0,peak=0,previewMode=false,acc=null,historyPage=0,historyDirty=true,historyLoad=0,historyEpoch=0,historyQueue=Promise.resolve(),pruneCutoff=null,clearEntries=null,activeMeterTab="settings",historyDetailId=null,historyReportSig="",deleteEntry=null,deleteBusy=false,quickFight=null,quickToken=0,enrageDurations={};
 const detached=MeterLogic.playerWatch(),embedded=MeterLogic.playerWatch();
-let retained=null,lastEncounter=null,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
+let retained=null,lastEncounter=null,restoredLastId=null,lastRecallBusy=false,idleSince=null,standbyForIdle=false,manualLast=false,idleTimer=null,idleDeadline=null;
 const currentDisplay=()=>live&&!live.idle?live:manualLast&&lastEncounter?lastEncounter:MeterLogic.visibleEncounter(live,retained,prefs,idleSince,Date.now(),gameRunning?standbyTelemetry:null);
 function scheduleIdlePaint(){
  const mode=MeterLogic.visibilityMode(prefs.visibilityMode);
@@ -17,7 +17,7 @@ function scheduleIdlePaint(){
  const remaining=deadline===null?0:deadline-Date.now();
  if(remaining>0)idleTimer=setTimeout(()=>{idleTimer=null;paint(true);},remaining+5);
 }
-function forgetEncounter(keepWatch=false){standbyForIdle=false;manualLast=false;lastEncounter=null;clearTimeout(idleTimer);idleTimer=null;idleDeadline=null;if(live)remember(live,true);if(!keepWatch){autoDummyDetailId=null;detached.clear();embedded.clear();$("skills").replaceChildren();}retained=null;idleSince=null;live=null;quickFight=null;quickToken++;acc=null;peak=0;}
+function forgetEncounter(keepWatch=false){standbyForIdle=false;manualLast=false;lastEncounter=null;restoredLastId=null;clearTimeout(idleTimer);idleTimer=null;idleDeadline=null;if(live)remember(live,true);if(!keepWatch){autoDummyDetailId=null;detached.clear();embedded.clear();$("skills").replaceChildren();}retained=null;idleSince=null;live=null;quickFight=null;quickToken++;acc=null;peak=0;}
 const feedback=m=>Companion.put($("feedback"),m);
 const appearanceFeedback=m=>Companion.put($("appearance-feedback"),m);
 let previewFrame=0,appearanceBase="",previewTimer=null,previewPaused=false,previewOverrides={};
@@ -209,6 +209,7 @@ async function removeHistory(entries){
  saves.forget(entries.map(e=>e.id));for(const e of entries)historyMetadataCache.delete(e.id);if(comparisonBase&&entries.some(e=>e.id===comparisonBase.id))comparisonBase=null;
  await finalBacklog.forget(entries.map(e=>e.id));
  showCommittedHistory(await archive.remove(entries));
+ if(restoredLastId&&entries.some(e=>e.id===restoredLastId)){lastEncounter=null;restoredLastId=null;manualLast=false;detached.clear();paint(true);}
  saves.retry();retryBacklog();
  if(quickFight&&entries.some(x=>x.id===quickFight.id)){quickFight=null;quickToken++;detached.clear();paint(true);}
 }
@@ -338,7 +339,7 @@ function paint(force=false){if(!ready)return;syncPreviewLoop();scheduleIdlePaint
    const look=MeterLogic.standbyLook(prefs);
    const {width,scale,lock,opacity,overall,animation,motion}=look;
    const card=Object.fromEntries(Object.keys(MeterLogic.standbySpecs).map(k=>[k,look[k]]));
-   void overlay({standby,accessories,wallpaperRevision,...(musicEnabled?{musicEnabled:true}:{}),prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:reduceMotion?"off":look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,classArtwork:look.classArtwork,standbyScene:look.standbyScene,livePvePlacement:prefs.livePvePlacement,livePveAccuracy:prefs.livePveAccuracy,livePveCritical:prefs.livePveCritical,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter,meterKeys:prefs.meterKeys,trackingUi:trackingUi()}});
+   void overlay({standby,accessories,wallpaperRevision,...(musicEnabled?{musicEnabled:true}:{}),prefs:{width,scale,lock,opacity,overall,animation,motion,motionEntry:reduceMotion?"off":look.motionEntry,motionSpeed:look.motionSpeed,motionProtect:look.motionProtect,...card,classArtwork:look.classArtwork,standbyScene:look.standbyScene,livePvePlacement:prefs.livePvePlacement,livePveAccuracy:prefs.livePveAccuracy,livePveCritical:prefs.livePveCritical,standbyInfo:look.standbyInfo,canShowLast:!!lastEncounter||!!MeterLogic.savedLastEntry(history,MeterLogic.retentionStart(prefs.retention)),meterKeys:prefs.meterKeys,trackingUi:trackingUi()}});
    return;
  }
  // Only compact fight summaries cross the overlay bridge; skills stay in the dashboard.
@@ -357,9 +358,9 @@ function paintDetails(current){
 }
 let buffSample=null;
 a2.on("companionBuffSample",data=>{buffSample={...data,at:Date.now()};});
-a2.on("companionMeter",v=>{if(!ready||v&&v.id===finalPracticeId)return;if(v&&(!v.idle||live?.id!==v.id)){standbyForIdle=false;manualLast=false;}if(live?.id&&live.id!==v?.id){lastEncounter=MeterLogic.freezeEncounter(live);if(live.dummy&&live.id!==practicePriorId)practiceResult=lastEncounter;remember(live,true);if(!v&&prefs.preserveEncounter){retained=MeterLogic.freezeEncounter(live);idleSince??=Date.now();}else{retained=null;idleSince=null;}}if(live?.id!==v?.id){peak=0;}if(live?.id!==v?.id){quickFight=null;quickToken++;acc=null;const key=v?.mapId+":"+v?.npc;$("enrage-seconds").value=String(enrageDurations[key]||0);}live=v&&typeof v==="object"?CombatReview.ingest(v,live,buffSample):null;
+a2.on("companionMeter",v=>{if(!ready||v&&v.id===finalPracticeId)return;if(v&&(!v.idle||live?.id!==v.id)){standbyForIdle=false;manualLast=false;}if(live?.id&&live.id!==v?.id){lastEncounter=MeterLogic.freezeEncounter(live);restoredLastId=null;if(live.dummy&&live.id!==practicePriorId)practiceResult=lastEncounter;remember(live,true);if(!v&&prefs.preserveEncounter){retained=MeterLogic.freezeEncounter(live);idleSince??=Date.now();}else{retained=null;idleSince=null;}}if(live?.id!==v?.id){peak=0;}if(live?.id!==v?.id){quickFight=null;quickToken++;acc=null;const key=v?.mapId+":"+v?.npc;$("enrage-seconds").value=String(enrageDurations[key]||0);}live=v&&typeof v==="object"?CombatReview.ingest(v,live,buffSample):null;
  if(pendingTracking&&(!live||live.idle||live.ended||pendingTracking.id!==live.id))void applyTracking();
- if(live){retained=null;if(live.idle)idleSince??=Date.now();else idleSince=null;}prune();if(live){acc=MeterLogic.sample(acc,live);live={...live,performance:MeterLogic.averages(acc)};const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);if(live.idle)lastEncounter=MeterLogic.freezeEncounter(live);if(practiceState.active&&live.dummy&&live.id!==practicePriorId){stopPracticeCountdown();if(live.outcome==="timed"&&!practiceBusy){practiceResult=MeterLogic.freezeEncounter(live);void changePractice(false);}}}paint();});
+ if(live){retained=null;if(live.idle)idleSince??=Date.now();else idleSince=null;}prune();if(live){acc=MeterLogic.sample(acc,live);live={...live,performance:MeterLogic.averages(acc)};const me=MeterLogic.rows(live).find(r=>r.own);if(Number.isFinite(me?.dps)){peak=Math.max(peak,me.dps);live={...live,peak};}remember(live,live.idle===true);if(live.idle){lastEncounter=MeterLogic.freezeEncounter(live);restoredLastId=null;}if(practiceState.active&&live.dummy&&live.id!==practicePriorId){stopPracticeCountdown();if(live.outcome==="timed"&&!practiceBusy){practiceResult=MeterLogic.freezeEncounter(live);void changePractice(false);}}}paint();});
 a2.on("companionMeterReset",()=>{forgetEncounter(true);paint(true);});
 a2.on("companionOpenSettings",()=>{selectMeterTab("settings");$("settings-pages-general-tab")?.click();});
 a2.on("companionOpenBossSettings",()=>{selectMeterTab("settings");$("settings-pages-boss-tab")?.click();});
@@ -825,8 +826,23 @@ a2.on("widget-message",async({name,data})=>{if(name==="player-details"){if(data?
   }
   if(key==="preset"&&["party","all","abyss","custom"].includes(value)){selectTrackingPreset(value);return;}const valid=key==="scope"?["self","party","nearby"].includes(value):key==="targets"?["boss","current","all"].includes(value):["dungeon","dummy","world","abyss"].includes(key)&&typeof value==="boolean";if(valid){const field=$("capture-"+key);if(typeof value==="boolean")field.checked=value;else field.value=value;captureWarning();syncTrackingPreset();void applyTracking();}return;}
  if(data?.action==="pvp-collapse"&&!prefs.lock){pvpCollapsed=true;paint(true);return;}
- if(data?.action==="last-encounter"&&!prefs.lock&&!quickFight&&lastEncounter&&(!live||live.idle)){manualLast=true;standbyForIdle=false;paint(true);return;}
- if(data?.action==="standby"&&!prefs.lock&&!quickFight&&(!live||live.idle)&&gameRunning){manualLast=false;standbyForIdle=true;paint(true);return;}
+ if(data?.action==="last-encounter"){
+  const allowed=()=>ready&&gameRunning&&prefs.overlay&&!prefs.lock&&!quickFight&&(!live||live.idle);
+  if(!allowed()||lastRecallBusy)return;
+  if(!lastEncounter){
+   const entry=MeterLogic.savedLastEntry(history,MeterLogic.retentionStart(prefs.retention));if(!entry)return;
+   const token=++quickToken;lastRecallBusy=true;
+   try{
+    const record=await a2.storage.get(entry.key);
+    // A new fight, character/session change, deletion or retention change wins.
+    if(token!==quickToken||!allowed()||!history.some(e=>e.id===entry.id&&e.key===entry.key)||(entry.last||entry.start)<MeterLogic.retentionStart(prefs.retention))return;
+    if(!lastEncounter){const restored=MeterLogic.restoreLastEncounter(entry,record);if(!restored)throw Error("Saved last encounter is unavailable.");lastEncounter=restored;restoredLastId=entry.id;}
+   }catch(e){if(token===quickToken&&allowed())feedback(String(e.message||e));return;}
+   finally{lastRecallBusy=false;}
+  }
+  if(allowed()&&lastEncounter){manualLast=true;standbyForIdle=false;paint(true);}return;
+ }
+ if(data?.action==="standby"&&!prefs.lock&&!quickFight&&(!live||live.idle)&&gameRunning){quickToken++;manualLast=false;standbyForIdle=true;paint(true);return;}
  if(data?.action==="history"){const token=++quickToken;if(!data.value){quickFight=null;paint(true);return;}const entry=history.find(f=>f.id===data.value);if(entry){const saved=await a2.storage.get(entry.key).catch(()=>null);if(token===quickToken&&currentDisplay()&&saved&&Array.isArray(saved.rows)){quickFight=saved;paint(true);}}return;}if(data?.action==="details"){const source=quickFight||currentDisplay(),row=MeterLogic.rows(source).find(r=>r.id===data.id);if(row){detailAutoFit=false;detailSession++;detached.select(source,row);}paint(true);}else if(data?.action==="close-details"){detached.clear();paint(true);}else if(data?.action==="resize"&&!prefs.lock){if(undoDisplay?.width)undoDisplay=null;const width=Math.max(320,Math.min(640,Math.round(Number(data.width)||398)));prefs={...prefs,width};storePrefs();paint(true);}else if(data?.action==="metric"){prefs={...prefs,metric:prefs.metric==="dps"?"damage":"dps"};$("metric").value=prefs.metric;storePrefs();paint(true);}else if(data?.action==="hide"){paint(true);}else if(data?.action==="lock"){try{await a2.widgets.lock(!prefs.lock);prefs={...prefs,lock:!prefs.lock};$("lock").checked=prefs.lock;storePrefs();paint(true);}catch(e){feedback(String(e));}}});
 $("save-enrage").onclick=async()=>{if(!live||live.dummy||live.npc==null||live.mapId==null){feedback("Engage a dungeon boss first to configure its verified enrage duration.");return;}const seconds=Number($("enrage-seconds").value);if(!Number.isInteger(seconds)||seconds<0||seconds>3600){feedback("Enter a duration from 0 to 3600 seconds.");return;}const key=live.mapId+":"+live.npc;const next={...enrageDurations};if(seconds===0)delete next[key];else next[key]=seconds;if(Object.keys(next).length>128){feedback("Enrage configuration limit reached.");return;}try{await a2.storage.set("meter-enrage",next);enrageDurations=next;feedback("Enrage duration saved for "+live.targetName);paint(true);}catch(e){feedback(String(e));}};
 const originalLook={...MeterLogic.appearanceDefaults,barBasis:"leader",opacity:64,overall:100,scale:110};
@@ -1192,7 +1208,7 @@ async function changePractice(enable){
    const result=CombatReview.ingest({...previous,...response.result},previous,buffSample);
    practiceResult={...result,performance:previous?.performance||result.performance};
    finalPracticeId=practiceResult.id;
-   live=practiceResult;lastEncounter=MeterLogic.freezeEncounter(practiceResult);remember(practiceResult,true);
+   live=practiceResult;lastEncounter=MeterLogic.freezeEncounter(practiceResult);restoredLastId=null;remember(practiceResult,true);
   }
   syncPractice(response,true);
   if(enable&&practiceState.active)beginPracticeCountdown();
