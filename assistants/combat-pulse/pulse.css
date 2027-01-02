@@ -68,7 +68,7 @@ html:has(.pulse-widget),body.pulse-widget{margin:0;background:transparent!import
 .pulse-page .pulse-preset[aria-pressed=true]{border-color:#90a8ff;background:#29354c;box-shadow:inset 0 0 0 1px #90a8ff35}
 .pulse-preset b{font-size:12px}.pulse-preset small{font-size:10px;line-height:1.35;color:#aab6c9}
 .pulse-tier-grid{display:grid;gap:10px}.pulse-tier-grid .pulse-group{margin:0}
-.pulse-page details.pulse-advanced{padding:12px 14px;background:#181e27;border-color:var(--pulse-line);border-radius:10px;margin:0 0 12px}
+.pulse-page details.pulse-advanced{padding:12px 14px;background:#181e27;border-color:var(--pulse-line);border-radius:10px;margin:0}
 .pulse-page details.pulse-advanced>summary{color:#c8d4eb;font-size:13px}
 .pulse-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:4px}
 .pulse-page #save-status{display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;margin:0;color:var(--muted)}
