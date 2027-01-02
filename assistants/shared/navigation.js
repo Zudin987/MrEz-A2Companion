@@ -24,13 +24,18 @@ function guidance(target,heading,now=Date.now()){
 function cubeGuidance(target,heading,now){
  const distance=Math.hypot(target.east,target.north);
  const stale=Boolean(target.uncertain||target.positionOld||(finite(target.freshUntil)&&target.freshUntil<=now));
- const height=stale||target.heightUnknown||!finite(target.height)?null:target.height;
+ const height=stale||target.heightUnknown||(finite(target.heightUntil)&&target.heightUntil<=now)||!finite(target.height)?null:target.height;
  const camera=heading?.camera,valid=camera&&finite(camera.degrees)&&camera.until>now;
  const error=finite(target.error)?Math.max(0,target.error):0;
- const close=!stale&&distance<=Math.max(target.closeRange?7:5,error+2);
- const paused=stale||(!close&&(!valid||error>=distance*.35));
- const angle=close?(height!==null&&height<=-3?180:0):paused?0:norm(Math.atan2(target.east,target.north)*180/Math.PI-camera.degrees);
- return {close,paused,angle,mode:paused?"Direction paused":"Camera relative",distance,height,estimated:target.estimated,stale,v4:true};
+ const close=!stale&&distance+error<=(target.closeRange?7:5);
+ // A horizontal bearing is not camera pitch. If the cube is mostly above or
+ // below and horizontally close, give a world-vertical cue independent of yaw.
+ // Do not suggest a vertical route from an old Z or a poor horizontal fix.
+ const verticalOnly=!stale&&height!==null&&Math.abs(height)>=3&&
+  (close||distance<=18&&Math.abs(height)>=Math.max(5,distance*1.5)&&error<=Math.max(2,distance*.25));
+ const paused=stale||(close&&height===null)||(!close&&!verticalOnly&&(!valid||error>=distance*.35));
+ const angle=paused?0:verticalOnly?(height<0?180:0):close?0:norm(Math.atan2(target.east,target.north)*180/Math.PI-camera.degrees);
+ return {close,verticalOnly,paused,angle,mode:paused?"Direction paused":"Camera relative",distance,height,estimated:target.estimated,stale,v4:true};
 }
 // Retain target identity across uncertain observations, and require a second
 // independent position observation before switching to a closer cube.
@@ -38,19 +43,21 @@ function cubeTargetTracker(){
  let id=null,pending=null,close=false;
  const key=t=>t.id??t.key??null;
  const reset=()=>{id=pending=null;close=false;};
- return {reset,choose(targets,at){
+ return {reset,choose(targets,at,heightTrusted=false){
   const all=(targets||[]).filter(t=>!t.opened&&!t.removed&&t.accessible!==false);
   const available=all.filter(t=>[t.east,t.north,t.distance].every(finite)&&t.distance>=0);
   const confirmed=available.filter(t=>!t.uncertain);
   const candidates=confirmed.some(t=>t.accessible===true)?confirmed.filter(t=>t.accessible===true):confirmed;
   const current=id===null?null:all.find(t=>key(t)===id);
-  const nearest=candidates.reduce((a,b)=>!a||b.distance<a.distance?b:a,null);
+  const use3d=heightTrusted&&candidates.every(t=>finite(t.height))&&(!current||finite(current.height));
+  const range=t=>use3d?Math.hypot(t.distance,t.height):t.distance;
+  const nearest=candidates.reduce((a,b)=>!a||range(b)<range(a)?b:a,null);
   let selected=null;
   if(!current){reset();selected=nearest??available[0]??null;id=selected?key(selected):null;}
   else if(!available.includes(current)){return null;}
   else {
    selected=current;
-   if(nearest&&key(nearest)!==id&&(current.uncertain||current.accessible!==true&&nearest.accessible===true||current.distance>nearest.distance+Math.max(10,nearest.distance*.12))){
+   if(nearest&&key(nearest)!==id&&(current.uncertain||current.accessible!==true&&nearest.accessible===true||range(current)>range(nearest)+Math.max(10,range(nearest)*.12))){
     if(pending?.id===key(nearest)&&finite(at)&&at>pending.at&&at-pending.at<=1500){selected=nearest;id=key(nearest);pending=null;close=false;}
     else if(finite(at)&&(pending?.id!==key(nearest)||at-pending.at>1500))pending={id:key(nearest),at};
    }else pending=null;
@@ -798,9 +805,9 @@ function floatingPosition(angle,distance,width,height,cardWidth,cardHeight){
 // Keep visual state separate from positioning and heading confidence.
 function presentation(g,preview=false){
  const vertical=finite(g.height)&&Math.abs(g.height)>=3;
- const nearby=(g.close||g.distance<2)&&!vertical;
+ const nearby=(g.close||g.distance<2)&&finite(g.height)&&!vertical;
  return {
-  state:g.paused?"paused":g.stale?"stale":g.close?(vertical?(g.height>0?"above":"below"):"nearby"):nearby?"nearby":"tracking",
+  state:g.paused?"paused":g.stale?"stale":(g.close||g.verticalOnly)?(vertical?(g.height>0?"above":"below"):nearby?"nearby":"paused"):nearby?"nearby":"tracking",
   status:g.stale?"LAST KNOWN":nearby?"NEARBY":"",
   distance:String(Math.round(g.distance)),
   elevation:!finite(g.height)?"Elevation unknown":vertical?(g.height>0?"↑ ":"↓ ")+Math.round(Math.abs(g.height))+" m "+(g.height>0?"above":"below"):"Same level",
@@ -815,23 +822,25 @@ function markerNotice(g,preview=false){
  return preview?["Test",fallback].filter(Boolean).join(" · "):fallback;
 }
 function mount(a2){
- document.body.replaceChildren();document.body.style.cssText="margin:0;background:transparent;overflow:hidden;pointer-events:none;";
+ document.body.replaceChildren();document.documentElement.style.background="transparent";document.body.style.cssText="margin:0;background:transparent;overflow:hidden;pointer-events:none;";
  const style=document.createElement("style");style.textContent=`
  .cube-nav,.cube-nav *{box-sizing:border-box}
  .cube-nav{position:absolute;left:0;top:0;width:min(${MARKER_WIDTH}px,calc(100vw - 10px));height:min(${MARKER_HEIGHT}px,calc(100vh - 10px));will-change:transform;display:grid;grid-template-rows:66px 20px 16px;justify-items:center;align-items:center;gap:0;padding:5px 4px;color:#fff;font-family:"Segoe UI",sans-serif;pointer-events:none;background:transparent;border:0}
- .cube-nav__arrow{width:min(64px,100%);height:min(64px,100%);transform-origin:center;will-change:transform;--sticker:#ff8cae;--shadow:#d34d80;--ink:#4a243c}
+ .cube-nav__arrow{width:min(64px,100%);height:min(64px,100%);transform-origin:50% 50%;will-change:transform;--sticker:#ff8cae;--shadow:#d34d80;--ink:#4a243c}
  .cube-nav__arrow svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 2px #190e20a0)}
  .cube-nav__shadow{fill:var(--shadow);stroke:var(--shadow);stroke-width:5;stroke-linejoin:round}
  .cube-nav__outline{fill:var(--sticker);stroke:var(--ink);stroke-width:7;stroke-linejoin:round}
  .cube-nav__rim{fill:var(--sticker);stroke:#fff8f3;stroke-width:3;stroke-linejoin:round}
  .cube-nav__stripe{fill:url(#cube-sticker-stripe)}
  .cube-nav__stitch{fill:none;stroke:#fff8f3;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:2.6 2.6;opacity:.9}
+ .cube-nav__shadow,.cube-nav__outline,.cube-nav__rim{transition:fill .16s ease,stroke .16s ease}
  .cube-nav__symbol{display:none}
+ .cube-nav[data-state=above] .cube-nav__arrow,.cube-nav[data-state=below] .cube-nav__arrow{--sticker:#c4acf5;--shadow:#896ac9;--ink:#443268}
  .cube-nav[data-state=nearby] .cube-nav__arrow{--sticker:#9aebcf;--shadow:#46a98a;--ink:#204d42}
  .cube-nav[data-state=nearby] .cube-nav__direction,.cube-nav[data-state=paused] .cube-nav__direction{display:none}
  .cube-nav[data-state=nearby] .cube-nav__nearby,.cube-nav[data-state=paused] .cube-nav__paused{display:inline}
  .cube-nav[data-state=paused] .cube-nav__arrow,.cube-nav[data-state=stale] .cube-nav__arrow{--sticker:#ffd6a1;--shadow:#d09069;--ink:#61402f}
- .cube-nav__elevation,.cube-nav__notice{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;-webkit-text-stroke:2px #24182b;paint-order:stroke fill;text-shadow:0 1px 3px #070b18}
+ .cube-nav__elevation,.cube-nav__notice{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;-webkit-text-stroke:2px #24182b;paint-order:stroke fill;text-shadow:0 1px 3px #070b18,0 0 1px #fff4;transition:color .16s ease}
  .cube-nav__elevation{font-size:14px;line-height:20px;font-weight:750;color:#fff7ec}
  .cube-nav__elevation[data-kind=above]{color:#b3ffdf}
  .cube-nav__elevation[data-kind=below]{color:#c4e3ff}
@@ -840,6 +849,7 @@ function mount(a2){
  .cube-nav__notice:empty{visibility:hidden}
  .cube-nav[data-state=nearby] .cube-nav__notice{color:#b8f7df}
  .cube-nav[data-state=paused] .cube-nav__notice{color:#ffe0c6}
+ @media(prefers-reduced-motion:reduce){.cube-nav__shadow,.cube-nav__outline,.cube-nav__rim,.cube-nav__elevation,.cube-nav__notice{transition:none}}
  @media(max-width:160px),(max-height:110px){.cube-nav{grid-template-rows:54px 20px 15px;padding:4px 4px}.cube-nav__arrow{width:52px;height:52px}.cube-nav__elevation{font-size:12px;line-height:16px}.cube-nav__notice{font-size:9px;line-height:13px}}
  `;
  document.head.append(style);
@@ -890,16 +900,16 @@ function mount(a2){
    if(!disposed&&p&&p.until>Date.now())fitTimer=setTimeout(()=>{fitTimer=0;fit();},750);
   });
  }
- let close=false;
+ let close=false,verticalOnly=false;
  function locate(){
   const w=viewport.width,h=viewport.height,cw=Math.min(MARKER_WIDTH,Math.max(0,w-10)),ch=Math.min(MARKER_HEIGHT,Math.max(0,h-10));
-  const pos=close?{x:(w-cw)/2,y:Math.max(0,h*.63-ch/2)}:mode!=="Camera relative"||p?.positionOld||p?.uncertain||(finite(p?.freshUntil)&&p.freshUntil<=Date.now())?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
+  const pos=(close||verticalOnly)?{x:(w-cw)/2,y:Math.max(0,h*.63-ch/2)}:mode!=="Camera relative"||p?.positionOld||p?.uncertain||(finite(p?.freshUntil)&&p.freshUntil<=Date.now())?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
   card.style.transform="translate3d("+pos.x.toFixed(2)+"px,"+pos.y.toFixed(2)+"px,0)";
  }
  function stop(){cancelAnimationFrame(frame);frame=0;angle=orbitDistance=null;clearFit();card.style.display="none";}
  function paint(t){frame=0;if(!p){stop();return;}const now=Date.now(),q=!p.positionOld&&(!finite(p.freshUntil)||p.freshUntil>now)?p.projection:null,dt=q?Math.max(0,Math.min(now,q.until)-q.at):0;
  const g=guidance({...p,east:p.east+(q?.east||0)*dt,north:p.north+(q?.north||0)*dt,height:finite(p.height)?p.height+(q?.height||0)*dt:null},p.heading,now);
- if(!g){stop();return;}if(mode!==g.mode||close!==g.close){mode=g.mode;close=g.close;angle=orbitDistance=null;}card.style.display="grid";card.hidden=false;
+ if(!g){stop();return;}if(mode!==g.mode||close!==g.close||verticalOnly!==Boolean(g.verticalOnly)){mode=g.mode;close=g.close;verticalOnly=Boolean(g.verticalOnly);angle=orbitDistance=null;}card.style.display="grid";card.hidden=false;
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
  angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";
@@ -907,13 +917,13 @@ function mount(a2){
  locate();
  const ui=presentation(g,p.preview);
  if(card.dataset.state!==ui.state)card.dataset.state=ui.state;
- const note=g.v4&&g.paused?(g.stale?"Last known · ":"Finding path · ")+ui.distance+" m":g.v4&&g.close?(finite(g.height)&&Math.abs(g.height)>=3?"Check level · ":"Almost there · ")+ui.distance+" m":g.v4?ui.distance+" m"+(g.estimated?" · est.":""):g.close?(finite(g.height)&&Math.abs(g.height)>=3?"A little "+(g.height>0?"higher":"lower"):finite(g.height)?"Nearby":"Same area"):markerNotice(g,p.preview);
+ const note=g.v4&&g.paused?(g.stale?"Last known · ":"Finding path · ")+ui.distance+" m":g.v4&&(g.close||g.verticalOnly)?(finite(g.height)&&Math.abs(g.height)>=3?"Check level · ":"Almost there · ")+ui.distance+" m":g.v4?ui.distance+" m"+(finite(g.height)&&Math.abs(g.height)>=3?" horizontal":"")+(g.estimated?" · est.":""):g.close?(finite(g.height)&&Math.abs(g.height)>=3?"A little "+(g.height>0?"higher":"lower"):finite(g.height)?"Nearby":"Same area"):markerNotice(g,p.preview);
  if(notice.textContent!==note)notice.textContent=note;
  if(height.textContent!==ui.elevation)height.textContent=ui.elevation;
  if(height.dataset.kind!==ui.elevationKind)height.dataset.kind=ui.elevationKind;
  // No redraw loop once interpolation settles; wake for expiry or heading changes.
  if(!document.hidden&&(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||(q&&now<q.until)))frame=requestAnimationFrame(paint);
- else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.character?.until>now?p.heading.character.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
+ else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heightUntil>now?p.heightUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.character?.until>now?p.heading.character.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
  }
  let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame){paint(performance.now());}}
  a2.on("widget",d=>{if(disposed)return;if(d?.navigationProbe)void a2.widget.post({ready:true}).catch(()=>{});p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else{fit();wake();}});
