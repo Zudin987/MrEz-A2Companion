@@ -1919,6 +1919,16 @@ try{
   counts[name]={visible:count,limit:budget[name],fixture:'isolated assistant (not whole workspace)',decisionCount:decisions,controls,...(partyControlBudget?{party:partyControlBudget,visibleLimit:41}:{})};
   fs.writeFileSync(path.join(output,'control-counts.json'),JSON.stringify(counts,null,2));
   assert(decisions>0&&decisions<=budget[name],name+' has '+decisions+' primary decisions ('+count+' visible controls). Document the use case before raising its budget.');
+  if(name==='boss-telegraph'){
+   const replay=frame.locator('#raid-replay-panel');
+   const summary=replay.locator('summary');
+   const load=replay.locator('.replay-load');
+   assert(await summary.isVisible()&&await load.isHidden(),'Replay is secondary, collapsed by default');
+   await summary.click();
+   assert(await load.isVisible()&&await replay.locator('.replay-rating').isVisible(),'Replay controls available on demand');
+   await summary.click();
+   assert(await load.isHidden(),'Replay collapses without adding primary decisions');
+  }
   // The third, explicitly requested Advanced Custom navigation tab adds exactly one visible button.
    // Keep the original 26-decision budget and all channel visibility assertions unchanged.
    if(name==='combat-pulse')assert(count<=41,'Personal Pulse visible-control ceiling: '+count);

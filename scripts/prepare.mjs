@@ -807,7 +807,17 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
     pub fn set_companion_meter_record(&self,record:bool){let mut inner=self.inner.write();inner.companion_meter_record=record;if let Some(m)=inner.companion_meter.as_mut(){m.set_record(record);}}
     pub fn watch_companion_meter_details(&self,ids:[Option<i32>;2]){if let Some(m)=self.inner.write().companion_meter.as_mut(){m.watch_details(ids);}}
     pub fn set_companion_meter_policy(&self,value:&serde_json::Value){let p=companion_meter::Policy::parse(value);let mut inner=self.inner.write();if inner.companion_meter_policy!=p{inner.companion_meter_policy=p;if let Some(m)=inner.companion_meter.as_mut(){m.set_policy(p);}}}
-    pub fn note_companion_cast(&self,actor:i32,skill:i32,seq:u8){let mut inner=self.inner.write();if inner.local_player_id==Some(i64::from(actor)){if let Some(m)=inner.companion_meter.as_mut(){m.own_cast(actor,skill,seq,now_ms());}}}
+    pub fn companion_cast_wanted(&self,actor:i32)->bool{self.inner.read().companion_meter.as_ref().is_some_and(|m|m.wants_cast(actor))}
+    pub fn note_companion_cast(&self,actor:i32,skill:i32,seq:u8){
+        let mut inner=self.inner.write();
+        let own=inner.local_player_id==Some(i64::from(actor));
+        let party=inner.companion_meter_record&&inner.companion_meter_policy.scope>=1&&companion_roster_ready(&inner)&&companion_member(&inner,actor).is_some()&&inner.authoritative_name_ids.contains(&actor)&&!inner.mob_storage.contains_key(&actor)&&!inner.summon_storage.contains_key(&actor);
+        let boss=inner.boss_entity_ids.contains(&actor);
+        if let Some(m)=inner.companion_meter.as_mut(){if own{m.own_cast(actor,skill,seq,now_ms());}else if party{m.party_cast(actor,skill,seq,now_ms());}else if boss||m.inferred_boss(actor).is_some(){m.boss_cast(actor,skill,seq,now_ms());}}
+    }
+    pub fn companion_summon_candidate(&self,id:i32){
+        if let Some(m)=self.inner.write().companion_meter.as_mut(){m.summon_candidate(id,now_ms());}
+    }
     pub fn select_companion_target(&self,id:Option<i32>)->bool{self.inner.write().companion_meter.as_mut().is_some_and(|m|m.select(id))}
     pub fn companion_meter_standby_area(&self)->bool{
         let inner=self.inner.read();let map=inner.current_map_id;
@@ -825,7 +835,7 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
         view["mapId"]=serde_json::json!(inner.current_map_id);
         companion_group(&inner,view);
         let id=view["target"].as_i64()? as i32;
-        view["boss"]=serde_json::json!(inner.boss_entity_ids.contains(&id));
+        view["boss"]=serde_json::json!(inner.boss_entity_ids.contains(&id)||meter.inferred_boss(id).is_some());
         // Reuse the decoded upstream gauge, never derive stagger from damage.
         if inner.boss_entity_ids.contains(&id)&&!inner.dead_entity_ids.contains(&id)&&!inner.training_dummy_ids.contains(&id)&&!inner.hp_reset_dummy_ids.contains(&id){if let Some(percent)=self.stagger_pct(id){view["staggerPercent"]=serde_json::json!(percent);}}
         if inner.dead_entity_ids.contains(&id){view["hpPercent"]=serde_json::json!(0.0);view["hpStale"]=serde_json::json!(false);}
@@ -837,7 +847,9 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
  data=replaceOnce(data,'        self.capture_own_hit(&inner, &pdp, resolved);',`        // Only selected-scope observed damage to a known PvE entity, including training dummies. The
         // disabled path is a single Option check; no strings or maps allocated.
         // Reject confirmed NPC attackers after summon-owner resolution, not raw summon IDs.
-        if inner.companion_meter.is_some() && inner.mob_storage.contains_key(&target_id)
+        let inferred_npc=inner.companion_meter.as_ref().and_then(|m|m.inferred_boss(target_id));
+        let meter_npc=inner.mob_storage.get(&target_id).copied().or(inferred_npc);
+        if inner.companion_meter.is_some() && meter_npc.is_some()
             && !inner.mob_storage.contains_key(&resolved)
             && !inner.known_player_ids.contains(&target_id) && !inner.summon_storage.contains_key(&target_id) {
             let own=inner.local_player_id==Some(i64::from(resolved));
@@ -849,13 +861,13 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                 && (!dummy||companion_dummy_actor(&inner,resolved));
             let roster_ready=companion_roster_ready(&inner);
             let party=!own&&(!dummy||(known&&roster_ready))&&companion_member(&inner,resolved).is_some();
-            let boss=inner.boss_entity_ids.contains(&target_id);let policy=inner.companion_meter_policy;
+            let boss=inner.boss_entity_ids.contains(&target_id)||inferred_npc.is_some();let policy=inner.companion_meter_policy;
             let abyss=matches!(inner.current_map_id,Some(20..=23));
             // Ludra is an isolated force instance. If remote names/roster are late,
             // retain actually observed player damage without claiming membership.
             // Never infer an actor from a mob/summon or unknown skill alone.
             let raid_observed=policy.scope>=1&&!own&&!party&&!dummy&&boss
-                &&inner.current_map_id.is_some_and(|map|companion_meter::ludra_boss(map,inner.mob_storage[&target_id]))
+                &&inner.current_map_id.is_some_and(|map|companion_meter::ludra_boss(map,meter_npc.unwrap()))
                 &&inner.known_player_ids.contains(&resolved)&&!inner.mob_storage.contains_key(&resolved)
                 &&!inner.summon_storage.contains_key(&resolved)&&!inner.confirmed_summon_ids.contains(&resolved)
                 &&!inner.summon_spawn_ids.contains(&resolved);
@@ -867,14 +879,14 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                         (own&&inner.local_dbid==Some(m.dbid)||!own&&inner.authoritative_name_ids.contains(&resolved)&&inner.player_servers.get(&name)==Some(&m.server_id))).map(|m|(m.server_id,m.dbid));
                     let cp=member.map(|m|m.combat_power).filter(|v|*v>0).or_else(||if own{stated_for(&inner.self_combat_power,inner.local_character_name.as_deref().map(str::trim)).filter(|v|*v>0)}else{None});
                     let job=member.and_then(|m|m.job).or_else(||inner.actor_jobs.get(&resolved).copied()).or_else(||JobClass::convert_from_skill(skill_code)).map(|j|format!("{j:?}")).unwrap_or_default();
-                    let npc=inner.mob_storage[&target_id];
+                    let npc=meter_npc.unwrap();
                     let h=companion_meter::Hit{target:target_id,npc,actor:resolved,name,job,cp,own,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
                     let solo=companion_verified_solo(&inner);
                     let roster=(inner.party_generation,inner.party_members.len().max(1),roster_ready||solo,solo);
                     if let Some(m)=inner.companion_meter.as_mut(){m.party_context(roster.0,roster.1,roster.2,roster.3);m.note_scoped_decoded(h,if own{2}else if party{1}else{0},boss,abyss,pdp.multi_hit_count().max(0) as u32,Some(companion_meter::DecodedHit::from_packet(&pdp)));m.party_actor_key(target_id,resolved,player_key);}
                 }
             }else if policy.scope>=1&&!own&&policy.eligible(inner.current_map_id,dummy,boss)&&inner.known_player_ids.contains(&resolved)&&(if dummy{!known&&(policy.scope==2||roster_ready&&(inner.nickname_storage.get(&resolved).is_none()||companion_member(&inner,resolved).is_some()))}else{!inner.nickname_storage.contains_key(&resolved)||policy.scope==1&&!roster_ready}){
-                let h=companion_meter::Hit{target:target_id,npc:inner.mob_storage[&target_id],actor:resolved,name:String::new(),job:String::new(),cp:None,own:false,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
+                let h=companion_meter::Hit{target:target_id,npc:meter_npc.unwrap(),actor:resolved,name:String::new(),job:String::new(),cp:None,own:false,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
                 if let Some(m)=inner.companion_meter.as_mut(){m.note_unresolved_decoded(h,pdp.multi_hit_count().max(0) as u32,boss,abyss,Some(companion_meter::DecodedHit::from_packet(&pdp)));}
             }
         }
@@ -946,9 +958,10 @@ prepared.set(pingPath,replaceOnce(pingSource,'    pub fn last_reading_at(&self) 
                                         })
                                     };
                                     if let Some(casts)=v["ownCasts"].as_array_mut(){for cast in casts{if let Some(code)=cast["code"].as_i64(){cast["name"]=meter_skill_name(code as i32);}}}
+                                    if let Some(casts)=v["bossCasts"].as_array_mut(){for cast in casts{if let Some(code)=cast.get(1).and_then(|c|c.as_i64()){if let Some(parts)=cast.as_array_mut(){parts.push(serde_json::json!(meter_skill_name(code as i32)));}}}}
                                     let incoming_codes:std::collections::BTreeSet<i32>=v["deathRecaps"].as_array().into_iter().flatten().flat_map(|r|r[2].as_array().into_iter().flatten()).filter_map(|e|e[3].as_i64().filter(|code|*code>0).map(|code|code as i32)).take(1024).collect();
                                     if !incoming_codes.is_empty(){v["deathSkillNames"]=Value::Object(incoming_codes.into_iter().take(64).map(|code|(code.to_string(),meter_skill_name(code))).collect());}
-                                if let Some(rows)=v["rows"].as_array_mut(){for row in rows{for field in ["skills","healSkills"]{if let Some(skills)=row[field].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=meter_skill_name(code as i32);}}}}}}
+                                if let Some(rows)=v["rows"].as_array_mut(){for row in rows{for field in ["skills","healSkills","observedCasts"]{if let Some(skills)=row[field].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=meter_skill_name(code as i32);}}}}}}
                                 }
                                 emit_plugin(&app,"dps-meter",serde_json::json!({"plugin":"dps-meter","event":"companionMeter","data":snapshot}));
                             } else { crate::game_menus::note_combat(None); }
@@ -1223,7 +1236,7 @@ plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'pub(crate) mod companion_performance;','pub(crate) mod companion_performance;\npub(crate) mod companion_cooldowns;','cooldown native module');
 plugins=replaceOnce(plugins,'        companion_policy::observe_probe(opcode,body.len());',[
  '        companion_policy::observe_probe(opcode,body.len());',
- '        if opcode==[2,0x38] && plugin_on(app,"dps-meter"){if let Some(state)=app.try_state::<AppState>(){if let Some(actor)=state.data_storage.local_player_id(){if let Some((skill,seq))=companion_cooldowns::meter_cast(body,actor){state.data_storage.note_companion_cast(actor as i32,skill,seq);}}}}',
+ '        if opcode==[2,0x38] && plugin_on(app,"dps-meter"){if let Some(state)=app.try_state::<AppState>(){if let Some(actor)=companion_cooldowns::meter_actor(body).filter(|id|state.data_storage.companion_cast_wanted(*id)){if let Some((skill,seq))=companion_cooldowns::meter_cast(body,i64::from(actor)){state.data_storage.note_companion_cast(actor,skill,seq);}}}}',
  '        if companion_cooldowns::wanted(opcode) && plugin_on(app,"heal-alert") {',
  '            if let Some(state)=app.try_state::<AppState>() {',
  '                if let (Some(actor),Some(name))=(state.data_storage.local_player_id(),state.data_storage.local_character_name()) {',
@@ -1770,7 +1783,7 @@ prepared.set(dataPath,practiceData);
 plugins=prepared.get(pluginPath);
 plugins=replaceOnce(plugins,'"mapId":state.data_storage.companion_map_id(),\n                                    "ping":','"mapId":state.data_storage.companion_map_id(),\n                                    "practice":state.data_storage.companion_practice_status(),\n                                    "ping":','practice state accompanies existing telemetry');
 plugins=replaceOnce(plugins,'                            host.tell_all(&app, "game", serde_json::json!({ "running": running }));','                            if !running {if let Some(state)=app.try_state::<AppState>(){state.data_storage.cancel_companion_practice();}}\n                            host.tell_all(&app, "game", serde_json::json!({ "running": running }));','practice ends when game closes');
-plugins=replaceOnce(plugins,'#[tauri::command]\npub(crate) fn companion_meter_watch(', '#[tauri::command]\npub(crate) fn companion_meter_practice(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:bool,scope:String,seconds:u32)->Result<Value,String>{\n if window.label()!="settings"||!plugin_on(&app,"dps-meter"){return Err("DPS Meter is unavailable.".into())}\n if enabled&&!crate::platform::window_detector::find_aion2_window(){return Err("Open AION 2 and enter your character first.".into())}\n let state=app.try_state::<AppState>().ok_or_else(||"Combat engine unavailable".to_string())?;\n let mut response=state.data_storage.set_companion_practice(enabled,&scope,seconds)?;\n if let Some(v)=response.get_mut("result").filter(|v|v.is_object()){\n  if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}\n  if let Some(casts)=v["ownCasts"].as_array_mut(){for cast in casts{if let Some(code)=cast["code"].as_i64(){cast["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}\n  if let Some(rows)=v["rows"].as_array_mut(){for row in rows{for field in ["skills","healSkills"]{if let Some(skills)=row[field].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}}\n }\n Ok(response)\n}\n#[tauri::command]\npub(crate) fn companion_meter_watch(','register temporary practice command');
+plugins=replaceOnce(plugins,'#[tauri::command]\npub(crate) fn companion_meter_watch(', '#[tauri::command]\npub(crate) fn companion_meter_practice(app:tauri::AppHandle,window:tauri::WebviewWindow,enabled:bool,scope:String,seconds:u32)->Result<Value,String>{\n if window.label()!="settings"||!plugin_on(&app,"dps-meter"){return Err("DPS Meter is unavailable.".into())}\n if enabled&&!crate::platform::window_detector::find_aion2_window(){return Err("Open AION 2 and enter your character first.".into())}\n let state=app.try_state::<AppState>().ok_or_else(||"Combat engine unavailable".to_string())?;\n let mut response=state.data_storage.set_companion_practice(enabled,&scope,seconds)?;\n if let Some(v)=response.get_mut("result").filter(|v|v.is_object()){\n  if let Some(npc)=v["npc"].as_i64(){v["targetName"]=serde_json::json!(state.npc_lookup.get_npc_name(npc as i32));}\n  if let Some(casts)=v["ownCasts"].as_array_mut(){for cast in casts{if let Some(code)=cast["code"].as_i64(){cast["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}\n  if let Some(rows)=v["rows"].as_array_mut(){for row in rows{for field in ["skills","healSkills","observedCasts"]{if let Some(skills)=row[field].as_array_mut(){for skill in skills{if let Some(code)=skill["code"].as_i64(){skill["name"]=serde_json::json!(state.skill_lookup.lookup_skill_name(code as i32));}}}}}}\n }\n Ok(response)\n}\n#[tauri::command]\npub(crate) fn companion_meter_watch(','register temporary practice command');
 prepared.set(pluginPath,plugins);
 prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins::companion_meter_watch,','            crate::plugins::companion_meter_watch,\n            crate::plugins::companion_meter_practice,','register practice command'));
 prepared.set(framePath,replaceOnce(prepared.get(framePath),'      "meter.details": ([ids]) => {','      "meter.practice": ([enabled,scope,seconds]) => {\n        if(id!=="dps-meter"||!docked||!allowed("storage"))throw Error("Practice unavailable");\n        if(typeof enabled!=="boolean"||!["self","party"].includes(scope)||![0,30,60,120,180,300].includes(seconds))throw Error("Invalid practice setup");\n        return call("companion_meter_practice",{enabled,scope,seconds});\n      },\n      "meter.details": ([ids]) => {','session practice bridge'));
@@ -2575,6 +2588,50 @@ fn companion_spawn_class_after_recycled_entity(){
  let stream=prepared.get(streamPath);
  stream=replaceOnce(stream,'        self.data_storage.note_player_profile(actor_id, profile);\n        // 45/44 36 player spawn is an authoritative id↔name source.','        // 45/44 36 player spawn is an authoritative id↔name source.','move spawn profile after entity cleanup');
  stream=replaceOnce(stream,'            .append_nickname_authoritative(actor_id, &sanitized);','            .append_nickname_authoritative(actor_id, &sanitized);\n        self.data_storage.note_player_profile(actor_id, profile);','apply spawn class after authoritative naming');
+ prepared.set(streamPath,stream);
+}
+// Conservative capture recovery, exclusively within the opt-in native meter.
+{
+ let d=prepared.get(dataPath);
+ d=replaceOnce(d,'        let companion_skip_abyss_damage=if companion_in_abyss(&inner) {', `        // A late-started Ludra actor needs a recent local attack AND three
+        // distinct map-specific boss skill families. Never modify shared NPC
+        // identity, raid callouts, HP or the legacy meter from this inference.
+        if inner.companion_meter.is_some()&&pdp.total_damage()>0&&matches!(inner.current_map_id,Some(600081..=600083)){
+            let map=inner.current_map_id.unwrap();
+            let unknown=|id:i32|!inner.mob_storage.contains_key(&id)&&!inner.known_player_ids.contains(&id)&&!inner.summon_storage.contains_key(&id)&&!inner.confirmed_summon_ids.contains(&id)&&!inner.summon_spawn_ids.contains(&id);
+            let own_attack=inner.local_player_id==Some(i64::from(actor_id))&&unknown(target_id)&&is_player_skill(skill_code)&&!pdp.is_dot();
+            let boss_hit=inner.local_player_id==Some(i64::from(target_id))&&unknown(actor_id)&&!pdp.is_dot();
+            if let Some(m)=inner.companion_meter.as_mut(){if own_attack{m.note_unknown_ludra_target(map,target_id,pdp.timestamp());}if boss_hit{m.infer_ludra_boss(map,actor_id,skill_code,pdp.timestamp());}}
+        }
+        // Hold only post-spawn, explicitly typed, unlinked player-skill summons.
+        // Reuse the existing 128-hit/3-second pending limit, never count them
+        // until a confirmed owner later lands an eligible hit on this target.
+        if inner.companion_meter.as_ref().is_some_and(|m|m.is_summon_candidate(actor_id,pdp.timestamp()))&&
+           !inner.summon_storage.contains_key(&actor_id)&&!inner.known_player_ids.contains(&actor_id)&&!inner.despawned_summon_ids.contains(&actor_id)&&owner_link(skill_code,actor_id,target_id).is_none()&&is_player_skill(skill_code)&&pdp.total_damage()>0&&
+           inner.mob_storage.contains_key(&target_id)&&!inner.known_player_ids.contains(&target_id)&&!inner.summon_storage.contains_key(&target_id){
+            let npc=inner.mob_storage[&target_id];let boss=inner.boss_entity_ids.contains(&target_id);
+            let dummy=inner.training_dummy_ids.contains(&target_id)||inner.hp_reset_dummy_ids.contains(&target_id);
+            let abyss=matches!(inner.current_map_id,Some(20..=23));
+            if !dummy&&inner.companion_meter_policy.eligible(inner.current_map_id,dummy,boss){
+                let h=companion_meter::Hit{target:target_id,npc,actor:actor_id,name:String::new(),job:String::new(),cp:None,own:false,at:pdp.timestamp(),skill:skill_code,dot:pdp.is_dot(),amount:pdp.total_damage(),crit:pdp.is_crit(),dummy};
+                if let Some(m)=inner.companion_meter.as_mut(){m.note_unresolved_decoded(h,pdp.multi_hit_count().max(0) as u32,boss,abyss,Some(companion_meter::DecodedHit::from_packet(&pdp)));}
+            }
+        }
+        let companion_skip_abyss_damage=if companion_in_abyss(&inner) {`,'bounded late boss and summon evidence');
+ d=replaceOnce(d,'    if let Some(m)=inner.companion_meter.as_mut(){m.discard_unresolved_actor(summon);}',`    let resolved_owner=summon_resolver::resolve(owner,&inner.summon_storage);
+    if let Some(m)=inner.companion_meter.as_mut(){m.confirm_summon_owner(summon,resolved_owner,now_ms());}`,'confirmed ownership rekeys pending hits');
+ d=replaceOnce(d,'        self.stagger.lock().note_break(entity, now_ms());',`        let at=now_ms();
+        self.stagger.lock().note_break(entity, at);
+        if let Some(m)=self.inner.write().companion_meter.as_mut(){m.stagger_break(entity,at);}`,'observed stagger break boundary');
+ d=replaceOnce(d,'        self.stagger.lock().note_gauge(entity, max, rest, status, now_ms());',`        let at=now_ms();
+        self.stagger.lock().note_gauge(entity, max, rest, status, at);
+        if max>0&&rest>=max{if let Some(m)=self.inner.write().companion_meter.as_mut(){m.stagger_end(entity,at,true);}}`,'close on observed gauge refill');
+ d=replaceOnce(d,'fn forget_entity(inner: &mut Inner, id: i32) {','fn forget_entity(inner: &mut Inner, id: i32) {\n    if let Some(m)=inner.companion_meter.as_mut(){m.forget_actor_evidence(id);}','invalidate evidence on entity reuse');
+ d=replaceOnce(d,'        if inner.summon_storage.contains_key(&id) {\n            inner.despawned_summon_ids.insert(id);','        if let Some(m)=inner.companion_meter.as_mut(){m.boss_disappeared(id,now_ms());}\n        if inner.summon_storage.contains_key(&id) {\n            inner.despawned_summon_ids.insert(id);','visibility loss is not a kill');
+ prepared.set(dataPath,d);
+ let stream=prepared.get(streamPath);
+ stream=replaceOnce(stream,'        let is_summon = kind == 0x5F;',`        let is_summon = kind == 0x5F;
+        if matches!(kind,0x5F|0x1F|0x1D|0x5D){self.data_storage.companion_summon_candidate(real_actor_id);}`,'explicit summon family evidence after NPC exclusion');
  prepared.set(streamPath,stream);
 }
 brandRuntime(upstream,prepared);

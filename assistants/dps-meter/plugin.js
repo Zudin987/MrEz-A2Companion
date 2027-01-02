@@ -259,7 +259,7 @@ const saves=CompanionHistory.writer((view,current,final)=>queueHistory(async()=>
 $("history-retry").onclick=()=>{refreshBacklog=true;saves.retry();retryBacklog();};
 function saveSignature(view){
  return JSON.stringify([view.id,view.last,view.idle,view.ended,view.outcome,view.serverId,view.visitId,view.attempt,view.skillDetailsComplete,view.mapId,view.npc,view.initialHpPercent,view.partySize,view.captureScope,view.rosterConfirmed,view.groupCoverage,view.captureIncomplete,view.unresolvedActors,view.observedOnly,view.truncated,view.detailsLimited,view.dummy,view.dummySeconds,
-  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken,r.omitted,r.partialSkills,r.own]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms,view.review?.buffMarkers?.at(-1)?.ms]);
+  MeterLogic.rows(view).map(r=>[r.id,r.damage,r.dead,r.deaths,r.misses,r.resists,r.healing,r.damageTaken,r.omitted,r.partialSkills,r.own]),view.performance,view.castOrder?.length,view.castOrder?.at(-1),view.deathRecaps?.length,view.deathRecaps?.at(-1)?.[0],view.review?.buffTicks,view.review?.events?.at(-1)?.ms,view.review?.buffMarkers?.at(-1)?.ms,view.bossCasts?.at(-1),view.staggerWindows?.map(w=>[w.end,w.rows?.map(r=>r.damage)]),MeterLogic.rows(view).map(r=>r.observedCasts?.map(c=>c.count))]);
 }
 function remember(view,force=false){
  if(!prefs.record||!view?.id||!MeterLogic.rows(view).length)return;

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import {createRaidReplay} from "./raid-replay.mjs";
 
 // Keep the original source archive intact. Refuse to build on an unexpected input.
 export function hardenAssistants(bundle){
@@ -177,7 +178,44 @@ export function hardenAssistants(bundle){
  edit("boss-telegraph/plugin.js",[
   ["const engine = BossLogic.create(DATA, {",`
 const recentCalls=[];
+const raidReplay=(${createRaidReplay.toString()})();
+let replayWrite=Promise.resolve(),replayReview=null,replayIndex=0;
+const replayKey="lastRaidReplayV1";
+function saveRaidReplay(data){
+ if(!data.entries.length)return Promise.resolve(false);
+ replayWrite=replayWrite.catch(()=>{}).then(()=>a2.storage.set(replayKey,data)).then(()=>true,()=>false);
+ return replayWrite;
+}
+function finishRaidReplay(){const saved=raidReplay.reset();if(saved.entries.length)void saveRaidReplay(saved);}
+function showRaidReplay(){
+ const panel=document.getElementById("raid-replay-panel");if(!panel)return;
+ const entries=replayReview?.entries||[],entry=entries[replayIndex];
+ const status=panel.querySelector(".replay-status"),prev=panel.querySelector(".replay-prev"),next=panel.querySelector(".replay-next"),rating=panel.querySelector(".replay-rating");
+ status.textContent=entry?(replayIndex+1)+"/"+entries.length+" · +"+(entry.ms/1000).toFixed(1)+"s · "+entry.text+(replayReview.truncated?" · recent only":""):"No recorded callouts saved.";
+ prev.disabled=!entry||replayIndex===0;next.disabled=!entry||replayIndex===entries.length-1;
+ rating.disabled=!entry;rating.value=entry?.rating||"unchecked";
+ const checked=entries.filter(e=>e.rating!=="unchecked"),correct=checked.filter(e=>e.rating==="correct").length;
+ panel.querySelector(".replay-score").textContent=checked.length?correct+"/"+checked.length+" manually marked correct":"No manual accuracy assessments";
+}
+function mountRaidReplay(log){
+ if(document.getElementById("raid-replay-panel"))return;
+ const panel=document.createElement("details");panel.id="raid-replay-panel";panel.className="raid-activity";
+ // Keep the history-only replay controls out of primary settings until requested.
+ const title=document.createElement("summary");title.textContent="Callout replay";
+ const status=document.createElement("p");status.className="replay-status";
+ const score=document.createElement("p");score.className="replay-score";
+ const action=(label,cls,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.className=cls;b.onclick=fn;return b;};
+ const select=document.createElement("select");select.className="replay-rating";select.setAttribute("aria-label","Manual callout accuracy");
+ for(const [value,label] of [["unchecked","Not reviewed"],["correct","Correct"],["incorrect","Incorrect"]]){const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o);}
+ select.onchange=()=>{const e=replayReview?.entries[replayIndex];if(e){e.rating=select.value;void saveRaidReplay(replayReview);showRaidReplay();}};
+ panel.append(title,action("Save current","replay-save",async()=>{const data=raidReplay.snapshot();if(await saveRaidReplay(data)){replayReview=data;replayIndex=0;showRaidReplay();}}),
+  action("Load last","replay-load",async()=>{await replayWrite;replayReview=raidReplay.validate(await a2.storage.get(replayKey).catch(()=>null));replayIndex=0;showRaidReplay();}),
+  status,action("Previous","replay-prev",()=>{if(replayIndex>0)replayIndex--;showRaidReplay();}),
+  action("Next","replay-next",()=>{if(replayIndex+1<(replayReview?.entries.length||0))replayIndex++;showRaidReplay();}),select,score);
+ const note=document.createElement("p");note.textContent="Local replay of generated alerts, not verified audio playback or missed mechanics. No game connection required.";panel.append(note);log.after(panel);showRaidReplay();
+}
 function rememberCalls(items){
+ raidReplay.note(items,Date.now());
  for(const item of items){
   if(item.preview||!item.text||recentCalls.some(call=>call.id===item.id))continue;
   recentCalls.unshift({id:item.id,text:String(item.text).slice(0,90),at:Date.now()});
@@ -199,11 +237,11 @@ const engine = BossLogic.create(DATA, {`],
   if(anchor&&!document.getElementById("recent-raid-log")){
    const log=document.createElement("section"),title=document.createElement("h3"),list=document.createElement("ol");
    log.id="recent-raid-log";list.id="recent-raid-calls";title.textContent="Recent callouts";
-   log.className="raid-activity";log.append(title,list);anchor.after(log);showCalls();
+   log.className="raid-activity";log.append(title,list);anchor.after(log);showCalls();mountRaidReplay(log);
   }`],
   // Queued validity is enforced by the voice scheduler before playback. Do not
   // abort an already audible instruction when its visual mechanic expires.
-  ["engine.clear(Date.now());","engine.clear(Date.now());recentCalls.length=0;showCalls();"]
+  ["engine.clear(Date.now());","engine.clear(Date.now());finishRaidReplay();recentCalls.length=0;showCalls();"]
  ]);
 }
 
