@@ -261,11 +261,14 @@ console.log('PASS floating marker direction, proximity, bounds and heading wrap'
 }
 {
  const source=fs.readFileSync(new URL("../assistants/shared/navigation.js",import.meta.url),"utf8");
- assert.match(source,/\.cube-nav::before[^\x60]*backdrop-filter:blur\(9px\)/,"navigation uses a soft glass card");
- assert.match(source,/cube-sparkle/,"navigation has a subtle sparkle accent");
+ assert.match(source,/\.cube-nav\{[^\n]*background:transparent;border:0\}/,"navigation has no card background");
+ assert.doesNotMatch(source,/\.cube-nav::(?:before|after)|backdrop-filter/,"navigation must remain frameless");
+ assert.match(source,/cube-sticker-arrow[\s\S]*cube-nav__stitch/,"arrow uses rounded sticker art and dashed stitching");
+ assert.match(source,/cube-nav__symbol cube-nav__nearby/,"nearby has a distinct non-directional symbol");
+ assert.match(source,/cube-nav__symbol cube-nav__paused/,"paused has a distinct non-directional symbol");
  assert.match(source,/Finding path|Almost there/,"navigation status copy is friendly and concise");
 }
-console.log('PASS cute navigation styling, reduced-motion fallback and friendly status copy');
+console.log('PASS frameless sticker navigation styling and friendly status copy');
 
 
 // Geometric camera-cone fixtures: colored terrain, desaturated edges,
