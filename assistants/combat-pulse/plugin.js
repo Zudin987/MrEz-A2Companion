@@ -304,12 +304,14 @@ function retainHistory(items){
  const personal=items.filter(h=>!h.party).slice(-128),party=items.filter(h=>h.party).slice(-48);
  return personal.concat(party).sort((a,b)=>a.seq-b.seq);
 }
+const personalLearning=new P.PersonalLearning();
 let memoryPressure=false,lastSentPressure=false,lastSentSeq=0,epochSerial=0,lastReported="",acknowledged=0,partyAck=0;function report(message){if(message!==lastReported){lastReported=message;window.reportAssistant?.(message);}}function send(){
  if(!ready)return;
- if(!game){history=[];void overlay(null);void partyOverlay(null);return;}
+ if(!game){personalLearning.clear();history=[];void overlay(null);void partyOverlay(null);return;}
  const now=Date.now();history=retainHistory(history.filter(h=>h.seq>(h.party?partyAck:acknowledged)&&P.freshHit(h,now)));
+ if(!prefs.overlay)personalLearning.clear();
  const common={epoch,prefs:effectivePulse(),clear:false,memoryPressure};
- void overlay(prefs.overlay?{...common,channel:"personal",hits:history.filter(h=>!h.party)}:null);
+ void overlay(prefs.overlay?{...common,channel:"personal",learning:personalLearning.snapshot(),hits:history.filter(h=>!h.party)}:null);
  void partyOverlay(prefs.partyMode!=="Off"?{...common,channel:"party",hits:history.filter(h=>h.party)}:null);
  lastDelivery=now;lastSentSeq=seq;lastSentPressure=memoryPressure;
 }
@@ -319,12 +321,13 @@ a2.on("companionPulse",data=>{
  // Ignore an older worker/heartbeat already in transit after a login or map change.
  if(Number.isSafeInteger(nextGeneration)&&Number.isSafeInteger(generation)&&nextGeneration<generation)return;
  const was=game;game=data?.game===true;memoryPressure=data?.memoryPressure===true;engine.setMemoryPressure(memoryPressure);
- if(!game){receivedAt=0;if(Number.isSafeInteger(nextGeneration))generation=nextGeneration;if(was)send();report(!prefs.overlay&&prefs.partyMode==="Off"?"Overlay off":"Waiting for supported PvE area and character");return;}
- if(!was||nextGeneration!==generation){generation=nextGeneration;epoch=Date.now().toString(36)+":"+String(generation)+":"+ ++epochSerial;history=[];acknowledged=partyAck=seq;receivedAt=0;lastDelivery=0;}
+ if(!game){personalLearning.clear();receivedAt=0;if(Number.isSafeInteger(nextGeneration))generation=nextGeneration;if(was)send();report(!prefs.overlay&&prefs.partyMode==="Off"?"Overlay off":"Waiting for supported PvE area and character");return;}
+ if(!was||nextGeneration!==generation){personalLearning.clear();generation=nextGeneration;epoch=Date.now().toString(36)+":"+String(generation)+":"+ ++epochSerial;history=[];acknowledged=partyAck=seq;receivedAt=0;lastDelivery=0;}
  const now=Date.now();
  if(skillDiscovery&&Array.isArray(data.hits)){for(const h of data.hits.slice(-128)){if(h.party)continue;const id=Number(h.skill),name=typeof h.name==="string"&&h.name.trim()?h.name.trim():"";if(Number.isSafeInteger(id)&&id>0&&name&&discoveredSkills.size<128)discoveredSkills.set(String(id),name);}renderSkillDiscovery();}
  if((prefs.overlay||prefs.partyMode!=="Off")&&Array.isArray(data.hits)){
   for(const h of data.hits.slice(-128)){
+   if(!h.party&&P.freshHit(h,now))personalLearning.observe(h,prefs,now);
    if(Number.isFinite(h.amount)&&h.amount>0&&P.freshHit(h,now)&&(h.party?!h.abyss&&!h.pvp&&prefs.partyMode!=="Off"&&h.kind==="damage":prefs.overlay&&P.accepted(h,prefs)))history.push({...h,seq:++seq,received:now});
   }
   history=retainHistory(history.filter(h=>P.freshHit(h,now)));
