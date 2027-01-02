@@ -24,13 +24,16 @@ function guidance(target,heading,now=Date.now()){
 function cubeGuidance(target,heading,now){
  const distance=Math.hypot(target.east,target.north);
  const stale=Boolean(target.uncertain||target.positionOld||(finite(target.freshUntil)&&target.freshUntil<=now));
- const height=stale||target.heightUnknown||!finite(target.height)?null:target.height;
+ const height=stale||target.heightUnknown||(finite(target.heightUntil)&&target.heightUntil<=now)||!finite(target.height)?null:target.height;
  const camera=heading?.camera,valid=camera&&finite(camera.degrees)&&camera.until>now;
  const error=finite(target.error)?Math.max(0,target.error):0;
- const close=!stale&&distance<=Math.max(target.closeRange?7:5,error+2);
- const paused=stale||(!close&&(!valid||error>=distance*.35));
- const angle=close?(height!==null&&height<=-3?180:0):paused?0:norm(Math.atan2(target.east,target.north)*180/Math.PI-camera.degrees);
- return {close,paused,angle,mode:paused?"Direction paused":"Camera relative",distance,height,estimated:target.estimated,stale,v4:true};
+ const close=!stale&&distance+error<=(target.closeRange?7:5);
+ // Keep the horizontal bearing until within the confirmed horizontal close
+ // radius. A cube behind and below must not prematurely become a vertical cue.
+ const verticalOnly=close&&height!==null&&Math.abs(height)>=3;
+ const paused=stale||(close&&height===null)||(!close&&!verticalOnly&&(!valid||error>=distance*.35));
+ const angle=paused?0:verticalOnly?(height<0?180:0):close?0:norm(Math.atan2(target.east,target.north)*180/Math.PI-camera.degrees);
+ return {close,verticalOnly,paused,angle,mode:paused?"Direction paused":"Camera relative",distance,height,estimated:target.estimated,stale,v4:true};
 }
 // Retain target identity across uncertain observations, and require a second
 // independent position observation before switching to a closer cube.
@@ -38,19 +41,21 @@ function cubeTargetTracker(){
  let id=null,pending=null,close=false;
  const key=t=>t.id??t.key??null;
  const reset=()=>{id=pending=null;close=false;};
- return {reset,choose(targets,at){
+ return {reset,choose(targets,at,heightTrusted=false){
   const all=(targets||[]).filter(t=>!t.opened&&!t.removed&&t.accessible!==false);
   const available=all.filter(t=>[t.east,t.north,t.distance].every(finite)&&t.distance>=0);
   const confirmed=available.filter(t=>!t.uncertain);
   const candidates=confirmed.some(t=>t.accessible===true)?confirmed.filter(t=>t.accessible===true):confirmed;
   const current=id===null?null:all.find(t=>key(t)===id);
-  const nearest=candidates.reduce((a,b)=>!a||b.distance<a.distance?b:a,null);
+  const use3d=heightTrusted&&candidates.every(t=>finite(t.height))&&(!current||finite(current.height));
+  const range=t=>use3d?Math.hypot(t.distance,t.height):t.distance;
+  const nearest=candidates.reduce((a,b)=>!a||range(b)<range(a)?b:a,null);
   let selected=null;
   if(!current){reset();selected=nearest??available[0]??null;id=selected?key(selected):null;}
   else if(!available.includes(current)){return null;}
   else {
    selected=current;
-   if(nearest&&key(nearest)!==id&&(current.uncertain||current.accessible!==true&&nearest.accessible===true||current.distance>nearest.distance+Math.max(10,nearest.distance*.12))){
+   if(nearest&&key(nearest)!==id&&(current.uncertain||current.accessible!==true&&nearest.accessible===true||range(current)>range(nearest)+Math.max(10,range(nearest)*.12))){
     if(pending?.id===key(nearest)&&finite(at)&&at>pending.at&&at-pending.at<=1500){selected=nearest;id=key(nearest);pending=null;close=false;}
     else if(finite(at)&&(pending?.id!==key(nearest)||at-pending.at>1500))pending={id:key(nearest),at};
    }else pending=null;
@@ -61,6 +66,59 @@ function cubeTargetTracker(){
  }};
 }
 // Keep the current cube unless another is meaningfully closer. Use stable target identity across refreshed objects.
+// Bounded event-only fallback. Learn a local planar visibility radius from
+// fresh self fixes; do not assume that every spawn is a visibility boundary.
+function cubeRingTracker(){
+ const learned=new Map(),seen=new Map();let events=[],sceneAt=null,lastFixAt=null;
+ function reset(){learned.clear();seen.clear();events=[];sceneAt=lastFixAt=null;}
+ function observe(targets,fix,now){
+  if(!finite(now))return null;
+  if(sceneAt===null)sceneAt=now;
+  if(fix&&finite(fix.at))lastFixAt=fix.at;
+  events=events.filter(e=>now-e.at<=2000);
+  for(const [k,at] of seen)if(now-at>15000)seen.delete(k);
+  for(const t of targets||[]){
+   const p=t.spot,at=t.observedAt;
+   if(t.uncertain||!p||![p.x,p.y,at].every(finite)||now-at>350||at<sceneAt+6000)continue;
+   const key=[p.map,p.cubeType,Math.round(p.x/200),Math.round(p.y/200),at].join(":");
+   if(seen.has(key))continue;
+   if(seen.size>=64)seen.delete(seen.keys().next().value);seen.set(key,now);
+   const type=String(p.map)+":"+String(p.cubeType),x=p.x/100,y=p.y/100;
+   // After a verified fix, only boundary-like measurements contribute.
+   if(fix&&Math.abs(at-fix.at)<=250&&finite(fix.x)&&finite(fix.y)){
+    const radius=Math.hypot(x-fix.x/100,y-fix.y/100);
+    if(radius>=85&&radius<=115){
+     let a=learned.get(type)||[];if(!a.some(q=>Math.hypot(q.x-x,q.y-y)<5)){
+      a=[...a,{x,y,radius}].slice(-8);if(learned.size<8||learned.has(type))learned.set(type,a);
+     }
+    }
+    continue;
+   }
+   const a=learned.get(type);if(!a||a.length<3)continue;
+   const radii=a.map(q=>q.radius).sort((a,b)=>a-b),radius=radii[Math.floor(radii.length/2)];
+   if(radii.at(-1)-radii[0]>6)continue;
+   if(events.some(e=>Math.hypot(e.x-x,e.y-y)<5))continue;
+   events.push({x,y,radius,at});if(events.length>8)events.shift();
+  }
+  // Only a short, bounded bridge after an authoritative fix. An estimate
+  // cannot renew its own freshness, and it has no z component.
+  if(!fix||!finite(lastFixAt)||now-lastFixAt<1500||now-lastFixAt>6000||events.length<3)return null;
+  const a=events[0];let xx=0,xy=0,yy=0,xb=0,yb=0;
+  for(const e of events.slice(1)){
+   const x=2*(e.x-a.x),y=2*(e.y-a.y),b=e.x*e.x+e.y*e.y-a.x*a.x-a.y*a.y+a.radius*a.radius-e.radius*e.radius;
+   xx+=x*x;xy+=x*y;yy+=y*y;xb+=x*b;yb+=y*b;
+  }
+  const det=xx*yy-xy*xy;if(det<=0||det/(xx*yy)<.18)return null;
+  const x=(xb*yy-yb*xy)/det,y=(yb*xx-xb*xy)/det;
+  const residual=Math.sqrt(events.reduce((sum,e)=>sum+(Math.hypot(x-e.x,y-e.y)-e.radius)**2,0)/events.length);
+  const spread=Math.min(5,(Math.max(...events.map(e=>e.at))-Math.min(...events.map(e=>e.at)))*.015);
+  const error=Math.max(4,residual*2+spread);
+  const at=Math.max(...events.map(e=>e.at));
+  if(![x,y,residual].every(finite)||residual>3||error>8||now-at>600||Math.hypot(x-fix.x/100,y-fix.y/100)>Math.min(100,(now-fix.at)*.025+10))return null;
+  return {x:x*100,y:y*100,at,until:Math.min(at+600,fix.at+6000),error};
+ }
+ return {observe,reset};
+}
 function proximityCue(target,heading,now=Date.now()){
  if(!target||target.uncertain||target.positionOld||!finite(target.until)||target.until<=now||!finite(target.distance)||!finite(target.height))return null;
  const range=Math.hypot(target.distance,target.height),milestone=[10,25,50,80].find(n=>range<=n);
@@ -111,7 +169,7 @@ function coneHeading(colors,w=192,h=192,aspect=1){
 // Independent geometric detector: two long bright ridges of the expected cone
 // width. Local contrast, not gold hue, also works on desaturated terrain.
 // Bounded work per cropped frame; reject competing directions and short icons.
-function edgeConeHeading(colors,w=192,h=192,aspect=1){
+function edgeConeHeading(colors,w=192,h=192,aspect=1,weak=false){
  if(!colors||colors.length!==w*h||w<64||h<64||!finite(aspect)||aspect<.4||aspect>2.5)return null;
  const cx=(w-1)/2,cy=(h-1)/2,r=Math.min(cx*aspect,cy),step=Math.max(1,r/24);
  const side=Math.max(1,r*.035),scores=new Float32Array(360);
@@ -127,9 +185,9 @@ function edgeConeHeading(colors,w=192,h=192,aspect=1){
    const c=luma(x,y),l=luma(x-dy*side/aspect,y+dx*side),rr=luma(x+dy*side/aspect,y-dx*side);
    if(!finite(c+l+rr))continue;
    // Both flanks must be dimmer, unlike a broad filled sector or terrain edge.
-   const v=c-Math.max(l,rr);sum+=Math.max(0,Math.min(90,v));valid++;if(v>8)support++;
+   const v=c-Math.max(l,rr);sum+=Math.max(0,Math.min(90,v));valid++;if(v>(weak?4:8))support++;
   }
-  if(valid>=8&&support/valid>=.65)scores[a]=sum/valid*support/valid;
+  if(valid>=8&&support/valid>=(weak?.85:.65))scores[a]=sum/valid*support/valid;
  }
  const smooth=new Float32Array(360);
  for(let i=0;i<360;i++)smooth[i]=(scores[(i+359)%360]+2*scores[i]+scores[(i+1)%360])/4;
@@ -140,10 +198,10 @@ function edgeConeHeading(colors,w=192,h=192,aspect=1){
   if(score>paired[center]){paired[center]=score;widths[center]=half*2;}
  }
  let best=0;for(let i=1;i<360;i++)if(paired[i]>paired[best])best=i;
- const peak=paired[best];if(peak<9)return null;
+ const peak=paired[best];if(peak<(weak?4:9))return null;
  let rival=0;for(let i=0;i<360;i++)if(Math.abs(delta(best,i))>30)rival=Math.max(rival,paired[i]);
- if(rival>peak*.72)return null;
- return {degrees:best,confidence:Math.min(.95,.35+peak/100)*(1-rival/(peak*2)),method:"edges",width:widths[best]};
+ if(rival>peak*(weak?.6:.72))return null;
+ return {degrees:best,confidence:Math.min(.95,.35+peak/100)*(1-rival/(peak*2)),method:"edges",width:widths[best],score:peak};
 }
 // A translucent filled cone can have no bright ridge at all. Compare its
 // warm tint against adjacent terrain across three radial bands; require two
@@ -415,9 +473,9 @@ function terrainPosition(){
  return {reset,sample,current,orientation:()=>scale?norm(Math.atan2(scale.b,scale.a)*180/Math.PI):null,diagnostics:()=>({...diagnostics,calibrated:!!scale})};
 }
 
-function cameraFrameTracker({detect=hybridConeHeading}={}){
- let anchor=null,context=null,lastAt=-Infinity;
- function reset(){anchor=null;context=null;lastAt=-Infinity;}
+function cameraFrameTracker({detect=hybridConeHeading,weakDetect=detect===hybridConeHeading?(c,w,h,a)=>edgeConeHeading(c,w,h,a,true):null}={}){
+ let anchor=null,context=null,lastAt=-Infinity,strong=null,weakRun=null;
+ function reset(){anchor=null;context=null;lastAt=-Infinity;strong=weakRun=null;}
  function sample(colors,w=192,h=192,aspect=1,at=Date.now(),key=0){
   if(!finite(at))return null;
   if(key!==context){reset();context=key;}
@@ -429,15 +487,32 @@ function cameraFrameTracker({detect=hybridConeHeading}={}){
    const profile=direct.confidence>=.5&&finite(direct.width)&&direct.width>=100&&direct.width<=122?
     coneMotionProfile(colors,w,h,aspect):null;
    anchor=profile?{at,degrees:direct.degrees,width:direct.width,aspect,w,h,profile}:null;
+   if(profile){strong={at,degrees:direct.degrees,w,h,aspect};weakRun=null;}
    return direct;
   }
-  if(!anchor||at-anchor.at>FLOW_AGE||anchor.aspect!==aspect||anchor.w!==w||anchor.h!==h){anchor=null;return null;}
-  const profile=coneMotionProfile(colors,w,h,aspect);if(!profile){anchor=null;return null;}
-  const left=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees-anchor.width/2));
-  const right=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees+anchor.width/2));
-  if(!left||!right||Math.abs(left.shift-right.shift)>3){anchor=null;return null;}
-  return {degrees:norm(anchor.degrees+(left.shift+right.shift)/2),confidence:Math.min(left.score,right.score)*.65,
-   method:"flow",anchorAt:anchor.at,anchorDegrees:anchor.degrees};
+  if(anchor&&at-anchor.at<=FLOW_AGE&&anchor.aspect===aspect&&anchor.w===w&&anchor.h===h){
+   const profile=coneMotionProfile(colors,w,h,aspect);
+   if(profile){
+    const left=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees-anchor.width/2));
+    const right=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees+anchor.width/2));
+    if(left&&right&&Math.abs(left.shift-right.shift)<=3)return {degrees:norm(anchor.degrees+(left.shift+right.shift)/2),confidence:Math.min(left.score,right.score)*.65,
+     method:"flow",anchorAt:anchor.at,anchorDegrees:anchor.degrees};
+   }
+  }
+  anchor=null;
+  // A dim but unambiguous pair can bridge a verified heading for 1.5 s.
+  // Cold recovery requires four independent, tightly agreeing stronger pairs.
+  // Weak samples never renew the strong anchor or seed optical flow.
+  const weak=weakDetect?.(colors,w,h,aspect);
+  if(weak&&finite(weak.degrees)&&weak.width>=100&&weak.width<=122&&weak.score>=4&&weak.score<=12){
+   const nearStrong=strong&&strong.w===w&&strong.h===h&&strong.aspect===aspect&&at-strong.at<=1500&&Math.abs(delta(strong.degrees,weak.degrees))<=30;
+   if(weak.score>=8){
+    weakRun=weakRun&&at-weakRun.started<=1000&&at-weakRun.at<=350&&Math.abs(delta(weakRun.degrees,weak.degrees))<=6?
+     {...weakRun,at,count:weakRun.count+1}:{at,started:at,degrees:weak.degrees,count:1};
+   }else weakRun=null;
+   if(nearStrong||weakRun?.count>=4)return {...weak,method:"weak-edges",confidence:.48};
+  }else weakRun=null;
+  return null;
  }
  return {sample,reset};
 }
@@ -791,16 +866,18 @@ function floatingPosition(angle,distance,width,height,cardWidth,cardHeight){
  const cx=width/2,cy=height/2,rx=Math.max(0,(width-cardWidth)/2-5),ry=Math.max(0,(height-cardHeight)/2-5);
  const a=norm(angle)*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a);
  const limit=Math.min(Math.abs(dx)>1e-6?rx/Math.abs(dx):Infinity,Math.abs(dy)>1e-6?ry/Math.abs(dy):Infinity);
- const clearance=Math.min(limit,Math.max(cardWidth,cardHeight)/2+18);
- const reach=Math.max(clearance,limit*(.25+.75*(1-Math.exp(-Math.max(0,distance)/35))));
+ // Keep a small clearance around the center, then travel progressively
+ // toward the edge as horizontal distance rises. No viewport-dependent 25% floor.
+ const clearance=Math.min(limit,Math.max(24,Math.min(cardWidth,cardHeight)*.5));
+ const reach=clearance+(limit-clearance)*(1-Math.exp(-Math.max(0,distance)/45));
  return {x:cx-cardWidth/2+dx*reach,y:cy-cardHeight/2+dy*reach};
 }
 // Keep visual state separate from positioning and heading confidence.
 function presentation(g,preview=false){
  const vertical=finite(g.height)&&Math.abs(g.height)>=3;
- const nearby=(g.close||g.distance<2)&&!vertical;
+ const nearby=(g.close||g.distance<2)&&finite(g.height)&&!vertical;
  return {
-  state:g.paused?"paused":g.stale?"stale":g.close?(vertical?(g.height>0?"above":"below"):"nearby"):nearby?"nearby":"tracking",
+  state:g.paused?"paused":g.stale?"stale":(g.close||g.verticalOnly)?(vertical?(g.height>0?"above":"below"):nearby?"nearby":"paused"):nearby?"nearby":"tracking",
   status:g.stale?"LAST KNOWN":nearby?"NEARBY":"",
   distance:String(Math.round(g.distance)),
   elevation:!finite(g.height)?"Elevation unknown":vertical?(g.height>0?"↑ ":"↓ ")+Math.round(Math.abs(g.height))+" m "+(g.height>0?"above":"below"):"Same level",
@@ -815,38 +892,69 @@ function markerNotice(g,preview=false){
  return preview?["Test",fallback].filter(Boolean).join(" · "):fallback;
 }
 function mount(a2){
- document.body.replaceChildren();document.body.style.cssText="margin:0;background:transparent;overflow:hidden;pointer-events:none;";
+ document.body.replaceChildren();document.documentElement.style.background="transparent";document.body.style.cssText="margin:0;background:transparent;overflow:hidden;pointer-events:none;";
  const style=document.createElement("style");style.textContent=`
  .cube-nav,.cube-nav *{box-sizing:border-box}
- .cube-nav{position:absolute;left:0;top:0;width:min(${MARKER_WIDTH}px,calc(100vw - 10px));height:min(${MARKER_HEIGHT}px,calc(100vh - 10px));will-change:transform;isolation:isolate;display:grid;grid-template-rows:54px 23px 17px;justify-items:center;align-items:center;gap:0;padding:7px 8px 6px;color:#fff;font-family:"Segoe UI",sans-serif;pointer-events:none;background:transparent;border:0;border-radius:22px}
- .cube-nav::before{content:"";position:absolute;inset:0;z-index:-1;border:1px solid #e9e6ff66;border-radius:22px;background:linear-gradient(145deg,#242c43e8,#182b3be8 58%,#302743e8);box-shadow:0 8px 24px #080d1c70,0 2px 7px #b7aaff24,inset 0 1px #ffffff24;backdrop-filter:blur(9px)}
- .cube-nav::after{content:"✦";position:absolute;right:13px;top:7px;color:#fff0b8;font-size:10px;text-shadow:0 0 8px #fff0b8;opacity:.85;animation:cube-sparkle 2.8s ease-in-out infinite}
- .cube-nav__arrow{position:relative;width:min(48px,100%);height:min(48px,100%);transform-origin:center;will-change:transform;filter:drop-shadow(0 3px 5px #1118) drop-shadow(0 0 8px #b8caff70);--tip:#f7f0ff;--face:#b7c9ff;--edge:#7b8ee0;transition:filter .24s ease}
- .cube-nav__arrow::before,.cube-nav__arrow::after{content:"";position:absolute;inset:0}
- .cube-nav__arrow::before{background:linear-gradient(155deg,var(--tip),var(--face) 56%,var(--edge));clip-path:polygon(50% 4%,88% 82%,55% 69%,50% 91%,44% 69%,12% 82%);filter:drop-shadow(0 1px 1px #fff8)}
- .cube-nav__arrow::after{background:linear-gradient(150deg,#fff 0%,#fff9 28%,transparent 78%);clip-path:polygon(50% 7%,50% 66%,18% 80%);opacity:.85}
- .cube-nav[data-state=nearby] .cube-nav__arrow{--tip:#e8fff5;--face:#8fe8c5;--edge:#4dbb9b;filter:drop-shadow(0 3px 5px #1118) drop-shadow(0 0 10px #7af0cba0)}
- .cube-nav[data-state=nearby] .cube-nav__arrow::before{clip-path:polygon(50% 5%,90% 48%,69% 55%,50% 94%,31% 55%,10% 48%)}
- .cube-nav[data-state=nearby] .cube-nav__arrow::after{display:none}
- .cube-nav[data-state=paused] .cube-nav__arrow{--tip:#fff0df;--face:#ffd1a8;--edge:#d69b83;filter:drop-shadow(0 3px 5px #1118) drop-shadow(0 0 8px #ffc7a080)}
- .cube-nav[data-state=paused] .cube-nav__arrow::before{clip-path:polygon(50% 13%,87% 50%,50% 87%,13% 50%);background:linear-gradient(145deg,var(--tip),var(--face),var(--edge))}
- .cube-nav[data-state=paused] .cube-nav__arrow::after{display:none}
- .cube-nav[data-state=stale] .cube-nav__arrow{--tip:#fff0d9;--face:#e8bf91;--edge:#b88b72;filter:drop-shadow(0 3px 5px #1118) drop-shadow(0 0 7px #e8bf9170)}
- .cube-nav__elevation,.cube-nav__notice{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #070b18c9;paint-order:stroke fill}
- .cube-nav__elevation{font-size:14px;line-height:20px;font-weight:750;letter-spacing:.01em;color:#f4f2ff}
- .cube-nav__elevation[data-kind=above]{color:#9ff2cf}
- .cube-nav__elevation[data-kind=below]{color:#a9d8ff}
+ .cube-nav{position:absolute;left:0;top:0;width:min(${MARKER_WIDTH}px,calc(100vw - 10px));height:min(${MARKER_HEIGHT}px,calc(100vh - 10px));will-change:transform;display:grid;grid-template-rows:66px 20px 16px;justify-items:center;align-items:center;gap:0;padding:5px 4px;color:#fff;font-family:"Segoe UI",sans-serif;pointer-events:none;background:transparent;border:0}
+ .cube-nav__arrow{width:min(64px,100%);height:min(64px,100%);transform-origin:50% 50%;will-change:transform;--sticker:#ff8cae;--shadow:#d34d80;--ink:#4a243c}
+ .cube-nav__arrow svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 2px #190e20a0)}
+ .cube-nav__shadow{fill:var(--shadow);stroke:var(--shadow);stroke-width:5;stroke-linejoin:round}
+ .cube-nav__outline{fill:var(--sticker);stroke:var(--ink);stroke-width:7;stroke-linejoin:round}
+ .cube-nav__rim{fill:var(--sticker);stroke:#fff8f3;stroke-width:3;stroke-linejoin:round}
+ .cube-nav__stripe{fill:url(#cube-sticker-stripe)}
+ .cube-nav__stitch{fill:none;stroke:#fff8f3;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:2.6 2.6;opacity:.9}
+ .cube-nav__shadow,.cube-nav__outline,.cube-nav__rim{transition:fill .16s ease,stroke .16s ease}
+ .cube-nav__symbol{display:none}
+ .cube-nav[data-state=above] .cube-nav__arrow,.cube-nav[data-state=below] .cube-nav__arrow{--sticker:#c4acf5;--shadow:#896ac9;--ink:#443268}
+ .cube-nav[data-state=nearby] .cube-nav__arrow{--sticker:#9aebcf;--shadow:#46a98a;--ink:#204d42}
+ .cube-nav[data-state=nearby] .cube-nav__direction,.cube-nav[data-state=paused] .cube-nav__direction{display:none}
+ .cube-nav[data-state=nearby] .cube-nav__nearby,.cube-nav[data-state=paused] .cube-nav__paused{display:inline}
+ .cube-nav[data-state=paused] .cube-nav__arrow,.cube-nav[data-state=stale] .cube-nav__arrow{--sticker:#ffd6a1;--shadow:#d09069;--ink:#61402f}
+ .cube-nav__elevation,.cube-nav__notice{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;-webkit-text-stroke:2px #24182b;paint-order:stroke fill;text-shadow:0 1px 3px #070b18,0 0 1px #fff4;transition:color .16s ease}
+ .cube-nav__elevation{font-size:14px;line-height:20px;font-weight:750;color:#fff7ec}
+ .cube-nav__elevation[data-kind=above]{color:#b3ffdf}
+ .cube-nav__elevation[data-kind=below]{color:#c4e3ff}
  .cube-nav__elevation[data-kind=unknown]{color:#ffe0b7;font-size:11px}
- .cube-nav__notice{font-size:9px;font-weight:650;line-height:15px;letter-spacing:.045em;color:#e5e5fa;background:#ffffff12;border:1px solid #ffffff16;border-radius:999px;padding:0 9px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
- .cube-nav[data-state=nearby] .cube-nav__notice{color:#b8f7df;background:#68d9b51a;border-color:#8be9c333}
- .cube-nav[data-state=paused] .cube-nav__notice{color:#ffe0c6;background:#e8b48a18}
- @keyframes cube-sparkle{0%,100%{opacity:.45;transform:scale(.82) rotate(-12deg)}50%{opacity:1;transform:scale(1.18) rotate(12deg)}}
- @media(prefers-reduced-motion:reduce){.cube-nav::after{animation:none}}
- @media(max-width:160px),(max-height:110px){.cube-nav{grid-template-rows:48px 20px 15px;padding:5px 6px}.cube-nav__arrow{width:42px;height:42px}.cube-nav__elevation{font-size:12px;line-height:16px}.cube-nav__notice{font-size:8px;line-height:13px}}
+ .cube-nav__notice{font-size:10px;font-weight:700;line-height:15px;color:#fff7ec;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+ .cube-nav__notice:empty{visibility:hidden}
+ .cube-nav[data-state=nearby] .cube-nav__notice{color:#b8f7df}
+ .cube-nav[data-state=paused] .cube-nav__notice{color:#ffe0c6}
+ @media(prefers-reduced-motion:reduce){.cube-nav__shadow,.cube-nav__outline,.cube-nav__rim,.cube-nav__elevation,.cube-nav__notice{transition:none}}
+ @media(max-width:160px),(max-height:110px){.cube-nav{grid-template-rows:54px 20px 15px;padding:4px 4px}.cube-nav__arrow{width:52px;height:52px}.cube-nav__elevation{font-size:12px;line-height:16px}.cube-nav__notice{font-size:9px;line-height:13px}}
  `;
  document.head.append(style);
  const make=(tag,cls,parent)=>{const el=document.createElement(tag);el.className="cube-nav"+(cls?"__"+cls:"");parent.append(el);return el;};
  const card=make("div","",document.body),arrow=make("div","arrow",card);
+ // A self-contained sticker, pointing north at zero rotation. No card, image
+ // fetch, animation timer or additional detection work.
+ arrow.innerHTML=`<svg viewBox="0 0 64 64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <path id="cube-sticker-arrow" d="M32 7 L55 29 Q56 31 53 31 H43 V53 Q43 55 41 55 H23 Q21 55 21 53 V31 H11 Q8 31 9 29 Z"/>
+  <path id="cube-sticker-diamond" d="M32 10 L53 31 Q54 32 53 33 L32 54 L11 33 Q10 32 11 31 Z"/>
+  <pattern id="cube-sticker-stripe" patternUnits="userSpaceOnUse" width="11" height="11" patternTransform="rotate(40)"><path d="M0 0 V11" stroke="#fff5ed" stroke-opacity=".34" stroke-width="5"/></pattern>
+ </defs>
+ <g class="cube-nav__direction">
+  <use href="#cube-sticker-arrow" class="cube-nav__shadow" transform="translate(0 3)"/>
+  <use href="#cube-sticker-arrow" class="cube-nav__outline"/>
+  <use href="#cube-sticker-arrow" class="cube-nav__rim"/>
+  <use href="#cube-sticker-arrow" class="cube-nav__stripe"/>
+  <path class="cube-nav__stitch" d="M32 14 L46 26 H38 V49 H26 V26 H18 Z"/>
+ </g>
+ <g class="cube-nav__symbol cube-nav__nearby">
+  <use href="#cube-sticker-diamond" class="cube-nav__shadow" transform="translate(0 3)"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__outline"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__rim"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__stripe"/>
+  <path d="M23 32 L29 38 L41 25" fill="none" stroke="#204d42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+ </g>
+ <g class="cube-nav__symbol cube-nav__paused">
+  <use href="#cube-sticker-diamond" class="cube-nav__shadow" transform="translate(0 3)"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__outline"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__rim"/>
+  <use href="#cube-sticker-diamond" class="cube-nav__stripe"/>
+  <path d="M26 25 Q26 19 33 19 Q40 19 40 25 Q40 28 35 31 Q32 33 32 36 M32 43 H32.1" fill="none" stroke="#61402f" stroke-width="4" stroke-linecap="round"/>
+ </g>
+ </svg>`;
  const height=make("div","elevation",card),notice=make("div","notice",card);
  card.hidden=true;card.style.display="none";
  let p=null,frame=0,angle=null,orbitDistance=null,previous=0,mode=null;
@@ -862,30 +970,39 @@ function mount(a2){
    if(!disposed&&p&&p.until>Date.now())fitTimer=setTimeout(()=>{fitTimer=0;fit();},750);
   });
  }
- let close=false;
- function locate(){
+ let close=false,verticalOnly=false,renderPosition=null;
+ function locate(elapsed=0,snap=false){
   const w=viewport.width,h=viewport.height,cw=Math.min(MARKER_WIDTH,Math.max(0,w-10)),ch=Math.min(MARKER_HEIGHT,Math.max(0,h-10));
-  const pos=close?{x:(w-cw)/2,y:Math.max(0,h*.63-ch/2)}:mode!=="Camera relative"||p?.positionOld||p?.uncertain||(finite(p?.freshUntil)&&p.freshUntil<=Date.now())?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
-  card.style.transform="translate3d("+pos.x.toFixed(2)+"px,"+pos.y.toFixed(2)+"px,0)";
+  const pos=(close||verticalOnly)?{x:(w-cw)/2,y:Math.max(0,h*.58-ch/2)}:mode!=="Camera relative"||p?.positionOld||p?.uncertain||(finite(p?.freshUntil)&&p.freshUntil<=Date.now())?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
+  pos.x=Math.max(5,Math.min(w-cw-5,pos.x));pos.y=Math.max(5,Math.min(h-ch-5,pos.y));
+  const rate=1-Math.exp(-elapsed/65);
+  if(!renderPosition||snap)renderPosition={...pos};else{
+   renderPosition.x+=(pos.x-renderPosition.x)*rate;renderPosition.y+=(pos.y-renderPosition.y)*rate;
+  }
+  // Clamp after a viewport resize, even while easing between guidance modes.
+  renderPosition.x=Math.max(5,Math.min(w-cw-5,renderPosition.x));
+  renderPosition.y=Math.max(5,Math.min(h-ch-5,renderPosition.y));
+  card.style.transform="translate3d("+renderPosition.x.toFixed(2)+"px,"+renderPosition.y.toFixed(2)+"px,0)";
+  return Math.hypot(renderPosition.x-pos.x,renderPosition.y-pos.y);
  }
- function stop(){cancelAnimationFrame(frame);frame=0;angle=orbitDistance=null;clearFit();card.style.display="none";}
+ function stop(){cancelAnimationFrame(frame);frame=0;angle=orbitDistance=renderPosition=null;clearFit();card.style.display="none";}
  function paint(t){frame=0;if(!p){stop();return;}const now=Date.now(),q=!p.positionOld&&(!finite(p.freshUntil)||p.freshUntil>now)?p.projection:null,dt=q?Math.max(0,Math.min(now,q.until)-q.at):0;
  const g=guidance({...p,east:p.east+(q?.east||0)*dt,north:p.north+(q?.north||0)*dt,height:finite(p.height)?p.height+(q?.height||0)*dt:null},p.heading,now);
- if(!g){stop();return;}if(mode!==g.mode||close!==g.close){mode=g.mode;close=g.close;angle=orbitDistance=null;}card.style.display="grid";card.hidden=false;
+ if(!g){stop();return;}if(mode!==g.mode||close!==g.close||verticalOnly!==Boolean(g.verticalOnly)){mode=g.mode;close=g.close;verticalOnly=Boolean(g.verticalOnly);angle=orbitDistance=null;}card.style.display="grid";card.hidden=false;
  const elapsed=Math.min(50,Math.max(0,t-previous));previous=t;
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
- angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+angle+"deg)";
+ angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";
  orbitDistance=orbitDistance===null?g.distance:orbitDistance+(g.distance-orbitDistance)*(1-Math.exp(-elapsed/45));
- locate();
+ const positionError=locate(elapsed,document.hidden);
  const ui=presentation(g,p.preview);
  if(card.dataset.state!==ui.state)card.dataset.state=ui.state;
- const note=g.v4&&g.paused?(g.stale?"Last known · ":"Finding path · ")+ui.distance+" m":g.v4&&g.close?(finite(g.height)&&Math.abs(g.height)>=3?"Check level · ":"Almost there · ")+ui.distance+" m":g.v4?ui.distance+" m"+(g.estimated?" · est.":""):g.close?(finite(g.height)&&Math.abs(g.height)>=3?"A little "+(g.height>0?"higher":"lower"):finite(g.height)?"Nearby":"Same area"):markerNotice(g,p.preview);
+ const note=g.v4&&g.paused?(g.stale?"Last known · ":"Finding path · ")+ui.distance+" m":g.v4&&(g.close||g.verticalOnly)?(finite(g.height)&&Math.abs(g.height)>=3?"Check level · ":"Almost there · ")+ui.distance+" m":g.v4?ui.distance+" m"+(finite(g.height)&&Math.abs(g.height)>=3?" horizontal":"")+(g.estimated?" · est.":""):g.close?(finite(g.height)&&Math.abs(g.height)>=3?"A little "+(g.height>0?"higher":"lower"):finite(g.height)?"Nearby":"Same area"):markerNotice(g,p.preview);
  if(notice.textContent!==note)notice.textContent=note;
  if(height.textContent!==ui.elevation)height.textContent=ui.elevation;
  if(height.dataset.kind!==ui.elevationKind)height.dataset.kind=ui.elevationKind;
  // No redraw loop once interpolation settles; wake for expiry or heading changes.
- if(!document.hidden&&(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||(q&&now<q.until)))frame=requestAnimationFrame(paint);
- else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+angle+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.character?.until>now?p.heading.character.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
+ if(!document.hidden&&(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||positionError>.5||(q&&now<q.until)))frame=requestAnimationFrame(paint);
+ else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";locate(0,true);const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heightUntil>now?p.heightUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.character?.until>now?p.heading.character.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
  }
  let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame){paint(performance.now());}}
  a2.on("widget",d=>{if(disposed)return;if(d?.navigationProbe)void a2.widget.post({ready:true}).catch(()=>{});p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else{fit();wake();}});
@@ -894,7 +1011,7 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={cubeTargetTracker,captureDelay,unpackMinimap,terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,stepConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={cubeRingTracker,cubeTargetTracker,captureDelay,unpackMinimap,terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,stepConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 

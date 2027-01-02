@@ -233,6 +233,11 @@ console.log('PASS high-contrast navigation presentation and vertical/stale statu
  assert.ok(position(180).y>center.y);
  assert.ok(position(270).x<center.x);
  assert.ok(position(90,80).x>position(90,1).x,'marker moves inward as the cube approaches');
+ for(const bearing of [0,45,90,135,180,225,270,315]){
+  const radius=d=>{const p=position(bearing,d);return Math.hypot(p.x-center.x,p.y-center.y);};
+  assert.ok(radius(5)<radius(20)&&radius(20)<radius(50)&&radius(50)<radius(100),'distance moves marker monotonically along bearing');
+  assert.ok(radius(5)<radius(100)*.30,'near marker gets substantially closer to center');
+ }
  for(const [w,h,cw,ch] of [[1792,1008,222,122],[1344,756,222,122],[896,504,222,122],[190,142,180,122]]){
   for(let a=0;a<360;a++)for(const d of [0,1,8,30,100,1000]){
    const p=position(a,d,w,h,cw,ch);
@@ -261,11 +266,18 @@ console.log('PASS floating marker direction, proximity, bounds and heading wrap'
 }
 {
  const source=fs.readFileSync(new URL("../assistants/shared/navigation.js",import.meta.url),"utf8");
- assert.match(source,/\.cube-nav::before[^\x60]*backdrop-filter:blur\(9px\)/,"navigation uses a soft glass card");
- assert.match(source,/cube-sparkle/,"navigation has a subtle sparkle accent");
+ assert.match(source,/\.cube-nav\{[^\n]*background:transparent;border:0\}/,"navigation has no card background");
+ assert.doesNotMatch(source,/\.cube-nav::(?:before|after)|backdrop-filter/,"navigation must remain frameless");
+ assert.match(source,/cube-sticker-arrow[\s\S]*cube-nav__stitch/,"arrow uses rounded sticker art and dashed stitching");
+ assert.match(source,/cube-nav__symbol cube-nav__nearby/,"nearby has a distinct non-directional symbol");
+ assert.match(source,/cube-nav__symbol cube-nav__paused/,"paused has a distinct non-directional symbol");
  assert.match(source,/Finding path|Almost there/,"navigation status copy is friendly and concise");
+ assert.match(source,/data-state=above[^\n]*data-state=below[^\n]*#c4acf5/,"vertical guidance uses lavender");
+ assert.match(source,/transform-origin:50% 50%/,"sticker rotates around a fixed pivot");
+ assert.match(source,/document\.documentElement\.style\.background="transparent"/,"root remains transparent");
+ assert.match(source,/prefers-reduced-motion:reduce/,"color transitions respect reduced motion");
 }
-console.log('PASS cute navigation styling, reduced-motion fallback and friendly status copy');
+console.log('PASS frameless sticker navigation styling and friendly status copy');
 
 
 // Geometric camera-cone fixtures: colored terrain, desaturated edges,
@@ -573,3 +585,73 @@ console.log('PASS multiscale discovery, ultrawide/4:3, offset center, ambiguous 
   track.reset();assert.equal(track.choose([],600),null);
  }
  console.log('PASS V4 camera-only guidance, neutral loss, close/elevation and multi-frame target lock');
+
+ // Vertical priority is a world-height cue, never inferred from camera pitch.
+ {
+  const base={v4:true,east:0,north:4,height:-20,until:now+5000,freshUntil:now+4000,heightUntil:now+1000};
+  for(const yaw of [0,45,90,180,270,359]){
+   const camera={camera:{degrees:yaw,until:now+3000}};
+   const low=N.guidance(base,camera,now),high=N.guidance({...base,height:20},camera,now);
+   assert.equal(low.angle,180);assert.equal(low.verticalOnly,true);assert.equal(N.presentation(low).state,'below');
+   assert.equal(high.angle,0);assert.equal(high.verticalOnly,true);assert.equal(N.presentation(high).state,'above');
+  }
+  assert.equal(N.guidance(base,{},now).angle,180,'trusted vertical direction does not require camera yaw');
+  const behind=N.guidance({...base,north:-10},{camera:{degrees:0,until:now+3000}},now);
+  assert.equal(behind.verticalOnly,false,'behind and below remains horizontal until near');assert.equal(behind.angle,180);assert.equal(N.presentation(behind).state,'tracking');
+  const far=N.guidance({...base,north:40}, {camera:{degrees:0,until:now+3000}},now);
+  assert.equal(far.verticalOnly,false);assert.equal(far.angle,0,'far cube still uses horizontal bearing');
+  assert.equal(N.presentation(far).elevation,'↓ 20 m below');
+  const expired=N.guidance({...base,north:10},{camera:{degrees:90,until:now+3000}},now+1001);
+  assert.equal(expired.height,null);assert.equal(expired.verticalOnly,false);assert.equal(expired.angle,270);
+  const uncertain=N.guidance({...base,error:8}, {},now);
+  assert.equal(uncertain.paused,true);assert.equal(uncertain.verticalOnly,false);
+  const noZ=N.guidance({...base,north:1,heightUnknown:true}, {},now);
+  assert.equal(N.presentation(noZ).state,'paused','unknown height must never claim nearby arrival');
+  const track=N.cubeTargetTracker(),choices=[{id:'below',east:0,north:4,distance:4,height:-30},{id:'level',east:0,north:10,distance:10,height:0}];
+  assert.equal(track.choose(choices,1,true).id,'level','rank by 3D distance when height is fresh');
+  track.reset();assert.equal(track.choose(choices,1,false).id,'below','fall back to horizontal distance without fresh altitude');
+  console.log('PASS vertical priority, independent height expiry, uncertain arrival and 3D target selection');
+ }
+
+{
+ // Weak cone evidence cannot initialize from a single frame, revive a stale
+ // weak anchor, or jump to an unrelated bearing.
+ const weak=(degrees,score=5)=>({degrees,score,width:110});
+ const tracker=N.cameraFrameTracker({detect:c=>c.strong||null,weakDetect:c=>c.weak||null});
+ const sample=(c,at,key='roi')=>tracker.sample(Object.assign(new Uint32Array(192*192),c),192,192,1,at,key);
+ assert.equal(sample({weak:weak(10)},1000),null);
+ sample({strong:{degrees:10,confidence:.8,width:110}},1100);
+ assert.equal(sample({weak:weak(20)},1200).method,'weak-edges');
+ assert.equal(sample({weak:weak(160)},1300),null);
+ assert.equal(sample({weak:weak(20)},2700),null);
+ assert.equal(sample({weak:weak(10)},2800,'other'),null);
+ const stable=N.cameraFrameTracker({detect:()=>null,weakDetect:c=>c});
+ for(let i=0;i<3;i++)assert.equal(stable.sample(weak(35+i,9),192,192,1,1000+i*100,'roi'),null);
+ assert.equal(stable.sample(weak(36,9),192,192,1,1300,'roi').method,'weak-edges');
+ // A full-width dim cone must be measured by the real detector, not only mocks.
+ const image=(heading,brightness)=>{
+  const pixels=new Uint32Array(192*192).fill(80*0x010101);
+  for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+   const dx=x-95.5,dy=95.5-y,r=Math.hypot(dx,dy),a=N.norm(Math.atan2(dx,dy)*180/Math.PI);
+   if(r>=36&&r<=90&&[-55,55].some(k=>Math.abs(N.delta(heading+k,a))*r*Math.PI/180<1.5))pixels[y*192+x]=brightness*0x010101;
+  }return pixels;
+ };
+ const real=N.cameraFrameTracker();assert.equal(real.sample(image(10,220),192,192,1,1000,'roi').method,'edges');
+ assert.equal(N.hybridConeHeading(image(10,90)),null);
+ const faint=real.sample(image(10,90),192,192,1,1300,'roi');
+ assert.equal(faint?.method,'weak-edges');assert.ok(Math.abs(N.delta(10,faint.degrees))<4);
+ console.log('PASS weak cone anchored recovery and multi-frame cold confirmation');
+}
+{
+ const ring=N.cubeRingTracker(),center={x:100000,y:100000};
+ function spot(angle,at,r=100){const a=angle*Math.PI/180;return {spot:{map:7,cubeType:'regular',x:center.x+100*r*Math.cos(a),y:center.y+100*r*Math.sin(a)},observedAt:at};}
+ ring.observe([],null,0);
+ for(const [i,a] of [0,120,240].entries()){const at=6100+i*400;assert.equal(ring.observe([spot(a,at)],{...center,at},at),null);}
+ const fix={...center,at:7400},now=9500,targets=[0,120,240].map(a=>spot(a,now));
+ const estimate=ring.observe(targets,fix,now);
+ assert.ok(estimate&&Math.hypot(estimate.x-center.x,estimate.y-center.y)<1);
+ assert.equal(estimate.z,undefined,'ring has no altitude');
+ assert.equal(ring.observe(targets,fix,now+601),null,'ring cannot renew on repeated observations');
+ ring.reset();assert.equal(ring.observe(targets,fix,now),null,'scene reset removes calibration');
+ console.log('PASS bounded ring fallback, independent expiry and no synthetic altitude');
+}

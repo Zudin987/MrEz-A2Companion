@@ -32,7 +32,7 @@ export async function testCubeRadar(bundle) {
   const el=()=>({style:{},dataset:{},children:[],append(child){this.children.push(child);},replaceChildren(){this.children=[];}});
   const body=el(),head=el(),handlers=new Map(),posts=[];
   let paint=null;
-  const doc={body,head,hidden:true,createElement:el,addEventListener(){}};
+  const doc={body,head,documentElement:el(),hidden:true,createElement:el,addEventListener(){}};
   const sdk={on:(name,fn)=>handlers.set(name,fn),ready:async()=>{},widget:{name:"navigation",areas:async()=>{},post:async data=>posts.push(data)}};
   const win={a2:sdk,innerWidth:232,innerHeight:132,addEventListener(){}};
   vm.runInNewContext(widget,{window:win,document:doc,URLSearchParams,location:{search:""},performance:{now:()=>100},
@@ -60,6 +60,17 @@ export async function testCubeRadar(bundle) {
  const manifest=JSON.parse(fs.readFileSync(path.join(bundle,'hidden-cube-radar/manifest.json'),'utf8'));
  for(const name of ['own-stop-even','own-stop-odd','own-correction-3e','own-correction-3f','own-correction-40','own-relocation','own-heading-turn','own-heading-dodge']){
   const d=manifest.decoders.find(d=>d.name===name);assert.equal(d?.self,'entity');assert.ok(manifest.permissions.includes('decoder:'+name));
+ }
+ const cast=manifest.decoders.find(d=>d.name==='own-target-cast-position');
+ assert.equal(cast?.self,'target');assert.deepEqual(cast.fields,manifest.decoders.find(d=>d.name==='own-cast-position').fields);
+ assert.ok(manifest.permissions.includes('decoder:own-target-cast-position'));
+ {
+  let clock=now;const own=create(()=>clock,()=>clock);own.game(true);own.inventory(bag);
+  own.record('map-position',{map:7,...point()},{at:clock});
+  clock+=100;own.record('own-target-cast-position',{kind:2,actor:5,target:1,...point(10300)},{at:clock});
+  assert.equal(own.snapshot().positionFix.x,10300);
+  clock+=100;assert.equal(own.record('own-target-cast-position',{kind:2,actor:1,target:1,...point(10400)},{at:clock}),false);
+  assert.equal(own.record('own-target-cast-position',{kind:1,actor:5,target:1,...point(10400)},{at:clock}),false);
  }
  const m=create(()=>now,()=>now);
  const record=(name,value,at=now)=>m.record(name,value,{at});
