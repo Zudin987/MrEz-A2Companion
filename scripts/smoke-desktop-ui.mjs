@@ -1013,11 +1013,19 @@ try{
  await meter.locator('#meter-tab-appearance').click();
  const appearancePage=async id=>{
   const tab=['presets','customize','standby'].includes(id)?id:'customize';
-  const button=meter.locator('#appearance-pages-'+tab+'-tab');
+  const selector='#appearance-pages-'+tab+'-tab';
+  const button=meter.locator(selector),selected=meter.locator(selector+'[aria-selected="true"]');
+  // The live preview changes layout while the settings iframe reports its
+  // height; synchronize with the actual tab state before clicking a card.
+  // Retry a missed pointer click once using the same real UI control.
+  await button.scrollIntoViewIfNeeded();
   await button.click();
+  try{await selected.waitFor({state:'visible',timeout:1500});}
+  catch{await button.scrollIntoViewIfNeeded();await button.click();await selected.waitFor({state:'visible',timeout:5000});}
   if(tab!==id)await meter.locator('.look-card[data-category="'+id+'"]').click();
-  assert.equal(await button.getAttribute('aria-selected'),'true');
-  assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1);
+  await selected.waitFor({state:'visible',timeout:5000});
+  assert.equal(await button.getAttribute('aria-selected'),'true','Appearance tab must stay selected: '+id);
+  assert.equal(await meter.locator('#meter-appearance .editor-page:visible').count(),1,'Exactly one appearance page must be visible: '+id);
  };
  const settingsPage=async id=>{await meter.locator('#settings-pages-'+id+'-tab').click();assert.equal(await meter.locator('#meter-panel-settings .editor-page:visible').count(),1);};
  await appearancePage('motion');assert(await meter.locator('#motion-preset').isVisible());await meter.locator('#motion-preset').selectOption('ether');assert.equal(await meter.locator('#motionBar').inputValue(),'flow');const liveSample=meter.locator('#appearance-live-preview');const tickBefore=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.notEqual(await liveSample.getAttribute('data-preview-tick'),tickBefore,'Preview must advance automatically');await liveSample.locator('.meter-motion-flare[data-kind=flow]').first().waitFor({state:'attached'});await meter.locator('#appearance-auto').click();const frozenTick=await liveSample.getAttribute('data-preview-tick');await shell.waitForTimeout(850);assert.equal(await liveSample.getAttribute('data-preview-tick'),frozenTick,'Paused preview must stop advancing');await meter.locator('#appearance-auto').click();await meter.locator('#motion-preset').selectOption('classic');assert(await meter.locator('#appearance-live-preview').evaluate(el=>el.classList.contains('no-motion')));await meter.locator('#motion-reset').click();assert.equal(await meter.locator('#motionBar').inputValue(),'smooth');await meter.locator('#motion-replay').click();await appearancePage('presets');
