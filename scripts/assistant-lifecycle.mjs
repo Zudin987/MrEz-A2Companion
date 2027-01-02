@@ -199,7 +199,7 @@ function showRaidReplay(){
 }
 function mountRaidReplay(log){
  if(document.getElementById("raid-replay-panel"))return;
- const panel=document.createElement("details");panel.id="raid-replay-panel";
+ const panel=document.createElement("details");panel.id="raid-replay-panel";panel.className="raid-activity";
  // Keep the history-only replay controls out of primary settings until requested.
  const title=document.createElement("summary");title.textContent="Callout replay";
  const status=document.createElement("p");status.className="replay-status";
@@ -212,7 +212,7 @@ function mountRaidReplay(log){
   action("Load last","replay-load",async()=>{await replayWrite;replayReview=raidReplay.validate(await a2.storage.get(replayKey).catch(()=>null));replayIndex=0;showRaidReplay();}),
   status,action("Previous","replay-prev",()=>{if(replayIndex>0)replayIndex--;showRaidReplay();}),
   action("Next","replay-next",()=>{if(replayIndex+1<(replayReview?.entries.length||0))replayIndex++;showRaidReplay();}),select,score);
- const note=document.createElement("p");note.textContent="Local replay of generated alerts, not verified audio playback or missed mechanics. No game connection required.";panel.append(note);log.append(panel);showRaidReplay();
+ const note=document.createElement("p");note.textContent="Local replay of generated alerts, not verified audio playback or missed mechanics. No game connection required.";panel.append(note);log.after(panel);showRaidReplay();
 }
 function rememberCalls(items){
  raidReplay.note(items,Date.now());
