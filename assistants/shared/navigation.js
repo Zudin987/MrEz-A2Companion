@@ -28,11 +28,9 @@ function cubeGuidance(target,heading,now){
  const camera=heading?.camera,valid=camera&&finite(camera.degrees)&&camera.until>now;
  const error=finite(target.error)?Math.max(0,target.error):0;
  const close=!stale&&distance+error<=(target.closeRange?7:5);
- // A horizontal bearing is not camera pitch. If the cube is mostly above or
- // below and horizontally close, give a world-vertical cue independent of yaw.
- // Do not suggest a vertical route from an old Z or a poor horizontal fix.
- const verticalOnly=!stale&&height!==null&&Math.abs(height)>=3&&
-  (close||distance<=18&&Math.abs(height)>=Math.max(5,distance*1.5)&&error<=Math.max(2,distance*.25));
+ // Keep the horizontal bearing until within the confirmed horizontal close
+ // radius. A cube behind and below must not prematurely become a vertical cue.
+ const verticalOnly=close&&height!==null&&Math.abs(height)>=3;
  const paused=stale||(close&&height===null)||(!close&&!verticalOnly&&(!valid||error>=distance*.35));
  const angle=paused?0:verticalOnly?(height<0?180:0):close?0:norm(Math.atan2(target.east,target.north)*180/Math.PI-camera.degrees);
  return {close,verticalOnly,paused,angle,mode:paused?"Direction paused":"Camera relative",distance,height,estimated:target.estimated,stale,v4:true};
@@ -798,8 +796,10 @@ function floatingPosition(angle,distance,width,height,cardWidth,cardHeight){
  const cx=width/2,cy=height/2,rx=Math.max(0,(width-cardWidth)/2-5),ry=Math.max(0,(height-cardHeight)/2-5);
  const a=norm(angle)*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a);
  const limit=Math.min(Math.abs(dx)>1e-6?rx/Math.abs(dx):Infinity,Math.abs(dy)>1e-6?ry/Math.abs(dy):Infinity);
- const clearance=Math.min(limit,Math.max(cardWidth,cardHeight)/2+18);
- const reach=Math.max(clearance,limit*(.25+.75*(1-Math.exp(-Math.max(0,distance)/35))));
+ // Keep a small clearance around the center, then travel progressively
+ // toward the edge as horizontal distance rises. No viewport-dependent 25% floor.
+ const clearance=Math.min(limit,Math.max(24,Math.min(cardWidth,cardHeight)*.5));
+ const reach=clearance+(limit-clearance)*(1-Math.exp(-Math.max(0,distance)/45));
  return {x:cx-cardWidth/2+dx*reach,y:cy-cardHeight/2+dy*reach};
 }
 // Keep visual state separate from positioning and heading confidence.
@@ -900,13 +900,22 @@ function mount(a2){
    if(!disposed&&p&&p.until>Date.now())fitTimer=setTimeout(()=>{fitTimer=0;fit();},750);
   });
  }
- let close=false,verticalOnly=false;
- function locate(){
+ let close=false,verticalOnly=false,renderPosition=null;
+ function locate(elapsed=0,snap=false){
   const w=viewport.width,h=viewport.height,cw=Math.min(MARKER_WIDTH,Math.max(0,w-10)),ch=Math.min(MARKER_HEIGHT,Math.max(0,h-10));
-  const pos=(close||verticalOnly)?{x:(w-cw)/2,y:Math.max(0,h*.63-ch/2)}:mode!=="Camera relative"||p?.positionOld||p?.uncertain||(finite(p?.freshUntil)&&p.freshUntil<=Date.now())?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
-  card.style.transform="translate3d("+pos.x.toFixed(2)+"px,"+pos.y.toFixed(2)+"px,0)";
+  const pos=(close||verticalOnly)?{x:(w-cw)/2,y:Math.max(0,h*.58-ch/2)}:mode!=="Camera relative"||p?.positionOld||p?.uncertain||(finite(p?.freshUntil)&&p.freshUntil<=Date.now())?{x:(w-cw)/2,y:Math.max(0,h*.78-ch/2)}:floatingPosition(angle,orbitDistance,w,h,cw,ch);
+  pos.x=Math.max(5,Math.min(w-cw-5,pos.x));pos.y=Math.max(5,Math.min(h-ch-5,pos.y));
+  const rate=1-Math.exp(-elapsed/65);
+  if(!renderPosition||snap)renderPosition={...pos};else{
+   renderPosition.x+=(pos.x-renderPosition.x)*rate;renderPosition.y+=(pos.y-renderPosition.y)*rate;
+  }
+  // Clamp after a viewport resize, even while easing between guidance modes.
+  renderPosition.x=Math.max(5,Math.min(w-cw-5,renderPosition.x));
+  renderPosition.y=Math.max(5,Math.min(h-ch-5,renderPosition.y));
+  card.style.transform="translate3d("+renderPosition.x.toFixed(2)+"px,"+renderPosition.y.toFixed(2)+"px,0)";
+  return Math.hypot(renderPosition.x-pos.x,renderPosition.y-pos.y);
  }
- function stop(){cancelAnimationFrame(frame);frame=0;angle=orbitDistance=null;clearFit();card.style.display="none";}
+ function stop(){cancelAnimationFrame(frame);frame=0;angle=orbitDistance=renderPosition=null;clearFit();card.style.display="none";}
  function paint(t){frame=0;if(!p){stop();return;}const now=Date.now(),q=!p.positionOld&&(!finite(p.freshUntil)||p.freshUntil>now)?p.projection:null,dt=q?Math.max(0,Math.min(now,q.until)-q.at):0;
  const g=guidance({...p,east:p.east+(q?.east||0)*dt,north:p.north+(q?.north||0)*dt,height:finite(p.height)?p.height+(q?.height||0)*dt:null},p.heading,now);
  if(!g){stop();return;}if(mode!==g.mode||close!==g.close||verticalOnly!==Boolean(g.verticalOnly)){mode=g.mode;close=g.close;verticalOnly=Boolean(g.verticalOnly);angle=orbitDistance=null;}card.style.display="grid";card.hidden=false;
@@ -914,7 +923,7 @@ function mount(a2){
  const turn=angle===null?0:Math.abs(delta(norm(angle),g.angle));
  angle=angle===null?g.angle:angle+delta(norm(angle),g.angle)*(1-Math.exp(-elapsed/(turn>25?8:18)));arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";
  orbitDistance=orbitDistance===null?g.distance:orbitDistance+(g.distance-orbitDistance)*(1-Math.exp(-elapsed/45));
- locate();
+ const positionError=locate(elapsed,document.hidden);
  const ui=presentation(g,p.preview);
  if(card.dataset.state!==ui.state)card.dataset.state=ui.state;
  const note=g.v4&&g.paused?(g.stale?"Last known · ":"Finding path · ")+ui.distance+" m":g.v4&&(g.close||g.verticalOnly)?(finite(g.height)&&Math.abs(g.height)>=3?"Check level · ":"Almost there · ")+ui.distance+" m":g.v4?ui.distance+" m"+(finite(g.height)&&Math.abs(g.height)>=3?" horizontal":"")+(g.estimated?" · est.":""):g.close?(finite(g.height)&&Math.abs(g.height)>=3?"A little "+(g.height>0?"higher":"lower"):finite(g.height)?"Nearby":"Same area"):markerNotice(g,p.preview);
@@ -922,8 +931,8 @@ function mount(a2){
  if(height.textContent!==ui.elevation)height.textContent=ui.elevation;
  if(height.dataset.kind!==ui.elevationKind)height.dataset.kind=ui.elevationKind;
  // No redraw loop once interpolation settles; wake for expiry or heading changes.
- if(!document.hidden&&(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||(q&&now<q.until)))frame=requestAnimationFrame(paint);
- else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";locate();const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heightUntil>now?p.heightUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.character?.until>now?p.heading.character.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
+ if(!document.hidden&&(Math.abs(delta(norm(angle),g.angle))>.2||Math.abs(orbitDistance-g.distance)>.15||positionError>.5||(q&&now<q.until)))frame=requestAnimationFrame(paint);
+ else{angle=g.angle;orbitDistance=g.distance;arrow.style.transform="rotate("+(g.paused||(g.close&&(!finite(g.height)||Math.abs(g.height)<3))?0:angle)+"deg)";locate(0,true);const expiry=Math.min(p.until,p.freshUntil>now?p.freshUntil:Infinity,p.heightUntil>now?p.heightUntil:Infinity,p.heading?.camera?.until>now?p.heading.camera.until:Infinity,p.heading?.character?.until>now?p.heading.character.until:Infinity,p.heading?.travel?.until>now?p.heading.travel.until:Infinity);timer=setTimeout(wake,Math.max(20,expiry-now+5));}
  }
  let timer=0,disposed=false;function wake(){clearTimeout(timer);if(!disposed&&!frame){paint(performance.now());}}
  a2.on("widget",d=>{if(disposed)return;if(d?.navigationProbe)void a2.widget.post({ready:true}).catch(()=>{});p=d?.navigation||null;if(!p){clearTimeout(timer);stop();}else{fit();wake();}});
