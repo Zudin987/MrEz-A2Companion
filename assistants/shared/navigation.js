@@ -66,6 +66,59 @@ function cubeTargetTracker(){
  }};
 }
 // Keep the current cube unless another is meaningfully closer. Use stable target identity across refreshed objects.
+// Bounded event-only fallback. Learn a local planar visibility radius from
+// fresh self fixes; do not assume that every spawn is a visibility boundary.
+function cubeRingTracker(){
+ const learned=new Map(),seen=new Map();let events=[],sceneAt=null,lastFixAt=null;
+ function reset(){learned.clear();seen.clear();events=[];sceneAt=lastFixAt=null;}
+ function observe(targets,fix,now){
+  if(!finite(now))return null;
+  if(sceneAt===null)sceneAt=now;
+  if(fix&&finite(fix.at))lastFixAt=fix.at;
+  events=events.filter(e=>now-e.at<=2000);
+  for(const [k,at] of seen)if(now-at>15000)seen.delete(k);
+  for(const t of targets||[]){
+   const p=t.spot,at=t.observedAt;
+   if(t.uncertain||!p||![p.x,p.y,at].every(finite)||now-at>350||at<sceneAt+6000)continue;
+   const key=[p.map,p.cubeType,Math.round(p.x/200),Math.round(p.y/200),at].join(":");
+   if(seen.has(key))continue;
+   if(seen.size>=64)seen.delete(seen.keys().next().value);seen.set(key,now);
+   const type=String(p.map)+":"+String(p.cubeType),x=p.x/100,y=p.y/100;
+   // After a verified fix, only boundary-like measurements contribute.
+   if(fix&&Math.abs(at-fix.at)<=250&&finite(fix.x)&&finite(fix.y)){
+    const radius=Math.hypot(x-fix.x/100,y-fix.y/100);
+    if(radius>=85&&radius<=115){
+     let a=learned.get(type)||[];if(!a.some(q=>Math.hypot(q.x-x,q.y-y)<5)){
+      a=[...a,{x,y,radius}].slice(-8);if(learned.size<8||learned.has(type))learned.set(type,a);
+     }
+    }
+    continue;
+   }
+   const a=learned.get(type);if(!a||a.length<3)continue;
+   const radii=a.map(q=>q.radius).sort((a,b)=>a-b),radius=radii[Math.floor(radii.length/2)];
+   if(radii.at(-1)-radii[0]>6)continue;
+   if(events.some(e=>Math.hypot(e.x-x,e.y-y)<5))continue;
+   events.push({x,y,radius,at});if(events.length>8)events.shift();
+  }
+  // Only a short, bounded bridge after an authoritative fix. An estimate
+  // cannot renew its own freshness, and it has no z component.
+  if(!fix||!finite(lastFixAt)||now-lastFixAt<1500||now-lastFixAt>6000||events.length<3)return null;
+  const a=events[0];let xx=0,xy=0,yy=0,xb=0,yb=0;
+  for(const e of events.slice(1)){
+   const x=2*(e.x-a.x),y=2*(e.y-a.y),b=e.x*e.x+e.y*e.y-a.x*a.x-a.y*a.y+a.radius*a.radius-e.radius*e.radius;
+   xx+=x*x;xy+=x*y;yy+=y*y;xb+=x*b;yb+=y*b;
+  }
+  const det=xx*yy-xy*xy;if(det<=0||det/(xx*yy)<.18)return null;
+  const x=(xb*yy-yb*xy)/det,y=(yb*xx-xb*xy)/det;
+  const residual=Math.sqrt(events.reduce((sum,e)=>sum+(Math.hypot(x-e.x,y-e.y)-e.radius)**2,0)/events.length);
+  const spread=Math.min(5,(Math.max(...events.map(e=>e.at))-Math.min(...events.map(e=>e.at)))*.015);
+  const error=Math.max(4,residual*2+spread);
+  const at=Math.max(...events.map(e=>e.at));
+  if(![x,y,residual].every(finite)||residual>3||error>8||now-at>600||Math.hypot(x-fix.x/100,y-fix.y/100)>Math.min(100,(now-fix.at)*.025+10))return null;
+  return {x:x*100,y:y*100,at,until:Math.min(at+600,fix.at+6000),error};
+ }
+ return {observe,reset};
+}
 function proximityCue(target,heading,now=Date.now()){
  if(!target||target.uncertain||target.positionOld||!finite(target.until)||target.until<=now||!finite(target.distance)||!finite(target.height))return null;
  const range=Math.hypot(target.distance,target.height),milestone=[10,25,50,80].find(n=>range<=n);
@@ -116,7 +169,7 @@ function coneHeading(colors,w=192,h=192,aspect=1){
 // Independent geometric detector: two long bright ridges of the expected cone
 // width. Local contrast, not gold hue, also works on desaturated terrain.
 // Bounded work per cropped frame; reject competing directions and short icons.
-function edgeConeHeading(colors,w=192,h=192,aspect=1){
+function edgeConeHeading(colors,w=192,h=192,aspect=1,weak=false){
  if(!colors||colors.length!==w*h||w<64||h<64||!finite(aspect)||aspect<.4||aspect>2.5)return null;
  const cx=(w-1)/2,cy=(h-1)/2,r=Math.min(cx*aspect,cy),step=Math.max(1,r/24);
  const side=Math.max(1,r*.035),scores=new Float32Array(360);
@@ -132,9 +185,9 @@ function edgeConeHeading(colors,w=192,h=192,aspect=1){
    const c=luma(x,y),l=luma(x-dy*side/aspect,y+dx*side),rr=luma(x+dy*side/aspect,y-dx*side);
    if(!finite(c+l+rr))continue;
    // Both flanks must be dimmer, unlike a broad filled sector or terrain edge.
-   const v=c-Math.max(l,rr);sum+=Math.max(0,Math.min(90,v));valid++;if(v>8)support++;
+   const v=c-Math.max(l,rr);sum+=Math.max(0,Math.min(90,v));valid++;if(v>(weak?4:8))support++;
   }
-  if(valid>=8&&support/valid>=.65)scores[a]=sum/valid*support/valid;
+  if(valid>=8&&support/valid>=(weak?.85:.65))scores[a]=sum/valid*support/valid;
  }
  const smooth=new Float32Array(360);
  for(let i=0;i<360;i++)smooth[i]=(scores[(i+359)%360]+2*scores[i]+scores[(i+1)%360])/4;
@@ -145,10 +198,10 @@ function edgeConeHeading(colors,w=192,h=192,aspect=1){
   if(score>paired[center]){paired[center]=score;widths[center]=half*2;}
  }
  let best=0;for(let i=1;i<360;i++)if(paired[i]>paired[best])best=i;
- const peak=paired[best];if(peak<9)return null;
+ const peak=paired[best];if(peak<(weak?4:9))return null;
  let rival=0;for(let i=0;i<360;i++)if(Math.abs(delta(best,i))>30)rival=Math.max(rival,paired[i]);
- if(rival>peak*.72)return null;
- return {degrees:best,confidence:Math.min(.95,.35+peak/100)*(1-rival/(peak*2)),method:"edges",width:widths[best]};
+ if(rival>peak*(weak?.6:.72))return null;
+ return {degrees:best,confidence:Math.min(.95,.35+peak/100)*(1-rival/(peak*2)),method:"edges",width:widths[best],score:peak};
 }
 // A translucent filled cone can have no bright ridge at all. Compare its
 // warm tint against adjacent terrain across three radial bands; require two
@@ -420,9 +473,9 @@ function terrainPosition(){
  return {reset,sample,current,orientation:()=>scale?norm(Math.atan2(scale.b,scale.a)*180/Math.PI):null,diagnostics:()=>({...diagnostics,calibrated:!!scale})};
 }
 
-function cameraFrameTracker({detect=hybridConeHeading}={}){
- let anchor=null,context=null,lastAt=-Infinity;
- function reset(){anchor=null;context=null;lastAt=-Infinity;}
+function cameraFrameTracker({detect=hybridConeHeading,weakDetect=detect===hybridConeHeading?(c,w,h,a)=>edgeConeHeading(c,w,h,a,true):null}={}){
+ let anchor=null,context=null,lastAt=-Infinity,strong=null,weakRun=null;
+ function reset(){anchor=null;context=null;lastAt=-Infinity;strong=weakRun=null;}
  function sample(colors,w=192,h=192,aspect=1,at=Date.now(),key=0){
   if(!finite(at))return null;
   if(key!==context){reset();context=key;}
@@ -434,15 +487,32 @@ function cameraFrameTracker({detect=hybridConeHeading}={}){
    const profile=direct.confidence>=.5&&finite(direct.width)&&direct.width>=100&&direct.width<=122?
     coneMotionProfile(colors,w,h,aspect):null;
    anchor=profile?{at,degrees:direct.degrees,width:direct.width,aspect,w,h,profile}:null;
+   if(profile){strong={at,degrees:direct.degrees,w,h,aspect};weakRun=null;}
    return direct;
   }
-  if(!anchor||at-anchor.at>FLOW_AGE||anchor.aspect!==aspect||anchor.w!==w||anchor.h!==h){anchor=null;return null;}
-  const profile=coneMotionProfile(colors,w,h,aspect);if(!profile){anchor=null;return null;}
-  const left=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees-anchor.width/2));
-  const right=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees+anchor.width/2));
-  if(!left||!right||Math.abs(left.shift-right.shift)>3){anchor=null;return null;}
-  return {degrees:norm(anchor.degrees+(left.shift+right.shift)/2),confidence:Math.min(left.score,right.score)*.65,
-   method:"flow",anchorAt:anchor.at,anchorDegrees:anchor.degrees};
+  if(anchor&&at-anchor.at<=FLOW_AGE&&anchor.aspect===aspect&&anchor.w===w&&anchor.h===h){
+   const profile=coneMotionProfile(colors,w,h,aspect);
+   if(profile){
+    const left=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees-anchor.width/2));
+    const right=ridgeMotion(anchor.profile,profile,Math.round(anchor.degrees+anchor.width/2));
+    if(left&&right&&Math.abs(left.shift-right.shift)<=3)return {degrees:norm(anchor.degrees+(left.shift+right.shift)/2),confidence:Math.min(left.score,right.score)*.65,
+     method:"flow",anchorAt:anchor.at,anchorDegrees:anchor.degrees};
+   }
+  }
+  anchor=null;
+  // A dim but unambiguous pair can bridge a verified heading for 1.5 s.
+  // Cold recovery requires four independent, tightly agreeing stronger pairs.
+  // Weak samples never renew the strong anchor or seed optical flow.
+  const weak=weakDetect?.(colors,w,h,aspect);
+  if(weak&&finite(weak.degrees)&&weak.width>=100&&weak.width<=122&&weak.score>=4&&weak.score<=12){
+   const nearStrong=strong&&strong.w===w&&strong.h===h&&strong.aspect===aspect&&at-strong.at<=1500&&Math.abs(delta(strong.degrees,weak.degrees))<=30;
+   if(weak.score>=8){
+    weakRun=weakRun&&at-weakRun.started<=1000&&at-weakRun.at<=350&&Math.abs(delta(weakRun.degrees,weak.degrees))<=6?
+     {...weakRun,at,count:weakRun.count+1}:{at,started:at,degrees:weak.degrees,count:1};
+   }else weakRun=null;
+   if(nearStrong||weakRun?.count>=4)return {...weak,method:"weak-edges",confidence:.48};
+  }else weakRun=null;
+  return null;
  }
  return {sample,reset};
 }
@@ -941,7 +1011,7 @@ function mount(a2){
  window.addEventListener("pagehide",()=>{disposed=true;p=null;clearTimeout(timer);stop();},{once:true});
  void a2.ready().then(async()=>{if(a2.widget.areas)await a2.widget.areas([]).catch(()=>{});else if(a2.widget.area)await a2.widget.area({x:0,y:0,width:1,height:1}).catch(()=>{});await a2.widget.post({ready:true});}).catch(()=>{});
 }
-root.DirectionNavigation={cubeTargetTracker,captureDelay,unpackMinimap,terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,stepConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
+root.DirectionNavigation={cubeRingTracker,cubeTargetTracker,captureDelay,unpackMinimap,terrainPosition,terrainTranslation,terrainFrame,guidance,presentation,markerNotice,floatingPosition,pose,controller,mount,norm,delta,proximityCue,targetSelector,coneHeading,edgeConeHeading,filledConeHeading,stepConeHeading,hybridConeHeading,cameraFrameTracker,cameraProcessor,locateHudAnchors,locateMinimap,locateMinimapAt,discoveryDimensions,centerMarkerPresent,validMinimapRegion,regionFromCenter,cameraTracker,minimapCalibration,radarZoom,mergeDiscoveries};if(typeof module!=="undefined")module.exports=root.DirectionNavigation;
 })(globalThis);
 
 
