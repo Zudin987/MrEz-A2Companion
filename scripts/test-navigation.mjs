@@ -233,6 +233,11 @@ console.log('PASS high-contrast navigation presentation and vertical/stale statu
  assert.ok(position(180).y>center.y);
  assert.ok(position(270).x<center.x);
  assert.ok(position(90,80).x>position(90,1).x,'marker moves inward as the cube approaches');
+ for(const bearing of [0,45,90,135,180,225,270,315]){
+  const radius=d=>{const p=position(bearing,d);return Math.hypot(p.x-center.x,p.y-center.y);};
+  assert.ok(radius(5)<radius(20)&&radius(20)<radius(50)&&radius(50)<radius(100),'distance moves marker monotonically along bearing');
+  assert.ok(radius(5)<radius(100)*.30,'near marker gets substantially closer to center');
+ }
  for(const [w,h,cw,ch] of [[1792,1008,222,122],[1344,756,222,122],[896,504,222,122],[190,142,180,122]]){
   for(let a=0;a<360;a++)for(const d of [0,1,8,30,100,1000]){
    const p=position(a,d,w,h,cw,ch);
@@ -583,7 +588,7 @@ console.log('PASS multiscale discovery, ultrawide/4:3, offset center, ambiguous 
 
  // Vertical priority is a world-height cue, never inferred from camera pitch.
  {
-  const base={v4:true,east:0,north:10,height:-20,until:now+5000,freshUntil:now+4000,heightUntil:now+1000};
+  const base={v4:true,east:0,north:4,height:-20,until:now+5000,freshUntil:now+4000,heightUntil:now+1000};
   for(const yaw of [0,45,90,180,270,359]){
    const camera={camera:{degrees:yaw,until:now+3000}};
    const low=N.guidance(base,camera,now),high=N.guidance({...base,height:20},camera,now);
@@ -591,10 +596,12 @@ console.log('PASS multiscale discovery, ultrawide/4:3, offset center, ambiguous 
    assert.equal(high.angle,0);assert.equal(high.verticalOnly,true);assert.equal(N.presentation(high).state,'above');
   }
   assert.equal(N.guidance(base,{},now).angle,180,'trusted vertical direction does not require camera yaw');
+  const behind=N.guidance({...base,north:-10},{camera:{degrees:0,until:now+3000}},now);
+  assert.equal(behind.verticalOnly,false,'behind and below remains horizontal until near');assert.equal(behind.angle,180);assert.equal(N.presentation(behind).state,'tracking');
   const far=N.guidance({...base,north:40}, {camera:{degrees:0,until:now+3000}},now);
   assert.equal(far.verticalOnly,false);assert.equal(far.angle,0,'far cube still uses horizontal bearing');
   assert.equal(N.presentation(far).elevation,'↓ 20 m below');
-  const expired=N.guidance(base,{camera:{degrees:90,until:now+3000}},now+1001);
+  const expired=N.guidance({...base,north:10},{camera:{degrees:90,until:now+3000}},now+1001);
   assert.equal(expired.height,null);assert.equal(expired.verticalOnly,false);assert.equal(expired.angle,270);
   const uncertain=N.guidance({...base,error:8}, {},now);
   assert.equal(uncertain.paused,true);assert.equal(uncertain.verticalOnly,false);
