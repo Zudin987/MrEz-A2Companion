@@ -612,3 +612,46 @@ console.log('PASS multiscale discovery, ultrawide/4:3, offset center, ambiguous 
   track.reset();assert.equal(track.choose(choices,1,false).id,'below','fall back to horizontal distance without fresh altitude');
   console.log('PASS vertical priority, independent height expiry, uncertain arrival and 3D target selection');
  }
+
+{
+ // Weak cone evidence cannot initialize from a single frame, revive a stale
+ // weak anchor, or jump to an unrelated bearing.
+ const weak=(degrees,score=5)=>({degrees,score,width:110});
+ const tracker=N.cameraFrameTracker({detect:c=>c.strong||null,weakDetect:c=>c.weak||null});
+ const sample=(c,at,key='roi')=>tracker.sample(Object.assign(new Uint32Array(192*192),c),192,192,1,at,key);
+ assert.equal(sample({weak:weak(10)},1000),null);
+ sample({strong:{degrees:10,confidence:.8,width:110}},1100);
+ assert.equal(sample({weak:weak(20)},1200).method,'weak-edges');
+ assert.equal(sample({weak:weak(160)},1300),null);
+ assert.equal(sample({weak:weak(20)},2700),null);
+ assert.equal(sample({weak:weak(10)},2800,'other'),null);
+ const stable=N.cameraFrameTracker({detect:()=>null,weakDetect:c=>c});
+ for(let i=0;i<3;i++)assert.equal(stable.sample(weak(35+i,9),192,192,1,1000+i*100,'roi'),null);
+ assert.equal(stable.sample(weak(36,9),192,192,1,1300,'roi').method,'weak-edges');
+ // A full-width dim cone must be measured by the real detector, not only mocks.
+ const image=(heading,brightness)=>{
+  const pixels=new Uint32Array(192*192).fill(80*0x010101);
+  for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+   const dx=x-95.5,dy=95.5-y,r=Math.hypot(dx,dy),a=N.norm(Math.atan2(dx,dy)*180/Math.PI);
+   if(r>=36&&r<=90&&[-55,55].some(k=>Math.abs(N.delta(heading+k,a))*r*Math.PI/180<1.5))pixels[y*192+x]=brightness*0x010101;
+  }return pixels;
+ };
+ const real=N.cameraFrameTracker();assert.equal(real.sample(image(10,220),192,192,1,1000,'roi').method,'edges');
+ assert.equal(N.hybridConeHeading(image(10,90)),null);
+ const faint=real.sample(image(10,90),192,192,1,1300,'roi');
+ assert.equal(faint?.method,'weak-edges');assert.ok(Math.abs(N.delta(10,faint.degrees))<4);
+ console.log('PASS weak cone anchored recovery and multi-frame cold confirmation');
+}
+{
+ const ring=N.cubeRingTracker(),center={x:100000,y:100000};
+ function spot(angle,at,r=100){const a=angle*Math.PI/180;return {spot:{map:7,cubeType:'regular',x:center.x+100*r*Math.cos(a),y:center.y+100*r*Math.sin(a)},observedAt:at};}
+ ring.observe([],null,0);
+ for(const [i,a] of [0,120,240].entries()){const at=6100+i*400;assert.equal(ring.observe([spot(a,at)],{...center,at},at),null);}
+ const fix={...center,at:7400},now=9500,targets=[0,120,240].map(a=>spot(a,now));
+ const estimate=ring.observe(targets,fix,now);
+ assert.ok(estimate&&Math.hypot(estimate.x-center.x,estimate.y-center.y)<1);
+ assert.equal(estimate.z,undefined,'ring has no altitude');
+ assert.equal(ring.observe(targets,fix,now+601),null,'ring cannot renew on repeated observations');
+ ring.reset();assert.equal(ring.observe(targets,fix,now),null,'scene reset removes calibration');
+ console.log('PASS bounded ring fallback, independent expiry and no synthetic altitude');
+}
