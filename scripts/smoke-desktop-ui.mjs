@@ -133,6 +133,7 @@ try{
   window.exitCalls=[];window.exitFailure=false;window.layoutCalls=0;window.failEnable=false;
   window.standbyPhotoCalls=0;window.musicCalls=[];
   window.standbyPhotoBytes=new Uint8Array();
+  window.clericSoundCalls=0;window.clericSoundBytes=new Uint8Array();window.clericSoundError=false;
   window.testGameState='connected';
   window.__TAURI__={event:{listen:async(name,fn)=>{listeners.set(name,fn);return ()=>listeners.delete(name)}},core:{convertFileSrc:(_path,scheme)=>{if(scheme!==undefined&&scheme!=='mrezplugin')throw Error('Wrong assistant protocol: '+scheme);return location.origin+'/'},invoke:async(command,args)=>{
    if(command==='quit_app'||command==='close_settings_window'){window.exitCalls.push(command);if(window.exitFailure)throw Error('Simulated exit failure');return null;}
@@ -161,6 +162,12 @@ try{
    if(args?.plugin==='heal-alert'&&args.name==='combo-16'){if(command==='plugin_widget_send'){window.testComboPayload=args.data;window.testComboClosed=false;return true}if(command==='plugin_widget_close')window.testComboClosed=true;}
    if(args?.plugin==='heal-alert'&&args.name==='cooldowns'){if(command==='plugin_widget_send'){window.testTrackerPayload=args.data;window.testTrackerClosed=false;return true}if(command==='plugin_widget_close')window.testTrackerClosed=true;}
    if(command==='plugin_companion_music'){if(args.plugin!=='dps-meter')throw Error('Wrong music caller');window.musicCalls.push(args.enabled);return null;}
+   if(command==='plugin_companion_cleric_sound'){
+    if(args.plugin!=='cleric-helper')throw Error('Wrong custom audio caller');
+    window.clericSoundCalls++;
+    if(window.clericSoundError)throw Error('Simulated audio picker failure');
+    return window.clericSoundBytes.slice().buffer;
+   }
    if(command==='plugin_companion_standby_photo'){
     if(args.plugin!=='dps-meter')throw Error('Wrong standby photo caller');
     window.standbyPhotoCalls++;
@@ -1492,10 +1499,41 @@ try{
    await frame.locator('#heal-sound').selectOption('custom');
    const chooseAudio=frame.locator('#heal-choose-file');
    await chooseAudio.waitFor();
-   assert(await frame.locator('#heal-file').isHidden(),'Native audio input stays hidden behind its picker button');
-   const [audioChooser]=await Promise.all([page.waitForEvent('filechooser'),chooseAudio.click()]);
-   await audioChooser.setFiles([]);
-   assert(await chooseAudio.isVisible(),'Custom audio picker remains available after closing the chooser');
+   assert.equal(await frame.locator('#heal-file').count(),0,'Cleric audio must not depend on an HTML file chooser');
+   await chooseAudio.click();
+   await page.waitForFunction(()=>window.clericSoundCalls===1);
+   await frame.locator('#feedback').filter({hasText:'Audio selection cancelled.'}).waitFor();
+   assert(await chooseAudio.isEnabled(),'Custom audio picker remains available after cancellation');
+   // Mock the native binary response (format, UTF-8 basename length, basename, WAV bytes).
+   // This exercises the actual sandbox bridge and SDK; Windows COM UI is covered separately by native/manual verification.
+   const clip=await page.evaluate(()=>{
+    const name=new TextEncoder().encode('heal.wav');
+    const wav=Uint8Array.of(82,73,70,70,0,0,0,0,87,65,86,69);
+    window.clericSoundBytes=new Uint8Array(3+name.length+wav.length);
+    window.clericSoundBytes.set([2,name.length,0]);window.clericSoundBytes.set(name,3);window.clericSoundBytes.set(wav,3+name.length);
+    return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...wav));
+   });
+   await chooseAudio.click();
+   await page.waitForFunction(()=>window.clericSoundCalls===2);
+   await frame.locator('#heal-file-name').filter({hasText:'heal.wav'}).waitFor();
+   await page.waitForFunction(async expected=>{
+    const raw=await window.__TAURI__.core.invoke('plugin_storage_get',{plugin:'cleric-helper',key:'appearance'});
+    const prefs=typeof raw==='string'?JSON.parse(raw):raw;
+    return prefs?.healClipName==='heal.wav'&&prefs.healClip===expected;
+   },clip);
+   await page.evaluate(()=>{window.clericSoundBytes=new Uint8Array();});
+   await chooseAudio.click();
+   await page.waitForFunction(()=>window.clericSoundCalls===3);
+   await frame.locator('#feedback').filter({hasText:'Audio selection cancelled.'}).waitFor();
+   assert.equal(await frame.locator('#heal-file-name').textContent(),'heal.wav','Cancellation must preserve the selected clip');
+   await page.evaluate(()=>{window.clericSoundError=true;});
+   await chooseAudio.click();
+   await page.waitForFunction(()=>window.clericSoundCalls===4);
+   await frame.locator('#feedback').filter({hasText:/Simulated audio picker failure/}).waitFor();
+   assert(await chooseAudio.isEnabled(),'Picker failure must not disable future attempts');
+   assert.equal(await frame.locator('#heal-file-name').textContent(),'heal.wav');
+   await frame.locator('#heal-clear').click();
+   await frame.locator('#heal-file-name').filter({hasText:'No clip selected'}).waitFor();
    await frame.locator('#heal-sound').selectOption('chime');await frame.locator('.cleric-alerts summary').click();
    await preview(page,{path:path.join(output,'cleric-helper-settings.png')});
   }
