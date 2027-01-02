@@ -1269,6 +1269,15 @@ prepared.set(framePath,replaceOnce(frame,'      "performance.fps": ([enabled]) =
       "performance.fps": ([enabled]) => {`,'standby photo picker bridge'));
 prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    performanceFps: on => call("performance.fps", [on === true]),','    performanceFps: on => call("performance.fps", [on === true]),\n    chooseStandbyPhoto: () => call("standby.photo", []),','standby photo picker SDK'));
 
+// Cleric Helper uses the same trusted, owned Windows dialog as the standby photo.
+prepared.set(appKey,replaceOnce(prepared.get(appKey),'            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,','            crate::plugins::companion_standby_photo::plugin_companion_cleric_sound,\n            crate::plugins::companion_standby_photo::plugin_companion_standby_photo,','register Cleric Helper sound picker'));
+prepared.set(framePath,replaceOnce(prepared.get(framePath),'      "standby.photo": () => {',`      "cleric.sound": () => {
+        if (id !== "cleric-helper" || !docked || !allowed("storage")) throw Error("Custom audio picker is unavailable");
+        return call("plugin_companion_cleric_sound");
+      },
+      "standby.photo": () => {`,'Cleric Helper sound picker bridge'));
+prepared.set(sdkPath,replaceOnce(prepared.get(sdkPath),'    chooseStandbyPhoto: () => call("standby.photo", []),','    chooseClericSound: () => call("cleric.sound", []),\n    chooseStandbyPhoto: () => call("standby.photo", []),','Cleric Helper sound picker SDK'));
+
 // Only Black Cloud's bundled settings frame can request a bounded local sample.
 prepared.set('src-tauri/src/plugins/companion_shop_vision.rs',fs.readFileSync(path.join(root,'native/companion_shop_vision.rs'),'utf8'));
 plugins=prepared.get(pluginPath);

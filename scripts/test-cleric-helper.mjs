@@ -161,7 +161,7 @@ function pluginHarness(stored, options = {}) {
     nodes.set(id, node);
     return node;
   };
-  for (const id of ['scale','scale-value','gap','gap-value','glass','glass-value','preset','overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','heal-enabled','heal-threshold','heal-percent','heal-blink','heal-audio','heal-nearby','heal-sound','heal-phrase','heal-voice-row','heal-file-row','heal-file-name','heal-file','heal-choose-file','heal-clear','heal-test','heal-volume','heal-volume-value']) make(id);
+  for (const id of ['scale','scale-value','gap','gap-value','glass','glass-value','preset','overlay', 'lock', 'opacity', 'percent', 'save-status', 'feedback', 'preview', 'preview-status','heal-enabled','heal-threshold','heal-percent','heal-blink','heal-audio','heal-nearby','heal-sound','heal-phrase','heal-voice-row','heal-file-row','heal-file-name','heal-choose-file','heal-clear','heal-test','heal-volume','heal-volume-value']) make(id);
   nodes.get('opacity').value = '90';
   nodes.get('percent').textContent = '90%';
   let timerId = 0;
@@ -175,6 +175,7 @@ function pluginHarness(stored, options = {}) {
     on(name, fn) { handlers.set(name, fn); },
     ready: async () => {},
     clericAlign: options.align|| (async()=>null),
+    chooseClericSound: options.chooseSound || (async()=>new ArrayBuffer(0)),
     storage: { get: async key => { assert.equal(key, 'appearance'); return stored; }, set: async (key, value) => { assert.equal(key, 'appearance'); } },
     widgets: { lock: async value => { widgetLocks.push(value); },close:async name=>widgetCloses.push(name) }
   };
@@ -184,7 +185,7 @@ function pluginHarness(stored, options = {}) {
   const speechSynthesis={getVoices:()=>[{localService:true,lang:'en-US'}],speak:u=>spoken.push(u.text),cancel:()=>{}};
   function SpeechSynthesisUtterance(text){this.text=text;}
   vm.runInNewContext(read('assistants/cleric-helper/plugin.js'), {
-    Companion, a2, document, window, Number, Math, String, Error, Promise, JSON, speechSynthesis, SpeechSynthesisUtterance, Date:{now:()=>time},
+    Companion, a2, document, window, Number, Math, String, Error, Promise, JSON, speechSynthesis, SpeechSynthesisUtterance, ArrayBuffer, Uint8Array, TextDecoder, btoa, Date:{now:()=>time},
     setTimeout(fn, ms) { const id = ++timerId; timers.set(id, { fn, ms }); return id; },
     clearTimeout(id) { timers.delete(id); }
   });
@@ -208,8 +209,8 @@ function pluginHarness(stored, options = {}) {
   assert.equal(p.nodes.get('heal-volume-value').textContent,'35%');
   p.nodes.get('heal-volume').onchange();await p.flush();
   assert.equal(p.saves.at(-1).healVolume,35,'notification volume persists');
-  p.nodes.get('heal-choose-file').onclick();
-  assert.equal(p.nodes.get('heal-file').clicks,1,'visible choose-file button opens the native file picker');
+  await p.nodes.get('heal-choose-file').onclick();
+  assert.match(p.nodes.get('feedback').textContent,/cancelled/,'native cancellation is visible');
   assert.deepEqual(p.widgetLocks, [true]);
   assert.equal(p.overlayCalls.at(-1), null, 'empty roster does not open the panel');
 
@@ -454,3 +455,32 @@ console.log("PASS low, recovered, dead, unknown HP, far and departed during cool
  for(const id of ["overlay","scale","gap","glass","opacity","heal-enabled","heal-threshold","heal-audio","heal-nearby","heal-sound"])assert(ids.has("control-id:"+id),id);
 }
 console.log("PASS Cleric Helper settings search");
+
+{
+ const filename=new TextEncoder().encode("heal 音.wav"),data=Uint8Array.of(82,73,70,70,0,0,0,0,87,65,86,69);
+ const result=new Uint8Array(3+filename.length+data.length);
+ result.set([2,filename.length,0]);result.set(filename,3);result.set(data,3+filename.length);
+ let calls=0,resolve;
+ const p=pluginHarness({healSound:"custom"},{chooseSound:()=>{calls++;return new Promise(r=>resolve=r);}});
+ await p.flush();
+ const choose=p.nodes.get("heal-choose-file");
+ const pending=choose.onclick();assert.equal(choose.disabled,true);
+ await choose.onclick();assert.equal(calls,1,"only one native dialog may open");
+ resolve(result.buffer);await pending;await p.flush();
+ assert.equal(choose.disabled,false);
+ assert.equal(p.saves.at(-1).healClipName,"heal 音.wav");
+ assert.equal(p.saves.at(-1).healClip,"data:audio/wav;base64,"+Buffer.from(data).toString("base64"));
+ const count=p.saves.length;
+ const cancel=choose.onclick();resolve(new ArrayBuffer(0));await cancel;assert.equal(p.saves.length,count);
+ const invalid=choose.onclick();resolve(new Uint8Array([4,1,0,65,1]).buffer);await invalid;
+ assert.equal(p.saves.length,count);assert.match(p.nodes.get("feedback").textContent,/Invalid audio/);
+ const error=pluginHarness({healSound:"custom"},{chooseSound:async()=>{throw Error("Picker failed");}});
+ await error.flush();await error.nodes.get("heal-choose-file").onclick();
+ assert.equal(error.nodes.get("feedback").textContent,"Picker failed");
+ assert.equal(error.nodes.get("heal-choose-file").disabled,false);
+ const prep=read("scripts/prepare.mjs");
+ assert.match(prep,/chooseClericSound: \(\) => call\("cleric.sound", \[\]\)/);
+ assert.match(prep,/"cleric.sound": \(\) => \{\s*if \(id !== "cleric-helper" \|\| !docked \|\| !allowed\("storage"\)\)/);
+ assert.doesNotMatch(read("assistants/cleric-helper/index.html"),/type="file"/);
+}
+console.log("PASS native audio picker: single dialog, UTF-8 filename, persistence, cancellation and errors");

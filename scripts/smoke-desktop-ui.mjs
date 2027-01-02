@@ -16,7 +16,7 @@ const output=path.resolve(process.argv[3]||'ui-preview');fs.mkdirSync(output,{re
 const savePreviews=process.env.COMPANION_UI_PREVIEWS!=='false';
 const preview=(target,options)=>savePreviews?target.screenshot(options):Promise.resolve();
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
-const parent=(name)=>'<!doctype html><html><head><style>html,body{margin:0;background:#11151c;color-scheme:dark}iframe{width:100%;height:1500px;border:0}</style></head><body><iframe sandbox="allow-scripts" src="/'+name+'/index.html"></iframe><script>window.ready=false;window.writes=[];window.reported=[];window.bingoCalls=[];const iframe=document.querySelector("iframe");window.emitAssistant=(event,data,at=Date.now())=>iframe.contentWindow.postMessage({a2:1,event,data,at},"*");const store=new Map();addEventListener("message",e=>{if(e.source!==iframe.contentWindow||e.data?.a2!==1)return;const m=e.data;if(m.companionHeight){iframe.style.height=Math.max(120,Math.min(16000,m.companionHeight))+"px";return;}if(!m.id)return;if(m.call.startsWith("widgets.")&&m.args?.[0]==="bingo")window.bingoCalls.push({call:m.call,args:m.args});let r=true;if(m.call==="storage.get")r=store.get(m.args[0])??null;else if(m.call==="storage.set"){store.set(m.args[0],m.args[1]);writes.push(m.args[0]);}else if(m.call==="log"&&String(m.args[0]).includes("page error:"))reported.push(m.args[0]);else if(m.call==="widgets.locked")r=false;else if(m.call==="widgets.where")r=null;else if(["bossTimers","abyssSiege"].includes(m.call))r=null;e.source.postMessage({a2:1,id:m.id,result:r},"*");if(m.call==="ready"){window.ready=true;for(const [event,data] of [["theme",{bg:"#11151c",panel:"#1b2029",accent:"#dec18a"}],["language","en"],["game",{running:false}],["visible",true],["compact",false]])e.source.postMessage({a2:1,event,data},"*");}});</script></body></html>';
+const parent=(name)=>'<!doctype html><html><head><style>html,body{margin:0;background:#11151c;color-scheme:dark}iframe{width:100%;height:1500px;border:0}</style></head><body><iframe sandbox="allow-scripts" src="/'+name+'/index.html"></iframe><script>window.ready=false;window.writes=[];window.reported=[];window.bingoCalls=[];window.clericSoundCalls=0;window.clericSoundBytes=new Uint8Array();window.clericSoundError=false;const iframe=document.querySelector("iframe");window.emitAssistant=(event,data,at=Date.now())=>iframe.contentWindow.postMessage({a2:1,event,data,at},"*");const store=new Map();window.readAssistantStorage=key=>store.get(key)??null;addEventListener("message",e=>{if(e.source!==iframe.contentWindow||e.data?.a2!==1)return;const m=e.data;if(m.companionHeight){iframe.style.height=Math.max(120,Math.min(16000,m.companionHeight))+"px";return;}if(!m.id)return;if(m.call.startsWith("widgets.")&&m.args?.[0]==="bingo")window.bingoCalls.push({call:m.call,args:m.args});let r=true;if(m.call==="storage.get")r=store.get(m.args[0])??null;else if(m.call==="storage.set"){store.set(m.args[0],m.args[1]);writes.push(m.args[0]);}else if(m.call==="log"&&String(m.args[0]).includes("page error:"))reported.push(m.args[0]);else if(m.call==="cleric.sound"){window.clericSoundCalls++;if(window.clericSoundError){e.source.postMessage({a2:1,id:m.id,error:"Simulated audio picker failure"},"*");return;}r=window.clericSoundBytes.slice().buffer;}else if(m.call==="widgets.locked")r=false;else if(m.call==="widgets.where")r=null;else if(["bossTimers","abyssSiege"].includes(m.call))r=null;e.source.postMessage({a2:1,id:m.id,result:r},"*");if(m.call==="ready"){window.ready=true;for(const [event,data] of [["theme",{bg:"#11151c",panel:"#1b2029",accent:"#dec18a"}],["language","en"],["game",{running:false}],["visible",true],["compact",false]])e.source.postMessage({a2:1,event,data},"*");}});</script></body></html>';
 const server=http.createServer((req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');
@@ -1492,10 +1492,45 @@ try{
    await frame.locator('#heal-sound').selectOption('custom');
    const chooseAudio=frame.locator('#heal-choose-file');
    await chooseAudio.waitFor();
-   assert(await frame.locator('#heal-file').isHidden(),'Native audio input stays hidden behind its picker button');
-   const [audioChooser]=await Promise.all([page.waitForEvent('filechooser'),chooseAudio.click()]);
-   await audioChooser.setFiles([]);
-   assert(await chooseAudio.isVisible(),'Custom audio picker remains available after closing the chooser');
+   assert.equal(await frame.locator('#heal-file').count(),0,'Cleric audio must not depend on an HTML file chooser');
+   await chooseAudio.click();
+   await page.waitForFunction(()=>window.clericSoundCalls===1);
+   await frame.locator('#feedback').filter({hasText:'Audio selection cancelled.'}).waitFor();
+   assert(await chooseAudio.isEnabled(),'Custom audio picker remains available after cancellation');
+   // Mock the native binary response (format, UTF-8 basename length, basename, WAV bytes).
+   // This exercises the real sandbox SDK against the standalone mock host; the production bridge is tested separately.
+   const clip=await page.evaluate(()=>{
+    const name=new TextEncoder().encode('heal.wav');
+    const wav=Uint8Array.of(82,73,70,70,0,0,0,0,87,65,86,69);
+    window.clericSoundBytes=new Uint8Array(3+name.length+wav.length);
+    window.clericSoundBytes.set([2,name.length,0]);window.clericSoundBytes.set(name,3);window.clericSoundBytes.set(wav,3+name.length);
+    return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...wav));
+   });
+   await chooseAudio.click();
+   await page.waitForFunction(()=>window.clericSoundCalls===2);
+   await frame.locator('#heal-file-name').filter({hasText:'heal.wav'}).waitFor();
+   await page.waitForFunction(expected=>{
+    const raw=window.readAssistantStorage('appearance');
+    const prefs=typeof raw==='string'?JSON.parse(raw):raw;
+    return prefs?.healClipName==='heal.wav'&&prefs.healClip===expected;
+   },clip);
+   await page.evaluate(()=>{window.clericSoundBytes=new Uint8Array();});
+   await chooseAudio.click();
+   await page.waitForFunction(()=>window.clericSoundCalls===3);
+   await frame.locator('#feedback').filter({hasText:'Audio selection cancelled.'}).waitFor();
+   assert.equal(await frame.locator('#heal-file-name').textContent(),'heal.wav','Cancellation must preserve the selected clip');
+   await page.evaluate(()=>{window.clericSoundError=true;});
+   await chooseAudio.click();
+   await page.waitForFunction(()=>window.clericSoundCalls===4);
+   await frame.locator('#feedback').filter({hasText:/Simulated audio picker failure/}).waitFor();
+   assert(await chooseAudio.isEnabled(),'Picker failure must not disable future attempts');
+   assert.equal(await frame.locator('#heal-file-name').textContent(),'heal.wav');
+   await frame.locator('#heal-clear').click();
+   await frame.locator('#heal-file-name').filter({hasText:'No clip selected'}).waitFor();
+   await page.waitForFunction(()=>{
+    const prefs=JSON.parse(window.readAssistantStorage('appearance')||'null');
+    return prefs?.healClip===''&&prefs.healClipName==='';
+   });
    await frame.locator('#heal-sound').selectOption('chime');await frame.locator('.cleric-alerts summary').click();
    await preview(page,{path:path.join(output,'cleric-helper-settings.png')});
   }

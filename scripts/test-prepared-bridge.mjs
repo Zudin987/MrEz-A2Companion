@@ -16,19 +16,19 @@ assert(widgetSource.includes('CALLOUT_CLOSE_EPOCH.fetch_add(1,std::sync::atomic:
 const source=fs.readFileSync(path.join(process.argv[2],'public/src/js/pluginFrame.js'),'utf8');
 assert(source.includes('convertFileSrc("", "mrezplugin")'));
 assert(source.includes('a2plugin.cursor.'));
-function harness(hello){
+function harness(hello,id='hidden-cube-radar',docked=true){
  let timerId=0, created=0, removed=0, prepared=0;
- const timers=new Map(),listeners=new Set(),messages=[],frames=[],failures=[];
+ const timers=new Map(),listeners=new Set(),messages=[],frames=[],failures=[],invocations=[];
  const context={
-  window:{__TAURI__:{core:{invoke:async()=>hello,convertFileSrc:(_path,scheme)=>{assert.equal(scheme,'mrezplugin');return '/'}}},addEventListener:(n,fn)=>listeners.add(fn),removeEventListener:(n,fn)=>listeners.delete(fn)},
+  window:{__TAURI__:{core:{invoke:async(command,args)=>{invocations.push({command,args});return command==='plugin_companion_cleric_sound'?new ArrayBuffer(0):hello;},convertFileSrc:(_path,scheme)=>{assert.equal(scheme,'mrezplugin');return '/'}}},addEventListener:(n,fn)=>listeners.add(fn),removeEventListener:(n,fn)=>listeners.delete(fn)},
   document:{createElement(){created++;return {contentWindow:{postMessage:m=>messages.push(m)},attributes:{},setAttribute(k,v){this.attributes[k]=v;},remove(){removed++}}}},
   setTimeout(fn){timers.set(++timerId,fn);return timerId},clearTimeout(id){timers.delete(id)},
   localStorage:{getItem:()=>null,setItem(){}},console
  };
  vm.runInNewContext(source,context);
- const bridge=context.window.createPluginFrame({id:'hidden-cube-radar',stage:{appendChild:f=>frames.push(f)},docked:true,onFailure:m=>failures.push(m),onReady:()=>prepared++});
- return {bridge,timers,listeners,frames,messages,failures,get prepared(){return prepared},get created(){return created},get removed(){return removed},async ready(){
-  const fn=[...listeners][0];await fn({source:frames[0].contentWindow,data:{a2:1,id:1,call:'ready',args:[]}});
+ const bridge=context.window.createPluginFrame({id,stage:{appendChild:f=>frames.push(f)},docked,onFailure:m=>failures.push(m),onReady:()=>prepared++});
+ return {bridge,timers,listeners,frames,messages,failures,invocations,get prepared(){return prepared},get created(){return created},get removed(){return removed},async ready(){await this.request('ready');},async request(call){
+  const fn=[...listeners][0];await fn({source:frames[0].contentWindow,data:{a2:1,id:1,call,args:[]}});
  }};
 }
 let resolve;const pending=new Promise(r=>resolve=r);const late=harness(pending);
@@ -44,3 +44,16 @@ assert.equal(valid.timers.size,0);valid.bridge.destroy();assert.equal(valid.remo
 const timeout=harness({});for(const fn of timeout.timers.values())fn();
 assert.equal(timeout.failures.length,1);timeout.bridge.destroy();assert.equal(timeout.listeners.size,0);
 console.log('PASS prepared bridge: cancellation, bounded queue, initial radar map, normal readiness and timeout cleanup.');
+
+for(const [id,docked,permissions,allowed] of [
+ ['cleric-helper',true,['storage','widgets'],true],
+ ['cleric-helper',true,['widgets'],false],
+ ['cleric-helper',false,['storage','widgets'],false],
+ ['dps-meter',true,['storage'],false]
+]){
+ const picker=harness({manifest:{permissions},replay:[],run:'test'},id,docked);
+ await picker.bridge.start();await picker.ready();await picker.request('cleric.sound');
+ assert.equal(picker.invocations.filter(r=>r.command==='plugin_companion_cleric_sound').length,allowed?1:0,'native sound picker must be scoped to the Cleric settings frame with storage permission');
+ picker.bridge.destroy();
+}
+console.log('PASS prepared bridge: native Cleric Helper sound picker permissions.');
