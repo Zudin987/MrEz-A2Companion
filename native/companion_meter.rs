@@ -1203,6 +1203,12 @@ fn companion_general_boss_focus_healer_and_mode_isolation(){
  for targets in [1,2]{let mut m=Meter::default();m.set_policy(Policy{targets,..Policy::default()});
   m.note(hit(10,1,1000));m.note(hit(20,1,1100));assert_eq!(m.snapshot(1100).unwrap()["target"],20);
  }
+}
+
+#[cfg(test)]
+mod companion_adaptation_tests {
+ use super::*;
+ fn hit(i:i32,skill:i32,at:i64)->Hit{Hit{target:1,npc:7,actor:i,name:format!("P{i}"),job:"Cleric".into(),cp:Some(300000),own:i==1,at,skill,dot:false,amount:100,crit:true,dummy:false}}
  #[test]
  fn companion_adaptation_boss_inference_is_conservative(){
   for (map,npc) in [(600081,2301032),(600082,2301008),(600083,2300284)]{

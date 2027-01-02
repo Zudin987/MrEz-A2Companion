@@ -199,8 +199,9 @@ function showRaidReplay(){
 }
 function mountRaidReplay(log){
  if(document.getElementById("raid-replay-panel"))return;
- const panel=document.createElement("section");panel.id="raid-replay-panel";
- const title=document.createElement("h4");title.textContent="Callout replay";
+ const panel=document.createElement("details");panel.id="raid-replay-panel";
+ // Keep the history-only replay controls out of primary settings until requested.
+ const title=document.createElement("summary");title.textContent="Callout replay";
  const status=document.createElement("p");status.className="replay-status";
  const score=document.createElement("p");score.className="replay-score";
  const action=(label,cls,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.className=cls;b.onclick=fn;return b;};
