@@ -254,7 +254,7 @@ edit(cube,'panel.js',s=>{
     if(navDisposed)return;
     const navActive=preferences.enabled&&state.running&&!state.paused;
     if(!navActive){navSelector.reset();if(!preferences.enabled&&calibrating){clearTimeout(centerTimer);centerTimer=null;navEpoch++;clearPicker();calibrating=false;centerButton.disabled=selectButton.disabled=false;}}
-    const target=navActive?navSelector.choose(state.targets,state.visualEstimate?.at??state.positionFix?.at):null;
+    const target=navActive?navSelector.choose(state.targets,state.visualEstimate?.at??state.positionFix?.at,Boolean(state.positionFix&&Date.now()-state.positionFix.at<1500)):null;
     announceProximity(target,state);
     const now=Date.now(),rawAge=state.positionFix?now-state.positionFix.at:Infinity;
     const visual=state.visualEstimate;
@@ -277,7 +277,7 @@ edit(cube,'panel.js',s=>{
       setText("cube-position-sources",state.positionSources.map(s=>s.source+": "+s.count+" fixes · "+Math.max(0,Math.round(now-s.at))+" ms ago").join("\\n")||"Waiting for position events");
     }
     if(arrowTestUntil>now){navigation.update({east:24,north:36,height:8,until:arrowTestUntil,freshUntil:arrowTestUntil,heading:{camera:{degrees:0,until:arrowTestUntil}},preview:true});return;}
-    navigation.update(positioned?{v4:true,closeRange:target.closeRange,east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,estimated:Boolean(visual),heightUnknown:rawAge>1500,error:visual?.error,uncertain:target.uncertain,requireCamera:true,projection:null,heading:{camera:worldCamera}}:null);
+    navigation.update(positioned?{v4:true,closeRange:target.closeRange,east:target.east,north:target.north,height:target.height,until:state.positionUntil,freshUntil:state.positionFreshUntil,positionOld:state.positionOld,estimated:Boolean(visual),heightUnknown:rawAge>=1500,heightUntil:state.positionFix?state.positionFix.at+1500:null,error:visual?.error,uncertain:target.uncertain,requireCamera:true,projection:null,heading:{camera:worldCamera}}:null);
   }
   window.addEventListener("pagehide",()=>{navDisposed=true;stopArrowTest();navigation.update(null);discoveryUntil=0;navEpoch++;resetTerrain();cameraProcessor.close();clearTimeout(navTimer);clearTimeout(centerTimer);clearPicker();},{once:true});
   const historyClear=document.getElementById("cube-clear-history");
@@ -311,7 +311,7 @@ edit(cube,'panel.js',s=>{
   CubeWaypoint.mountPreview(document.getElementById("cube-waypoint-preview"));
   navToggle.addEventListener("change",()=>{navEnabled=navToggle.checked;void a2.storage.set("directional-navigation",navEnabled).catch(()=>{});update();});
   void a2.storage.get("directional-navigation").catch(()=>null).then(v=>{navEnabled=v!==false;navToggle.checked=navEnabled;navToggle.disabled=false;update();});`);
- s=once(s,'      const markers = state.targets.filter(target => Number.isFinite(target.distance)).slice(0, 8);',`      const primary=preferences.enabled&&state.running&&!state.paused?navSelector.choose(state.targets,state.visualEstimate?.at??state.positionFix?.at):null;
+ s=once(s,'      const markers = state.targets.filter(target => Number.isFinite(target.distance)).slice(0, 8);',`      const primary=preferences.enabled&&state.running&&!state.paused?navSelector.choose(state.targets,state.visualEstimate?.at??state.positionFix?.at,Boolean(state.positionFix&&Date.now()-state.positionFix.at<1500)):null;
       const markers = state.targets.filter(target => Number.isFinite(target.distance)).sort((a,b)=>Number(b.id===primary?.id)-Number(a.id===primary?.id)).slice(0,8);`);
  s=once(s,'markers.map(({ spot, east, north, height }) => ({ cubeType: spot.cubeType, east, north, height }))','markers.map(({ id, spot, east, north, height, uncertain }) => ({ cubeType: spot.cubeType, east, north, height, uncertain, primary:id===primary?.id }))');
  s=once(s,'const [saved, dismissed, previouslyLocked] = await Promise.all([','const [saved, dismissed, previouslyLocked, storedHistory] = await Promise.all([');
