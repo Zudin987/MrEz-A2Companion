@@ -186,7 +186,8 @@ console.log("PASS spotlight tiers, migrated modes, independent shake, absolute d
 {
  const live=new P.PartyHighlights();let now=10000;
  for(let i=0;i<20;i++){now+=20;live.offer(ph(1,8000,now,{target:10+i}),pp,now);}
- const tier2=live.offer(ph(1,45000,now+20),pp,now+20);assert.equal(tier2.tier,2);
+ const learned=live.offer(ph(1,45000,now+20),pp,now+20);assert.equal(learned.tier,4,"A personal outlier no longer requires an absolute million damage");
+ live.clear();const tier2=live.offer(ph(1,45000,now+20),pp,now+20);assert.equal(tier2.tier,2);
  const big=live.offer(ph(2,1200000,now+40),pp,now+40);assert.equal(big.tier,4);
  assert.equal(live.offer(ph(3,60000,now+60),pp,now+60),null,"Protect minimum reading time");assert.equal(live.offer(ph(3,60000,now+660),pp,now+660)?.tier,2);assert(live.active.some(x=>x.tier===4));assert(live.active.length<=2);
  assert.equal(live.offer(ph(4,90000,now+680),pp,now+680,true),null);
@@ -540,3 +541,101 @@ console.log("PASS Advanced Custom event filters and 2×/3× durations");
  ctx.prefs.exclude="3";ctx.applyDiscoveredSkills("exclude");assert.equal(ctx.prefs.exclude,"3,2");
 }
 console.log("PASS personal/party Abyss and PvP delivery (24 combinations), discovered skill replacement");
+
+// Adaptive Impact V2: replay exactly the same decoded hits with incompatible
+// display preferences, and verify the learned thresholds are identical.
+{
+ const fresh=P.normalize({overlay:true}),hidden=P.normalize({...fresh,minDamage:10000,showNormal:false,critOnly:true,include:"999",exclude:"1",showDot:false,showSummon:false});
+ const a=new P.PersonalLearning(),b=new P.PersonalLearning();
+ for(let i=0;i<360;i++){
+  const h={...hit,amount:1000+(i%24)*1300,crit:i%3===0,at:10000+i*50,skill:1+i%3};
+  a.observe(h,fresh,h.at);b.observe(h,hidden,h.at);
+  assert(!P.accepted(h,hidden));
+ }
+ assert.deepEqual(a.snapshot(),b.snapshot());
+ assert(a.snapshot()["pve:direct"].direct);
+ assert(a.snapshot()["pve:direct"].total);
+ assert(a.profiles.get("pve:direct").direct.samples.length<=256);
+ const before=JSON.stringify(a.snapshot());
+ for(const extra of [{kind:"heal"},{kind:"incoming"},{party:true},{pvp:true},{abyss:true},{total:true},{count:2}])a.observe({...hit,...extra,amount:1e9},fresh,99999);
+ assert.equal(JSON.stringify(a.snapshot()),before);
+ for(let i=0;i<40;i++){
+  const now=30000+i*100;
+  a.observe({...hit,at:now,amount:100,dot:true},fresh,now);
+  a.observe({...hit,at:now,amount:900000,pvp:true},P.normalize({...fresh,pvp:true}),now);
+ }
+ assert.deepEqual(a.snapshot()["pve:direct"],b.snapshot()["pve:direct"]);
+ assert(a.snapshot()["pve:periodic"].direct[3]<1000);
+ assert(a.snapshot()["pvp:direct"].direct[3]>800000);
+ assert(P.learnedTier({...hit,amount:50000},fresh,b.snapshot())>=3);
+ assert.equal(P.learnedTier({...hit,amount:50000},P.normalize({...fresh,adaptive:false}),b.snapshot()),2);
+ const off=new P.PersonalLearning();off.observe(hit,P.normalize({overlay:false}),10000);assert.equal(off.profiles.size,0);
+ a.clear();assert.deepEqual(a.snapshot(),{});assert.equal(a.totals.buckets.size,0);
+}
+console.log("PASS display-only filters, separate scope and aggregate learning, manual mode and reset");
+
+// Exercise the real ingress handler: hidden damage is learned, not serialized
+// into the bounded visible history. This guards both the plugin and the renderer.
+{
+ const src=fs.readFileSync(new URL("../assistants/combat-pulse/plugin.js",import.meta.url),"utf8");
+ const ctx={P,window:{},ready:true,generation:1,game:true,engine:{setMemoryPressure(){}},prefs:P.normalize({overlay:true,minDamage:10000,showNormal:false}),history:[],skillDiscovery:false,seq:0,lastDelivery:0,send(){},report(){},a2:{on:(n,f)=>ctx.accept=f}};
+ new Script(src.slice(src.indexOf("function retainHistory"),src.indexOf("let sizeSave=")).replace(/function send\(\)\{[\s\S]*?\n\}\na2\.on/, "function send(){}\na2.on")).runInNewContext(ctx);
+ ctx.accept({game:true,generation:1,hits:Array.from({length:64},(_,i)=>({...hit,amount:2000+i*50,crit:false}))});
+ assert.equal(ctx.history.length,0);
+ const learned=new Script('personalLearning.snapshot()["pve:direct"].direct').runInNewContext(ctx);
+ assert(learned&&learned[3]<10000);
+ ctx.prefs=P.normalize({overlay:true,minDamage:10000});
+ ctx.accept({game:true,generation:1,hits:[{...hit,amount:18000}]});
+ assert.equal(ctx.history.length,1);
+ assert.equal(new Script('personalLearning.profiles.get("pve:direct").direct.samples.length').runInNewContext(ctx),65);
+}
+console.log("PASS native-delivered hidden hits learned before visible history filtering");
+
+// Party: weak gear and high gear share the same relative significance; sustained
+// skills learn total amounts independently of direct display and can update a row.
+{
+ const p=P.normalize({partyMode:"Balanced"}),party=new P.PartyHighlights();
+ for(let i=0;i<40;i++){
+  const now=1000+i*120;
+  party.offer(ph(1,4000+(i%4)*100,now),p,now);
+  party.offer(ph(2,400000+(i%4)*10000,now+1),p,now+1);
+ }
+ party.clearDisplay();
+ const weak=party.offer(ph(1,16000,7000),p,7000);
+ const strong=party.offer(ph(2,1600000,7001),p,7001);
+ assert.equal(weak?.tier,4);assert.equal(strong?.tier,4);assert.equal(party.active.length,2);
+ party.clear();
+ let total=null;
+ for(let i=0;i<3;i++){let now=1000+i*500;total=party.offer(ph(3,22000,now,{dot:true,summon:true,seq:i+1}),p,now)||total;}
+ assert.equal(total.amount,66000);assert.equal(total.count,3);
+ const updated=party.offer(ph(3,22000,2500,{dot:true,summon:true,seq:4}),p,2500);
+ assert.equal(updated?.updated,true);assert.equal(updated.amount,88000);assert.equal(updated.count,4);
+ assert.equal(updated.shownAt,total.shownAt);
+ assert.equal(party.totals.buckets.has(party.totals.key(updated)),false);
+ const other=party.offer(ph(3,22000,2600,{target:99,dot:true,summon:true,seq:5}),p,2600);
+ assert.equal(other,null,"Distinct target cannot update an active total");
+ assert.equal(party.active[0].amount,88000);
+}
+console.log("PASS equal relative impact for weak and strong players, exact continuous same-skill totals");
+
+// Stress: all state remains bounded under a synthetic long raid and pressure,
+// including distinct actors, skills, target IDs and context combinations.
+{
+ const p=P.normalize({overlay:true,partyMode:"Frequent",pvp:true,abyss:true}),model=new P.PartyHighlights(),personal=new P.PersonalLearning();
+ for(let i=0;i<50000;i++){
+  const at=100000+i*20,extra={skill:1+i%101,target:1+i%31,dot:i%3===0,summon:i%4===0};
+  model.offer(ph(1+i%13,1000+i%10000,at,extra),p,at,i%5===0);
+  personal.observe({...hit,...extra,at,amount:1000+i%10000,pvp:i%5===0,abyss:i%7===0},p,at);
+ }
+ assert(model.players.size<=8&&model.active.length<=2&&model.recent.length<=64);
+ assert(model.totals.buckets.size<=64&&model.learningTotals.buckets.size<=64);
+ for(const st of model.players.values()){
+  assert(st.skills.size<=24&&st.lanes.size<=3&&st.totals.size<=3);
+  for(const buf of [...st.skills.values(),...st.lanes.values(),...st.totals.values()])assert(buf.samples.length<=buf.limit&&buf.sorted.length<=buf.limit);
+ }
+ assert(personal.profiles.size<=12&&personal.totals.buckets.size<=64);
+ for(const st of personal.profiles.values())assert(st.direct.samples.length<=256&&st.total.samples.length<=256);
+ const inactive=new P.PartyHighlights();for(let i=0;i<100;i++)inactive.offer(ph(1,10000),P.normalize({partyMode:"Off"}),1000);
+ assert.equal(inactive.players.size,0);assert.equal(inactive.learningTotals.buckets.size,0);
+}
+console.log("PASS 50,000-hit bounded stress replay and zero disabled learning");
