@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id);
 const defaults={overlay:false,lock:false,opacity:90,scale:100,gap:8,glass:65,healEnabled:true,healThreshold:50,healBlink:true,healAudio:false,healNearby:true,healSound:'chime',healVolume:75,healPhrase:'Teammate needs healing',healClip:'',healClipName:''};
+let pickingSound=false;
 let prefs={...defaults},rows=[],ready=false,timer=0,previewTimer=0,previewRequested=false,wasInDungeon=false,endedDungeon=false;
 const feedback=s=>{$("feedback").textContent=s;};
 const overlay=Companion.overlay("party",{width:744,height:92},feedback);
@@ -51,13 +52,30 @@ for(const [id,key] of [["heal-enabled","healEnabled"],["heal-blink","healBlink"]
 $("heal-threshold").oninput=()=>{$("heal-percent").textContent=$("heal-threshold").value+"%";};$("heal-threshold").onchange=()=>{prefs.healThreshold=Number($("heal-threshold").value);episodes.clear();saveAlerts();};
 $("heal-sound").onchange=()=>{stopSound();prefs.healSound=$("heal-sound").value;syncAlertControls();saveAlerts();};
 $("heal-phrase").onchange=()=>{prefs.healPhrase=$("heal-phrase").value.trim().slice(0,100)||defaults.healPhrase;syncAlertControls();saveAlerts();};
-$("heal-choose-file").onclick=()=>{if(ready)$("heal-file").click();};
+$("heal-choose-file").onclick=async()=>{
+ if(!ready||pickingSound)return;
+ pickingSound=true;$("heal-choose-file").disabled=true;$("heal-clear").disabled=true;
+ feedback("Opening Windows audio picker…");
+ try{
+  const response=await a2.chooseClericSound();
+  if(!ready)return;
+  if(!(response instanceof ArrayBuffer))throw Error("The Windows audio picker returned unreadable data.");
+  if(!response.byteLength){feedback("Audio selection cancelled.");return;}
+  const bytes=new Uint8Array(response),mime=["","mpeg","wav","ogg"][bytes[0]],nameLength=bytes[1]+bytes[2]*256,offset=3+nameLength;
+  if(!mime||!nameLength||nameLength>400||offset>=bytes.length||bytes.length-offset>256*1024)throw Error("Invalid audio file. Choose an MP3, WAV or OGG clip up to 256 KB.");
+  const name=new TextDecoder().decode(bytes.subarray(3,offset)).slice(0,100);
+  let binary="";for(let i=offset;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  const clip="data:audio/"+mime+";base64,"+btoa(binary);
+  if(!validClip(clip))throw Error("Could not load this audio file.");
+  stopSound();prefs.healClip=clip;prefs.healClipName=name;syncAlertControls();saveAlerts();feedback("Custom audio loaded: "+name);
+ }catch(e){if(ready)feedback(String(e.message||e));}
+ finally{pickingSound=false;if(ready){$("heal-choose-file").disabled=false;$("heal-clear").disabled=false;}}
+};
 $("heal-volume").oninput=()=>{$("heal-volume-value").textContent=$("heal-volume").value+"%";};
 $("heal-volume").onchange=()=>{prefs.healVolume=Math.max(0,Math.min(100,Number($("heal-volume").value)));saveAlerts();};
-$("heal-file").onchange=()=>{const f=$("heal-file").files?.[0];if(!f)return;const ext=f.name.split(".").pop().toLowerCase(),mimeOK=/^audio\/(mpeg|mp3|wav|x-wav|wave|ogg|x-ogg)$/.test(f.type),extOK=["mp3","wav","ogg"].includes(ext);if(f.size>256*1024||(!mimeOK&&!extOK)){feedback("Choose an MP3, WAV or OGG clip under 256 KB.");$("heal-file").value="";return;}feedback("Loading "+f.name+"…");const reader=new FileReader();reader.onload=()=>{if(!ready||!validClip(reader.result)){feedback("Could not load this audio file. Try another MP3, WAV or OGG clip.");return;}prefs.healClip=reader.result;prefs.healClipName=f.name.slice(0,100);syncAlertControls();saveAlerts();feedback("Custom audio loaded: "+prefs.healClipName);};reader.onerror=()=>feedback("Could not read audio clip.");reader.readAsDataURL(f);$("heal-file").value="";};
 $("heal-clear").onclick=()=>{stopSound();prefs.healClip="";prefs.healClipName="";syncAlertControls();saveAlerts();feedback("Custom audio removed.");};
 $("heal-test").onclick=()=>{if(ready)void playSound();};
-const alertControls=["heal-enabled","heal-threshold","heal-blink","heal-audio","heal-nearby","heal-sound","heal-volume","heal-phrase","heal-file","heal-choose-file","heal-clear","heal-test"];
+const alertControls=["heal-enabled","heal-threshold","heal-blink","heal-audio","heal-nearby","heal-sound","heal-volume","heal-phrase","heal-choose-file","heal-clear","heal-test"];
 const sampleRows=[{name:"Preview · Ally",job:"Templar",position:true,dead:false},{name:"Player A",job:"Ranger",position:true,dead:false,heal:true,healBlink:true},{name:"Shiro",job:"Cleric",position:true,dead:true},{name:"Player B",job:"Fighter",position:false,dead:true}];
 function render(){if(!ready)return;overlay(previewTimer?{rows:sampleRows.map(r=>({...r,heal:r.heal&&prefs.healEnabled,healBlink:prefs.healBlink})),opacity:prefs.opacity,scale:prefs.scale,gap:prefs.gap,glass:prefs.glass,preview:true}:prefs.overlay&&rows.length?{rows:displayRows(),opacity:prefs.opacity,scale:prefs.scale,gap:prefs.gap,glass:prefs.glass}:null);}
 function clearRows(){clearTimeout(timer);timer=0;rows=[];episodes.clear();stopSound();render();}
