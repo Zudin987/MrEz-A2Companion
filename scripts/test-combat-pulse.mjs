@@ -172,7 +172,7 @@ assert.equal(pm.offer(ph(3,999999,3200,{capturedAt:1000}),pp,3200),null);
 assert(pm.offer(ph(2,999999),{...pp,partySource:"Selected teammate",partyName:"Player1"},3200),"Legacy selected player must not suppress other teammates");
 pm.clear();
 for(let actor=0;actor<100;actor++)for(let i=0;i<60;i++)pm.offer(ph(actor,1000+i*500),pp,4000+actor*100+i,true);
-assert(pm.players.size<=8);assert([...pm.players.values()].every(v=>v.samples.length<=48));assert(pm.recent.length<=64);assert(pm.active.length<=1);
+assert(pm.players.size<=12);assert([...pm.players.values()].every(v=>v.samples.length<=48));assert(pm.recent.length<=64);assert(pm.active.length<=1);
 pm.clear();
 const rare=P.normalize({partyMode:"Rare"});
 const massive=pm.offer(ph(1,1200000),rare,1000);
@@ -627,7 +627,7 @@ console.log("PASS equal relative impact for weak and strong players, exact conti
   model.offer(ph(1+i%13,1000+i%10000,at,extra),p,at,i%5===0);
   personal.observe({...hit,...extra,at,amount:1000+i%10000,pvp:i%5===0,abyss:i%7===0},p,at);
  }
- assert(model.players.size<=8&&model.active.length<=2&&model.recent.length<=64);
+ assert(model.players.size<=12&&model.active.length<=2&&model.recent.length<=64);
  assert(model.totals.buckets.size<=64&&model.learningTotals.buckets.size<=64);
  for(const st of model.players.values()){
   assert(st.skills.size<=24&&st.lanes.size<=3&&st.totals.size<=3);

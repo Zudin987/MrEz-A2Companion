@@ -179,23 +179,19 @@ export function hardenAssistants(bundle){
   ["const engine = BossLogic.create(DATA, {",`
 const recentCalls=[];
 const raidReplay=(${createRaidReplay.toString()})();
-let replayWrite=Promise.resolve(),replayReview=null,replayIndex=0;
+let replayReview=null,replayIndex=0;
 const replayKey="lastRaidReplayV1";
-function saveRaidReplay(data){
- if(!data.entries.length)return Promise.resolve(false);
- replayWrite=replayWrite.catch(()=>{}).then(()=>a2.storage.set(replayKey,data)).then(()=>true,()=>false);
- return replayWrite;
-}
-function finishRaidReplay(){const saved=raidReplay.reset();if(saved.entries.length)void saveRaidReplay(saved);}
+const replayStore=raidReplay.store(()=>a2.storage.get(replayKey),data=>a2.storage.set(replayKey,data));
+function finishRaidReplay(){const saved=raidReplay.reset();if(saved.entries.length){void replayStore.save(saved);showRaidReplay();}}
 function showRaidReplay(){
  const panel=document.getElementById("raid-replay-panel");if(!panel)return;
  const entries=replayReview?.entries||[],entry=entries[replayIndex];
  const status=panel.querySelector(".replay-status"),prev=panel.querySelector(".replay-prev"),next=panel.querySelector(".replay-next"),rating=panel.querySelector(".replay-rating");
  status.textContent=entry?(replayIndex+1)+"/"+entries.length+" · +"+(entry.ms/1000).toFixed(1)+"s · "+entry.text+(replayReview.truncated?" · recent only":""):"No recorded callouts saved.";
  prev.disabled=!entry||replayIndex===0;next.disabled=!entry||replayIndex===entries.length-1;
- rating.disabled=!entry;rating.value=entry?.rating||"unchecked";
+ rating.disabled=!entry||!replayStore.isLatest(replayReview);rating.value=entry?.rating||"unchecked";
  const checked=entries.filter(e=>e.rating!=="unchecked"),correct=checked.filter(e=>e.rating==="correct").length;
- panel.querySelector(".replay-score").textContent=checked.length?correct+"/"+checked.length+" manually marked correct":"No manual accuracy assessments";
+ panel.querySelector(".replay-score").textContent=(checked.length?correct+"/"+checked.length+" manually marked correct":"No manual accuracy assessments")+(entry&&!replayStore.isLatest(replayReview)?" · Load last to review the latest saved replay.":"");
 }
 function mountRaidReplay(log){
  if(document.getElementById("raid-replay-panel"))return;
@@ -207,9 +203,9 @@ function mountRaidReplay(log){
  const action=(label,cls,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.className=cls;b.onclick=fn;return b;};
  const select=document.createElement("select");select.className="replay-rating";select.setAttribute("aria-label","Manual callout accuracy");
  for(const [value,label] of [["unchecked","Not reviewed"],["correct","Correct"],["incorrect","Incorrect"]]){const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o);}
- select.onchange=()=>{const e=replayReview?.entries[replayIndex];if(e){e.rating=select.value;void saveRaidReplay(replayReview);showRaidReplay();}};
- panel.append(title,action("Save current","replay-save",async()=>{const data=raidReplay.snapshot();if(await saveRaidReplay(data)){replayReview=data;replayIndex=0;showRaidReplay();}}),
-  action("Load last","replay-load",async()=>{await replayWrite;replayReview=raidReplay.validate(await a2.storage.get(replayKey).catch(()=>null));replayIndex=0;showRaidReplay();}),
+ select.onchange=async()=>{const review=replayReview,e=review?.entries[replayIndex],rating=select.value;if(e&&await replayStore.rate(review,e.id,rating)){e.rating=rating;}showRaidReplay();};
+ panel.append(title,action("Save current","replay-save",async()=>{const data=raidReplay.snapshot();if(await replayStore.save(data)){replayReview=data;replayIndex=0;showRaidReplay();}}),
+  action("Load last","replay-load",async()=>{replayReview=await replayStore.load();replayIndex=0;showRaidReplay();}),
   status,action("Previous","replay-prev",()=>{if(replayIndex>0)replayIndex--;showRaidReplay();}),
   action("Next","replay-next",()=>{if(replayIndex+1<(replayReview?.entries.length||0))replayIndex++;showRaidReplay();}),select,score);
  const note=document.createElement("p");note.textContent="Local replay of generated alerts, not verified audio playback or missed mechanics. No game connection required.";panel.append(note);log.after(panel);showRaidReplay();

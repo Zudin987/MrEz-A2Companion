@@ -728,7 +728,9 @@ class PartyHighlights{
   if(pressure&&this.active.length>1)this.active=this.active.sort((a,b)=>b.tier-a.tier||b.amount-a.amount).slice(0,1);
   this.recent=this.recent.filter(t=>now-t<1000);if(this.recent.length<64)this.recent.push(now);
   const key=h.actor+":"+h.actorName;let state=this.players.get(key);
-  if(!state){if(this.players.size>=8)this.players.delete(this.players.keys().next().value);const direct=new PartySamples();state={samples:direct.samples,lanes:new Map([["direct",direct]]),totals:new Map(),skills:new Map(),last:-Infinity};this.players.set(key,state);}
+  // Twelve bounded profiles cover a ten-player force with headroom. Refresh LRU on each eligible hit.
+  if(!state){if(this.players.size>=12)this.players.delete(this.players.keys().next().value);const direct=new PartySamples();state={samples:direct.samples,lanes:new Map([["direct",direct]]),totals:new Map(),skills:new Map(),last:-Infinity};}else this.players.delete(key);
+  this.players.set(key,state);
   const lane=damageLane(h);let stats=state.lanes.get(lane);if(!stats){stats=new PartySamples();state.lanes.set(lane,stats);}
   let totalStats=state.totals.get(lane);if(!totalStats){totalStats=new PartySamples();state.totals.set(lane,totalStats);}
   const skillKey=JSON.stringify([h.skill,lane]);let skill=state.skills.get(skillKey);

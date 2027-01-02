@@ -7,7 +7,16 @@ const CombatReview=(()=>{
  function ingest(v,prev,buff){
   if(v.id!==prev?.id||v.serverId&&prev?.serverId&&v.serverId!==prev.serverId)prev=null;
   if(v.skillDetailsComplete!==false&&prev){
-   for(const key of ["staggerWindows","bossCasts"])if(v[key]==null&&Array.isArray(prev[key]))v[key]=prev[key];
+   if(v.bossCasts==null&&Array.isArray(prev.bossCasts))v.bossCasts=prev.bossCasts;
+   if(v.staggerWindows==null&&Array.isArray(prev.staggerWindows)){
+    const oldRows=new Map(MeterLogic.rows(prev).map(r=>[r.id,r]));
+    const retained=new Set(MeterLogic.rows(v).filter(r=>{const old=oldRows.get(r.id);return old&&old.name===r.name&&old.playerKey===r.playerKey;}).map(r=>r.id));
+    // Checkpoint reuse must not resurrect evicted/reused actor IDs or pretend complete coverage.
+    v.staggerWindows=prev.staggerWindows.map(w=>{
+     const rows=w.rows.filter(r=>retained.has(r.id));
+     return rows.length===w.rows.length?w:{...w,rows,complete:false};
+    });
+   }
    for(const row of MeterLogic.rows(v)){
     if(row.observedCasts!=null)continue;
     const old=prev.rows?.find(r=>r.id===row.id&&r.name===row.name&&r.playerKey===row.playerKey);
