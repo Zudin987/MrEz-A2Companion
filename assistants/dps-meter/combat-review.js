@@ -6,6 +6,14 @@ const CombatReview=(()=>{
  const sec=n=>Math.max(1,n/1000);
  function ingest(v,prev,buff){
   if(v.id!==prev?.id||v.serverId&&prev?.serverId&&v.serverId!==prev.serverId)prev=null;
+  if(v.skillDetailsComplete!==false&&prev){
+   for(const key of ["staggerWindows","bossCasts"])if(v[key]==null&&Array.isArray(prev[key]))v[key]=prev[key];
+   for(const row of MeterLogic.rows(v)){
+    if(row.observedCasts!=null)continue;
+    const old=prev.rows?.find(r=>r.id===row.id&&r.name===row.name&&r.playerKey===row.playerKey);
+    if(Array.isArray(old?.observedCasts))row.observedCasts=old.observedCasts;
+   }
+  }
   for(const row of MeterLogic.rows(v)){
    if(!row.reuseSkills)continue;
    const last=prev?.rows?.find(r=>r.id===row.id);
@@ -83,6 +91,54 @@ const CombatReview=(()=>{
   const out=new Map();
   for(const s of a?.skills||[])out.set(s.code+":"+!!s.dot,s);
   return out;
+ }
+ // All data comes from accepted native events; these views never run in
+ // detached overlays and never start timers or play audio.
+ function staggerAnalysis(v,index){
+  const w=v.staggerWindows?.[index];if(!w||!Number.isSafeInteger(w.start)||!Number.isSafeInteger(w.end)||w.end<=w.start)return null;
+  const seconds=(w.end-w.start)/1000, known=new Map(MeterLogic.rows(v).map(r=>[r.id,r]));
+  const rows=(w.rows||[]).filter(r=>known.has(r.id)&&Number.isSafeInteger(r.damage)&&r.damage>=0).map(r=>{
+   const source=known.get(r.id),names=new Map((source.skills||[]).map(x=>[x.code,x.name]));
+   return {...r,name:source.name,dps:r.damage/seconds,skills:(r.skills||[]).map(x=>({...x,name:names.get(x.code)||String(x.code)})).sort((a,b)=>b.damage-a.damage)};
+  }).sort((a,b)=>b.damage-a.damage);
+  const damage=rows.reduce((sum,r)=>sum+r.damage,0);
+  return {start:w.start,end:w.end,seconds,damage,dps:damage/seconds,rows,partial:w.complete!==true||v.captureIncomplete===true||v.groupCoverage===false||v.truncated===true||v.observedOnly===true};
+ }
+ function reviewExtensions(body,v,line){
+  const names=MeterLogic.rows(v).filter(r=>!r.own&&r.observedCasts?.length);
+  if(names.length){
+   line("Party skill uses · observed",true);
+   const select=document.createElement("select"),detail=document.createElement("div");
+   select.setAttribute("aria-label","Party member skill uses");
+   for(const row of names){const o=document.createElement("option");o.value=String(row.id);o.textContent=row.name;select.append(o);}
+   const draw=()=>{detail.replaceChildren();const row=names.find(r=>String(r.id)===select.value)||names[0];for(const c of [...row.observedCasts].sort((a,b)=>b.count-a.count)){const p=document.createElement("p");p.textContent=(c.name||c.code)+" · "+fmt(c.count)+" observed uses"+(Number.isFinite(c.intervalMs)?" · "+(c.intervalMs/1000).toFixed(2)+"s mean interval":"");detail.append(p);}};
+   select.onchange=draw;body.append(select,detail);draw();
+   line("Only decoded use records after the player joined the tracked encounter; not hit counts or a full rotation.");
+  }
+  const windows=(v.staggerWindows||[]).map((w,i)=>({w,i,analysis:staggerAnalysis(v,i)})).filter(x=>x.analysis);
+  if(windows.length){
+   line("Stagger window analysis",true);
+   const select=document.createElement("select"),detail=document.createElement("div");
+   select.setAttribute("aria-label","Stagger window");
+   for(const {i,analysis:a} of windows){const o=document.createElement("option");o.value=String(i);o.textContent=MeterLogic.elapsed(a.start-v.start)+" – "+MeterLogic.elapsed(a.end-v.start)+(a.partial?" · partial":"");select.append(o);}
+   const draw=()=>{detail.replaceChildren();const a=staggerAnalysis(v,Number(select.value));if(!a)return;
+    const add=text=>{const p=document.createElement("p");p.textContent=text;detail.append(p);};
+    add((a.partial?"Observed partial":"Observed")+" DPS "+fmt(a.dps)+" · "+fmt(a.damage)+" damage · "+a.seconds.toFixed(1)+"s");
+    for(const row of a.rows){add(row.name+" · "+fmt(row.dps)+" DPS · "+row.skills.slice(0,3).map(s=>s.name+" "+fmt(s.damage)).join(" · ")+(row.omitted?" · other skills omitted":""));}
+   };
+   select.onchange=draw;body.append(select,detail);draw();
+   line("Measured break-to-refill/kill interval, not a guaranteed vulnerability duration. Open or interrupted intervals are not presented as complete.");
+  }
+  const casts=(v.bossCasts||[]).filter(c=>Array.isArray(c)&&Number.isSafeInteger(c[0])&&Number.isInteger(c[1])).slice(-96);
+  if(casts.length){
+   line("Boss skill replay · recent observed uses",true);
+   const detail=document.createElement("p"),prev=document.createElement("button"),next=document.createElement("button");
+   prev.type=next.type="button";prev.textContent="Previous";next.textContent="Next";let index=0;
+   const draw=()=>{const [at,code,name]=casts[index];detail.textContent=(index+1)+"/"+casts.length+" · "+MeterLogic.elapsed(Math.max(0,at-v.start))+" · "+(name||code);prev.disabled=index===0;next.disabled=index===casts.length-1;};
+   prev.onclick=()=>{if(index>0)index--;draw();};next.onclick=()=>{if(index+1<casts.length)index++;draw();};
+   body.append(detail,prev,next);draw();
+   line("Offline event review. These are observed skill uses, not proof that a live voice or visual warning fired.");
+  }
  }
  function render(v,base,history){
   const body=$("review-body"),me=own(v),r=v.review;
@@ -168,6 +224,7 @@ const CombatReview=(()=>{
    line("Observed cast starts",true);
    for(const c of v.ownCasts)line((c.name||c.code)+" · "+fmt(c.count)+" starts · "+(60*c.count/duration).toFixed(1)+"/min"+(c.intervalMs!=null?" · "+(c.intervalMs/1000).toFixed(2)+"s mean interval":""));
   }
+  reviewExtensions(body,v,line);
   const before=skills(own(base)),after=skills(me),match=base&&base.id!==v.id&&MeterLogic.compareFights(base,v)?.comparable;
   line(match?"Skills · change from baseline":"Skills · highest observed hit",true);
   for(const key of new Set([...after.keys(),...(match?before.keys():[])])){
@@ -211,5 +268,5 @@ const CombatReview=(()=>{
   return ["Encounter · "+MeterLogic.elapsed(v.duration)+" · "+MeterLogic.coverage(v)+" coverage",...MeterLogic.rows(v).map((r,i)=>
    (r.own?"Self":"Player "+(i+1))+" · "+fmt(r.dps)+" DPS · "+fmt(r.hps)+" HPS · "+fmt(r.deaths)+" deaths")].join("\n");
  }
- return {ingest,stats,cohort,render,anonymous};
+ return {ingest,stats,cohort,render,anonymous,staggerAnalysis};
 })();

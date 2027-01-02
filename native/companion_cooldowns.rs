@@ -54,6 +54,7 @@ fn cast(body:&[u8],local:u32)->Option<Cast>{
  if !r.done()||cooldown>MAX_MS||recharge.is_some_and(|ms|ms>MAX_MS){return None}
  Some(Cast{actor,skill,sequence,cooldown,charges,recharge})
 }
+pub(crate) fn meter_actor(body:&[u8])->Option<i32>{let mut r=Reader{bytes:body,at:0};i32::try_from(r.var()?).ok().filter(|id|*id>0)}
 pub(crate) fn meter_cast(body:&[u8],actor:i64)->Option<(i32,u8)>{if actor<=0||actor>i32::MAX as i64{return None}cast(body,actor as u32).map(|c|(c.skill as i32,c.sequence))}
 fn updates(body:&[u8])->Option<Vec<(u32,u32)>>{
  let mut r=Reader{bytes:body,at:0};let n=r.byte()? as usize;let mut rows=Vec::with_capacity(n);
